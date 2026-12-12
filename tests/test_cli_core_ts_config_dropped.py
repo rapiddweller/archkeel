@@ -31,11 +31,28 @@ IMPORT3 = "import { a } from '../../../a/a';\nexport const hidden = a;\n"
 # The scan of the whole repository: the walk meets the linked output directory before `src`.
 ROOT_TOML = (
     '[scan]\nlanguage = "typescript"\nroots = ["."]\nnamespace = "app"\n'
-    'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+    'tsconfig = "tsconfig.json"\n'
 )
 # A file value that starts with this marker is a symbolic link to the rest of the value.
 LINK = "-> "
 Files = dict[str, str]
+
+
+def test_an_unobserved_package_extends_names_its_config_and_package() -> None:
+    _, document = _validate(
+        {
+            "tsconfig.json": _tsconfig({"extends": "@sindresorhus/tsconfig", "include": ["src"]}),
+            "src/a/a.ts": 'import { t } from "../b/t";\nexport const a = t;\n',
+        }
+    )
+    expected = (
+        "TSConfig 'tsconfig.json' extends through a package that is not observed: "
+        "@sindresorhus/tsconfig"
+    )
+    assert any(
+        gap["kind"] == "source_resolution_gap" and gap["reason"] == expected
+        for gap in document["frame"]["collection_gaps"]
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -163,7 +180,7 @@ def test_a_source_file_that_the_tsconfig_drops_is_a_named_gap_and_no_rule_passes
     assert _gaps(envelope) == [dropped]
     assert _passes(envelope) == []
     assert envelope["frame"]["scope"].startswith("incomplete scope")
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
 
 
 def test_project_references_stay_a_named_gap() -> None:
@@ -172,7 +189,7 @@ def test_project_references_stay_a_named_gap() -> None:
     reasons = [g["reason"] for g in envelope["frame"]["collection_gaps"]]
     assert "Project references require separately observed projects" in reasons
     assert _passes(envelope) == []
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
 
 
 def _options(options: dict[str, Any], **rest: Any) -> str:
@@ -418,7 +435,7 @@ def test_each_review_finding_is_a_named_gap_and_no_rule_passes(finding: str) -> 
     code, envelope = _validate(files)
     assert _gaps(envelope) == dropped
     assert _passes(envelope) == []
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
 
 
 CONTROLS: dict[str, tuple[Files, str]] = {
@@ -466,7 +483,7 @@ def test_production_import_into_excluded_test_is_unknown() -> None:
         "src/b/cross.ts": "import { t } from './t.test';\nexport const c = t;\n",
     }
     code, result = _validate(files, "exclude_test_sources = true\n")
-    assert (code, result["status"]) == (2, "UNKNOWN")
+    assert (code, result["status"]) == (3, "UNKNOWN")
     assert result["frame"]["excluded_sources"] == ["src/b/t.test.ts"]
     assert "excluded test" in json.dumps(result).lower()
 

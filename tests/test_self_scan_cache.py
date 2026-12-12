@@ -11,7 +11,6 @@ the core writes. A hit needs the same static inputs and the same documents. Any 
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +19,6 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
-from self_scan_cache import PRELOAD_PREFIXES  # noqa: E402
 
 TOOL = Path(__file__).parents[1] / "tools/self_scan_cache.py"
 FILES = {
@@ -30,12 +28,13 @@ FILES = {
         {"provenance": ["docs/guide.md", "not a path:"]}
     ),
     "src/archkeel/cli.py": "x = 1\n",
-    "studio/src/a.ts": "export const a = 1;\n",
+    "src/studio/src/a.ts": "export const a = 1;\n",
     "schema/frame.json": "{}\n",
     "tools/rustc-facts/driver.rs": "fn main() {}\n",
-    "docs/architecture/architecture-system.json": "{}\n",
-    "docs/architecture/shell.toml": "[scan]\n",
-    "docs/architecture/target/shell-contract.json": "{}\n",
+    ".archkeel.json": '{"id": "archkeel"}\n',
+    "native/.archkeel.json": '{"id": "core"}\n',
+    "shell/archkeel.toml": "[scan]\n",
+    "shell/.archkeel.json": '{"id": "shell"}\n',
     "docs/guide.md": "cited\n",
     "docs/other.md": "not cited\n",
     "pyproject.toml": "[project]\n",
@@ -49,10 +48,7 @@ RESULT: dict[str, Any] = {
         "total": {"modules": 2},
         "modules": [{"path": "native/src/lib.rs"}, {"path": "src/archkeel/cli.py"}],
     },
-    "system": {
-        "document": "docs/architecture/architecture-system.json",
-        "parts": [{"config": "docs/architecture/shell.toml"}, {"config": "native/archkeel.toml"}],
-    },
+    "coverage": [{"part": "shell"}, {"part": "core"}],
     "self_test": {"collect": {"contract_files": {"docs/guide.md": "0" * 64}}},
 }
 
@@ -110,14 +106,15 @@ def test_a_file_that_the_scan_does_not_read_keeps_the_key(repo: Path, name: str)
 STATIC = [
     "native/src/lib.rs",
     "src/archkeel/cli.py",
-    "studio/src/a.ts",
+    "src/studio/src/a.ts",
     "schema/frame.json",
     "tools/rustc-facts/driver.rs",
     "native/archkeel.toml",
     "native/architecture-contract.json",
-    "docs/architecture/target/shell-contract.json",
-    "docs/architecture/architecture-system.json",
-    "docs/architecture/shell.toml",
+    ".archkeel.json",
+    "native/.archkeel.json",
+    "shell/archkeel.toml",
+    "shell/.archkeel.json",
     "pyproject.toml",
     "uv.lock",
     "Makefile",
@@ -206,12 +203,12 @@ def test_a_path_that_a_contract_cites_and_the_core_could_not_read_counts_too(rep
         lambda r: r["topology"]["modules"].append({"path": "lib/outside.py"}),
         lambda r: r["topology"].update(total={"modules": 5}),
         lambda r: r["topology"].update(modules=[]),
-        lambda r: r["system"]["parts"].append({"config": "docs/part.md"}),
-        lambda r: r["system"].update(document="docs/system.md"),
+        lambda r: r["coverage"].append({"part": "other"}),
+        lambda r: r["coverage"].pop(),
         lambda r: r["self_test"]["collect"].update(contract_files={}),
         lambda r: r.update(rules={}),
         lambda r: r.update(refusal={"kind": "core_error"}),
-        lambda r: r.pop("system"),
+        lambda r: r.pop("coverage"),
     ],
 )
 def test_a_result_that_does_not_show_its_inputs_covered_is_never_saved(
@@ -268,13 +265,35 @@ def commit(repo: Path, text: str) -> None:
 
 
 def test_build_output_keeps_the_key_and_any_other_ignored_path_refuses(repo: Path) -> None:
-    commit(repo, "target/\ntest-artifacts/\n__pycache__/\nlocal/\n")
+    (repo / "src/archkeel/cli/assets").mkdir(parents=True, exist_ok=True)
+    (repo / "src/archkeel/cli/assets/index.html").write_text("<html></html>\n")
+    commit(
+        repo,
+        "target/\ntest-artifacts/\n__pycache__/\nlocal/\nother/\n"
+        "/src/archkeel/cli/assets/**/*.js\n"
+        "/src/archkeel/cli/assets/explorer-app.css\n"
+        "/src/archkeel/cli/assets/explorer-react-flow-licenses.txt\n",
+    )
     before = tool(repo, "key").stdout
-    for name in ("native/target/release/core", "test-artifacts/r.json", "src/__pycache__/a.pyc"):
+    for name in (
+        "native/target/release/core",
+        "test-artifacts/r.json",
+        "src/__pycache__/a.pyc",
+        "src/archkeel/cli/assets/api/client.js",
+        "src/archkeel/cli/assets/explorer-app.js",
+        "src/archkeel/cli/assets/explorer-app.css",
+        "src/archkeel/cli/assets/explorer-react-flow-licenses.txt",
+    ):
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text("built\n")
     assert tool(repo, "key").stdout == before
     directory = saved(repo)
+    assert reuse(repo, directory).returncode == 0
+    (repo / "other/assets").mkdir(parents=True)
+    (repo / "other/assets/probe.py").write_text("import archkeel.cli\n")
+    assert tool(repo, "key").returncode == 1
+    assert reuse(repo, directory).returncode == 1
+    (repo / "other/assets/probe.py").unlink()
     (repo / "local").mkdir()
     (repo / "local/probe.py").write_text("import archkeel.cli\n")
     assert tool(repo, "key").returncode == 1
@@ -288,12 +307,6 @@ def test_a_preload_configuration_counts_whatever_its_suffix(repo: Path, name: st
     directory = saved(repo)
     (repo / name).write_text("module.exports = { setupFiles: ['missing-preload'] };\n")
     assert reuse(repo, directory).returncode == 1
-
-
-def test_the_preload_prefixes_are_those_of_the_typescript_collector() -> None:
-    source = (Path(__file__).parents[1] / "native/typescript/src/preloads.rs").read_text()
-    block = source[source.index("const CONFIGS") : source.index("matches!(")]
-    assert set(re.findall(r'"([a-z.]+\.)"', block)) <= set(PRELOAD_PREFIXES)
 
 
 def test_a_submodule_refuses(repo: Path) -> None:

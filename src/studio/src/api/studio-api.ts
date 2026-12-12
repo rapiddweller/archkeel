@@ -1,0 +1,393 @@
+import type {
+  MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem,
+} from "../model/studio-model.js";
+import type { CanonicalFindingsPage, GroupedFindingsPage } from "../model/review-model.js";
+import type { CheckedStory, StorySummary } from "../model/story-model.js";
+import { decodeSource } from "./studio-api-source.js";
+import { isMapPage } from "./studio-api-map.js";
+import {
+  isCheckedStep, isCount, isCoverage, isEdge, isEvidenceSite, isIdentity, isItem, isRecord,
+  isStringList, optionalString, optionalStrings,
+} from "./studio-api-records.js";
+import { decodeCanonicalFindingsPage, decodeGroupedFindingsPage } from "./studio-api-review.js";
+import { isVerificationPage, joinRowParts } from "./studio-api-verification.js";
+export { EditRejected, isEditAnswer, readContract, readContractRevision, rescanViews, sendEdit } from "./studio-api-contract.js";
+export { fetchReview, type ReviewQueryArgs } from "./studio-api-review.js";
+import type { Located, VerificationFinding, VerificationPage } from "../model/verification-model.js";
+
+export interface Page<T> {
+  items: T[];
+  next_cursor: string | null;
+  total?: number | null;
+  count?: number | null;
+  coverage?: StudioCoverage | null;
+  snapshot?: string;
+}
+
+async function request(
+  operation: string, args: Record<string, string | number | null | undefined> = {},
+): Promise<unknown> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(args)) {
+    if (value != null) query.set(key, String(value));
+  }
+  const response = await fetch("/api/v1/" + operation + "?" + query);
+  if (!response.ok) throw new Error(await response.text());
+  return response.json();
+}
+
+export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
+export async function fetchArtifact(): Promise<StudioArtifact> {
+  const value = await request("overview", { limit: 1 });
+  if (!isRecord(value)) throw new Error("Invalid overview reply.");
+  if (!("artifact" in value)) {
+    if (!isLegacyOverview(value)) throw new Error("Invalid overview reply.");
+    return { kind: "verification", ...(isIdentity(value.identity) ? { identity: value.identity } : {}) };
+  }
+  const artifact = value.artifact;
+  if (typeof artifact !== "object" || artifact === null || !("kind" in artifact) ||
+      (artifact.kind !== "target" && artifact.kind !== "discovery" && artifact.kind !== "verification") ||
+      ("contract_revision" in artifact && typeof artifact.contract_revision !== "string") ||
+      (value.identity !== undefined && !isIdentity(value.identity))) {
+    throw new Error("Invalid overview reply.");
+  }
+  return {
+    kind: artifact.kind,
+    ...("contract_revision" in artifact && typeof artifact.contract_revision === "string"
+      ? { contract_revision: artifact.contract_revision } : {}),
+    ...(isIdentity(value.identity) ? { identity: value.identity } : {}),
+  };
+}
+
+function isLegacyOverview(value: Record<string, unknown>): boolean {
+  // The overview also publishes `identity` (AD-3418). It is no part of the old four-key shape, and it must be valid.
+  const keys = Object.keys(value).filter(key => key !== "identity");
+  return keys.length === 4 && ["snapshot", "coverage", "items", "next_cursor"].every(key => key in value) &&
+    (value.identity === undefined || isIdentity(value.identity)) &&
+    typeof value.snapshot === "string" && value.snapshot.length > 0 &&
+    (value.coverage === null || isCoverage(value.coverage)) &&
+    Array.isArray(value.items) && value.items.every(isItem) &&
+    (value.next_cursor === null ||
+      (typeof value.next_cursor === "string" && value.items.length === 1 &&
+        value.next_cursor === value.items[0]?.id));
+}
+
+export async function fetchSource(reference: string, limit: number, start?: number, snapshot?: string) {
+  const value = await request("source", { reference, limit, start, snapshot });
+  return decodeSource(value, limit, start);
+}
+
+export interface EvidencePage {
+  items: { path: string; line: number; reference: string; role?: string }[];
+  relation: StudioEdge;
+  next_cursor: string | null;
+  total: number;
+  evidence_total: number;
+  evidence_truncated: boolean;
+}
+
+export async function fetchRelations(args: {
+  element: string; direction?: string; kind?: string; scope?: string; cursor?: string; limit: number;
+}, snapshot?: string): Promise<Page<StudioEdge>> {
+  const value = await request("relations", args);
+  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
+      value.items.length > args.limit ||
+      !value.items.every(edge =>
+        (!args.kind || edge.kind === args.kind) &&
+        (args.scope === "unlinked_calls"
+          ? edge.kind === "call" && edge.target === null
+          : args.direction === "out" ? edge.source === args.element
+          : args.direction === "in" ? edge.target === args.element
+          : edge.source === args.element || edge.target === args.element)) ||
+      new Set(value.items.map(edge => edge.id)).size !== value.items.length ||
+      value.items.some(edge => edge.id === args.cursor) ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+      (value.next_cursor !== null && (value.items.length !== args.limit ||
+        value.next_cursor !== value.items.at(-1)?.id)) ||
+      (value.total !== undefined && !isCount(value.total)) ||
+      (value.count !== undefined && !isCount(value.count))) {
+    throw new Error("Invalid relations reply.");
+  }
+  return {
+    items: value.items, next_cursor: value.next_cursor,
+    ...(value.total !== undefined ? { total: value.total } : {}),
+    ...(value.count !== undefined ? { count: value.count } : {}),
+  };
+}
+
+export async function fetchEvidence(relation: string, limit: number, cursor?: string, snapshot?: string): Promise<EvidencePage> {
+  const value = await request("evidence", { relation, limit, cursor });
+  const offset = cursor ? Number(cursor) : 0;
+  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) || !isEdge(value.relation) || value.relation.id !== relation ||
+      !Array.isArray(value.items) || !value.items.every(isEvidenceSite) || value.items.length > limit ||
+      !isCount(value.total) || !isCount(value.evidence_total) || value.evidence_total < value.total ||
+      typeof value.evidence_truncated !== "boolean" ||
+      !isCount(offset) || (cursor !== undefined && cursor !== "" && !/^[0-9]+$/.test(cursor)) ||
+      value.items.length !== Math.max(0, Math.min(limit, value.total - offset)) ||
+      (value.next_cursor !== null && typeof value.next_cursor !== "string") ||
+      value.next_cursor !== (offset + limit < value.total ? String(offset + limit) : null)) {
+    throw new Error("Invalid evidence reply.");
+  }
+  return {
+    relation: value.relation, items: value.items, total: value.total, evidence_total: value.evidence_total,
+    evidence_truncated: value.evidence_truncated, next_cursor: value.next_cursor,
+  };
+}
+
+export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string } |
+  { id: string; limit: number }, snapshot?: string | null): Promise<Page<StudioItem>> {
+  const value = await request("search", args);
+  if (!isRecord(value) || (snapshot != null && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isItem) ||
+      value.items.length > args.limit ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+      (value.total !== undefined && !isCount(value.total)) ||
+      new Set(value.items.map(item => item.id)).size !== value.items.length ||
+      (value.next_cursor !== null && (value.items.length !== args.limit ||
+        value.next_cursor !== value.items.at(-1)?.id)) ||
+      (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
+    throw new Error("Invalid search reply.");
+  }
+  return { items: value.items, next_cursor: value.next_cursor,
+    ...(value.total !== undefined ? { total: value.total } : {}),
+    ...(value.coverage !== undefined ? { coverage: value.coverage } : {}) };
+}
+
+export async function fetchChildren(
+  parent: string, limit: number, cursor?: string, snapshot?: string,
+): Promise<Page<StudioItem>> {
+  const value = await request("children", { parent, limit, cursor });
+  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) ||
+      !Array.isArray(value.items) || !value.items.every(isItem) ||
+      value.items.length > limit ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+      new Set(value.items.map(item => item.id)).size !== value.items.length ||
+      value.items.some(item => item.id === cursor) ||
+      (value.next_cursor !== null && (value.items.length !== limit ||
+        value.next_cursor !== value.items.at(-1)?.id)) ||
+      (value.total !== undefined && !isCount(value.total)) ||
+      (value.count !== undefined && !isCount(value.count)) ||
+      (value.snapshot !== undefined && (typeof value.snapshot !== "string" || !value.snapshot)) ||
+      (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
+    throw new Error("Invalid children reply.");
+  }
+  return {
+    items: value.items, next_cursor: value.next_cursor,
+    ...(value.snapshot !== undefined ? { snapshot: value.snapshot } : {}),
+    ...(value.total !== undefined ? { total: value.total } : {}),
+    ...(value.count !== undefined ? { count: value.count } : {}),
+    ...(value.coverage !== undefined ? { coverage: value.coverage } : {}),
+  };
+}
+
+export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
+  const value = await request("map", { parent, view, cursor, limit });
+  let reason = "Invalid map reply.";
+  if (!isMapPage(value, parent, view, cursor, limit, why => { reason = why; })) throw new Error(reason);
+  return value;
+}
+
+interface AggregatePage extends Page<StudioEdge> {
+  origin_counts: { part: string | null; kind: string; source_kind: string | null; total: number; count: number }[];
+}
+
+export async function fetchAggregate(aggregate: string, limit: number, cursor?: string | null, snapshot?: string): Promise<AggregatePage> {
+  const value = await request("relations", { aggregate, limit, cursor });
+  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isEdge) ||
+      value.items.length > limit || !Array.isArray(value.origin_counts) ||
+      !value.origin_counts.every(origin => isRecord(origin) &&
+        (origin.part === null || typeof origin.part === "string") && typeof origin.kind === "string" &&
+        (origin.source_kind === null || typeof origin.source_kind === "string") &&
+        isCount(origin.total) && isCount(origin.count)) ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+      (value.next_cursor !== null && (value.items.length !== limit ||
+        value.next_cursor !== value.items.at(-1)?.id)) ||
+      (value.total !== undefined && value.total !== null && !isCount(value.total)) ||
+      (value.count !== undefined && value.count !== null && !isCount(value.count))) {
+    throw new Error("Invalid aggregate reply.");
+  }
+  return {
+    items: value.items, next_cursor: value.next_cursor, origin_counts: value.origin_counts,
+    ...(value.total !== undefined ? { total: value.total } : {}),
+    ...(value.count !== undefined ? { count: value.count } : {}),
+  };
+}
+
+export interface RulePage extends Page<{ rule: string; label: string; reason?: string }> {
+  verdict: { label: string; reason?: string };
+  freshness: "fresh" | "stale" | "unknown";
+  /** Why the verdict is not fresh: the inputs that changed, and what to do. The scan publishes them. */
+  changed_inputs?: string[];
+  changed_inputs_cut?: boolean;
+  freshness_reason?: string;
+  action?: string;
+}
+
+// One page of the published verification result, or the answer for a Discovery.
+export async function fetchVerification(cursor?: string, previous = false, snapshot?: string): Promise<VerificationPage> {
+  const options = { limit: 50, previous: previous ? "1" : undefined };
+  const first = await request("verification", { ...options, cursor });
+  // A cursor with a colon names the next part of one big row: the parts are read until the row is whole.
+  const later: unknown[] = [];
+  let last: unknown = first;
+  while (isRecord(last) && typeof last.next_cursor === "string" && last.next_cursor.includes(":")) {
+    last = await request("verification", { ...options, cursor: last.next_cursor });
+    if (!isRecord(first) || !isRecord(last) || !first.snapshot || first.snapshot !== last.snapshot) throw new Error("Verification snapshot changed.");
+    later.push(last);
+  }
+  const value = joinRowParts(first, later);
+  if (snapshot !== undefined && (!isRecord(value) || value.snapshot !== snapshot)) throw new Error("Verification snapshot changed.");
+  if (!isVerificationPage(value)) throw new Error("Invalid verification reply.");
+  return value;
+}
+
+type ComparisonExample = Pick<VerificationFinding, "rule" | "source" | "target"> & {
+  id: string;
+  location: Pick<Located, "path" | "line"> | null;
+};
+
+type ComparisonGroup = { count: number; examples: readonly ComparisonExample[]; truncated: boolean };
+
+function isComparisonGroup(group: unknown): group is ComparisonGroup {
+  return isRecord(group) && isCount(group.count) && Array.isArray(group.examples) &&
+    group.examples.length <= group.count && group.truncated === (group.examples.length < group.count) &&
+    group.examples.every((item: unknown) => isRecord(item) && typeof item.id === "string" && item.id &&
+      typeof item.rule === "string" && typeof item.source === "string" &&
+      (item.target === null || typeof item.target === "string") &&
+      (item.location === null || (isRecord(item.location) && typeof item.location.path === "string" &&
+        isCount(item.location.line))));
+}
+
+// A rescan can move either end of the pair while the drawer is open.
+export async function fetchComparison(snapshot: string, previous: string) {
+  const value = await request("comparison");
+  if (!isRecord(value) || value.snapshot !== snapshot || value.previous_snapshot !== previous) {
+    throw new Error("The run pair changed. Reload the verification results.");
+  }
+  if (value.status === "not_available" && typeof value.reason === "string") {
+    return { status: value.status, reason: value.reason } as const;
+  }
+  if (value.status !== "available" || typeof value.caution !== "string" ||
+      !(value.coverage_changed === null || typeof value.coverage_changed === "boolean") ||
+      !isComparisonGroup(value.newly_reported) || !isComparisonGroup(value.no_longer_reported) ||
+      !isComparisonGroup(value.persisting)) throw new Error("Invalid comparison reply.");
+  return {
+    status: value.status, caution: value.caution, coverage_changed: value.coverage_changed,
+    newly_reported: value.newly_reported, no_longer_reported: value.no_longer_reported, persisting: value.persisting,
+  } as const;
+}
+
+// The run before the current one, kept by the server: null when there is none.
+export async function fetchPreviousVerification(): Promise<VerificationPage | null> {
+  try { return await fetchVerification(undefined, true); }
+  catch (error) {
+    if (error instanceof Error && error.message === "There is no previous run.") return null;
+    throw error;
+  }
+}
+
+export async function fetchRules(cursor?: string): Promise<RulePage> {
+  const value = await request("rules", { cursor });
+  if (!isRecord(value) || !Array.isArray(value.items) ||
+      !value.items.every(row => isRecord(row) && typeof row.rule === "string" && typeof row.label === "string" &&
+        optionalString(row.reason)) ||
+      (value.freshness !== "fresh" && value.freshness !== "stale" && value.freshness !== "unknown") ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
+      (value.total !== undefined && !isCount(value.total)) ||
+      (value.count !== undefined && !isCount(value.count)) ||
+      !optionalStrings(value.changed_inputs) || !optionalString(value.freshness_reason) || !optionalString(value.action) ||
+      (value.changed_inputs_cut !== undefined && typeof value.changed_inputs_cut !== "boolean") ||
+      (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
+    throw new Error("Invalid rules reply.");
+  }
+  const verdict = value.verdict;
+  if (!isRecord(verdict) || typeof verdict.label !== "string" || !optionalString(verdict.reason)) {
+    throw new Error("Invalid rules reply.");
+  }
+  return {
+    items: value.items, next_cursor: value.next_cursor,
+    verdict: { label: verdict.label, ...(typeof verdict.reason === "string" ? { reason: verdict.reason } : {}) },
+    freshness: value.freshness,
+    ...(isStringList(value.changed_inputs) ? { changed_inputs: value.changed_inputs } : {}),
+    ...(typeof value.changed_inputs_cut === "boolean" ? { changed_inputs_cut: value.changed_inputs_cut } : {}),
+    ...(typeof value.freshness_reason === "string" ? { freshness_reason: value.freshness_reason } : {}),
+    ...(typeof value.action === "string" ? { action: value.action } : {}),
+    ...(value.total !== undefined ? { total: value.total } : {}),
+    ...(value.count !== undefined ? { count: value.count } : {}),
+    ...(value.coverage !== undefined ? { coverage: value.coverage } : {}),
+  };
+}
+
+export interface FindingPage extends Page<{ rule: string; subject: string; at?: string }> {}
+
+// The violations of one rule, each with the place where the core found it, when the scan published one.
+export async function fetchFindings(rule: string, cursor?: string): Promise<FindingPage> {
+  const value = await request("findings", { rule, cursor });
+  if (!isRecord(value) || !Array.isArray(value.items) ||
+      !value.items.every(row => isRecord(row) && typeof row.rule === "string" && typeof row.subject === "string" &&
+        optionalString(row.at)) ||
+      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor))) {
+    throw new Error("Invalid findings reply.");
+  }
+  return { items: value.items, next_cursor: value.next_cursor };
+}
+
+export interface FindingsFilterArgs {
+  readonly rule?: string;
+  readonly component?: string;
+  readonly consumer?: string;
+  readonly provider?: string;
+  readonly cause?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+export async function fetchGroupedFindings(args: FindingsFilterArgs = {}): Promise<GroupedFindingsPage> {
+  return decodeGroupedFindingsPage(await request("findings", { ...args, group_by: "pair_cause" }));
+}
+
+export async function fetchCanonicalFindings(args: FindingsFilterArgs = {}): Promise<CanonicalFindingsPage> {
+  return decodeCanonicalFindingsPage(await request("findings", { ...args }));
+}
+
+export async function fetchStories(): Promise<StorySummary[]> {
+  const value = await request("stories");
+  if (!isRecord(value) || !Array.isArray(value.items) ||
+      !value.items.every(story => isRecord(story) && typeof story.id === "string" &&
+        (story.title === undefined || typeof story.title === "string"))) {
+    throw new Error("Invalid stories reply.");
+  }
+  return value.items;
+}
+
+export async function fetchStory(id: string): Promise<CheckedStory> {
+  const value = await request("stories", { id });
+  return decodeStory(value, id);
+}
+
+function decodeStory(value: unknown, id?: string): CheckedStory {
+  if (!isRecord(value) || (id !== undefined && value.id !== id) || typeof value.id !== "string" ||
+      typeof value.title !== "string" ||
+      !Array.isArray(value.chapters) || !value.chapters.every(chapter =>
+        isRecord(chapter) && typeof chapter.id === "string" && typeof chapter.title === "string") ||
+      !Array.isArray(value.steps) || !value.steps.every(isCheckedStep) ||
+      !isRecord(value.coverage) ||
+      (value.coverage.observed_only !== undefined && typeof value.coverage.observed_only !== "boolean")) {
+    throw new Error("Invalid story reply.");
+  }
+  return {
+    id: value.id, title: value.title, chapters: value.chapters,
+    snapshot: typeof value.snapshot === "string" && value.snapshot ? value.snapshot : undefined,
+    steps: value.steps, coverage: value.coverage,
+  };
+}
+
+export async function draftStory(body: { prompt: string; element?: string; story?: string }): Promise<CheckedStory> {
+  const reply = await fetch("/api/v1/story-chat", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (!reply.ok) {
+    const result: { error?: string } = await reply.json();
+    throw new Error(result.error ?? "Story drafting failed.");
+  }
+  return decodeStory(await reply.json());
+}

@@ -44,6 +44,14 @@ jobs:
           python-version: "3.11.12"
           version: "0.12.13"
 
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Build the Studio assets
+        run: make studio-ui-generate
+
       - name: Build distributions after full verification
         run: make sdist
 
@@ -79,11 +87,33 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/archkeel/rustc-facts
-          key: rustc-facts-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**') }}
+          key: rustc-facts-main-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**') }}
           restore-keys: |
             rustc-facts-main-${{ runner.os }}-
 
-      - name: Check out the pinned DATAMIMIC CE frame
+      - name: Check the final 5.0 system frame with the candidate wheel
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+          PYTHONPATH: ${{ github.workspace }}/src
+        run: |
+          if [[ "${RELEASE_TAG#v}" == "5.0.0" ]]; then
+            make type-reach-setup
+            python3 -m tools.release_system \
+              dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT"
+          fi
+
+      - name: Require a pinned DATAMIMIC CE commit
+        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        env:
+          CE_COMMIT: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
+        run: |
+          [[ "$CE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Set ARCHKEEL_5_CE_COMMIT to the full DATAMIMIC CE commit SHA."
+            exit 2
+          }
+
+      - name: Check out DATAMIMIC CE
         if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,44 +121,24 @@ jobs:
           ref: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
           token: ${{ secrets.DATAMIMIC_CE_READ_TOKEN }}
           path: test-artifacts/release-ce
-          fetch-depth: 0
           persist-credentials: false
 
-      - name: Check the final 5.0 frames with the candidate wheel
+      - name: Verify DATAMIMIC CE with the candidate wheel
+        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_COMMIT: ${{ github.sha }}
-          TRUSTED_BASE: ${{ vars.ARCHKEEL_5_TRUSTED_BASE }}
           CE_COMMIT: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
-          CE_TRUSTED_BASE: ${{ vars.ARCHKEEL_5_CE_TRUSTED_BASE }}
-          RELEASE_APPROVALS: ${{ secrets.ARCHKEEL_5_APPROVALS }}
           PYTHONPATH: ${{ github.workspace }}/src
         run: |
-          if [[ "${RELEASE_TAG#v}" == "5.0.0" ]]; then
-            : "${TRUSTED_BASE:?Set ARCHKEEL_5_TRUSTED_BASE to the approved commit ID}"
-            : "${CE_COMMIT:?Set ARCHKEEL_5_CE_COMMIT to the approved CE commit ID}"
-            : "${CE_TRUSTED_BASE:?Set ARCHKEEL_5_CE_TRUSTED_BASE to the approved base commit ID}"
-            : "${RELEASE_APPROVALS:?Set ARCHKEEL_5_APPROVALS to the independent approval records}"
-            approvals="$RUNNER_TEMP/release-approvals.json"
-            (umask 077; printf '%s' "$RELEASE_APPROVALS" > "$approvals")
-            unset RELEASE_APPROVALS
-            source=(build/native-wheels/archkeel-*-py3-none-manylinux_2_17_x86_64.whl)
-            wheel_sha256=$(sha256sum "${source[0]}" | cut -d' ' -f1)
-            make type-reach-setup
-            python3 -m tools.release_system gate \
-              dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$RELEASE_COMMIT" \
-              --wheel-sha256 "$wheel_sha256" --trusted-base "$TRUSTED_BASE" \
-              --ce-root test-artifacts/release-ce --ce-commit "$CE_COMMIT" \
-              --ce-trusted-base "$CE_TRUSTED_BASE" --approvals "$approvals" \
-              --output test-artifacts/release-gate
-          fi
+          python3 -m tools.release_system \
+            dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl "$CE_COMMIT" \
+            --ce-root test-artifacts/release-ce
 
-      - name: Keep the final 5.0 frame reports and backlog
+      - name: Upload the CE frame
         if: ${{ always() && (github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0') }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: release-gate
-          path: test-artifacts/release-gate/
+          name: release-ce-frame
+          path: test-artifacts/release-ce-frame/
           if-no-files-found: warn
 
       - name: Build and verify the plugin archive separately
@@ -191,23 +201,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m tools.publish_release
-
-  refresh-report-gallery:
-    name: Verify and publish current Main reports
-    needs: publish
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Verify and publish reports from Main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
-          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
-            echo "Release tag is no longer current Main; skipping report refresh."
-            exit 0
-          fi
-          gh workflow run full-verification.yml --ref main --repo "$GITHUB_REPOSITORY"

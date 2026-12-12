@@ -1,0 +1,90 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+# The workspace lives in native/: a root Cargo.toml would be a stray file in the repository root.
+[workspace]
+resolver = "2"
+members = ["facts", "wire", "snapshot", "build-support", "typescript", "rust", "store", "dart-grammar", "pytext", "contract", "model", "eval", "core", "dart", "python", "report", "collect"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.97"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+archkeel-build-support = { path = "build-support" }
+archkeel-facts = { path = "facts" }
+archkeel-pytext = { path = "pytext" }
+archkeel-snapshot = { path = "snapshot" }
+archkeel-wire = { path = "wire" }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+# AD-345: the JSON schema of archkeel-facts is generated from the types. The exact pin keeps the
+# committed schema stable: a new schemars release can change the generated text.
+schemars = { version = "=1.2.3", default-features = false, features = ["derive", "std"] }
+serde = { version = "1.0", features = ["derive"] }
+# `preserve_order`: the order of `paths` keys and of `exports` conditions decides the result.
+serde_json = { version = "1.0", features = ["preserve_order"] }
+# The Rust collector reads source with `syn`, the parser of proc macros. The `span-locations`
+# feature gives the line and column of a token outside a proc macro.
+proc-macro2 = { version = "1.0", features = ["span-locations"] }
+syn = { version = "3.0", default-features = false, features = ["full", "visit", "parsing", "clone-impls"] }
+sha2 = "0.10"
+tree-sitter = "0.25"
+# The contract parser checks a Python identifier (`str.isidentifier`) with the XID tables.
+unicode-ident = "1.0"
+# AD-334: the parser of the native Python collector. A 0.0.x release can change the tree, so the
+# pin is exact and an update is its own change, checked with the parse parity tests.
+ruff_python_ast = "=0.0.21"
+ruff_python_parser = "=0.0.21"
+ruff_text_size = "=0.0.21"
+# AD-334: `pyproject.toml` as `tomllib` reads it (TOML 1.0); an invalid file is `metadata_invalid`.
+toml = { version = "=0.8.23", default-features = false, features = ["parse"] }
+# The grammar release of the Python collector (`tree-sitter-typescript` in uv.lock).
+tree-sitter-typescript = "=0.23.2"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# AD-364: the contract parity probe runs about 26 000 cases; opt-level 1 cuts its run time to a
+# third and keeps the debug build of the other targets.
+[profile.parity]
+inherits = "dev"
+opt-level = 1
+
+# AD-317: the wheel binary. A panic aborts the process, and the host reports execution_error.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
+# An arithmetic overflow (+, -, *) stops the scan instead of wrapping. An `as` cast still
+# truncates without a check: `clippy::cast_possible_truncation` counts those in `make native-report`.
+overflow-checks = true
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# A panic aborts the process (AD-317) and ends the whole scan: a failure must be a value.
+unwrap_used = "deny"
+expect_used = "deny"
+# AD-327: a panic ends the whole scan; no panic family macro in non-test code.
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+# AD-327: size and shape ratchets. Thresholds are in clippy.toml. A function above a limit carries
+# `#[expect(..., reason = ...)]`, and the expectation fails the build once the function is fixed.
+too_many_lines = "warn"
+too_many_arguments = "warn"
+cognitive_complexity = "warn"
+excessive_nesting = "warn"
+# AD-327: reports only. `make native-report` counts them; they do not block.

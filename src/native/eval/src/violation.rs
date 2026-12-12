@@ -1,0 +1,486 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Evaluated violations with stable identities and evidence.
+use archkeel_facts::identity::{stable_id, Part};
+use archkeel_model::{Import, Module, ModuleId, Reason};
+
+#[derive(Default)]
+pub(crate) struct Check {
+    pub(crate) violations: Vec<Violation>,
+    pub(crate) holds: Vec<Reason>,
+}
+
+impl From<Vec<Violation>> for Check {
+    fn from(violations: Vec<Violation>) -> Self {
+        Self {
+            violations,
+            holds: Vec::new(),
+        }
+    }
+}
+
+/// One violation of a rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Violation {
+    /// `file_size`: a selected file over the limit.
+    FileSize(Box<crate::file_size::OversizedFile>),
+    /// `signature_conformity`: a declared signature that differs from the measured signature text.
+    SignatureMismatch(Box<crate::signature_annotation::MismatchedSignature>),
+    /// `complete_assignment`: a module below `source` with zero or many owners.
+    Unassigned {
+        /// The id of the violation record.
+        id: String,
+        /// The id of the rule that the violation breaks.
+        rule: String,
+        /// The source side that the rule names.
+        source: String,
+        /// The module record that the violation is about.
+        module: ModuleId,
+        /// The name of the module.
+        name: String,
+        /// The id of the fact record that the violation cites.
+        fact_id: String,
+        /// The evidence rows that back the violation.
+        evidence: String,
+    },
+    /// `root_layout`: a direct child of `root` that is not an allowed child.
+    NotAllowedChild {
+        /// The id of the violation record.
+        id: String,
+        /// The id of the rule that the violation breaks.
+        rule: String,
+        /// The root whose layout the rule fixes.
+        root: String,
+        /// The direct child of the root that the rule rejects.
+        child: String,
+        /// The children that the rule allows.
+        allowed: Vec<String>,
+        /// The module record that the violation cites.
+        record: ModuleId,
+        /// The id of the fact record that the violation cites.
+        fact_id: String,
+        /// The evidence rows that back the violation.
+        evidence: String,
+    },
+    /// `external_dependency_scope`: an import of `dependency` from a source that it does not allow.
+    OutsideScope {
+        /// The id of the violation record.
+        id: String,
+        /// The id of the rule that the violation breaks.
+        rule: String,
+        /// The external dependency that the rule names.
+        dependency: String,
+        /// The import or module record that the violation cites.
+        cited: Cited,
+    },
+    /// `complete_external_scope`: an import below `source` of an external `dependency` that no
+    /// rule declares.
+    Undeclared {
+        /// The id of the violation record.
+        id: String,
+        /// The id of the rule that the violation breaks.
+        rule: String,
+        /// The source side that the rule names.
+        source: String,
+        /// The external dependency that the rule names.
+        dependency: String,
+        /// The import or module record that the violation cites.
+        cited: Cited,
+    },
+    /// `forbidden_dependency`: an import that the rule rejects.
+    Forbidden {
+        /// The id of the violation record.
+        id: String,
+        /// The id of the rule that the violation breaks.
+        rule: String,
+        /// The import or module record that the violation cites.
+        cited: Cited,
+        /// The imported name, when the import names one.
+        symbol: Option<String>,
+        /// True when the import sits under `TYPE_CHECKING`.
+        under_type_checking: bool,
+        /// The hops of an indirect chain, whose ends `cited` names; empty for a direct import.
+        chain: Vec<CycleStep>,
+    },
+    /// `sibling_isolation`: an import from the member `source` to another member.
+    Peer {
+        /// The id of the violation record.
+        id: String,
+        /// The id of the rule that the violation breaks.
+        rule: String,
+        /// The import or module record that the violation cites.
+        cited: Cited,
+        /// The source side that the rule names.
+        source: String,
+    },
+    /// `complete_requires`: an import between two components that no `requires` entry covers.
+    Unrequired {
+        /// The id of the violation record.
+        id: String,
+        /// The id of the rule that the violation breaks.
+        rule: String,
+        /// The import or module record that the violation cites.
+        cited: Cited,
+        /// The component of the importing module.
+        source_component: String,
+        /// The component of the imported module.
+        target_component: String,
+        /// A component grant exists, but no port permits this use.
+        has_grant: bool,
+        /// The written entry or operation owner, when known.
+        symbol: Option<String>,
+    },
+    /// `layer_order`: a `requires` entry from an inner to an outer layer.
+    OuterLayer(Box<Layered>),
+    /// `no_component_cycles`: a component or a module cycle (slice S7, AD-384).
+    Cycle(Box<Cyclic>),
+    /// A forbidden construct, with the original observation's identity and evidence.
+    Construct(Box<ConstructViolation>),
+    /// An import outside the target component's public interface.
+    PrivateImport {
+        /// The id of the violation record.
+        id: String,
+        /// The id of the rule that the violation breaks.
+        rule: String,
+        /// The import or module record that the violation cites.
+        cited: Cited,
+        /// The imported name, when the import names one.
+        symbol: Option<String>,
+        /// The component of the importing module.
+        source_component: String,
+        /// The component of the imported module.
+        target_component: String,
+        /// True when the target component declares a public interface (`public` / `provides`).
+        target_has_public: bool,
+    },
+    /// A re-export that publishes a name outside its package which the component of its module
+    /// does not list in `public` (AD-608).
+    Publication(Box<Published>),
+    /// `unused_public`: a public item that no other component uses (AD-670).
+    UnusedPublic(Box<UnusedItem>),
+}
+
+/// A public item that no other component uses (AD-670).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnusedItem {
+    /// The id of the violation record.
+    pub id: String,
+    /// The id of the rule that the violation breaks.
+    pub rule: String,
+    /// The module that defines the item.
+    pub module: String,
+    /// The name of the item.
+    pub name: String,
+    /// The kind of the item, as the symbol facts name it.
+    pub kind: &'static str,
+    /// The original symbol fact.
+    pub fact_id: String,
+    /// The evidence rows of its definition.
+    pub evidence: Vec<String>,
+}
+
+/// A name that a re-export publishes outside its package, unlisted in `public` (AD-608).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Published {
+    /// The id of the violation record.
+    pub id: String,
+    /// The id of the rule that the violation breaks.
+    pub rule: String,
+    /// The re-export record that the violation cites.
+    pub cited: Cited,
+    /// The published name.
+    pub name: String,
+    /// The component that publishes it.
+    pub component: String,
+}
+
+/// The row data of a forbidden construct, without a verdict or a scope claim.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConstructViolation {
+    /// The id of the violation record.
+    pub id: String,
+    /// The id of the rule that the violation breaks.
+    pub rule: String,
+    /// The source side that the rule names.
+    pub source: String,
+    /// The component that owns the construct.
+    pub owner: String,
+    /// The name of the construct.
+    pub construct: String,
+    /// The ids of the facts that the violation rests on.
+    pub facts: Vec<String>,
+    /// The evidence rows that back the violation.
+    pub evidence: Vec<String>,
+    /// Where the facts of the violation come from.
+    pub provenance: Vec<String>,
+    /// The selector of the construct rule.
+    pub selector: Option<archkeel_contract::ConstructSelector>,
+}
+
+/// The record of a cycle violation: its members and the imports between two members.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cyclic {
+    /// The id of the violation record.
+    pub id: String,
+    /// The id of the rule that the violation breaks.
+    pub rule: String,
+    /// The members, sorted: component labels or module names.
+    pub members: Vec<String>,
+    /// The ids of the imports between two members, sorted.
+    pub facts: Vec<String>,
+    /// The evidence of those imports, sorted, with each repeat.
+    pub evidence: Vec<String>,
+    /// The distinct `(source, target)` module pairs of a module cycle, sorted; `None` for a
+    /// component cycle.
+    pub edges: Option<Vec<[String; 2]>>,
+    /// One closed path through the members, in order (AD-484): empty only when the members have
+    /// no closed path of imports.
+    pub path: Vec<CycleStep>,
+}
+
+/// What supports a cycle's cited closed path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EvidenceOrigin {
+    /// Each hop has an observed import.
+    Observed,
+    /// At least one hop needs a declared possible import.
+    Declared,
+    /// The cited path is absent, open, or lacks source evidence.
+    Unspecified,
+}
+
+impl Cyclic {
+    /// Classify the cited proof independently of the verdict.
+    pub fn evidence_origin(&self) -> EvidenceOrigin {
+        let closed = self
+            .path
+            .first()
+            .zip(self.path.last())
+            .is_some_and(|(first, last)| first.from == last.to)
+            && self.path.windows(2).all(|pair| pair[0].to == pair[1].from);
+        if !closed
+            || self
+                .path
+                .iter()
+                .any(|step| step.imports.is_empty() || step.evidence.is_empty())
+        {
+            EvidenceOrigin::Unspecified
+        } else if self.path.iter().any(|step| step.possible) {
+            EvidenceOrigin::Declared
+        } else {
+            EvidenceOrigin::Observed
+        }
+    }
+}
+
+/// One step of the path of a cycle: two members and the imports that make the step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CycleStep {
+    /// True when this step has no support other than declared possible imports.
+    pub possible: bool,
+    /// The importing side of the edge.
+    pub from: String,
+    /// The target of the import as written.
+    pub to: String,
+    /// The owner of `from`, or `None` when the module has no unique owner.
+    pub from_component: Option<String>,
+    /// The component of the target, when it has one.
+    pub to_component: Option<String>,
+    /// The ids of the imports of the step, sorted.
+    pub imports: Vec<String>,
+    /// The evidence of those imports, sorted.
+    pub evidence: Vec<String>,
+}
+
+/// The record of a `layer_order` violation: the components, their layers and the contract cites.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Layered {
+    /// The id of the violation record.
+    pub id: String,
+    /// The id of the rule that the violation breaks.
+    pub rule: String,
+    /// The id of the receipt of the rule (`stable_id("RULE-EVALUATION", scope, rule)`).
+    pub receipt: String,
+    /// The evidence of the contract file.
+    pub evidence: String,
+    /// The component of the importing module.
+    pub source_component: String,
+    /// The component of the imported module.
+    pub target_component: String,
+    /// The layer of the source module.
+    pub source_layer: String,
+    /// The layer of the target module.
+    pub target_layer: String,
+    /// Why the rule exists, as the contract states it.
+    pub rationale: String,
+}
+
+/// The import record that a violation cites.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cited {
+    /// True when the dependency is possible by declaration, not observed.
+    pub possible: bool,
+    /// The import that the violation cites.
+    pub import: Option<String>,
+    /// The module that holds the import.
+    pub source_module: String,
+    /// The module that the import reaches.
+    pub target_module: String,
+    /// The contract ID assigned to the source module in the evaluated model.
+    pub source_component: Option<String>,
+    /// The contract ID assigned to the target module in the evaluated model.
+    pub target_component: Option<String>,
+    /// The evidence rows that back the violation.
+    pub evidence: Vec<String>,
+}
+
+impl Cited {
+    /// The violation id (`stable_id("VIO", rule, import id)`), the rule and the cited import.
+    pub(crate) fn of(rule: &str, import: &Import) -> (String, String, Self) {
+        let id = stable_id("VIO", &[Part::Text(rule), Part::Text(import.id())]);
+        let cited = Cited {
+            possible: import.declared(),
+            import: Some(import.id().to_owned()),
+            source_module: import.source_module().to_owned(),
+            target_module: import.target_module().to_owned(),
+            source_component: None,
+            target_component: None,
+            evidence: import.evidence().to_vec(),
+        };
+        (id, rule.to_owned(), cited)
+    }
+}
+
+impl Violation {
+    /// State which permission is missing for a requires violation.
+    pub fn requires_cause(has_grant: bool) -> &'static str {
+        match has_grant {
+            true => "missing dependency port",
+            false => "undeclared component dependency",
+        }
+    }
+    pub(crate) fn unassigned(rule: &str, source: &str, module: ModuleId, row: &Module) -> Self {
+        // Keep the existing finding ID when its citation uses the original file record.
+        let subject = stable_id("MOD", &[Part::Text(row.name())]);
+        Violation::Unassigned {
+            id: stable_id("VIO", &[Part::Text(rule), Part::Text(&subject)]),
+            rule: rule.to_owned(),
+            source: source.to_owned(),
+            module,
+            name: row.name().to_owned(),
+            fact_id: row.fact_id().to_owned(),
+            evidence: row.evidence().to_owned(),
+        }
+    }
+
+    pub(crate) fn not_allowed(
+        rule: &str,
+        root: &str,
+        child: &str,
+        allowed: &[&str],
+        record: ModuleId,
+        row: &Module,
+    ) -> Self {
+        let mut allowed: Vec<String> = allowed.iter().map(|item| (*item).to_owned()).collect();
+        allowed.sort();
+        Violation::NotAllowedChild {
+            id: stable_id("VIO", &[Part::Text(rule), Part::Text(child)]),
+            rule: rule.to_owned(),
+            root: root.to_owned(),
+            child: child.to_owned(),
+            allowed,
+            record,
+            fact_id: row.fact_id().to_owned(),
+            evidence: row.evidence().to_owned(),
+        }
+    }
+
+    pub(crate) fn outside_scope(rule: &str, dependency: &str, import: &Import) -> Self {
+        let (id, rule, cited) = Cited::of(rule, import);
+        let dependency = dependency.to_owned();
+        Violation::OutsideScope {
+            id,
+            rule,
+            dependency,
+            cited,
+        }
+    }
+
+    pub(crate) fn undeclared(rule: &str, source: &str, dependency: &str, import: &Import) -> Self {
+        let (id, rule, cited) = Cited::of(rule, import);
+        let (source, dependency) = (source.to_owned(), dependency.to_owned());
+        Violation::Undeclared {
+            id,
+            rule,
+            source,
+            dependency,
+            cited,
+        }
+    }
+
+    pub(crate) fn forbidden(rule: &str, import: &Import) -> Self {
+        let (id, rule, cited) = Cited::of(rule, import);
+        Violation::Forbidden {
+            id,
+            rule,
+            cited,
+            symbol: import.symbol().map(str::to_owned),
+            under_type_checking: import.under_type_checking(),
+            chain: Vec::new(),
+        }
+    }
+
+    pub(crate) fn peer(rule: &str, source: &str, import: &Import) -> Self {
+        let (id, rule, cited) = Cited::of(rule, import);
+        Violation::Peer {
+            id,
+            rule,
+            cited,
+            source: source.to_owned(),
+        }
+    }
+
+    pub(crate) fn publication(rule: &str, component: &str, name: &str, import: &Import) -> Self {
+        let (_, rule, cited) = Cited::of(rule, import);
+        let id = stable_id(
+            "VIO",
+            &[Part::Text(&rule), Part::Text(import.id()), Part::Text(name)],
+        );
+        Self::Publication(Box::new(Published {
+            id,
+            rule,
+            cited,
+            name: name.to_owned(),
+            component: component.to_owned(),
+        }))
+    }
+    /// The stable id of a violation.
+    pub fn id(&self) -> &str {
+        self.head()[0]
+    }
+    /// The id of the rule that the violation breaks.
+    pub fn rule(&self) -> &str {
+        self.head()[1]
+    }
+    fn head(&self) -> [&str; 2] {
+        match self {
+            Violation::Unassigned { id, rule, .. }
+            | Violation::NotAllowedChild { id, rule, .. }
+            | Violation::OutsideScope { id, rule, .. }
+            | Violation::Undeclared { id, rule, .. }
+            | Violation::Forbidden { id, rule, .. }
+            | Violation::Peer { id, rule, .. }
+            | Violation::Unrequired { id, rule, .. }
+            | Violation::PrivateImport { id, rule, .. } => [id, rule],
+            Violation::FileSize(row) => [&row.id, &row.rule],
+            Violation::SignatureMismatch(row) => [&row.id, &row.rule],
+            Violation::Publication(found) => [&found.id, &found.rule],
+            Violation::OuterLayer(layered) => [&layered.id, &layered.rule],
+            Violation::Cycle(cyclic) => [&cyclic.id, &cyclic.rule],
+            Violation::Construct(row) => [&row.id, &row.rule],
+            Violation::UnusedPublic(row) => [&row.id, &row.rule],
+        }
+    }
+}

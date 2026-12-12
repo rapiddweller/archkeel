@@ -17,8 +17,6 @@ and an unused class without a leading underscore are FAIL; a name with one is pr
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import shutil
 import subprocess
@@ -28,8 +26,11 @@ from typing import Any
 import pytest
 from core_support import run
 from corpus_support import commit_tree
+from rust_repository import APP as APP_MANIFEST
 from rust_repository import component, repository, rule, statuses, validate
+from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
+from v6_tree import node, provides, write_tree
 
 from archkeel.cli import core_only
 
@@ -79,11 +80,6 @@ def _rust(root: Path, binary: Path, files: dict[str, str], **fields: Any) -> dic
     unused = rule("UNUSED", "unused_public", source="native.base_crate", **fields)
     parts = (component("base", "base_crate"), component("app", "app", ("base",)))
     repository(root, binary, sources, parts, (unused,))
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.16.0"
-    path.write_text(json.dumps(contract, indent=2))
-    commit_tree(root)
     _rustc_accepts(root)
     return validate(root)
 
@@ -95,6 +91,7 @@ def _targets(result: dict[str, Any]) -> list[str]:
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
 
 
+@needs_rustc_dev
 def test_each_unused_function_and_constant_fails_and_each_proven_use_passes(
     core_binary: Path, tmp_path: Path
 ) -> None:
@@ -107,6 +104,7 @@ def test_each_unused_function_and_constant_fails_and_each_proven_use_passes(
     ]
 
 
+@needs_rustc_dev
 def test_item_kinds_limit_the_rule_and_an_unlisted_external_user_fails(
     core_binary: Path, tmp_path: Path
 ) -> None:
@@ -118,6 +116,7 @@ def test_item_kinds_limit_the_rule_and_an_unlisted_external_user_fails(
     ]
 
 
+@needs_rustc_dev
 def test_a_rust_run_without_a_violation_is_unknown_and_never_passes(
     core_binary: Path, tmp_path: Path
 ) -> None:
@@ -132,10 +131,72 @@ def test_a_rust_run_without_a_violation_is_unknown_and_never_passes(
     assert _targets(result) == []
 
 
+@needs_rustc_dev
 def test_a_malformed_external_user_refuses_the_contract(core_binary: Path, tmp_path: Path) -> None:
     bad = {**USER, "symbol": "native.base_crate.external"}
     result = _rust(tmp_path, core_binary, {}, external_users=[bad])
     assert "module:Name" in json.dumps(result), result
+
+
+@needs_rustc_dev
+def test_a_build_script_counts_but_a_test_target_does_not(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "compiler-cache"
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    base = {
+        **component("base", "base_crate"),
+        "public": ["native.base_crate:build_only", "native.base_crate:test_only"],
+    }
+    app = component("app", "app", ("base",))
+    unused = rule("UNUSED", "unused_public", source="native.base_crate")
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            "crates/base/src/lib.rs": (
+                "mod inner;\npub use inner::build_only;\npub fn test_only() {}\n"
+            ),
+            "crates/base/src/inner.rs": "pub fn build_only() {}\n",
+            "crates/base/tests/consumer.rs": (
+                "#[test] fn uses_item() { base_crate::test_only(); }\n"
+            ),
+            "crates/app/Cargo.toml": APP_MANIFEST
+            + '[build-dependencies]\nbase-crate = { path = "../base" }\n',
+            "crates/app/build.rs": "fn main() { base_crate::build_only(); }\n",
+            "crates/app/src/lib.rs": "",
+        },
+        (base, app),
+        (unused,),
+    )
+    subprocess.run(
+        [
+            "cargo",
+            "check",
+            "--all-targets",
+            "--locked",
+            "--offline",
+            "--target-dir",
+            str(tmp_path / "target"),
+        ],
+        cwd=root / "crates",
+        check=True,
+        capture_output=True,
+    )
+    result = validate(root)
+    assert statuses(result)["UNUSED"] == "FAIL"
+    assert _targets(result) == ["native.base_crate:test_only"]
+    [receipt] = cache.glob("work-v2/*/default/raw/consumer-*-test.jsonl")
+    build, table, *records = map(json.loads, receipt.read_text().splitlines())
+    assert build["target_kind"] == "test"
+    assert any(
+        row["k"] == "door_site"
+        and (site := row["site"])
+        and site[0] == 0
+        and site[3] is not None
+        and table["v"][site[3]] == "test_only"
+        for row in records
+    )
 
 
 PY_BASE = (
@@ -153,23 +214,21 @@ def _python(root: Path, binary: Path, app: str, users: tuple[str, ...] = ()) -> 
         "pkg/app/__init__.py": app,
         "docs/target.md": "# Target\n",
         "archkeel.toml": '[scan]\nlanguage = "python"\nroots = ["pkg"]\nnamespace = "pkg"\n'
-        'python = "3.12"\ncontract = "architecture-contract.json"\n',
+        'python = "3.12"\n',
     }
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
-    parts = [
-        {**component(label, label), "packages": [f"pkg.{label}"], "requires": []}
-        for label in ("base", "app")
-    ]
     unused = rule("UNUSED", "unused_public", source="pkg.base")
     unused["provenance"] = ["docs/target.md"]
     if users:
         unused["external_users"] = [{**USER, "symbol": symbol} for symbol in users]
-    for part in parts:
-        part["provenance"] = ["docs/target.md"]
-    contract = {"schema_version": "3.16.0", "components": parts, "rules": [unused]}
-    (root / "architecture-contract.json").write_text(json.dumps(contract, indent=2))
+    public = {name: f"pkg.base:{name}" for name in ("used", "unused", "Shape")}
+    write_tree(
+        root,
+        node("pkg", rules=[unused]),
+        {"pkg/base": node("base", provides=provides(public)), "pkg/app": node("app")},
+    )
     commit_tree(root)
     truth = subprocess.run(
         ["python3.12", "-I", "-c", "import sys; sys.path.insert(0, '.'); import pkg.app"],
@@ -199,30 +258,13 @@ def test_python_states_every_public_symbol_so_a_run_can_pass(
 
 
 @pytest.mark.skipif(shutil.which("python3.12") is None, reason="python3.12 is the oracle")
-def test_a_pass_that_rests_on_stated_external_users_is_never_a_bare_pass(
+def test_stated_external_users_without_approval_do_not_make_a_pass(
     core_binary: Path, tmp_path: Path
 ) -> None:
-    """#1549: the two items without a user pass only because the contract states an external
-    user of each. The rule reads "PASS under 2 stated external users" in the frame and the
-    text. The entry of a used item is no premise: a proven user holds that item. (The run of this
-    plant stays UNKNOWN for its contract hygiene; the header of a PASS run is in
-    `test_cli_text_output.py`.)"""
+    """A declared external user is not proof of an approved decision."""
     users = ("pkg.base:Shape", "pkg.base:unused", "pkg.base:used")
     result = _python(tmp_path, core_binary, PY_APP_ONE, users)
     frame = result["frame"]
-    assert frame["rules"]["UNUSED"][1] == "PASS", frame.get("explained")
-    assert {p["subject"] for p in frame["premises"]["UNUSED"]} == {
-        "pkg.base:Shape",
-        "pkg.base:unused",
-    }
-    assert {p["kind"] for p in frame["premises"]["UNUSED"]} == {"external_user"}
-    assert frame["assuming"] == "2 stated external users"
-    assert "assumed" not in frame and "trojan_horse_reach" not in frame
-    output = io.StringIO()
-    with pytest.MonkeyPatch.context() as patch, contextlib.redirect_stdout(output):
-        patch.setattr(core_only, "locate_core", lambda: core_binary)
-        core_only.run(["validate", "--text", "--root", str(tmp_path)])
-    text = output.getvalue()
-    assert "PASS under 2 stated external users (1 rule); a premise is not a proof:" in text
-    assert "stated external users: pkg.base:Shape, pkg.base:unused" in text
-    assert "UNUSED: under pkg.base:Shape, pkg.base:unused" in text
+    assert frame["rules"]["UNUSED"][1] == "UNKNOWN", frame.get("explained")
+    assert "UNUSED" not in frame.get("premises", {})
+    assert "external_user has no approved decision" in frame["explained"]["UNUSED"]

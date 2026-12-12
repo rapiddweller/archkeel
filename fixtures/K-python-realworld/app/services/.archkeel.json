@@ -1,0 +1,124 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "product-policy",
+  "responsibilities": [
+    "Apply account, authentication, article, and comment policy, including password and JWT helpers."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "check_article_exists",
+          "binding": "app.services.articles:check_article_exists"
+        },
+        {
+          "name": "get_slug_for_article",
+          "binding": "app.services.articles:get_slug_for_article"
+        },
+        {
+          "name": "check_user_can_modify_article",
+          "binding": "app.services.articles:check_user_can_modify_article"
+        },
+        {
+          "name": "check_username_is_taken",
+          "binding": "app.services.authentication:check_username_is_taken"
+        },
+        {
+          "name": "check_email_is_taken",
+          "binding": "app.services.authentication:check_email_is_taken"
+        },
+        {
+          "name": "check_user_can_modify_comment",
+          "binding": "app.services.comments:check_user_can_modify_comment"
+        },
+        {
+          "name": "create_jwt_token",
+          "binding": "app.services.jwt:create_jwt_token"
+        },
+        {
+          "name": "create_access_token_for_user",
+          "binding": "app.services.jwt:create_access_token_for_user"
+        },
+        {
+          "name": "get_username_from_token",
+          "binding": "app.services.jwt:get_username_from_token"
+        },
+        {
+          "name": "generate_salt",
+          "binding": "app.services.security:generate_salt"
+        },
+        {
+          "name": "verify_password",
+          "binding": "app.services.security:verify_password"
+        },
+        {
+          "name": "get_password_hash",
+          "binding": "app.services.security:get_password_hash"
+        }
+      ]
+    }
+  ],
+  "modules": [
+    "app.services.articles",
+    "app.services.authentication",
+    "app.services.comments",
+    "app.services.jwt",
+    "app.services.security"
+  ],
+  "constants": [
+    {
+      "name": "JWT_SUBJECT",
+      "type": "text",
+      "binding": "app.services.jwt:JWT_SUBJECT"
+    },
+    {
+      "name": "ALGORITHM",
+      "type": "text",
+      "binding": "app.services.jwt:ALGORITHM"
+    },
+    {
+      "name": "ACCESS_TOKEN_EXPIRE_MINUTES",
+      "type": "Object",
+      "binding": "app.services.jwt:ACCESS_TOKEN_EXPIRE_MINUTES"
+    },
+    {
+      "name": "pwd_context",
+      "type": "CryptContext",
+      "binding": "app.services.security:pwd_context"
+    }
+  ],
+  "requires": [
+    {
+      "component": "postgres-adapter",
+      "rationale": "Product policy and identity services directly imports these source modules.",
+      "through": [],
+      "modules": [
+        "app.db.errors",
+        "app.db.repositories.articles",
+        "app.db.repositories.users"
+      ]
+    },
+    {
+      "component": "product-contracts",
+      "rationale": "Product policy and identity services directly imports these source modules.",
+      "through": [],
+      "modules": [
+        "app.models.domain.articles",
+        "app.models.domain.comments",
+        "app.models.domain.users",
+        "app.models.schemas.jwt"
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "CryptContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "Object"
+    }
+  ]
+}

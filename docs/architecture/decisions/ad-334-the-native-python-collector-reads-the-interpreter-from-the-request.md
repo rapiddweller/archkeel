@@ -2,6 +2,8 @@
 
 **Status.** Accepted. PR 5 slice 1 of issue #880 (decisions of 2026-11-09 and 2026-11-10, Q2).
 
+**Amendment (owner decision of 2026-12-01).** The `dump` feature has one use: plain `--dump`, which prints the parse outcome of each file for the parse corpus tests. All other dump modes are deleted (AD-377).
+
 **Decision.**
 1. **Protocol 10.0.0.** It is the request of the native Python collector only. It has the scope
    of 9.0.0 and the resolver `{"language": "python", "phase": "imports", "interpreter": {...}}`.

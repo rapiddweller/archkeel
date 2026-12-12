@@ -15,9 +15,14 @@ from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli.core_schema import LIVE_SCHEMAS
+
 
 def files_of_the_package() -> None:
     assert not files("archkeel").joinpath("_version.py").is_file()
+    notices = files("archkeel").joinpath("cli", "assets", "explorer-react-flow-licenses.txt")
+    assert notices.read_text(encoding="utf-8").strip()
     scripts = {
         entry.name: entry.value
         for entry in distribution("archkeel").entry_points
@@ -28,84 +33,9 @@ def files_of_the_package() -> None:
         "archkeel-mcp": "archkeel.explorer_mcp:main",
     }
     schemas = files("archkeel").joinpath("schema")
-    result_schema = json.loads(
-        schemas.joinpath("command-result.schema.json").read_text(encoding="utf-8")
-    )
-    assert result_schema["$id"] == "urn:archkeel:command-result:6.0.0"
-    for version in ("1.0.0", "1.1.0", "1.2.0", "1.3.0"):
-        name = f"studio-api-{version[:-2]}.schema.json"
-        studio_api = json.loads(schemas.joinpath(name).read_text("utf-8"))
-        assert studio_api["$id"] == f"urn:archkeel:studio-api:{version}"
-    assert "expectation_fulfilled" in result_schema["required"]
-    source_facts_5 = json.loads(
-        schemas.joinpath("source-facts-5.0.schema.json").read_text(encoding="utf-8")
-    )
-    assert source_facts_5["$id"] == "https://archkeel.dev/schema/source-facts/5.0.0"
-    python_2_7 = json.loads(
-        schemas.joinpath("architecture-ir-python-decoded-2.7.schema.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert python_2_7["$id"] == "urn:archkeel:architecture-ir:python-decoded:2.7.0"
-    assert python_2_7["properties"]["calls"]["items"]["allOf"][1]["properties"]["data"][
-        "properties"
-    ]["call_binding"]["oneOf"][1]["$ref"] == (
-        "https://archkeel.dev/schema/source-facts/5.0.0#/$defs/CallBinding"
-    )
-    assert source_facts_5["$defs"]["CallBinding"]["required"] == [
-        "origin",
-        "target",
-        "evidence_ids",
-    ]
-    for name in (
-        "architecture-ir-common.schema.json",
-        "architecture-ir-python-decoded.schema.json",
-        "architecture-contract.schema.json",
-        "architecture-projection.schema.json",
-        "architecture-command.schema.json",
-        "architecture-command-2.0.schema.json",
-        "command-result-7.0.schema.json",
-        "command-result-8.0.schema.json",
-        "command-result-9.0.schema.json",
-        "command-result-10.0.schema.json",
-        "command-result-11.0.schema.json",
-        "command-result-12.0.schema.json",
-        "command-result-13.0.schema.json",
-        "architecture-ir-decoded-2.1.schema.json",
-        "architecture-ir-python-decoded-2.1.schema.json",
-        "architecture-ir-decoded-2.2.schema.json",
-        "architecture-ir-python-decoded-2.2.schema.json",
-        "architecture-ir-decoded-2.3.schema.json",
-        "architecture-ir-python-decoded-2.3.schema.json",
-        "architecture-ir-decoded-2.4.schema.json",
-        "architecture-ir-python-decoded-2.4.schema.json",
-        "architecture-ir-decoded-2.5.schema.json",
-        "architecture-ir-python-decoded-2.5.schema.json",
-        "architecture-contract-3.8.schema.json",
-        "architecture-ir-decoded-2.8.schema.json",
-        "architecture-ir-python-decoded-2.8.schema.json",
-        "architecture-contract-3.14.schema.json",
-        "architecture-contract-3.15.schema.json",
-        "architecture-contract-3.16.schema.json",
-        "architecture-contract-3.17.schema.json",
-        "architecture-contract-3.18.schema.json",
-        "architecture-contract-3.19.schema.json",
-        "architecture-contract-3.20.schema.json",
-        "architecture-contract-3.21.schema.json",
-        "architecture-contract-3.22.schema.json",
-        "architecture-contract-3.23.schema.json",
-        "architecture-contract-3.24.schema.json",
-        "architecture-contract-3.25.schema.json",
-        "architecture-contract-3.26.schema.json",
-        "architecture-ir-decoded-2.9.schema.json",
-        "architecture-ir-python-decoded-2.9.schema.json",
-        "architecture-ir-decoded-2.10.schema.json",
-        "architecture-ir-python-decoded-2.10.schema.json",
-        "source-facts-4.0.schema.json",
-        "source-facts-5.0.schema.json",
-        "source-facts.schema.json",
-    ):
-        assert json.loads(schemas.joinpath(name).read_text(encoding="utf-8"))["$id"]
+    # The live schemas come from the one list in `core_schema.py`; each must ship and parse as JSON.
+    for live in LIVE_SCHEMAS:
+        assert json.loads(schemas.joinpath(live).read_text(encoding="utf-8")), live
 
 
 def cli(*args: str) -> subprocess.CompletedProcess[str]:
@@ -118,11 +48,11 @@ def cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def refusal(run: subprocess.CompletedProcess[str], kind: str) -> str:
-    """The message of a typed refusal: exit 2, status UNKNOWN, no verdict and no traceback."""
+    """The message of a typed refusal: exit 2, no verdict (status null, AD-735) and no traceback."""
     assert run.returncode == 2, (run.stdout, run.stderr)
     assert "Traceback" not in run.stderr, run.stderr
     result = json.loads(run.stdout)
-    assert result["status"] == "UNKNOWN" and result["exit_code"] == 2, result
+    assert result["status"] is None and result["exit_code"] == 2, result  # AD-735
     assert set(result) == {"command", "outcome", "status", "exit_code", "refusal"}, result
     assert result["outcome"] == "command_refused", result  # AD-735: the head of every result
     assert result["refusal"]["kind"] == kind, result
@@ -149,20 +79,9 @@ def assert_clean_frame(run: subprocess.CompletedProcess[str], native: Path) -> N
 
 
 CONTRACT = {
-    "schema_version": "2.1.0",
-    "components": [
-        {
-            "id": "COMP-APP",
-            "label": "app",
-            "role": "component",
-            "packages": ["app.src"],
-            "responsibilities": ["Own the source."],
-            "forbidden_responsibilities": [],
-            "provenance": ["tsconfig.json", "architecture.md"],
-            "requires": [],
-            "decided_by": "architect",
-        }
-    ],
+    "schema": "archkeel-contract-6",
+    "id": "app",
+    "responsibilities": ["Own the source."],
     "rules": [
         {
             "id": "NO-CYCLES",
@@ -173,11 +92,6 @@ CONTRACT = {
         }
     ],
 }
-
-
-GRAPH = (
-    "# Architecture\n\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n    app\n```\n"
-)
 
 
 def commit(root: Path) -> None:
@@ -191,12 +105,10 @@ def clean_typescript_project(root: Path) -> None:
     (root / "src").mkdir()
     (root / "src/a.ts").write_text("export const a = 1;\n")
     (root / "tsconfig.json").write_text('{"include": ["src"]}\n')
-    (root / "architecture-contract.json").write_text(json.dumps(CONTRACT) + "\n")
-    # AD-466: contract hygiene asks for one marked component graph in a provenance document.
-    (root / "architecture.md").write_text(GRAPH)
+    (root / ".archkeel.json").write_text(json.dumps(CONTRACT) + "\n")
     (root / "archkeel.toml").write_text(
         '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+        'tsconfig = "tsconfig.json"\n'
     )
     commit(root)
 
@@ -204,21 +116,20 @@ def clean_typescript_project(root: Path) -> None:
 def commands() -> None:
     native = Path(str(files("archkeel").joinpath("_native")))
     held = sorted(item.name.replace(".exe", "") for item in native.iterdir())
-    assert held == [
-        "archkeel-core",
-        "archkeel-core.sha256",
-        "archkeel-rust-collector",
-        "archkeel-rust-collector.sha256",
-        "archkeel-typescript-collector",
-        "archkeel-typescript-collector.sha256",
-    ], held
+    assert held == ["archkeel-core", "archkeel-core.sha256"], held
     with TemporaryDirectory(prefix="archkeel-smoke-") as temporary:
         root = Path(temporary).resolve()
+        # Studio reads every static route at startup.
+        with _ExplorerServer(root / "unused.db", root, 0) as studio:
+            assert studio.assets["/"][0]
         clean_typescript_project(root)
         version = cli("--version")
         assert version.returncode == 0, version
         assert version.stdout == f"archkeel {distribution('archkeel').version}\n", version
         assert cli("--help").returncode == 0
+        contract_help = cli("contract", "--help")
+        assert contract_help.returncode == 0, contract_help
+        assert "revision" in contract_help.stdout and "edit" in contract_help.stdout, contract_help
         for command in ("studio", "explore"):
             help_page = cli(command, "--help")
             assert help_page.returncode == 0 and help_page.stdout.startswith(

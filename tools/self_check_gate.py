@@ -3,28 +3,48 @@
 # SPDX-License-Identifier: MIT
 """The integrity gate of the self-check run (AD-1260).
 
-Run: `python tools/self_check_gate.py <result.json>`. `make self-validate-system` calls it on the
-frame of the one system run, which holds the shell, the core and the studio; the gate checks each
-part on its own. It reads the JSON of `archkeel report --json` too.
+Run: `python tools/self_check_gate.py <result.json>` to inspect historical evidence.
+`make self-check` uses `--run` to check a live system run and its delivered frame.
+The gate checks each part on its own.
 
-The gate fails only when the run did not give a usable answer, or when the core says FAIL:
+The gate fails when the run did not give a usable answer, or a rule is FAIL or UNKNOWN:
 the file is missing, empty or not a result; the result is a refusal; it has no rule rows; a
-status is not PASS, FAIL or UNKNOWN; the core reports a FAIL or a violation; the counted
-violations differ from the listed ones; or the exit code is not the one that the statuses give.
-An UNKNOWN rule and a gap never fail the gate and never turn into a PASS: the core decides them.
+status is not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN; the core reports FAIL, UNKNOWN or a
+violation; the counted violations differ from the listed ones; or the exit code differs from
+the frame status.
+An UNKNOWN never turns into a PASS: the core decides the status.
 There is no comparison with another commit, no baseline and no label.
 """
 
 from __future__ import annotations
 
+import io
 import json
+import secrets
 import sys
 from collections import Counter
+from collections.abc import Mapping
+from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
+from archkeel.cli.core_binary import locate_core
+from archkeel.cli.core_binding import ProjectRoot
+from archkeel.cli.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
+from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.cli.core_frame import CoreError, Status
+from archkeel.cli.core_only import run
+from archkeel.explorer_verdict import _same_input
+
 SHOWN = 10
-STATUSES = ("PASS", "FAIL", "UNKNOWN")
+NODE = ".archkeel.json"
+# A system run names the tree by the root and one part configuration; the core finds the others.
+SELF_CONFIG = "src/native/archkeel.toml"
+# The two rules that every run reports once besides the rules of the root contract.
+BUILT_IN_RULES = ("FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED")
+STATUSES = tuple(status.value for status in Status)
+# The exit code of each status.
+EXIT_OF = {status.value: code for status, code in STATUS_EXIT.items()}
 
 
 def one(text: object) -> str:
@@ -32,12 +52,7 @@ def one(text: object) -> str:
     return " ".join(str(text).splitlines())
 
 
-def read(path: str) -> dict[str, Any]:
-    """The result object of a file; raise `ValueError` with the reason when it is none."""
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except OSError as error:
-        raise ValueError(f"{path} is missing or unreadable ({error.strerror})") from error
+def _parse_object(path: str, text: str) -> dict[str, Any]:
     try:
         found = json.loads(text)
     except ValueError as error:
@@ -47,8 +62,18 @@ def read(path: str) -> dict[str, Any]:
     return found
 
 
-def one_part(frame: dict[str, Any], rules: list[str], label: str) -> list[str]:
-    """The rule rows, the violations and the counts of one set of rules of a frame."""
+def read(path: str) -> dict[str, Any]:
+    """The result object of a file; raise `ValueError` with the reason when it is none."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as error:
+        raise ValueError(f"{path} is missing or unreadable ({error.strerror})") from error
+    return _parse_object(path, text)
+
+
+def rule_findings(frame: dict[str, Any], rules: list[str]) -> list[str]:
+    """The rule rows, the violations and the counts of the one rule set of a frame."""
+    label = ""
     rows = {rule: frame["rules"].get(rule) for rule in rules} if rules else {}
     if not rows or any(row is None for row in rows.values()):
         return [f"{label}the result has no rules, so it proves nothing"]
@@ -57,14 +82,14 @@ def one_part(frame: dict[str, Any], rules: list[str], label: str) -> list[str]:
     except (TypeError, IndexError, KeyError):
         return [f"{label}a rule row of the result has the wrong shape"]
     found = [
-        f"{label}rule {rule} has the status {status}, not PASS, FAIL or UNKNOWN"
+        f"{label}rule {rule} has the status {status}, not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN"
         for rule, status in sorted(statuses.items())
         if status not in STATUSES
     ]
     found += [
-        f"{label}rule {rule} is FAIL"
+        f"{label}rule {rule} is {status}"
         for rule, status in sorted(statuses.items())
-        if status == "FAIL"
+        if status in STATUSES and status not in ACCEPTED_STATUSES
     ]
     details = {rule: group for rule, group in (frame.get("details") or {}).items() if rule in rows}
     listed = [
@@ -81,40 +106,71 @@ def one_part(frame: dict[str, Any], rules: list[str], label: str) -> list[str]:
     return found
 
 
-def problems(result: dict[str, Any]) -> list[str]:
-    """Why the run is not a usable answer or says FAIL; empty when the gate is green.
-
-    The result is the JSON of `archkeel report --json` (the frame is inside) or a frame that
-    `--output` wrote. A frame of a system run holds its parts: each part is checked on its own
-    rules, so a FAIL or a violation of one part fails the gate (AD-1260 for each part).
-    """
+def _refusal(result: dict[str, Any]) -> str | None:
     if refusal := result.get("refusal"):
         kind = refusal.get("kind") if isinstance(refusal, dict) else refusal
         message = refusal.get("message") if isinstance(refusal, dict) else ""
-        return [f"the result is a refusal: {kind}: {message}"]
+        return f"the result is a refusal: {kind}: {message}"
+    return None
+
+
+def problems(result: dict[str, Any]) -> list[str]:
+    """Why the run is not a usable answer or is not accepted; empty when the gate is green.
+
+    The result is the JSON of `archkeel report --json` (the frame is inside) or a frame that
+    `--output` wrote. A system run is one evaluation: one rule set decides the whole contract tree,
+    and the frame names each part in its coverage. FAIL, UNKNOWN or a violation of any rule fails
+    the gate.
+    """
+    if reason := _refusal(result):
+        return [reason]
     frame = result.get("frame", result)
-    rows = frame.get("rules") if isinstance(frame, dict) else None
-    if not isinstance(frame, dict) or not isinstance(rows, dict) or not rows:
+    if not isinstance(frame, dict):
+        return ["the result has no frame"]
+    if (
+        frame.get("protocol") != "archkeel-core-frame-2"
+        or frame.get("mode") != "verification"
+        or frame.get("outcome") != "completed"
+        or not isinstance(frame.get("contract_digest"), str)
+        or not frame["contract_digest"]
+    ):
+        return ["the result is not a completed verification"]
+    rows = frame.get("rules")
+    if not isinstance(rows, dict) or not rows:
         return ["the result has no rules, so it proves nothing"]
-    system = frame.get("system")
-    if isinstance(system, dict):
-        parts = system.get("parts")
-        if not isinstance(parts, list) or not parts:
-            return ["the system result has no parts, so it proves nothing"]
-        found: list[str] = []
-        for part in parts:
-            rules = part.get("rules") if isinstance(part, dict) else None
-            found += one_part(frame, rules or [], f"{part.get('id')}: " if rules else "part: ")
-        return found
-    found = one_part(frame, list(rows), "")
-    gaps = len(frame.get("collection_gaps") or ()) + len(result.get("gaps") or ())
-    values = {str(row[1]) for row in rows.values() if isinstance(row, list) and len(row) > 1}
-    expected = 1 if "FAIL" in values else 2 if values - {"PASS"} or gaps else 0
-    if "frame" in result and result.get("exit_code") != expected:
-        found.append(
-            f"exit code {result.get('exit_code')} differs from {expected}, which its statuses give"
-        )
-    return found
+    found: list[str] = []
+    status = frame.get("status")
+    if status not in EXIT_OF:
+        found.append(f"the frame has an invalid status: {status}")
+    else:
+        if status not in ACCEPTED_STATUSES:
+            found.append(f"the frame status is {status}")
+        if "status" in result and result["status"] != status:
+            found.append(f"the result status {result['status']} differs from {status}")
+        if ("frame" in result or "exit_code" in result) and result.get("exit_code") != EXIT_OF[
+            status
+        ]:
+            found.append(f"exit code {result.get('exit_code')} differs from {EXIT_OF[status]}")
+    for field in ("details", "violations"):
+        for rule in sorted((frame.get(field) or {}).keys() - rows.keys()):
+            found.append(f"{field} names rule {rule} without a rule row")
+    coverage = frame.get("coverage")
+    parts = (
+        [row.get("part") for row in coverage if isinstance(row, dict)]
+        if isinstance(coverage, list)
+        else []
+    )
+    if not parts or not all(isinstance(part, str) and part for part in parts):
+        return found + ["the result names no part in its coverage, so it proves nothing"]
+    if len(parts) != len(set(parts)):
+        found.append("the coverage names a part twice")
+    files = ((frame.get("self_test") or {}).get("collect") or {}).get("contract_files")
+    if not isinstance(files, dict) or files.get(NODE) != frame["contract_digest"]:
+        found.append("the root contract node is not bound to the contract digest")
+    for built_in in BUILT_IN_RULES:
+        if built_in not in rows:
+            found.append(f"the built-in rule {built_in} has no row")
+    return found + rule_findings(frame, list(rows))
 
 
 def counts(result: dict[str, Any]) -> str:
@@ -123,26 +179,166 @@ def counts(result: dict[str, Any]) -> str:
     gaps = len(frame.get("collection_gaps") or ()) + len(result.get("gaps") or ())
     violations = sum(len(group) for group in (frame.get("details") or {}).values())
     return (
-        f"self-check: {tally['PASS']} rules PASS, {tally['FAIL']} FAIL, "
-        f"{tally['UNKNOWN']} UNKNOWN; {gaps} gap records, {violations} violations"
+        f"self-check: {tally['PASS']} rules PASS, {tally['CONDITIONAL_PASS']} CONDITIONAL PASS, "
+        f"{tally['FAIL']} FAIL, {tally['UNKNOWN']} UNKNOWN; {gaps} gap records, "
+        f"{violations} violations"
     )
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 1:
-        print("usage: self_check_gate.py <result.json>")
-        return 2
+def current_inputs(
+    frame: dict[str, Any], root: Path, *, digests: Mapping[str, str] | None = None
+) -> bool:
+    """Check each published collection input against the current tree."""
+    coverage = frame.get("coverage")
+    if not isinstance(coverage, list) or not coverage:
+        return False
+    for row in coverage:
+        if not isinstance(row, dict) or row.get("linked") is not True:
+            return False
+        snapshot = row.get("snapshot")
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("root"), str):
+            return False
+        source_root = Path(snapshot["root"]).resolve()
+        if not source_root.is_relative_to(root):
+            return False
+        rel_root = source_root.relative_to(root)
+        inputs = row.get("inputs")
+        if not isinstance(inputs, list) or not inputs:
+            return False
+        for item in inputs:
+            if not isinstance(item, dict):
+                return False
+            name, digest = item.get("path"), item.get("digest")
+            if not isinstance(name, str) or not isinstance(digest, str):
+                return False
+            if (
+                digests is not None
+                and name
+                and not name.startswith("/")
+                and "\\" not in name
+                and ".." not in name.split("/")
+            ):
+                key = (rel_root / name).as_posix() if rel_root != Path(".") else name
+                if key in digests:
+                    if digests[key] != digest:
+                        return False
+                    continue
+            if not _same_input(source_root, name, digest):
+                return False
+    return True
+
+
+def _matched_envelope(stdout_text: str, output: str) -> tuple[dict[str, Any], str] | None:
+    """Match delivered frame bytes inside the CLI JSON envelope without parsing the frame twice."""
     try:
-        result = read(argv[0])
+        saved_text = Path(output).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    stripped = saved_text.strip()
+    if not (stripped.startswith("{") and stripped.endswith("}")):
+        return None
+    position = stdout_text.find(stripped)
+    if position < 0:
+        return None
+    sentinel = f"__archkeel_frame_{secrets.token_hex(16)}__"
+    if sentinel in stdout_text:
+        return None
+    envelope_text = (
+        stdout_text[:position] + json.dumps(sentinel) + stdout_text[position + len(stripped) :]
+    )
+    try:
+        envelope = json.loads(envelope_text)
+    except ValueError:
+        return None
+    if isinstance(envelope, dict) and envelope.get("frame") == sentinel:
+        return envelope, stripped
+    return None
+
+
+def main(argv: list[str]) -> int:
+    if not argv:
+        print("usage: self_check_gate.py <result.json> | --run <result.json> [--timings path]")
+        return 2
+    live = argv[0] == "--run"
+    try:
+        if live:
+            if len(argv) not in (2, 4) or (len(argv) == 4 and argv[2] != "--timings"):
+                raise ValueError("the live gate needs an output file and optional --timings path")
+            output = argv[1]
+            project = ProjectRoot.of(Path.cwd(), SELF_CONFIG)
+            binary = locate_core()
+            # One full-repo fingerprint before and after checks Git state, binary, and every file.
+            before = _fingerprint(project, binary, system=True)[0]
+            command = [
+                "report",
+                "--json",
+                "--topology",
+                "--system",
+                "--root",
+                str(project.path),
+                "--config",
+                SELF_CONFIG,
+                "--output",
+                output,
+                "--format",
+                "json",
+            ]
+            if len(argv) == 4:
+                command.extend(argv[2:4])
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                code = run(command)
+            after, after_digests = _fingerprint(project, binary, system=True)
+            stdout_text = stream.getvalue()
+            matched = _matched_envelope(stdout_text, output)
+            if matched is not None:
+                result: Any = matched[0]
+            else:
+                try:
+                    result = json.loads(stdout_text)
+                except ValueError:
+                    result = None
+            # A FAIL or UNKNOWN verdict is still a usable result.
+            if code != 0 and not (isinstance(result, dict) and result.get("outcome") == "verdict"):
+                reason = f"the verification command failed with exit {code}"
+                if isinstance(result, dict) and (refusal := _refusal(result)):
+                    reason += f" ({refusal})"
+                raise ValueError(reason)
+            if before != after:
+                raise ValueError("the verification inputs changed during the run")
+            if not isinstance(result, dict) or result.get("outcome") != "verdict":
+                raise ValueError("the command did not complete verification and delivery")
+            if matched is not None:
+                saved = _parse_object(output, matched[1])
+                result["frame"] = saved
+            else:
+                saved = read(output)
+                if result.get("frame") != saved:
+                    raise ValueError("the delivered frame differs from the verification response")
+            frame_status = str(saved.get("status"))
+            if code != EXIT_OF.get(frame_status):
+                raise ValueError(f"the command exit {code} differs from the frame status")
+            if not current_inputs(saved, project.path, digests=after_digests):
+                raise ValueError("the verification inputs do not match the published evidence")
+        else:
+            if len(argv) != 1:
+                raise ValueError("invalid historical inspection arguments")
+            result = read(argv[0])
         found = problems(result)
         if not found:
             print(counts(result))
-    except (ValueError, TypeError, AttributeError) as error:
+    except (ValueError, TypeError, AttributeError, OSError, CoreError) as error:
         found = [f"the self-check result is unusable: {one(error)}"]
     for line in found:
         print(f"FAIL {one(line)}")
-    print("self-check gate: GREEN" if not found else "self-check gate: RED (exit 1)")
-    return 1 if found else 0
+    if found:
+        print("self-check gate: RED (exit 1)")
+        return 1
+    if not live:
+        print("self-check gate: HISTORICAL (not a current verification)")
+        return 2
+    print("self-check gate: GREEN")
+    return 0
 
 
 if __name__ == "__main__":

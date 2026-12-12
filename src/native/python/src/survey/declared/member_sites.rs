@@ -1,0 +1,399 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Deterministic attribute-access and receiver-type resolution for Python call and reference sites.
+//!
+//! Only statically certain receivers (plain classes, non-`TYPE_CHECKING` imports, class/method
+//! annotations, proven constructor calls, sole local bindings, and proven builtin literals) yield
+//! resolved targets. Unproven receivers emit `Status::Unresolved` honestly.
+
+use std::collections::HashSet;
+
+use ruff_python_ast::{Expr, ExprAttribute};
+use ruff_text_size::{Ranged, TextSize};
+
+use super::member_index::{Context, ModuleBinding, TypeRef};
+use super::member_scope::{AttributeUses, LocalBindings};
+
+/// Resolve deterministic member accesses and method calls within a module or function body.
+pub(super) struct MemberResolver<'a> {
+    pub context: &'a Context<'a>,
+    pub module: &'a str,
+    pub enclosing_class: Option<&'a str>,
+    pub hidden: &'a HashSet<String>,
+    pub annotation_hidden: &'a HashSet<String>,
+    pub bindings: &'a LocalBindings<'a>,
+    pub attr_uses: &'a AttributeUses<'a>,
+    pub module_uses: &'a AttributeUses<'a>,
+}
+
+/// Target provenance of a deterministically resolved Python attribute access.
+pub(super) enum ResolvedAttr {
+    Local(String),
+    NonLocal(String),
+}
+
+impl ResolvedAttr {
+    pub(super) fn into_target(self) -> String {
+        match self {
+            Self::Local(target) | Self::NonLocal(target) => target,
+        }
+    }
+}
+
+enum ResolvedModule {
+    Local(String),
+    External(String),
+}
+
+impl ResolvedModule {
+    fn local_name(&self) -> Option<&str> {
+        match self {
+            Self::Local(name) => Some(name),
+            Self::External(_) => None,
+        }
+    }
+}
+
+impl MemberResolver<'_> {
+    /// True when `cls` declares `member` as a method, attribute, enum literal, or typed field.
+    fn has_declared_member(&self, cls: &str, member: &str) -> bool {
+        self.context
+            .names
+            .get(cls)
+            .is_some_and(|names| names.contains(member))
+    }
+
+    fn replaced(&self, attr: &ExprAttribute) -> bool {
+        let Expr::Name(receiver) = &*attr.value else {
+            return false;
+        };
+        let name = receiver.id.as_str();
+        let member = attr.attr.as_str();
+        if self.attr_uses.replaced(name, member) {
+            return true;
+        }
+        let annotation = self
+            .bindings
+            .param_annotations
+            .get(name)
+            .or_else(|| self.bindings.local_annotations.get(name));
+        let Some(Expr::Name(class)) = annotation else {
+            return false;
+        };
+        let class = class.id.as_str();
+        self.attr_uses.replaced(class, member) || self.module_uses.replaced(class, member)
+    }
+
+    /// Resolve `attr` (`recv.member`) deterministically when `recv` is a proven module, class,
+    /// constructor, typed binding, literal, or unshadowed `self` receiver.
+    pub(super) fn resolve_attr(&self, attr: &ExprAttribute) -> Option<ResolvedAttr> {
+        if self.replaced(attr) {
+            return None;
+        }
+        let member = attr.attr.as_str();
+        if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
+            return match module_ref {
+                ResolvedModule::Local(module_name) => {
+                    let fqn = format!("{module_name}.{member}");
+                    self.context
+                        .symbols
+                        .contains_key(&fqn)
+                        .then_some(ResolvedAttr::Local(fqn))
+                }
+                ResolvedModule::External(module_name) => {
+                    Some(ResolvedAttr::NonLocal(format!("{module_name}.{member}")))
+                }
+            };
+        }
+        if let Expr::Name(base) = &*attr.value {
+            if let Some(target) = self.resolve_named_attr_prefix(base.id.as_str(), member) {
+                return Some(target);
+            }
+        }
+        let mut seen = HashSet::new();
+        let receiver = self.infer_expr_type(&attr.value, &mut seen)?;
+        match receiver {
+            TypeRef::Named(cls) => self
+                .has_declared_member(&cls, member)
+                .then(|| ResolvedAttr::Local(format!("{cls}.{member}"))),
+            TypeRef::Builtin(builtin) => Some(ResolvedAttr::NonLocal(format!(
+                "builtins.{builtin}.{member}"
+            ))),
+            TypeRef::Container { kind, .. } => {
+                Some(ResolvedAttr::NonLocal(format!("builtins.{kind}.{member}")))
+            }
+            TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
+                Some(ResolvedAttr::NonLocal(format!("{ext}.{member}")))
+            }
+        }
+    }
+
+    fn resolve_module_expr(&self, expr: &Expr) -> Option<ResolvedModule> {
+        match expr {
+            Expr::Name(name) if !self.hidden.contains(name.id.as_str()) => {
+                match self
+                    .context
+                    .module_bindings
+                    .get(self.module)?
+                    .get(name.id.as_str())?
+                {
+                    ModuleBinding::LocalModule(module) => {
+                        Some(ResolvedModule::Local(module.clone()))
+                    }
+                    ModuleBinding::ExternalModule(module) => {
+                        Some(ResolvedModule::External(module.clone()))
+                    }
+                    ModuleBinding::ExternalSymbol(_) => None,
+                }
+            }
+            Expr::Attribute(attr) => match self.resolve_module_expr(&attr.value)? {
+                ResolvedModule::Local(prefix) => Some(ResolvedModule::Local(format!(
+                    "{prefix}.{}",
+                    attr.attr.as_str()
+                ))),
+                ResolvedModule::External(prefix) => Some(ResolvedModule::External(format!(
+                    "{prefix}.{}",
+                    attr.attr.as_str()
+                ))),
+            },
+            _ => None,
+        }
+    }
+
+    fn infer_expr_type(&self, expr: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        match expr {
+            Expr::Name(name) => self.infer_name_type(name.id.as_str(), name.range().start(), seen),
+            Expr::StringLiteral(_) | Expr::FString(_) => Some(TypeRef::Builtin("str")),
+            Expr::List(_) | Expr::ListComp(_) => Some(TypeRef::Builtin("list")),
+            Expr::Dict(_) | Expr::DictComp(_) => Some(TypeRef::Builtin("dict")),
+            Expr::Tuple(_) => Some(TypeRef::Builtin("tuple")),
+            Expr::Set(_) | Expr::SetComp(_) => Some(TypeRef::Builtin("set")),
+            Expr::BooleanLiteral(_) => Some(TypeRef::Builtin("bool")),
+            Expr::NumberLiteral(num) => Some(match num.value {
+                ruff_python_ast::Number::Float(_) => TypeRef::Builtin("float"),
+                _ => TypeRef::Builtin("int"),
+            }),
+            Expr::Call(call) => self.infer_call_type(&call.func, seen),
+            Expr::Attribute(attr) => self.infer_attr_type(attr, seen),
+            _ => None,
+        }
+    }
+
+    fn infer_name_type(
+        &self,
+        name: &str,
+        pos: TextSize,
+        seen: &mut HashSet<String>,
+    ) -> Option<TypeRef> {
+        if let Some(iter) = self.attr_uses.comp_iters.get(&pos) {
+            return self.unwrap_element_type(iter, seen);
+        }
+        if let Some(ann) = self.bindings.param_annotations.get(name) {
+            return self
+                .context
+                .annotation(ann, self.module, self.annotation_hidden);
+        }
+        if self.bindings.first_param == Some(name) {
+            if let Some(cls) = self.enclosing_class {
+                return Some(TypeRef::Named(cls.to_owned()));
+            }
+        }
+        // A sole assignment cannot supply a receiver before its initializer finishes.
+        let value = self.bindings.local_values.get(name);
+        if value.is_some_and(|expr| expr.end() > pos) {
+            return None;
+        }
+        if let Some(ann) = self.bindings.local_annotations.get(name) {
+            if ann.end() > pos {
+                return None;
+            }
+            return self.context.annotation(ann, self.module, self.hidden);
+        }
+        if !seen.insert(name.to_owned()) {
+            return None;
+        }
+        let found = if let Some(val) = value {
+            // Keep imported constructors unbound. A sole plain class in this
+            // module can establish that its method stays inside the component.
+            if self.unproven_constructor(pos, val) {
+                None
+            } else {
+                self.infer_expr_type(val, seen)
+            }
+        } else if let Some(iter) = self.bindings.loop_iters.get(name) {
+            self.unwrap_element_type(iter, seen)
+        } else {
+            None
+        };
+        seen.remove(name);
+        found
+    }
+
+    fn unproven_constructor(&self, pos: TextSize, expr: &Expr) -> bool {
+        let Expr::Call(call) = expr else {
+            return false;
+        };
+        match &*call.func {
+            Expr::Name(name) => self
+                .context
+                .resolve(name.id.as_str(), self.module, self.hidden)
+                .is_some_and(|(target, sym)| {
+                    sym.class
+                        && (!sym.default_instance
+                            || self.bindings.immediate_receiver != Some(pos)
+                            || !call.arguments.is_empty()
+                            || target != format!("{}.{}", self.module, name.id))
+                }),
+            Expr::Attribute(attr) => self
+                .resolve_module_expr(&attr.value)
+                .and_then(|m| {
+                    let fqn = format!("{}.{}", m.local_name()?, attr.attr.as_str());
+                    self.context.symbols.get(&fqn).map(|sym| sym.class)
+                })
+                .unwrap_or(false),
+            _ => false,
+        }
+    }
+
+    fn unwrap_element_type(&self, iter: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        match self.infer_expr_type(iter, seen)? {
+            TypeRef::Container { elem, .. } => Some(*elem),
+            _ => None,
+        }
+    }
+
+    fn infer_call_type(&self, func: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        match func {
+            Expr::Name(name) => self.infer_named_call(name.id.as_str()),
+            Expr::Attribute(attr) => self.infer_attr_call(attr, seen),
+            _ => None,
+        }
+    }
+
+    fn infer_named_call(&self, name: &str) -> Option<TypeRef> {
+        if let Some((target, sym)) = self.context.resolve(name, self.module, self.hidden) {
+            if sym.class && !self.context.unconstructible.contains(&target) {
+                return Some(TypeRef::Named(target));
+            }
+            if sym.function {
+                return self.context.returns.get(&target).cloned();
+            }
+            return None;
+        }
+        if self.hidden.contains(name) {
+            return None;
+        }
+        if let Some(builtin) = self.context.builtin(self.module, name) {
+            return Some(TypeRef::Builtin(builtin));
+        }
+        let ext = match self.context.module_bindings.get(self.module)?.get(name)? {
+            ModuleBinding::ExternalSymbol(ext) => ext,
+            _ => return None,
+        };
+        matches!(
+            ext.as_str(),
+            "pathlib.Path" | "pathlib.PosixPath" | "pathlib.PurePosixPath"
+        )
+        .then(|| TypeRef::External(ext.clone()))
+    }
+
+    fn infer_attr_call(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        if self.replaced(attr) {
+            return None;
+        }
+        let member = attr.attr.as_str();
+        if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
+            return self.infer_module_attr_call(&module_ref, member);
+        }
+        if let Expr::Name(base) = &*attr.value {
+            if let Some(ret) = self.infer_class_method_call(base.id.as_str(), member) {
+                return Some(ret);
+            }
+        }
+        match self.infer_expr_type(&attr.value, seen)? {
+            TypeRef::Named(cls) => self
+                .context
+                .returns
+                .get(&format!("{cls}.{member}"))
+                .cloned(),
+            TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
+                Some(TypeRef::ExternalResult(format!("{ext}.{member}")))
+            }
+            TypeRef::Builtin(_) | TypeRef::Container { .. } => None,
+        }
+    }
+
+    fn infer_attr_type(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        if self.replaced(attr) {
+            return None;
+        }
+        let member = attr.attr.as_str();
+        if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
+            let module_name = module_ref.local_name()?;
+            let fqn = format!("{module_name}.{member}");
+            if self.context.symbols.get(&fqn).is_some_and(|sym| sym.class)
+                && !self.context.unconstructible.contains(&fqn)
+            {
+                return Some(TypeRef::Named(fqn));
+            }
+            return None;
+        }
+        match self.infer_expr_type(&attr.value, seen)? {
+            TypeRef::Named(cls) => self.context.fields.get(&cls)?.get(member).cloned(),
+            TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
+                Some(TypeRef::ExternalResult(format!("{ext}.{member}")))
+            }
+            TypeRef::Builtin(_) | TypeRef::Container { .. } => None,
+        }
+    }
+
+    fn resolve_named_attr_prefix(&self, name: &str, member: &str) -> Option<ResolvedAttr> {
+        if self.hidden.contains(name) {
+            return None;
+        }
+        if let Some((class_name, sym)) = self.context.resolve(name, self.module, self.hidden) {
+            if sym.class {
+                return self
+                    .has_declared_member(&class_name, member)
+                    .then(|| ResolvedAttr::Local(format!("{class_name}.{member}")));
+            }
+        }
+        let ModuleBinding::ExternalSymbol(ext) =
+            self.context.module_bindings.get(self.module)?.get(name)?
+        else {
+            return None;
+        };
+        Some(ResolvedAttr::NonLocal(format!("{ext}.{member}")))
+    }
+
+    fn infer_module_attr_call(&self, module_ref: &ResolvedModule, member: &str) -> Option<TypeRef> {
+        let ResolvedModule::Local(module_name) = module_ref else {
+            return None;
+        };
+        let fqn = format!("{module_name}.{member}");
+        let sym = self.context.symbols.get(&fqn)?;
+        if sym.class && !self.context.unconstructible.contains(&fqn) {
+            return Some(TypeRef::Named(fqn));
+        }
+        if !sym.function {
+            return None;
+        }
+        self.context.returns.get(&fqn).cloned()
+    }
+
+    fn infer_class_method_call(&self, name: &str, member: &str) -> Option<TypeRef> {
+        if self.hidden.contains(name) {
+            return None;
+        }
+        let (cls, sym) = self.context.resolve(name, self.module, self.hidden)?;
+        if !sym.class {
+            return None;
+        }
+        self.context
+            .returns
+            .get(&format!("{cls}.{member}"))
+            .cloned()
+    }
+}

@@ -29,13 +29,11 @@ from packaging.tags import platform_tags, sys_tags
 
 ROOT = Path(__file__).parents[1]
 MEMBER = "archkeel/_native/archkeel-core"
-WORKER = "archkeel/_native/archkeel-rust-collector"
-TS_WORKER = "archkeel/_native/archkeel-typescript-collector"
 VERSION = "0.0.0"
 
 
 def _hook() -> ModuleType:
-    spec = spec_from_file_location("archkeel_hatch_build", ROOT / "native/hatch_build.py")
+    spec = spec_from_file_location("archkeel_hatch_build", ROOT / "src/native/hatch_build.py")
     assert spec is not None and spec.loader is not None
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -143,13 +141,10 @@ def _executable(path: Path, content: bytes = b"binary") -> Path:
 
 def test_a_prebuilt_binary_goes_into_the_package_data(tmp_path: Path) -> None:
     binary = _executable(tmp_path / "core")
-    worker = _executable(tmp_path / "archkeel-rust-collector", b"worker")
-    ts = _executable(tmp_path / "archkeel-typescript-collector", b"typescript")
+    _executable(tmp_path / "archkeel-rust-collector", b"stale build output")
     data = _data()
     hook.bundle(tmp_path, VERSION, str(binary), data, platform="manylinux_2_17_x86_64")
-    record = tmp_path / "native/.digests" / f"{hashlib.sha256(b'binary').hexdigest()}.sha256"
-    worker_record = tmp_path / "native/.digests" / f"{hashlib.sha256(b'worker').hexdigest()}.sha256"
-    ts_record = tmp_path / "native/.digests" / f"{hashlib.sha256(b'typescript').hexdigest()}.sha256"
+    record = tmp_path / "src/native/.digests" / f"{hashlib.sha256(b'binary').hexdigest()}.sha256"
     assert data == {
         "pure_python": False,
         "infer_tag": False,
@@ -157,35 +152,16 @@ def test_a_prebuilt_binary_goes_into_the_package_data(tmp_path: Path) -> None:
         "force_include": {
             str(binary): MEMBER,
             str(record): f"{MEMBER}.sha256",
-            str(worker): WORKER,
-            str(worker_record): f"{WORKER}.sha256",
-            str(ts): TS_WORKER,
-            str(ts_record): f"{TS_WORKER}.sha256",
         },
     }
     # The shell starts a binary only when its file has the digest that the wheel records (AD-432).
     assert record.read_text() == hashlib.sha256(b"binary").hexdigest()
-    assert worker_record.read_text() == hashlib.sha256(b"worker").hexdigest()
-    windows_worker = _executable(tmp_path / "archkeel-rust-collector.exe", b"worker")
-    windows_ts = _executable(tmp_path / "archkeel-typescript-collector.exe", b"typescript")
     data = _data()
     hook.bundle(tmp_path, VERSION, str(binary), data, platform="win_amd64")
     assert data["force_include"] == {
         str(binary): f"{MEMBER}.exe",
         str(record): f"{MEMBER}.exe.sha256",
-        str(windows_worker): f"{WORKER}.exe",
-        str(worker_record): f"{WORKER}.exe.sha256",
-        str(windows_ts): f"{TS_WORKER}.exe",
-        str(ts_record): f"{TS_WORKER}.exe.sha256",
     }
-
-
-def test_a_prebuilt_core_without_its_worker_is_refused(tmp_path: Path) -> None:
-    binary = _executable(tmp_path / "core")
-    data = _data()
-    with pytest.raises(ValueError, match="needs the worker"):
-        hook.bundle(tmp_path, VERSION, str(binary), data, platform="manylinux_2_17_x86_64")
-    assert data == _data()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no executable bit")
@@ -202,7 +178,7 @@ def test_a_prebuilt_binary_must_be_an_absolute_executable_file(tmp_path: Path) -
 
 
 def test_a_cargo_request_without_native_sources_is_a_clear_error(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="has no native/Cargo.toml"):
+    with pytest.raises(ValueError, match="has no src/native/Cargo.toml"):
         hook.bundle(tmp_path, VERSION, "1", _data(), platform="win_amd64")
 
 
@@ -337,7 +313,10 @@ def _build(output: Path, *arguments: str, **environment: str) -> subprocess.Comp
 
 def test_a_wheel_build_without_the_core_refuses_from_the_checkout_and_from_the_sdist(
     tmp_path: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
+    if not os.environ.get("ARCHKEEL_NATIVE_WHEEL"):
+        request.getfixturevalue("studio_assets")
     refused = _build(tmp_path / "wheel", "--wheel", str(ROOT))
     assert refused.returncode != 0 and hook.NO_CORE in refused.stderr, refused.stderr
     # #1313: one actionable line, no traceback, and the line names the command of the README.
@@ -349,7 +328,7 @@ def test_a_wheel_build_without_the_core_refuses_from_the_checkout_and_from_the_s
     refused = _build(tmp_path / "wheel", "--wheel", str(sdist))
     assert refused.returncode != 0 and hook.NO_CORE in refused.stderr, refused.stderr
     cargo = _build(tmp_path / "wheel", "--wheel", str(sdist), ARCHKEEL_BUNDLE_NATIVE="1")
-    assert cargo.returncode != 0 and "has no native/Cargo.toml" in cargo.stderr, cargo.stderr
+    assert cargo.returncode != 0 and "has no src/native/Cargo.toml" in cargo.stderr, cargo.stderr
     assert not list((tmp_path / "wheel").glob("*.whl"))
 
 
@@ -367,7 +346,7 @@ def _bundled_wheel(output: Path) -> Path:
 
 
 def _checksums() -> dict[tuple[str, str], str]:
-    lock = tomllib.loads((ROOT / "native/Cargo.lock").read_text())
+    lock = tomllib.loads((ROOT / "src/native/Cargo.lock").read_text())
     return {
         (crate["name"], crate["version"]): crate["checksum"]
         for crate in lock["package"]
@@ -376,7 +355,11 @@ def _checksums() -> dict[tuple[str, str], str]:
 
 
 @pytest.mark.native_wheel
-def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(tmp_path: Path) -> None:
+def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    if not os.environ.get("ARCHKEEL_NATIVE_WHEEL"):
+        request.getfixturevalue("studio_assets")
     wheel = _bundled_wheel(tmp_path / "dist")
     version = wheel.name.split("-")[1]
 
@@ -386,49 +369,40 @@ def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(tmp_path: Path
     assert tag.split("-")[2] in {item.platform for item in sys_tags()}
     windows = tag.endswith("win_amd64")
     suffix = ".exe" if windows else ""
-    members = [name + suffix for name in (MEMBER, WORKER, TS_WORKER)]
+    member = MEMBER + suffix
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         dist_info = f"archkeel-{version}.dist-info"
         assert "Root-Is-Purelib: false" in archive.read(f"{dist_info}/WHEEL").decode()
         native = sorted(name for name in names if name.startswith("archkeel/_native/"))
-        assert native == sorted(name for member in members for name in (member, member + ".sha256"))
-        binaries = {}
-        for name in members:
-            if not windows:
-                assert stat.S_IMODE(archive.getinfo(name).external_attr >> 16) == 0o755
-            binaries[name] = archive.read(name)
-            recorded = archive.read(name + ".sha256").decode()
-            assert recorded == hashlib.sha256(binaries[name]).hexdigest()
+        assert native == [member, member + ".sha256"]
+        if not windows:
+            assert stat.S_IMODE(archive.getinfo(member).external_attr >> 16) == 0o755
+        binary = archive.read(member)
+        recorded = archive.read(member + ".sha256").decode()
+        assert recorded == hashlib.sha256(binary).hexdigest()
         sboms = sorted(name for name in names if name.startswith(f"{dist_info}/sboms/"))
-        names = (hook.BINARY, *hook.WORKERS)
-        assert sboms == [f"{dist_info}/sboms/{name}.cdx.json" for name in names]
-        documents = {name: json.loads(archive.read(name)) for name in sboms}
+        assert sboms == [f"{dist_info}/sboms/{hook.BINARY}.cdx.json"]
+        core = json.loads(archive.read(sboms[0]))
         record = archive.read(f"{dist_info}/RECORD").decode()
-        assert all(f"{name}," in record for name in sboms)
-    for binary in binaries.values():
-        # cargo auditable puts the dependency list into a section of the binary.
-        assert b".dep-v0" in binary
-        # AD-323: the test-only `dump` feature is not in the binary that the wheel ships.
-        assert b"dump request is not JSON" not in binary
-    core, rust, ts = (documents[f"{dist_info}/sboms/{name}.cdx.json"] for name in names)
-    for sbom, name in zip((core, rust, ts), names, strict=True):
-        assert sbom["metadata"]["component"]["name"] == name
-        assert sbom["metadata"]["component"]["version"] == version
+        assert f"{sboms[0]}," in record
+    # cargo auditable puts the dependency list into a section of the binary.
+    assert b".dep-v0" in binary
+    assert b"dump request is not JSON" not in binary
+    assert core["metadata"]["component"]["name"] == hook.BINARY
+    assert core["metadata"]["component"]["version"] == version
     linked = {item["name"]: item for item in core["components"]}
     assert {"archkeel-collect", "archkeel-eval"} <= set(linked)
     assert {"tree-sitter", "serde_json", "sha2"} <= set(linked)
-    # AD-881: the core links no Rust collector, and the worker links no core-side crate.
-    assert "archkeel-rust-collector" not in linked
-    assert "archkeel-typescript-collector" not in linked
-    assert "tree-sitter-typescript" not in linked
-    worker_linked = {item["name"] for item in rust["components"]}
-    assert {"syn", "archkeel-wire", "archkeel-snapshot"} <= worker_linked
-    ts_linked = {item["name"] for item in ts["components"]}
-    assert {"tree-sitter-typescript", "archkeel-wire", "archkeel-snapshot"} <= ts_linked
-    assert not {"archkeel-collect", "archkeel-store", "archkeel-model"} & (
-        worker_linked | ts_linked
-    )
+    assert {
+        "archkeel-rust-collector",
+        "archkeel-typescript-collector",
+        "archkeel-python-collector",
+        "archkeel-dart-collector",
+        "archkeel-dart-grammar",
+        "tree-sitter-typescript",
+        "syn",
+    } <= set(linked)
     assert linked["flate2"]["hashes"] == [
         {"alg": "SHA-256", "content": _checksums()["flate2", linked["flate2"]["version"]]}
     ]
@@ -447,7 +421,7 @@ def test_the_build_hook_reads_cargo_output_as_utf8_on_any_locale() -> None:
         "print(ascii(module._run([sys.executable, '-c', child], Path('.'))))\n"
     )
     done = subprocess.run(
-        [sys.executable, "-c", probe, str(ROOT / "native/hatch_build.py")],
+        [sys.executable, "-c", probe, str(ROOT / "src/native/hatch_build.py")],
         capture_output=True,
         text=True,
         check=False,

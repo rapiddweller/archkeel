@@ -1,13 +1,14 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A frozen copy of `native/` and its cited documents for each test that reads this checkout.
+"""A frozen copy of `src/native/` and its cited documents for each test that reads this checkout.
 
-Consumer: each test that scans, walks or copies the live `native/` directory. A parallel worker
-can run `cargo` there, and cargo creates and removes files in `native/target` and `native/.digests`
-while the test reads. A scan then fails with `Unreadable source directory`, or two scans differ.
+Consumer: each test that scans, walks or copies the live `src/native/` directory. A parallel worker
+can run `cargo` there, and cargo changes files in `src/native/target` and
+`src/native/.digests` while the test reads. A scan then fails with `Unreadable source directory`,
+or two scans differ.
 
-The fixture `frozen_root` copies the files of `native/` once for the whole session: the tracked
+The fixture `frozen_root` copies the files of `src/native/` once for the whole session: the tracked
 files and the new files that Git does not ignore, as they are now. A changed tracked file is
 tested as it is. The copy also holds each document that the native contract cites, because
 the core reads and binds it (AD-466). The copy is a Git repository with one commit. Its
@@ -30,7 +31,7 @@ from corpus_support import commit_tree
 from filelock import FileLock
 
 ROOT = Path(__file__).resolve().parents[1]
-# `native/collect` includes the driver sources through `concat!`, which `included()` misses.
+# `src/native/collect` includes the driver sources through `concat!`, which `included()` misses.
 DRIVER = "tools/rustc-facts"
 LISTING = [
     "git",
@@ -40,36 +41,41 @@ LISTING = [
     "--others",
     "--exclude-standard",
     "--",
-    "native",
+    "src/native",
+    "schema/archkeel-source-suffixes.txt",
     DRIVER,
 ]
 SKIPPED = frozenset({"target", ".digests"})
 
 
 def live_files(root: Path = ROOT) -> list[str]:
-    """The files of `native/` and of the driver that a checkout holds: no build output."""
+    """The files of `src/native/` and of the driver that a checkout holds: no build output."""
     done = subprocess.run(LISTING, cwd=root, capture_output=True, check=False)
     if done.returncode == 0:
         names = [name for name in done.stdout.decode().split("\0") if name]
     else:
         names = [
             path.relative_to(root).as_posix()
-            for path in sorted((root / "native").rglob("*"))
+            for path in sorted((root / "src" / "native").rglob("*"))
             if path.is_file()
         ]
-    files = {name for name in names if not SKIPPED.intersection(Path(name).parts[1:2])}
-    return sorted(files | cited(root) | included(root, files))
+    files = {name for name in names if not SKIPPED.intersection(Path(name).parts[2:3])}
+    return sorted(
+        files
+        | root_contract(root)
+        | cited(root)
+        | included(root, files)
+        | {"schema/archkeel-source-suffixes.txt"}
+    )
 
 
 INCLUDE = re.compile(r'include_(?:str|bytes)!\(\s*"(\.\./[^"]+)"')
 
 
 def included(root: Path, files: set[str]) -> set[str]:
-    """The files outside `native/` that a Rust source includes (`include_str!`).
+    """The files outside `src/native/` that a Rust source includes (`include_str!`).
 
-    A copy that lacks one cannot compile: `contract/src/paths.rs` includes the source suffixes of
-    `schema/` (AD-738), so a `cargo check` of the copy failed before any resolution error and the
-    oracle of the module edges compared the edges with an empty set of errors.
+    A missing include stops compilation before the oracle can check the module edges.
     """
     found: set[str] = set()
     for name in files:
@@ -86,16 +92,21 @@ def included(root: Path, files: set[str]) -> set[str]:
     return found
 
 
+def root_contract(root: Path = ROOT) -> set[str]:
+    """The root contract of the checkout: a scan of the copy refuses without it."""
+    return {".archkeel.json"} if (root / ".archkeel.json").is_file() else set()
+
+
 def cited(root: Path = ROOT) -> set[str]:
-    """The provenance documents that the native contract cites: a scan reads them (AD-466)."""
-    path = root / "native/architecture-contract.json"
+    """The provenance documents that the root contract cites: a scan reads them (AD-466)."""
+    path = root / ".archkeel.json"
     try:
         contract = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return set()
     return {
         name
-        for item in [*contract["components"], *contract["rules"]]
+        for item in [*contract.get("components", []), *contract.get("rules", [])]
         for name in item.get("provenance", [])
         if (root / name).is_file()
     }
@@ -120,12 +131,6 @@ def _copy(root: Path, target: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         path.chmod((root / name).stat().st_mode & 0o777)
-    # The tests check the verdict machinery, not the facts. Facts need 9 cold `cargo check` runs
-    # of this copy, over the CI job cap. `test_cli_native_rust_type_reach.py` tests the facts.
-    config = staging / "native/archkeel.toml"
-    config.write_text(
-        config.read_text().replace("rust_type_reach = true", "rust_type_reach = false")
-    )
     commit_tree(staging)
     staging.rename(target)
 
@@ -141,7 +146,7 @@ def _digest(root: Path) -> str:
 
 @pytest.fixture(scope="session")
 def frozen_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A Git repository that holds the files of `native/`; the path names no build output."""
+    """A Git repository that holds the files of `src/native/`; the path names no build output."""
     base = tmp_path_factory.getbasetemp()
     if os.environ.get("PYTEST_XDIST_WORKER"):
         base = base.parent

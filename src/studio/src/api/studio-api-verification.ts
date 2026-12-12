@@ -1,0 +1,148 @@
+import type { Verification, VerificationPage } from "../model/verification-model.js";
+
+const WORDS = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function nullableText(value: unknown): boolean {
+  return value === null || typeof value === "string";
+}
+
+function nonNegInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function rows(value: unknown, check: (row: Record<string, unknown>) => boolean): boolean {
+  return Array.isArray(value) && value.every(row => isRecord(row) && check(row));
+}
+
+function locatedRow(row: Record<string, unknown>): boolean {
+  const { locations, source_references: references } = row;
+  return rows(locations, place => typeof place.path === "string" && Number.isSafeInteger(place.line)) &&
+    (references === undefined || (Array.isArray(references) && Array.isArray(locations) &&
+      references.length === locations.length && references.every(nullableText)));
+}
+
+// The reply of the query `verification`. The checks cover what the view reads: a wrong shape is refused, never repaired.
+export function isVerificationPage(value: unknown): value is VerificationPage {
+  if (!isRecord(value)) return false;
+  if (value.snapshot !== undefined && (typeof value.snapshot !== "string" || !value.snapshot)) return false;
+  const holds = value.target_holds;
+  if (holds !== undefined && (!isRecord(holds) || !Array.isArray(holds.items) || !nonNegInt(holds.total) ||
+      typeof holds.truncated !== "boolean" || typeof holds.total !== "number" || holds.items.length > holds.total ||
+      !holds.items.every(isTargetHold))) return false;
+  const { kind, verification, next_cursor: next, freshness } = value;
+  if (!isRecord(value.rationales) || !Object.values(value.rationales).every(text => typeof text === "string")) return false;
+  if (typeof value.identity_known !== "boolean" || (value.run_at !== null && typeof value.run_at !== "number")) return false;
+  if (value.has_previous !== undefined && typeof value.has_previous !== "boolean") return false;
+  if ((kind !== "current" && kind !== "historical" && kind !== "discovery") || !nullableText(next) ||
+      (freshness !== "fresh" && freshness !== "stale" && freshness !== "unknown")) return false;
+  if (value.changed_inputs !== undefined &&
+      (!Array.isArray(value.changed_inputs) || !value.changed_inputs.every(item => typeof item === "string"))) return false;
+  if (value.changed_inputs_cut !== undefined && typeof value.changed_inputs_cut !== "boolean") return false;
+  if (value.freshness_reason !== undefined && typeof value.freshness_reason !== "string") return false;
+  if (value.action !== undefined && typeof value.action !== "string") return false;
+  if (verification === null) return kind === "discovery";
+  return kind !== "discovery" && isVerification(verification) && verification.kind === kind;
+}
+
+function isTargetHold(row: unknown): boolean {
+  if (!isRecord(row) || typeof row.fact_id !== "string" || !row.fact_id || typeof row.source !== "string" ||
+      !row.source || !nullableText(row.part) || !Array.isArray(row.evidence) ||
+      typeof row.evidence_total !== "number" || !nonNegInt(row.evidence_total) ||
+      row.evidence.length > row.evidence_total || row.evidence_truncated !== (row.evidence_total > row.evidence.length)) return false;
+  return row.evidence.every((site: unknown) => {
+    if (!isRecord(site) || typeof site.id !== "string" || !site.id || !nullableText(site.part)) return false;
+    const loc = site.location;
+    return loc === null || (typeof row.part === "string" && !!row.part && row.part === site.part &&
+      isRecord(loc) && typeof loc.path === "string" && !!loc.path && typeof loc.line === "number" &&
+      Number.isSafeInteger(loc.line) && loc.line > 0 && nullableText(loc.reference));
+  });
+}
+
+function strings(value: unknown): boolean {
+  return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
+function isStream(state: unknown): boolean {
+  return state === "complete" || state === "partial" || state === "not_requested" || state === "unsupported";
+}
+
+function isVerification(value: unknown): value is Verification {
+  if (!isRecord(value) || !WORDS.some(word => word === value.status) || typeof value.scope !== "string") return false;
+  const { counts, revision, gap_breakdown: gapBreakdown } = value;
+  return isRecord(counts) && WORDS.every(word => nonNegInt(counts[word])) &&
+    (value.declared_rules_count === undefined || nonNegInt(value.declared_rules_count)) &&
+    (value.builtin_checks_count === undefined || nonNegInt(value.builtin_checks_count)) &&
+    (value.evaluated_rules_count === undefined || nonNegInt(value.evaluated_rules_count)) &&
+    (value.coverage === undefined || rows(value.coverage, ({part, states}) =>
+      nullableText(part) && (states === null || (isRecord(states) &&
+        isStream(states.source) && isStream(states.windows) && isStream(states.source_calls))))) &&
+    (value.access_causes === undefined || rows(value.access_causes, row =>
+      nonNegInt(row.count) && row.count > 0 && locatedRow(row) && isRecord(row.example) &&
+      typeof row.example.rule === "string" && nullableText(row.example.reason) &&
+      typeof row.example.source_component === "string" && typeof row.example.target_component === "string" &&
+      strings(row.example.evidence))) &&
+    [value.undecided_accesses, value.undecided_evidence_ids, value.applied_premises, value.shared_window_gap_ids]
+      .every(count => count === undefined || nonNegInt(count)) &&
+    nonNegInt(value.findings_count) && nonNegInt(value.gaps_count) &&
+    (gapBreakdown === undefined || (isRecord(gapBreakdown) &&
+      nonNegInt(gapBreakdown.collection) && nonNegInt(gapBreakdown.contract) &&
+      gapBreakdown.collection + gapBreakdown.contract === value.gaps_count)) &&
+    isRecord(revision) && nullableText(revision.git_head) && typeof revision.dirty === "boolean" &&
+    (revision.contract_revision === undefined || nullableText(revision.contract_revision)) &&
+    rows(value.findings, row => typeof row.rule === "string" && row.status === "FAIL" &&
+      nullableText(row.id) && nullableText(row.source_component) && nullableText(row.target_component) && nullableText(row.source_element) &&
+      nullableText(row.target_element) && nullableText(row.source_module_element) &&
+      typeof row.source === "string" && nullableText(row.target) && typeof row.cause === "string" &&
+      Array.isArray(row.evidence) && locatedRow(row) && nullableText(row.guidance)) &&
+    rows(value.gaps, row => typeof row.id === "string" && typeof row.reason === "string" &&
+      (row.affected_rules === undefined || strings(row.affected_rules)) &&
+      (row.evidence === undefined || strings(row.evidence)) &&
+      ((row.locations === undefined && row.source_references === undefined) || locatedRow(row)) &&
+      (row.source === "collection" || row.source === "contract") && nullableText(row.rule) && nullableText(row.action)) &&
+    rows(value.unknown, row => typeof row.rule === "string" && nullableText(row.why) && nullableText(row.missing)) &&
+    rows(value.premises, row => typeof row.rule === "string" && typeof row.subject === "string") &&
+    rows(value.rules, row => typeof row.id === "string" && typeof row.kind === "string" &&
+      (row.origin === undefined || row.origin === "declared" || row.origin === "built_in") &&
+      WORDS.some(word => word === row.status) && nullableText(row.rationale));
+}
+
+// A row that is too big for one answer comes in parts: `{row_part: {offset, text}}` at its place in the list, and
+// the next parts in the next answers. The texts of a list join to one row, which is read again as JSON.
+export function joinRowParts(first: unknown, later: readonly unknown[]): unknown {
+  if (!isRecord(first) || !isRecord(first.verification)) return first;
+  const topology = Symbol("target_holds");
+  const texts = new Map<string | symbol, string>();
+  const collect = (answer: unknown) => {
+    if (!isRecord(answer) || !isRecord(answer.verification)) return;
+    const fields: [string | symbol, unknown][] = Object.entries(answer.verification);
+    if (isRecord(answer.target_holds)) fields.push([topology, answer.target_holds.items]);
+    for (const [name, list] of fields) {
+      for (const row of Array.isArray(list) ? list : []) {
+        if (isRecord(row) && isRecord(row.row_part) && typeof row.row_part.text === "string") {
+          texts.set(name, (texts.get(name) ?? "") + row.row_part.text);
+        }
+      }
+    }
+  };
+  [first, ...later].forEach(collect);
+  if (texts.size === 0) return first;
+  const verification: Record<string, unknown> = { ...first.verification };
+  function restore(name: string | symbol, list: unknown[]) {
+    return list.map(row => isRecord(row) && isRecord(row.row_part)
+      ? JSON.parse(texts.get(name) ?? "null") as unknown : row);
+  }
+  for (const [name, list] of Object.entries(verification)) {
+    if (Array.isArray(list)) {
+      verification[name] = restore(name, list);
+    }
+  }
+  const last = later.length > 0 ? later[later.length - 1] : first;
+  const targetHolds = first.target_holds;
+  const extra = isRecord(targetHolds) && Array.isArray(targetHolds.items)
+    ? { target_holds: { ...targetHolds, items: restore(topology, targetHolds.items) } } : {};
+  return { ...first, ...extra, verification, next_cursor: isRecord(last) ? last.next_cursor : null };
+}

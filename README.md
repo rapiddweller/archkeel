@@ -54,26 +54,51 @@ with a proved fixed target still fails `FIXED-RUNTIME-LOAD`.
 
 A **window** is runtime behavior that the scan cannot bound. For example, `eval(text)` is a
 trojan horse: the text can run code that the scan cannot see. Computed imports, reflection
-writes, plugins and unseen dispatch can also be windows. Each open window is UNKNOWN.
+writes, plugins and unseen dispatch can also be windows. Under the
+[AD-2260 target](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md),
+each unapproved window is FAIL. The rebuild to this target is in progress.
 The built-in rule `WINDOWS-ACCEPTED` lists its site, cause and first action.
-A Rust dispatch window that cannot change a rule stays visible as `no effect` with a reason for
-each reading rule. It needs no approval. It reopens when the proof no longer holds.
 A missing input, such as an unreadable file, is neither a door nor a window. It can keep a rule UNKNOWN.
 
 Resolve an open window in one of two ways:
 
-1. Add an approved contract entry. The result says `PASS under assumption` and names the premise.
+1. Add an approved contract entry. The target result says `CONDITIONAL PASS` and names the premise.
    The entry binds the site and approved content. It survives line shifts but becomes stale when the site changes.
 2. Change the code to turn the window into a door.
 
-An exact approval can close an eligible Python `eval` or `exec` site. An approved
-`window_patterns` entry can cover a finite set of eligible TypeScript platform global sites.
-Other pattern kinds remain open until a collector supplies their required typed evidence.
-An approval does not override a violation or waive a missing input.
-Each entry needs `authored_by`, `decided_by`, `approved_by`, a rationale and a premise ID.
-See [AD-1810](docs/architecture/decisions/ad-1810-independent-approval-closes-one-runtime-window.md)
-and [AD-1820](docs/architecture/decisions/ad-1820-a-window-pattern-accepts-a-finite-set-of-sites.md)
-for the fields and limits.
+A `window_patterns` entry covers one operation with a typed witness. The entry records its
+author and reviewer roles, the reviewer login, a rationale and a premise ID. Set
+`ARCHKEEL_GITHUB_PR` to the PR number and sign in to the GitHub CLI. ArchKeel uses the clean
+checkout's GitHub `origin`. Include one line
+`ArchKeel-Window: <entry_digest>` per decision in the submitted review.
+
+- **Owner-controlled.** Set `ARCHKEEL_GITHUB_GOVERNANCE=owner` in the trusted scan or MCP server
+  environment. The personal repository owner or an active organization owner submits a GitHub
+  review with **Comment**. The owner can be the PR author. Branch review protection is optional.
+  The latest submitted owner review is the decision for that owner. To withdraw a decision, omit
+  its digest from the next submitted review. Submit a new review to change a decision. For an
+  organization, the verifier credential needs read access to membership (Members: read for a
+  fine-grained token). After a GitHub-attested two-parent merge, ArchKeel uses its second parent
+  as the reviewed commit. A one-parent merge can use a review submitted before integration if
+  the reviewed commit and integrated commit have the same Git tree. Scan the integration
+  commit or a descendant that GitHub can verify. Direct checks of the exact reviewed PR head
+  also work. Owner mode can find the PR for its exact integration commit. For a descendant,
+  supply the original PR number.
+- **Independent.** This is the default. GitHub must report approval for a protected PR, and an
+  eligible reviewer other than its author must approve the exact head.
+
+For an open PR, check out its exact head SHA and set `ARCHKEEL_GITHUB_PR`.
+A synthetic merge such as `refs/pull/<number>/merge` cannot establish integration.
+Run `archkeel validate --json` on a clean, single-part checkout.
+Both modes require a GitHub submission time and an unedited review body.
+Submit a new review to change the decision. An issue comment does not count.
+After integration, verify the same premise ID on the integrated revision.
+A changed operation or contract entry needs a fresh decision.
+
+Contract edits through MCP are proposals. Review authorship comes from GitHub. Start the MCP
+server with the same environment as native validation and rescan after a review. Missing, stale,
+dismissed, or unauthorized reviews leave windows open. A verified approval never overrides a
+violation or missing evidence.
 Never hide a window to obtain PASS.
 
 ## Quick start
@@ -85,9 +110,11 @@ make core
 uv run archkeel studio .
 ```
 
-Keep the terminal open. Select **Python shell**, **Rust core** or **Studio UI** in the browser.
-Open a group, select an arrow, then open a source reference in the inspector. To explore your
-own Git repository, replace `.` with its path. Studio can build a map without a contract.
+Keep the terminal open. When the repository has a root `.archkeel.json` and no root `archkeel.toml`,
+`archkeel studio .` starts in Target mode so you can inspect and author the architecture contract
+directly. Pass `--config PATH` to open a Verification scan (or `--discovery --config PATH` for
+Discovery). Select **native**, **shell** or **studio** in the browser to explore components and
+contracts, or replace `.` with the path to your own Git repository.
 
 For a guided example, choose **Story** and play the MCP map request. Its module lanes follow
 the agent’s request from the MCP server into the snapshot query. Pause on a step to inspect its evidence.
@@ -99,36 +126,42 @@ the agent’s request from the MCP server into the snapshot query. Pause on a st
 From a project with a commit, run:
 
 ```sh
-archkeel init                        # draft a contract for a supported project layout
-archkeel validate --summary          # check the decisions you put in the contract
-archkeel report --output report.html  # write a standalone HTML report
+archkeel init                         # draft a contract (Cargo workspace or Python project)
+archkeel validate --summary           # check the decisions you put in the contract
+archkeel report --output report.json  # write a JSON report (add --format markdown for Markdown)
 ```
 
-Review the draft responsibilities and rules before using the result in CI. Without a config,
-`validate` and `report` can draft those files automatically. Use `--no-init` to disable this.
-The [onboarding guide](docs/onboarding.md) walks through a first decision.
+Review the draft responsibilities and rules before using the result in CI. Verification requires a
+contract and configuration; `validate` and `report` never draft files. For coding agents, **MCP
+(`archkeel-mcp`) is the default interactive workflow** for querying snapshots, inspecting findings,
+authoring draft marker-6 contracts (`contract_revision`, `contract_read`, `contract_edit`), and
+re-verifying via `rescan()`. Use the CLI (`archkeel`) for installation, initial bootstrap
+(`archkeel init`), standalone human runs, scripting, and CI. Pass `--system` to verify all parts of
+a contract tree together, or `--target` (`archkeel studio --target` / `archkeel-mcp --target`) to
+inspect and author the declared contract tree without collecting source. Edits write draft intent
+(`authorized: false`) and never auto-approve observed dependencies. The
+[onboarding guide](docs/onboarding.md) walks through a first decision, and
+[Connect an agent](docs/explorer.md#connect-an-agent) covers MCP setup, diagnostics, and the
+10-step authoring workflow.
 
 | Verdict | Meaning | Default exit |
 | --- | --- | --- |
-| PASS | Every required rule passes under the stated premises. | 0 |
+| PASS | Every required rule passes. | 0 |
+| CONDITIONAL PASS | Every required rule passes under approved premises. | 0 |
 | FAIL | At least one rule has a recorded violation. | 1 |
-| UNKNOWN | Evidence is missing for a decision. **UNKNOWN is not a pass.** | 2 |
+| UNKNOWN | Evidence is missing for a decision. **UNKNOWN is not a pass.** | 3 |
 
-A refusal also exits 2 by default. Baselines have their own [exit rules](docs/reference.md#baselines).
+A refusal also exits 2. The violation baseline is retired in 5.0 ([reference](docs/reference.md#baselines)).
 
 ### In CI
 
 ```sh
-archkeel validate --summary --no-init
+archkeel validate --summary
 ```
 
-The summary stays short in a CI log. For example, running
-`archkeel validate --config docs/architecture/shell.toml --summary` in this checkout printed:
-
-```text
-validate: PASS under 2 stated external users -> exit 0 (all 27 rules pass; 1 pass under 2 stated external users) · root . · config docs/architecture/shell.toml
-Details: archkeel validate --text (all: --all); machine output: --json
-```
+The summary stays within fifteen lines in a CI log. For example, running
+`archkeel validate --system --config src/archkeel/archkeel.toml --summary` in this checkout prints
+the verdict, rule counts, and top findings or gaps within that budget.
 
 Use `--json` for machine output or `--text` for a human-readable report. By default, a pipe
 gets JSON. The Rust core decides the verdict. An LLM can propose a story or explain a result.
@@ -179,8 +212,11 @@ archkeel skill install claude
 archkeel skill install codex
 ```
 
-Run the installer in the repository where the agent works. The skill gives the agent instructions
-for using the CLI. The MCP server gives it read access to a pinned snapshot and tools for stories.
+Installing a skill writes `SKILL.md` only — it does **not** register or connect the MCP server.
+Register your pinned `archkeel-mcp` executable with `--root` and start a new client session so the
+tools load (for Codex: `codex mcp add archkeel -- /abs/path/to/archkeel-mcp --root /abs/path/to/repository`).
+See [Connect an agent](docs/explorer.md#connect-an-agent) for live, `--system`, `--target`, and
+`--snapshot` modes, diagnostic checks (`session_info`), and the 10-step authoring workflow.
 
 ## Supported languages
 

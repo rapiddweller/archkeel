@@ -8,20 +8,110 @@ Without a contract, the Explorer shows observed source and package groups. It do
 contract. A project-specific schema file or a gap-free scan is not required to open it. UNKNOWN and partial
 coverage remain visible; they do not become a PASS.
 
-The ArchKeel checkout defines three system parts. Select **Python shell**, **Rust core** or
-**Studio UI** to inspect its components and modules. To select this contract explicitly, run:
+Use `uv run archkeel studio --system` in a checkout with a connected system.
+Open **Explore** and choose a component. If a scope contains both components and
+files, use **Subcomponents** or **Modules** to switch between them. The breadcrumb
+returns to the enclosing scope. **Browse** opens the keyboard-accessible tree.
+Drag the inner edge of **Browse** or **Inspector** to change its width.
+You can also focus the divider and use the left and right arrow keys.
+Use Home and End for the limits. Double-click the divider or press Enter
+to restore the default width. The width lasts until you reload Studio.
 
-```sh
-uv run archkeel studio --config docs/architecture/architecture-system.json
-```
+**Diagram** opens first for modules. The map shows imports when available,
+then calls. In large scopes, choose a file or directory in **Find file** to
+focus its connections. Arrows beside the count page through those connections.
+Local links appear before links outside the scope. Choose **None** to see
+a section of the selected folder without links. **Cards** lists all files
+on the loaded page, including files with no connections.
+
+A layer frame follows the contract. A directory frame follows the recorded path.
+Language marks summarize the recorded modules, including those in child components.
+
+### Review size and coupling
+
+Studio and the MCP `map` tool use the same snapshot counts. Each count has a
+`level` and a `lower_bound` flag. These are review hints. Only Eval decides the verdict.
+
+| Map field | Evidence | Warning | High | Critical |
+| --- | --- | ---: | ---: | ---: |
+| `physical_lines` | Physical lines, including comments and blanks, measured by a file size rule | 301 | 501 | 1,001 |
+| `import_targets` | Distinct resolved module targets per file, including built-ins and external modules | 15 | — | 30 |
+| `declared_interfaces` | Interfaces in the provider's `provides` list | 5 | — | 10 |
+
+Each threshold includes its first value. The arrow for an import uses the
+source file's count. A permitted dependency uses its provider's count.
+A proven violation takes priority. The width and label of a violation distinguish
+it from a critical review hint. A count with **≥** is a minimum. An incomplete
+count below the warning threshold stays unknown. Missing fields mean there
+is no measurement. A provider with zero interfaces has no badge.
+
+### Inspect a declared interface
+
+Choose **Interfaces** to open the same UML diagram as **Design → Interface**.
+Choose a provider in the current component or its direct children. If a
+provider declares several interfaces, select one above the diagram. A consumer
+outside this scope can appear on the diagram. It does not become a local provider.
+Select the interface joint or the operation card to inspect the signatures
+and data types. **Defined** means the scan found the definition. **Binding**
+locates a declaration without proof of a callable definition. **Sites**
+counts access sites that Eval linked to the granted operation.
+A count beside **!** shows sites with findings for the exact binding of a
+single operation. These counts include imports and exclude undecided sites.
+An absent count does not prove that an operation is unused or compliant.
+
+**Open source** opens the recorded definition or the identified binding. If the provider response omits an operation, **Check implementation**
+requests that operation separately.
+
+Design reads the live contract. Explore uses those declarations only when
+the full architecture revision matches the evaluated snapshot and the reader
+reports no issues. A declared grant does not establish an observed call.
+Public bindings and observed public symbols have separate labels.
 
 Keep the terminal open while you use the browser. Use `--no-open` to print the local
 address.
 
+### Design with a local agent
+
+Start Studio and the MCP client on the same worktree and user cache. Select
+**Design** and turn on live refresh. Studio checks the revision every three
+seconds while visible and when you return to the window. **MCP** counts
+connected clients, including readers. A client reports its own name.
+An interrupted connection expires after 15 seconds.
+
+Studio compares the last two Contract reads. A plus marks an addition,
+a delta marks a change and an arrow marks a move with the same component
+ID. Open **Changes** to see removed components, compare the affected fields
+and choose **Show**. A grant change highlights the corresponding visible
+dependency. The board keeps its current viewport until you request focus.
+
+A client name beside a change requires a single matching Writer receipt
+for both revisions. Several writes between polls can appear together as
+**External change**. The local cache exposes the last 16 receipts for up
+to two minutes. It stores no edit text. Presence grants no permissions.
+
+Select the parent and choose **+**. Check the directory and ID. You can
+select a layer already in use and mark the component as planned. The
+Inspector uses the same form. **Stage component** adds a dashed preview.
+Choose it to see the pending Writer operations. Save applies them in
+sequence and stops at the first refusal. Earlier writes remain on disk.
+
+If someone writes while you have pending edits, choose **Review changes**.
+Compare the original values, the values on disk and your pending edits.
+**Use disk revision** changes the base after another revision check. It
+keeps your edits pending. **Keep original base** cancels the change.
+If the Writer answer was lost, check disk before discarding or recreating
+the uncertain edit. Only protected Git review authorizes the design.
+
+Under **Potential impact**, select a component for the measured grants,
+sites, rules with findings and gaps from the stored scan. Review partial
+pages and stale inputs before drawing conclusions. A new component needs
+a scan. After **Rescan source**, compare the two saved runs in Verification.
+A missing finding can also mean that the scan coverage or the rules changed.
+
 ## Follow a dependency to source
 
-1. Choose **Groups** to see the module hierarchy. Open a large group to see its children. Small branches appear inside their parent.
-2. Select a module to highlight its incoming and outgoing edges. Choose **Flow →** or **Flow ↓** to change the layout.
+1. Open a module to see the symbols it defines. Select a symbol to read its source when published. Use **Members** to open the methods of a type. In a long file, select a symbol kind to filter the cards.
+2. Component diagrams start with declared links when available, then imports if available. Choose **None** to hide links. On a dense diagram, choose a component under **Focus** and page through its connections. **Full diagram** shows the complete set of links for this scope.
 3. Read the arrow toward its tip. `A → B` labelled **Import** means A imports B. **Call** means A calls B.
 4. Select an edge between two groups. The inspector lists the underlying relations. Select a source reference to open its file and line.
 
@@ -46,7 +136,7 @@ contain known members. The native report retains its own layout and rule verdict
 
 ## Play a story
 
-Open **Story**. The ArchKeel checkout includes six examples you can play immediately.
+Open **Scenarios**. The ArchKeel checkout includes six examples you can play immediately.
 They follow validation to its exit code, report generation to its HTML file, initialization to the
 contract files, skill installation to the agent instructions, Studio startup to the browser map,
 and an MCP client request to the returned map.
@@ -94,31 +184,163 @@ Studio rebinds saved stories by node name when the digests differ. It does not r
 Set `story.id` to the filename stem. Declare each qualified function name in `nodes`.
 Put the steps in order. Each step names a declared `node`; its `note` holds the explanation.
 When `story.chapters` has entries, each step names a chapter. Use `claim: true` only for an
-unverified transition, never for the first step. The
-[view spec schema](../schema/view-spec.schema.json) defines the remaining fields.
+unverified transition, never for the first step. The story is checked when you save it.
+
+The authority for these fields is `_checked_spec` in `src/archkeel/explorer_story_spec.py`. A text is not empty and has
+at most 4096 characters. A story holds at most 1000 nodes, steps and chapters.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | `"1.2.0"` | yes | The view spec version. Another value is refused. |
+| `title` | text | yes | The title of the story. |
+| `snapshot` | `{ source_digest, contract_digest }` | yes | The digests that the story was written for. |
+| `nodes` | list of text | yes | The qualified names that the story uses; no duplicate. |
+| `story` | `{ id, title, chapters? }` | yes | `id` is the filename stem (`a-z`, `0-9`, `-`, up to 64). `chapters` is a list of `{ id, title }`. |
+| `steps` | list | no | The path, in order. See the step fields below. |
+| `stops` | list of `{ node, title?, note? }` | no | A node to stop at, with a short note. `node` must be in `nodes`. |
+| `edges` | list of `{ source, target, kind?, claim?, note? }` | no | A relation that the story draws; both ends are in `nodes`. |
+| `notes` | list of text | no | Free notes for the reader. |
+| `created` | text | no | When the story was written. |
+| `git_head` | text | no | The commit that the story was written at. |
+| `author_kind` | `"agent"` or `"human"` | no | Who wrote it. |
+| `agent` | text | no | The name of the agent. |
+
+| Step field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `node` | text | yes | A name from `nodes`. |
+| `note` | text | no | The explanation of the step. |
+| `title` | text | no | A short title. |
+| `question` | text | no | A question that the step answers or leaves open for the reader. |
+| `chapter` | text | when chapters exist | A chapter `id`. |
+| `kind` | relationship kind | no | `imports`, `calls`, `references`, `inherits`, `realizes`, `mixes_in`, `creates`, `instance_of`, `owns`, `requires` or `publishes`. Not on the first step. |
+| `claim` | boolean | no | `true` for a transition that is not proven. Not on the first step. |
+| `transition` | text | no | `call` (default), `return`, `process_request` or `process_response`. The first step is `call`. |
+| `external` | list of `{ system, direction }` | no | `system`: `redis`, `relational_database`, `mongodb`, `object_storage`, `kafka` or `rabbitmq`. `direction`: `reads`, `writes`, `reads_writes` or `touches`. |
 Open the saved story in Studio and inspect its checked statuses. A claim is not a proven call.
 
 ## Connect an agent
 
-From this checkout, run the local stdio server with the optional `mcp` extra. Supply the snapshot path from the Explorer and the
-absolute path of the scanned repository.
+**MCP (`archkeel-mcp`) is the default interactive architecture workflow for coding agents.**
+Use the CLI (`archkeel`) for installation, initial bootstrap (`archkeel init`), standalone human
+runs, scripting, and CI (`archkeel validate --summary`, `archkeel report --output ...`).
+
+Do not silently fall back to shell `archkeel contract` commands, ad-hoc JSON scripts, or direct
+`.archkeel.json` edits when MCP is available or misconfigured. If MCP tools are missing or fail,
+state the concrete cause and exact recovery step from the diagnostic taxonomy below.
+
+### Session modes
+
+Start `archkeel-mcp` from a pinned virtualenv/wheel install or from a checkout (`uv sync --extra mcp`):
+
+- **Live part** (default for a single `archkeel.toml` scan):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
+  ```
+
+- **Discovery** (collect observations without a contract or verdict; `rescan()` refreshes them):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository --discovery
+  ```
+
+- **Live system** (verify all parts of a multi-part contract tree together):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository --system
+  ```
+
+- **Target authoring** (inspect and edit the declared marker-6 contract tree without collecting source):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --target --root /abs/path/to/repository
+  ```
+
+- **Pinned snapshot** (read-only historical snapshot from Studio; `rescan()` is refused):
+
+  ```sh
+  /abs/path/to/.venv/bin/archkeel-mcp --snapshot /abs/path/to/snapshot.sqlite3 --root /abs/path/to/repository
+  ```
+
+For a scan that used a non-default configuration in live or pinned mode, add `--config path/to/archkeel.toml`.
+In a checkout without an installed wheel, run via `uv --directory /abs/path/to/archkeel run --extra mcp archkeel-mcp ...`.
+
+For an installed wheel, install its optional `mcp` extra instead of running `uv sync` in a checkout:
 
 ```sh
-uv run --extra mcp archkeel-mcp --snapshot /absolute/path/to/snapshot.sqlite3 --root /absolute/path/to/repository
+python -m pip install '/abs/path/to/archkeel-<version>-<tags>.whl[mcp]'
 ```
 
-For an installed wheel, install its optional extra instead of running `uv sync` in a checkout:
+### Verified Codex setup & reloading
+
+Installing the skill (`archkeel skill install codex`) writes `.agents/skills/archkeel/SKILL.md` **only**.
+It does **not** register or connect the MCP server. Register a pinned `archkeel-mcp` executable
+explicitly, then start a new Codex session (or reload MCP servers) so the tools load:
 
 ```sh
-python -m pip install '/absolute/path/to/archkeel-<version>-<tags>.whl[mcp]'
+codex mcp add archkeel -- /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
+codex mcp list
 ```
 
-The server provides overview, children, search, relations, evidence, source and story.
-Use `stories` to list saved stories, `story_read` to play a checked story, and `story_save`
-to save a new view specification.
+**Diagnosing a configured server whose tools are absent from a running session (`configured_server_not_loaded`):**
+If `codex mcp list` (or `.mcp.json`) shows `archkeel` configured on disk, but the active agent
+session has no `session_info`, `overview`, or `contract_read` tool, the client session was started
+before registration or without reloading MCP servers. An unconnected `archkeel-mcp` binary cannot
+inspect a running client's in-memory session state. Start a fresh Codex session (or reload MCP
+servers in the client), then call `session_info(expected_root="/abs/path/to/repository")` to confirm
+`bound_worktree`, `session_mode`, `native_core`, and `fresh_measurement_supported`.
+
+### MCP diagnostic taxonomy
+
+1. `missing_registration`: No `archkeel` MCP server in client config (installing `SKILL.md` alone does not register MCP). Register with `codex mcp add ...` and reload.
+2. `configured_server_not_loaded`: Configured on disk (`codex mcp list`), absent from the current running session. Start a new client session or reload MCP servers.
+3. `connection_failure`: Client failed to start `archkeel-mcp` (missing `archkeel-core`, invalid `--config`, corrupt `.archkeel.json`, or non-committed root). Run `archkeel-mcp --root <repo>` directly in a shell to read stderr.
+4. `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is absent. Run `pip install 'archkeel[mcp]'` (or `uv sync --extra mcp`).
+5. `wrong_worktree`: `session_info(expected_root=...)` reports `worktree_match: false` because `bound_worktree` points at another checkout or Git worktree. Re-register `--root` for the intended worktree and reload.
+6. `unsupported_capability`: Operation is unavailable in the active `session_mode` (e.g., `verdict`/`findings` in `target` mode, or `rescan()` in `pinned_snapshot` mode). Restart with `--root` (and `--system` if multi-part).
+7. `rejected_input`: `contract_edit` returned `refused` (`stale`, `invalid`, `unsafe`, `store`, `exists`) or `could_not_run` / `failed_after_write` / `unknown_outcome`. Read `contract_revision()` before retrying on `stale` or `read_revision_before_retry: true`, and check `session_info()['contract_edit_schema']`.
+
+### Complete 10-step MCP authoring & verification workflow
+
+1. **Bootstrap (if needed):** If the repository has no `.archkeel.json` / `archkeel.toml`, run `archkeel init` via CLI once to scaffold the directory-owned marker-6 skeleton.
+2. **Connect & inspect session:** Connect `archkeel-mcp` and call `session_info(expected_root="/abs/path/to/repository")` (or `overview()`). Confirm `bound_worktree`, `session_mode`, and `fresh_measurement_supported`.
+3. **Read contract & revision:** Call `contract_read()` and `contract_revision()` to obtain the marker-6 node documents and the current `revision` token.
+4. **Apply one typed edit:** Call `contract_edit(expected_revision=rev, edit={"op": "add_responsibility", "component": "orders", "text": "Own order pricing."})`. Every edit writes **DRAFT intent** (`authorized: false`) and never auto-approves observed dependencies.
+5. **Read back the applied revision:** Inspect `outcome == "applied"` and the new `revision` returned by `contract_edit`, then call `contract_read()` to verify the updated node document.
+6. **Retry against the previous revision:** Call `contract_edit(expected_revision=rev, edit=...)` using the old `rev` from step 3 to verify optimistic concurrency.
+7. **Observe stale refusal:** Confirm the reply is `outcome: "refused"`, `cause: "stale"`, `files: []`, with the newer `revision` returned.
+8. **Confirm contract unchanged:** Call `contract_read()` and verify the document still matches step 5 (zero partial writes).
+9. **Refresh the MCP projection:** Call `rescan()`.
+   - In **Target mode** (`--target`), `rescan()` refreshes **only** the declared target contract projection; it is **not** a completed source scan (`verdict`/`findings` return `status: "not_available"`).
+   - In **Live mode** (`--root` / `--system`), `rescan()` runs source collection + Rust Core verification and swaps the active snapshot atomically.
+10. **Verify against code:** In Live mode, read `verdict()`, `findings()`, `unknowns()`, and `rules()`. After Target-mode authoring, switch to a live MCP session (`archkeel-mcp --root <repo>`) or run `archkeel validate --json` in CLI/CI to obtain an authentic source verdict.
+
+### Tools and query limits
+
+Call `session_info()` for the tools registered in this session. A pinned
+session has no `story_save`, `contract_edit` or `contract_edit_schema`.
+The read tools `contract_read` and `contract_revision` still read the live
+worktree. In writable sessions, inspect `contract_edit_schema(op="add_grant")`
+for the nested request fields. The Writer decides whether an edit is valid.
+
+Start a boundary review with
+`relationship_review(consumer="orders", provider="store", compact=True)`.
+An unknown component gives an error. Check `coverage`, `missing_topology_components`
+and `freshness` before interpreting an empty page. Compare the provider's
+public module names with the recorded target modules and paths. Keep each
+binding and its findings together by fact ID. Follow `next_cursor` with
+the same arguments. Follow the supplied drill-down requests for evidence
+outside the page. Omit `compact` for the full review.
+
+In a live verification session, call `comparison()` after `rescan()`.
+It compares finding IDs in the last two retained snapshots. Check
+`coverage_changed` and both summaries. The examples are bounded.
+`no_longer_reported` does not prove a fix.
+
 Use `verdict` for the contract status, the exit code, the counts and `freshness`. Use `findings`
 for one row for each violation, and `unknowns` for each part that ArchKeel did not decide.
 These tools copy the frame of the scan ([AD-1084](architecture/decisions/ad-1084-the-mcp-server-answers-verdict-findings-and-unknowns-from-the-frame-in-the-snapshot.md)).
+If `freshness` is `stale` or `unknown`, run a new scan for a current verdict.
 Use `rules` in MCP or **Rules** in Studio to read the rule verdicts. The label matches
 `archkeel validate --text --all`. In `archkeel validate --json`, read `label` and `premise_ids`
 in `rule_verdicts`. An approved rule reads `PASS under premise P-…`.
@@ -126,13 +348,18 @@ If an old snapshot lacks premise data for a recorded PASS, scan again to see its
 Read the built-in `WINDOWS-ACCEPTED` rule and its open windows, not only the project rules.
 See [doors and windows](../README.md#doors-and-windows) for approved assumptions.
 Each row has `basis`: `proven`, `declared` or `unknown`. A text that comes from the repository
-is an object with `untrusted: true`. An answer is at most 16 KiB, with `limit` 25 by default and 100 at most.
+is an object with `untrusted: true`. In `findings` and `unknowns`, a rationale or reason has
+`truncated: true` when it exceeds 300 characters. The page has its own `truncated` field for omitted rows.
+An answer is at most 16 KiB, with `limit` 25 by default and 100 at most.
 `freshness: stale` means that an input changed, disappeared, or appeared where the scan
 required it to be absent. `freshness: unverified` means that the snapshot lacks the launch
 input records. Scan again before you rely on an approval.
 `archkeel validate --json` stays the CI truth.
 A source request takes a reference from the index. It checks the file content before
-returning the excerpt. A call step describes static analysis. Runtime dispatch and
+returning the excerpt. Each line shows up to 4096 bytes of source text. `truncated_lines` lists
+the file line numbers with omitted text. Studio marks these lines in the excerpt.
+If an older reply omits `truncated_lines`, Studio reports that truncation is unknown.
+A call step describes static analysis. Runtime dispatch and
 deployment bindings require separate evidence.
 
 ## Query a snapshot

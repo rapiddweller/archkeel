@@ -32,14 +32,17 @@ def _namespace_gaps(frame: dict[str, Any]) -> list[str]:
 def _frame(release_core: Path, root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     _, envelope = run("validate", "--root", str(root))
-    return envelope["frame"]
+    frame = envelope["frame"]
+    assert "DEP-DOMAIN-NO-DART-IO" in frame["rules"], frame["unsupported"]
+    return frame
 
 
 def _planted(tmp_path: Path, target: str) -> Path:
     root = tmp_path / "project"
     shutil.copytree(FIXTURE, root)
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
+    assert contract["rules"][6]["id"] == "DEP-DOMAIN-NO-DART-IO"
     contract["rules"][6]["target"] = target
     path.write_text(json.dumps(contract))
     commit_tree(root)

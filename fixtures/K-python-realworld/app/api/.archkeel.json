@@ -1,0 +1,112 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "http-interface",
+  "responsibilities": [
+    "Expose account, profile, article, feed, favorite, comment, and tag endpoints with request dependencies and errors."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "http_error_handler",
+          "binding": "app.api.errors.http_error:http_error_handler"
+        },
+        {
+          "name": "http422_error_handler",
+          "binding": "app.api.errors.validation_error:http422_error_handler"
+        }
+      ]
+    }
+  ],
+  "modules": [
+    "app.api.errors.http_error",
+    "app.api.errors.validation_error",
+    "app.api.routes.api"
+  ],
+  "constants": [
+    {
+      "name": "router",
+      "type": "APIRouter",
+      "binding": "app.api.routes.api:router"
+    }
+  ],
+  "requires": [
+    {
+      "component": "host-runtime",
+      "rationale": "RealWorld HTTP interface directly imports these source modules.",
+      "through": [
+        "api.get_app_settings"
+      ],
+      "modules": [
+        "app.core.config",
+        "app.core.settings.app"
+      ]
+    },
+    {
+      "component": "postgres-adapter",
+      "rationale": "RealWorld HTTP interface directly imports these source modules.",
+      "through": [],
+      "modules": [
+        "app.db.errors",
+        "app.db.repositories.articles",
+        "app.db.repositories.base",
+        "app.db.repositories.comments",
+        "app.db.repositories.profiles",
+        "app.db.repositories.tags",
+        "app.db.repositories.users"
+      ]
+    },
+    {
+      "component": "product-contracts",
+      "rationale": "RealWorld HTTP interface directly imports these source modules.",
+      "through": [],
+      "modules": [
+        "app.models.domain.articles",
+        "app.models.domain.comments",
+        "app.models.domain.profiles",
+        "app.models.domain.users",
+        "app.models.schemas.articles",
+        "app.models.schemas.comments",
+        "app.models.schemas.profiles",
+        "app.models.schemas.tags",
+        "app.models.schemas.users"
+      ]
+    },
+    {
+      "component": "product-policy",
+      "rationale": "RealWorld HTTP interface directly imports these source modules.",
+      "through": [
+        "api.check_article_exists",
+        "api.check_email_is_taken",
+        "api.check_user_can_modify_article",
+        "api.check_user_can_modify_comment",
+        "api.check_username_is_taken",
+        "api.create_access_token_for_user",
+        "api.create_jwt_token",
+        "api.get_slug_for_article",
+        "api.get_username_from_token"
+      ],
+      "modules": [
+        "app.services.articles",
+        "app.services.authentication",
+        "app.services.comments",
+        "app.services.jwt"
+      ]
+    },
+    {
+      "component": "product-resources",
+      "rationale": "RealWorld HTTP interface directly imports these source modules.",
+      "through": [],
+      "modules": [
+        "app.resources.strings"
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "APIRouter"
+    }
+  ]
+}

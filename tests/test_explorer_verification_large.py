@@ -1,0 +1,134 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""A large verification is fully readable over many pages, by query, HTTP and the MCP tool.
+
+Real core: 300 modules, each with a forbidden import and an `eval`, give thousands of findings,
+gaps and windows. Every answer stays within the byte limit, and the rows read back equal the
+published ones. Not claimed: one row that alone exceeds the limit (it is refused, never cut).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import sys
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.request import urlopen
+
+import pytest
+from mcp_recording import record_server
+from test_explorer_verdict import Scan, _scan
+
+from archkeel import explorer_mcp
+from archkeel.cli import core_explorer_http
+from archkeel.explorer_verdict import _ANSWER_BYTES
+
+MODULES = 300
+
+
+@pytest.fixture(scope="module")
+def large(release_core: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Scan]:
+    files = {
+        f"shop/model/gen_{index}.py": f"from shop.store import repository\nvalue = eval({index})\n"
+        for index in range(MODULES)
+    }
+    with _scan(release_core, tmp_path_factory.mktemp("cache"), files) as scan:
+        yield scan
+
+
+def _published(scan: Scan) -> dict:
+    row = sqlite3.connect(scan.snapshot).execute("SELECT document FROM frame").fetchone()
+    return json.loads(row[0])["verification"]
+
+
+ADDED = {"source_element", "target_element", "source_module_element", "source_references"}
+
+
+def _read_all(ask: Callable[[str, int], dict]) -> tuple[dict[str, list], int]:
+    """Every row of every list, page by page, and the size of the biggest answer.
+
+    A row that is too big for one answer comes in parts (`row_part`): the texts join to one row.
+    """
+    rows: dict[str, list] = {}
+    cursor, biggest = "", 0
+    while True:
+        answer = ask(cursor, 200)
+        biggest = max(biggest, len(json.dumps(answer).encode()))
+        for name, value in answer["verification"].items():
+            if not isinstance(value, list):
+                continue
+            held = rows.setdefault(name, [])
+            for row in value:
+                if isinstance(row, dict) and "row_part" in row:
+                    if row["row_part"]["offset"] == 0:
+                        held.append({"parts": []})
+                    held[-1]["parts"].append(row["row_part"]["text"])
+                else:
+                    held.append(row)
+        cursor = answer["next_cursor"]
+        if cursor is None:
+            return {
+                name: [json.loads("".join(row["parts"])) if "parts" in row else row for row in held]
+                for name, held in rows.items()
+            }, biggest
+
+
+def _same(rows: dict[str, list], published: dict) -> None:
+    for name, value in published.items():
+        if not isinstance(value, list):
+            continue
+        read = [{k: v for k, v in row.items() if k not in ADDED} for row in rows.get(name, [])]
+        assert read == value, name
+
+
+def test_the_published_result_is_large(large: Scan) -> None:
+    published = _published(large)
+    assert len(published["findings"]) > 1000
+    assert len(published["windows"]) >= MODULES and len(published["rules"]) >= 30
+    assert max(len(json.dumps(row)) for row in published["findings"]) > _ANSWER_BYTES
+    assert len(json.dumps(published).encode()) > 50 * _ANSWER_BYTES
+
+
+def test_every_list_is_fully_readable_by_query_within_the_limit(large: Scan) -> None:
+    rows, biggest = _read_all(
+        lambda cursor, limit: large.ask("verification", cursor=cursor, limit=limit)
+    )
+    assert biggest <= _ANSWER_BYTES
+    _same(rows, _published(large))
+
+
+def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
+    large: Scan, tmp_path: Path
+) -> None:
+    published = _published(large)
+    with core_explorer_http._ExplorerServer(large.snapshot, large.root, 0) as server:
+        with ThreadPoolExecutor() as pool:
+            running = pool.submit(server.serve_forever)
+            try:
+
+                def over_http(cursor: str, limit: int) -> dict:
+                    url = f"http://127.0.0.1:{server.server_port}/api/v1/verification?limit={limit}"
+                    with urlopen(f"{url}&cursor={cursor}", timeout=10) as response:
+                        return json.load(response)
+
+                http_rows, http_biggest = _read_all(over_http)
+            finally:
+                server.shutdown()
+                running.result(timeout=5)
+    with pytest.MonkeyPatch.context() as patch:
+        registered = record_server(patch)
+        patch.setattr(
+            sys,
+            "argv",
+            ["archkeel-mcp", "--snapshot", str(large.snapshot), "--root", str(large.root)],
+        )
+        explorer_mcp.main()
+    tool_rows, tool_biggest = _read_all(
+        lambda cursor, limit: registered["verification"](cursor=cursor, limit=limit)
+    )
+    assert http_biggest <= _ANSWER_BYTES and tool_biggest <= _ANSWER_BYTES
+    _same(http_rows, published)
+    _same(tool_rows, published)

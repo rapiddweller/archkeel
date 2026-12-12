@@ -1,0 +1,31 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "archkeel-typescript-collector"
+description = "Native TypeScript collector library of ArchKeel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+archkeel-facts.workspace = true
+archkeel-snapshot.workspace = true
+archkeel-wire.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tree-sitter.workspace = true
+tree-sitter-typescript.workspace = true
+
+[dev-dependencies]
+archkeel-snapshot = { workspace = true, features = ["test-tree"] }
+
+[build-dependencies]
+archkeel-build-support.workspace = true
+
+[lints]
+workspace = true

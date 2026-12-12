@@ -1,0 +1,40 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "support",
+  "responsibilities": [
+    "Shared builders and test package metadata."
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "OrderBuilder",
+      "binding": "tests.support.orders:OrderBuilder",
+      "methods": [
+        {
+          "name": "with_line"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "The builders construct the order values.",
+      "through": [],
+      "uses": [
+        {
+          "type": "Line",
+          "members": []
+        },
+        {
+          "type": "Money",
+          "members": []
+        },
+        {
+          "type": "Order",
+          "members": []
+        }
+      ]
+    }
+  ]
+}

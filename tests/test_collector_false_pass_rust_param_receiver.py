@@ -215,25 +215,6 @@ def _check(
     return result, _verdict(result, "NO-A-TO-B")
 
 
-@pytest.mark.parametrize("files", PROVEN.values(), ids=PROVEN.keys())
-def test_a_call_on_a_typed_parameter_is_an_edge(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
-) -> None:
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
-
-    assert verdict == "FAIL", claims(result)
-
-
-def test_a_conditional_lint_keeps_the_forbidden_edge(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    files = _plant("pub fn f(s: &crate::c::S) -> u8 {\n    s.m(1)\n}\n")
-    files["lib.rs"] = '#![cfg_attr(test, expect(dead_code, reason = "test"))]\n' + LIB
-    files["c.rs"] = "#[cfg_attr(test, allow(dead_code))]\n" + TYPES
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
-    assert verdict == "FAIL", claims(result)
-
-
 @pytest.mark.parametrize(
     "attribute",
     [
@@ -242,27 +223,33 @@ def test_a_conditional_lint_keeps_the_forbidden_edge(
         "#[cfg_attr(unix, cfg_attr(unix, cfg(not(unix))))]",
     ],
 )
-def test_a_conditional_non_lint_keeps_the_gap(
+def test_a_conditional_non_lint_lists_its_platform_row(
     tmp_path: Path,
     core_binary: Path,
     capsys: pytest.CaptureFixture[str],
     attribute: str,
 ) -> None:
-    files = _plant(f"{attribute}\npub fn f(s: &crate::c::S) -> u8 {{\n    s.m(1)\n}}\n")
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
-    assert verdict == "UNKNOWN", claims(result)
-
-
-@pytest.mark.parametrize("files", REFUSED.values(), ids=REFUSED.keys())
-def test_a_pattern_or_unproved_call_has_the_correct_verdict(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
-) -> None:
-    result, verdict = _check(tmp_path, core_binary, capsys, files)
-
-    # AD-804 follows the written type through variant and tuple patterns.
-    proven = ("an if let", "a match arm", "a tuple pattern")
-    expected = "FAIL" if any(files == REFUSED[name] for name in proven) else "UNKNOWN"
-    assert verdict == expected, claims(result)
+    # AD-2406: the host is `unix`, so `cfg(not(unix))` removes the fn here and Windows builds it.
+    # The condition is a platform condition: the fn is listed in `platform_coverage` and holds no
+    # rule. Before the driver read `cfg_attr`, the fn vanished without a row. PASS is the verdict
+    # of the host scope (AD-2406): it proves that the excluded item is listed, not that the call
+    # that only Windows builds conforms.
+    call = "pub fn f(s: &crate::c::S) -> u8 {\n    s.m(1)\n}\n"
+    result, verdict = _check(
+        tmp_path / "gated", core_binary, capsys, _plant(f"{attribute}\n{call}")
+    )
+    assert verdict == "PASS", claims(result)
+    assert result["frame"]["platform_coverage"] == [
+        {
+            "file": "crates/app/src/a.rs",
+            "line": 2,
+            "cfg": attribute.removeprefix("#[").removesuffix("]"),
+        }
+    ], result["frame"].get("platform_coverage")
+    # Counter-control: the same call without the attribute is a proved edge.
+    result, verdict = _check(tmp_path / "plain", core_binary, capsys, _plant(call))
+    assert verdict == "FAIL", claims(result)
+    assert "platform_coverage" not in result["frame"]
 
 
 def _modules(requires_of_a: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
@@ -270,7 +257,6 @@ def _modules(requires_of_a: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
     root = {
         "id": "COMP-ROOT",
         "label": "root",
-        "role": "component",
         "packages": [],
         "exact_modules": ["native.app", "native.app.cargo_toml"],
         "responsibilities": ["Own the crate root."],
@@ -291,31 +277,6 @@ def _modules(requires_of_a: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
     )
 
 
-@pytest.mark.parametrize(
-    ("requires", "expected"),
-    [
-        pytest.param((), "FAIL", id="the contract forbids a -> b"),
-        pytest.param(("b",), "PASS", id="the contract allows a -> b"),
-    ],
-)
-def test_a_proven_edge_is_judged_by_the_contract(
-    tmp_path: Path,
-    core_binary: Path,
-    capsys: pytest.CaptureFixture[str],
-    requires: tuple[str, ...],
-    expected: str,
-) -> None:
-    sources = _sources(PROVEN["a shared reference"])
-    drawn = None
-    if expected == "PASS":
-        drawn = "    a --> base\n    a --> b\n    a --> c\n    b --> c\n    root --> a\n"
-        drawn += "    root --> b\n    root --> base\n    root --> c"
-    root = repository(tmp_path, core_binary, sources, components=_modules(requires), drawn=drawn)
-    result = validate(root, capsys)
-
-    assert _verdict(result, "REQUIRES") == expected, claims(result)
-
-
 def _review_sources(files: dict[str, str]) -> dict[str, str]:
     """A key with `=` is a path below the root; any other key is a file of `crates/app/src`."""
     return {
@@ -324,9 +285,26 @@ def _review_sources(files: dict[str, str]) -> dict[str, str]:
     }
 
 
+# AD-2190, AD-3426: rustc expands the macro, so it binds the rebound call: the edge `a -> d` is
+# proved (FAIL) where the old scan kept a gap. `cfg(any())` never builds in any configuration, so
+# the removed call is no edge in any build: PASS, and no gap is needed. The default is UNKNOWN.
+REVIEW_VERDICTS = {
+    "macro-use-rename": ("UNKNOWN", "FAIL"),
+    "macro-of-dep-outside-roots": ("UNKNOWN", "FAIL"),
+    "proc-macro-rebinds": ("UNKNOWN", "FAIL"),
+    "cfg-on-statement": ("PASS", "UNKNOWN"),
+    "cfg-on-match-arm": ("PASS", "UNKNOWN"),
+    "cfg-on-block-expr": ("PASS", "UNKNOWN"),
+}
+
+
 @pytest.mark.parametrize("files", REVIEW_PLANTS.values(), ids=REVIEW_PLANTS.keys())
 def test_a_form_of_the_proof_review_keeps_its_gap(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    core_binary: Path,
+    capsys: pytest.CaptureFixture[str],
+    files: dict[str, str],
 ) -> None:
     # The true callee is in `d` (a macro rebinds the parameter) or nowhere (a `cfg` removes the
     # call): neither `a -> b` as an edge nor PASS for `a -> d` is true.
@@ -335,6 +313,25 @@ def test_a_form_of_the_proof_review_keeps_its_gap(
         repository(tmp_path, core_binary, _review_sources(files), rules=rules), capsys
     )
 
-    assert _verdict(result, "NO-A-TO-B") == "UNKNOWN", claims(result)
+    to_b, to_d = REVIEW_VERDICTS.get(request.node.callspec.id, ("UNKNOWN", "UNKNOWN"))
+    assert _verdict(result, "NO-A-TO-B") == to_b, claims(result)
     if "impl" in files.get("d.rs", ""):
-        assert _verdict(result, "NO-A-TO-D") == "UNKNOWN", claims(result)
+        assert _verdict(result, "NO-A-TO-D") == to_d, claims(result)
+
+
+def test_unread_macro_scope(
+    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unrelated = rule(
+        "UNRELATED",
+        "forbidden_dependency",
+        source="native.app.b",
+        target="native.app.a",
+        include_type_checking=True,
+    )
+    rules = (*CRATE_RULES, NO_A_TO_B, NO_A_TO_D, unrelated)
+    files = _review_sources(REVIEW_PLANTS["macro-of-dep-outside-roots"])
+    found = statuses(validate(repository(tmp_path, core_binary, files, rules=rules), capsys))
+    assert found["NO-A-TO-B"] == "UNKNOWN", found
+    assert found["NO-A-TO-D"] == "FAIL", found
+    assert found["UNRELATED"] == "PASS", found

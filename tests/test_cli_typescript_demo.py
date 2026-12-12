@@ -10,10 +10,15 @@ from pathlib import Path
 
 import pytest
 from core_support import run
+from matrix_support import ROOT, showcase_runs
 
 from archkeel.cli import core_only
 from tools.fixture_tree import fixture_tree
-from tools.report_gallery import ROOT, showcase_runs, violation_block
+
+
+def _at(location: dict, site: dict) -> bool:
+    """A site names the keys that it states; the location may add its range and its evidence id."""
+    return all(location.get(key) == value for key, value in site.items())
 
 
 @pytest.mark.parametrize(
@@ -35,18 +40,15 @@ def test_checkout_keeps_http_types_out_of_the_domain(
     entry = {entry["name"]: entry for entry in showcase_runs()}[name]
     source = ROOT / "fixtures" / entry["root"]
     plant = entry.get("plant")
-    page = tmp_path / "report.html"
     with fixture_tree(source, plant["edits"]) if plant else nullcontext(source) as root:
-        code, envelope = run(
-            "report", "--root", str(root), "--output", str(page), "--format", "html", "--topology"
-        )
+        code, envelope = run("report", "--root", str(root), "--topology")
     frame = envelope["frame"]
     rule = "CHECKOUT-DOMAIN-NO-HTTP"
     assert code == exit_code and envelope["status"] == status
     assert frame["scope"] == "complete"
     assert frame["rules"] == {
         rule: ["forbidden_dependency", status],
-        "CHECKOUT-HTTP-USES-DOMAIN": ["allowed_dependency", "DECLARATION"],
+        "CHECKOUT-REQUIRES": ["complete_requires", status],
         "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
         "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
     }
@@ -56,10 +58,10 @@ def test_checkout_keeps_http_types_out_of_the_domain(
             "checkout.src.domain.order_x2e_ts",
             "checkout.src.http.order_x2e_ts",
         )
-        assert {"path": "src/domain/order.ts", "line": 1} in [
-            frame["locations"][key] for key in detail["evidence"]
-        ]
-        assert violation_block(page, plant) is not None
+        assert any(
+            _at(frame["locations"][key], {"path": "src/domain/order.ts", "line": 1})
+            for key in detail["evidence"]
+        )
     else:
         [edge] = frame["topology"]["edges"]
         assert (edge["source"], edge["target"], edge["resolution"]) == (
@@ -67,4 +69,5 @@ def test_checkout_keeps_http_types_out_of_the_domain(
             "checkout.src.domain.order_x2e_ts",
             "resolved",
         )
-        assert edge["evidence"] == [{"path": "src/http/order.ts", "line": 1}]
+        [site] = edge["evidence"]
+        assert _at(site, {"path": "src/http/order.ts", "line": 1})

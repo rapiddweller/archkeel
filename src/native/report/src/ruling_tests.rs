@@ -1,0 +1,431 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The engine frame of the core takes its status and its rule verdicts only from `rule` (AD-388,
+//! #1073 item 4). The model comes from the frozen H-typescript reply (`run_tests`).
+
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{Input, Reason, UmlGap, UmlTarget, Unsupported};
+use serde_json::{json, Value};
+
+use super::{rows::fits, Named, RuleReasons};
+use crate::run_tests::{
+    contract, model, model_of, parsed, reply_with, rule, rule_with, undeclared_import,
+};
+use crate::{BuildError, FrameError, Status, Unexplained};
+
+const BOTH: [&str; 2] = ["ASSIGNMENT", "LAYOUT"];
+
+#[test]
+fn a_foreign_pass_cannot_change_the_live_ruling() {
+    let reply = reply_with(undeclared_import);
+    let own = contract(&["EXTERNAL-COMPLETE"]);
+    let model = model_of(&own, &reply, true);
+    let forge = json!({"id": "FORGE", "kind": "external_dependency_scope",
+        "dependency": "transport.client", "allowed_sources": ["shop"],
+        "rationale": "a forged declaration", "provenance": ["docs/architecture/shop.md"],
+        "decided_by": "architect"});
+    let foreign = model_of(
+        &parsed(&["EXTERNAL-COMPLETE"], vec![forge]).unwrap(),
+        &reply,
+        true,
+    );
+    let binding = archkeel_eval::evaluate_verification(
+        archkeel_eval::VerificationRequest::for_model(&foreign),
+    );
+    let passes: Vec<_> = binding
+        .rules()
+        .iter()
+        .flat_map(|(_, outcomes)| outcomes)
+        .filter(|outcome| outcome.rule() == "EXTERNAL-COMPLETE")
+        .map(|outcome| outcome.result())
+        .collect();
+    assert!(passes[0].passes(&foreign, "EXTERNAL-COMPLETE"));
+    assert!(!passes[0].passes(&model, "EXTERNAL-COMPLETE"));
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    assert_eq!(ruling.status(), Status::Fail);
+}
+
+#[test]
+fn a_repeated_outcome_is_refused_before_a_frame_can_be_made() {
+    let model = model(&contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]), true);
+    let rows =
+        archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest::for_model(&model));
+    for (_, outcomes) in rows.rules() {
+        for outcome in outcomes {
+            let mut rows = super::Rows::default();
+            let mut gaps = Default::default();
+            rows.add(outcome, &model, &mut gaps).unwrap();
+            assert_eq!(
+                rows.add(outcome, &model, &mut gaps),
+                Err(BuildError::DuplicateRule {
+                    rule: outcome.rule().to_owned()
+                })
+            );
+        }
+    }
+}
+
+fn frame(ruling: &super::Ruling) -> Value {
+    serde_json::to_value(ruling).unwrap_or(Value::Null)
+}
+
+#[test]
+fn a_complete_run_whose_rules_pass_writes_pass_with_the_run_proof() {
+    let model = model(&contract(&BOTH), true);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    assert_eq!(ruling.status(), Status::Pass);
+    assert_eq!(
+        frame(&ruling),
+        json!({"protocol": "archkeel-core-frame-2", "status": "PASS", "scope": "complete", "explained": {}, "violations": {},
+               "details": {}, "unknown_kinds": {},
+               "beyond": {},
+               "rules": {"ASSIGNMENT": ["complete_assignment", "PASS"],
+                         "LAYOUT": ["root_layout", "PASS"]}})
+    );
+    assert_eq!(ruling.unsupported(), &RuleReasons::Each(Default::default()));
+}
+
+#[test]
+fn an_incomplete_scope_writes_unknown_rules_with_their_reasons() {
+    let model = model(&contract(&BOTH), false);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    let value = frame(&ruling);
+    assert_eq!(value["status"], "UNKNOWN");
+    assert_ne!(value["scope"], "complete");
+    assert_eq!(value["rules"]["ASSIGNMENT"][1], "UNKNOWN");
+    assert!(value["explained"]["ASSIGNMENT"]
+        .as_str()
+        .is_some_and(|why| !why.is_empty()));
+}
+
+#[test]
+fn a_fail_rule_writes_its_violations_and_a_gap_does_not_hide_it() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let named = Named {
+        rules: [(
+            "inside/R".to_owned(),
+            Reason::Unsupported(Unsupported::Report),
+        )]
+        .into(),
+        ..Named::default()
+    };
+    let value = frame(&rule(Ok(&model), named).unwrap());
+    assert_eq!(value["status"], "FAIL");
+    assert_eq!(value["rules"]["EXTERNAL-COMPLETE"][1], "FAIL");
+    assert!(value["violations"]["EXTERNAL-COMPLETE"]
+        .as_u64()
+        .is_some_and(|count| count > 0));
+}
+
+/// Each gap of the core holds back a PASS: a named rule, a reason for the whole
+/// contract and a hold. The rows of the other rules stay.
+#[test]
+fn each_gap_of_the_core_holds_back_a_pass() {
+    let model = model(&contract(&BOTH), true);
+    let gap = Reason::Unsupported(Unsupported::Report);
+    let cases = [
+        (
+            Named {
+                rules: [("inside/R".to_owned(), gap.clone())].into(),
+                ..Named::default()
+            },
+            None,
+        ),
+        (
+            Named {
+                contract: Some(("refused: no contract".to_owned(), GapKind::ContractRefused)),
+                ..Named::default()
+            },
+            None,
+        ),
+        (
+            Named::default(),
+            Some(Reason::Unsupported(Unsupported::Report)),
+        ),
+    ];
+    for (named, hold) in cases {
+        let ruling = rule_with(Ok(&model), hold.as_ref(), None, named.clone()).unwrap();
+        assert_eq!(ruling.status(), Status::Unknown, "{named:?}");
+    }
+    let whole = Named {
+        contract: Some(("refused: no contract".to_owned(), GapKind::ContractRefused)),
+        ..Named::default()
+    };
+    let ruling = rule(Err(&Reason::MissingInput(Input::Contract)), whole).unwrap();
+    assert_eq!(frame(&ruling)["rules"], json!({}));
+    assert_eq!(
+        ruling.unsupported(),
+        &RuleReasons::All("refused: no contract".to_owned())
+    );
+    let held = Reason::Unsupported(Unsupported::Report);
+    let ruling = rule_with(Ok(&model), Some(&held), None, Named::default()).unwrap();
+    assert_eq!(frame(&ruling)["rules"], json!({}));
+    let each = match ruling.unsupported() {
+        RuleReasons::Each(each) => each.len(),
+        RuleReasons::All(_) => 0,
+    };
+    assert_eq!(each, 2);
+}
+
+/// AD-546: the baseline key reads the typed reason, the kind of the whole contract and the rows of
+/// the violations from the ruling, never from the text of the frame.
+#[test]
+fn the_ruling_keeps_the_typed_reason_of_each_gap_and_the_violation_rows() {
+    let model = model(&contract(&BOTH), true);
+    let gap = Reason::Unsupported(Unsupported::Report);
+    let named = Named {
+        rules: [("inside/R".to_owned(), gap.clone())].into(),
+        ..Named::default()
+    };
+    let ruling = rule(Ok(&model), named).unwrap();
+    assert_eq!(ruling.causes().get("inside/R"), Some(&gap));
+    assert!(ruling.contract_kind().is_none());
+    let whole = |kind| Named {
+        contract: Some(("refused: no contract".to_owned(), kind)),
+        ..Named::default()
+    };
+    for (given, expected) in [
+        (GapKind::ContractRefused, "contract_refused"),
+        (GapKind::Other, "other"),
+    ] {
+        let ruling = rule(Ok(&model), whole(given)).unwrap();
+        assert_eq!(
+            ruling.contract_kind().map(|kind| kind.as_str()),
+            Some(expected)
+        );
+    }
+    let reply = reply_with(undeclared_import);
+    let failing = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let ruling = rule(Ok(&failing), Named::default()).unwrap();
+    let value = frame(&ruling);
+    let rows = value["details"]["EXTERNAL-COMPLETE"].as_array().unwrap();
+    assert!(rows
+        .iter()
+        .all(|row| row["source"].as_str().is_some_and(|s| !s.is_empty())));
+    assert!(!rows.is_empty());
+}
+
+#[test]
+fn a_named_gap_holds_back_the_pass_and_is_never_a_row() {
+    // The gap is named by the caller, as hygiene, the base and the test scope name theirs (core/src/rules.rs).
+    let model = model(&contract(&["ASSIGNMENT"]), true);
+    let named = Named {
+        rules: [(
+            "COMPONENT-CYCLES".to_owned(),
+            Reason::Unsupported(Unsupported::NoRules),
+        )]
+        .into(),
+        ..Named::default()
+    };
+    let ruling = rule(Ok(&model), named).unwrap();
+    assert_eq!(ruling.status(), Status::Unknown);
+    let value = frame(&ruling);
+    assert_eq!(value["rules"]["ASSIGNMENT"][1], "PASS");
+    assert!(value["rules"].get("COMPONENT-CYCLES").is_none());
+    assert!(!ruling.unsupported().is_empty());
+}
+
+#[test]
+fn a_run_without_a_model_is_unknown_with_the_reason_as_its_scope() {
+    let reason = Reason::MissingInput(Input::Reply);
+    let ruling = rule(Err(&reason), Named::default()).unwrap();
+    assert_eq!(ruling.status(), Status::Unknown);
+    assert_eq!(frame(&ruling)["scope"], reason.to_string());
+}
+
+/// L-23: a FAIL row without a violation and a row of another verdict with one are refused.
+#[test]
+fn a_fail_without_violations_and_another_verdict_with_violations_are_refused() {
+    let fail = Err(BuildError::Unexplained(vec![
+        Unexplained::FailWithoutViolation,
+    ]));
+    assert_eq!(fits(Status::Fail, 0, "R"), fail);
+    assert_eq!(fits(Status::Fail, 2, "R"), Ok(()));
+    for verdict in [Status::Pass, Status::Unknown] {
+        assert_eq!(fits(verdict, 0, "R"), Ok(()));
+        let mismatch = Err(BuildError::ReasonMismatch {
+            rule: "R".to_owned(),
+        });
+        assert_eq!(fits(verdict, 1, "R"), mismatch);
+    }
+}
+
+/// Review N1 of #1090: the engine frame has one status, the ruling's. A part of the core with a
+/// key of the ruling is refused, and the ruling writes `unsupported.rules`.
+#[test]
+fn the_frame_writes_the_keys_of_the_ruling_one_time() {
+    let model = model(&contract(&BOTH), true);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    let parts = json!({"engine": "e", "sections": {}, "unsupported": {"report": "r"}});
+    let value = ruling.frame(&parts).unwrap().into_document();
+    assert_eq!(value["status"], "PASS");
+    assert_eq!(value["engine"], "e");
+    assert_eq!(value["unsupported"], json!({"rules": {}, "report": "r"}));
+    for (key, part) in [
+        ("status", json!({"status": "PASS"})),
+        ("scope", json!({"scope": "complete"})),
+        ("beyond", json!({"beyond": {}})),
+        ("unsupported.rules", json!({"unsupported": {"rules": {}}})),
+    ] {
+        assert_eq!(
+            ruling.frame(&part),
+            Err(FrameError::RulingKey(key.to_owned()))
+        );
+    }
+    assert_eq!(ruling.frame(&json!([1])), Err(FrameError::NotAnObject));
+}
+
+const UML: &str = "UML-TARGET-a2e40c5592b1b06a";
+const COMPARED: UmlGap = UmlGap::NothingCompared;
+
+fn uml(gap: UmlGap) -> Option<(String, UmlTarget)> {
+    Some((UML.to_owned(), UmlTarget::Gap(gap)))
+}
+
+/// AD-470: the UML target row is UNKNOWN with its cause and `no_receipt`. It holds back the PASS
+/// of a run whose rules pass, and it is a row, not a gap of the frame.
+#[test]
+fn a_uml_target_is_an_unknown_row_that_holds_back_a_pass() {
+    let model = model(&contract(&BOTH), true);
+    let ruling = rule_with(Ok(&model), None, uml(COMPARED), Named::default()).unwrap();
+    assert_eq!(ruling.status(), Status::Unknown);
+    let value = frame(&ruling);
+    assert_eq!(value["rules"][UML], json!(["uml_target", "UNKNOWN"]));
+    assert_eq!(value["rules"]["ASSIGNMENT"][1], "PASS");
+    assert_eq!(
+        value["explained"][UML],
+        format!("the UML target: {COMPARED}")
+    );
+    assert_eq!(value["unknown_kinds"][UML], "no_receipt");
+    assert_eq!(ruling.unsupported(), &RuleReasons::Each(Default::default()));
+}
+
+/// A contract with only a UML target has one row that explains its UNKNOWN status, so the core
+/// does not name the contract as one without a decided rule.
+#[test]
+fn a_contract_with_only_a_uml_target_has_its_row_and_no_contract_gap() {
+    let model = model(&contract(&[]), true);
+    let ruling = rule_with(Ok(&model), None, uml(UmlGap::Empty), Named::default()).unwrap();
+    let value = frame(&ruling);
+    assert_eq!(value["status"], "UNKNOWN");
+    assert_eq!(value["rules"], json!({UML: ["uml_target", "UNKNOWN"]}));
+    assert_eq!(
+        value["explained"][UML],
+        "the UML target: it declares no entity, relationship or scope"
+    );
+    assert_eq!(ruling.unsupported(), &RuleReasons::Each(Default::default()));
+}
+
+/// Without a model, the UML target names the reason of the run as a gap; with a reason for the
+/// whole contract, the frame has no row at all.
+#[test]
+fn a_uml_target_without_a_decided_model_is_a_gap_and_never_a_row() {
+    let reason = Reason::MissingInput(Input::Reply);
+    let ruling = rule_with(Err(&reason), None, uml(COMPARED), Named::default()).unwrap();
+    assert_eq!(frame(&ruling)["rules"], json!({}));
+    let expected = [(UML.to_owned(), reason.to_string())].into();
+    assert_eq!(ruling.unsupported(), &RuleReasons::Each(expected));
+    let whole = Named {
+        contract: Some(("refused: no contract".to_owned(), GapKind::ContractRefused)),
+        ..Named::default()
+    };
+    let ruling = rule_with(
+        Err(&Reason::MissingInput(Input::Contract)),
+        None,
+        uml(COMPARED),
+        whole,
+    )
+    .unwrap();
+    assert_eq!(frame(&ruling)["rules"], json!({}));
+    assert_eq!(ruling.status(), Status::Unknown);
+}
+
+/// A UML target id that a rule of the contract also has is refused, as a repeated rule is.
+#[test]
+fn a_uml_target_with_the_id_of_a_rule_is_refused() {
+    let model = model(&contract(&BOTH), true);
+    let refused = Err(BuildError::DuplicateRule {
+        rule: "ASSIGNMENT".to_owned(),
+    });
+    assert_eq!(
+        rule_with(
+            Ok(&model),
+            None,
+            Some(("ASSIGNMENT".to_owned(), UmlTarget::Gap(COMPARED))),
+            Named::default()
+        )
+        .map(|_| ()),
+        refused
+    );
+}
+
+#[test]
+fn the_frame_publishes_one_verification_result_that_counts_findings_and_gaps_apart() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    let frame = ruling
+        .frame(&json!({"mode": "verification", "contract_revision": "d"}))
+        .unwrap()
+        .into_document();
+    let result = &frame["verification"];
+    assert_eq!(result["kind"], "current");
+    assert_eq!(result["status"], frame["status"]);
+    assert_eq!(result["status"], "FAIL");
+    assert_eq!(result["counts"]["FAIL"], 1);
+    assert_eq!(result["counts"]["PASS"], 0);
+    let findings = result["findings"].as_array().unwrap();
+    assert_eq!(result["findings_count"], findings.len());
+    assert!(!findings.is_empty());
+    assert!(findings
+        .iter()
+        .all(|row| row["status"] == "FAIL" && row["rule"] == "EXTERNAL-COMPLETE"));
+    // A gap is never a finding: the two counts stand apart.
+    assert_eq!(result["gaps_count"], 0);
+    assert_eq!(result["declared_rules_count"], 1);
+    assert_eq!(result["builtin_checks_count"], 0);
+    assert_eq!(result["evaluated_rules_count"], 1);
+    assert_eq!(result["rules"][0]["origin"], "declared");
+    assert_eq!(result["revision"]["contract_revision"], "d");
+}
+
+#[test]
+fn render_ruling_counts_declared_rule_gaps_in_declared_rules_count() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let named = Named {
+        rules: [
+            ("DECLARED-WITH-GAP".to_owned(), Reason::Uml(UmlGap::Empty)),
+            (
+                "hygiene:S8 constant type:.archkeel.json".to_owned(),
+                Reason::Uml(UmlGap::Empty),
+            ),
+        ]
+        .into(),
+        ..Named::default()
+    };
+    let ruling = rule(Ok(&model), named).unwrap();
+    let frame = ruling
+        .frame(&json!({"mode": "verification", "contract_revision": "d"}))
+        .unwrap()
+        .into_document();
+    let result = &frame["verification"];
+    assert_eq!(result["declared_rules_count"], 2);
+    assert_eq!(result["builtin_checks_count"], 0);
+    assert_eq!(result["evaluated_rules_count"], 1);
+}
+
+#[test]
+fn a_discovery_frame_has_no_verification_result() {
+    let reply = reply_with(undeclared_import);
+    let model = model_of(&contract(&["EXTERNAL-COMPLETE"]), &reply, true);
+    let ruling = rule(Ok(&model), Named::default()).unwrap();
+    let frame = ruling
+        .frame(&json!({"mode": "discovery"}))
+        .unwrap()
+        .into_document();
+    assert!(frame.get("verification").is_none());
+}

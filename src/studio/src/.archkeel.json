@@ -1,0 +1,10 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "studio",
+  "responsibilities": [
+    "Show the architecture of a repository in the browser: the measured map, the declared design and the evidence of both."
+  ],
+  "forbidden_responsibilities": [
+    "Decide a verdict, collect source facts or write a contract outside the shared writer."
+  ]
+}

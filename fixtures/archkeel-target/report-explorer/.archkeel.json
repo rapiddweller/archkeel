@@ -1,0 +1,30 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "report-explorer",
+  "responsibilities": [
+    "Present an existing published result offline."
+  ],
+  "forbidden_responsibilities": [
+    "Run another verification."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "render",
+          "binding": "archkeel_report_explorer:render"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "core",
+      "rationale": "Consume the published result format.",
+      "through": [
+        "api.published_frame"
+      ]
+    }
+  ]
+}

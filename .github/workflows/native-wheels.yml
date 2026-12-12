@@ -2,6 +2,12 @@ name: Native wheels
 
 on:
   workflow_call:
+    inputs:
+      # The PR gate builds and checks only the macOS arm64 wheel, from the commit under test.
+      macos_arm64_only:
+        description: "Build only the macOS arm64 wheel and run the installed-wheel workflow"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -10,6 +16,7 @@ jobs:
   # AD-317, AD-436: build each platform wheel on its own target, then install it alone and read
   # the verdicts of its core.
   native-wheel-linux:
+    if: ${{ !inputs.macos_arm64_only }}
     name: "Native wheel: ${{ matrix.target }}"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -39,6 +46,22 @@ jobs:
           # hatch-vcs reads the version from the tags.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          python-version: "3.11.12"
+          version: "0.12.13"
+
+      - name: Build the Studio assets on the runner
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/studio-venv
+        run: make studio-ui-generate
 
       # The image sets the oldest glibc or musl of the wheel. JavaScript actions cannot run in it.
       - name: Build, check, install and run the wheel in the pinned image
@@ -75,15 +98,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: macOS x86_64
-            artifact: macos-x86_64
-            runner: macos-15-intel
-            tag: py3-none-macosx_10_12_x86_64
-          - target: macOS arm64
-            artifact: macos-arm64
-            runner: macos-15
-            tag: py3-none-macosx_11_0_arm64
+        # The macOS arm64 entry appears twice: once for the full matrix, once for the PR gate.
+        include: ${{ fromJSON(inputs.macos_arm64_only && '[{"target":"macOS arm64","artifact":"macos-arm64","runner":"macos-15","tag":"py3-none-macosx_11_0_arm64"}]' || '[{"target":"macOS x86_64","artifact":"macos-x86_64","runner":"macos-15-intel","tag":"py3-none-macosx_10_12_x86_64"},{"target":"macOS arm64","artifact":"macos-arm64","runner":"macos-15","tag":"py3-none-macosx_11_0_arm64"}]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,6 +114,14 @@ jobs:
           python-version: "3.11.12"
           version: "0.12.13"
 
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Build the Studio assets
+        run: make studio-ui-generate
+
       - name: Build, check, install and run the wheel
         env:
           TAG: ${{ matrix.tag }}
@@ -105,6 +129,22 @@ jobs:
 
       - name: Run the installed wheel smoke test
         run: uv run --isolated --no-project --with dist/native/*.whl tests/smoke_test.py
+
+      # The acceptance workflow on the wheel that this job built from the checked-out commit: a
+      # clean Python 3.12 venv holds only the wheel; the tests start `archkeel`, `archkeel studio`
+      # and `archkeel-mcp` from it, with the headless Chrome of the runner. A missing wheel or
+      # Chrome fails the step. The human authorization step is MANUAL: its test is a named skip.
+      - name: Run the v6 end-to-end workflow on the installed wheel
+        if: matrix.artifact == 'macos-arm64'
+        env:
+          ARCHKEEL_E2E_REQUIRE_WHEEL: "1"
+        run: |
+          test -d "/Applications/Google Chrome.app"
+          wheels=(dist/native/*.whl)
+          test "${#wheels[@]}" -eq 1
+          ARCHKEEL_E2E_WHEEL="$PWD/${wheels[0]}" uv run --locked --extra mcp python -m pytest \
+            -p no:xdist -q -rs -k "(wheel and not source) or authorization" \
+            tests/test_e2e_v6_workflow.py tests/test_e2e_v6_browser.py
 
       - name: Upload the platform wheel
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -115,6 +155,7 @@ jobs:
           retention-days: 7
 
   native-wheel-windows:
+    if: ${{ !inputs.macos_arm64_only }}
     name: "Native wheel: Windows x86_64"
     runs-on: windows-2025
     timeout-minutes: 30
@@ -144,6 +185,15 @@ jobs:
           python-version: "3.11.12"
           version: "0.12.13"
 
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
+      - name: Build the Studio assets
+        shell: bash
+        run: make studio-ui-generate SHELL=bash
+
       - name: Build, check, install and run the wheel
         shell: bash
         run: make native-wheel NATIVE_TAG=py3-none-win_amd64 SHELL=bash
@@ -153,7 +203,7 @@ jobs:
         run: uv run --isolated --no-project --with dist/native/*.whl tests/smoke_test.py
 
       - name: Check disk path components and real Windows containment
-        working-directory: native
+        working-directory: src/native
         run: cargo test --locked -p archkeel-collect disk_
 
       - name: Check disk roots through the release core and shell

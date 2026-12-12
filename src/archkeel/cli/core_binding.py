@@ -4,7 +4,7 @@
 """Bind a scan frame to its files and request identity. This module reads no rules.
 
 It also names the one project root of a command (`ProjectRoot`, AD-735, AD-776): `init`, the
-draft step, the configuration reason, the baseline file and the scan request use the same folder.
+draft step, the configuration reason and the scan request use the same folder.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
+from typing import Final
 
 from .core_json import RequestMismatch, as_object, as_text, as_texts
 
@@ -47,6 +48,7 @@ def _work_tree_top(path: Path) -> Path | None:
 
 
 _CONFIG = "archkeel.toml"
+_DEFAULT_TSCONFIG = "tsconfig.json"
 
 
 class RootMode(StrEnum):
@@ -65,7 +67,7 @@ class RootMode(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ProjectRoot:
-    """The folder that holds the configuration and the baseline files, and that the core scans,
+    """The folder that holds the configuration, and that the core scans,
     and the configuration as a POSIX path below it."""
 
     path: Path
@@ -130,9 +132,15 @@ class ProjectRoot:
         configuration file named."""
         return self.mode in {RootMode.WORK_TREE, RootMode.CURRENT}
 
-    def as_json(self) -> dict[str, object]:
-        """The root and the configuration for a JSON result, as absolute paths."""
-        return {"root": str(self.path), "config": str(self.path / self.config)}
+    def as_json(self, *, config_optional: bool = False) -> dict[str, object]:
+        """The root and the configuration for a JSON result, as absolute paths.
+
+        When `config_optional` is true and the configuration file does not exist on disk, `config`
+        is `None` instead of a phantom path.
+        """
+        config_path = self.path / self.config
+        config = None if config_optional and not config_path.exists() else str(config_path)
+        return {"root": str(self.path), "config": config}
 
     def named(self, here: Path) -> tuple[str, str]:
         """Use a relative path inside `here`, or the absolute spelling given for display."""
@@ -140,6 +148,53 @@ class ProjectRoot:
         if self.path.is_relative_to(here):
             root = self.path.relative_to(here)
         return str(root), str(root / self.config)
+
+    def scanned_header(self, here: Path, *, config_optional: bool = False) -> str:
+        """The root and optional configuration of a run for its text header."""
+        root, config = self.named(here)
+        if config_optional and not (self.path / self.config).exists():
+            return f" · root {root}"
+        return f" · root {root} · config {config}"
+
+    def root_contract_scan(self) -> Mapping[str, object] | None:
+        """The declared root `scan` measuring area from `.archkeel.json`, or `None`."""
+        try:
+            document = json.loads((self.path / CONTRACT_FILE).read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return None
+        if not isinstance(document, dict):
+            return None
+        scan = document.get("scan")
+        if not isinstance(scan, dict):
+            return None
+        # A root `scan` that only lists `exclude` declares no measuring area (archkeel-contract-6).
+        if (
+            isinstance(scan.get("language"), str)
+            and scan["language"]
+            and isinstance(scan.get("roots"), list)
+            and scan["roots"]
+            and isinstance(scan.get("namespace"), str)
+        ):
+            return scan
+        return None
+
+    def tsconfig(self) -> str:
+        """The `[scan] tsconfig` of the configuration or root contract, else its default."""
+        # Binding owns TOML configuration reads (SHELL-ONLY-BINDING-READS-CONFIGURATION).
+        config = self.path / self.config
+        if config.is_file():
+            try:
+                scan = parse_scan_toml(config.read_bytes()).get("scan")
+            except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+                return _DEFAULT_TSCONFIG
+            value = scan.get("tsconfig") if isinstance(scan, dict) else None
+            if isinstance(value, str) and value:
+                return value
+        if (contract_scan := self.root_contract_scan()) is not None:
+            value = contract_scan.get("tsconfig")
+            if isinstance(value, str) and value:
+                return value
+        return _DEFAULT_TSCONFIG
 
 
 def parse_scan_toml(raw: bytes) -> dict[str, object]:
@@ -193,6 +248,9 @@ def request_started_ns() -> int:
         time.sleep(0.0002)
 
 
+CONTRACT_FILE: Final = ".archkeel.json"
+
+
 def bind_request(
     frame: Mapping[str, object], request: Mapping[str, object], derived: str, started_ns: int | None
 ) -> None:
@@ -209,26 +267,28 @@ def bind_request(
         raise RequestMismatch("the core frame answers another commit than the shell read")
     if not isinstance(dirty, bool) or snapshot.get("dirty") is not dirty:
         raise RequestMismatch("the core frame answers another work tree state than the shell read")
-    config = resolve_root(root / as_text(request["config"], "request.config"), strict=True)
-    if not config.is_relative_to(root):
-        raise RequestMismatch("the configuration leaves the requested root")
-    with config.open("rb") as stream:
-        raw = stream.read((1 << 20) + 1)
-    if len(raw) > 1 << 20:
-        raise RequestMismatch("the configuration exceeds the core byte limit")
-    if config.suffix == ".json":
-        # AD-616: a system document is the contract of a system run; the core names its digest.
-        reference, payload = config.relative_to(root).as_posix(), raw
+    config_name = request.get("config")
+    config_optional = request.get("config_optional") is True
+    config_path = (
+        root / as_text(config_name, "request.config")
+        if isinstance(config_name, str) and config_name
+        else None
+    )
+    if config_path is not None and (not config_optional or config_path.exists()):
+        config = resolve_root(config_path, strict=True)
+        if not config.is_relative_to(root):
+            raise RequestMismatch("the configuration leaves the requested root")
+        with config.open("rb") as stream:
+            raw = stream.read((1 << 20) + 1)
+        if len(raw) > 1 << 20:
+            raise RequestMismatch("the configuration exceeds the core byte limit")
+        if config.suffix == ".json":
+            # AD-616: a system document is the contract of a system run; the core names its digest.
+            reference, payload = config.relative_to(root).as_posix(), raw
+        else:
+            reference, payload = _read_root_contract(root)
     else:
-        scan = as_object(parse_scan_toml(raw).get("scan"), "scan")
-        reference = as_text(scan.get("contract"), "scan.contract")
-        contract = resolve_root(root / reference, strict=True)
-        if not contract.is_relative_to(root):
-            raise RequestMismatch("the contract leaves the requested root")
-        with contract.open("rb") as stream:
-            payload = stream.read(_BYTES + 1)
-        if len(payload) > _BYTES:
-            raise RequestMismatch("the contract exceeds the core byte limit")
+        reference, payload = _read_root_contract(root)
     if frame.get("contract_digest") != hashlib.sha256(payload).hexdigest():
         raise RequestMismatch("the core frame contract digest differs from the requested contract")
     test = as_object(frame["self_test"], "self_test")
@@ -244,6 +304,19 @@ def bind_request(
     for name, digest in files.items():
         if name != reference:
             total += _bind_inside(root, name, digest, _BYTES - total, started_ns)
+
+
+def _read_root_contract(root: Path) -> tuple[str, bytes]:
+    """Read and bound the root `.archkeel.json` file of `root`."""
+    reference = CONTRACT_FILE
+    contract = resolve_root(root / reference, strict=True)
+    if not contract.is_relative_to(root):
+        raise RequestMismatch("the contract leaves the requested root")
+    with contract.open("rb") as stream:
+        payload = stream.read(_BYTES + 1)
+    if len(payload) > _BYTES:
+        raise RequestMismatch("the contract exceeds the core byte limit")
+    return reference, payload
 
 
 def _bind_inside(root: Path, name: str, digest: str, budget: int, started_ns: int | None) -> int:

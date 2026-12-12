@@ -4,13 +4,36 @@
 
 //! Resolve the callable and implementation of an authored operation.
 
-use rustc_hir::def::Res;
+use rustc_hir::def::{CtorKind, CtorOf, DefKind, Res};
 use rustc_hir::def_id::DefId;
-use rustc_hir::{Expr, ExprKind};
+use rustc_hir::def_id::LocalDefId;
+use rustc_hir::{Expr, ExprKind, HirId, Node, QPath, TyKind};
 use rustc_middle::traits::ImplSource;
 use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
 
 use super::Written;
+
+pub(super) fn bound<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    def: DefId,
+    args: ty::GenericArgsRef<'tcx>,
+) -> Option<DefId> {
+    let trait_id = tcx.trait_of_assoc(def)?;
+    if args.has_infer() {
+        return None;
+    }
+    // The written trait is the door. A hidden or later chosen implementation belongs to another door (AD-2260 rule 2):
+    // the factory for `impl Trait`, the instantiating caller for a type parameter. A `dyn` choice is a window of lane J.
+    match args.types().next()?.peel_refs().kind() {
+        ty::Param(_) | ty::Dynamic(..) => Some(trait_id),
+        ty::Alias(alias)
+            if alias.is_opaque() || matches!(alias.kind, ty::AliasTyKind::Projection { .. }) =>
+        {
+            Some(trait_id)
+        }
+        _ => None,
+    }
+}
 
 pub(super) fn selected<'tcx>(
     tcx: TyCtxt<'tcx>,
@@ -20,13 +43,7 @@ pub(super) fn selected<'tcx>(
 ) -> Option<(DefId, Option<(DefId, ty::Ty<'tcx>)>)> {
     let args = tcx.erase_and_anonymize_regions(args);
     if let Some(trait_id) = tcx.trait_of_assoc(def) {
-        if args.has_param() || args.has_infer() {
-            return None;
-        }
-        let instance = ty::Instance::try_resolve(tcx, env, def, args).ok()??;
-        let ty::InstanceKind::Item(callee) = instance.def else {
-            return None;
-        };
+        let (callee, _) = crate::resolved::resolve(tcx, env, (def, args))?;
         let trait_ref = ty::TraitRef::from_assoc(tcx, trait_id, args);
         // A default method names the trait item. Only selection identifies the impl that uses it.
         let ImplSource::UserDefined(implementation) = tcx
@@ -56,10 +73,45 @@ pub(super) fn selected<'tcx>(
 }
 
 impl<'tcx> Written<'_, 'tcx> {
+    pub(super) fn bound_operation(
+        &mut self,
+        source: DefId,
+        span: rustc_span::Span,
+        at: rustc_hir::HirId,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+        nominal: bool,
+    ) {
+        if let Some(owner) = bound(self.tcx, def, args) {
+            let facade = self.operation_facade(at);
+            self.operation(source, span, def, Some(owner), None, (nominal, facade));
+        } else {
+            self.instance(source, span, at, def, args, nominal);
+        }
+    }
+
     pub(super) fn expression(&mut self, expr: &'tcx Expr<'tcx>) {
         let at = expr.hir_id;
-        let Some(types) = self.typeck(at) else { return };
+        let Some(types) = self.typeck(at) else {
+            // An item with no body of its own (a struct, an alias) holds only anonymous constants such as
+            // `[T; 3]` or `= 1`; the compiler types them apart from this owner.
+            if self.tcx.hir_maybe_body_owned_by(at.owner.def_id).is_none() {
+                return;
+            }
+            // A silent skip would let the rules over this module PASS without evidence (AD-2260 rule 12).
+            // The body span is equal for every expression of the body, so the reader keeps one row.
+            self.unresolved(
+                at.owner.def_id.to_def_id(),
+                self.tcx.def_span(at.owner.def_id),
+                super::Cause::NoTypeck,
+            );
+            return;
+        };
         let source = at.owner.def_id.to_def_id();
+        // A derive writes this code. It belongs to the door of the type (AD-2260 rule 2), not to an author.
+        if crate::body::derived(self.tcx, source) {
+            return;
+        }
         let span = match expr.kind {
             ExprKind::MethodCall(segment, ..) => segment.ident.span,
             ExprKind::Binary(op, ..) => op.span,
@@ -79,7 +131,7 @@ impl<'tcx> Written<'_, 'tcx> {
                 if let ty::Adt(adt, _) = types.expr_ty_adjusted(base).peel_refs().kind() {
                     let index = types.field_index(at);
                     let field = adt.non_enum_variant().fields[index].did;
-                    self.operation(source, span, field, Some(adt.did()), None, true);
+                    self.operation(source, span, field, Some(adt.did()), None, (true, None));
                 }
             }
             ExprKind::Call(callee, _) => {
@@ -88,19 +140,254 @@ impl<'tcx> Written<'_, 'tcx> {
                         return;
                     }
                 }
-                if let ty::FnDef(def, args) = *types.expr_ty(callee).kind() {
-                    self.instance(source, span, at, def, args, true);
-                } else if !matches!(types.expr_ty(callee).kind(), ty::Closure(..)) {
-                    self.site(source, span, "null");
+                // A reference to a callable is called through it, so the written type is the one behind the reference.
+                match *types.expr_ty(callee).peel_refs().kind() {
+                    ty::FnDef(def, args) => self.bound_operation(source, span, at, def, args, true),
+                    // A bound trait does not identify the callback that a concrete caller supplies.
+                    ty::Param(_) | ty::Alias(..) => {
+                        if let Some(def) = types.type_dependent_def_id(at) {
+                            self.bound_operation(source, span, at, def, types.node_args(at), true);
+                            self.unresolved(source, span, super::Cause::GenericOrVirtual);
+                        } else {
+                            self.unresolved(source, span, super::Cause::UnresolvedOperation);
+                        }
+                    }
+                    // The run time chooses the callee: a window. The collector drops this row only where the MIR
+                    // inventory holds a window at the same site.
+                    ty::FnPtr(..) | ty::Dynamic(..) => {
+                        self.unresolved(source, span, super::Cause::ClosureCall)
+                    }
+                    // A closure written in this body is visited where it is written.
+                    ty::Closure(..) => {}
+                    _ => self.unresolved(source, span, super::Cause::UnresolvedOperation),
                 }
             }
             _ => match types.type_dependent_def_id(at) {
-                Some(def) => self.instance(source, span, at, def, types.node_args(at), true),
+                Some(def) => self.bound_operation(source, span, at, def, types.node_args(at), true),
                 None if matches!(expr.kind, ExprKind::MethodCall(..)) => {
-                    self.site(source, span, "null")
+                    self.unresolved(source, span, super::Cause::UnresolvedOperation)
                 }
                 None => {}
             },
+        }
+    }
+}
+
+/// The body that types the node: a function, a constant or an anonymous constant such as an array length.
+pub(super) fn body_owner(tcx: TyCtxt<'_>, at: HirId) -> Option<LocalDefId> {
+    std::iter::once(tcx.hir_node(at))
+        .chain(tcx.hir_parent_iter(at).map(|(_, node)| node))
+        .find_map(|node| node.associated_body().map(|(owner, _)| owner))
+}
+
+impl<'tcx> Written<'_, 'tcx> {
+    /// `selected` names no impl: a type parameter is open, or the impl is built in (a tuple `clone`), or the
+    /// cause is not proven (`Visitor::visit_*` on a workspace type). A trait call then names the trait item: the trait is the door, and a
+    /// workspace type that is the receiver is a second door. The impl belongs to the door of the code that
+    /// picks the type (AD-2260 rule 2); its own component is not checked here (decided by the lead).
+    fn trait_door(
+        &mut self,
+        source: DefId,
+        span: rustc_span::Span,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+        nominal: bool,
+    ) -> bool {
+        let Some(trait_id) = self.tcx.trait_of_assoc(def) else {
+            return false;
+        };
+        self.operation(source, span, def, Some(trait_id), None, (nominal, None));
+        if let Some(&ty::Adt(adt, _)) = args.types().next().map(|ty| ty.peel_refs().kind()) {
+            self.operation(source, span, def, Some(adt.did()), None, (nominal, None));
+        }
+        true
+    }
+
+    fn instance(
+        &mut self,
+        source: DefId,
+        span: rustc_span::Span,
+        at: HirId,
+        def: DefId,
+        args: ty::GenericArgsRef<'tcx>,
+        nominal: bool,
+    ) {
+        let tcx = self.tcx;
+        let facade = self.operation_facade(at);
+        let env = ty::TypingEnv::post_analysis(tcx, at.owner.def_id);
+        let Some((callee, implementation)) = selected(tcx, env, def, args) else {
+            if !args.has_infer() && self.trait_door(source, span, def, args, nominal) {
+                return;
+            }
+            let cause = if args.has_param() || args.has_infer() {
+                super::Cause::GenericOrVirtual
+            } else {
+                super::Cause::UnresolvedOperation
+            };
+            self.unresolved(source, span, cause);
+            return;
+        };
+        if let Some((implementation, self_ty)) = implementation {
+            match *self_ty.peel_refs().kind() {
+                ty::Adt(adt, _) => self.operation(
+                    source,
+                    span,
+                    callee,
+                    Some(adt.did()),
+                    Some(implementation),
+                    (nominal, facade),
+                ),
+                ty::Bool
+                | ty::Char
+                | ty::Int(_)
+                | ty::Uint(_)
+                | ty::Float(_)
+                | ty::Str
+                | ty::Slice(_)
+                | ty::Array(..)
+                | ty::Tuple(_)
+                | ty::RawPtr(..)
+                | ty::Ref(..)
+                | ty::Dynamic(..)
+                | ty::Param(_) => self.operation(
+                    source,
+                    span,
+                    callee,
+                    None,
+                    Some(implementation),
+                    (false, facade),
+                ),
+                _ => self.unresolved(source, span, super::Cause::UnresolvedOperation),
+            }
+        } else if tcx.def_kind(callee) == DefKind::Fn {
+            self.operation(source, span, callee, Some(callee), None, (nominal, facade));
+        } else if let (DefKind::Ctor(..), &ty::Adt(adt, _)) = (
+            tcx.def_kind(callee),
+            tcx.fn_sig(callee)
+                .skip_binder()
+                .output()
+                .skip_binder()
+                .kind(),
+        ) {
+            // `Self(..)` builds the type: the type is the door.
+            self.operation(
+                source,
+                span,
+                callee,
+                Some(adt.did()),
+                None,
+                (nominal, facade),
+            );
+        } else {
+            self.unresolved(source, span, super::Cause::UnresolvedOperation);
+        }
+    }
+
+    pub(super) fn typeck(&self, at: HirId) -> Option<&'tcx ty::TypeckResults<'tcx>> {
+        let owner = body_owner(self.tcx, at)?;
+        self.tcx
+            .has_typeck_results(owner)
+            .then(|| self.tcx.typeck(owner))
+    }
+
+    /// An associated type written as a path (`T::Item`) names the item of its trait: that trait is the door.
+    pub(super) fn type_path(&mut self, ty: &'tcx rustc_hir::Ty<'tcx>) {
+        let TyKind::Path(QPath::TypeRelative(_, segment)) = ty.kind else {
+            return;
+        };
+        let span = segment.ident.span;
+        let Some(source) = self.origin(ty.hir_id.owner.def_id.to_def_id(), span) else {
+            return;
+        };
+        // `lower_ty` can fail inside a body: the type that its typeck recorded is the compiler fact there.
+        // The walk stops at an item: the signature of an item nested in a body is lowered like any signature.
+        let in_body = self
+            .tcx
+            .hir_parent_iter(ty.hir_id)
+            .take_while(|(_, node)| {
+                !matches!(
+                    node,
+                    Node::Item(_) | Node::ImplItem(_) | Node::TraitItem(_) | Node::ForeignItem(_)
+                )
+            })
+            .any(|(_, node)| {
+                matches!(
+                    node,
+                    Node::Expr(_)
+                        | Node::Stmt(_)
+                        | Node::LetStmt(_)
+                        | Node::Block(_)
+                        | Node::Arm(_)
+                        | Node::Pat(_)
+                        | Node::AnonConst(_)
+                        | Node::ConstBlock(_)
+                )
+            });
+        let lowered = if in_body {
+            self.typeck(ty.hir_id)
+                .and_then(|types| types.node_type_opt(ty.hir_id))
+        } else {
+            Some(rustc_hir_analysis::lower_ty(self.tcx, ty))
+        };
+        let Some(lowered) = lowered else {
+            self.unresolved(source, span, super::Cause::UnresolvedBinding);
+            return;
+        };
+        match lowered.kind() {
+            ty::Alias(alias) if matches!(alias.kind, ty::AliasTyKind::Projection { .. }) => {
+                let item = alias.kind.def_id();
+                let owner = self.tcx.parent(item);
+                self.operation(source, span, item, Some(owner), None, (true, None));
+            }
+            ty::Error(_) => self.unresolved(source, span, super::Cause::UnresolvedBinding),
+            // A type that the compiler already normalized is bound by the paths that name it.
+            _ => {}
+        }
+    }
+
+    fn operation_facade(&self, at: HirId) -> Option<DefId> {
+        let Node::Expr(operation) = self.tcx.hir_node(at) else {
+            return None;
+        };
+        let receiver = match operation.kind {
+            ExprKind::MethodCall(_, receiver, ..) => receiver,
+            // The left operand of an overloaded operator is the receiver of its selected method.
+            ExprKind::Binary(_, receiver, _) if !operation.span.from_expansion() => receiver,
+            _ => return None,
+        };
+        // A factory call `make()` or a unit struct value `Y` names the type that it hands on.
+        let (factory, written) = match receiver.kind {
+            ExprKind::Call(factory, _) => (factory, DefKind::Fn),
+            ExprKind::Path(_) => (receiver, DefKind::Ctor(CtorOf::Struct, CtorKind::Const)),
+            _ => return None,
+        };
+        let ExprKind::Path(QPath::Resolved(None, path)) = factory.kind else {
+            return None;
+        };
+        if !matches!(path.res, Res::Def(kind, _) if kind == written) {
+            return None;
+        }
+        // A single name (`Alias == Alias`) has its route in the `use` that binds it (AD-2260 rule 1).
+        if let [name] = path.segments {
+            let Res::Def(_, ctor) = path.res else {
+                return None;
+            };
+            let source = self.tcx.hir_enclosing_body_owner(at).to_def_id();
+            let owner = self.tcx.parent(ctor);
+            return self
+                .enum_route(source, name.ident.name, owner)
+                .map(|(module, _)| module);
+        }
+        // The resolved prefix of this written call proves the route. An alias elsewhere does not.
+        let [.., provider, _] = path.segments else {
+            return None;
+        };
+        if provider.ident.span.from_expansion() {
+            return None;
+        }
+        match provider.res {
+            Res::Def(DefKind::Mod, module) => Some(module),
+            _ => None,
         }
     }
 }

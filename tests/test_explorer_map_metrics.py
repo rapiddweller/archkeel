@@ -1,0 +1,156 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Check review signals at the same map boundary that serves Studio and MCP."""
+
+from pathlib import Path
+
+import pytest
+from studio_dataset import open_studio, publish, studio
+from test_explorer_mcp_workflow import _ToolRegistry
+
+from archkeel import explorer_mcp
+from archkeel.explorer_queries import query
+
+
+def _inventory(lines: int, targets: int, interfaces: int) -> dict[str, object]:
+    return {
+        "version": 1,
+        "components": [{"id": "io", "name": "IO", "parent": None}],
+        "documents": {
+            "io/.archkeel.json": {
+                "id": "io",
+                "provides": [{"id": f"api{i}"} for i in range(interfaces)],
+            }
+        },
+        "modules": [{"name": "reader", "path": "reader.py", "component": "io"}],
+        "file_sizes": {"size": {"lines": {"reader.py": lines}, "unreadable": []}},
+        "coverage": [{"part": None, "states": {"source": "complete"}}],
+        "edges": [],
+        "explorer": [
+            {
+                "language": "python",
+                "files": [{"module": "reader", "path": "reader.py", "id": "R"}],
+                "imports": [
+                    {
+                        "id": f"site{i}",
+                        "source_module": "reader",
+                        "target_module": target,
+                        "resolution": "external",
+                        "inferred_receiver": target == "inferred",
+                        "evidence_ids": [],
+                    }
+                    for i, target in enumerate(
+                        [*(f"lib{j}" for j in range(targets)), "lib0", "inferred"]
+                    )
+                ],
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("size", "imports", "apis", "size_level", "import_level", "api_level"),
+    [
+        (300, 14, 4, "normal", "normal", "normal"),
+        (301, 15, 5, "warning", "warning", "warning"),
+        (500, 29, 9, "warning", "warning", "warning"),
+        (501, 30, 10, "high", "critical", "critical"),
+        (1000, 14, 10, "high", "normal", "critical"),
+        (1001, 15, 4, "critical", "warning", "normal"),
+    ],
+)
+def test_map_hints_are_independent_of_page_size(
+    tmp_path: Path,
+    size: int,
+    imports: int,
+    apis: int,
+    size_level: str,
+    import_level: str,
+    api_level: str,
+) -> None:
+    snapshot = publish(tmp_path, _inventory(size, imports, apis))
+    server = _ToolRegistry()
+    explorer_mcp._query_tools(server, snapshot, tmp_path)
+    page = server.tools["map"](limit=1)
+    assert page["items"][0]["declared_interfaces"] == {
+        "count": apis,
+        "level": api_level,
+        "lower_bound": False,
+    }
+    args = {"parent": "component:io", "view": "contents", "limit": 1}
+    module = server.tools["map"](**args)["items"][0]
+    assert module == query(snapshot, tmp_path, "map", args)["items"][0]
+    assert module["import_targets"] == {
+        "count": imports,
+        "level": import_level,
+        "lower_bound": False,
+    }
+    assert module["physical_lines"] == {"count": size, "level": size_level, "lower_bound": False}
+
+
+@pytest.mark.parametrize(
+    "coverage", [{"part": None, "states": {"source": "partial"}}, {"part": None}]
+)
+def test_incomplete_measurements_never_imply_a_small_file_or_api(
+    tmp_path: Path, coverage: dict[str, object]
+) -> None:
+    data = _inventory(100, 14, 1)
+    del data["documents"]
+    data["file_sizes"] = {
+        "one": {"lines": {"reader.py": 100}, "unreadable": []},
+        "two": {"lines": {"reader.py": 800}, "unreadable": []},
+    }
+    data["coverage"] = [coverage]
+    snap = publish(tmp_path, data)
+    assert (
+        "declared_interfaces"
+        not in query(snap, tmp_path, "map", {"parent": "system", "view": "components"})["items"][0]
+    )
+    args = {"parent": "component:io", "view": "contents"}
+    module = query(snap, tmp_path, "map", args)["items"][0]
+    assert "physical_lines" not in module
+    assert module["import_targets"] == {"count": 14, "lower_bound": True, "level": "unknown"}
+
+
+def test_unresolved_site_and_wrong_file_identity_do_not_inflate_imports(tmp_path: Path) -> None:
+    data = _inventory(100, 14, 1)
+    inventory = data["explorer"]
+    assert isinstance(inventory, list)
+    sites = inventory[0]["imports"]
+    sites.extend(
+        [
+            dict(sites[0], id="unresolved", target_module="other", resolution="unresolved"),
+            dict(
+                sites[0],
+                id="mismatch",
+                target_module="extra",
+                source_file={"kind": "observed", "id": "X"},
+            ),
+        ]
+    )
+    args = {"parent": "component:io", "view": "contents"}
+    module = query(publish(tmp_path, data), tmp_path, "map", args)["items"][0]
+    assert module["import_targets"] == {"count": 14, "lower_bound": True, "level": "unknown"}
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_diagram_shows_measured_counts_and_lower_bounds(tmp_path: Path) -> None:
+    data = _inventory(501, 30, 5)
+    data["coverage"] = []
+    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+        open_studio(page, url)
+        page.wait(
+            "document.querySelector('.ak-measures [data-level=warning]')?.textContent"
+            " === '5 interfaces'"
+        )
+        page.evaluate(
+            "document.querySelector('[data-id=\"component:io\"] .ak-wb-card-button').click()"
+        )
+        page.wait(
+            "document.querySelector('.ak-measures [data-level=high]')?.textContent === '501 lines'"
+        )
+        page.wait(
+            "document.querySelector('.ak-measures [data-level=critical]')?.textContent"
+            " === '≥30 import targets'"
+        )

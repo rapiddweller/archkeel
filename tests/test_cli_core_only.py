@@ -14,7 +14,7 @@ import pytest
 
 from archkeel.cli import core_arguments, core_only
 from archkeel.cli.core_frame import CoreCommand as Command
-from archkeel.cli.core_frame import RefusalKind, Status
+from archkeel.cli.core_frame import RefusalKind
 
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = """
@@ -67,7 +67,8 @@ def test_no_command_imports_a_python_decision_package(
     done = shell(command, *switch, "--root", str(tmp_path), "--json")
     assert done.returncode == 2, done.stderr
     assert "Traceback" not in done.stderr
-    assert '"status": "UNKNOWN"' in done.stdout
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert '"outcome": "command_refused"' in done.stdout and '"status": null' in done.stdout
 
 
 @pytest.mark.parametrize("value", ["1", "false"])
@@ -90,7 +91,8 @@ def test_a_command_of_the_release_line_stays_registered_and_refuses_with_its_kin
     assert done.returncode == 2
     assert done.stderr == ""
     document = json.loads(done.stdout)
-    assert document["status"] == "UNKNOWN" and document["exit_code"] == 2
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert document["status"] is None and document["exit_code"] == 2
     assert document["refusal"]["kind"] == "not_on_this_development_line"
     message = document["refusal"]["message"]
     assert message.startswith(f"{command} is not available in ArchKeel 5.0 yet")
@@ -112,6 +114,7 @@ def test_main_help_lists_working_commands_once(capsys: pytest.CaptureFixture[str
         "rules",
         "studio",
         "init",
+        "contract",
         "skill",
     ]
     for hidden in (*REFUSED, *UNRELEASED, "explore"):
@@ -146,8 +149,6 @@ def test_check_names_each_check_that_is_not_ported() -> None:
     [
         [],
         [
-            "--baseline",
-            "b",
             "--expectation-commit",
             "e",
             "--head",
@@ -175,8 +176,7 @@ def test_each_mandatory_merge_check_is_named_without_a_scan(
         pytest.fail("a refused check must not start the core")
 
     monkeypatch.setattr(core_only, "locate_core", no_binary)
-    # AD-731: a command line that names a baseline exits 1 for a refusal; exit 2 would be green.
-    assert core_only.run(["check", "--json", *flags]) == (1 if "--baseline" in flags else 2)
+    assert core_only.run(["check", "--json", *flags]) == 2
     result = json.loads(capsys.readouterr().out)
     assert kind in result["refusal"]["message"] and "#" not in result["refusal"]["message"]
 
@@ -239,7 +239,8 @@ def test_an_unknown_command_or_argument_is_invalid_input(
     monkeypatch.setattr(core_only, "locate_core", no_binary)
     assert core_only.run([*arguments, "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
-    assert result["status"] == Status.UNKNOWN
+    # AD-735: a refusal has no verdict, so its status is null.
+    assert result["status"] is None
     assert result["refusal"]["kind"] == RefusalKind.INVALID_INPUT
 
 

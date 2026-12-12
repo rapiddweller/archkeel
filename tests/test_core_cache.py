@@ -10,7 +10,7 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
-from core_support import COLLECTORS, SUFFIX, prebuilt_core
+from core_support import SUFFIX, prebuilt_core
 
 ROOT = Path(__file__).parents[1]
 
@@ -28,13 +28,8 @@ def _fake_cargo(tmp_path: Path, succeed: bool = True) -> dict[str, str]:
         "cat > target/release/archkeel-core <<'CHECK'\n"
         "#!/bin/sh\n"
         'test "$1" = --check-build-tree || exit 1\n'
-        "for worker in rust typescript; do\n"
-        '    test "$(cat "$2/target/release/archkeel-$worker-collector")" = built || exit 1\n'
-        "done\n"
         "CHECK\n"
-        "echo built > target/release/archkeel-rust-collector\n"
-        "echo built > target/release/archkeel-typescript-collector\n"
-        "chmod +x target/release/archkeel-*\n"
+        "chmod +x target/release/archkeel-core\n"
     )
     cargo.chmod(0o755)
     return {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "MAKEFLAGS": ""}
@@ -43,7 +38,7 @@ def _fake_cargo(tmp_path: Path, succeed: bool = True) -> dict[str, str]:
 def _make_core(
     tmp_path: Path, env: dict[str, str], tree: str | None, source: str = "cache"
 ) -> subprocess.CompletedProcess:
-    (tmp_path / "native").mkdir(exist_ok=True)
+    (tmp_path / "src" / "native").mkdir(parents=True, exist_ok=True)
     env = {
         k: v for k, v in env.items() if k not in ("ARCHKEEL_NATIVE_TREE", "ARCHKEEL_CORE_SOURCE")
     }
@@ -65,7 +60,7 @@ def test_make_core_reuses_a_core_only_with_the_stamp_of_its_tree(tmp_path: Path)
     """AD-732: a binary of another tree is rebuilt; a failed build leaves no stamp."""
     env = _fake_cargo(tmp_path)
     calls = tmp_path / "cargo.log"
-    stamp = tmp_path / "native/target/release/archkeel-core.tree"
+    stamp = tmp_path / "src/native/target/release/archkeel-core.tree"
     assert _make_core(tmp_path, env, "tree-a").returncode == 0
     assert stamp.read_text().strip() == "tree-a" and len(calls.read_text().splitlines()) == 1
     done = _make_core(tmp_path, env, "tree-a")
@@ -86,39 +81,33 @@ def test_make_core_reuses_a_core_only_with_the_stamp_of_its_tree(tmp_path: Path)
     assert not stamp.exists()
 
 
-@pytest.mark.parametrize("worker", ["rust", "typescript"])
-def test_a_matching_cache_stamp_does_not_hide_a_stale_worker(tmp_path: Path, worker: str) -> None:
+def test_a_matching_cache_stamp_does_not_hide_a_stale_core(tmp_path: Path) -> None:
     env = _fake_cargo(tmp_path)
     assert _make_core(tmp_path, env, "tree-a").returncode == 0
-    binary = tmp_path / f"native/target/release/archkeel-{worker}-collector"
-    binary.write_text("stale\n")
+    binary = tmp_path / "src/native/target/release/archkeel-core"
+    original = binary.read_text()
+    binary.write_text("#!/bin/sh\nexit 1\n")
     assert _make_core(tmp_path, env, "tree-a").returncode == 0
-    assert binary.read_text() == "built\n"
+    assert binary.read_text() == original
     assert len((tmp_path / "cargo.log").read_text().splitlines()) == 2
 
 
 @pytest.mark.skipif(shutil.which("cargo") is None, reason="cargo is the build oracle")
-@pytest.mark.parametrize("root", ["native", "tools/rustc-facts"])
+@pytest.mark.parametrize("root", ["src/native", "tools/rustc-facts"])
 def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) -> None:
-    native = tmp_path / "native"
+    native = tmp_path / "src" / "native"
     driver = tmp_path / "tools" / "rustc-facts"
     driver.mkdir(parents=True)
-    native.mkdir()
-    packages = ("archkeel-core", *COLLECTORS)
-    members = ", ".join(f'"{name}"' for name in packages)
-    (native / "Cargo.toml").write_text(f'[workspace]\nresolver = "2"\nmembers = [{members}]\n')
+    native.mkdir(parents=True)
+    (tmp_path / "schema").mkdir()
+    (tmp_path / "schema/archkeel-source-suffixes.txt").write_text(".rs\n")
+    (native / "Cargo.toml").write_text('[workspace]\nresolver = "2"\nmembers = ["archkeel-core"]\n')
     (native / "probe.rs").write_text(
         dedent("""\
             fn main() -> Result<(), String> {
                 let digest = env!("ARCHKEEL_CODE_DIGEST");
                 if let Some(native) = std::env::args_os().nth(2) {
-                    let core = std::env::current_exe().unwrap();
-                    let suffix = std::env::consts::EXE_SUFFIX;
-                    let workers = ["archkeel-rust-collector", "archkeel-typescript-collector"]
-                        .map(|name| core.with_file_name(format!("{name}{suffix}")));
-                    archkeel_build_support::check_tree(
-                        std::path::Path::new(&native), &workers, digest,
-                    )
+                    archkeel_build_support::check_tree(std::path::Path::new(&native), digest)
                 } else {
                     println!("{digest}");
                     Ok(())
@@ -126,17 +115,16 @@ def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) ->
             }
             """)
     )
-    support = (ROOT / "native" / "build-support").as_posix()
-    for name in packages:
-        package = native / name
-        package.mkdir()
-        (package / "Cargo.toml").write_text(
-            f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2021"\n'
-            f'[[bin]]\nname = "{name}"\npath = "../probe.rs"\n'
-            f'[dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
-            f'[build-dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
-        )
-        (package / "build.rs").write_text("fn main() { archkeel_build_support::emit(); }\n")
+    support = (ROOT / "src" / "native" / "build-support").as_posix()
+    package = native / "archkeel-core"
+    package.mkdir()
+    (package / "Cargo.toml").write_text(
+        '[package]\nname = "archkeel-core"\nversion = "0.0.0"\nedition = "2021"\n'
+        '[[bin]]\nname = "archkeel-core"\npath = "../probe.rs"\n'
+        f'[dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
+        f'[build-dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
+    )
+    (package / "build.rs").write_text("fn main() { archkeel_build_support::emit(); }\n")
     env = {
         **os.environ,
         "CARGO_TARGET_DIR": str(native / "target"),
@@ -144,12 +132,12 @@ def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) ->
     }
     subprocess.run(
         ["cargo", "generate-lockfile", "--manifest-path", str(native / "Cargo.toml")],
-        cwd=ROOT / "native",
+        cwd=ROOT / "src" / "native",
         env=env,
         check=True,
         timeout=60,
     )
-    shutil.copy2(ROOT / "native" / "rust-toolchain.toml", native)
+    shutil.copy2(ROOT / "src" / "native" / "rust-toolchain.toml", native)
     built = _make_core(tmp_path, env, "tree-a")
     assert built.returncode == 0, built.stderr
     core = native / "target" / "release" / f"archkeel-core{SUFFIX}"
@@ -165,9 +153,12 @@ def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) ->
 
 
 def test_the_core_refuses_a_different_checkout(tmp_path: Path, release_core: Path) -> None:
-    native = tmp_path / "native"
-    native.mkdir()
+    native = tmp_path / "src" / "native"
+    native.mkdir(parents=True)
     (native / "Cargo.toml").write_text("[workspace]\n")
+    (tmp_path / "tools/rustc-facts").mkdir(parents=True)
+    (tmp_path / "schema").mkdir()
+    (tmp_path / "schema/archkeel-source-suffixes.txt").write_text(".rs\n")
     done = subprocess.run(
         [str(release_core), "--check-build-tree", str(native)],
         capture_output=True,
@@ -178,15 +169,9 @@ def test_the_core_refuses_a_different_checkout(tmp_path: Path, release_core: Pat
     assert "core is from a different native tree" in done.stderr
 
 
-def test_the_prebuilt_fixture_requires_the_workers_to_identify_their_tree(
+def test_the_prebuilt_fixture_accepts_the_core_alone(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_REQUIRE_PREBUILT", "1")
     binary = Path(shutil.copy2(release_core, tmp_path))
-    for name in COLLECTORS:
-        shutil.copy2(release_core.with_name(f"{name}{SUFFIX}"), tmp_path)
     assert prebuilt_core(binary) == binary
-    worker = tmp_path / f"{COLLECTORS[0]}{SUFFIX}"
-    shutil.copy2(release_core, worker)
-    with pytest.raises(pytest.fail.Exception, match=r"worker .* has no build identity"):
-        prebuilt_core(binary)

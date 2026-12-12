@@ -6,8 +6,8 @@
 `python tools/native_touched.py <base-ref>` reads `git diff --name-only --no-renames
 <base-ref>...HEAD` and prints one line for `make pr-native-lint`:
 
-- nothing: the change does not touch `native/`, so no Rust lint runs;
-- `-`: `native/` changed but no crate (a data file): only `cargo fmt --check` runs;
+- nothing: the change touches neither `src/native/` nor the Rust compiler driver;
+- `-`: a data file or the driver changed: the Rust format checks run;
 - `--workspace`: `Cargo.toml`, `Cargo.lock`, the toolchain or `clippy.toml` changed;
 - `-p <name> -p <name>`: the crates whose directory holds a changed file.
 """
@@ -20,16 +20,16 @@ import sys
 from pathlib import Path
 
 WORKSPACE_FILES = {
-    "native/Cargo.toml",
-    "native/Cargo.lock",
-    "native/rust-toolchain.toml",
-    "native/clippy.toml",
+    "src/native/Cargo.toml",
+    "src/native/Cargo.lock",
+    "src/native/rust-toolchain.toml",
+    "src/native/clippy.toml",
 }
 
 
 def crate_dirs(metadata: dict) -> dict[str, str]:
     """Directory (relative to the repository, with a trailing slash) -> package name."""
-    root = Path(metadata["workspace_root"]).parent
+    root = Path(metadata["workspace_root"]).parent.parent
     found = {}
     for package in metadata["packages"]:
         directory = Path(package["manifest_path"]).parent.relative_to(root).as_posix()
@@ -39,9 +39,9 @@ def crate_dirs(metadata: dict) -> dict[str, str]:
 
 def selection(changed: list[str], crates: dict[str, str]) -> str:
     """The line to print for the changed paths."""
-    native = [path for path in changed if path.startswith("native/")]
+    native = [path for path in changed if path.startswith("src/native/")]
     if not native:
-        return ""
+        return "-" if any(path.startswith("tools/rustc-facts/") for path in changed) else ""
     if any(path in WORKSPACE_FILES for path in native):
         return "--workspace"
     names = set()
@@ -64,13 +64,13 @@ def main(argv: list[str]) -> int:
         check=True,
     )
     changed = [line for line in diff.stdout.splitlines() if line]
-    if not any(path.startswith("native/") for path in changed):
-        print("")
+    if not any(path.startswith("src/native/") for path in changed):
+        print(selection(changed, {}))
         return 0
     metadata = json.loads(
         subprocess.run(
             ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
-            cwd="native",
+            cwd="src/native",
             capture_output=True,
             text=True,
             check=True,

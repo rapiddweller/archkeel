@@ -43,6 +43,7 @@ class TrojanHorseRow:
 # premise.
 _KIND: Final = re.compile(r"[a-z][a-z_]*")
 _APPROVED_WINDOW: Final = "approved_window"
+_EXACT_SOURCE: Final = "exact_source"
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,8 +69,10 @@ class Premises:
         )
 
 
-def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
-    """The premises of each PASS rule and the words of the run (#1549)."""
+def read_premises(
+    frame: Mapping[str, object], conditional: set[str], passing: set[str], constructs: set[str]
+) -> Premises:
+    """The premises of passing rules and the words of the run (#1549)."""
     rules: dict[str, tuple[tuple[str, str], ...]] = {}
     approvals: dict[str, tuple[WindowDecision, ...]] = {}
     for rule, rows in as_object(frame.get("premises", {}), "premises").items():
@@ -94,12 +97,13 @@ def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
         rules[rule] = tuple(pairs)
         if decisions:
             approvals[rule] = tuple(decisions)
-    if not passing.issuperset(rules):
-        raise CoreError("the core frame names a rule under a premise that is not PASS")
-    words = frame.get("assuming")
-    assuming = None if words is None else as_text(words, "assuming")
-    if rules and assuming is None:
-        raise CoreError("the core frame names premises without their words")
+    exceptions = {
+        rule for rule, pairs in rules.items() if any(kind == _EXACT_SOURCE for kind, _ in pairs)
+    }
+    if not exceptions <= constructs:
+        raise CoreError("the core frame grants an exact source outside a construct rule")
+    if set(approvals) | exceptions != conditional or not set(rules) <= passing | conditional:
+        raise CoreError("the core frame premises and its passing rules differ")
     fails = {
         rule: _texts(ids, f"fail_from_declared_reach.{rule}")
         for rule, ids in as_object(
@@ -113,7 +117,7 @@ def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
         )
         for note in _list(frame.get("notes", []), "notes")
     )
-    return Premises(rules, assuming, fails, notes, approvals)
+    return Premises(rules, None, fails, notes, approvals)
 
 
 def _list(value: object, where: str) -> list[object]:
@@ -128,27 +132,12 @@ def _texts(value: object, where: str) -> tuple[str, ...]:
     return tuple(as_text(item, f"{where}[]") for item in value)
 
 
-def pass_qualifiers(
-    frame: Mapping[str, object], passing: set[str]
-) -> tuple[dict[str, str], dict[str, tuple[str, ...]]]:
-    """The qualifiers of the PASS rules: beyond the reference engine, and under a declared reach."""
+def pass_qualifiers(frame: Mapping[str, object], passing: set[str]) -> dict[str, str]:
+    """The rules that pass beyond the reference engine: each is a PASS or a CONDITIONAL PASS."""
     beyond = as_texts(frame["beyond"], "beyond")
     if not passing.issuperset(beyond):
-        raise CoreError("the core frame names a rule beyond the reference that is not PASS")
-    return beyond, _read_assumed(frame, passing)
-
-
-def _read_assumed(frame: Mapping[str, object], passing: set[str]) -> dict[str, tuple[str, ...]]:
-    """The trojan horse sites of each PASS rule that holds only under a declared reach."""
-    found = {
-        rule: _texts(sites, f"assumed.{rule}")
-        for rule, sites in as_object(frame.get("assumed", {}), "assumed").items()
-    }
-    if not passing.issuperset(found):
-        raise CoreError("the core frame names a rule under a declared reach that is not PASS")
-    if any(not sites for sites in found.values()):
-        raise CoreError("the core frame names a rule under a declared reach without a trojan horse")
-    return found
+        raise CoreError("the core frame names a rule beyond the reference that does not pass")
+    return beyond
 
 
 def read_trojan_horses(frame: Mapping[str, object]) -> tuple[TrojanHorseRow, ...]:
@@ -196,70 +185,3 @@ def declared(
         if row.module in subjects and row.line in lines:
             return row.id
     return None
-
-
-def trojan_horse_lines(
-    premises: Premises, trojan_horses: Sequence[TrojanHorseRow], shown: int, show_all: bool
-) -> list[str]:
-    """The applied trojan horse declarations, the stated external users and the rules that rest on
-    them."""
-    lines = [f"Note ({code}): {text}" for code, text in premises.notes]
-    if premises.assuming is not None and premises.rules:
-        count = len(premises.rules)
-        noun = "rule" if count == 1 else "rules"
-        lines.append(f"PASS under {premises.assuming} ({count} {noun}); a premise is not a proof:")
-    elif trojan_horses or premises.fails:
-        lines.append("Declared reach (a premise, not a proof):")
-    if trojan_horses:
-        lines.append("  The scan does not check `loads` and `covers`: the contract is trusted.")
-    covering = [row for row in trojan_horses if row.covered]
-    if covering:
-        total = sum(row.covered_count for row in covering)
-        lines.append(f"  {len(covering)} declarations cover {total} modules in all.")
-    for row in trojan_horses:
-        loads = (
-            f"only the targets from {row.constant}"
-            if row.constant
-            else ", ".join(row.loads) or "nothing"
-        )
-        changes = ", ".join(row.changes) or "nothing"
-        lines.append(
-            f"  {row.id}: {row.module}:{row.line} ({row.trojan_horse}) "
-            f"loads {loads}; changes {changes}"
-        )
-        lines.append(f"    Reason: {row.rationale}")
-        if row.possible_loads:
-            lines.append(f"    Possible targets: {', '.join(row.possible_loads)}")
-        if row.covered:
-            lines.append(
-                f"    {row.id} covers {row.covered_count} modules, trusted not to hand the bound "
-                f"name to an uncovered module: {', '.join(row.covered)}"
-            )
-    for rule, ids in sorted(premises.fails.items()):
-        lines.append(f"  FAIL from a declared reach: {rule} (declared by {', '.join(ids)})")
-    if premises.fails:
-        lines.append(
-            "    The contract allows an edge that it also forbids. Narrow `loads`, allow the edge"
-            " in the rule, or move the code that loads."
-        )
-    by_kind: dict[str, set[str]] = {}
-    for found in premises.rules.values():
-        for kind, subject in found:
-            by_kind.setdefault(kind, set()).add(subject)
-    by_kind.pop("trojan_horse_reach", None)
-    for kind, subjects in sorted(by_kind.items()):
-        label = "stated external users" if kind == "external_user" else kind
-        lines.append(f"  {label}: {', '.join(sorted(subjects))}")
-    rules = sorted(premises.rules)
-    listed = rules if show_all else rules[:shown]
-    for rule in listed:
-        # The number of the header is for the whole run; each rule names its own premises.
-        names = {subject.split(" ")[0] for subject in premises.other_subjects(rule)}
-        qualifiers = [decision.qualifier for decision in premises.approved(rule)]
-        if names:
-            qualifiers.append(f"under {', '.join(sorted(names))}")
-        words = "; ".join(qualifiers)
-        lines.append(f"  {rule}: {words}")
-    if not show_all and len(rules) > shown:
-        lines.append(f"  and {len(rules) - shown} more rules")
-    return lines

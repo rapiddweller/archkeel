@@ -1,0 +1,362 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The rule's scope receipt and the evidence it reads (AD-363, AD-378).
+//! `scope_order.rs` reads these in order; `scope.rs` keeps the brand and the proof.
+
+use archkeel_contract::{kind_of, CycleLevel, Rule, RuleKind};
+
+use crate::pair_reads::{hold, intersects, missing_assignment, reads, sides_match, Reads};
+use crate::requires::{pair_dropped, pair_permitted};
+use crate::selection::{dependency_sides, layer_components, source_has_modules};
+use crate::{dropped_gaps, published};
+use archkeel_facts::profile_traits::Layout;
+use archkeel_model::{
+    in_scope, owner_of, Cause, Graph, Held, Incomplete, Model, PairGap, Part, Reason, Roots,
+    Unsupported,
+};
+
+pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
+    (&gap.source, &gap.target, &gap.id)
+}
+
+/// True when `gap` belongs to a profile in `evidence` (or has an unobserved source module that
+/// cannot be attributed to any excluded profile).
+pub(crate) fn pair_in_evidence(model: &Model, evidence: &[&Graph], gap: &PairGap) -> bool {
+    let graph = model.graph();
+    if !graph.is_mixed() {
+        return true;
+    }
+    if evidence.is_empty() {
+        return false;
+    }
+    let in_ev = |profile: &str| {
+        evidence
+            .iter()
+            .any(|g| g.settings().profile_name() == profile)
+    };
+    match graph.profile_of(&gap.source) {
+        Some(source_profile) => {
+            in_ev(source_profile) || graph.profile_of(&gap.target).is_some_and(in_ev)
+        }
+        None => true,
+    }
+}
+
+/// The gap scope of one rule, or the kept gaps that can change what it reads.
+pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
+    let evidence = crate::limits::rule_evidence(model, rule);
+    let reading = reads(rule, model);
+    let pairs = model.pairs();
+    let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
+        && pairs
+            .iter()
+            .any(|gap| pair_in_evidence(model, &evidence, gap) && gap.observed && gap.dispatch);
+    let reads_pair = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
+    let held = pairs
+        .iter()
+        .filter(|gap| pair_in_evidence(model, &evidence, gap))
+        .filter(|gap| !pair_dropped(model, gap))
+        .filter(|gap| {
+            if gap.execution {
+                return intersects(gap, &reading);
+            }
+            // An empty target can be any module, but a measured source is still the source.
+            if let Reads::Sides(sides) | Reads::SourceNames(sides) = &reading {
+                if gap.target.is_empty()
+                    && gap.owners[0].is_some()
+                    && model.graph().profile_of(&gap.source).is_some()
+                    && !sides[0].matches(&gap.source)
+                {
+                    return false;
+                }
+            }
+            if let Reads::Modules(scope) = &reading {
+                return missing_assignment(model, gap, scope);
+            }
+            reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target))
+                && (!matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
+                && intersects(gap, &reading)
+        });
+    let named = matches!(reading, Reads::Interface | Reads::SourceNames(_))
+        .then(|| open_sites(model, &reading))
+        .into_iter()
+        .flatten();
+    let kept = hold(&reading, held, named);
+    let dropped = pairs
+        .iter()
+        .filter(|gap| pair_in_evidence(model, &evidence, gap))
+        .filter(|gap| pair_dropped(model, gap))
+        .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
+        .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
+        .map(identity);
+    kept.into_iter()
+        .map(Cause::PairGaps)
+        .chain(Held::with_ids(dropped).map(Cause::AllowedPairGaps))
+        .map(Reason::from)
+        .collect()
+}
+
+/// An observed module edge does not prove the publication of a separate name.
+fn open_sites<'m>(
+    model: &'m Model,
+    reading: &'m Reads<'_>,
+) -> impl Iterator<Item = (&'m str, &'m str)> {
+    model
+        .graph()
+        .observed()
+        .named_sites()
+        .iter()
+        .filter_map(|((source, target), name_free)| {
+            let owners = [owner_of(model, source), owner_of(model, target)];
+            let relevant = match reading {
+                Reads::Interface => {
+                    let [Some(from), Some(to)] = owners else {
+                        return None;
+                    };
+                    from != to
+                }
+                Reads::SourceNames(sides) => {
+                    (!name_free || owners.contains(&None))
+                        && sides_match(sides, [source, target], owners.map(|owner| owner.is_some()))
+                }
+                _ => false,
+            };
+            if !relevant {
+                return None;
+            }
+            Some((source.as_str(), target.as_str()))
+        })
+}
+
+/// The scan proof of the model, checking `Layout::ProjectFiles` only on `evidence` (or every
+/// profile when `evidence` is empty, e.g. `LayerOrder`).
+pub(crate) fn scan_roots_for<'m>(
+    model: &'m Model,
+    evidence: &[&Graph],
+) -> Result<Roots<'m>, Vec<Reason>> {
+    let graph = model.graph();
+    let roots = graph.settings().roots();
+    let mut holds = Vec::new();
+    if roots.is_none() {
+        holds.push(Part::ScanRoots.into());
+    }
+    let project_files = if evidence.is_empty() {
+        graph.every_profile(|graph| graph.observed().analysis().layout == Layout::ProjectFiles)
+    } else {
+        evidence
+            .iter()
+            .all(|graph| graph.observed().analysis().layout == Layout::ProjectFiles)
+    };
+    if !project_files {
+        holds.push(Part::ScanLayout.into());
+    }
+    let Some(roots) = roots.filter(|_| holds.is_empty()) else {
+        return Err(holds);
+    };
+    let files = graph
+        .module_rows()
+        .map(|(_, module)| (module.name(), module.file()))
+        .collect();
+    Ok(Roots::new(
+        roots,
+        files,
+        graph.observed().namespace_packages(),
+    ))
+}
+
+/// Find evidence that covers the selected subjects of a decided rule (AD-378).
+pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
+    let observed = || model.graph().module_rows();
+    let mut holds = Vec::new();
+    let selected = match rule {
+        Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
+            source_has_modules(model.graph(), rule.source().as_text())
+        }
+        Rule::RootLayout(rule) => {
+            observed().any(|(_, module)| in_scope(module.name(), rule.root().as_text()))
+        }
+        Rule::ExternalDependencyScope(rule) => {
+            let selected = observed().next().is_some();
+            if selected {
+                holds.extend(
+                    crate::external::dependency_named(model, rule.dependency().as_text()).err(),
+                );
+            }
+            selected
+        }
+        Rule::InterfaceBoundary(_) => observed().next().is_some(),
+        // The subjects are active declared signatures, types, and constants.
+        Rule::SignatureConformity(_) => {
+            !model.declared_signatures().is_empty()
+                || model.declared_types().iter().any(|t| t.lifecycle.is_none())
+                || model
+                    .declared_constants()
+                    .iter()
+                    .any(|c| c.lifecycle.is_none())
+        }
+        Rule::SiblingIsolation(rule) => observed().any(|(_, module)| {
+            rule.members()
+                .iter()
+                .any(|member| in_scope(module.name(), member.as_text()))
+        }),
+        // `_layer_order_evaluation_facts`: the selected components; the receipt cites the
+        // contract file (`_layer_order_evidence`). Layer gaps hold only this `layer_order` rule,
+        // never unrelated rules in the contract.
+        Rule::LayerOrder(rule) => {
+            if !crate::limits::layer_gaps(model.contract(), rule).is_empty() {
+                holds.push(Cause::LayerMetadata(rule.head().id().as_text().to_owned()).into());
+            }
+            let digest = model.contract().digest().as_text();
+            if model.graph().settings().contract_evidence(digest).is_none() {
+                holds.push(Part::ContractSource.into());
+            }
+            !layer_components(model.contract(), rule).is_empty()
+        }
+        // AD-670: an item that another component may use without a proven import holds it back.
+        Rule::UnusedPublic(rule) => {
+            holds.extend(published::receipt(model, rule));
+            source_has_modules(model.graph(), rule.source().as_text())
+        }
+        other @ (Rule::CompleteRequires(_)
+        | Rule::FileSize(_)
+        | Rule::NoComponentCycles(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ForbiddenDependency(_)) => {
+            return vec![Reason::Unsupported(Unsupported::Rule(kind_of(other)))];
+        }
+    };
+    if !selected {
+        holds.push(Reason::NoSubjects);
+    }
+    holds
+}
+
+pub(crate) fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Vec<Reason> {
+    let Some(sizes) = model.file_size(rule.head().id().as_text()) else {
+        return vec![Reason::MissingSource("no file size inventory".to_owned())];
+    };
+    let mut holds: Vec<_> = sizes
+        .listing_error
+        .iter()
+        .cloned()
+        .map(Reason::MissingSource)
+        .chain(
+            sizes
+                .unreadable
+                .iter()
+                .map(|path| Reason::MissingSource(format!("read {path} as UTF-8"))),
+        )
+        .collect();
+    if holds.is_empty() && sizes.lines.is_empty() {
+        holds.push(Reason::NoSubjects);
+    }
+    holds
+}
+
+/// Whether unresolved dynamic imports can reach a rule kind.
+pub(crate) fn reads_dynamic_imports(kind: RuleKind) -> bool {
+    !matches!(
+        kind,
+        RuleKind::CompleteAssignment
+            | RuleKind::FileSize
+            | RuleKind::RootLayout
+            | RuleKind::LayerOrder
+            | RuleKind::ForbiddenConstruct
+            | RuleKind::SignatureConformity
+    )
+}
+
+/// The unresolved dynamic imports that reach the rule (`dynamic_dependency_limits`).
+pub(crate) fn dynamic_imports<'m, 'r>(
+    model: &'m Model,
+    rule: &'r Rule,
+) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
+    let reaches = move |source: Source<'_>| match rule {
+        Rule::ExternalDependencyScope(rule) => {
+            !(rule
+                .exact_sources()
+                .iter()
+                .any(|exact| exact.as_text() == source.module)
+                || rule
+                    .allowed_sources()
+                    .iter()
+                    .any(|allowed| in_scope(source.module, allowed.as_text())))
+        }
+        Rule::CompleteExternalScope(rule) => in_scope(source.module, rule.source().as_text()),
+        // Slice S5 (AD-380): a rule that leaves out type-only imports does not see a type-only
+        // limit (`rule_support.py:200`). An `indirect` rule reads a module on any chain (AD-1085).
+        Rule::ForbiddenDependency(rule) => {
+            let [sources, _] = dependency_sides(rule);
+            let first = sources.matches(source.module)
+                && !rule
+                    .allowed_sources()
+                    .iter()
+                    .any(|a| a.as_text() == source.module);
+            (first || *rule.indirect()) && !(source.type_only && !rule.include_type_checking())
+        }
+        Rule::SiblingIsolation(rule) => {
+            rule.members()
+                .iter()
+                .any(|member| in_scope(source.module, member.as_text()))
+                && !(source.type_only && !rule.include_type_checking())
+        }
+        Rule::CompleteRequires(rule) => {
+            owner_of(model, source.module).is_some()
+                && !(source.type_only && !rule.include_type_checking())
+        }
+        Rule::InterfaceBoundary(rule) => {
+            owner_of(model, source.module).is_some()
+                && !(source.type_only && !rule.include_type_checking())
+        }
+        // Slice S7: a module cycle can close through any module; a component cycle through an
+        // owned module. The type-only flag does not narrow a cycle rule.
+        Rule::NoComponentCycles(rule) => {
+            *rule.level() == CycleLevel::Module || owner_of(model, source.module).is_some()
+        }
+        other => reads_dynamic_imports(kind_of(other)),
+    };
+    crate::limits::rule_evidence(model, rule)
+        .into_iter()
+        .flat_map(|graph| graph.observed().dynamic_imports())
+        .filter(move |limit| {
+            // `dynamic_dependency_limits(source_modules=...)`: a mount reads only the limits of
+            // its domain. A limit without a source module stops the reference engine.
+            limit.source.as_deref().is_none_or(|module| {
+                reaches(Source {
+                    module,
+                    type_only: limit.type_only(),
+                })
+            })
+        })
+        .map(|limit| limit.id.as_str())
+}
+
+/// The source module of a dynamic import limit and its type-only flag.
+struct Source<'a> {
+    module: &'a str,
+    type_only: bool,
+}
+
+/// The reason of an incomplete state for one rule. A coverage gap holds `complete_requires`:
+/// the core cannot prove the dependency scope. The former host could accept such a gap (AD-418).
+/// Other gaps keep their existing treatment when the runtime could carry the host proof.
+pub(crate) fn rescued(model: &Model, rule: &Rule, reason: &Reason) -> Reason {
+    if matches!(reason, Reason::Incomplete(Incomplete::CoverageGaps { .. }))
+        && matches!(rule, Rule::CompleteRequires(_))
+        && model.graph().observed().scope_receipt()
+    {
+        return Cause::DependencyScopeUnproven.into();
+    }
+    let accepted = matches!(
+        reason,
+        Reason::Incomplete(Incomplete::UnknownImports(_)) | Reason::NotComplete(Cause::PairGaps(_))
+    );
+    let carried = model.graph().observed().scope_receipt();
+    if accepted && carried && matches!(rule, Rule::CompleteRequires(_)) {
+        Part::ScopedRequires.into()
+    } else {
+        reason.clone()
+    }
+}

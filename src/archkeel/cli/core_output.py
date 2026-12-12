@@ -9,38 +9,19 @@ import hashlib
 import json
 import math
 import os
-import re
 import secrets
 import stat
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from .core_json import CoreError, as_object, as_text
-
-
-def read_html(
-    frame: Mapping[str, object],
-    status: str,
-    request: Mapping[str, object] | None,
-) -> str | None:
-    """The HTML part of a frame if the request asked for it, else `None`."""
-
-    if "html" not in frame and not (request and request.get("html")):
-        return None
-    part = as_object(frame.get("html"), "html")
-    if part["protocol"] != "archkeel-core-html-1" or part["status"] != status:
-        raise CoreError("the core HTML part has another protocol or status")
-    document = as_text(part["document"], "html.document")
-    heading = f"<h1>Verdict: {status}</h1>"
-    headings = re.findall(r"<h[1-6]\b[^>]*>\s*Verdict:", document, flags=re.IGNORECASE)
-    if document.count(heading) != 1 or headings != ["<h1>Verdict:"]:
-        raise CoreError("the core HTML document lacks its one exact verdict heading")
-    return document
-
+from .core_json import CoreError
 
 _TIMINGS_PROTOCOL: Final = "archkeel-core-timings-1"
 _PHASES: Final = ("prepare", "collect", "validate", "evaluate", "render", "join")
+_PREPARE_BREAKDOWN: Final = ("repository", "producer")
+_TIMINGS_FIELDS: Final = frozenset(
+    {"protocol", "clock", "unit", "phases", "prepare_breakdown", "core_seconds"}
+)
 # The core writes each phase with six decimals, so the rounded phases can exceed the rounded total
 # by a few millionths of a second.
 _ROUNDING: Final = 1e-5
@@ -93,14 +74,26 @@ def read_timings(stderr: bytes, *, refused: bool) -> bytes | None:
         )
     if marker:
         return None
-    if set(document) != {"protocol", "clock", "unit", "phases", "core_seconds"}:
+    if set(document) != _TIMINGS_FIELDS:
         raise CoreError("the core timings line has other fields than the protocol names")
     if (document["clock"], document["unit"]) != ("monotonic", "seconds"):
         raise CoreError("the core timings are not monotonic seconds")
     phases = document["phases"]
     if not isinstance(phases, dict) or list(phases) != list(_PHASES):
         raise CoreError("the core timings do not hold the phases in order: " + ", ".join(_PHASES))
-    total = sum(_seconds(phases[name], name) for name in _PHASES)
+    phase_seconds = {name: _seconds(phases[name], name) for name in _PHASES}
+    breakdown = document["prepare_breakdown"]
+    if not isinstance(breakdown, dict) or list(breakdown) != list(_PREPARE_BREAKDOWN):
+        raise CoreError(
+            "the core timings do not hold prepare_breakdown in order: "
+            + ", ".join(_PREPARE_BREAKDOWN)
+        )
+    breakdown_total = sum(
+        _seconds(breakdown[name], f"prepare_breakdown.{name}") for name in _PREPARE_BREAKDOWN
+    )
+    if breakdown_total > phase_seconds["prepare"] + _ROUNDING:
+        raise CoreError("the core timings prepare_breakdown sums to more than prepare")
+    total = sum(phase_seconds.values())
     if total > _seconds(document["core_seconds"], "core_seconds") + _ROUNDING:
         raise CoreError("the core timings phases sum to more than the time of the core")
     return lines[0] + b"\n"

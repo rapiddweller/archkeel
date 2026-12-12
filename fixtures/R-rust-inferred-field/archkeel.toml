@@ -1,0 +1,4 @@
+[scan]
+language = "rust"
+roots = ["crates"]
+namespace = "native"

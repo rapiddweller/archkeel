@@ -4,8 +4,8 @@
 """AD-432: the exit table of the default path, on one real project for each line of the table.
 
 Consumer: a CI job that reads the exit code of `archkeel validate` or `archkeel report`. Code 0 is
-only for a verdict that the core proved. A failure is 1. Each other result is 2: a source gap, a
-rule kind that the core does not decide, and a profile that the core does not collect.
+only for a verdict that the core proved. A failure is 1, a refusal is 2, and a completed
+UNKNOWN is 3.
 """
 
 from __future__ import annotations
@@ -25,12 +25,15 @@ ENUMS = rule(
     allowed_sources=["native.base_crate"],
 )
 # A config without `language` selects the Python profile.
-DART = (
-    '[scan]\nlanguage = "dart"\nroots = ["crates"]\nnamespace = "native"\n'
-    'contract = "architecture-contract.json"\n'
-)
+DART = '[scan]\nlanguage = "dart"\nroots = ["crates"]\nnamespace = "native"\n'
+
+
+def _without_operations(part: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in part.items() if key != "public"}
+
+
 # name: (changes of the fixture, exit code, status, a text that the result must name)
-TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
+TABLE: dict[str, tuple[dict[str, Any], int, str | None, str]] = {
     "a proven pass": ({}, 0, "PASS", ""),
     "a proven failure": (
         {"components": (component("base", "base_crate"), component("app", "app"))},
@@ -40,20 +43,28 @@ TABLE: dict[str, tuple[dict[str, Any], int, str, str]] = {
     ),
     "a source gap": (
         {"files": {"crates/app/src/lib.rs": 'include!("generated.rs");\n'}},
-        2,
+        3,
         "UNKNOWN",
         "The macro include! adds code that the scan does not read",
     ),
-    "a rule kind that the core does not decide": (
+    # The kind `symbol_placement` is removed in 5.0: a named refusal, no verdict.
+    "a rule kind that the contract refuses": (
         {"rules": (*CRATE_RULES, ENUMS)},
         2,
-        "UNKNOWN",
-        "rule_kind_not_ported: ENUMS-IN-BASE",
+        None,
+        "(ENUMS-IN-BASE).kind symbol_placement: removed in 5.0",
     ),
     # AD-468: the core collects Dart; a tree without `pubspec.yaml` is a named gap, never PASS.
+    # The contract holds no symbol-level operation: the core refuses that first for a Dart scan.
     "a Dart scan without a package": (
-        {"config": DART},
-        2,
+        {
+            "config": DART,
+            "components": (
+                _without_operations(component("base", "base_crate")),
+                component("app", "app", ("base",)),
+            ),
+        },
+        3,
         "UNKNOWN",
         "no pubspec.yaml at the snapshot root",
     ),
@@ -68,7 +79,7 @@ def test_the_default_path_gives_the_exit_code_of_its_table(
     command: str,
     changes: dict[str, Any],
     code: int,
-    status: str,
+    status: str | None,
     names: str,
 ) -> None:
     config = changes.get("config")
@@ -84,6 +95,10 @@ def test_the_default_path_gives_the_exit_code_of_its_table(
         document
     )
     assert not names or any(names in claim for claim in claims(document)), claims(document)
+    if "rules" in changes:
+        assert document["outcome"] == "command_refused"
+        assert "frame" not in document
+        return
     # Code 0 needs a PASS for each rule; no other line of the table may hold only PASS rows. A rule
     # without a decision has no row: the frame names it in `unsupported.rules` (AD-564).
     rows = set(statuses(document).values())

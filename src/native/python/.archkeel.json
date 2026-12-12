@@ -1,0 +1,510 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-python",
+  "responsibilities": [
+    "Survey the Python sources of one request: the imports, the bindings, the definitions, the declarations and the runtime hazards, and write the typed reply (AD-334, AD-450, AD-518).",
+    "Prove an own-state write only by the syntactic proof of the scan, otherwise name the window (AD-2260 rules 6 and 10).",
+    "Read the build requirements of the scanned project (`scripts`)."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Rust, TypeScript or Dart source.",
+    "Using the store, the decision components or the collector runner (AD-406).",
+    "Reading the snapshot of a run beyond the request, or running the code that it scans."
+  ],
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_python_collector:check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "native-facts.Facts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "compressed_reply",
+          "binding": "native.archkeel_python_collector:compressed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.PythonRequest"
+              },
+              {
+                "name": "build",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "bytes",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "scripts",
+          "binding": "native.archkeel_python_collector:scripts",
+          "signature": {
+            "parameters": [
+              {
+                "name": "root",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "list": "Script"
+                },
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "typed_reply_with_navigation",
+          "binding": "native.archkeel_python_collector:typed_reply_with_navigation",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.PythonRequest"
+              },
+              {
+                "name": "build",
+                "type": "text"
+              },
+              {
+                "name": "navigation",
+                "type": "bool"
+              },
+              {
+                "name": "excluded",
+                "type": {
+                  "list": "text"
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "tuple": [
+                    "native-facts.Reply",
+                    "native-facts.CollectionState"
+                  ]
+                },
+                "text"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "ScriptTable",
+      "binding": "native.archkeel_python_collector:ScriptTable",
+      "values": [
+        "Console",
+        "Gui"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Script",
+      "binding": "native.archkeel_python_collector:Script",
+      "fields": [
+        {
+          "name": "table",
+          "type": "ScriptTable"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "target",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "BUILD",
+      "type": "text",
+      "binding": "native.archkeel_python_collector:BUILD"
+    },
+    {
+      "name": "TEST_FEATURES",
+      "type": {
+        "list": "text"
+      },
+      "binding": "native.archkeel_python_collector:TEST_FEATURES"
+    }
+  ],
+  "decided_by": "architect",
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "python emits build provenance metadata through build-support: emit.",
+      "through": [
+        "public.emit"
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "python builds or reads typed evidence with the shared kernel: evidence_id, gaps_are_unknowns, is_identifier, printable, reply_version, sha256_hex, stable_id, string, string_with, versioned_owner. Read an exact pinned standard-library list through pinned_names.",
+      "decided_by": "agent",
+      "through": [
+        "public.evidence_id",
+        "public.gaps_are_unknowns",
+        "public.is_identifier",
+        "public.printable",
+        "public.reply_version",
+        "public.sha256_hex",
+        "public.stable_id",
+        "public.string",
+        "public.string_with",
+        "public.versioned_owner",
+        "public.owner_table_rows",
+        "standard-library.pinned_names"
+      ],
+      "uses": [
+        {
+          "type": "AttributeDeclaration",
+          "members": []
+        },
+        {
+          "type": "BaseDeclaration",
+          "members": []
+        },
+        {
+          "type": "Binding",
+          "members": []
+        },
+        {
+          "type": "CallData",
+          "members": []
+        },
+        {
+          "type": "CallFact",
+          "members": []
+        },
+        {
+          "type": "CallableData",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "ClassKind",
+          "members": []
+        },
+        {
+          "type": "ConstructData",
+          "members": []
+        },
+        {
+          "type": "ConstructFact",
+          "members": []
+        },
+        {
+          "type": "ConstructForm",
+          "members": []
+        },
+        {
+          "type": "Construction",
+          "members": []
+        },
+        {
+          "type": "Declared",
+          "members": []
+        },
+        {
+          "type": "ExceptionName",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "Family",
+          "members": []
+        },
+        {
+          "type": "Fields",
+          "members": []
+        },
+        {
+          "type": "GapData",
+          "members": []
+        },
+        {
+          "type": "GapEffect",
+          "members": []
+        },
+        {
+          "type": "GapFact",
+          "members": []
+        },
+        {
+          "type": "ImportData",
+          "members": []
+        },
+        {
+          "type": "ImportFact",
+          "members": []
+        },
+        {
+          "type": "IntoSection",
+          "members": []
+        },
+        {
+          "type": "InventoryStatus",
+          "members": []
+        },
+        {
+          "type": "MemberInventory",
+          "members": []
+        },
+        {
+          "type": "MemberKind",
+          "members": []
+        },
+        {
+          "type": "MethodKind",
+          "members": []
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "OperationAnchor",
+          "members": []
+        },
+        {
+          "type": "Parameter",
+          "members": []
+        },
+        {
+          "type": "PlaceholderData",
+          "members": []
+        },
+        {
+          "type": "PlaceholderForm",
+          "members": []
+        },
+        {
+          "type": "PlainConstructData",
+          "members": []
+        },
+        {
+          "type": "Provenance",
+          "members": []
+        },
+        {
+          "type": "PyMinor",
+          "members": []
+        },
+        {
+          "type": "PythonRequest",
+          "members": []
+        },
+        {
+          "type": "Record",
+          "members": []
+        },
+        {
+          "type": "ReferenceContext",
+          "members": []
+        },
+        {
+          "type": "ReferenceData",
+          "members": []
+        },
+        {
+          "type": "ReferenceFact",
+          "members": []
+        },
+        {
+          "type": "RelationshipKind",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        },
+        {
+          "type": "ResolutionDimension",
+          "members": []
+        },
+        {
+          "type": "ResultBinding",
+          "members": []
+        },
+        {
+          "type": "RouteWithheld",
+          "members": []
+        },
+        {
+          "type": "RuntimeSiteKind",
+          "members": []
+        },
+        {
+          "type": "Section",
+          "members": []
+        },
+        {
+          "type": "Sha256Stream",
+          "members": []
+        },
+        {
+          "type": "Signal",
+          "members": []
+        },
+        {
+          "type": "SignalData",
+          "members": []
+        },
+        {
+          "type": "SignalFact",
+          "members": []
+        },
+        {
+          "type": "SiteNamespace",
+          "members": []
+        },
+        {
+          "type": "Status",
+          "members": []
+        },
+        {
+          "type": "SymbolCategory",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "TrojanHorseForm",
+          "members": []
+        },
+        {
+          "type": "TrojanHorseSite",
+          "members": []
+        },
+        {
+          "type": "TypeShape",
+          "members": []
+        },
+        {
+          "type": "Unproven",
+          "members": []
+        },
+        {
+          "type": "Unreadable",
+          "members": []
+        },
+        {
+          "type": "Use_vocab",
+          "members": []
+        },
+        {
+          "type": "ValueData",
+          "members": []
+        },
+        {
+          "type": "VisibilityDetail",
+          "members": []
+        }
+      ]
+    },
+    {
+      "component": "native-pytext",
+      "rationale": "python splits and measures source lines with Python line-ending semantics through pytext: line_count, rstrip, splitlines.",
+      "through": [
+        "public.line_count",
+        "public.rstrip",
+        "public.splitlines"
+      ]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "python reads the scanned snapshot only through the snapshot reader: is_cache_tag, join.",
+      "decided_by": "agent",
+      "through": [
+        "public.is_cache_tag",
+        "public.join"
+      ],
+      "uses": [
+        {
+          "type": "Snapshot",
+          "members": [
+            "is_dir",
+            "is_file",
+            "is_link",
+            "new",
+            "problems",
+            "read",
+            "readable",
+            "select"
+          ]
+        }
+      ]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "python speaks the collector wire only through the wire crate: assemble, decode_python, encode_stream.",
+      "decided_by": "agent",
+      "through": [
+        "public.assemble",
+        "public.decode_python",
+        "public.encode_stream"
+      ],
+      "uses": [
+        {
+          "type": "Head",
+          "members": []
+        },
+        {
+          "type": "RecordWriter",
+          "members": []
+        },
+        {
+          "type": "SectionSink",
+          "members": []
+        },
+        {
+          "type": "Tail",
+          "members": []
+        }
+      ]
+    }
+  ]
+}

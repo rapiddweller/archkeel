@@ -9,29 +9,45 @@ different causes. The text groups by cause, shows the three largest, and counts 
 
 import pytest
 from test_cli_text_output import _many_gaps, _run, environment  # noqa: F401
+from verification_literals import place
 
 
-def _by_causes(counts: dict[str, int]) -> dict:
-    """A frame whose source gaps have the given reasons, in the given numbers."""
-    document = _many_gaps(sum(counts.values()))
-    reasons = [reason for reason, number in counts.items() for _ in range(number)]
-    for gap, reason in zip(document["collection_gaps"], reasons, strict=True):
-        gap["kind"] = "source_resolution_gap"
-        gap["reason"] = reason
+def _cause(cause: str, count: int, example: str, where: tuple[str, int] = ("src/m1.py", 1)) -> dict:
+    """One cause row of a group, as the core publishes it (`gap_groups[].causes[]`)."""
+    return {
+        "cause": cause,
+        "count": count,
+        "example_reason": example,
+        "example_locations": [place(*where)],
+        "guidance": None,
+    }
+
+
+def _grouped(causes: list[dict]) -> dict:
+    """A frame whose collection gaps form one group of the kind `source_resolution_gap`."""
+    total = sum(row["count"] for row in causes)
+    document = _many_gaps(total)
+    document["verification"]["gap_groups"] = [
+        {"kind": "source_resolution_gap", "count": total, "causes": causes}
+    ]
     return document
 
 
 def test_a_kind_with_several_causes_names_the_three_largest_with_one_example_each(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    document = _by_causes(
-        {
-            "Local alias runtime conditions are not proven: @app/core": 30,
-            "Unresolved module: react": 20,
-            "dynamic_import: importlib.util": 5,
-            "A form that can write any global keeps every free standard name": 3,
-            "A fifth cause": 1,
-        }
+    document = _grouped(
+        [
+            _cause(
+                "Local alias runtime conditions are not proven",
+                30,
+                "Local alias runtime conditions are not proven: @app/core",
+            ),
+            _cause("Unresolved module", 20, "Unresolved module: react"),
+            _cause("dynamic_import", 5, "dynamic_import: importlib.util"),
+            _cause("A form that can write any global keeps every free standard name", 3, "A form"),
+            _cause("A fifth cause", 1, "A fifth cause"),
+        ]
     )
     _, text = _run(document, ["validate", "--text"], capsys)
     assert "59 x a name or import that the scan cannot resolve, in 5 causes:" in text
@@ -45,21 +61,20 @@ def test_a_kind_with_several_causes_names_the_three_largest_with_one_example_eac
     assert "cannot resolve: Local alias" not in text
 
 
-def test_next_names_the_causes_and_not_the_kind(capsys: pytest.CaptureFixture[str]) -> None:
-    document = _by_causes({"Unresolved module: a": 40, "dynamic_import: b": 10})
-    _, text = _run(document, ["validate", "--text"], capsys)
-    next_line = next(line for line in text.splitlines() if line.startswith("Next:"))
-    assert "40 x Unresolved module" in next_line and "10 x dynamic_import" in next_line
-
-
 def test_all_lists_every_cause_with_every_place(capsys: pytest.CaptureFixture[str]) -> None:
-    document = _by_causes({"Unresolved module: a": 5, "dynamic_import: b": 4, "other": 1})
+    document = _grouped(
+        [
+            _cause("Unresolved module", 5, "Unresolved module: a"),
+            _cause("dynamic_import", 4, "dynamic_import: b"),
+            _cause("other", 1, "other"),
+        ]
+    )
     _, text = _run(document, ["validate", "--text", "--all"], capsys)
     assert "more causes" not in text and "src/m10.py:10" in text and "1 x other" in text
 
 
 def test_one_cause_keeps_the_known_form(capsys: pytest.CaptureFixture[str]) -> None:
-    document = _by_causes({"Unresolved module: a": 8})
+    document = _grouped([_cause("Unresolved module", 8, "Unresolved module: a")])
     _, text = _run(document, ["validate", "--text"], capsys)
     assert "8 x a name or import that the scan cannot resolve: Unresolved module: a" in text
     assert "causes:" not in text

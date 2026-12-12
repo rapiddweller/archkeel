@@ -1,0 +1,321 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-dart",
+  "responsibilities": [
+    "Survey the Dart sources of one request: discovery, directives and SDK constraints; publish typed imports, unknowns and directly written class and enum declarations with their source evidence. Preserve the existing unique library and part ownership.",
+    "Keep unsupported declarations, parse errors, ambiguous or missing part ownership, duplicate identities and incomplete member inventories visible as unknown. Do not strengthen import, dependency-symbol, interface, rule or verdict coverage from symbol observations. Reuse the existing projection and digest-checked source query.",
+    "Use the existing Tree-sitter parse and typed Facts for named classes and enums. Bind each definition to its physical file, exact line and unique library owner. For a directly written field publish its own definition_id and evidence for the same physical file and field line, including in part files. Publish attribute and method member inventories as partial unless complete membership is proven. Do not infer generated members, data-class semantics, types, bindings, resolver results or runtime behavior."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Rust, Python or TypeScript source.",
+    "Using the store, the decision components or the collector runner (AD-406).",
+    "Selecting one branch of a conditional import, or reading a package outside the snapshot root.",
+    "Writing a reply on the standard output of the core (the binary does)."
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "dart emits build provenance metadata through build-support: emit.",
+      "through": [
+        "public.emit"
+      ]
+    },
+    {
+      "component": "native-dart-grammar",
+      "rationale": "Load the vendored Dart grammar as the one Tree-sitter language of the parser (AD-342). DRAFT by intent; the architect decides.",
+      "through": [
+        "public.language"
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id.",
+      "through": [
+        "public.gaps_are_unknowns",
+        "public.package_of",
+        "public.sha256_hex",
+        "public.stable_id"
+      ],
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "DartRequest",
+          "members": []
+        },
+        {
+          "type": "ExceptionName",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "GapData",
+          "members": []
+        },
+        {
+          "type": "GapEffect",
+          "members": []
+        },
+        {
+          "type": "GapFact",
+          "members": []
+        },
+        {
+          "type": "ImportData",
+          "members": []
+        },
+        {
+          "type": "ImportFact",
+          "members": []
+        },
+        {
+          "type": "OperationAnchor",
+          "members": []
+        },
+        {
+          "type": "Provenance",
+          "members": []
+        },
+        {
+          "type": "Record",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        },
+        {
+          "type": "RuntimeSiteKind",
+          "members": []
+        },
+        {
+          "type": "Version",
+          "members": []
+        },
+        {
+          "type": "AttributeDeclaration",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "ClassKind",
+          "members": []
+        },
+        {
+          "type": "Declared",
+          "members": []
+        },
+        {
+          "type": "InventoryStatus",
+          "members": []
+        },
+        {
+          "type": "MemberInventory",
+          "members": []
+        },
+        {
+          "type": "MemberKind",
+          "members": []
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "VisibilityDetail",
+          "members": []
+        }
+      ]
+    },
+    {
+      "component": "native-pytext",
+      "rationale": "dart splits and measures source lines with Python line-ending semantics through pytext: line_count, rstrip, splitlines.",
+      "through": [
+        "public.line_count",
+        "public.rstrip",
+        "public.splitlines"
+      ]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "dart reads the scanned snapshot only through the snapshot reader: dirname, is_outside, join, normpath, within.",
+      "through": [
+        "public.dirname",
+        "public.is_outside",
+        "public.join",
+        "public.normpath",
+        "public.within"
+      ],
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "Entry",
+          "members": []
+        },
+        {
+          "type": "RootCheck",
+          "members": []
+        },
+        {
+          "type": "Snapshot",
+          "members": [
+            "check_root",
+            "is_file",
+            "is_link",
+            "listing",
+            "new",
+            "problems",
+            "read_walked"
+          ]
+        }
+      ]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "dart speaks the collector wire only through the wire crate: assemble, decode_dart.",
+      "through": [
+        "public.assemble",
+        "public.decode_dart"
+      ],
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "Head",
+          "members": []
+        },
+        {
+          "type": "RecordWriter",
+          "members": []
+        },
+        {
+          "type": "SectionSink",
+          "members": []
+        },
+        {
+          "type": "Tail",
+          "members": []
+        }
+      ]
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_dart_collector:check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "native-facts.Facts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "decode",
+          "binding": "native.archkeel_dart_collector:decode",
+          "signature": {
+            "parameters": [
+              {
+                "name": "payload",
+                "type": "bytes"
+              }
+            ],
+            "returns": {
+              "result": [
+                "native-facts.DartRequest",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_dart_collector:typed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.DartRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              }
+            ],
+            "returns": {
+              "result": [
+                "native-facts.Reply",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "package_name",
+          "binding": "native.archkeel_dart_collector:package_name",
+          "signature": {
+            "parameters": [
+              {
+                "name": "yaml",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "optional": "text"
+                },
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_dart_collector:provenance",
+          "signature": {
+            "parameters": [],
+            "returns": "native-facts.Provenance"
+          }
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "binding": "native.archkeel_dart_collector:TEST_FEATURES",
+      "type": {
+        "list": "text"
+      }
+    }
+  ]
+}

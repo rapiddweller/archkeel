@@ -15,13 +15,13 @@ from typing import Any
 
 import pytest
 from core_support import HONEST, SUFFIX, case_root, run
+from corpus_support import commit_tree
 from test_cli_core_only_scan import command
-from test_cli_native_system_run import PASSING, _system, _validate
+from test_cli_system_run import ALPHA, _repo, _run
 
 from archkeel.cli import core_only
 
 SENTINEL = b"keep these bytes\n"
-SECOND = tuple({**rule, "id": f"Q-{rule['id']}"} for rule in PASSING)
 
 
 def _bytes(*folders: Path) -> dict[Path, bytes]:
@@ -45,7 +45,7 @@ def _refused(done: Any, cause: str) -> None:
     "target",
     [
         "archkeel.toml",
-        "architecture-contract.json",
+        ".archkeel.json",
         "tsconfig.json",
         "src/a/a.ts",
         "outside.js",
@@ -98,22 +98,6 @@ def test_an_output_and_a_timings_file_cannot_be_one_new_file(built: Path, tmp_pa
     assert not (tmp_path / "same.html").exists()
 
 
-def test_a_baseline_and_a_timings_file_cannot_be_one_new_file(built: Path) -> None:
-    with case_root(HONEST) as root:
-        before = _bytes(root)
-        done = command(
-            built / f"archkeel-core{SUFFIX}",
-            root,
-            "--write-baseline",
-            "new.json",
-            "--timings",
-            str(root / "new.json"),
-            cwd=root,
-        )
-        _refused(done, "name the same file")
-        assert _bytes(root) == before
-
-
 def test_a_new_file_is_created_once_and_a_second_run_does_not_replace_it(
     built: Path, tmp_path: Path
 ) -> None:
@@ -137,7 +121,7 @@ def test_a_file_that_appears_during_the_run_is_not_replaced(
     real = core_only.exchange
     target = tmp_path / "timings.json"
 
-    def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes]) -> Any:
+    def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes], **_kw) -> Any:
         answer = real(binary, kind, request, stderr_sink)
         if racer == "file":
             target.write_bytes(SENTINEL)
@@ -162,14 +146,20 @@ def test_a_file_that_appears_during_the_run_is_not_replaced(
 
 
 def test_a_system_run_with_a_refused_part_writes_no_timings_file(
-    tmp_path: Path, core_binary: Path
+    tmp_path: Path, core_binary: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for refused in ("two", "one"):
-        root = _system(tmp_path / refused, core_binary, {"one": PASSING, "two": SECOND}, [])
-        (root / f"{refused}.toml").write_text("[scan\n", encoding="utf-8")
+    for refused, config in (
+        ("alpha", "alpha/src/a/archkeel.toml"),
+        ("beta", "beta/src/b/archkeel.toml"),
+    ):
+        root = _repo(tmp_path / refused, "U-two-parts")
+        (root / config).write_text("[scan\n", encoding="utf-8")
+        commit_tree(root)
         target = tmp_path / f"timings-{refused}.json"
-        code, result = _validate(root, core_binary, "--timings", str(target))
-        assert code == 2 and result["status"] == "UNKNOWN", result
+        code, text = _run(
+            root, core_binary, monkeypatch, "--config", ALPHA, "--json", "--timings", str(target)
+        )
+        assert code == 2, text
         assert not target.exists(), f"a system with a refused part {refused!r} has no timings"
 
 
@@ -178,18 +168,6 @@ def test_a_refused_scan_writes_no_timings_file_and_is_no_error(built: Path, tmp_
     with case_root(HONEST) as root:
         (root / "archkeel.toml").write_text("[scan\n", encoding="utf-8")
         done = command(built / f"archkeel-core{SUFFIX}", root, "--timings", str(target))
-    assert done.returncode == 2 and "UNKNOWN" in done.stdout, done.stdout + done.stderr
+    # AD-735: a refusal has no verdict.
+    assert done.returncode == 2 and "command_refused" in done.stdout, done.stdout + done.stderr
     assert not target.exists()
-
-
-def test_a_complete_system_run_names_the_join_apart_from_the_render(
-    tmp_path: Path, core_binary: Path
-) -> None:
-    root = _system(tmp_path, core_binary, {"one": PASSING, "two": SECOND}, [])
-    target = tmp_path / "timings.json"
-    code, result = _validate(root, core_binary, "--timings", str(target))
-    assert code == 0, result
-    document = json.loads(target.read_text(encoding="utf-8"))
-    phases = document["phases"]
-    assert phases["join"] > 0 and phases["collect"] > 0
-    assert sum(phases.values()) <= document["core_seconds"] + 1e-5

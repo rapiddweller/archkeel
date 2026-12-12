@@ -8,19 +8,16 @@ from pathlib import Path
 
 import pytest
 from test_cli_core_only_scan import command
-from test_cli_native_python_imports import BASE, RULE, component, project
+from test_cli_native_python_imports import BASE, RULE, project
 
 
 def target_project(root: Path) -> Path:
     """A project with no unresolved component-dependency decisions."""
-    project(root, BASE)
-    contract = {
-        "schema_version": "2.2.0",
-        "components": [component("root", ["app"])],
-        "rules": [{**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"}],
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract))
-    return root
+    return project(
+        root,
+        BASE,
+        contract_rules=[{**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"}],
+    )
 
 
 def test_python_target_is_selected_from_the_project_requirement(
@@ -55,7 +52,7 @@ def test_python_target_can_be_selected_and_an_unsupported_target_is_named(
 def test_python_target_selects_the_parser_grammar(release_core: Path, tmp_path: Path) -> None:
     """A type statement is valid from Python 3.12, but not on Python 3.11."""
     root = target_project(tmp_path)
-    (root / "src/app/client.py").write_text("type Item = int\n")
+    (root / "src/app/client/__init__.py").write_text("type Item = int\n")
     config = root / "archkeel.toml"
     original = config.read_text()
     config.write_text(original + 'python = "3.11"\n')
@@ -75,7 +72,7 @@ def test_python_target_mismatch_keeps_the_gap_and_names_both_versions(
     config = root / "archkeel.toml"
     config.write_text(config.read_text() + 'python = "3.12"\n')
     done = command(release_core, root, "--text")
-    assert done.returncode == 2, done.stdout
+    assert done.returncode == 3, done.stdout
     assert "Python 3.12" in done.stdout and ">=3.13,<3.14" in done.stdout
 
 
@@ -103,25 +100,20 @@ def test_a_configured_python_target_does_not_forgive_an_invalid_requirement(
     config.write_text(config.read_text() + 'python = "3.13"\n')
     (root / "pyproject.toml").write_text(f"[project]\nrequires-python = {requirement}\n")
     done = command(release_core, root, "--json")
-    assert done.returncode == 2, done.stdout
+    assert done.returncode == 3, done.stdout
     assert json.loads(done.stdout)["status"] == "UNKNOWN", done.stdout
 
 
-def test_a_range_below_3_11_that_reaches_it_is_read_as_3_11_and_says_so(
+def test_a_range_with_an_unsupported_lower_bound_is_refused(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """K14: `>=3.10` (pydantic) is not a refusal; 3.11 is the lowest supported version inside."""
+    """The declared lower bound selects the target even when the range includes 3.11."""
     root = target_project(tmp_path)
-    for requires, unsupported in (
-        (">=3.10", "Python 3.10 is"),
-        (">=3.9", "Python 3.9 and 3.10 are"),
-    ):
+    for requires, unsupported in ((">=3.10", "3.10"), (">=3.9", "3.9")):
         (root / "pyproject.toml").write_text(f'[project]\nrequires-python = "{requires}"\n')
         done = command(release_core, root, "--text")
-        assert done.returncode == 0, done.stdout
-        assert "reads this project as Python 3.11" in done.stdout, done.stdout
-        assert f'requires-python "{requires}"' in done.stdout
-        assert f"{unsupported} not supported" in done.stdout, done.stdout
+        assert done.returncode == 2, done.stdout
+        assert unsupported in done.stdout and "unsupported" in done.stdout
 
 
 def test_a_range_entirely_below_3_11_keeps_the_refusal(release_core: Path, tmp_path: Path) -> None:

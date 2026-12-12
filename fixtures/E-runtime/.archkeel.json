@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "sample",
+  "responsibilities": [
+    "Hold the runtime sample."
+  ]
+}

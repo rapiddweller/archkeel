@@ -13,18 +13,16 @@ The output gives counts only, never a file name, so a private corpus stays priva
 `--show-differences` to name the files that differ in a corpus that you can publish.
 
 Usage:
-    python tools/dart_grammar_parity.py --demos --corpus private=/path/to/app
+    python tools/dart_grammar_parity.py --corpus private=/path/to/app
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib
 import os
 import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -34,10 +32,8 @@ import tree_sitter_dart
 from tree_sitter import Language, Parser, Tree
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT / "native"
+NATIVE = ROOT / "src" / "native"
 EXAMPLE = "tree_digest"
-# The Dart fixtures of the repository. The demo variants are added from the demo catalogs.
-FIXTURES = ("G-dart", "H-uml-dart", "I-flutter-shop", "J-compass")
 
 
 @dataclass(frozen=True)
@@ -150,33 +146,8 @@ def dart_files(root: Path) -> list[Path]:
     return files
 
 
-def demo_variant_files(destination: Path) -> list[Path]:
-    """Write each distinct `.dart` text of the Dart and Flutter demo catalogs to `destination`."""
-    # The catalogs live in `fixtures/`, which is not a package of the tools: load them by name.
-    sys.path.insert(0, str(ROOT))
-    catalogs = [
-        importlib.import_module(f"fixtures.demo_catalog_{name}") for name in ("dart", "flutter")
-    ]
-    texts = {
-        text
-        for catalog in catalogs
-        for variant in catalog.VARIANTS
-        for relative, text in variant.files.items()
-        if relative.endswith(".dart") and text is not None
-    }
-    paths = []
-    for index, text in enumerate(sorted(texts)):
-        path = destination / f"variant_{index}.dart"
-        path.write_text(text, encoding="utf-8")
-        paths.append(path)
-    return paths
-
-
-def corpora(demos: bool, named: Iterable[str], scratch: Path) -> list[tuple[str, list[Path]]]:
+def corpora(named: Iterable[str]) -> list[tuple[str, list[Path]]]:
     result: list[tuple[str, list[Path]]] = []
-    if demos:
-        result.extend((fixture, dart_files(ROOT / "fixtures" / fixture)) for fixture in FIXTURES)
-        result.append(("demo variants", demo_variant_files(scratch)))
     for item in named:
         name, _, path = item.partition("=")
         result.append((name, dart_files(Path(path))))
@@ -195,17 +166,15 @@ def report(result: CorpusResult, show_differences: bool) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    arguments.add_argument("--demos", action="store_true", help="the Dart fixtures and demos")
     arguments.add_argument("--corpus", action="append", default=[], metavar="NAME=PATH")
     arguments.add_argument("--show-differences", action="store_true")
     options = arguments.parse_args(argv)
     binary = build_rust()
     equal = True
-    with tempfile.TemporaryDirectory() as scratch:
-        for name, paths in corpora(options.demos, options.corpus, Path(scratch)):
-            result = compare(name, binary, paths)
-            equal = equal and result.equal == result.total
-            print(report(result, options.show_differences))
+    for name, paths in corpora(options.corpus):
+        result = compare(name, binary, paths)
+        equal = equal and result.equal == result.total
+        print(report(result, options.show_differences))
     return 0 if equal else 1
 
 

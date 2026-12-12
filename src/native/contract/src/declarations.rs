@@ -1,0 +1,166 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The `declarations` object of the contract.
+
+use crate::error::{invalid, Parsed};
+use crate::json::{field, has, Json, Object};
+use crate::model::{ItemId, Package};
+use crate::model_declarations::{Compat, DeclarationPresence, Declarations};
+use crate::model_uml::Target;
+use crate::names::dotted_name;
+use crate::read::{fields, listed_strings, present, repeats, text};
+use crate::uml::target;
+use crate::words::value_of;
+
+const KEYS: [&str; 8] = [
+    "public_api",
+    "public_api_provenance",
+    "compat",
+    "uml",
+    "trojan_horse_reach",
+    "premises",
+    "window_patterns",
+    "window_approvals",
+];
+
+/// The declarations object with only its known keys.
+pub(crate) fn declarations_object(raw: &Json) -> Parsed<&Object> {
+    let object = crate::read::object(raw, "contract.declarations")?;
+    if field(object, "window_approvals").is_some() {
+        return Err(invalid(
+            "window_approvals are retired; use reviewed window_patterns with typed witnesses",
+        ));
+    }
+    crate::removed::refuse(
+        crate::removed::Kind::DeclarationKey,
+        "contract.declarations",
+        |word| field(object, word).is_some(),
+    )?;
+    fields(raw, &[], &KEYS, "contract.declarations")
+}
+
+/// `records(key)`: an absent key is empty, any value but an array is an error.
+fn records<'a>(object: &'a Object, key: &str) -> Parsed<&'a [Json]> {
+    match field(object, key) {
+        None => Ok(&[]),
+        Some(Json::Array(items)) => Ok(items),
+        Some(_) => Err(invalid(format!(
+            "contract.declarations.{key} must be an array"
+        ))),
+    }
+}
+
+fn each<T>(object: &Object, key: &str, parse: impl Fn(&Json, &str) -> Parsed<T>) -> Parsed<Vec<T>> {
+    records(object, key)?
+        .iter()
+        .enumerate()
+        .map(|(index, raw)| parse(raw, &format!("{key}[{index}]")))
+        .collect()
+}
+
+/// The ids of step 2 that the contract ID check counts.
+pub(crate) fn record_ids(records: &Declarations) -> Vec<&ItemId> {
+    let trojan_horses = records.trojan_horse_reach.iter().map(|item| &item.id);
+    let premises = records.premises.iter().map(|item| &item.id);
+    trojan_horses
+        .chain(premises)
+        .chain(
+            records
+                .window_patterns
+                .iter()
+                .flat_map(|pattern| [&pattern.id, &pattern.premise_id]),
+        )
+        .collect()
+}
+
+/// The records after the components.
+pub(crate) fn later_records(object: &Object) -> Parsed<Declarations> {
+    let compat = each(object, "compat", compat)?;
+    let modules_of_compat: Vec<&Package> = compat.iter().map(|item| &item.module).collect();
+    if repeats(&modules_of_compat) {
+        return Err(invalid(
+            "contract.declarations.compat modules must be unique",
+        ));
+    }
+    let uml = uml(object)?;
+    let premises = crate::premises::premises(object)?;
+    let trojan_horse_reach = crate::trojan_horse_reach::trojan_horse_reach(object)?;
+    let window_patterns = each(object, "window_patterns", crate::window_patterns::read)?;
+    let mut site_keys = std::collections::BTreeSet::new();
+    for pattern in &window_patterns {
+        let site = &pattern.site;
+        if !site_keys.insert((pattern.window_kind, &site.path, &site.caller, &site.witness)) {
+            return Err(invalid("window_patterns repeat a runtime site key"));
+        }
+    }
+    let user_code = trojan_horse_reach.iter().any(|item| item.user_code);
+    if user_code
+        && !premises
+            .iter()
+            .any(|item| item.name == crate::premises::PremiseName::UserCodeOutsideProduct)
+    {
+        return Err(invalid(
+            "a trojan_horse_reach record with user_code requires the premise user_code_outside_product in contract.declarations.premises",
+        ));
+    }
+    Ok(Declarations {
+        public_api: Vec::new(),
+        public_api_provenance: Vec::new(),
+        compat,
+        uml,
+        trojan_horse_reach,
+        premises,
+        window_patterns,
+        presence: DeclarationPresence {
+            public_api: has(object, "public_api"),
+            public_api_provenance: has(object, "public_api_provenance"),
+            compat: has(object, "compat"),
+            premises: has(object, "premises"),
+            window_patterns: has(object, "window_patterns"),
+            trojan_horse_reach: has(object, "trojan_horse_reach"),
+        },
+    })
+}
+
+fn uml(object: &Object) -> Parsed<Option<Target>> {
+    let Some(raw) = field(object, "uml") else {
+        return Ok(None);
+    };
+    Ok(Some(target(raw)?))
+}
+
+/// The string lists and the whole declarations.
+pub(crate) fn finish(object: &Object, mut records: Declarations) -> Parsed<Declarations> {
+    let label = "contract.declarations";
+    records.public_api = listed_strings(object, "public_api", label)?;
+    records.public_api_provenance = listed_strings(object, "public_api_provenance", label)?;
+    Ok(records)
+}
+
+pub(crate) const COMPAT_FIELDS: [&str; 3] = ["module", "target", "lifetime"];
+
+fn compat(raw: &Json, label: &str) -> Parsed<Compat> {
+    let item = fields(raw, &COMPAT_FIELDS, &[], label)?;
+    let module = text(present(item, "module", label)?, &format!("{label}.module"))?;
+    let target = text(present(item, "target", label)?, &format!("{label}.target"))?;
+    if !dotted_name(module) || !dotted_name(target) {
+        return Err(invalid(format!(
+            "{label}.module and target must be dotted module names"
+        )));
+    }
+    if module == target {
+        return Err(invalid(format!("{label}.module and target must differ")));
+    }
+    let lifetime = match present(item, "lifetime", label)? {
+        Json::Text(word) => value_of(word),
+        _ => None,
+    }
+    .ok_or_else(|| invalid(format!("{label}.lifetime must be permanent or migration")))?;
+    Ok(Compat {
+        module: Package(module.to_owned()),
+        target: Package(target.to_owned()),
+        lifetime,
+    })
+}

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-335, AD-313: a 9.0.0 request makes the Rust collector leave test code out.
+"""Check the Rust production scope (AD-2406) and optional test-source filter (AD-313).
 
 Consumer: the core. It sends `scope.exclude_test_sources`. The collector owns the `cfg(test)`
 rule, so the sources below cover each form of test code of Rust: a sibling file, a `path` file,
@@ -65,8 +65,19 @@ def test_an_excluding_request_selects_only_production_files(
     assert facts["coverage"]["gaps"] == []
 
 
-def test_a_request_without_the_flag_keeps_the_test_files(tmp_path: Path, rust_binary: Path) -> None:
+def test_a_request_keeps_test_targets_without_widening_production_cfg(
+    tmp_path: Path, rust_binary: Path
+) -> None:
     facts = _reply(tmp_path, rust_binary, exclude=False)["facts"]
 
     selected = [rel for rel in facts["coverage"]["selected_files"] if rel.endswith(".rs")]
-    assert selected == sorted(rel for rel in SOURCES if rel.endswith(".rs"))
+    expected = sorted(
+        [*PRODUCTION, "crates/benches/b.rs", "crates/examples/e.rs", "crates/tests/it.rs"]
+    )
+    assert selected == expected
+    assert [
+        item["rel_path"] for item in facts["files"] if item["rel_path"].endswith(".rs")
+    ] == expected
+    reasons = [gap["data"]["reason"] for gap in facts["coverage"]["gaps"]]
+    assert len(reasons) == 1
+    assert reasons[0].startswith("The macro serde_json::json! is no macro_rules!")

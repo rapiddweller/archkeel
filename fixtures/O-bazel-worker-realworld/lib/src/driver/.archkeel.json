@@ -1,0 +1,30 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "comp-driver",
+  "responsibilities": [
+    "driver"
+  ],
+  "modules": [
+    "bazel_worker.src.driver.driver",
+    "bazel_worker.src.driver.driver_connection"
+  ],
+  "requires": [
+    {
+      "component": "comp-core",
+      "rationale": "Observed import direction.",
+      "through": [],
+      "modules": [
+        "bazel_worker.bazel_worker",
+        "bazel_worker.driver",
+        "bazel_worker.src.async_message_grouper",
+        "bazel_worker.src.constants",
+        "bazel_worker.src.message_grouper",
+        "bazel_worker.src.message_grouper_state",
+        "bazel_worker.src.sync_message_grouper",
+        "bazel_worker.src.utils",
+        "bazel_worker.src.worker_protocol_pb",
+        "bazel_worker.testing"
+      ]
+    }
+  ]
+}

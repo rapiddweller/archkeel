@@ -1,0 +1,22 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "unit",
+  "responsibilities": [
+    "One shop component at a time, without files on disk."
+  ],
+  "requires": [
+    {
+      "component": "support",
+      "rationale": "Unit tests build their orders with the shared builders.",
+      "through": [],
+      "uses": [
+        {
+          "type": "OrderBuilder",
+          "members": [
+            "with_line"
+          ]
+        }
+      ]
+    }
+  ]
+}

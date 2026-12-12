@@ -1,0 +1,30 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "contract",
+  "responsibilities": [
+    "Own architecture intent and validation."
+  ],
+  "forbidden_responsibilities": [
+    "Collect source evidence."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "read",
+          "binding": "archkeel_contract:read"
+        },
+        {
+          "name": "validate",
+          "binding": "archkeel_contract:validate"
+        },
+        {
+          "name": "apply",
+          "binding": "archkeel_contract:apply"
+        }
+      ]
+    }
+  ],
+  "requires": []
+}

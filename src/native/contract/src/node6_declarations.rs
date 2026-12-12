@@ -1,0 +1,103 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The declared data types, constants, and grant member-use entries of a marker-6 tree, projected
+//! as typed data for Eval. The Contract owns what is declared; Eval decides conformity.
+
+use crate::node6_signatures::{DeclaredSignature, DeclaredType};
+
+closed_enum!(
+    /// A planned component or declaration owns no module yet.
+    Lifecycle {
+        /// The item is planned.
+        Planned,
+    }
+);
+
+/// One `grant.uses` entry projected onto a `Requirement`: the provider type and allowed members.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+pub struct MemberUse {
+    /// The declared provider type name (`Use.type`).
+    pub type_name: String,
+    /// The provider type's explicit `module:Name` binding, when declared.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub type_binding: Option<String>,
+    /// The provider type members (fields, variants, or methods) that the consumer may use.
+    pub members: Vec<String>,
+}
+
+/// The declared kind of a marker-6 `DataType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeclaredTypeKind {
+    /// A named type alias. It publishes only the alias binding.
+    Alias,
+    /// An opaque type whose members are hidden unless explicitly declared as methods.
+    Opaque,
+    /// A foreign identity. The declaring component does not own it.
+    External,
+    /// A record type with named fields.
+    Record,
+    /// An enumeration type with plain or field-carrying variants.
+    Enumeration,
+}
+
+/// One declared field of a record type or a carrying enumeration variant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclaredField {
+    /// The name of the field.
+    pub name: String,
+    /// The declared type of the field.
+    pub ty: DeclaredType,
+    /// True when the field may be omitted.
+    pub omittable: bool,
+}
+
+/// One declared variant of an enumeration type: plain (`fields` empty) or carrying fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclaredVariant {
+    /// The name of the variant.
+    pub name: String,
+    /// The fields carried by the variant (empty for a plain enumeration value).
+    pub fields: Vec<DeclaredField>,
+}
+
+/// One declared `DataType` of a marker-6 node, projected for Eval.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclaredTypeSpec {
+    /// The component that declares the type.
+    pub component: String,
+    /// The declared type name.
+    pub name: String,
+    /// The explicit `module:Name` binding, when the contract states one.
+    pub binding: Option<String>,
+    /// Whether the type is opaque, a record, or an enumeration.
+    pub kind: DeclaredTypeKind,
+    /// The declared fields of a record type (empty for opaque and enumeration types).
+    pub fields: Vec<DeclaredField>,
+    /// The declared variants of an enumeration type (empty for opaque and record types).
+    pub variants: Vec<DeclaredVariant>,
+    /// The declared methods that state a signature, in declaration order.
+    pub methods: Vec<DeclaredSignature>,
+    /// The declared lifecycle, when planned (`None` when built).
+    pub lifecycle: Option<Lifecycle>,
+}
+
+/// One declared `Constant` of a marker-6 node, projected for Eval.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclaredConstant {
+    /// The component that declares the constant.
+    pub component: String,
+    /// The declared constant name.
+    pub name: String,
+    /// The explicit `module:Name` binding, when the contract states one.
+    pub binding: Option<String>,
+    /// The declared type of the constant.
+    pub ty: DeclaredType,
+    /// The declared lifecycle, when planned (`None` when built).
+    pub lifecycle: Option<Lifecycle>,
+}
+
+#[cfg(test)]
+#[path = "node6_declarations_tests.rs"]
+mod tests;

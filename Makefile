@@ -12,34 +12,40 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install browser-runtime-generate studio-ui-generate studio-ui-check browser-architecture-check typescript-libs-check core native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-validate self-validate-system self-check native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
+.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install studio-ui-install studio-ui-generate studio-ui-check studio-ui-assets typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
 
 ci: ci-check
 
-ci-check: ci-artifacts-clean ci-core-check self-validate
+ci-check: ci-artifacts-clean ci-core-check self-check
 
 ci-pr-check: pr-gate
 
 ci-pr-static: lint typecheck
 
-browser-runtime-generate: browser-runtime-install
-	$(UV) run --locked python tools/browser_runtime.py
+studio-ui-install: browser-runtime-install
+	npm ci --prefix src/studio --no-audit --no-fund
 
-studio-ui-generate: browser-runtime-install
+studio-ui-generate: studio-ui-install
 	$(UV) run --locked python tools/studio_ui.py
 
-studio-ui-check: browser-runtime-install
+studio-ui-check: studio-ui-install
 	$(UV) run --locked python tools/studio_ui.py --check
+
+# Linux wheel jobs build the platform-independent assets before entering the wheel image.
+studio-ui-assets:
+	@$(UV) run --locked --no-sync python -c \
+		'from tools.studio_ui import assets_are_current; raise SystemExit(not assets_are_current())' \
+		|| $(MAKE) studio-ui-generate
 
 # AD-752: the index of the decision records is generated from the files, not committed.
 decision-index:
 	@mkdir -p test-artifacts
 	$(UV) run --locked python tools/decision_index.py --write test-artifacts/decision-index.md
 
-# AD-674: the fast tests (everything but tests/areas.py SLOW_FILES). The main tier runs one area in each
+# AD-674: the fast tests (everything but tools/areas.py SLOW_FILES). The main tier runs one area in each
 # job (AREA=...); the PR tier runs the areas that the change selects (make pr-gate). An area that
 # holds no test after the marker filter fails (AD-1250).
 FAST_TEST = ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked python -m pytest -n 4 --dist=loadgroup --max-worker-restart=0 \
@@ -55,7 +61,7 @@ ifneq ($(strip $(KEEP_GOING)),)
 # AD-756: KEEP_GOING=1 runs every step and prints all failures at the end (tools/pr_report.py).
 pr-gate: pr-gate-report
 else
-pr-gate: $(if $(strip $(SKIP_STATIC)),,ci-pr-static) self-validate pr-selected-test
+pr-gate: $(if $(strip $(SKIP_STATIC)),,ci-pr-static) self-check pr-selected-test
 endif
 
 # AD-756: the cheap static checks (about 20 s) for an author to run before every push.
@@ -66,30 +72,31 @@ pr-precheck:
 pr-gate-report: core browser-runtime-install
 	$(UV) run --locked python tools/pr_report.py --mode report --base "$(PR_BASE)"
 
-# AD-756: Rust format and lint in the PR gate when the change touches native/: `cargo fmt --check` for the
+# AD-756: Rust format and lint in the PR gate when the change touches src/native/: `cargo fmt --check` for the
 # whole workspace (about 2 s) and `clippy -D warnings` for the touched crates only (tools/native_touched.py).
 # PR_HOSTED=1 (the hosted PR gate): the `native` job runs `native-check` (the same fmt, the driver rustfmt and
 # the workspace clippy), so this recipe leaves out each of them. A local run keeps all of them.
 pr-native-lint:
 	@crates="$$($(UV) run --locked python tools/native_touched.py "$(PR_BASE)")"; \
-	if [ -z "$$crates" ]; then echo "native lint: native/ is unchanged, nothing to check"; exit 0; fi; \
+	if [ -z "$$crates" ]; then echo "native lint: src/native/ is unchanged, nothing to check"; exit 0; fi; \
 	status=0; \
 	echo "native lint: fmt and clippy for '$$crates'"; \
 	if [ -z "$(PR_HOSTED)" ]; then \
-		(cd native && cargo fmt --all -- --check) || status=1; \
-		(cd native && rustfmt --edition 2021 --check ../tools/rustc-facts/src/main.rs) || status=1; \
+		(cd src/native && cargo fmt --all -- --check) || status=1; \
+		(cd src/native && rustfmt --edition 2021 --check ../../tools/rustc-facts/src/main.rs) || status=1; \
 	fi; \
-	if [ "$$crates" != "-" ] && { [ -z "$(PR_HOSTED)" ] || [ "$$crates" != "--workspace" ]; }; then \
-		(cd native && cargo clippy --locked --all-targets $$crates -- -D warnings) || status=1; \
+	if [ -z "$(PR_HOSTED)" ] && [ "$$crates" != "-" ]; then \
+		(cd src/native && cargo clippy --locked --all-targets $$crates -- -D warnings) || status=1; \
 	fi; exit $$status
 
 pr-selected-test: core browser-runtime-install
+	$(UV) run --locked python tools/rule_catalog.py
 	@if [ -n "$(PR_PARALLEL)" ]; then echo "tests run in parallel jobs"; exit 0; fi; \
-	parallel=$$($(UV) run --locked python tools/select_areas.py --job "CLI and core" "$(PR_BASE)") || exit $$?; \
-	areas=$$($(UV) run --locked python tools/select_areas.py "$(PR_BASE)") || exit $$?; \
+	parallel=$$($(UV) run --locked python -m tools.select_areas --job "CLI and core" "$(PR_BASE)") || exit $$?; \
+	areas=$$($(UV) run --locked python -m tools.select_areas "$(PR_BASE)") || exit $$?; \
 	echo "areas: $$areas"; \
 	if [ "$$parallel" = run ]; then \
-		native=$$($(UV) run --locked python tools/select_areas.py --job native "$(PR_BASE)") || exit $$?; \
+		native=$$($(UV) run --locked python -m tools.select_areas --job native "$(PR_BASE)") || exit $$?; \
 		status=0; \
 		if [ "$$native" = run ]; then $(MAKE) native-test || status=1; fi; \
 		eval "$(FAST_TEST) -m 'not native_wheel and not slow' $$areas" || status=1; \
@@ -109,67 +116,70 @@ CARGO_DENY_VERSION := 0.20.2
 CARGO_DENY_SHA256 := 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
 CARGO_AUDITABLE_VERSION := 0.7.7
 
-# AD-674: the Python tests of native/ (tests/areas.py) run in the area jobs of the main tier, so native-check
-# holds the Rust checks only. The self-check of native/ runs in pr-gate, ci-check and make self-validate: with
+# AD-674: the Python tests of src/native/ (tools/areas.py) run in the area jobs of the main tier, so native-check
+# holds the Rust checks only. The system check runs through self-check: with
 # compiler facts (AD-1047) its 9 cold `cargo check` runs do not fit into the 15-minute job of native-check.
-# Rust code in native/ (AD-316). Run from native/ so that rust-toolchain.toml selects the toolchain.
+# Rust code in src/native/ (AD-316). Run from src/native/ so that rust-toolchain.toml selects the toolchain.
 native-check:
 	$(MAKE) -k native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny native-test
 
 native-fmt:
-	cd native && cargo fmt --all --check
+	cd src/native && cargo fmt --all --check
 
 native-driver-fmt:
-	cd native && rustfmt --edition 2021 --check ../tools/rustc-facts/src/main.rs
+	cd src/native && rustfmt --edition 2021 --check ../../tools/rustc-facts/src/main.rs
 
 native-clippy:
-	cd native && cargo clippy --locked --all-targets -- -D warnings
+	cd src/native && cargo clippy --locked --all-targets -- -D warnings
 
 native-clippy-min:
-	cd native && cargo clippy --locked --all-targets --no-default-features -- -D warnings
+	cd src/native && cargo clippy --locked --all-targets --no-default-features -- -D warnings
 
 native-clippy-features:
-	cd native && cargo clippy --locked --all-targets --features dump,harness -- -D warnings
+	cd src/native && cargo clippy --locked --all-targets --features dump,harness -- -D warnings
 
 native-deny:
 	@cargo deny --version 2>/dev/null | grep -qx "cargo-deny $(CARGO_DENY_VERSION)" || \
 		{ echo "native-check needs cargo-deny $(CARGO_DENY_VERSION): run make native-tools"; exit 2; }
-	cd native && cargo deny --locked check
+	cd src/native && cargo deny --locked check
 
-# AD-1047: the compiler type-reach facts (`[scan] rust_type_reach`) need the pinned channel with the
+# AD-1047: the compiler type-reach facts (the contract needs them and the operator allows the build) need the pinned channel with the
 # components of tools/rustc-facts/rust-toolchain.toml: `rustc-dev` for the driver and `llvm-tools`, which
 # holds the libLLVM that the driver links (without it the link fails). They add about 160 MB, so only the
-# jobs that run the self-check of native/ install them; the wheel jobs do not. Each `rustup toolchain
+# jobs that run the self-check of src/native/ install them; the wheel jobs do not. Each `rustup toolchain
 # install` reads the toolchain file of its directory and adds what the channel lacks. The producer runs
-# `cargo check --offline` on the whole workspace of native/, with its dev-dependencies. A cold runner has only
+# `cargo check --offline` on the whole workspace of src/native/, with its dev-dependencies. A cold runner has only
 # the crates of the core build, so the check fails; `cargo fetch` is the one online step that prevents it.
 type-reach-setup:
-	cd native && rustup toolchain install
+	cd src/native && rustup toolchain install
 	cd tools/rustc-facts && rustup toolchain install
-	cd native && cargo fetch --locked
+	cd src/native && cargo fetch --locked
 
 # Use the embedded source and cache that the built core uses for a scan.
 .PHONY: rustc-facts-driver
 rustc-facts-driver:
-	@native/target/release/archkeel-core prepare-rustc-facts
+	@src/native/target/release/archkeel-core prepare-rustc-facts
 
 # AD-1047: the producer tests that run the real toolchain need the pinned channel with `rustc-dev`. They are
 # ignored in `cargo test`; run `make type-reach-setup` first. One thread: the tests share one driver build.
 # The collect tests produce the facts and write descriptors; the reader tests of the Rust collector read them.
 rustc-facts-e2e:
-	rm -rf native/target/e2e-facts && mkdir -p native/target/e2e-facts
-	cd native && ARCHKEEL_E2E_OUT=$(CURDIR)/native/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-collect --lib -- --ignored --test-threads=1 --nocapture rustc_facts
-	cd native && ARCHKEEL_E2E_OUT=$(CURDIR)/native/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-rust-collector --lib -- --ignored --test-threads=1 --nocapture type_reach::real_tests
+	rm -rf src/native/target/e2e-facts && mkdir -p src/native/target/e2e-facts
+	cd src/native && ARCHKEEL_E2E_OUT=$(CURDIR)/src/native/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-collect --lib -- --ignored --test-threads=1 --nocapture rustc_facts
+	cd src/native && ARCHKEEL_E2E_OUT=$(CURDIR)/src/native/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-rust-collector --lib -- --ignored --test-threads=1 --nocapture type_reach::real_tests
 
 # AD-1047: the driver is outside the workspace, so `native-check` does not lint it. Needs `rustc-dev`.
 rustc-facts-clippy:
 	cd tools/rustc-facts && RUSTC_BOOTSTRAP=1 cargo clippy --locked -- -D warnings
 
+# The core and the collector tests that run the compiler facts (AD-1047) need `rustc-dev` and
+# `ARCHKEEL_ALLOW_BUILD=1`: `native-test-compiler` runs them in their own CI job with its own timeout, so the
+# 15-minute budget of `native-check` stays. `native-test` runs the other packages.
 native-test:
-	cd native && cargo build --locked -p archkeel-rust-collector -p archkeel-typescript-collector
-	# Cargo puts the core test executable under deps/. Give it the same sibling as the installed core.
-	cd native && mkdir -p target/debug/deps && ln -sf ../archkeel-rust-collector ../archkeel-typescript-collector target/debug/deps/
-	cd native && cargo test --locked --no-fail-fast
+	cd src/native && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
+
+native-test-compiler:
+	cd src/native && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-core -p archkeel-collect
 
 # AD-754: the gate builds the core with a fast profile: no LTO, 16 codegen units, opt-level 1. The verdicts do not depend
 # on it; the shipped wheel, the nightly run and a build without ARCHKEEL_CORE_PROFILE keep the release profile.
@@ -178,76 +188,59 @@ CORE_PROFILE_ENV := $(if $(filter gate,$(ARCHKEEL_CORE_PROFILE)),CARGO_PROFILE_R
 # AD-432: the core is the only decision path. `archkeel` finds this release build of the checkout.
 # AD-732, AD-736: with ARCHKEEL_CORE_SOURCE=cache (CI restored the core from its cache) and
 # ARCHKEEL_NATIVE_TREE (the hash of the native tree) the core is reused only when the stamp next to the
-# binary names that tree. The core and both workers must also carry the checkout's digest.
-# A cache miss builds, checks and then stamps the binaries. Retry once if Cargo reused a stale build.
-core:
-	@core=native/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
-	stamp=native/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
-	build_core() { (cd native && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core -p archkeel-rust-collector -p archkeel-typescript-collector); }; \
-	if [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x "$$core" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$tree" ] && "$$core" --check-build-tree native; then \
+# binary names that tree. The core must also carry the checkout's digest.
+# A cache miss builds, checks and then stamps the binary. Retry once if Cargo reused a stale build.
+# A shared machine can bound heavy builds: when ARCHKEEL_HEAVY_LOCK names a command (for example a slot lock),
+# `core` and `self-check` each take a slot for their own work. The child sees the lock variable empty.
+# A dry run (make -n) takes no slot. Empty by default: CI and users run unchanged.
+self-check: core
+
+core self-check:
+	@ARCHKEEL_HEAVY_LOCK= $(if $(findstring n,$(firstword -$(MAKEFLAGS))),,$(ARCHKEEL_HEAVY_LOCK)) $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) $@-run
+
+core-run:
+	@core=src/native/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
+	stamp=src/native/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
+	build_core() { (cd src/native && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core); }; \
+	if [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x "$$core" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$tree" ] && "$$core" --check-build-tree src/native; then \
 		echo "core: the release core of tree $$tree is used (AD-732)"; \
 	else \
 		rm -f "$$stamp" && build_core || exit $$?; \
-		if ! "$$core" --check-build-tree native; then \
-			ARCHKEEL_REFRESH_BUILD_TREE=1 build_core && "$$core" --check-build-tree native || exit $$?; \
+		if ! "$$core" --check-build-tree src/native; then \
+			ARCHKEEL_REFRESH_BUILD_TREE=1 build_core && "$$core" --check-build-tree src/native || exit $$?; \
 		fi; \
 		[ -z "$$tree" ] || echo "$$tree" > "$$stamp"; \
 	fi
 
-# AD-1130: `native/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the
+# AD-1130: `src/native/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the
 # scanned workspace. Only the operator allows that, by the environment: this is the one place that does it
-# for the self-check. `report-gallery` runs the self runs for the report pages.
-self-validate-system report-gallery: export ARCHKEEL_ALLOW_BUILD = 1
+# for the self-check.
+self-check-run: export ARCHKEEL_ALLOW_BUILD = 1
 
-# AD-616, AD-1380: ArchKeel as one system. One core run checks each part of the system document (the
-# shell, the core and the studio) and gives one status by the status rule of the core, then one line for
-# each part. The gate (AD-1260) then checks each part on its own rules: it fails when the core gave no
-# usable answer, or says FAIL or a violation for any part; UNKNOWN never fails it. A FAIL or UNKNOWN exit
-# (1 or 2) of the run does not stop make; a refusal leaves no result, and the gate fails on that.
-# AD-1450: when `ARCHKEEL_SELFSCAN_CACHE` names a directory that holds the saved result of main for these exact
-# inputs (`tools/self_scan_cache.py`), the scan is not run and the gate judges that result; else the scan runs.
-SYSTEM_DOCUMENT := docs/architecture/architecture-system.json
-# AD-1088: the JSON of the same run, for `make self-check`.
+# ArchKeel as one system: one core run reads the contract tree, collects each part with its own
+# `archkeel.toml`, joins the parts and evaluates the whole contract once. The gate (AD-1260) fails
+# when the core gave no usable answer, or says FAIL, UNKNOWN or a violation for any rule. A FAIL or
+# UNKNOWN exit (1 or 3) of the run does not stop the gate from reporting its result, but never
+# passes the target.
 SYSTEM_RESULT := test-artifacts/validation-system/result.json
-self-validate-system: core
-	@mkdir -p $(dir $(SYSTEM_RESULT))
+SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log
+# AD-1088: read the frame for the summary and keep the gate's exit code.
+self-check-run:
+	@mkdir -p $(dir $(SYSTEM_RESULT)) $(dir $(SYSTEM_LOG))
 	@rm -f $(SYSTEM_RESULT)
-	@if [ -n "$(ARCHKEEL_SELFSCAN_CACHE)" ] && $(UV) run --locked python tools/self_scan_cache.py hit --dir "$(ARCHKEEL_SELFSCAN_CACHE)" --out $(SYSTEM_RESULT); then :; \
-	else $(UV) run --locked archkeel report --text --topology --config $(SYSTEM_DOCUMENT) --output $(SYSTEM_RESULT) --format json $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)"); test $$? -le 2; fi
-	@$(UV) run --locked python tools/self_check_gate.py $(SYSTEM_RESULT)
-	@echo "Architecture rules of the system: full result: $(SYSTEM_RESULT)"
-
-self-validate: self-validate-system
-
-# AD-1088: the first and the last command of an agent that changes ArchKeel. It runs make self-validate (the
-# gates decide the exit code), then prints at most 40 lines from the results of that run: the verdicts, the
-# violations, the UNKNOWN causes, and the measured size, import and cycle facts. No checker runs twice.
-self-check: core
-	@mkdir -p test-artifacts/selfcheck
-	@rm -f $(SYSTEM_RESULT)
-	@status=0; $(MAKE) -k --no-print-directory self-validate > test-artifacts/selfcheck/self-validate.log 2>&1 || status=$$?; \
-	$(UV) run --locked python tools/self_check_summary.py --status $$status --log test-artifacts/selfcheck/self-validate.log; \
+	@status=0; \
+	$(UV) run --locked python tools/self_check_gate.py --run $(SYSTEM_RESULT) $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") \
+		> $(SYSTEM_LOG) 2>&1 || status=$$?; \
+	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG); \
 	exit $$status
 
-# AD-606: the core checks the Explorer scripts of the report page with their contract. The result is
-# shown, not gated: the gaps of the scripts stay visible until a change removes them.
-browser-architecture-check: core browser-runtime-install
-	@mkdir -p test-artifacts/validation
-	@$(UV) run --locked archkeel validate --config docs/architecture/browser.toml --json > test-artifacts/validation/browser.json || test $$? -eq 2
-	@$(UV) run --locked python -c "import json, collections; f = json.load(open('test-artifacts/validation/browser.json'))['frame']; print('browser:', f['status'], dict(collections.Counter(v[1] for v in f['rules'].values()))); print('gaps:', len(f['collection_gaps'])); [print(f'  {n} {r}') for r, n in collections.Counter(g['reason'].split(':')[0] for g in f['collection_gaps']).most_common()]"
-
-# AD-462: one report pair for each run of fixtures/matrix.json, in test-artifacts/gallery. The
-# shell decides nothing; the job `publish-gallery` of CI publishes this directory.
-report-gallery: core
-	rm -rf test-artifacts/gallery
-	$(UV) run --locked python -m tools.report_gallery --out test-artifacts/gallery --source-cache test-artifacts/source-cache --archkeel "$(UV) run --locked archkeel"
-
-# AD-327: counts of the lints that only report. They never fail the build.
+# AD-327: lint warnings only report; a Clippy failure fails the report.
 native-report:
 	@for lint in indexing_slicing arithmetic_side_effects cast_possible_truncation; do \
+		if output=$$(cd src/native && cargo clippy --locked --message-format short -- -W clippy::$$lint 2>&1); then :; \
+		else status=$$?; printf '%s\n' "$$output" >&2; exit $$status; fi; \
 		printf '%s: ' $$lint; \
-		(cd native && cargo clippy --locked --message-format short -- -W clippy::$$lint 2>&1) | \
-			grep -c '^[^ ]*: warning: ' || true; \
+		printf '%s\n' "$$output" | grep -c '^[^ ]*: warning: ' || true; \
 	done
 
 # Build the pinned tools from crates.io with their own Cargo.lock; cargo skips an installed tool.
@@ -266,8 +259,8 @@ cargo-deny-install:
 		install -m 0755 "$$work/$$name/cargo-deny" "$${CARGO_HOME:-$$HOME/.cargo}/bin/cargo-deny"
 
 LINT_PATHS := src tests tools/package_plugin.py \
-	tools/publish_release.py tools/typescript_libs.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_gate.py tools/release_compare.py tools/release_claims.py tools/release_inputs.py tools/release_window_moves.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/report_gallery.py tools/report_gallery_page.py tools/report_capabilities.py tools/fixture_tree.py tools/fixture_source.py tools/report_product.py tools/report_product_page.py tools/compass_build.py tools/studio_ui.py \
-	tools/release_scope.py tools/release_windows.py native/hatch_build.py
+	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/fixture_tree.py tools/fixture_source.py tools/compass_build.py tools/studio_ui.py \
+ src/native/hatch_build.py
 
 lint:
 	@status=0; $(UV) run --locked ruff format --check $(LINT_PATHS) || status=1; \
@@ -277,8 +270,8 @@ lint:
 HATCHLING_VERSION := 1.33.0
 
 typecheck:
-	@status=0; $(UV) run --locked mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/report_gallery.py tools/compass_build.py || status=1; \
-	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict native/hatch_build.py || status=1; exit $$status
+	@status=0; $(UV) run --locked --extra mcp mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/compass_build.py || status=1; \
+	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict src/native/hatch_build.py || status=1; exit $$status
 
 flutter-demo-check:
 	@command -v "$(FLUTTER_EXECUTABLE)" >/dev/null 2>&1 || test -x "$(FLUTTER_EXECUTABLE)" || { echo "Flutter SDK not found: $(FLUTTER_EXECUTABLE)"; exit 2; }

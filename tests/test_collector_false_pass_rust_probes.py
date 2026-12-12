@@ -19,7 +19,7 @@ from rust_repository import APP, CRATE_RULES, component, repository, rule, statu
 # the crate `base_crate`, so a path that names it must be a FAIL (an edge) or UNKNOWN, never a PASS.
 # The sources are the ones that hid an edge in a review: each family has its own list.
 SHADOWED = {
-    "module": "pub mod base_crate {}\n#[cfg(test)]\nmod tests { fn t() { base_crate::make(); } }\n",
+    "module": "pub mod base_crate {}\nmod tests { fn t() { base_crate::make(); } }\n",
     "type": "pub struct base_crate;\nmod m { fn t() { base_crate::make(); } }\n",
     "import of a function": "use crate::util::base_crate;\nfn t() { base_crate::make(); }\n",
     "function": "fn base_crate() {}\npub fn run() { base_crate::make(); }\n",
@@ -51,6 +51,28 @@ def test_a_rust_source_that_hides_a_crate_edge_gives_no_pass(
 
     assert statuses(result).get("REQUIRES") != "PASS"
     assert result["status"] in {"FAIL", "UNKNOWN"}
+
+
+# AD-2406 (accepted 2026-12-02): test-only code (`cfg(test)`) is outside the checked scope. The
+# probe `module` above has no `cfg(test)`, so its edge is production code and must not pass. The
+# same edge in test-only code is outside the scope: the rule `REQUIRES` reads PASS, and the frame
+# states the scope. The only reference to the shadowed name is outside that scope.
+TEST_ONLY = "pub mod base_crate {}\n#[cfg(test)]\nmod tests { fn t() { base_crate::make(); } }\n"
+
+
+def test_a_crate_edge_in_test_only_code_is_outside_the_checked_scope(
+    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    parts = (component("base", "base_crate"), component("app", "app"))
+    files = {"crates/app/src/lib.rs": TEST_ONLY}
+    result = validate(repository(tmp_path, core_binary, files, components=parts), capsys)
+
+    assert statuses(result)["REQUIRES"] == "PASS"
+    assert (
+        "test-only code (`cfg(test)`) is not part of the checked scope"
+        in result["frame"]["premise"]
+    )
+    assert result["status"] == "PASS"
 
 
 # 5b-2c: the module `a` of the app crate must not use the module `b`. Each source below uses `b`
@@ -144,7 +166,7 @@ def test_a_rust_source_that_hides_a_module_edge_gives_no_pass(
 # is a use of `b` by `a`, so a rule that forbids the edge is FAIL. A call that the scan cannot
 # place (inside another macro, or by a module path) must give UNKNOWN, never PASS.
 EXPANDS = "macro_rules! m { () => { $crate::b::make() }; }\n"
-EXPANSION_LIB = "mod macros;\nmod a;\nmod b;\nmod c;\n"
+EXPANSION_LIB = "#[macro_use] mod macros;\nmod a;\nmod b;\nmod c;\n"
 UNPLACED = {
     "a call inside another macro": "pub fn run() { other::wrap! { m!(); } }\n",
     "a call by a module path": "pub fn run() { macros::m!(); }\n",
@@ -235,10 +257,7 @@ def test_a_macro_call_that_the_scan_cannot_place_gives_no_pass(
     assert result["status"] in {"FAIL", "UNKNOWN"}
 
 
-# The review of head 1114d663: three ways to use the crate `base_crate` that a path in source does
-# not show. Each compiles, and the app crate declares the dependency on `base` but its contract
-# does not require it. A crate can use another crate only if its Cargo.toml declares it, so the
-# declared dependency is an edge, and the verdict is FAIL.
+# AD-2260: Cargo declarations make names available to rustc. Checked doors come from bound uses.
 MANIFEST = '[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2021"\n{rest}'
 BASE_DEP = 'base-crate = { path = "../base" }\n'
 PROC_MACRO = (
@@ -271,26 +290,41 @@ PROC_FILES = {
         src__lib="#[derive(d::D)]\npub struct S;\n",
     ),
 }
-VENDOR_DEPS = f'[dependencies]\n{BASE_DEP}c = {{ path = "../../../vendor/c" }}\n'
+VENDOR_DEPS = f'[dependencies]\n{BASE_DEP}c = {{ path = "../../vendor/c" }}\n'
 VENDOR_FILES = {
     "vendor/c/Cargo.toml": MANIFEST.format(name="c", rest=""),
     "vendor/c/src/lib.rs": EXPORTED_MACRO,
 }
-NO_BASE = ("[dev_dependencies]\n", "[build_dependencies]\n")
 HIDDEN_DEPENDENCY = {
-    "a proc-macro crate builds the path from a string": (PROC_FILES, ("base", "d", "app"), ("d",)),
+    # AD-2190, AD-3426: rustc expands the derive, so the compiler binds `::base_crate::make()` in
+    # `app` and the edge is proved: FAIL (the old scan could not read the expansion: UNKNOWN).
+    "a proc-macro crate builds the path from a string": (
+        PROC_FILES,
+        ("base", "d", "app"),
+        ("d",),
+        "FAIL",
+    ),
     "an exported macro of a crate outside the scan": (
         {**VENDOR_FILES, **_app(VENDOR_DEPS, src__lib="pub fn f() { c::call_b!(); }\n")},
         ("base", "app"),
         (),
+        "PASS",
     ),
     "a derive helper of a crate outside the scan": (
         {
             **VENDOR_FILES,
-            **_app(VENDOR_DEPS, src__lib="#[derive(c::D)]\n#[base_crate]\npub struct S;\n"),
+            "vendor/c/Cargo.toml": MANIFEST.format(name="c", rest="[lib]\nproc-macro = true\n"),
+            "vendor/c/src/lib.rs": PROC_MACRO.replace(
+                "derive(D)", "derive(D, attributes(base_crate))"
+            ),
+            **_app(
+                VENDOR_DEPS,
+                src__lib="use c::D;\n#[derive(D)]\n#[base_crate]\npub struct S;\n",
+            ),
         },
         ("base", "app"),
         (),
+        "UNKNOWN",
     ),
     "dev_dependencies with an underscore": (
         _app(
@@ -300,6 +334,7 @@ HIDDEN_DEPENDENCY = {
         ),
         ("base", "app"),
         (),
+        "PASS",
     ),
     "build_dependencies with an underscore": (
         _app(
@@ -309,27 +344,30 @@ HIDDEN_DEPENDENCY = {
         ),
         ("base", "app"),
         (),
+        "FAIL",
     ),
     "a declared dependency that no source uses": (
         _app(f"[dependencies]\n{BASE_DEP}", src__lib="pub fn f() {}\n"),
         ("base", "app"),
         (),
+        "PASS",
     ),
 }
 
 
 @pytest.mark.parametrize(
-    ("files", "labels", "app_requires"),
+    ("files", "labels", "app_requires", "expected"),
     HIDDEN_DEPENDENCY.values(),
     ids=HIDDEN_DEPENDENCY.keys(),
 )
-def test_a_dependency_that_source_hides_is_a_declared_edge_and_fails(
+def test_a_cargo_declaration_does_not_prove_a_written_door(
     tmp_path: Path,
     core_binary: Path,
     capsys: pytest.CaptureFixture[str],
     files: dict[str, str],
     labels: tuple[str, ...],
     app_requires: tuple[str, ...],
+    expected: str,
 ) -> None:
     crates = {"base": "base_crate", "d": "d", "app": "app"}
     parts = tuple(
@@ -337,7 +375,7 @@ def test_a_dependency_that_source_hides_is_a_declared_edge_and_fails(
     )
     result = validate(repository(tmp_path, core_binary, files, components=parts), capsys)
 
-    assert statuses(result)["REQUIRES"] == "FAIL"
+    assert statuses(result)["REQUIRES"] == expected
 
 
 # Review of #916 (issue #946): each manifest compiles with `cargo build`, and the app crate uses

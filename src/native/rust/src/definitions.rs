@@ -1,0 +1,137 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The definitions that the scan reads of a file (AD-351, slice 5b-4a): their form, name,
+//! visibility and holder. `scan_definitions.rs` fills them and `symbols.rs` writes the records.
+
+use std::collections::BTreeSet;
+
+use crate::site::Site;
+
+/// The form of a definition. A `mod` is a file fact, and `impl Trait for T` has no definition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Form {
+    Function,
+    Struct,
+    Enum,
+    Trait,
+    Constant,
+    Static,
+    Alias,
+    Macro,
+}
+
+/// How visible a definition is, as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Access {
+    Public,
+    /// `pub(crate)`, `pub(super)`, `pub(in path)` and an unexported `macro_rules!`: the spelling.
+    Package(String),
+    Private,
+}
+
+/// What holds a definition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Owner {
+    Module,
+    /// An inherent `impl`: the name of its type when it is one plain name. The type must be a
+    /// definition of the same module and scope, or the members are not read.
+    Impl(Option<String>),
+    Trait(String),
+}
+
+/// One named field of a struct declaration.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StructField {
+    pub name: String,
+    pub access: Access,
+    pub site: Site,
+    pub ty: Option<String>,
+}
+
+/// One variant of an enum declaration.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct EnumVariant {
+    pub name: String,
+    pub site: Site,
+    pub payload: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Definition {
+    pub form: Form,
+    pub name: String,
+    /// The inline modules of the file that enclose the definition.
+    pub scope: Vec<String>,
+    pub access: Access,
+    pub owner: Owner,
+    pub site: Site,
+    /// The variants of an enum.
+    pub variants: Vec<EnumVariant>,
+    /// The named fields of a struct.
+    pub fields: Vec<StructField>,
+    /// Why the attribute inventory of a class-like definition is partial; `None` when complete.
+    pub fields_partial: Option<&'static str>,
+    /// The declared type annotation of a constant or static when read without non-inert attributes.
+    pub annotation: Option<String>,
+    /// A function with a `self` parameter.
+    pub receiver: bool,
+    pub is_async: bool,
+    pub signature: Option<Signature>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Signature {
+    pub site: Site,
+    pub list: Site,
+    pub parameters: Vec<(String, Site, Option<Site>)>,
+    pub return_type: Option<Site>,
+}
+
+/// What the walk is inside: it decides which members are definitions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Holder {
+    #[default]
+    Module,
+    Impl(Option<String>),
+    Trait(String, Access),
+    /// `impl Trait for T`: the trait declares the members, so the block defines nothing.
+    TraitImpl,
+}
+
+/// The `self` parameter of a method as written: `self`, `&self` or `&mut self` (with any lifetime
+/// and `mut`). A typed `self: X` is no kind: the scan does not read types.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelfKind {
+    Value,
+    Shared,
+    Unique,
+}
+
+/// The written endpoints of a plain self call within one inherent impl.
+#[derive(Debug)]
+pub(crate) struct SelfMethod {
+    pub(crate) type_name: String,
+    pub(crate) source: Site,
+    pub(crate) target: Site,
+}
+
+#[derive(Debug)]
+pub(crate) struct Call {
+    pub(crate) scope: Vec<String>,
+    pub(crate) owner: Option<String>,
+    pub(crate) path: Vec<String>,
+    pub(crate) expression: String,
+    pub(crate) site: Site,
+    pub(crate) end_column: i64,
+    pub(crate) callee: Option<Site>,
+    pub(crate) reason: Option<&'static str>,
+    pub(crate) self_method: Option<SelfMethod>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Calls {
+    pub(crate) functions: BTreeSet<(Vec<String>, String)>,
+    pub(crate) sites: Vec<Call>,
+}

@@ -1,0 +1,112 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "product-resources",
+  "responsibilities": [
+    "Define shared identity, profile, publication, timestamp, serialization, and response contracts."
+  ],
+  "modules": [
+    "app.resources.strings"
+  ],
+  "constants": [
+    {
+      "name": "USER_DOES_NOT_EXIST_ERROR",
+      "type": "text",
+      "binding": "app.resources.strings:USER_DOES_NOT_EXIST_ERROR"
+    },
+    {
+      "name": "ARTICLE_DOES_NOT_EXIST_ERROR",
+      "type": "text",
+      "binding": "app.resources.strings:ARTICLE_DOES_NOT_EXIST_ERROR"
+    },
+    {
+      "name": "ARTICLE_ALREADY_EXISTS",
+      "type": "text",
+      "binding": "app.resources.strings:ARTICLE_ALREADY_EXISTS"
+    },
+    {
+      "name": "USER_IS_NOT_AUTHOR_OF_ARTICLE",
+      "type": "text",
+      "binding": "app.resources.strings:USER_IS_NOT_AUTHOR_OF_ARTICLE"
+    },
+    {
+      "name": "INCORRECT_LOGIN_INPUT",
+      "type": "text",
+      "binding": "app.resources.strings:INCORRECT_LOGIN_INPUT"
+    },
+    {
+      "name": "USERNAME_TAKEN",
+      "type": "text",
+      "binding": "app.resources.strings:USERNAME_TAKEN"
+    },
+    {
+      "name": "EMAIL_TAKEN",
+      "type": "text",
+      "binding": "app.resources.strings:EMAIL_TAKEN"
+    },
+    {
+      "name": "UNABLE_TO_FOLLOW_YOURSELF",
+      "type": "text",
+      "binding": "app.resources.strings:UNABLE_TO_FOLLOW_YOURSELF"
+    },
+    {
+      "name": "UNABLE_TO_UNSUBSCRIBE_FROM_YOURSELF",
+      "type": "text",
+      "binding": "app.resources.strings:UNABLE_TO_UNSUBSCRIBE_FROM_YOURSELF"
+    },
+    {
+      "name": "USER_IS_NOT_FOLLOWED",
+      "type": "text",
+      "binding": "app.resources.strings:USER_IS_NOT_FOLLOWED"
+    },
+    {
+      "name": "USER_IS_ALREADY_FOLLOWED",
+      "type": "text",
+      "binding": "app.resources.strings:USER_IS_ALREADY_FOLLOWED"
+    },
+    {
+      "name": "WRONG_TOKEN_PREFIX",
+      "type": "text",
+      "binding": "app.resources.strings:WRONG_TOKEN_PREFIX"
+    },
+    {
+      "name": "MALFORMED_PAYLOAD",
+      "type": "text",
+      "binding": "app.resources.strings:MALFORMED_PAYLOAD"
+    },
+    {
+      "name": "ARTICLE_IS_ALREADY_FAVORITED",
+      "type": "text",
+      "binding": "app.resources.strings:ARTICLE_IS_ALREADY_FAVORITED"
+    },
+    {
+      "name": "ARTICLE_IS_NOT_FAVORITED",
+      "type": "text",
+      "binding": "app.resources.strings:ARTICLE_IS_NOT_FAVORITED"
+    },
+    {
+      "name": "COMMENT_DOES_NOT_EXIST",
+      "type": "text",
+      "binding": "app.resources.strings:COMMENT_DOES_NOT_EXIST"
+    },
+    {
+      "name": "AUTHENTICATION_REQUIRED",
+      "type": "text",
+      "binding": "app.resources.strings:AUTHENTICATION_REQUIRED"
+    }
+  ],
+  "requires": [
+    {
+      "component": "product-policy",
+      "rationale": "Product and wire contracts directly imports these source modules.",
+      "through": [
+        "api.generate_salt",
+        "api.get_password_hash",
+        "api.verify_password"
+      ],
+      "modules": [
+        "app.services.security"
+      ]
+    }
+  ],
+  "types": []
+}

@@ -7,96 +7,94 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from core_support import EMPTY_GRAPH
-from rust_repository import repository
+from rust_repository import component, repository
+from rust_repository import rule as crate_rule
+from test_cli_core_only_scan import command
+from v6_projects import project
+from v6_projects import rule as v6_rule
+from v6_tree import node
+
+CLIENT = "app.src.client.client_x2e_ts"
+API = "app.src.service.api_x2e_ts"
+IMPL = "app.src.service.impl_x2e_ts"
+# The flat names of the old plant, as the module that each one is in the v6 tree.
+MODULES = {
+    "app.client": CLIENT,
+    "app.api": API,
+    "app.impl": IMPL,
+    "app.other": "app.src.other_x2e_ts",
+}
+SERVICE = "src/service/.archkeel.json"
+ROOT_NODE = ".archkeel.json"
+
+
+def forbid(**fields: Any) -> dict[str, Any]:
+    """The rule that forbids `client` the module `impl`, type imports included."""
+    return {
+        **v6_rule("FORBID", "forbidden_dependency"),
+        "source": CLIENT,
+        "target": IMPL,
+        "include_type_checking": True,
+        **fields,
+    }
+
+
+def edit(root: Path, name: str, change: Callable[[dict[str, Any]], None]) -> None:
+    """Change the node file `name` in place."""
+    path = root / name
+    value = json.loads(path.read_text())
+    change(value)
+    path.write_text(json.dumps(value))
 
 
 def scan(
     built: Path, root: Path, source: str, *, public: str = "app.api", grant: str | None = None
 ) -> dict[str, Any]:
-    (root / "src").mkdir(exist_ok=True)
-    (root / "src/client.ts").write_text(source)
-    (root / "src/api.ts").write_text("export const Published = 1; export const _private = 2;\n")
-    (root / "src/impl.ts").write_text("export const Secret = 1;\n")
-    # AD-466: the rules cite the page `p`; a cited file that does not exist refuses the contract.
-    (root / "p").write_text(EMPTY_GRAPH)
-    (root / "tsconfig.json").write_text(
-        (Path(__file__).parents[1] / "fixtures/H-typescript/tsconfig.json").read_text()
-    )
-    template = json.loads(
-        (Path(__file__).parents[1] / "fixtures/H-typescript/architecture-contract.json").read_text()
-    )
-    components = []
-    for label, modules in (("client", ["app.client"]), ("service", ["app.api", "app.impl"])):
-        component = {**template["components"][0], "id": f"COMP-{label.upper()}", "label": label}
-        component.update(
-            packages=[m.replace("app.", "app.src.") + "_x2e_ts" for m in modules],
-            requires=[],
-            provenance=["p"],
-        )
-        component.pop("public", None)
-        if label == "service":
-            module, separator, name = public.partition(":")
-            component["public"] = [
-                module.replace("app.", "app.src.") + "_x2e_ts" + separator + name
-            ]
-        components.append(component)
-    rule: dict[str, Any] = {
-        "id": "INTERFACE",
-        "kind": "interface_boundary",
-        "rationale": "Use the public interface.",
-        "provenance": ["p"],
-        "decided_by": "architect",
-    }
+    """The component `client` (`src/client`) imports the component `service` (`src/service`).
+
+    The import paths of `source` start at `./`; they reach the files of `service`. `public` is the
+    module that `service` publishes and `grant` the module that the interface rule lets reach
+    `impl` as a module object.
+    """
+    rule = v6_rule("INTERFACE", "interface_boundary")
     if grant:
-        rule["module_object_grants"] = [
-            {
-                "source_module": grant.replace("app.", "app.src.") + "_x2e_ts",
-                "target_module": "app.src.impl_x2e_ts",
-            }
-        ]
-    (root / "architecture-contract.json").write_text(
-        json.dumps(
-            {
-                "schema_version": "3.14.0",
-                "components": components,
-                "rules": [rule],
-            }
-        )
+        rule["module_object_grants"] = [{"source_module": MODULES[grant], "target_module": IMPL}]
+    project(
+        root,
+        "typescript",
+        {
+            "src/client/client.ts": source.replace('"./', '"../service/'),
+            "src/service/api.ts": "export const Published = 1; export const _private = 2;\n",
+            "src/service/impl.ts": "export const Secret = 1;\n",
+            "tsconfig.json": (
+                Path(__file__).parents[1] / "fixtures/H-typescript/tsconfig.json"
+            ).read_text(),
+        },
+        rules=[rule],
+        nodes={
+            "src/client": node("client"),
+            "src/service": node("service", modules=[MODULES[public]]),
+        },
     )
-    (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-        'contract = "architecture-contract.json"\n'
-    )
-    for args in (
-        ["init", "-q"],
-        [
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.com",
-            "commit",
-            "--allow-empty",
-            "-qm",
-            "Create test root",
-        ],
-    ):
-        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
     return run_core(built, root)
 
 
 def run_core(built: Path, root: Path) -> dict[str, Any]:
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     request = {
-        "protocol": "archkeel-core-scan-1",
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
         "root": str(root),
         "config": "archkeel.toml",
         "git_head": head,
-        "dirty": True,
+        "dirty": bool(
+            subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True)
+        ),
     }
     done = subprocess.run(
         [str(built / "archkeel-core"), "scan"],
@@ -106,7 +104,9 @@ def run_core(built: Path, root: Path) -> dict[str, Any]:
         check=False,
     )
     assert done.returncode in (0, 3), done.stderr
-    frame = json.loads(done.stdout)
+    reply = json.loads(done.stdout)
+    frame: dict[str, Any] = reply["frame"]
+    assert "rules" in frame, json.dumps(frame)
     assert "INTERFACE" in frame["rules"], frame
     return frame
 
@@ -118,7 +118,7 @@ def run_core(built: Path, root: Path) -> dict[str, Any]:
         ('import "./api";', "app.api", None, "PASS"),
         ('import "./impl";', "app.api", "app.client", "PASS"),
         ('import { _private } from "./api";', "app.api", None, "FAIL"),
-        ('import { Published } from "./api";', "app.api:Other", None, "FAIL"),
+        ('import { Published } from "./api";', "app.impl", None, "FAIL"),
         ('import "./impl";', "app.api", None, "FAIL"),
         ('import "./impl";', "app.api", "app.other", "FAIL"),
         ('import { Secret } from "./impl";', "app.api", "app.client", "FAIL"),
@@ -129,6 +129,15 @@ def test_direct_imports_and_exact_module_object_grants(
 ) -> None:
     frame = scan(built, tmp_path, source, public=public, grant=grant)
     assert frame["rules"]["INTERFACE"][1] == expected, frame
+
+
+# An empty `modules` list is refused by the v6 grammar (at least one entry), so "empty" and "absent"
+# are one state: a provider without a publication.
+def test_typescript_unpublished_provider_fails(built: Path, tmp_path: Path) -> None:
+    scan(built, tmp_path, 'import { Published } from "./api";')
+    edit(tmp_path, SERVICE, lambda value: value.pop("modules"))
+    frame = run_core(built, tmp_path)
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
 
 
 @pytest.mark.parametrize(
@@ -157,24 +166,24 @@ def test_an_unproved_crossing_never_passes(built: Path, tmp_path: Path, source: 
         "export class Published {} export namespace Published {}",
     ],
 )
-def test_a_public_barrel_needs_a_witness(built: Path, tmp_path: Path, publication: str) -> None:
+def test_a_public_barrel_publishes_what_it_writes(
+    built: Path, tmp_path: Path, publication: str
+) -> None:
+    # AD-2390: an export statement is import-level syntax. The re-export is a door inside the
+    # component of the barrel; the client crosses only through the public module.
     scan(built, tmp_path, 'import { Published } from "./api";')
-    (tmp_path / "src/api.ts").write_text(publication)
+    (tmp_path / "src/service/api.ts").write_text(publication)
     frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] != "PASS", frame
-    assert "unread import binding" in json.dumps(frame), frame
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert "unread import binding" not in json.dumps(frame), frame
 
 
-def test_a_hold_names_the_import_and_its_form(built: Path, tmp_path: Path) -> None:
+def test_an_export_star_holds_nothing_beside_a_public_import(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
-    (tmp_path / "src/api.ts").write_text('export * from "./impl";')
+    (tmp_path / "src/service/api.ts").write_text('export * from "./impl";')
     frame = run_core(built, tmp_path)
-    assert frame["explained"]["INTERFACE"] == (
-        "incomplete scope: interface_boundary: unread import binding: 1 import: "
-        "app.src.client_x2e_ts -> app.src.api_x2e_ts:Published (unread import binding)"
-    ), frame
-    # The key of the baseline stays the gap word: it holds no import.
-    assert "INTERFACE" in frame["unknown_kinds"], frame
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert "INTERFACE" not in frame["unknown_kinds"], frame
 
 
 def test_fail_retains_import_evidence_beside_a_gap(built: Path, tmp_path: Path) -> None:
@@ -187,82 +196,36 @@ def test_fail_retains_import_evidence_beside_a_gap(built: Path, tmp_path: Path) 
 
 def test_excluded_types_and_forbidden_imports_are_not_subjects(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import type { Secret } from "./impl";')
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["rules"][0]["include_type_checking"] = False
-    path.write_text(json.dumps(contract))
+    edit(tmp_path, ROOT_NODE, lambda value: value["rules"][0].update(include_type_checking=False))
     assert run_core(built, tmp_path)["rules"]["INTERFACE"][1] == "PASS"
-    (tmp_path / "src/client.ts").write_text('import "./impl";')
-    contract["rules"].append(
-        {
-            **contract["rules"][0],
-            "id": "FORBID",
-            "kind": "forbidden_dependency",
-            "source": "app.src.client_x2e_ts",
-            "target": "app.src.impl_x2e_ts",
-        }
-    )
-    path.write_text(json.dumps(contract))
+    (tmp_path / "src/client/client.ts").write_text('import "../service/impl";')
+    rule = forbid(include_type_checking=False)
+    edit(tmp_path, ROOT_NODE, lambda value: value["rules"].append(rule))
     frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    # The flat plant read PASS: a pair that a whole-component forbidden rule decides was no
+    # subject of the interface rule. v6 has no such pair (`dependency_pair` needs packages), so
+    # the private import is a subject and the interface rule fails it too: stricter, never PASS.
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
     assert frame["rules"]["FORBID"][1] == "FAIL", frame
 
 
-@pytest.mark.parametrize("source", ['import "../impl";', ""])
-def test_an_unowned_file_with_or_without_imports_holds_the_interface(
+@pytest.mark.parametrize("source", ['import "./service/impl";', ""])
+def test_a_file_of_the_root_component_is_a_subject_like_any_other(
     built: Path, tmp_path: Path, source: str
 ) -> None:
+    # v6 owns every file by a directory, so no file is unowned: the root node owns `src/extra.ts`.
     scan(built, tmp_path, 'import { Published } from "./api";')
-    extra = tmp_path / "src/client/extra.ts"
-    extra.parent.mkdir()
-    extra.write_text(source)
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["components"][0]["requires"] = [
-        {"component": "service", "rationale": "Use the public service."}
-    ]
-    contract["rules"].append(
-        {**contract["rules"][0], "id": "REQUIRES", "kind": "complete_requires"}
-    )
-    path.write_text(json.dumps(contract))
+    (tmp_path / "src/extra.ts").write_text(source)
     frame = run_core(built, tmp_path)
-    for rule in ("INTERFACE", "REQUIRES"):
-        assert frame["rules"][rule][1] == "UNKNOWN", frame
-        assert "a module has not exactly one owner" in frame["explained"][rule], frame
+    assert frame["rules"]["INTERFACE"][1] == ("FAIL" if source else "PASS"), frame
 
 
-@pytest.mark.parametrize("scope", ["app.src.client_x2e_ts", "app.src"])
-def test_duplicate_and_nested_ownership_hold_the_interface(
-    built: Path, tmp_path: Path, scope: str
-) -> None:
+def test_a_nested_component_owns_the_files_below_its_directory(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["components"].append(
-        {**contract["components"][0], "id": "COMP-OTHER", "label": "other", "packages": [scope]}
-    )
-    path.write_text(json.dumps(contract))
-    frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
-    assert "a module has not exactly one owner" in frame["explained"]["INTERFACE"], frame
-
-
-def test_a_disjoint_nested_package_has_one_owner(built: Path, tmp_path: Path) -> None:
-    scan(built, tmp_path, 'import { Published } from "./api";')
-    extra = tmp_path / "src/client/extra.ts"
+    extra = tmp_path / "src/client/nested/extra.ts"
     extra.parent.mkdir()
-    extra.write_text('import "../api";')
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["components"].append(
-        {
-            **contract["components"][0],
-            "id": "COMP-NESTED",
-            "label": "nested",
-            "packages": ["app.src.client"],
-        }
-    )
-    path.write_text(json.dumps(contract))
+    extra.write_text('import "../../service/api";')
+    (extra.parent / ROOT_NODE).write_text(json.dumps(node("nested")))
     assert run_core(built, tmp_path)["rules"]["INTERFACE"][1] == "PASS"
 
 
@@ -280,102 +243,164 @@ def test_a_path_alias_does_not_publish_a_private_name(built: Path, tmp_path: Pat
     scan(built, tmp_path, 'import { Published } from "./api";')
     config = tmp_path / "tsconfig.json"
     value = json.loads(config.read_text())
-    value["compilerOptions"].update(baseUrl=".", paths={"@private": ["src/impl.ts"]})
+    value["compilerOptions"].update(baseUrl=".", paths={"@private": ["src/service/impl.ts"]})
     config.write_text(json.dumps(value))
-    (tmp_path / "src/client.ts").write_text('import { Secret } from "@private";')
+    (tmp_path / "src/client/client.ts").write_text('import { Secret } from "@private";')
     frame = run_core(built, tmp_path)
     assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
 
 
 @pytest.mark.parametrize(
-    ("implementation", "source"),
+    ("implementation", "source", "expected"),
     [
+        # A module object of `impl` is a door to its whole export set; the grant covers it.
+        # `import x = require("m")` is a declaration, a written door like `import ... from`.
         (
             "const hidden = { Secret: 1 }; export = hidden;",
             'import hidden = require("./impl"); hidden.Secret;',
+            "PASS",
         ),
-        ("export class Secret {} export namespace Secret {}", 'import { Secret } from "./impl";'),
+        # A named import is a symbol door; a module-object grant never covers it.
+        (
+            "export class Secret {} export namespace Secret {}",
+            'import { Secret } from "./impl";',
+            "FAIL",
+        ),
     ],
 )
-def test_an_unproved_export_cannot_use_a_module_object_grant(
-    built: Path, tmp_path: Path, implementation: str, source: str
+def test_a_module_object_grant_covers_only_the_module_object(
+    built: Path, tmp_path: Path, implementation: str, source: str, expected: str
 ) -> None:
     scan(built, tmp_path, source, grant="app.client")
-    (tmp_path / "src/impl.ts").write_text(implementation)
+    (tmp_path / "src/service/impl.ts").write_text(implementation)
     frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
-    assert "unread import binding" in frame["explained"]["INTERFACE"], frame
+    assert frame["rules"]["INTERFACE"][1] == expected, frame
+    assert "unread import binding" not in json.dumps(frame), frame
 
 
-def test_a_symbol_selector_cannot_hide_a_forbidden_side_effect_import(
+def test_import_equals_to_a_private_component_fails_without_a_grant(
     built: Path, tmp_path: Path
 ) -> None:
+    frame = scan(built, tmp_path, 'import hidden = require("./impl"); hidden.Secret;')
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+
+
+def test_import_equals_to_a_forbidden_component_fails(built: Path, tmp_path: Path) -> None:
+    scan(built, tmp_path, 'import hidden = require("./impl");', grant="app.client")
+    edit(tmp_path, ROOT_NODE, lambda value: value["rules"].append(forbid()))
+    frame = run_core(built, tmp_path)
+    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
+    assert frame["rules"]["FORBID"][1] == "FAIL", frame
+
+
+def test_a_forbidden_side_effect_import_fails_and_a_symbol_selector_decides(
+    built: Path, release_core: Path, tmp_path: Path
+) -> None:
     scan(built, tmp_path, 'import "./impl"; import { Published } from "./api";')
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    forbidden = {
-        **contract["rules"][0],
-        "id": "FORBID",
-        "kind": "forbidden_dependency",
-        "source": "app.src.client_x2e_ts",
-        "target": "app.src.impl_x2e_ts",
-        "include_type_checking": True,
-    }
-    contract["rules"].extend([forbidden, {**forbidden, "id": "SYMBOL", "target_symbol": "Secret"}])
-    path.write_text(json.dumps(contract))
+    edit(tmp_path, ROOT_NODE, lambda value: value["rules"].append(forbid()))
     frame = run_core(built, tmp_path)
     assert frame["scope"] == "complete", frame
-    assert frame["rules"]["SYMBOL"][1] == "PASS", frame
     assert frame["rules"]["FORBID"][1] == "FAIL", frame
     assert frame["status"] == "FAIL", frame
+    # TS `dependency_symbols` is unsupported, so `target_symbol` rules refuse at preflight.
+    symbol = forbid(id="SYMBOL", target_symbol="Secret")
+    edit(tmp_path, ROOT_NODE, lambda value: value["rules"].append(symbol))
+    done = command(release_core, tmp_path, "--json")
+    assert done.returncode == 2, done.stdout
+    assert "TypeScript does not support these rule kinds" in done.stdout, done.stdout
+    assert "SYMBOL" in done.stdout, done.stdout
+
+
+INTERFACE_RULE = (crate_rule("INTERFACE", "interface_boundary"),)
+
+
+def crates(publication: list[str] | None) -> tuple[dict[str, Any], ...]:
+    """The two crates of the fixture; `base` publishes `publication` (none: nothing)."""
+    base = component("base", "base_crate")
+    base.pop("public", None)
+    if publication:
+        base["public"] = publication
+    return (base, component("app", "app", ("base",)))
 
 
 def test_rust_decides_the_rule_and_names_a_component_without_public(
-    built: Path, tmp_path: Path
+    built: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = repository(tmp_path / "project", built / "archkeel-core")
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["rules"] = [
-        {
-            "id": "INTERFACE",
-            "kind": "interface_boundary",
-            "rationale": "Use the public interface.",
-            "provenance": ["p"],
-            "decided_by": "architect",
-        }
-    ]
-    path.write_text(json.dumps(contract))
-    (root / "p").write_text(EMPTY_GRAPH)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    root = repository(
+        tmp_path / "project",
+        built / "archkeel-core",
+        components=crates(None),
+        rules=INTERFACE_RULE,
+    )
     frame = run_core(built, root)
-    # AD-604: the Rust collector states its publication surface, so the rule is decided. A
-    # component without `public` is no subject; the hygiene names it and holds the run.
-    # AD-1048: no component declares `public`, so the rule examines nothing: UNKNOWN, not PASS.
-    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
-    assert "interface.undeclared" in json.dumps(frame), frame
-    assert frame["status"] != "PASS", frame
+    # AD-2260 rule 4: a component without `public` publishes nothing to its callers.
+    assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
+    details = frame["details"]["INTERFACE"]
+    assert any(row["target"] == "native.base_crate:make" for row in details), details
 
 
+# An empty publication is the absent one in v6 (a node lists no operation), so the two flat `[]`
+# cases are the `None` cases. Under strict AD-608, an empty public interface forbids `pub` items
+# at a library crate root (`lib.rs`), so `base` and `app` keep internal items non-public unless
+# declared.
 @pytest.mark.parametrize(
-    "case", ["no_public", "same_component", "unowned_source", "unowned_target"]
+    ("publication", "crossing", "base_public", "expected"),
+    [
+        (None, True, True, "FAIL"),
+        (None, False, False, "PASS"),
+        (None, False, True, "FAIL"),
+        (["native.base_crate:make"], True, True, "PASS"),
+    ],
 )
-def test_non_subject_imports_do_not_fail(built: Path, tmp_path: Path, case: str) -> None:
+def test_rust_publication_controls(
+    built: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    publication: list[str] | None,
+    crossing: bool,
+    base_public: bool,
+    expected: str,
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    files = {
+        "crates/base/src/lib.rs": "pub fn make() {}\n"
+        if base_public
+        else "#[allow(dead_code)]\nfn make() {}\n",
+        "crates/app/src/lib.rs": (
+            "use base_crate::make;\n#[allow(dead_code)]\nfn run() { make(); }\n"
+        )
+        if crossing
+        else "#[allow(dead_code)]\nfn run() {}\n",
+    }
+    root = repository(
+        tmp_path / "project",
+        built / "archkeel-core",
+        files=files,
+        components=crates(publication),
+        rules=INTERFACE_RULE,
+    )
+    frame = run_core(built, root)
+    assert frame["rules"]["INTERFACE"][1] == expected, frame
+    if expected == "FAIL" and not crossing:
+        assert any(
+            row["target"] == "native.base_crate:make"
+            and row["cause"] == "publication outside the public interface"
+            for row in frame["details"]["INTERFACE"]
+        ), frame["details"]["INTERFACE"]
+
+
+@pytest.mark.parametrize("case", ["no_public", "same_component"])
+def test_unpublished_and_non_subject_imports(built: Path, tmp_path: Path, case: str) -> None:
+    # The flat cases `unowned_source` and `unowned_target` cannot exist: every file has an owner
+    # in v6 (the root node owns what no directory node owns).
     scan(built, tmp_path, 'import "./impl";')
-    path = tmp_path / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    client, service = contract["components"]
     if case == "no_public":
-        service.pop("public")
-    elif case == "same_component":
-        service["packages"].extend(client["packages"])
-        contract["components"] = [service]
-    elif case == "unowned_source":
-        contract["components"] = [service]
+        edit(tmp_path, SERVICE, lambda value: value.pop("modules"))
     else:
-        contract["components"] = [client]
-    path.write_text(json.dumps(contract))
-    # AD-1048: with no `public` entry anywhere the rule examines nothing.
-    expected = "PASS" if case == "same_component" else "UNKNOWN"
+        (tmp_path / "src/client/.archkeel.json").unlink()
+        (tmp_path / SERVICE).unlink()
+    expected = {"no_public": "FAIL", "same_component": "PASS"}[case]
     assert run_core(built, tmp_path)["rules"]["INTERFACE"][1] == expected
 
 
@@ -385,7 +410,8 @@ def test_a_failed_import_names_its_source_target_symbol_and_location(
     frame = scan(built, tmp_path, 'import { Secret } from "./impl";')
     assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
     (row,) = frame["details"]["INTERFACE"]
-    assert (row["source"], row["target"]) == ("app.src.client_x2e_ts", "app.src.impl_x2e_ts:Secret")
+    assert (row["source"], row["target"]) == (CLIENT, f"{IMPL}:Secret")
     assert row["cause"] == "missing provider publication"
     (evidence,) = row["evidence"]
-    assert frame["locations"][evidence] == {"path": "src/client.ts", "line": 1}
+    location = frame["locations"][evidence]
+    assert (location["path"], location["line"]) == ("src/client/client.ts", 1)

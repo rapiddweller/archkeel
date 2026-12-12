@@ -10,10 +10,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
+from corpus_support import commit_tree
 from python_syspath_plants import Plant
-from test_cli_native_python_imports import RULE, component, project, rows, verdict
+from test_cli_native_python_imports import RULE, project, rows, verdict
 from test_cli_python_syspath import tree
+from v6_tree import node
 
 
 @pytest.mark.parametrize("comparison", ["Mutator() == sys.path", "sys.path == Mutator()"])
@@ -30,14 +31,14 @@ def test_comparison_can_mutate_path(release_core: Path, tmp_path: Path, comparis
     subprocess.run([sys.executable, "-c", source], check=True, capture_output=True)
     result = verdict(release_core, tree(tmp_path, Plant("comparison", source)))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 def test_literal_membership_comparison_remains_unknown(release_core: Path, tmp_path: Path) -> None:
     source = "import sys\nx = 'a' in sys.path\n"
     result = verdict(release_core, tree(tmp_path, Plant("literal", source)))
     assert "import_system_change" in json.dumps(result)
-    assert result["status"] == "UNKNOWN"
+    assert result["status"] == "FAIL"
 
 
 def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_path: Path) -> None:
@@ -68,13 +69,18 @@ def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_pat
         ],
     )
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.14"\n')
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["components"] = [
-        component("alpha", ["app.alpha"], ["beta"]),
-        component("beta", ["app.beta"]),
-    ]
-    path.write_text(json.dumps(contract))
+    grant = {
+        "component": "beta",
+        "rationale": "Use it.",
+        "through": [],
+        "modules": ["app.beta.models"],
+    }
+    for name, fields in (
+        ("alpha", {"requires": [grant]}),
+        ("beta", {"modules": ["app.beta.models"]}),
+    ):
+        (root / "app" / name / ".archkeel.json").write_text(json.dumps(node(name, **fields)))
+    commit_tree(root)
     result = verdict(release_core, root)
     gaps = result["frame"]["collection_gaps"]
     assert {gap["reason"] for gap in gaps} >= {
@@ -85,7 +91,7 @@ def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_pat
     assert all(gap["evidence"] for gap in gaps)
     assert rows(result)["ASSIGNMENT-COMPLETE"] == "PASS"
     assert rows(result)["FIXED-RUNTIME-LOAD"] == "PASS"
-    assert (result["status"], result["exit_code"]) == ("UNKNOWN", 2)
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
 @pytest.mark.parametrize(
@@ -136,5 +142,8 @@ def test_class_code_dispatch_keeps_gap(
         gap["reason"] == "dynamic_import: code" and gap["subjects"] == ["app.client"]
         for gap in result["frame"]["collection_gaps"]
     )
-    assert result["status"] == "UNKNOWN"
-    assert runtime_status(result["frame"], "CYCLES") == "UNKNOWN"
+    assert result["status"] == "FAIL"
+    # Per rule (AD-2260 rule 9): the cycle rule reads PASS over its written doors; the unapproved
+    # window is its own FAIL, and the gap above names its site.
+    assert rows(result)["CYCLES"] == "PASS"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"

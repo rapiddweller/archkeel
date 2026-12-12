@@ -16,14 +16,32 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from .init_binding import _python_import_settings, _table, _value
+from .init_binding import (
+    _IGNORED as _IGNORED,
+)
+from .init_binding import (
+    _ExistingScanConfig,
+    _is_test,
+    _python_import_roots,
+    _python_import_settings,
+    _python_packages,
+    _PythonManifestSettings,
+    _resolve_local_roots,
+    _scan_config,
+    _table,
+    _toml_document,
+    _value,
+)
+from .init_binding import (
+    _name as _name,
+)
 
 DOCUMENT: Final = "https://github.com/rapiddweller/archkeel/blob/main/docs/onboarding.md"
-_IGNORED: Final = frozenset({".git", ".venv", "venv", "node_modules", "target", "build", "dist"})
 
 
 def _slug(text: str) -> str:
@@ -36,11 +54,12 @@ class NothingToDraft(ValueError):
 
 @dataclass(frozen=True)
 class Part:
-    """One drafted component: the label, the module selectors it owns."""
+    """One drafted component: the label, module selectors, and repository-relative directory."""
 
     label: str
     packages: tuple[str, ...] = ()
     modules: tuple[str, ...] = ()
+    directory: str = ""
 
 
 @dataclass(frozen=True)
@@ -48,7 +67,9 @@ class Layout:
     """The scan that a layout names: language, namespace, roots, components and an extra line.
 
     `project` is the folder of the `pyproject.toml` of a Python scan; `crates` are the folders of
-    the crates of a Rust scan (AD-784 reads their manifests for a binding)."""
+    the crates of a Rust scan (AD-784 reads their manifests for a binding); `root_name` names the
+    root node when `namespace` is empty (multi-package Python).
+    """
 
     language: str
     namespace: str
@@ -58,42 +79,11 @@ class Layout:
     note: str = ""
     project: str = ""
     crates: tuple[str, ...] = ()
+    root_name: str = ""
 
 
 def _refuse(why: str) -> NothingToDraft:
     return NothingToDraft(f"{why}. Write archkeel.toml by hand: {DOCUMENT}")
-
-
-def _name(text: str) -> str:
-    """A label or namespace: letters, digits and underscore only."""
-    return re.sub(r"\W+", "_", text).strip("_").lower() or "app"
-
-
-def _packages(folder: Path, repo: Path) -> list[Path]:
-    """The subfolders of `folder` that hold Python code that is no test source, at any depth (a
-    folder without `__init__.py` is a namespace package, and the scan reads its modules too)."""
-    return sorted(
-        path
-        for path in folder.iterdir()
-        if path.is_dir() and path.name not in _IGNORED and _has_python(path, repo)
-    )
-
-
-def _has_python(folder: Path, repo: Path) -> bool:
-    for here, names, files in os.walk(folder):
-        names[:] = [name for name in names if name not in _IGNORED]
-        if any(f.endswith(".py") and not _is_test(Path(here, f).relative_to(repo)) for f in files):
-            return True
-    return False
-
-
-def _is_test(relative: Path) -> bool:
-    """`is_test_source` of the Python collector (`native/python/src/discover.rs`): a folder `test`,
-    `tests` or `__tests__` above the file, or a name `test_*.py` or `*_test.py`. A Python draft
-    leaves these out of the scan (#1619), as the Rust and TypeScript drafts do."""
-    name = relative.name
-    named = (name.startswith("test_") and name.endswith(".py")) or name.endswith("_test.py")
-    return named or any(part in {"test", "tests", "__tests__"} for part in relative.parts[:-1])
 
 
 def _members(root: Path, patterns: list[str], marker: str) -> list[Path]:
@@ -111,104 +101,144 @@ def _members(root: Path, patterns: list[str], marker: str) -> list[Path]:
     return sorted(found)
 
 
-def _regular_packages(folder: Path) -> tuple[Path, ...]:
-    return tuple(
-        path
-        for path in sorted(folder.iterdir())
-        if path.name.isidentifier()
-        and path.name not in _IGNORED
-        and not _is_test(Path(path.name, "__init__.py"))
-        and (path / "__init__.py").is_file()
-    )
-
-
-def _outer_import_roots(roots: set[Path], ambiguous: bool) -> tuple[tuple[Path, ...], bool]:
-    outer = {path for path in roots if not any(parent in roots for parent in path.parents)}
-    return tuple(sorted(outer)), ambiguous or outer != roots
-
-
-def _python_import_roots(folder: Path) -> tuple[tuple[Path, ...], bool]:
-    try:
-        paths, installed, ambiguous = _python_import_settings(folder / "pyproject.toml")
-    except (ValueError, OSError) as error:
-        raise _refuse(str(error)) from error
-    if paths is not None:
-        roots = set()
-        for name in paths:
-            relative = PurePosixPath(name)
-            path = folder / relative
-            if relative.is_absolute() or ".." in relative.parts or not path.is_dir():
-                raise _refuse(f"Python import root {name} is not a local directory")
-            if not path.resolve().is_relative_to(folder.resolve()):
-                raise _refuse(f"Python import root {name} leaves the project")
-            roots.add(path)
-        return _outer_import_roots(roots, ambiguous)
-    src = folder / "src"
-    if ambiguous:
-        return (src if src.is_dir() else folder,), True
-    wrappers = tuple(
-        child
-        for child in sorted(folder.iterdir())
-        if child.is_dir()
-        and child.name not in _IGNORED
-        and not child.name.startswith(".")
-        and not _is_test(Path(child.name, "__init__.py"))
-        and not any((child / name).is_file() for name in ("pyproject.toml", "setup.py"))
-    )
-    # A package-data key names an installed package, including its first import segment.
-    installed_at = {
-        base
-        for base in (folder, *wrappers)
-        if any(
-            name.isidentifier() and (base / name / "__init__.py").is_file() for name in installed
+def _root_packages_and_modules(
+    root: Path, folder: Path, bases: tuple[Path, ...], settings: _PythonManifestSettings
+) -> tuple[list[Path], set[str]]:
+    pkg_paths = [
+        pkg
+        for base in bases
+        for pkg in _python_packages(
+            base,
+            root,
+            settings,
+            allow_namespace=(
+                base != folder or settings.namespaces_opted_in or settings.include is not None
+            ),
         )
+    ]
+    pkg_names = {p.name for p in pkg_paths}
+    modules = {
+        path.stem
+        for base in bases
+        for path in base.glob("*.py")
+        if path.stem not in pkg_names and not _is_test(path.relative_to(root))
     }
-    if installed_at:
-        return _outer_import_roots(installed_at, len(installed_at) > 1)
-    manifest = (folder / "pyproject.toml").is_file()
-    direct = _regular_packages(folder) if manifest else ()
-    if src.is_dir() and not (src / "__init__.py").is_file() and _has_python(src, folder):
-        return ((folder,), True) if direct else ((src,), False)
-    if not manifest:
-        return (), False
-    if len(direct) > 1:
-        return (folder,), False
-    if direct:
-        return (), False
-    candidates = tuple(path for path in wrappers if len(_regular_packages(path)) > 1)
-    return candidates, bool(candidates)
+    return pkg_paths, modules
+
+
+def _multi_package_layout(
+    root: Path,
+    bases: tuple[Path, ...],
+    pkg_paths: list[Path],
+    modules: set[str],
+    note: str,
+    root_name: str,
+    *,
+    roots: tuple[str, ...] | None = None,
+    exclude_tests: bool = False,
+    ambiguous: bool = False,
+) -> Layout:
+    parts = [Part(p.name, (p.name,), directory=p.relative_to(root).as_posix()) for p in pkg_paths]
+    if modules:
+        parts.append(
+            Part(_loose_modules_label({p.name for p in pkg_paths}), modules=tuple(sorted(modules)))
+        )
+    scan_roots = roots or tuple(base.relative_to(root).as_posix() or "." for base in bases)
+    extra = (_TESTS if exclude_tests else "") + (
+        "import_roots_ambiguous = true\n" if ambiguous else ""
+    )
+    return Layout("python", "", scan_roots, tuple(parts), extra, note=note, root_name=root_name)
+
+
+def _layout_from_scan(
+    root: Path,
+    folder: Path,
+    scan: _ExistingScanConfig,
+    settings: _PythonManifestSettings,
+    note: str,
+) -> Layout:
+    try:
+        bases = _resolve_local_roots(folder, scan.roots, base=root, label="Python scan root")
+    except ValueError as error:
+        raise _refuse(str(error)) from error
+    root_name = _name(settings.project_name or folder.name or root.name)
+    if scan.namespace:
+        ns_parts = tuple(scan.namespace.split("."))
+        pkg_dir = next(
+            (
+                b
+                for b in bases
+                if b.parts[-len(ns_parts) :] == ns_parts
+                or (len(ns_parts) == 1 and b.name == ns_parts[0])
+            ),
+            None,
+        ) or next((b / Path(*ns_parts) for b in bases if (b / Path(*ns_parts)).is_dir()), None)
+        if pkg_dir is None:
+            raise _refuse(
+                f"Python scan namespace {scan.namespace!r} has no directory under {scan.roots}"
+            )
+        return _python_single(
+            root,
+            pkg_dir,
+            note,
+            settings=settings,
+            roots=scan.roots,
+            namespace=scan.namespace,
+            exclude_tests=scan.exclude_test_sources,
+        )
+    pkg_paths, modules = _root_packages_and_modules(root, folder, bases, settings)
+    if not pkg_paths and not modules:
+        raise _refuse("no top-level Python package or module in the configured scan roots")
+    return _multi_package_layout(
+        root,
+        bases,
+        pkg_paths,
+        modules,
+        note,
+        root_name,
+        roots=scan.roots,
+        exclude_tests=scan.exclude_test_sources,
+        ambiguous=scan.import_roots_ambiguous,
+    )
 
 
 def _python_layouts(root: Path, folder: Path | None = None) -> list[Layout]:
     """A Python project has an import-root scan or one scan per top-level package."""
     folder = folder or root
-    bases, ambiguous = _python_import_roots(folder)
-    note = _python_note(folder)
+    try:
+        settings = _python_import_settings(folder / "pyproject.toml")
+        scan = _scan_config(folder / "archkeel.toml")
+    except (ValueError, OSError) as error:
+        raise _refuse(str(error)) from error
+    note = _python_note(settings)
+    if scan is not None:
+        if scan.language != "python":
+            return []
+        project = folder.relative_to(root).as_posix() or "."
+        return [replace(_layout_from_scan(root, folder, scan, settings, note), project=project)]
+    try:
+        bases, ambiguous = _python_import_roots(folder, settings)
+    except (ValueError, OSError) as error:
+        raise _refuse(str(error)) from error
+    root_name = _name(settings.project_name or folder.name or root.name)
     if bases:
-        packages = {package.name for base in bases for package in _packages(base, root)}
-        modules = {
-            path.stem
-            for base in bases
-            for path in base.glob("*.py")
-            if path.stem not in packages and not _is_test(path.relative_to(root))
-        }
-        if not ambiguous and len(bases) == 1 and len(packages) == 1 and modules <= {"__init__"}:
-            layouts = [_python_single(root, bases[0] / next(iter(packages)), note)]
-        elif packages or modules:
-            parts = [Part(name, (name,)) for name in sorted(packages)]
-            if modules:
-                parts.append(Part(_loose_modules_label(packages), modules=tuple(sorted(modules))))
-            roots = tuple(base.relative_to(root).as_posix() for base in bases)
-            extra = _TESTS + ("import_roots_ambiguous = true\n" if ambiguous else "")
-            layouts = [Layout("python", "", roots, tuple(parts), extra, note=note)]
+        pkg_paths, modules = _root_packages_and_modules(root, folder, bases, settings)
+        if not ambiguous and len(bases) == 1 and len(pkg_paths) == 1 and modules <= {"__init__"}:
+            layouts = [_python_single(root, pkg_paths[0], note, settings=settings)]
+        elif pkg_paths or modules:
+            layouts = [
+                _multi_package_layout(
+                    root, bases, pkg_paths, modules, note, root_name, ambiguous=ambiguous
+                )
+            ]
         else:
             raise _refuse("no top-level Python package or module in the import roots")
     else:
-        found = [p for p in _packages(folder, root) if (p / "__init__.py").is_file()]
+        found = _python_packages(folder, root, settings, allow_namespace=False)
         if not found:
             where = folder.relative_to(root).as_posix()
             raise _refuse(f"no top-level Python package (a folder with __init__.py) in {where}")
-        layouts = [_python_single(root, package, note) for package in found]
+        layouts = [_python_single(root, package, note, settings=settings) for package in found]
     project = folder.relative_to(root).as_posix() or "."
     return [replace(layout, project=project) for layout in layouts]
 
@@ -225,16 +255,29 @@ def _loose_modules_label(packages: set[str]) -> str:
     return label
 
 
-def _python_single(root: Path, package: Path, note: str) -> Layout:
-    """The scan of one package: a component for each folder in it that holds Python."""
-    namespace = package.name
-    parts = [Part(p.name, (f"{namespace}.{p.name}",)) for p in _packages(package, root)]
+def _python_single(
+    root: Path,
+    package: Path,
+    note: str,
+    *,
+    settings: _PythonManifestSettings | None = None,
+    roots: tuple[str, ...] | None = None,
+    namespace: str | None = None,
+    exclude_tests: bool = False,
+) -> Layout:
+    """The scan of one package: a component for each subpackage directory that holds Python."""
+    ns = namespace or package.name
+    active = settings or _PythonManifestSettings()
+    subpkgs = _python_packages(package, root, active, prefix=ns, allow_namespace=True)
+    parts = [
+        Part(p.name, (f"{ns}.{p.name}",), directory=p.relative_to(root).as_posix()) for p in subpkgs
+    ]
     labels = {part.label for part in parts}
-    parts.append(
-        Part(_loose_modules_label(labels), modules=_beside(namespace, package, labels, True))
-    )
-    scan = package.relative_to(root).as_posix()
-    return Layout("python", namespace, (scan,), tuple(parts), _TESTS, note=note)
+    loose_modules = _beside(ns, package, labels, True, exclude_tests)
+    parts.append(Part(_loose_modules_label(labels), modules=loose_modules))
+    scan = roots or (package.relative_to(root).as_posix() or ".",)
+    extra = _TESTS if exclude_tests else ""
+    return Layout("python", ns, scan, tuple(parts), extra, note=note, root_name=ns)
 
 
 def _python_one_script(root: Path) -> Layout | None:
@@ -246,25 +289,27 @@ def _python_one_script(root: Path) -> Layout | None:
     if not scripts or not scripts[0].stem.isidentifier() or scripts[0].stem == "__init__":
         return None
     name = scripts[0].stem
-    return Layout("python", name, (".",), (Part("root", modules=(name,)),), _TESTS)
+    return Layout("python", name, (".",), (Part("root", modules=(name,)),))
 
 
-def _beside(namespace: str, folder: Path, taken: set[str], itself: bool) -> tuple[str, ...]:
-    """The modules directly in `folder`: the package itself and each `.py` file beside the parts
-    that is no test source."""
+def _beside(
+    namespace: str, folder: Path, taken: set[str], itself: bool, exclude_tests: bool = False
+) -> tuple[str, ...]:
+    """The modules directly in `folder`: the package itself and each `.py` file beside the parts."""
     return tuple(
         ([namespace] if itself and (folder / "__init__.py").is_file() else [])
         + [
             f"{namespace}.{path.stem}"
             for path in sorted(folder.glob("*.py"))
-            if path.stem != "__init__" and path.stem not in taken and not _is_test(Path(path.name))
+            if path.stem != "__init__"
+            and path.stem not in taken
+            and (not exclude_tests or not _is_test(Path(path.name)))
         ]
     )
 
 
-def _python_note(root: Path) -> str:
-    pyproject = root / "pyproject.toml"
-    if pyproject.is_file() and "requires-python" in pyproject.read_text(encoding="utf-8"):
+def _python_note(settings: _PythonManifestSettings) -> str:
+    if settings.requires_python:
         return ""
     return (
         "pyproject.toml has no [project].requires-python: the core cannot prove the scan scope "
@@ -278,26 +323,36 @@ def _rust_layout(repo: Path, root: Path) -> Layout | None:
     manifest = root / "Cargo.toml"
     if not manifest.is_file():
         return None
-    text = manifest.read_text(encoding="utf-8")
-    if not re.search(r"^\[workspace\]", text, re.M):
-        return _rust_crate(repo, root, text)
-    listed = re.search(r"^members\s*=\s*\[(.*?)\]", text, re.M | re.S)
-    patterns = re.findall(r'"([^"]+)"', listed[1]) if listed else []
+    document = _toml_document(manifest)
+    if document is None:
+        raise _refuse(f"{manifest.relative_to(repo).as_posix()} is not valid TOML")
+    workspace = _table(document, "workspace")
+    if workspace is None:
+        return _rust_crate(repo, root, document)
+    raw_members = workspace.get("members")
+    patterns = (
+        [item for item in raw_members if isinstance(item, str)]
+        if isinstance(raw_members, list)
+        else []
+    )
     parts: list[Part] = []
     crates: list[str] = []
     # The scan reads every crate below the root, also one that `members` does not name (a fuzz
     # workspace, an excluded test crate): each needs an owner, after the members.
     named = _members(root, patterns, "Cargo.toml")
     for crate in [*named, *(path for path in _crates_below(root) if path not in named)]:
-        found = re.search(
-            r'^\[package\].*?^name\s*=\s*"([^"]+)"',
-            (crate / "Cargo.toml").read_text(encoding="utf-8"),
-            re.M | re.S,
-        )
-        if found:
-            name = found[1].replace("-", "_")
-            parts.append(Part(_name(found[1]), (f"{_name(root.name or repo.name)}.{name}",)))
-            crates.append(crate.relative_to(repo).as_posix())
+        crate_name = _value(_table(_toml_document(crate / "Cargo.toml"), "package"), "name")
+        if crate_name:
+            name = crate_name.replace("-", "_")
+            crate_rel = crate.relative_to(repo).as_posix()
+            parts.append(
+                Part(
+                    _name(crate_name),
+                    (f"{_name(root.name or repo.name)}.{name}",),
+                    directory=crate_rel,
+                )
+            )
+            crates.append(crate_rel)
     if len(parts) < 2:
         raise _refuse("the Cargo workspace names fewer than two crates with a [package] name")
     scan = root.relative_to(repo).as_posix()
@@ -323,23 +378,21 @@ def _in_workspace(repo: Path, folder: Path) -> bool:
         if not above.is_relative_to(repo):
             return False
         manifest = above / "Cargo.toml"
-        if manifest.is_file() and re.search(
-            r"^\[workspace\]", manifest.read_text(encoding="utf-8"), re.M
-        ):
+        if manifest.is_file() and _table(_toml_document(manifest), "workspace") is not None:
             return True
     return False
 
 
-def _rust_crate(repo: Path, root: Path, text: str) -> Layout | None:
+def _rust_crate(repo: Path, root: Path, document: Mapping[str, object]) -> Layout | None:
     """The scan of one crate that no workspace holds (#1612): a component for each top module
     beside the crate root file (a `.rs` file or a folder that holds Rust), and `root` for the crate
     root and its build script. The collector names the crate `<namespace>.<package>` with `_` for
     `-`. Test, bench and example targets stay out of the scan, as for a TypeScript draft."""
-    package = _table(text, "package")
+    package = _table(document, "package")
     name = _value(package, "name")
-    if name is None or _in_workspace(repo, root):
+    if not name or _in_workspace(repo, root):
         return None
-    stated = _value(_table(text, "lib"), "path")
+    stated = _value(_table(document, "lib"), "path")
     files = [stated] if stated else ["src/lib.rs", "src/main.rs"]
     top = next((root / file for file in files if (root / file).is_file()), None)
     if top is None:
@@ -356,8 +409,11 @@ def _rust_crate(repo: Path, root: Path, text: str) -> Layout | None:
     )
     parts = [Part(_name(n), (f"{module}.{n}",)) for n in names if re.fullmatch(r"[A-Za-z_]\w*", n)]
     # Cargo builds `build.rs` unless `build = false`, and a stated `build = "path"` instead.
-    off = re.search(r"^build\s*=\s*false", package or "", re.M)
-    build = _value(package, "build") or (not off and (root / "build.rs").is_file())
+    raw_build = package.get("build") if package is not None else None
+    off = raw_build is False
+    build = (isinstance(raw_build, str) and bool(raw_build)) or (
+        not off and (root / "build.rs").is_file()
+    )
     script = (f"{module}.build_script",) if build else ()
     # The collector reads the manifest as a module `cargo_toml`, with `_` until the name is free.
     manifest = "cargo_toml"
@@ -407,16 +463,23 @@ def _folders(repo: Path) -> list[Path]:
     return found
 
 
+_PUBSPEC_NAME: Final = re.compile(
+    r'^name:[ \t]*(?:(?P<plain>[A-Za-z0-9_]+)|"(?P<double>[A-Za-z0-9_]+)"|'
+    r"'(?P<single>[A-Za-z0-9_]+)')(?:[ \t]+#[^\r\n]*)?[ \t]*\r?$",
+    re.M,
+)
+
+
 def _dart_layout(repo: Path, folder: Path) -> Layout:
     """One component for each folder of `lib`; the files beside them are the component `root`.
     The namespace is the package name of pubspec.yaml; a module is the namespace and the path
     below `lib` without `.dart`."""
-    text = (folder / "pubspec.yaml").read_text(encoding="utf-8")
-    found = re.search(r"^name:\s*([A-Za-z0-9_]+)", text, re.M)
+    text = (folder / "pubspec.yaml").read_text(encoding="utf-8-sig")
+    found = _PUBSPEC_NAME.search(text)
+    namespace = (found["plain"] or found["double"] or found["single"]) if found else None
     lib = folder / "lib"
-    if not found or not lib.is_dir():
+    if not namespace or not lib.is_dir():
         raise _refuse(f"{folder.relative_to(repo).as_posix()} has no pubspec name or no lib folder")
-    namespace = found[1]
     parts = [
         Part(_name(path.name), (f"{namespace}.{path.name}",))
         for path in sorted(lib.iterdir())

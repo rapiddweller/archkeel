@@ -4,7 +4,7 @@
 """Read one core frame into typed values and fail closed (AD-390, AD-422).
 
 Reject unknown fields or words, inconsistent rows, repeated keys, extra frames and wrong exits.
-A PASS needs a complete scope and a deciding rule. Refuse a frame with `CoreError`, never fallback.
+The core decides scope and verdicts. Refuse malformed frames with `CoreError`, never fallback.
 """
 
 from __future__ import annotations
@@ -13,9 +13,8 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Final, TypeVar
+from typing import Final
 
-from .core_baseline import BaselineResult, read_baseline
 from .core_binding import bind_request
 from .core_evidence import (
     CollectionGap,
@@ -31,13 +30,24 @@ from .core_evidence import (
     read_windows,
 )
 from .core_explain import Explain, read_explain
+from .core_frame_gaps import PROBLEM_KINDS, _gaps, _word
 from .core_json import CoreError as CoreError
-from .core_json import CoreExit, GapAction, as_count, as_object, as_text, as_texts, check_measures
+from .core_json import (
+    CoreExecutionError,
+    CoreExit,
+    CoreRefused,
+    CoreStopped,
+    as_count,
+    as_object,
+    as_text,
+    as_texts,
+    check_measures,
+)
 from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
 from .core_json import as_text_list as _as_text_list
-from .core_output import read_html
-from .core_schema import check_frame, check_refusal
+from .core_json import unique_fields as _unique
+from .core_schema import check_frame, check_refusal, frame_variants
 from .core_topology import Topology, frame_topology, require_topology
 from .core_trojan_horses import (
     Premises,
@@ -49,11 +59,23 @@ from .core_trojan_horses import (
 
 
 class Status(StrEnum):
-    """The status of a run."""
+    """The verdict of a run or a rule."""
 
     PASS = "PASS"
+    CONDITIONAL_PASS = "CONDITIONAL_PASS"
     FAIL = "FAIL"
     UNKNOWN = "UNKNOWN"
+
+    @property
+    def word(self) -> str:
+        """The word that a person reads: CONDITIONAL PASS."""
+        return self.value.replace("_", " ")
+
+
+if set(frame_variants("Conformity")) != {status.value for status in Status}:
+    raise CoreError("the frame schema and the shell verdict words differ")
+
+RuleStatus = Status
 
 
 class RefusalKind(StrEnum):
@@ -68,8 +90,6 @@ class RefusalKind(StrEnum):
     CORE_BINARY_NOT_FOUND = "core_binary_not_found"
     IO_ERROR = "io_error"
     INTERNAL_ERROR = "internal_error"
-    # AD-731: `--write-baseline` on a run with a refused part; the frame is kept.
-    BASELINE_NOT_WRITTEN = "baseline_not_written"
     # AD-735: the typed refusal of the core for an input over its parse work limit.
     PARSE_WORK_LIMIT = "parse_work_limit"
 
@@ -98,15 +118,6 @@ class CheckKind(StrEnum):
     HOST = "host publication order"
 
 
-class RuleStatus(StrEnum):
-    """The status of a rule: a permission declaration has no verdict."""
-
-    PASS = "PASS"
-    FAIL = "FAIL"
-    UNKNOWN = "UNKNOWN"
-    DECLARATION = "DECLARATION"
-
-
 class _UnknownKind(StrEnum):
     """The closed set of causes of an UNKNOWN rule."""
 
@@ -117,46 +128,27 @@ class _UnknownKind(StrEnum):
     NO_DECIDED_RULE = "no_decided_rule"
 
 
-class _ScopeWord(StrEnum):
-    COMPLETE = "complete"
-
-
 class _FrameProtocol(StrEnum):
     """The one protocol word of a core frame that this shell reads."""
 
-    FRAME = "archkeel-core-frame-1"
-
-
-class _ContractRead(StrEnum):
-    RULES = "rules"
-    MISSING = "missing"
-    REFUSED = "refused"
-    NOT_READ = "not_read"
-
-
-class _ReplyRead(StrEnum):
-    FILES = "files"
-    REFUSED = "refused"
-    ABSENT = "absent"
-
-
-class _CollectRead(StrEnum):
-    REQUEST = "request"
-    REFUSED = "refused"
-
-
-_Word = TypeVar("_Word", bound=StrEnum)
+    FRAME = "archkeel-core-frame-2"
 
 
 FRAME_PROTOCOL: Final = _FrameProtocol.FRAME
+_FORBIDDEN_CONSTRUCT: Final = "forbidden_construct"
 
 
 @dataclass(frozen=True, slots=True)
-class RuleVerdict:
+class _RuleVerdict:
     """The kind and the status of one rule row."""
 
     kind: str
     status: RuleStatus
+
+
+class _CoreRefusalKind(StrEnum):
+    PARSE_WORK_LIMIT = "parse_work_limit"
+    UNSUPPORTED = "unsupported"
 
 
 def read_refusal(stderr: bytes) -> Gap | None:
@@ -167,23 +159,35 @@ def read_refusal(stderr: bytes) -> Gap | None:
         return None
     check_refusal(value)
     fields = as_object(value, "refusal")
-    kind = _word(GapKind, fields["kind"], "refusal.kind")
-    if kind is not GapKind.PARSE_WORK_LIMIT:
-        raise CoreError(f"the core refusal has an unsupported kind {kind}")
+    refusal = _word(_CoreRefusalKind, fields["kind"], "refusal.kind")
+    kind = (
+        GapKind.PARSE_WORK_LIMIT
+        if refusal is _CoreRefusalKind.PARSE_WORK_LIMIT
+        else GapKind.COLLECT
+    )
     return Gap(kind, as_text(fields["subject"], "subject"), as_text(fields["reason"], "reason"))
 
 
-def _premise(frame: Mapping[str, object], scan: bool, status: Status) -> str | None:
-    """The assumption text of the frame: absent, or a non-empty string. Anything else is refused.
-    A PASS of a TypeScript or a Python scan always states it (AD-530, AD-540): a PASS without one
-    is refused."""
+def _measures_state(frame: Mapping[str, object]) -> str | None:
+    """The state word of the call measures: `NOT_MEASURED` for a joined run, else none."""
+    state = frame.get("measures_state")
+    if state is None:
+        return None
+    if state != "NOT_MEASURED":
+        raise CoreError(f"the core frame field measures_state has the unknown word {state!r}")
+    return "NOT_MEASURED"
+
+
+def _premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | None:
+    """Read the collector's scope statement and require it for passing Python and TS scans."""
     if "premise" not in frame:
-        collect = as_object(
-            as_object(frame.get("self_test", {}), "self_test").get("collect", {}), "collect"
-        )
+        test = as_object(frame.get("self_test", {}), "self_test")
+        collect = as_object(test.get("collect", {}), "collect")
         request = as_object(collect.get("request", {}), "request")
         resolver = as_object(request.get("resolver", {}), "resolver")
-        if scan and status is Status.PASS and resolver.get("language") in {"typescript", "python"}:
+        # A joined run (`self_test.parts`) states one scope for no language: each part has its own.
+        joined = "parts" in test
+        if scan and passes and not joined and resolver.get("language") in {"typescript", "python"}:
             raise CoreError("the core frame of a TypeScript or Python scan states no premise")
         return None
     value = frame["premise"]
@@ -194,12 +198,13 @@ def _premise(frame: Mapping[str, object], scan: bool, status: Status) -> str | N
 
 @dataclass(frozen=True, slots=True)
 class CoreFrame:
-    """One core frame as typed values: the status, the rule rows and the evidence."""
+    """The validated document and its typed verdict and evidence."""
 
+    document: Mapping[str, object] = field(repr=False, compare=False)
     engine: str
     status: Status
     scope: str
-    rules: Mapping[str, RuleVerdict]
+    rules: Mapping[str, _RuleVerdict]
     violations: Mapping[str, int]
     explained: Mapping[str, str]
     beyond: Mapping[str, str]
@@ -214,10 +219,10 @@ class CoreFrame:
     collection_gaps: tuple[CollectionGap, ...] = ()
     topology: Topology | None = None
     explain: Explain | None = None
-    html: str | None = None
-    baseline: BaselineResult | None = None
     # The call-resolution counts of the core, or `None` when it did not measure (#1327).
     measures: Mapping[str, int] | None = None
+    # `NOT_MEASURED` when the run joins several parts: the counts of one part do not state a system.
+    measures_state: str | None = None
     # AD-540: the one assumption that the collector states for its proofs, when it states one.
     premise: str | None = None
     excluded_sources: tuple[str, ...] = ()
@@ -231,47 +236,13 @@ class CoreFrame:
     pattern_counts: Mapping[str, Mapping[str, tuple[int, int]]] = field(default_factory=dict)
 
     @property
-    def complete_scope(self) -> bool:
-        """Whether the core states that the scope of the run is complete."""
-
-        return self.scope == _ScopeWord.COMPLETE
-
-    @property
     def code_digest(self) -> str:
         """The code digest of the core that wrote the frame."""
 
         return self.engine.removeprefix("archkeel-core ")
 
 
-def _word(kind: type[_Word], value: object, where: str) -> _Word:
-    """The member of a closed vocabulary, or `CoreError` for another word."""
-    try:
-        return kind(as_text(value, where))
-    except ValueError as error:
-        raise CoreError(f"the core frame field {where} has the unknown word {value!r}") from error
-
-
-def _one(value: object, where: str, tags: type[_Word]) -> tuple[_Word, object]:
-    """The one tag of a tagged object and its value."""
-    found = as_object(value, where)
-    if len(found) != 1:
-        raise CoreError(f"the core frame field {where} must hold exactly one tag")
-    [(tag, item)] = found.items()
-    return _word(tags, tag, where), item
-
-
-def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """One JSON object without a repeated key (#1099): a repeated rule id must not let the last
-    status win, so the frame is hostile."""
-    found: dict[str, object] = {}
-    for key, value in pairs:
-        if key in found:
-            raise CoreError(f"the core frame repeats the key {key!r}")
-        found[key] = value
-    return found
-
-
-def _document(stdout: bytes) -> dict[str, object]:
+def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str, object]]:
     """The one JSON object of the output. A second document, trailing text and a repeated key are
     refused."""
     try:
@@ -281,119 +252,106 @@ def _document(stdout: bytes) -> dict[str, object]:
         raise CoreError(f"the core frame is not JSON: {error}") from error
     if text[end:].strip():
         raise CoreError("the core wrote more than one frame")
-    found = as_object(value, "frame")
+    response = as_object(value, "response")
+    if scan:
+        if response.keys() - {"frame"} or "frame" not in response:
+            raise CoreError("the core response has invalid fields")
+        found = as_object(response["frame"], "frame")
+    else:
+        found = response
     check_frame(found)
-    return found
+    return found, response
 
 
-def _rules(frame: Mapping[str, object]) -> dict[str, RuleVerdict]:
-    rules: dict[str, RuleVerdict] = {}
+def _check_verification(
+    frame: Mapping[str, object], status: Status, rules: Mapping[str, _RuleVerdict]
+) -> None:
+    """Check both wire projections of the same native publication."""
+    published = frame.get("verification")
+    if not isinstance(published, Mapping):
+        raise CoreError("the completed core frame has no verification result")
+    if _word(Status, published.get("status"), "verification.status") is not status:
+        raise CoreError("the core frame and verification result have different statuses")
+    rows = published.get("rules")
+    if not isinstance(rows, list):
+        raise CoreError("the verification result has no rule rows")
+    projected: dict[str, _RuleVerdict] = {}
+    for value in rows:
+        row = as_object(value, "verification.rules")
+        rule = as_text(row.get("id"), "verification.rules.id")
+        if rule in projected:
+            raise CoreError(f"the verification result repeats rule {rule}")
+        projected[rule] = _RuleVerdict(
+            as_text(row.get("kind"), "verification.rules.kind"),
+            _word(Status, row.get("status"), "verification.rules.status"),
+        )
+    if projected != rules:
+        raise CoreError("the core frame and verification result have different rules")
+    counts = as_object(published.get("counts"), "verification.counts")
+    if any(
+        as_count(counts.get(word.value), "verification.counts")
+        != sum(row.status is word for row in rules.values())
+        for word in Status
+    ):
+        raise CoreError("the verification rule counts differ from the rule rows")
+    if status is not Status.FAIL and (
+        published.get("findings_count") != 0 or published.get("findings") != []
+    ):
+        raise CoreError("the verification result has findings without a FAIL verdict")
+    if status in {Status.PASS, Status.CONDITIONAL_PASS} and published.get("unknown") != []:
+        raise CoreError("the verification result has UNKNOWN evidence for a passing verdict")
+
+
+def _require_completed(frame: Mapping[str, object]) -> None:
+    """A refused run is the refusal of its part (`collection_refused`, or the parse work limit); any
+    other stop is a failure of the core."""
+    if frame.get("outcome") == "completed":
+        return
+    reason = as_text(frame.get("reason"), "reason")
+    if frame.get("outcome") == "refused":
+        kind = (
+            GapKind.PARSE_WORK_LIMIT
+            if frame.get("refusal_kind") == "parse_work_limit"
+            else GapKind.COLLECT
+        )
+        raise CoreRefused(reason, gap=Gap(kind, "collect", reason))
+    raise CoreStopped(f"the core did not complete the run: {reason}")
+
+
+def read_discovery(
+    stdout: bytes, exit_code: int, request: Mapping[str, object]
+) -> Mapping[str, object]:
+    """Read a Discovery response without creating an architecture verdict."""
+    if exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP) or not stdout:
+        raise CoreExecutionError(f"the core exits with {exit_code}")
+    frame, _ = _document(stdout, True)
+    if frame.get("mode") != "discovery":
+        raise CoreError("the core frame mode differs from the request")
+    _require_completed(frame)
+    coverage_rows = frame["coverage"]
+    if not isinstance(coverage_rows, list):
+        raise CoreError("the Discovery frame has invalid coverage")
+    for row in coverage_rows:
+        coverage = as_object(row, "coverage")
+        snapshot = as_object(coverage["snapshot"], "coverage.snapshot")
+        for key in ("root", "git_head", "dirty"):
+            if snapshot.get(key) != request.get(key):
+                raise CoreError(f"the Discovery snapshot has another {key}")
+    return frame
+
+
+def _rules(frame: Mapping[str, object]) -> dict[str, _RuleVerdict]:
+    rules: dict[str, _RuleVerdict] = {}
     for rule, pair in as_object(frame["rules"], "rules").items():
         if not isinstance(pair, list) or len(pair) != 2:
             raise CoreError(f"the core frame rule {rule} is not a kind and a status")
         kind = as_text(pair[0], f"rules.{rule}")
-        rules[rule] = RuleVerdict(kind, _word(RuleStatus, pair[1], f"rules.{rule}"))
+        rules[rule] = _RuleVerdict(kind, _word(RuleStatus, pair[1], f"rules.{rule}"))
     return rules
 
 
-def _contract_gaps(value: object) -> tuple[list[Gap], tuple[str, ...]]:
-    tag, found = _one(value, "self_test.contract", _ContractRead)
-    if tag is _ContractRead.NOT_READ:
-        as_text(found, "self_test.contract.not_read")
-        return [], ()
-    if tag is _ContractRead.MISSING:
-        if not isinstance(found, list) or not found:
-            raise CoreError("the core frame field self_test.contract.missing is not a path list")
-        return [], tuple(as_text(path, "self_test.contract.missing") for path in found)
-    if tag is _ContractRead.REFUSED:
-        refused = as_text(found, "self_test.contract")
-        return [Gap(GapKind.CONTRACT_REFUSED, "contract", refused)], ()
-    as_texts(found, "self_test.contract.rules")
-    return [], ()
-
-
-def _reply_gaps(value: object) -> list[Gap]:
-    tag, found = _one(value, "self_test.reply", _ReplyRead)
-    if tag is _ReplyRead.FILES:
-        as_count(found, "self_test.reply.files")
-        return []
-    kind = GapKind.REPLY_REFUSED if tag is _ReplyRead.REFUSED else GapKind.REPLY_ABSENT
-    return [Gap(kind, "reply", as_text(found, f"self_test.reply.{tag}"))]
-
-
-def _core_gaps(frame: Mapping[str, object], named: object) -> list[Gap]:
-    """The gaps of the rules without a decision, with the kind that the core wrote (AD-546).
-
-    The shell does not infer a kind from the text. Each row must restate one reason of
-    `unsupported.rules`, so the list cannot hide or invent a gap.
-    """
-    rows = frame.get("gaps")
-    if not isinstance(rows, list):
-        raise CoreError("the core frame has no gaps list")
-    gaps = [
-        Gap(
-            _word(GapKind, row["kind"], "gaps.kind"),
-            as_text(row["subject"], "gaps.subject"),
-            as_text(row["reason"], "gaps.reason"),
-            _word(GapAction, row["action"], "gaps.action") if "action" in row else None,
-        )
-        for row in (as_object(item, "gaps") for item in rows)
-    ]
-    expected = (
-        {("the whole contract", named)}
-        if isinstance(named, str)
-        else set(as_texts(named, "unsupported.rules").items())
-    )
-    if {(gap.subject, gap.reason) for gap in gaps} != expected or len(gaps) != len(expected):
-        raise CoreError("the core frame gaps list differs from its unsupported rules")
-    return gaps
-
-
-def _gaps(
-    frame: Mapping[str, object], scan: bool
-) -> tuple[tuple[Gap, ...], tuple[str, ...], str | None]:
-    unsupported = as_object(frame["unsupported"], "unsupported")
-    named = unsupported["rules"]
-    gaps = _core_gaps(frame, named)
-    sections = as_texts(unsupported["sections"], "unsupported.sections")
-    gaps += [Gap(GapKind.SECTION, name, why) for name, why in sections.items()]
-    if unsupported["report"] is not None:
-        report = as_text(unsupported["report"], "unsupported.report")
-        gaps.append(Gap(GapKind.REPORT, "report", report))
-    test = as_object(frame["self_test"], "self_test")
-    contract, missing = _contract_gaps(test["contract"])
-    # AD-406: the `collect` part of a scan frame: the derived request, or the refusal.
-    collected: list[Gap] = []
-    derived: str | None = None
-    if scan == ("collect" not in test):
-        raise CoreError("the core frame has self_test.collect only for a scan, and always for it")
-    if scan:
-        if "collect" not in test:
-            raise CoreError("the core frame of a scan has no self_test.collect")
-        collect = as_object(test["collect"], "self_test.collect")
-        tag, found = _one(
-            {
-                key: value
-                for key, value in collect.items()
-                if key not in ("contract_files", "pattern_inputs", "target")
-            },
-            "self_test.collect",
-            _CollectRead,
-        )
-        if "contract_files" in collect:
-            as_texts(collect["contract_files"], "self_test.collect.contract_files")
-        if "target" in collect:
-            as_text(collect["target"], "self_test.collect.target")
-        if tag is _CollectRead.REQUEST:
-            derived = json.dumps(as_object(found, "self_test.collect.request"))
-        else:
-            reason = as_text(found, "self_test.collect.refused")
-            collected = [Gap(GapKind.COLLECT, "collect", reason)]
-    return (*collected, *gaps, *contract, *_reply_gaps(test["reply"])), missing, derived
-
-
 def _explained(
-    rules: Mapping[str, RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
+    rules: Mapping[str, _RuleVerdict], violations: Mapping[str, int], explained: Mapping[str, str]
 ) -> None:
     """Each status has its explaining row and each row its rule (AD-361 point 5)."""
     for rule in (*violations, *explained):
@@ -406,7 +364,7 @@ def _explained(
             RuleStatus.FAIL: count > 0 and not reason,
             RuleStatus.UNKNOWN: count == 0 and reason,
             RuleStatus.PASS: count == 0 and not reason,
-            RuleStatus.DECLARATION: count == 0 and not reason,
+            RuleStatus.CONDITIONAL_PASS: count == 0 and not reason,
         }[verdict.status]
         if not fits:
             raise CoreError(f"the core frame rule {rule} is {verdict.status} without its row")
@@ -422,15 +380,24 @@ def read_frame(
     started_ns: int | None = None,
 ) -> CoreFrame:
     """Read one frame. A saved verdict envelope does not carry the native exit code."""
-    if exit_code is not None and exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP):
+    if exit_code is not None and (
+        exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP)
+        or (exit_code == CoreExit.NAMES_A_GAP and not stdout)
+    ):
         signal = f" (signal {-exit_code})" if exit_code < 0 else ""
-        raise CoreError(f"the core exits with {exit_code}{signal}")
-    frame = _document(stdout)
+        raise CoreExecutionError(f"the core exits with {exit_code}{signal}")
+    frame, _ = _document(stdout, scan)
+    if scan and request is not None and frame.get("mode") != request.get("mode"):
+        raise CoreError("the core frame mode differs from the request")
+    _require_completed(frame)
+    if frame.get("mode") != "verification":
+        raise CoreError("the core did not complete verification")
     require_topology(frame, request)
     default_protocol = None if require_protocol else FRAME_PROTOCOL
     _word(_FrameProtocol, frame.get("protocol", default_protocol), "protocol")
     status = _word(Status, frame["status"], "status")
     rules = _rules(frame)
+    _check_verification(frame, status, rules)
     counts = as_object(frame["violations"], "violations")
     violations = {rule: as_count(count, f"violations.{rule}") for rule, count in counts.items()}
     explained = as_texts(frame["explained"], "explained")
@@ -445,29 +412,46 @@ def read_frame(
     as_object(frame["sections"], "sections")
     measures = check_measures(frame.get("measures"))
     gaps, missing, derived = _gaps(frame, scan)
+    if missing or any(gap.kind in PROBLEM_KINDS for gap in gaps):
+        raise CoreError("the completed core frame contains a refused input")
     if request is not None and derived is not None:
         bind_request(frame, request, derived, started_ns)
-    passing = {rule for rule, verdict in rules.items() if verdict.status is RuleStatus.PASS}
-    beyond, _ = pass_qualifiers(frame, passing)
+    by_status = {
+        wanted: {rule for rule, verdict in rules.items() if verdict.status is wanted}
+        for wanted in (RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS)
+    }
+    conditional = by_status[RuleStatus.CONDITIONAL_PASS]
+    beyond = pass_qualifiers(frame, by_status[RuleStatus.PASS] | conditional)
+    passes = status in {Status.PASS, Status.CONDITIONAL_PASS}
     engine = as_text(frame["engine"], "engine")
-    if status is Status.PASS and not rules:
-        raise CoreError("the core frame is PASS with zero rules")
-    if status is Status.PASS and frame["scope"] != _ScopeWord.COMPLETE:
-        raise CoreError("the core frame is PASS without a complete scope")
-    # A run PASS needs each row PASS or a declaration, and one PASS row (AD-390, review S1).
+    if passes and not rules:
+        raise CoreError(f"the core frame is {status.word} with zero rules")
+    # A run PASS needs each row PASS (AD-390, review S1). A CONDITIONAL PASS run has the same rows
+    # and at least one CONDITIONAL PASS row (AD-2260 rule 9). Scope completeness is eval's decision.
     verdicts = {verdict.status for verdict in rules.values()}
-    if status is Status.PASS and not verdicts <= {RuleStatus.PASS, RuleStatus.DECLARATION}:
-        raise CoreError("the core frame is PASS with a rule that is not PASS")
-    if status is Status.PASS and RuleStatus.PASS not in verdicts:
-        raise CoreError("the core frame is PASS without a PASS rule")
+    if status is not Status.FAIL and RuleStatus.FAIL in verdicts:
+        raise CoreError("the core frame has a FAIL rule but is not FAIL")
+    allowed = {RuleStatus.PASS}
+    if status is Status.CONDITIONAL_PASS:
+        allowed.add(RuleStatus.CONDITIONAL_PASS)
+    if passes and not verdicts <= allowed:
+        raise CoreError(f"the core frame is {status.word} with a rule that is not a pass")
+    if passes and not verdicts & {RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS}:
+        raise CoreError(f"the core frame is {status.word} without a PASS rule")
+    if status is Status.CONDITIONAL_PASS and not conditional:
+        raise CoreError("the core frame is CONDITIONAL PASS without a CONDITIONAL PASS rule")
+    if status is Status.PASS and conditional:
+        raise CoreError("the core frame is PASS with a CONDITIONAL PASS rule")
     named = bool(gaps or missing)
-    if status is Status.PASS and named:
-        raise CoreError("the core frame is PASS and names a part that it does not decide")
     if exit_code is not None and named != (exit_code == CoreExit.NAMES_A_GAP):
         raise CoreError(f"the core exits with {exit_code} for a frame that names {len(gaps)} parts")
-    allow_open = {rule: row.status is RuleStatus.UNKNOWN for rule, row in rules.items()}
+    allow_open = {
+        rule: row.status not in {RuleStatus.PASS, RuleStatus.CONDITIONAL_PASS}
+        for rule, row in rules.items()
+    }
     findings, windows = read_windows(frame.get("windows", {}), allow_open)
     return CoreFrame(
+        document=frame,
         engine=engine,
         status=status,
         scope=as_text(frame["scope"], "scope"),
@@ -484,13 +468,17 @@ def read_frame(
         collection_gaps=read_collection_gaps(frame.get("collection_gaps", [])),
         topology=frame_topology(frame, rules),
         explain=read_explain(frame["explain"], violations) if "explain" in frame else None,
-        html=read_html(frame, status, request),
-        baseline=read_baseline(frame["baseline"], status) if "baseline" in frame else None,
         measures=measures,
-        premise=_premise(frame, scan, status),
+        measures_state=_measures_state(frame),
+        premise=_premise(frame, scan, passes),
         excluded_sources=_as_text_list(frame.get("excluded_sources", []), "excluded_sources"),
         trojan_horses=read_trojan_horses(frame),
-        premises=read_premises(frame, passing),
+        premises=read_premises(
+            frame,
+            conditional,
+            by_status[RuleStatus.PASS],
+            {rule for rule, row in rules.items() if row.kind == _FORBIDDEN_CONSTRUCT},
+        ),
         windows=windows,
         window_findings=findings,
         window_links=read_window_links(frame.get("rule_windows", {}), findings),

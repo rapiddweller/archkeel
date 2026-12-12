@@ -1,0 +1,454 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-rust",
+  "responsibilities": [
+    "Collect the Rust sources of one request: the module tree, the written doors, the declared items and the signatures, and join the compiler evidence of the receipts to them (AD-406, AD-2190).",
+    "Write the typed reply and its claims check; the facts are observations, and each doubt stays a named gap."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Python, TypeScript or Dart source.",
+    "Using the store, the decision components or the collector runner (AD-406)."
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "rust emits build provenance metadata through build-support: emit.",
+      "through": [
+        "public.emit"
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, stable_key, test_features.",
+      "through": [
+        "public.inventory_written",
+        "public.matrix",
+        "public.native_provenance",
+        "public.package_of",
+        "public.sha256_hex",
+        "public.stable_id",
+        "public.stable_key",
+        "public.test_features"
+      ],
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "AttributeDeclaration",
+          "members": []
+        },
+        {
+          "type": "Binding",
+          "members": []
+        },
+        {
+          "type": "CallData",
+          "members": []
+        },
+        {
+          "type": "CallFact",
+          "members": []
+        },
+        {
+          "type": "CallableData",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "ClassKind",
+          "members": []
+        },
+        {
+          "type": "CommonData",
+          "members": []
+        },
+        {
+          "type": "CompilerReceipts",
+          "members": []
+        },
+        {
+          "type": "Config",
+          "members": []
+        },
+        {
+          "type": "Declared",
+          "members": []
+        },
+        {
+          "type": "FactData",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "FactsRefusal",
+          "members": []
+        },
+        {
+          "type": "Field",
+          "members": []
+        },
+        {
+          "type": "Fields",
+          "members": []
+        },
+        {
+          "type": "GapData",
+          "members": []
+        },
+        {
+          "type": "GapEffect",
+          "members": []
+        },
+        {
+          "type": "GapFact",
+          "members": []
+        },
+        {
+          "type": "ImportData",
+          "members": []
+        },
+        {
+          "type": "ImportFact",
+          "members": []
+        },
+        {
+          "type": "IntoSection",
+          "members": []
+        },
+        {
+          "type": "InventoryStatus",
+          "members": []
+        },
+        {
+          "type": "MemberInventory",
+          "members": []
+        },
+        {
+          "type": "MemberKind",
+          "members": []
+        },
+        {
+          "type": "MethodKind",
+          "members": []
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "Parameter",
+          "members": []
+        },
+        {
+          "type": "Provenance",
+          "members": []
+        },
+        {
+          "type": "Record",
+          "members": []
+        },
+        {
+          "type": "RefusalCause",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        },
+        {
+          "type": "ResolutionDimension",
+          "members": []
+        },
+        {
+          "type": "RouteWithheld",
+          "members": []
+        },
+        {
+          "type": "RustRequest",
+          "members": []
+        },
+        {
+          "type": "Status",
+          "members": []
+        },
+        {
+          "type": "SymbolCategory",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "TypeShape",
+          "members": []
+        },
+        {
+          "type": "Unavailable",
+          "members": []
+        },
+        {
+          "type": "Unproven",
+          "members": []
+        },
+        {
+          "type": "ValueData",
+          "members": []
+        },
+        {
+          "type": "Version",
+          "members": []
+        },
+        {
+          "type": "VisibilityDetail",
+          "members": []
+        },
+        {
+          "type": "WrittenCallTarget",
+          "members": []
+        }
+      ]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "rust reads the scanned snapshot only through the snapshot reader: basename, dirname, is_outside, join, normpath, within.",
+      "through": [
+        "public.basename",
+        "public.dirname",
+        "public.is_outside",
+        "public.join",
+        "public.normpath",
+        "public.within"
+      ],
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "Snapshot",
+          "members": [
+            "entries",
+            "is_dir",
+            "is_file",
+            "new",
+            "problems",
+            "read",
+            "select",
+            "size_gap"
+          ]
+        }
+      ]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "rust speaks the collector wire only through the wire crate: assemble, encode_stream.",
+      "through": [
+        "public.assemble",
+        "public.encode_stream"
+      ],
+      "decided_by": "agent",
+      "uses": [
+        {
+          "type": "Head",
+          "members": []
+        },
+        {
+          "type": "RecordWriter",
+          "members": []
+        },
+        {
+          "type": "SectionSink",
+          "members": []
+        },
+        {
+          "type": "Tail",
+          "members": []
+        }
+      ]
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_rust_collector:check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "native-facts.Facts"
+              },
+              {
+                "name": "snapshot",
+                "type": {
+                  "optional": {
+                    "tuple": [
+                      "text",
+                      "bool"
+                    ]
+                  }
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "encoded_reply",
+          "binding": "native.archkeel_rust_collector:encoded_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.RustRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              }
+            ],
+            "returns": {
+              "result": [
+                "bytes",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_rust_collector:provenance",
+          "signature": {
+            "parameters": [],
+            "returns": "native-facts.Provenance"
+          }
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_rust_collector:typed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.RustRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              },
+              {
+                "name": "receipts",
+                "type": {
+                  "optional": {
+                    "result": [
+                      "native-facts.CompilerReceipts",
+                      "native-facts.FactsRefusal"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "members",
+                "type": {
+                  "optional": {
+                    "result": [
+                      "WorkspaceMembers",
+                      "text"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "analysis",
+                "type": {
+                  "list": {
+                    "tuple": [
+                      "native-facts.Config",
+                      {
+                        "map": [
+                          "text",
+                          "text"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "native-facts.Reply",
+                "text"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "WorkspaceMembers",
+      "binding": "native.archkeel_rust_collector:WorkspaceMembers",
+      "fields": [
+        {
+          "name": "roots",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "dirs",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "names",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "held",
+          "type": {
+            "list": "text"
+          }
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "binding": "native.archkeel_rust_collector:TEST_FEATURES",
+      "type": {
+        "list": "text"
+      }
+    }
+  ]
+}

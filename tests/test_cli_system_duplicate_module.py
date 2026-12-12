@@ -1,0 +1,169 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""SND-02: two parts that hold the same module name are refused by name, through the real Core.
+
+The Core joins the parts into one namespace. A module name that two parts hold would blur their
+identity scopes, so the join refuses it (`JoinRefusal::DuplicateModule`, `distinct_modules` in
+`native/model/src/graph_join.rs`). The run reads UNKNOWN (exit 3): every rule is held
+with the named refusal and
+none reads PASS.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+from corpus_support import commit_tree
+
+from archkeel.cli import core_only
+
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+ALPHA = "alpha/src/a/archkeel.toml"
+
+
+def _repo(tmp_path: Path) -> Path:
+    root = tmp_path / "system"
+    shutil.copytree(FIXTURES / "U-two-parts", root)
+    for config in root.rglob("archkeel.toml"):
+        config.write_text(re.sub(r"^contract\s*=.*\n", "", config.read_text(), flags=re.M))
+    commit_tree(root)
+    return root
+
+
+def _validate(
+    root: Path, binary: Path, mp: pytest.MonkeyPatch, verb: str = "validate", *flags: str
+) -> tuple[int, dict[str, Any]]:
+    mp.setattr(core_only, "locate_core", lambda: binary)
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        code = core_only.run(
+            [verb, "--system", "--root", str(root), "--config", ALPHA, "--json", *flags]
+        )
+    return code, json.loads(output.getvalue())
+
+
+# One rule of each class that reads the joined graph: dependency, interface, structure,
+# ownership, content (public names, file sizes) and external dependency.
+CLASSES = [
+    {
+        "id": "SIZE",
+        "kind": "file_size",
+        "max_lines": 1000,
+        "source": {"include": ["alpha/**/*.py", "beta/**/*.py"]},
+    },
+    {"id": "ASSIGN", "kind": "complete_assignment", "source": "a"},
+    {
+        "id": "FORBID",
+        "kind": "forbidden_dependency",
+        "source": "b",
+        "target": "a",
+        "include_type_checking": False,
+    },
+    {"id": "EXTSCOPE", "kind": "complete_external_scope", "source": "a"},
+    {
+        "id": "EXTDEP",
+        "kind": "external_dependency_scope",
+        "dependency": "requests",
+        "allowed_sources": ["a"],
+    },
+    {
+        "id": "SIBLING",
+        "kind": "sibling_isolation",
+        "members": ["alpha", "beta"],
+        "include_type_checking": False,
+    },
+    {"id": "UNUSED", "kind": "unused_public", "source": "a"},
+    {"id": "IFACE", "kind": "interface_boundary", "include_type_checking": False},
+    {"id": "LAYERS", "kind": "layer_order", "layers": ["alpha", "beta"]},
+]
+
+
+def _with_every_class(root: Path) -> None:
+    node = root / ".archkeel.json"
+    document = json.loads(node.read_text())
+    for rule in CLASSES:
+        rule.update(rationale="Plant.", provenance=["docs/target.md"], decided_by="architect")
+    document["rules"] += CLASSES
+    node.write_text(json.dumps(document))
+    commit_tree(root)
+
+
+def _same_module_in_beta(root: Path) -> None:
+    """Move the beta part to the namespace `a`: it then holds the module `a.x` of the alpha part."""
+    shutil.move(root / "beta/src/b", root / "beta/src/a")
+    (root / "beta/src/a/y.py").rename(root / "beta/src/a/x.py")
+    (root / "beta/src/a/x.py").write_text("def run():\n    return 2\n")
+    (root / "beta/src/a/archkeel.toml").write_text(
+        '[scan]\nlanguage = "python"\nroots = ["beta/src"]\nnamespace = "a"\n'
+    )
+    node = root / "beta/src/a/.archkeel.json"
+    document = json.loads(node.read_text())
+    document.pop("requires")
+    node.write_text(json.dumps(document))
+    commit_tree(root)
+
+
+def test_two_parts_with_distinct_module_names_run_and_the_edge_resolves(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _repo(tmp_path)
+    code, document = _validate(root, release_core, monkeypatch)
+    assert (code, document["status"]) == (0, "PASS"), document.get("refusal")
+    assert [row["part"] for row in document["frame"]["coverage"]] == ["alpha", "beta"]
+    # The import `b.y -> a.x` is an edge of the joined run: without its grant the run fails on it.
+    node = root / "beta/src/b/.archkeel.json"
+    beta = json.loads(node.read_text())
+    beta.pop("requires")
+    node.write_text(json.dumps(beta))
+    commit_tree(root)
+    code, document = _validate(root, release_core, monkeypatch)
+    assert (code, document["status"]) == (1, "FAIL")
+    rows = document["frame"]["details"]["REQUIRES"]
+    assert [(row["source"], row["target"]) for row in rows] == [("b.y", "a.x")]
+
+
+def test_two_parts_that_hold_the_same_module_name_are_refused_by_name(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _repo(tmp_path)
+    _same_module_in_beta(root)
+    _with_every_class(root)
+    code, document = _validate(root, release_core, monkeypatch, "report", "--topology")
+    # A refusal by name: the run is UNKNOWN (exit 3) and no rule reads PASS.
+    assert (code, document["status"], document["exit_code"]) == (3, "UNKNOWN", 3)
+    frame = document["frame"]
+    assert "PASS" not in {verdict for _, verdict in frame["rules"].values()}
+    # (1) The refusal names the module and each part that holds it, by namespace and scan roots.
+    refusal = (
+        "the parts of the system cannot be joined: "
+        'DuplicateModule: the module "a" is held by 2 parts: '
+        'namespace ["a"] with scan roots ["alpha/src"]; '
+        'namespace ["a"] with scan roots ["beta/src"]'
+    )
+    gaps = frame["gaps"]
+    held = {gap["subject"]: gap["reason"] for gap in gaps if gap["kind"] == "tree_scope"}
+    # (3) Each rule that reads the joined graph is held with the refusal: none reads PASS.
+    assert set(held) == {"CYCLES", "REQUIRES", *(rule["id"] for rule in CLASSES)}
+    assert set(held.values()) == {refusal}
+    # (2) The topology of the ambiguous join is empty and says that it is incomplete.
+    topology = frame["topology"]
+    assert topology["complete"] is False and topology["gaps"]
+    assert {key: topology["total"][key] for key in ("components", "modules", "edges")} == {
+        "components": 0,
+        "modules": 0,
+        "edges": 0,
+    }
+    assert topology["modules"] == topology["edges"] == topology["components"] == []
+    text = io.StringIO()
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    with contextlib.redirect_stdout(text):
+        core_only.run(["validate", "--system", "--root", str(root), "--config", ALPHA, "--text"])
+    assert 'the module "a" is held by 2 parts' in text.getvalue(), text.getvalue()

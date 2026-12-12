@@ -12,7 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_store import SnapshotIdentity, cache_path, open_snapshot, publish_snapshot
+from archkeel.explorer.snapshot.store import (
+    SnapshotIdentity,
+    cache_path,
+    open_snapshot,
+    publish_snapshot,
+)
 
 
 def _populate(db: sqlite3.Connection) -> None:
@@ -20,11 +25,11 @@ def _populate(db: sqlite3.Connection) -> None:
     db.execute("INSERT INTO fact VALUES ('known')")
 
 
-def test_identity_reuse_and_format(tmp_path: Path) -> None:
+def test_same_identity_rebuilds_and_keeps_format(tmp_path: Path) -> None:
     identity = SnapshotIdentity("rev", "policy", "source")
     path = cache_path(tmp_path, tmp_path, identity)
     publish_snapshot(path, identity, _populate, "UNKNOWN")
-    publish_snapshot(path, identity, lambda db: pytest.fail("recollected"), "UNKNOWN")
+    publish_snapshot(path, identity, _populate, "UNKNOWN")
     with open_snapshot(path) as db:
         assert db.execute("SELECT name FROM fact").fetchone()["name"] == "known"
         assert db.execute("SELECT coverage FROM snapshot").fetchone()[0] == "UNKNOWN"
@@ -41,10 +46,8 @@ def test_identity_reuse_and_format(tmp_path: Path) -> None:
         pass
 
 
-@pytest.mark.parametrize("version", [3, 4, 5, 6, 7, 8])
-def test_previous_snapshot_stays_readable_after_projection_upgrade(
-    tmp_path: Path, version: int
-) -> None:
+@pytest.mark.parametrize("version", [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17])
+def test_previous_snapshot_is_refused_after_frame_upgrade(tmp_path: Path, version: int) -> None:
     identity = SnapshotIdentity("rev", "policy", "source")
     path = cache_path(tmp_path, tmp_path, identity)
     publish_snapshot(path, identity, _populate, "UNKNOWN")
@@ -53,17 +56,48 @@ def test_previous_snapshot_stays_readable_after_projection_upgrade(
         db.execute(f"PRAGMA user_version={version}")
     path.rename(previous)
     assert previous != path
-    with open_snapshot(previous, identity) as db:
-        assert tuple(db.execute("SELECT source,contract FROM snapshot").fetchone()) == (
-            "source",
-            "policy",
-        )
+    with pytest.raises(ValueError, match="unsupported Explorer snapshot format"):
+        with open_snapshot(previous, identity):
+            pass
     publish_snapshot(path, identity, _populate, "UNKNOWN")
     with open_snapshot(path, identity) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 9
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 23
 
 
-def test_interrupted_build_and_concurrent_reuse(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", [20, 21, 22])
+def test_previous_snapshot_remains_readable(tmp_path: Path, version: int) -> None:
+    identity = SnapshotIdentity("rev", "policy", "source")
+    path = cache_path(tmp_path, tmp_path, identity)
+    publish_snapshot(path, identity, _populate, "UNKNOWN")
+    with closing(sqlite3.connect(path)) as db:
+        db.execute(f"PRAGMA user_version={version}")
+    old = path.with_name(identity.key(version) + ".sqlite3")
+    path.rename(old)
+    with open_snapshot(old, identity) as db:
+        assert db.execute("SELECT name FROM fact").fetchone()[0] == "known"
+
+
+def test_a_previous_snapshot_with_boundary_hints_is_not_served(tmp_path: Path) -> None:
+    identity = SnapshotIdentity("rev", "policy", "source")
+    path = cache_path(tmp_path, tmp_path, identity)
+
+    def old_snapshot(db: sqlite3.Connection) -> None:
+        db.execute("CREATE TABLE relation(id TEXT)")
+        db.execute("INSERT INTO relation VALUES ('relation:boundary:old')")
+
+    publish_snapshot(path, identity, old_snapshot, "UNKNOWN")
+    previous = path.with_name(identity.key(9) + ".sqlite3")
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("PRAGMA user_version=9")
+    path.rename(previous)
+    with (
+        pytest.raises(ValueError, match="unsupported Explorer snapshot format"),
+        open_snapshot(previous),
+    ):
+        pass
+
+
+def test_interrupted_build_and_concurrent_rebuild(tmp_path: Path) -> None:
     identity = SnapshotIdentity("rev", "policy", "source")
     path = cache_path(tmp_path, tmp_path, identity)
 
@@ -87,7 +121,7 @@ def test_interrupted_build_and_concurrent_reuse(tmp_path: Path) -> None:
         ]
         for job in jobs:
             job.result()
-    assert called == [True]
+    assert called == [True, True]
 
 
 def test_global_budget_and_active_readers(tmp_path: Path) -> None:
@@ -133,7 +167,7 @@ def test_process_crash_keeps_last_snapshot(tmp_path: Path) -> None:
             "-c",
             """import os, sys
 from pathlib import Path
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 
 def crash(db):
     db.execute("CREATE TABLE partial(x)")

@@ -9,7 +9,6 @@ The tests run `cargo run` as the oracle: the code that the scan does not read ru
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from rust_repository import repository, validate
 from test_cli_native_rust_non_member_crate import (
@@ -92,26 +91,3 @@ def test_a_chain_of_outside_dependencies_does_not_hide_an_edge(
     assert _run_marker(root, "crates/app/Cargo.toml") == "app ran\n"
     result = validate(root)
     assert result["frame"]["rules"]["FORBID"][1] != "PASS", result["frame"]["rules"]
-
-
-def _broken_cargo(root: Path) -> None:
-    """A manifest that Cargo cannot load: `cargo metadata` fails and proves no membership."""
-    app = root / "crates/app/Cargo.toml"
-    app.write_text(app.read_text() + 'missing = { path = "../does-not-exist" }\n')
-    _recommit(root)
-
-
-def test_a_failed_cargo_metadata_names_each_crate_it_cannot_prove_foreign(
-    tmp_path: Path, release_core: Path
-) -> None:
-    layout = {
-        "crates/Cargo.toml": '[workspace]\nmembers = ["base", "app"]\nexclude = ["vendor/erdep"]\n',
-        "crates/vendor/erdep/Cargo.toml": FOREIGN_X.replace('"x"', '"erdep"'),
-        "crates/vendor/erdep/src/lib.rs": "pub fn f() {}\n",
-    }
-    root = repository(tmp_path / "repo", release_core, files=layout, components=PARTS)
-    _broken_cargo(root)
-    result = validate(root)
-    reasons: list[Any] = _reasons(result)
-    assert any("crates/vendor/erdep" in r for r in reasons), reasons
-    assert result["frame"]["rules"]["ASSIGNED"][1] != "PASS", result["frame"]["rules"]

@@ -42,10 +42,7 @@
     keeps the schema name, so the bytes do not change. A kind word comes from an exhaustive
     match (`report -> contract`, down the crate order of AD-382), not from a serde fallback.
 11. The no-language test reads `report` and its subdirectories, except test files.
-12. The `compile_fail` attempts: the run proof in `native/model-barrier` (21 to 24), the report
-    in the document tests of `report/src/lib.rs` (R1 to R4), `evaluate` in `eval/src/lib.rs`
-    (E1). A document test compiles as an outside crate. The barrier crate is below `eval` and
-    `report` in the crate order of AD-382, so it does not use them, and no rule is changed.
+12. The `compile_fail` tests check the model, report and evaluator from outside their crates.
 
 **Seam for the wiring slice (review F4).** `core/src/rules.rs` counts `allowed_dependency` as a
 decided kind; the run proof skips it. The run proof of the report wins: the wiring slice deletes
@@ -65,6 +62,6 @@ code of a `compile_fail` test; `tests/test_native_report.py` runs the barrier wi
 `RUSTC_BOOTSTRAP=1` so that the codes are checked.
 
 **Tests.** `native/report/src/run_tests.rs`, `build_tests.rs`; `native/eval/src/external_tests.rs`
-(`a_sibling_rule_comes_only_from_the_contract_of_the_model`); the doctests 21 to 24 of
-`native/model-barrier`, R1 to R4, E1 and of `model/src/run.rs`; `tests/test_native_report.py`;
+(`a_sibling_rule_comes_only_from_the_contract_of_the_model`); doctests R1 to R4, E1 and those
+in `model/src/run.rs`; `tests/test_native_report.py`;
 `tests/test_native_core.py` (`test_the_model_the_evaluator_and_the_core_name_no_language`).

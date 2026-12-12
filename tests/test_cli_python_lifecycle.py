@@ -16,14 +16,13 @@ import re
 from pathlib import Path
 
 import pytest
-from corpus_support import commit_tree as commit
 from python_interface_plants import build
-from python_lifecycle_mounts import Variant, variants
-from python_lifecycle_mounts import build as build_variant
 from python_lifecycle_plants import Lifecycle, lifecycles
 from test_cli_native_python_imports import verdict
 
-CASES = lifecycles()
+# Not claimed: the plants with a `planned` public entry. In v6 only a grant (`requires`) or an
+# obligation is planned, so `interface.planned_built` has no plant here.
+CASES = [case for case in lifecycles() if not case.plant.planned]
 # What the core says for what 4.0.1 says: it cannot tell these two from a reached entry.
 UNREAD = {"interface.unused", "interface.missing"}
 
@@ -53,27 +52,5 @@ def test_the_core_names_each_finding_of_4_0_1_and_never_clears_one(
     assert "interface" not in str(result["frame"]["unsupported"]["rules"]) or core
 
 
-MOUNTS = variants()
-
-
-@pytest.mark.parametrize("variant", MOUNTS, ids=[variant.name for variant in MOUNTS])
-def test_a_mounted_contract_counts_only_the_imports_that_each_boundary_publishes(
-    release_core: Path, tmp_path: Path, variant: Variant
-) -> None:
-    root = build_variant(tmp_path / "p", variant)
-    commit(root)
-    result = verdict(release_core, root)
-    rows = result["frame"]["unsupported"]["rules"]
-    found = {
-        (match.group(1), match.group(2))
-        for name in rows
-        if (match := re.match(r"hygiene:(interface\.\w+):[^:]+?(/components/\S+?):", name))
-    }
-    if variant.four is None:
-        # 4.0.1 passes: the core decides each rule and holds no hygiene row.
-        assert found == set(), found
-        assert (result["status"], result["exit_code"]) == ("PASS", 0), result["frame"]["explained"]
-    else:
-        # 4.0.1 gives a finding at the pointer; the core gives a finding of its own code there.
-        assert found == {(variant.core, variant.four[1])}, (found, variant.four)
-        assert result["status"] != "PASS"
+# Not claimed (mounts are retired): a mounted contract counts only the imports that each boundary
+# publishes (`python_lifecycle_mounts.py`, deleted). A nested node publishes its own entries.

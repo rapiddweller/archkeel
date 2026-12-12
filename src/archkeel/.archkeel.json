@@ -1,0 +1,109 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell",
+  "responsibilities": [
+    "Deliver the result of one command to the person or tool that ran it: read the command line, hand one typed request to the Core, check the answer and print it as text or JSON.",
+    "Map the answer of the Core to one exit code: PASS 0, FAIL 1, UNKNOWN 2, and 2 for every refusal; the mapping adds no judgment.",
+    "Serve pinned snapshot queries and story actions over the local Studio HTTP and MCP interfaces, as reads of what the Core measured.",
+    "Read the project files of the command line (options, configuration and a missing configuration to draft) and run the local Studio HTTP server and its static routes.",
+    "For each in-scope declared interface operation, expose its existing snapshot definition evidence through the relationship_review query. Reuse the one full binding, unique definition, provider and observed FILE identity check; return the matching definition ID when established. Use only snapshot contract declarations, or live documents when their complete Core architecture revision exactly matches the evaluated revision and the read has no issues. An import, unresolved reexport, wrong provider, absent binding, duplicate definition or missing identity cannot establish a match. Missing or incomplete evidence is unknown, not proof of absence. Keep definition evidence separate from source location: publish a source reference only when the definition publishes one, and use the existing digest-checked source query to open it. A missing source reference does not erase the definition evidence. Do not infer a runtime implementation, coverage or an Eval verdict. Preserve bounded scope and incomplete-result notices.",
+    "Allow an exact provider and declared interface operation selector on relationship_review so bounded results can be completed without guessing; return the same snapshot definition evidence and preserve existing access pagination.",
+    "Read explicit optional system module part provenance and retain unknowns when it is absent or conflicting. Continue to accept valid older unqualified topology frames and partly unknown provenance; validate every published identity and preserve cross-part edges, counts, source evidence and the stored verdict. Never infer ownership from names or paths.",
+    "Read joined component-edge aggregates without assigning a single part to mixed or unknown origins. Preserve aggregate IDs, counts, pagination and source evidence; accept valid older unqualified frames and reject conflicting identities. Missing or truncated provenance stays unknown.",
+    "Treat incomplete or conflicting part provenance as unknown, including omitted facts under a bounded topology. Do not treat a partial frame as complete or invent, discard or merge its evidence, identities or counts. Validate the existing frame and preserve valid older unqualified frames.",
+    "Preserve the existing studio-http.rescan Python binding when the shared rescan owner moves: the old module directly re-exports the same attach_rescan function. Do not duplicate its implementation or add a wrapper. The function identity and external import stay compatible.",
+    "Read the optional topology target_holds field as typed references to the existing Core locations map, without parsing gap text. Validate all identities, explicit parts and bounds; preserve distinct occurrences and missing or truncated evidence as unknown. Make a source link only when the hold and evidence both name the same valid explicit part and that evidence ID has one known matching location. Missing, duplicate or conflicting Part or Evidence identity never yields a source link, even when locations contains that ID. Older frames without the field stay readable. Do not infer a target, verdict, proof or source location.",
+    "For the existing snapshot map and call scope, associate a part-qualified module with a component-owned module only when explicit compatible part and observed FILE identity identify one unambiguous owner and one candidate. A matching name or path alone is not proof; a missing, conflicting or duplicated identity remains unknown, including incomplete part coverage. Preserve original relationship IDs, endpoints, kind, resolution, counts and source evidence. Expose bounded original relationship records with a typed unknown scope-attribution state when a candidate cannot be associated, without asserting that it belongs to the selected scope, changing its call resolution, creating a target, or hiding it. Publish pagination and truncation truthfully. Accept older unqualified snapshots without upgrading their attribution to known. Reuse existing map, source and snapshot mechanisms; do not make a new topology or evaluation.",
+    "Extend the existing MapEdge scope_class enum with unknown for a bounded original relationship whose attribution to the requested map scope is unproved. Keep source and target as their original published element IDs, and keep the original ID, kind, resolution, count and evidence; set drawn false. Such a record is a candidate, not an assertion that it belongs to the scope. Include it once in the existing map edge pagination and its typed per-scope counters; do not merge it into known internal or boundary counts. If the bounded candidate set or its evidence is incomplete, publish the existing incompleteness and continuation information rather than claiming exhaustion. Preserve established edge identities and counts and existing map behavior for proven relationships. Extend the existing shared MapPage schema and its decoders together; treat older payloads without unknown rows as readable without inferring complete attribution.",
+    "For the existing relations query with scope unlinked_calls, preserve and paginate each original relation once while distinguishing scope attribution from call resolution. Add an optional typed scope_attribution field to each returned relation in that query: known or unknown. Unknown identifies a bounded candidate whose membership in the requested scope is unproved; it does not assert membership or change target, resolution, source evidence or verdict. Preserve known relation behavior, original IDs, endpoints and counts. Missing, ambiguous or truncated part and FILE identity remains unknown, including older unqualified snapshots. Show incomplete candidate coverage honestly. Extend the existing response reader and consumers together; do not create a new query or resolver."
+  ],
+  "forbidden_responsibilities": [
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it.",
+    "Collect architecture facts or read source code to judge it.",
+    "Widen what a component may use: a grant is a decision of a person, never a copy of what the code uses."
+  ],
+  "provides": [
+    {
+      "id": "studio-http",
+      "operations": [
+        {
+          "name": "query",
+          "binding": "archkeel.explorer_queries:query"
+        },
+        {
+          "name": "contract",
+          "binding": "archkeel.cli.core_contract:read_tree"
+        },
+        {
+          "name": "contract_revision",
+          "binding": "archkeel.cli.core_contract:read_revision"
+        },
+        {
+          "name": "contract_edit",
+          "binding": "archkeel.cli.core_contract:run_edit"
+        },
+        {
+          "name": "rescan",
+          "binding": "archkeel.cli.core_explorer_runs:attach_rescan"
+        },
+        {
+          "name": "stories",
+          "binding": "archkeel.explorer_stories:list_stories"
+        },
+        {
+          "name": "story",
+          "binding": "archkeel.explorer_stories:read_story"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "native-core",
+      "rationale": "Cross-process JSON-over-stdio protocol boundary (archkeel-core-scan-2): the Python shell launches archkeel-core via subprocess for scans, contract reads, contract edits, and rule catalog queries; never a static source import.",
+      "decided_by": "agent",
+      "through": [
+        "core-protocol.scan",
+        "core-protocol.contract",
+        "core-protocol.contract_edit",
+        "core-protocol.rules"
+      ]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Open, publish and pin snapshots and share rescan history across Studio and MCP.",
+      "decided_by": "agent",
+      "through": [
+        "snapshots.open_snapshot",
+        "snapshots.publish_snapshot",
+        "snapshots.cache_path",
+        "snapshots.repository_writer",
+        "snapshots.snapshot_lease",
+        "snapshots.read_snapshot_context",
+        "snapshots.read_system_map",
+        "snapshots.attach_rescan"
+      ],
+      "uses": [
+        {
+          "type": "SnapshotIdentity",
+          "members": [
+            "revision",
+            "contract",
+            "source"
+          ]
+        },
+        {
+          "type": "Run",
+          "members": [
+            "path",
+            "at"
+          ]
+        },
+        {
+          "type": "Path",
+          "members": []
+        }
+      ]
+    }
+  ]
+}

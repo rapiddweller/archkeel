@@ -1,0 +1,68 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Check relationship review of member access against the real core."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from test_explorer_review_query import make_repo, node, req, resolve_core_bin, scan_repo
+from test_explorer_review_query import studio_assets as studio_assets
+
+from archkeel.explorer_queries import query
+
+
+@pytest.fixture(scope="session")
+def core_bin() -> Path:
+    return resolve_core_bin()
+
+
+def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
+    tmp_path: Path, core_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "uses_neg"
+    prov = node(
+        "provider",
+        provides=[
+            {"id": "api", "operations": [{"name": "Item", "binding": "app.provider.api:Item"}]}
+        ],
+        types=[
+            {
+                "kind": "opaque",
+                "name": "Item",
+                "binding": "app.provider.api:Item",
+                "methods": [{"name": "ok"}, {"name": "secret"}],
+            }
+        ],
+    )
+    cons = req(["api.Item"], uses=[{"type": "Item", "members": ["ok"]}])
+    make_repo(
+        root,
+        "from app.provider.api import Item\n"
+        "def run(item: Item) -> tuple[str, str]:\n    return item.ok(), item.secret()\n",
+        "class Item:\n"
+        "    def ok(self) -> str:\n        return 'ok'\n"
+        "    def secret(self) -> str:\n        return 'raw'\n",
+        prov,
+        cons,
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    current, digests = fp() or (None, None)
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider"},
+        current=current,
+        digests=digests,
+    )
+    assert review["contract_grants"][0]["uses"] == [{"type": "Item", "members": ["ok"]}]
+    assert any(":uses:Item.secret" in str(f.get("observed_binding")) for f in review["findings"])
+    secret = [s for s in review["observed_accesses"] if "secret" in str(s.get("binding"))]
+    assert secret and all(
+        s["condition"] == "uncovered" and s["finding_ids"] and s["causes"] for s in secret
+    )
+    ok = [s for s in review["observed_accesses"] if s.get("binding") == "app.provider.api:Item.ok"]
+    assert ok and all(s["condition"] == "covered" for s in ok)

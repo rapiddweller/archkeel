@@ -131,7 +131,6 @@ def _scan(
         _sources(a, manifest),
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     return root, runtime_statuses(validate(root))
 
@@ -145,12 +144,22 @@ def _cargo_run(root: Path) -> str:
     return done.stdout.strip()
 
 
+def assert_runtime_window(frame: dict[str, Any], file: str, line: int) -> None:
+    """The unapproved window is its own finding (AD-2260 rule 9): the row is FAIL and the site is
+    in the inventory of indirect calls. `file` is the module file of the v6 layout (`a/mod.rs`)."""
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    assert any(
+        row["site"]["file"] == file and row["site"]["line"] == line
+        for row in frame["rust_indirect_calls"]["windows"]
+    ), frame["rust_indirect_calls"]
+
+
 def _hit0_scan(
     tmp_path: Path,
     core: Path,
     monkeypatch: pytest.MonkeyPatch,
     files: dict[str, str],
-) -> tuple[Path, dict[str, str]]:
+) -> tuple[Path, dict[str, Any]]:
     """The fixture with `b::hit0` and the given `c`, `d` and `a`."""
     hit0 = "\npub fn hit0() {\n    HITS.fetch_add(1, Ordering::SeqCst);\n}\n"
     use_worker_facts_cache(tmp_path, monkeypatch)
@@ -160,6 +169,5 @@ def _hit0_scan(
         {**_sources(A_CLOSURE_B), "crates/app/src/b.rs": B + hit0, **files},
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
-    return root, runtime_statuses(validate(root))
+    return root, validate(root)["frame"]

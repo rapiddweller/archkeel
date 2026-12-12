@@ -1,0 +1,958 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-report",
+  "responsibilities": [
+    "Publish the verification result of one run, once: the ruling of the frame, the typed evidence and the key `verification` with its counts, findings, gaps, unknown rules, premises and windows (AD-361, AD-388).",
+    "Preserve the semantics of Eval: write each status and rule verdict as Eval decided it, with the violation evidence, the explain part and the premises of each pass (AD-2610, AD-484, AD-664).",
+    "Encode the run proof and the rule kinds; name ruling errors and the reasons of UNKNOWN.",
+    "Build the bounded topology and the Explorer records from the model and the validated source records, and project the typed data of the harness rows.",
+    "Write the bytes of one engine frame of the core, and refuse a part of the core that holds a key of the ruling.",
+    "Publish the module part retained by the existing model in the existing optional topology part field. Do not infer a part from names, paths, FILE identities, contracts or missing data; unavailable or conflicting provenance remains unknown.",
+    "Preserve the joined system topology, its cross-part relationships, identities, counts, bounds and completeness when publishing part provenance. Do not present an unknown module or edge part as known.",
+    "Preserve each published fact or origin fact with its own known part and its existing truncation or completeness limits. Do not assign one part to a component-edge aggregate that combines parts or whose contributing part is unknown. Keep every observed relation and its counts visible; do not infer missing part attribution from a bounded evidence list.",
+    "Keep each existing joined component-edge aggregate, its ID and count when it combines parts. Publish a fact part only from its explicit collector origin; unknown or truncated contributors leave aggregate provenance unknown, not complete.",
+    "Receive each Facts value with its explicit optional collector part. Match fact and origin identities within that part; a collision, absent part or incomplete evidence cannot prove attribution. Preserve aggregate identities and counts.",
+    "For each aggregate import fact and origin, read its part only through the Graph provenance lookups. A fact and each cited evidence identity must resolve uniquely to the same part; otherwise leave the part unknown and mark provenance incomplete. Preserve aggregate IDs, counts, pagination, verdicts and old unqualified frames. Never infer complete provenance from a bounded list.",
+    "Resolve each collected import target through its explicit origin part and the Graph target lookup. Never select one part's target for another part with the same import ID. Recompute affected module edges with the existing target, resolution, EDGE identity and count rules; retain unaffected module edges, component-edge aggregates, verdicts and old unqualified frames. A previously incorrect module edge may change or disappear. If an origin or target is not proved, keep its evidence and expose incomplete coverage, never invent a target.",
+    "When an import target cannot be established, retain its original fact ID, source module, optional explicitly proven part and evidence references in an optional typed target_holds field of the existing topology frame. Each row has fact_id, source, optional part, evidence, evidence_total and evidence_truncated; each evidence entry has its original ID and an optional part only when the Graph evidence lookup uniquely proves that same part. The field has items, total and truncated. Bound items by the existing edges budget and evidence entries by the existing evidence_per_edge budget. Preserve every occurrence without merging ambiguous identities. State a topology gap and retain incomplete or truncated evidence as unknown. Do not invent a target, edge, verdict, proof or source location. Preserve existing edge IDs, counts, component aggregates and previously published frames."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a run verdict, or inferring one from the model, the evaluator or the contract.",
+    "Rendering a page or any markup: the interactive view belongs to Studio and the human text to the shell, which both read the published result.",
+    "Counting or grouping anywhere else: this crate is the one place that counts.",
+    "Using the core or a collector runner, or linking a collector (AD-359, AD-406).",
+    "Checking a collector payload: Store validates it once."
+  ],
+  "layer": "report",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "answer_sections",
+          "binding": "native.archkeel_report:answer_sections",
+          "signature": {
+            "parameters": [
+              {
+                "name": "graph_model",
+                "type": {
+                  "tuple": [
+                    {
+                      "result": [
+                        "native-model.Graph",
+                        "native-model.Reason"
+                      ]
+                    },
+                    {
+                      "result": [
+                        "native-model.Model",
+                        "native-model.Reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "outcomes",
+                "type": {
+                  "list": {
+                    "tuple": [
+                      "native-model.Model",
+                      {
+                        "list": "native-eval.Outcome"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "sections",
+                "type": {
+                  "list": "Section"
+                }
+              }
+            ],
+            "returns": {
+              "list": "SectionAnswer"
+            }
+          }
+        },
+        {
+          "name": "explorer_parts",
+          "binding": "native.archkeel_report:explorer_parts",
+          "signature": {
+            "parameters": [
+              {
+                "name": "reply",
+                "type": {
+                  "optional": {
+                    "tuple": [
+                      "native-facts.Facts",
+                      "bool"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "enabled",
+                "type": "bool"
+              },
+              {
+                "name": "entry_points",
+                "type": {
+                  "optional": "native-facts.EntryPoints"
+                }
+              }
+            ],
+            "returns": {
+              "list": "ExplorerPart"
+            }
+          }
+        },
+        {
+          "name": "project_topology",
+          "binding": "native.archkeel_report:project_topology",
+          "signature": {
+            "parameters": [
+              {
+                "name": "model",
+                "type": {
+                  "result": [
+                    "native-model.Model",
+                    "native-model.Reason"
+                  ]
+                }
+              },
+              {
+                "name": "facts",
+                "type": {
+                  "list": {
+                    "tuple": [
+                      {
+                        "optional": "text"
+                      },
+                      "native-facts.Facts"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "scope",
+                "type": "native-eval.RunScope"
+              },
+              {
+                "name": "links",
+                "type": {
+                  "map": [
+                    "text",
+                    {
+                      "list": "text"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "explorer",
+                "type": "bool"
+              }
+            ],
+            "returns": "Topology"
+          }
+        },
+        {
+          "name": "render_ruling",
+          "binding": "native.archkeel_report:render_ruling",
+          "signature": {
+            "parameters": [
+              {
+                "name": "observed",
+                "type": {
+                  "optional": "native-model.Model"
+                }
+              },
+              {
+                "name": "named",
+                "type": "Named"
+              },
+              {
+                "name": "evaluated",
+                "type": "native-eval.Evaluated"
+              },
+              {
+                "name": "keep_links",
+                "type": "bool"
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "tuple": [
+                    "Ruling",
+                    {
+                      "map": [
+                        "text",
+                        {
+                          "list": "text"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "split_sections",
+          "binding": "native.archkeel_report:split_sections",
+          "signature": {
+            "parameters": [
+              {
+                "name": "answers",
+                "type": {
+                  "list": "SectionAnswer"
+                }
+              }
+            ],
+            "returns": {
+              "tuple": [
+                {
+                  "map": [
+                    "text",
+                    {
+                      "list": "text"
+                    }
+                  ]
+                },
+                {
+                  "map": [
+                    "text",
+                    "text"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "EngineFrame",
+      "binding": "native.archkeel_report:EngineFrame",
+      "methods": [
+        {
+          "name": "into_document",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "EngineFrame"
+              }
+            ],
+            "returns": {
+              "map": [
+                "text",
+                "text"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Explain",
+      "binding": "native.archkeel_report:Explain"
+    },
+    {
+      "kind": "opaque",
+      "name": "ExplorerPart",
+      "binding": "native.archkeel_report:ExplorerPart"
+    },
+    {
+      "kind": "record",
+      "name": "Named",
+      "binding": "native.archkeel_report:Named",
+      "fields": [
+        {
+          "name": "rules",
+          "type": {
+            "map": [
+              "text",
+              "native-model.Reason"
+            ]
+          }
+        },
+        {
+          "name": "notes",
+          "type": {
+            "map": [
+              "text",
+              "text"
+            ]
+          }
+        },
+        {
+          "name": "contract",
+          "type": {
+            "optional": {
+              "tuple": [
+                "text",
+                "native-facts.GapKind"
+              ]
+            }
+          }
+        },
+        {
+          "name": "fixed_runtime_load",
+          "type": {
+            "optional": "native-contract.FixedRuntimeLoadRule"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "ObservedFile",
+      "binding": "native.archkeel_report:ObservedFile"
+    },
+    {
+      "kind": "enumeration",
+      "name": "RuleReasons",
+      "binding": "native.archkeel_report:RuleReasons",
+      "values": [
+        {
+          "name": "Each",
+          "fields": [
+            {
+              "name": "value",
+              "type": {
+                "map": [
+                  "text",
+                  "text"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Ruling",
+      "binding": "native.archkeel_report:Ruling",
+      "methods": [
+        {
+          "name": "frame",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ruling"
+              },
+              {
+                "name": "parts",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "EngineFrame",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "explain",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ruling"
+              },
+              {
+                "name": "gaps",
+                "type": {
+                  "list": "native-model.CoverageGap"
+                }
+              },
+              {
+                "name": "unresolved_imports",
+                "type": {
+                  "list": "native-model.UnresolvedImport"
+                }
+              }
+            ],
+            "returns": "Explain"
+          }
+        },
+        {
+          "name": "scope",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ruling"
+              }
+            ],
+            "returns": "native-eval.RunScope"
+          }
+        },
+        {
+          "name": "unsupported",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ruling"
+              }
+            ],
+            "returns": "RuleReasons"
+          }
+        },
+        {
+          "name": "causes",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ruling"
+              }
+            ],
+            "returns": {
+              "map": [
+                "text",
+                "native-model.Reason"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "SectionAnswer",
+      "binding": "native.archkeel_report:SectionAnswer"
+    },
+    {
+      "kind": "enumeration",
+      "name": "Section",
+      "binding": "native.archkeel_report:Section",
+      "values": [
+        "Metrics",
+        "Declarations",
+        "ScopeObservations",
+        "Packages",
+        "Modules",
+        "Symbols",
+        "Imports",
+        "DependencyEdges",
+        "PathObservations",
+        "Cycles",
+        "Calls",
+        "References",
+        "Bindings",
+        "TypingSignals",
+        "Constructs",
+        "Contexts",
+        "ContextEvidence",
+        "Violations",
+        "Unknowns",
+        "Evidence"
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Topology",
+      "binding": "native.archkeel_report:Topology"
+    },
+    {
+      "kind": "opaque",
+      "name": "Verification",
+      "binding": "native.archkeel_report:Verification"
+    }
+  ],
+  "decided_by": "architect",
+  "requires": [
+    {
+      "component": "native-contract",
+      "rationale": "report reads and writes the architecture through the typed interface of the contract: head_of.",
+      "decided_by": "agent",
+      "through": [
+        "public.head_of"
+      ],
+      "uses": [
+        {
+          "type": "Component",
+          "members": []
+        },
+        {
+          "type": "ComponentLabel",
+          "members": []
+        },
+        {
+          "type": "Contract",
+          "members": []
+        },
+        {
+          "type": "ContractDigest",
+          "members": []
+        },
+        {
+          "type": "Declarations",
+          "members": []
+        },
+        {
+          "type": "FixedRuntimeLoadRule",
+          "members": []
+        },
+        {
+          "type": "ItemId",
+          "members": []
+        },
+        {
+          "type": "Lifecycle",
+          "members": []
+        },
+        {
+          "type": "Package",
+          "members": []
+        },
+        {
+          "type": "Requirement",
+          "members": []
+        },
+        {
+          "type": "Rule",
+          "members": []
+        },
+        {
+          "type": "RuleKind",
+          "members": []
+        },
+        {
+          "type": "Selector",
+          "members": []
+        },
+        {
+          "type": "WindowPattern",
+          "members": []
+        }
+      ]
+    },
+    {
+      "component": "native-eval",
+      "rationale": "report reads rule shapes from eval metadata to build explain sections.",
+      "decided_by": "agent",
+      "through": [
+        "metadata.shape"
+      ],
+      "uses": [
+        {
+          "type": "AccessDecision",
+          "members": []
+        },
+        {
+          "type": "AccessVerdict",
+          "members": []
+        },
+        {
+          "type": "Cited",
+          "members": []
+        },
+        {
+          "type": "Conformity",
+          "members": []
+        },
+        {
+          "type": "ConstructViolation",
+          "members": []
+        },
+        {
+          "type": "CycleStep",
+          "members": []
+        },
+        {
+          "type": "Cyclic",
+          "members": []
+        },
+        {
+          "type": "Evaluated",
+          "members": []
+        },
+        {
+          "type": "EvidenceOrigin",
+          "members": []
+        },
+        {
+          "type": "Inventory",
+          "members": []
+        },
+        {
+          "type": "Layered",
+          "members": []
+        },
+        {
+          "type": "MismatchedSignature",
+          "members": []
+        },
+        {
+          "type": "Outcome",
+          "members": []
+        },
+        {
+          "type": "Published",
+          "members": []
+        },
+        {
+          "type": "RejectedApproval",
+          "members": []
+        },
+        {
+          "type": "RulePremise",
+          "members": [
+            "ExactSource"
+          ]
+        },
+        {
+          "type": "RuleResult",
+          "members": []
+        },
+        {
+          "type": "RunScope",
+          "members": []
+        },
+        {
+          "type": "RuntimeLoad",
+          "members": []
+        },
+        {
+          "type": "Shape",
+          "members": []
+        },
+        {
+          "type": "UmlDiff",
+          "members": []
+        },
+        {
+          "type": "UmlOutcome",
+          "members": []
+        },
+        {
+          "type": "UmlResult",
+          "members": []
+        },
+        {
+          "type": "Violation",
+          "members": []
+        },
+        {
+          "type": "WindowApprovals",
+          "members": []
+        },
+        {
+          "type": "WindowDecision",
+          "members": []
+        }
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "report builds or reads typed evidence with the shared kernel: stable_id.",
+      "decided_by": "agent",
+      "through": [
+        "public.stable_id"
+      ],
+      "uses": [
+        {
+          "type": "AttributeDeclaration",
+          "members": []
+        },
+        {
+          "type": "CallData",
+          "members": []
+        },
+        {
+          "type": "CallFact",
+          "members": []
+        },
+        {
+          "type": "CallOperation",
+          "members": []
+        },
+        {
+          "type": "CallableData",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "ClassKind",
+          "members": []
+        },
+        {
+          "type": "CommonData",
+          "members": []
+        },
+        {
+          "type": "DirectCall",
+          "members": []
+        },
+        {
+          "type": "EntryPoint",
+          "members": []
+        },
+        {
+          "type": "EntryPoints",
+          "members": []
+        },
+        {
+          "type": "EvidenceId",
+          "members": []
+        },
+        {
+          "type": "FactId",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "Fields",
+          "members": []
+        },
+        {
+          "type": "FileFact",
+          "members": []
+        },
+        {
+          "type": "FileMeasures",
+          "members": []
+        },
+        {
+          "type": "GapKind",
+          "members": []
+        },
+        {
+          "type": "ImportData",
+          "members": []
+        },
+        {
+          "type": "ImportFact",
+          "members": []
+        },
+        {
+          "type": "IndirectSite",
+          "members": []
+        },
+        {
+          "type": "InventoryStatus",
+          "members": []
+        },
+        {
+          "type": "MemberInventory",
+          "members": []
+        },
+        {
+          "type": "MemberKind",
+          "members": []
+        },
+        {
+          "type": "MethodKind",
+          "members": []
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "PageLoad",
+          "members": []
+        },
+        {
+          "type": "Parameter",
+          "members": []
+        },
+        {
+          "type": "PropertyBinding",
+          "members": []
+        },
+        {
+          "type": "RouteWithheld",
+          "members": []
+        },
+        {
+          "type": "Site",
+          "members": []
+        },
+        {
+          "type": "Status",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "TypeShape",
+          "members": []
+        },
+        {
+          "type": "ValueData",
+          "members": []
+        },
+        {
+          "type": "VisibilityDetail",
+          "members": []
+        },
+        {
+          "type": "WrittenCallTarget",
+          "members": []
+        },
+        {
+          "type": "Target",
+          "members": []
+        }
+      ]
+    },
+    {
+      "component": "native-model",
+      "rationale": "report reads ownership claims and evidence formatters from model.",
+      "decided_by": "agent",
+      "through": [
+        "ownership.claims",
+        "evidence.gap_kind",
+        "evidence.indirect_anchor",
+        "evidence.kind_word"
+      ],
+      "uses": [
+        {
+          "type": "AbsentSymbol",
+          "members": []
+        },
+        {
+          "type": "Applied",
+          "members": []
+        },
+        {
+          "type": "Cause",
+          "members": []
+        },
+        {
+          "type": "ComponentRelationship",
+          "members": []
+        },
+        {
+          "type": "CoverageGap",
+          "members": []
+        },
+        {
+          "type": "Cycle",
+          "members": []
+        },
+        {
+          "type": "Edge",
+          "members": []
+        },
+        {
+          "type": "FixedRuntimeLoad",
+          "members": []
+        },
+        {
+          "type": "Graph",
+          "members": [
+            "part_of_module",
+            "part_of_import",
+            "part_of_evidence",
+            "target_of_import"
+          ]
+        },
+        {
+          "type": "Import",
+          "members": [
+            "origin_part"
+          ]
+        },
+        {
+          "type": "Incomplete",
+          "members": []
+        },
+        {
+          "type": "InterfaceHold",
+          "members": []
+        },
+        {
+          "type": "Level",
+          "members": []
+        },
+        {
+          "type": "Model",
+          "members": [
+            "default_rules"
+          ]
+        },
+        {
+          "type": "PairOrigin",
+          "members": []
+        },
+        {
+          "type": "PremiseKind",
+          "members": []
+        },
+        {
+          "type": "Reason",
+          "members": []
+        },
+        {
+          "type": "Resolved",
+          "members": []
+        },
+        {
+          "type": "UmlGap",
+          "members": []
+        },
+        {
+          "type": "UnresolvedImport",
+          "members": []
+        },
+        {
+          "type": "Unsupported",
+          "members": []
+        },
+        {
+          "type": "UsedPremise",
+          "members": []
+        },
+        {
+          "type": "Window",
+          "members": []
+        },
+        {
+          "type": "WindowComponent",
+          "members": []
+        },
+        {
+          "type": "WindowOrigin",
+          "members": []
+        }
+      ]
+    }
+  ]
+}

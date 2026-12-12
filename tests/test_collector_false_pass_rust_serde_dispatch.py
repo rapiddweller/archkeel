@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,16 +14,17 @@ from typing import Any
 
 import pytest
 from core_support import runtime_statuses as statuses
-from rust_repository import APP, BASE, assert_open_pair, component, repository, rule, validate
+from rust_repository import APP, BASE, claims, component, repository, rule, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="Rust runs the fixtures")
 
 PRODUCER = "native.app.producer"
 RECORD = "native.base_crate.record"
 SKIP = "native.base_crate.skip"
-RECORD_FILE = "crates/base/src/record.rs"
+RECORD_FILE = "crates/base/src/record/mod.rs"
 RECORD_SOURCE = """\
-#[derive(serde::Serialize)]
+use serde::Serialize;
+#[derive(Serialize)]
 pub struct Record {
     #[serde(default, skip_serializing_if = "crate::skip::omitted")]
     pub field: Option<u8>,
@@ -48,11 +50,47 @@ pub fn encode_field<T: crate::skip::Present>(field: &T) -> bool {
 """
 
 
-def _exact(label: str, needs: tuple[str, ...], *modules: str) -> dict[str, Any]:
-    return {**component(label, label, needs), "packages": [], "exact_modules": list(modules)}
+def _missing_crates() -> list[str]:
+    lock = (Path(__file__).with_name("rust_serde_dispatch.lock")).read_text(encoding="utf-8")
+    home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    cached = {path.name for path in home.glob("registry/cache/*/*.crate")}
+    needed = re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry\+', lock)
+    return [
+        f"{name}-{version}" for name, version in needed if f"{name}-{version}.crate" not in cached
+    ]
 
 
-def _check(result: dict[str, Any], selects_impl: bool, allow_callback: bool) -> None:
+def _require_registry_crates() -> None:
+    """The fixture builds `serde` and `serde_json` from the lock file. Locally, a test that cannot
+    run reads NOT RUN with its reason, never as a pass and never as a silent UNKNOWN. In CI,
+    `_fetch_registry_crates` gets the crates: the pinned versions are not those of `native/`."""
+    missing = _missing_crates()
+    if missing and not os.environ.get("CI"):
+        pytest.skip(f"NOT RUN: the cargo registry cache lacks {', '.join(missing[:4])}")
+
+
+def _fetch_registry_crates(root: Path) -> None:
+    """The one online step of the fixture: the crates of its own lock file (`--locked`). The
+    build and the check that follow stay offline."""
+    if _missing_crates():
+        done = subprocess.run(
+            ["cargo", "fetch", "--locked", "--manifest-path", str(root / "crates/Cargo.toml")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+
+
+def _exact(
+    label: str, needs: tuple[str, ...], *modules: str, public: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    # v6 grants the operations that the provider publishes (`public`: the items of its modules).
+    found = component(label, label, needs)
+    return {**found, "packages": [], "exact_modules": list(modules), "public": list(public)}
+
+
+def _check(result: dict[str, Any], allow_callback: bool) -> None:
     verdict = statuses(result)["REQUIRES"]
     frame = result["frame"]
     if not allow_callback:
@@ -62,28 +100,19 @@ def _check(result: dict[str, Any], selects_impl: bool, allow_callback: bool) -> 
             row["source"] == RECORD
             and row["target"] == SKIP
             and any(
-                (locations[key]["path"], locations[key]["line"]) == (RECORD_FILE, 3)
+                (locations[key]["path"], locations[key]["line"]) == (RECORD_FILE, 4)
                 for key in row["evidence"]
             )
             for row in frame["details"]["REQUIRES"]
         ), frame["details"]
-    elif selects_impl:
-        assert verdict in {"UNKNOWN", "FAIL"}, frame["rules"]
-        if verdict == "UNKNOWN":
-            assert_open_pair(frame, "REQUIRES", PRODUCER, SKIP)
-        else:
-            rows = frame["details"]["REQUIRES"]
-            assert any(row["source"] == PRODUCER and row["target"] == SKIP for row in rows), rows
     else:
-        assert verdict in {"PASS", "UNKNOWN"}, frame["rules"]
-        if frame["rules"]["REQUIRES"][1] == "UNKNOWN":
-            hold = frame["explain"]["holds"]["rules"]["REQUIRES"]
-            assert hold["kind"] == "pair_gaps" and hold["pairs"], hold
+        assert verdict == "PASS", (frame["explain"].get("audit"), frame["collection_gaps"])
 
 
 def test_requires_keeps_evidence_for_a_serialization_hook(
     tmp_path: Path, release_core: Path
 ) -> None:
+    _require_registry_crates()
     cases = (
         ("construct", "", False, False, True),
         ("write", 'assert_eq!(serde_json::to_string(&value).unwrap(), "{}");', True, False, True),
@@ -129,9 +158,20 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             ),
         }
         parts = (
-            _exact("base", ("record", "skip"), "native.base_crate", "native.base_crate.cargo_toml"),
-            _exact("record", ("skip",) if allow_callback else (), RECORD),
-            _exact("skip", (), SKIP),
+            _exact(
+                "base",
+                ("record", "skip"),
+                "native.base_crate",
+                "native.base_crate.cargo_toml",
+                public=("native.base_crate:take_hit",),
+            ),
+            _exact(
+                "record",
+                ("skip",) if allow_callback else (),
+                RECORD,
+                public=(f"{RECORD}:Record", f"{RECORD}:encode_field"),
+            ),
+            _exact("skip", (), SKIP, public=(f"{SKIP}:omitted", f"{SKIP}:Present", f"{SKIP}:HIT")),
             _exact(
                 "app",
                 ("base", "producer", "record", "skip"),
@@ -139,12 +179,17 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
                 "native.app.cargo_toml",
                 "native.app.bin_app",
             ),
-            _exact("producer", ("record",), PRODUCER),
+            _exact("producer", ("record",), PRODUCER, public=(f"{PRODUCER}:make",)),
         )
         root = repository(
-            tmp_path / name, release_core, files, parts, (rule("REQUIRES", "complete_requires"),)
+            tmp_path / name,
+            release_core,
+            files,
+            parts,
+            (rule("REQUIRES", "complete_requires"),),
         )
-        _check(validate(root), selects_impl, allow_callback)
+        _fetch_registry_crates(root)
+        _check(validate(root), allow_callback)
 
         witness = subprocess.run(
             [
@@ -156,10 +201,35 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
                 "--manifest-path",
                 str(root / "crates/Cargo.toml"),
             ],
-            cwd=Path(__file__).resolve().parents[1] / "native",
+            cwd=Path(__file__).resolve().parents[1] / "src" / "native",
             env={**os.environ, "CARGO_TARGET_DIR": str(tmp_path / "target")},
             capture_output=True,
             text=True,
             check=False,
         )
         assert witness.returncode == 0, (name, witness.stderr)
+
+
+def test_derive_with_an_array_length_has_complete_written_coverage(
+    tmp_path: Path, release_core: Path
+) -> None:
+    _require_registry_crates()
+    lock = Path(__file__).with_name("rust_serde_dispatch.lock").read_text(encoding="utf-8")
+    root = repository(
+        tmp_path,
+        release_core,
+        {
+            "crates/Cargo.lock": lock,
+            "crates/base/Cargo.toml": BASE
+            + '[dependencies]\nserde = { version = "1", features = ["derive"] }\n',
+            "crates/base/src/lib.rs": (
+                "use serde::Deserialize;\npub fn make() {}\n"
+                "#[derive(Deserialize)]\npub struct Record { pub edges: Vec<[String; 2]> }\n"
+            ),
+            "crates/app/Cargo.toml": APP + 'serde_json = "1"\n',
+        },
+        rules=(rule("REQUIRES", "complete_requires"),),
+    )
+    _fetch_registry_crates(root)
+    result = validate(root)
+    assert statuses(result)["REQUIRES"] == "PASS", claims(result)

@@ -11,29 +11,28 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from test_cli_core_only_boundary import frame as core_frame
 
+from archkeel.cli.core_frame import Status
 from archkeel.cli.native_scan import identity
 from tools import release_system
 
 
 @pytest.fixture
-def evidence(tmp_path):
-    document = {
-        "kind": "system",
-        "title": "System",
-        "rules": [],
-        "parts": [
-            {"id": "one", "config": "one.toml"},
-            {"id": "two", "config": "two.toml"},
-        ],
+def evidence(tmp_path, monkeypatch):
+    """A system of two parts, `one` and `two`, below one root node with two rules."""
+    root = {
+        "schema": "archkeel-contract-6",
+        "id": "system",
+        "responsibilities": ["Hold the two parts."],
+        "rules": [{"id": "one", "kind": "test"}, {"id": "two", "kind": "test"}],
     }
-    (tmp_path / "system.json").write_text(json.dumps(document))
-    for part in document["parts"]:
-        name = part["id"]
-        (tmp_path / part["config"]).write_text(f'[scan]\ncontract = "{name}.json"\n')
-        (tmp_path / f"{name}.json").write_text(
-            json.dumps({"components": [], "rules": [{"id": name, "kind": "test"}]})
-        )
+    (tmp_path / ".archkeel.json").write_text(json.dumps(root))
+    for name in ("one", "two"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "archkeel.toml").write_text("[scan]\n")
+        node = {"schema": "archkeel-contract-6", "id": name, "responsibilities": ["Own it."]}
+        (tmp_path / name / ".archkeel.json").write_text(json.dumps(node))
     binary = tmp_path / "_native" / "archkeel-core"
     binary.parent.mkdir()
     binary.write_bytes(b"core")
@@ -42,55 +41,156 @@ def evidence(tmp_path):
         archive.writestr("archkeel/_native/archkeel-core", b"core")
     files = {
         name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()
-        for name in ("system.json", "one.json", "two.json")
+        for name in (".archkeel.json", "one/.archkeel.json", "two/.archkeel.json")
     }
-    frame = {
-        "engine": "archkeel-core 1",
-        "contract_digest": files["system.json"],
-        "rules": {
-            "one": ["test", "PASS"],
-            "two": ["test", "PASS"],
-            "FIXED-RUNTIME-LOAD/one": ["fixed_runtime_load", "PASS"],
-            "FIXED-RUNTIME-LOAD/two": ["fixed_runtime_load", "PASS"],
-            "WINDOWS-ACCEPTED/one": ["windows_accepted", "PASS"],
-            "WINDOWS-ACCEPTED/two": ["windows_accepted", "PASS"],
-        },
-        "system": {
-            "document": "system.json",
-            "parts": [
-                {
-                    "id": part["id"],
-                    "config": part["config"],
-                    "rules": [
-                        part["id"],
-                        f"FIXED-RUNTIME-LOAD/{part['id']}",
-                        f"WINDOWS-ACCEPTED/{part['id']}",
-                    ],
-                }
-                for part in document["parts"]
-            ],
-        },
-        "self_test": {
-            "collect": {
-                "contract_files": files,
-                "request": {
-                    "snapshot": {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False}
-                },
-            }
-        },
-        "premises": {"one": [{"kind": "external", "subject": "client"}]},
-        "assuming": "external client",
-    }
-    return tmp_path, wheel, {"core": {"path": str(binary)}, "frame": frame}
+    frame = json.loads(core_frame(Status.PASS))
+    rules = {row["id"]: row["kind"] for row in root["rules"]} | release_system.BUILT_IN_RULES
+    snapshot = {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False}
+    frame["rules"] = {name: [kind, "PASS"] for name, kind in rules.items()}
+    frame["contract_digest"] = files[".archkeel.json"]
+    frame["self_test"]["contract"]["rules"] = rules
+    frame["self_test"]["collect"]["request"]["snapshot"] = snapshot
+    frame["self_test"]["collect"]["contract_files"] = files
+    frame["coverage"] = [
+        dict(
+            part=name,
+            producer=dict(name="fixture", version="1", code_digest="a" * 64),
+            snapshot=snapshot,
+            source_digest="b" * 64,
+            roots=[name],
+            inputs=[],
+            selected_files=[],
+            states=None,
+            gap_ids=[],
+            linked=True,
+        )
+        for name in ("one", "two")
+    ]
+    published = frame["verification"]
+    published["revision"] = dict(
+        git_head="a" * 40, dirty=False, contract_revision=frame["contract_revision"]
+    )
+    published.update(declared_rules_count=2, builtin_checks_count=2, evaluated_rules_count=4)
+    published["counts"]["PASS"] = 4
+    published["rules"] = [
+        dict(
+            id=name,
+            kind=kind,
+            status="PASS",
+            rationale=None,
+            origin="built_in" if name in release_system.BUILT_IN_RULES else "declared",
+        )
+        for name, kind in rules.items()
+    ]
+    tree = dict(
+        issues=[],
+        architecture_revision=frame["contract_revision"],
+        documents={path: json.loads((tmp_path / path).read_bytes()) for path in files},
+    )
+    files["one/archkeel.toml"] = hashlib.sha256(
+        (tmp_path / "one/archkeel.toml").read_bytes()
+    ).hexdigest()
+    monkeypatch.setattr(release_system, "read_tree", lambda root, core: tree)
+    header = dict(command="validate", outcome="verdict", status="PASS", exit_code=0)
+    return tmp_path, wheel, {**header, "core": {"path": str(binary)}, "frame": frame}
 
 
 def check(evidence):
     root, wheel, result = evidence
-    return release_system.check(result, root, "system.json", wheel, "a" * 40)
+    return release_system.check(result, root, wheel, "a" * 40)
 
 
 def test_complete_evidence(evidence):
     assert check(evidence) == []
+
+
+@pytest.mark.parametrize(
+    ("command", "outcome", "status", "code"),
+    [
+        ("validate", "delivery_failed", None, 2),
+        ("report", "verdict", "PASS", 0),
+        ("validate", "verdict", "UNKNOWN", 3),
+        ("validate", "verdict", "PASS", 1),
+    ],
+)
+def test_system_rejects_an_accepted_frame_from_a_failed_or_different_command(
+    evidence, command, outcome, status, code
+):
+    root, wheel, result = evidence
+    result.update(command=command, outcome=outcome, status=status, exit_code=code)
+    captured = release_system.read_scan_result(json.dumps(result), code)
+    assert release_system.check(captured, root, wheel, "a" * 40)
+
+
+def conditional_result(result):
+    base = result["frame"]
+    published = base["verification"]
+    result["status"] = base["status"] = published["status"] = "CONDITIONAL_PASS"
+    base["rules"]["one"][1] = published["rules"][0]["status"] = "CONDITIONAL_PASS"
+    published["counts"].update(PASS=3, CONDITIONAL_PASS=1)
+    base["premises"] = {
+        "one": [
+            dict(
+                kind="approved_window",
+                subject="P1",
+                approval=dict(
+                    premise_id="P1",
+                    decided_by="architect",
+                    authored_by="agent",
+                    approved_by="reviewer",
+                    pattern_id="entry-1",
+                ),
+            )
+        ]
+    }
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["approved", "absent", "external", "wrong_rule", "verification", "revision", "contract_node"],
+)
+def test_system_binds_the_conditional_rule_and_every_marker(evidence, change):
+    result = evidence[2]
+    base = result["frame"]
+    conditional_result(result)
+    if change == "absent":
+        del base["premises"]
+    elif change == "external":
+        base["premises"]["one"].append({"kind": "external", "subject": "client"})
+    elif change == "wrong_rule":
+        base["premises"] = {"two": base["premises"]["one"]}
+    elif change == "verification":
+        base["verification"]["rules"][0]["status"] = "PASS"
+    elif change == "revision":
+        base["verification"]["revision"]["contract_revision"] = "e" * 64
+    elif change == "contract_node":
+        del base["self_test"]["collect"]["contract_files"]["one/.archkeel.json"]
+    assert (check(evidence) == []) is (change == "approved")
+
+
+@pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])
+def test_conditional_aggregate_does_not_hide_an_unaccepted_rule(evidence, status):
+    evidence[2]["status"] = evidence[2]["frame"]["status"] = "CONDITIONAL_PASS"
+    evidence[2]["frame"]["rules"]["one"][1] = "CONDITIONAL_PASS"
+    evidence[2]["frame"]["rules"]["two"][1] = status
+    assert check(evidence)
+
+
+@pytest.mark.parametrize("case", ["absent", "repeated", "foreign", "no_config"])
+def test_a_missing_repeated_or_foreign_part_is_refused(evidence, case):
+    root, wheel, result = evidence
+    coverage = result["frame"]["coverage"]
+    if case == "absent":
+        coverage.pop()
+    elif case == "repeated":
+        coverage.append(dict(coverage[0], part="two"))
+    elif case == "foreign":
+        coverage.append(dict(coverage[0], part="three"))
+    else:
+        (root / "two" / "archkeel.toml").unlink()
+    assert release_system.check(result, root, wheel, "a" * 40) == [
+        "the reported parts differ from the parts of the checkout"
+    ]
 
 
 def test_a_real_dirty_checkout_is_refused(evidence):
@@ -115,23 +215,20 @@ def test_a_real_dirty_checkout_is_refused(evidence):
     assert clean is not None and clean[1] is False
     snapshot = result["frame"]["self_test"]["collect"]["request"]["snapshot"]
     snapshot["git_head"] = clean[0]
-    assert release_system.check(result, root, "system.json", wheel, clean[0]) == []
+    result["frame"]["verification"]["revision"]["git_head"] = clean[0]
+    assert release_system.check(result, root, wheel, clean[0]) == []
     (root / "untracked-source.py").write_text("pass\n")
     dirty = identity(root)
     assert dirty == (clean[0], True)
     snapshot["dirty"] = dirty[1]
-    assert release_system.check(result, root, "system.json", wheel, clean[0]) == [
-        "snapshot differs"
-    ]
+    assert release_system.check(result, root, wheel, clean[0]) == ["snapshot differs"]
 
 
 @pytest.mark.parametrize(
     "change",
     [
         "missing",
-        "duplicate",
         "foreign",
-        "wrong_part",
         "unknown",
         "fail",
         "missing_builtin",
@@ -142,6 +239,7 @@ def test_a_real_dirty_checkout_is_refused(evidence):
         "commit",
         "dirty",
         "contract",
+        "part_contract",
         "core",
     ],
 )
@@ -151,35 +249,31 @@ def test_bad_evidence_is_refused(evidence, change):
     frame = result["frame"]
     if change == "missing":
         del frame["rules"]["one"]
-    elif change == "duplicate":
-        frame["system"]["parts"][0]["rules"].append("one")
     elif change == "foreign":
         frame["rules"]["foreign"] = ["test", "PASS"]
-    elif change == "wrong_part":
-        frame["system"]["parts"][0]["rules"] = ["two"]
     elif change in ("unknown", "fail"):
         frame["rules"]["one"][1] = change.upper()
     elif change == "missing_builtin":
-        del frame["rules"]["FIXED-RUNTIME-LOAD/one"]
-        frame["system"]["parts"][0]["rules"].remove("FIXED-RUNTIME-LOAD/one")
+        del frame["rules"]["FIXED-RUNTIME-LOAD"]
     elif change == "failed_builtin":
-        frame["rules"]["FIXED-RUNTIME-LOAD/one"][1] = "FAIL"
+        frame["rules"]["FIXED-RUNTIME-LOAD"][1] = "FAIL"
     elif change == "wrong_builtin_kind":
-        frame["rules"]["FIXED-RUNTIME-LOAD/one"][0] = "test"
+        frame["rules"]["FIXED-RUNTIME-LOAD"][0] = "test"
     elif change == "missing_windows":
-        del frame["rules"]["WINDOWS-ACCEPTED/one"]
-        frame["system"]["parts"][0]["rules"].remove("WINDOWS-ACCEPTED/one")
+        del frame["rules"]["WINDOWS-ACCEPTED"]
     elif change == "open_windows":
-        frame["rules"]["WINDOWS-ACCEPTED/one"][1] = "UNKNOWN"
+        frame["rules"]["WINDOWS-ACCEPTED"][1] = "UNKNOWN"
     elif change == "commit":
         frame["self_test"]["collect"]["request"]["snapshot"]["git_head"] = "b" * 40
     elif change == "dirty":
         frame["self_test"]["collect"]["request"]["snapshot"]["dirty"] = True
     elif change == "contract":
-        (root / "one.json").write_text("{}")
+        (root / ".archkeel.json").write_text("{}")
+    elif change == "part_contract":
+        (root / "one" / ".archkeel.json").write_text("{}")
     else:
         Path(result["core"]["path"]).write_bytes(b"other")
-    assert release_system.check(result, root, "system.json", wheel, "a" * 40)
+    assert release_system.check(result, root, wheel, "a" * 40)
 
 
 def test_duplicate_json_keys_are_refused():
@@ -219,10 +313,24 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     if allow_build:
         monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-        result["frame"]["premises"]["one"].append(
-            {"kind": "rust_type_reach", "subject": "type reach"}
+        observed = dict(
+            files=[],
+            compiler_indirect_calls=dict(
+                complete=True,
+                milliseconds=0,
+                sites=[],
+                provenance=dict(
+                    rustc="x",
+                    target_triple="target",
+                    driver_sha256="a" * 64,
+                    cargo_lock_sha256="b" * 64,
+                ),
+            ),
         )
+        for row in result["frame"]["coverage"]:
+            row["source_observations"] = observed
     else:
+        result["status"] = result["frame"]["status"] = "UNKNOWN"
         result["frame"]["rules"]["one"][1] = "UNKNOWN"
         result["frame"]["collection_gaps"] = [
             {
@@ -238,18 +346,21 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
 
     def run(command, **kwargs):
         commands.append((command, kwargs))
+        if command[:2] == ["git", "ls-files"]:
+            return subprocess.CompletedProcess(
+                command, 0, stdout="one/archkeel.toml\0two/archkeel.toml\0"
+            )
         if command[0] == "git":
             return subprocess.CompletedProcess(command, 0, stdout="a" * 40)
         if command[0] == "rustup":
             assert command == ["rustup", "run", "1.97.0", "rustc", "-vV"]
             return subprocess.CompletedProcess(command, 0, stdout=rustc)
-        code = 0 if allow_build else 2
+        code = 0 if allow_build else 3
         return subprocess.CompletedProcess(
-            command, code, stdout=json.dumps({**result, "exit_code": code})
+            command, code, stdout=json.dumps({**result, "exit_code": code}).encode()
         )
 
     monkeypatch.setattr(release_system.subprocess, "run", run)
-    monkeypatch.setattr(release_system, "SYSTEM", "system.json")
     assert release_system.main(wheel, "a" * 40) == (0 if allow_build else 2)
     saved = json.loads((root / "test-artifacts/release-system.json").read_text())
     facts = (
@@ -264,11 +375,11 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
         "rustc": rustc,
         "compiler_facts": facts,
     }
-    assert saved == {**result, "exit_code": 0 if allow_build else 2}
+    assert saved == {**result, "exit_code": 0 if allow_build else 3}
     output = capsys.readouterr()
     assert facts in output.out
     if not allow_build:
-        assert "rules not PASS: ['one']" in output.err
+        assert "system status not accepted" in output.err
     command, options = next(
         (command, options) for command, options in commands if command[0] == "uv"
     )
@@ -277,3 +388,108 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
     assert options["cwd"] != str(root)
     assert "PYTHONPATH" not in options["env"]
     assert options["env"].get("ARCHKEEL_ALLOW_BUILD") == ("1" if allow_build else None)
+
+
+@pytest.mark.parametrize("conditional", [False, True])
+def test_ce_accepts_the_bound_candidate_frame(evidence, conditional, monkeypatch):
+    root, wheel, result = evidence
+    commit = "a" * 40
+    base = result["frame"]
+    files = base["self_test"]["collect"]["contract_files"]
+    tree = release_system.read_tree(root, Path(result["core"]["path"]))
+    published = base["verification"]
+    if conditional:
+        conditional_result(result)
+    monkeypatch.chdir(root)
+
+    def candidate(command, **options):
+        assert "--system" not in command and "--isolated" in command
+        assert options["cwd"] != root
+        return subprocess.CompletedProcess(command, 0, json.dumps(result).encode(), b"")
+
+    monkeypatch.setattr(release_system.subprocess, "check_output", lambda *args, **kwargs: commit)
+    monkeypatch.setattr(release_system.subprocess, "run", candidate)
+    assert release_system.verify_ce(wheel, commit, root) == 0
+    assert json.loads((root / "test-artifacts/release-ce-frame/frame.json").read_text()) == result
+    if conditional:
+        del base["premises"]
+        assert release_system.verify_ce(wheel, commit, root) != 0
+    else:
+        missing = "one/.archkeel.json"
+        saved = files.pop(missing)
+        assert release_system.verify_ce(wheel, commit, root) != 0
+        files[missing] = saved
+        tree["architecture_revision"] = "c" * 64
+        assert release_system.verify_ce(wheel, commit, root) != 0
+        tree["architecture_revision"] = base["contract_revision"]
+        published["revision"]["git_head"] = "b" * 40
+        assert release_system.verify_ce(wheel, commit, root) != 0
+
+
+@pytest.mark.parametrize(
+    ("code", "output"),
+    [
+        (1, "FAIL"),
+        (3, "UNKNOWN"),
+        (0, "FAIL"),
+        (1, "PASS"),
+        (2, '{"command":"validate","outcome":"command_refused","status":null,"exit_code":2}'),
+        (0, '{"command":"validate","outcome":"verdict","status":"PASS","exit_code":0}'),
+        (0, ""),
+        (0, "bad"),
+    ],
+)
+def test_ce_keeps_and_refuses_negative_or_invalid_output(evidence, code, output, monkeypatch):
+    from archkeel.cli.core_exit import STATUS_EXIT
+
+    root, wheel, _ = evidence
+    commit = "a" * 40
+    if output in {"PASS", "FAIL", "UNKNOWN"}:
+        status = Status(output)
+        output = json.dumps(
+            dict(
+                command="validate",
+                outcome="verdict",
+                status=status,
+                frame=json.loads(core_frame(status)),
+                exit_code=STATUS_EXIT[status],
+            )
+        )
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(release_system.subprocess, "check_output", lambda *args, **kwargs: commit)
+    monkeypatch.setattr(
+        release_system.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess([], code, output.encode(), b""),
+    )
+    assert release_system.verify_ce(wheel, commit, root) != 0
+    assert (root / "test-artifacts/release-ce-frame/frame.json").read_text() == output
+
+
+@pytest.mark.parametrize("output", [b'{"status":"FAIL"}\r\n', b"\xff\r\n"])
+def test_ce_writes_stdout_bytes_before_decoding(evidence, output, monkeypatch):
+    import sys
+
+    root, wheel, _ = evidence
+    commit = "a" * 40
+    run = subprocess.run
+
+    def candidate(command, **options):
+        return run(
+            [sys.executable, "-c", f"import sys; sys.stdout.buffer.write({output!r})"], **options
+        )
+
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(release_system.subprocess, "check_output", lambda *args, **kwargs: commit)
+    monkeypatch.setattr(release_system.subprocess, "run", candidate)
+    assert release_system.verify_ce(wheel, commit, root) != 0
+    assert (root / "test-artifacts/release-ce-frame/frame.json").read_bytes() == output
+
+
+def test_ce_workflow_requires_full_sha_before_checkout():
+    workflow = Path(".github/workflows/release.yml").read_text()
+    pin = workflow.index('[[ "$CE_COMMIT" =~ ^[0-9a-f]{40}$ ]]')
+    assert pin < workflow.index("name: Check out DATAMIMIC CE")
+    assert workflow.index("--ce-root test-artifacts/release-ce") < workflow.index(
+        "name: Upload distributions"
+    )

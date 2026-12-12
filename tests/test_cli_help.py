@@ -41,14 +41,14 @@ def test_the_tool_help_lists_the_commands_and_the_exit_table(
     assert core_only.run(["--help"]) == 0
     text = capsys.readouterr().out
     assert all(f"  {name}" in text for name in ("validate", "report", "skill"))
-    assert "  2  UNKNOWN" in text and "#" not in text
+    assert "  2  REFUSED" in text and "  3  UNKNOWN" in text and "#" not in text
 
 
 def test_the_help_documents_only_flags_that_work() -> None:
     """#1328: a flag in a help text is a flag that the parser accepts."""
     values = {
         "--root": "r", "--config": "c.toml", "--output": "o.html", "--format": "json",
-        "--baseline": "b.json", "--write-baseline": "w.json", "--timings": "t.json",
+        "--timings": "t.json",
     }  # fmt: skip
     for command in (CoreCommand.VALIDATE, CoreCommand.REPORT):
         text = core_only.help_for(command)
@@ -58,16 +58,12 @@ def test_the_help_documents_only_flags_that_work() -> None:
             args = [command.value, flag, *([values[flag]] if flag in values else [])]
             if flag == "--format":
                 args += ["--output", "o.json"]
-            if flag == "--part-of":
-                args += ["s.json", "--output", "o.html"]
-            if flag == "--system-href":
-                args += ["index.html", "--part-of", "s.json", "--output", "o.html"]
             core_arguments.parse(args)
 
 
 def test_topology_help_says_what_it_changes() -> None:
     text = core_only.help_for(CoreCommand.REPORT)
-    assert "printed result" in text and "HTML page always draws the architecture" in text
+    assert "printed result" in text and "HTML" not in text
 
 
 @pytest.mark.parametrize("flag", ["--only", "--input"])
@@ -89,3 +85,39 @@ def test_skill_install_without_an_agent_names_the_fix(capsys: pytest.CaptureFixt
     assert "archkeel skill install claude" in text and "argument" in text
     assert "usage:" not in text and "Traceback" not in text
     assert json.dumps(text)  # plain text, not a machine line
+
+
+@pytest.mark.parametrize("argv", [["contract", "--help"], ["contract", "edit", "--help"]])
+def test_contract_help_lists_typed_edit_operations_and_identifier_formats(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exited:
+        core_only.run(argv)
+    assert exited.value.code == 0
+    text = capsys.readouterr().out
+    for expected in (
+        "init_contract",
+        "add_component",
+        "add_interface",
+        "add_operation",
+        "set_operation",
+        "add_grant",
+        "set_grant",
+        "set_layer",
+        "set_lifecycle",
+        "set_layout",
+        "module.path:Symbol",
+        "interface.operation",
+    ):
+        assert expected in text, (argv, expected, text)
+
+
+def test_studio_and_common_help_document_text_no_color_and_discovery(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert core_only.run(["studio", "--help"]) == 0
+    studio_help = capsys.readouterr().out
+    assert "--text" in studio_help and "--json" in studio_help
+    assert core_only.run(["validate", "--help"]) == 0
+    validate_help = capsys.readouterr().out
+    assert "--no-color" in validate_help and "archkeel studio --discovery" in validate_help

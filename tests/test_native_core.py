@@ -33,7 +33,9 @@ def test_a_configured_external_collector_is_refused_and_never_passes(
     for command in ("validate", "report"):
         code, result = rust_repository.outcome(root, command)
         assert code == 2, result
-        assert result["status"] == "UNKNOWN"
+        # A refusal publishes no ruling and no verdict (5cedec301): `status` is null, never PASS.
+        assert result["status"] is None
+        assert result["outcome"] == "command_refused"
         assert not result.get("frame", {}).get("rules")
         message = result["refusal"]["message"]
         assert "the run uses the configured collector ./collector" in message, result
@@ -54,19 +56,17 @@ def test_a_harness_core_names_itself_in_the_engine_of_its_frame(harness_core: Pa
     """#1095: the frame of a core that has the reply-carrying request kinds says so after its code
     digest. The request has no reply, so the frame names a gap (exit 3) and still has an engine."""
     request = {
-        "protocol": "archkeel-dual-run-5",
+        "protocol": "archkeel-dual-run-6",
         "case": "c",
         "root": "/r",
         "config": "archkeel.toml",
-        "baseline": None,
         "collector_argv": None,
-        "contracts": {"architecture-contract.json": "{}"},
+        "contracts": {".archkeel.json": "{}"},
         "reply": None,
         "sections": [],
         "namespace": "shop",
         "profile": "",
         "standard_library": [],
-        "insides": [],
         "roots": [],
     }
     done = subprocess.run(
@@ -77,12 +77,18 @@ def test_a_harness_core_names_itself_in_the_engine_of_its_frame(harness_core: Pa
         timeout=60,
     )
     assert done.returncode == 3, done.stderr
-    engine = json.loads(done.stdout)["engine"]
+    engine = json.loads(done.stdout)["frame"]["engine"]
     assert re.fullmatch(r"archkeel-core [0-9a-f]{64}\+harness", engine), engine
 
 
-def test_the_frozen_copy_holds_the_files_that_native_includes_from_outside() -> None:
-    """The copy of native/ must compile: `include_str!` of a file under schema/ needs that file."""
+def test_the_frozen_copy_holds_the_files_that_native_includes_from_outside(tmp_path: Path) -> None:
+    """The copy must hold files that a native Rust source includes from outside native/."""
     from frozen_native import live_files
 
-    assert "schema/archkeel-source-suffixes.txt" in live_files()
+    source = tmp_path / "src/native/src/lib.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text('const DATA: &str = include_str!("../../../schema/data.txt");\n')
+    data = tmp_path / "schema/data.txt"
+    data.parent.mkdir()
+    data.write_text("data\n")
+    assert "schema/data.txt" in live_files(tmp_path)

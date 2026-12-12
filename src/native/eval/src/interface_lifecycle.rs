@@ -1,0 +1,330 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The interface lifecycle checks of contract hygiene (AD-514; `check/validation/public_api.py`,
+//! `interface_diagnostics`, and `check/validation/inside.py`, `_inside_imports_by_target`).
+//!
+//! Release 4.0.1 refuses a contract with an `interface_boundary` rule when a component receives
+//! imports and declares no `public` entry (`interface.undeclared`), when a `public` entry is
+//! reached by no import (`interface.unused`, `interface.missing`,
+//! `interface.usage_unknown`), or when a built `planned` entry is reached (`interface.planned_built`).
+//!
+//! Eval reads the imports and distinguishes these lifecycle results:
+//!
+//! - a component that receives imports and has no `public` entry: `interface.undeclared`;
+//! - an import counts when it crosses components, or crates of one component (AD-622);
+//! - a `public` entry that no proven import reaches: `interface.usage_unknown`, because a facade
+//!   signature may still reach it (4.0.1 then says unused, missing or nothing);
+//! - a `planned` entry whose module was scanned: `interface.planned_built` when an import reaches
+//!   it, else `interface.usage_unknown`; a module that was not scanned has no finding.
+//!
+//! For a mount, an import from outside its domain counts only when each boundary publishes it.
+//! This module walks every owner of a mount up to the root, as 4.0.1 does (AD-514, amended).
+//! A row holds back a PASS.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use archkeel_facts::reason::GapKind;
+use archkeel_model::{owner_of, withheld_cause, withheld_hops, Graph, Import, Model};
+
+use crate::crossing::published_path;
+use crate::published::named_route;
+
+/// The two answers to `interface.usage_unknown` (#1963): the action word of each, and its text.
+const NO_IMPORT: (&str, &str) = (
+    "no_import_found",
+    "No import of this module reaches the component. Remove the entry from `public`, or name the \
+     component that imports it.",
+);
+const ROUTE_HELD: (&str, &str) = (
+    "route_held",
+    "A route from an import to this entry is held, not absent: the core cannot prove it. The \
+     entry may be in use, so the core does not recommend removing it",
+);
+const IMPORT_SEEN: (&str, &str) = (
+    "import_seen",
+    "An import of this module reaches the component, but the core proves no use of this entry",
+);
+
+/// A finding, and the word of the action that it asks for when its code has more than one.
+type Row = ((GapKind, String, String, String), Option<&'static str>);
+
+/// The findings of the contract in the order of its components.
+pub(crate) fn interface_lifecycle(model: &Model) -> Vec<Row> {
+    let scanned: HashSet<&str> = Graph::module_rows(model.graph())
+        .map(|(_, module)| module.name())
+        .collect();
+    let uses = uses(model, &scanned);
+    let written = written_uses(model, &scanned);
+    let root = "/components";
+    let mut found = Vec::new();
+    for (position, component) in model.contract().components().iter().enumerate() {
+        let records = uses.get(component.label().as_text());
+        let records: &[&Import] = records.map_or(&[], Vec::as_slice);
+        let written = written
+            .get(component.label().as_text())
+            .map_or(&[][..], Vec::as_slice);
+        let place = format!("{root}/{position}");
+        match component.public() {
+            None if !records.is_empty() => found.push((
+                (
+                    archkeel_facts::reason::GapKind::InterfaceUndeclared,
+                    place.clone(),
+                    component.label().as_text().to_owned(),
+                    "The component receives cross-component imports but declares no public \
+                     interface."
+                        .to_owned(),
+                ),
+                None,
+            )),
+            Some(entries) => found.extend(
+                entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, entry)| !used(entry.as_text(), records, written))
+                    .map(|(item, entry)| {
+                        unknown(format!("{place}/public/{item}"), entry.as_text(), records)
+                    }),
+            ),
+            None => {}
+        }
+        for (item, entry) in component.planned().iter().flatten().enumerate() {
+            let text = entry.as_text();
+            let module = text.split(':').next().unwrap_or(text);
+            if !scanned.contains(module) {
+                continue;
+            }
+            let pointer = format!("{place}/planned/{item}");
+            found.push(if used(text, records, &[]) {
+                (
+                    (
+                        archkeel_facts::reason::GapKind::InterfacePlannedBuilt,
+                        pointer,
+                        text.to_owned(),
+                        "The planned entry's module has been scanned; it is no longer planned."
+                            .to_owned(),
+                    ),
+                    None,
+                )
+            } else {
+                unknown(pointer, text, records)
+            });
+        }
+    }
+    found
+}
+
+fn written_uses(model: &Model, scanned: &HashSet<&str>) -> HashMap<String, Vec<(String, String)>> {
+    let mut found: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let mut operations: HashMap<&str, HashSet<(String, String, String)>> = HashMap::new();
+    for (import, binding, facade, operation) in model.graph().written_named_uses() {
+        let Some(from) = owner_name(model, scanned, import.source_module()) else {
+            continue;
+        };
+        let Some(to) = owner_name(model, scanned, &binding.module) else {
+            continue;
+        };
+        let target = owner_name(model, scanned, import.target_module());
+        let reaches = from != to
+            && target.is_some_and(|target| target != from)
+            && (target == Some(to) || facade == Some(&binding.module));
+        if !reaches {
+            continue;
+        }
+        if !operation {
+            found
+                .entry(to.to_owned())
+                .or_default()
+                .push((binding.module.clone(), binding.name.clone()));
+            continue;
+        }
+        if model
+            .component(to)
+            .and_then(|id| model.component_by_id(id))
+            .is_some_and(|provider| {
+                published_path(
+                    provider,
+                    &binding.module,
+                    Some(&binding.name),
+                    false,
+                    binding.exposed,
+                )
+            })
+        {
+            operations.entry(import.id()).or_default().insert((
+                to.to_owned(),
+                binding.module.clone(),
+                binding.name.clone(),
+            ));
+        }
+    }
+    for names in operations.into_values().filter(|names| names.len() == 1) {
+        for (owner, module, name) in names {
+            found.entry(owner).or_default().push((module, name));
+        }
+    }
+    found
+}
+
+/// An entry that no proven import reaches. An import of its module that proves no use is a
+/// different answer than no import at all: the first one needs a read, the second a delete. The
+/// first one names why each import proves no use (#2089).
+fn unknown(pointer: String, entry: &str, records: &[&Import]) -> Row {
+    let module = entry.split(':').next().unwrap_or(entry);
+    let touches = |hop: &String| {
+        hop.rsplit_once('.')
+            .is_some_and(|(found, _)| found == module)
+    };
+    let seen: Vec<&&Import> = records
+        .iter()
+        .filter(|r| r.target_module() == module || r.reexport_chain().iter().any(touches))
+        .collect();
+    // A route that the collector withholds (AD-1210) may pass a facade to this entry: an import
+    // of the entry's name, or of a name that a re-export gives it, with a stated cause is a held
+    // route, not an absent one (#2198, #2203).
+    let name = entry.split_once(':').map(|(_, name)| name);
+    let held: Vec<&&Import> = records
+        .iter()
+        .filter(|r| withheld_cause(r).is_some())
+        .filter(|r| {
+            name.map_or_else(
+                || seen.iter().any(|s| std::ptr::eq(*s, *r)),
+                |n| r.symbol() == Some(n) || withheld_hops(r).contains(&format!("{module}.{n}")),
+            )
+        })
+        .collect();
+    let (action, claim) = if !held.is_empty() {
+        (ROUTE_HELD.0, import_seen(ROUTE_HELD.1, &held))
+    } else if seen.is_empty() {
+        (NO_IMPORT.0, NO_IMPORT.1.to_owned())
+    } else {
+        (IMPORT_SEEN.0, import_seen(IMPORT_SEEN.1, &seen))
+    };
+    (
+        (
+            archkeel_facts::reason::GapKind::InterfaceUsageUnknown,
+            pointer,
+            entry.to_owned(),
+            claim,
+        ),
+        Some(action),
+    )
+}
+
+/// Why an import that reaches the module of an entry proves no use of it: the word of the cause
+/// that the collector states for its route (AD-1210), or the form of the import.
+fn block(record: &Import) -> &'static str {
+    if record.call_form() {
+        "call_form"
+    } else if record.unbound_type() {
+        "unbound_type"
+    } else if record.symbol().is_some() && record.reexport_chain().is_empty() {
+        withheld_cause(record).map_or("not_stated", |(word, _)| word)
+    } else {
+        "other_symbol"
+    }
+}
+
+/// The text of an `import_seen` hold: the number of imports for each cause, and the first import
+/// with the module or hop that withheld its route.
+fn import_seen(claim: &str, seen: &[&&Import]) -> String {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for record in seen {
+        *counts.entry(block(record)).or_default() += 1;
+    }
+    let mut causes: Vec<(&str, usize)> = counts.into_iter().collect();
+    causes.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    let causes: Vec<String> = causes
+        .iter()
+        .map(|(word, count)| format!("{count} {word}"))
+        .collect();
+    let first = seen
+        .iter()
+        .min_by_key(|r| (r.source_module(), r.symbol()))
+        .map(|record| {
+            let at = withheld_cause(record)
+                .and_then(|(_, at)| at)
+                .map(|at| format!(" ({at})"))
+                .unwrap_or_default();
+            format!(
+                " First: {} imports {}, {}{at}.",
+                record.source_module(),
+                record.symbol().unwrap_or("*"),
+                block(record)
+            )
+        })
+        .unwrap_or_default();
+    format!(
+        "{}. Cause of each of {} imports: {}.{first}",
+        claim,
+        seen.len(),
+        causes.join(", ")
+    )
+}
+
+/// The imports that reach each component of the model, by component label.
+fn uses<'m>(model: &'m Model, scanned: &HashSet<&str>) -> HashMap<String, Vec<&'m Import>> {
+    let mut found: HashMap<String, Vec<&Import>> = HashMap::new();
+    for import in model.graph().imports() {
+        let (source, target) = (import.source_module(), import.target_module());
+        {
+            let Some(from) = owner_name(model, scanned, source) else {
+                continue;
+            };
+            let owners: Vec<&str> = match owner_name(model, scanned, target) {
+                Some(to) => vec![to],
+                None => {
+                    let mut owners: Vec<&str> = import
+                        .reexport_chain()
+                        .iter()
+                        .filter_map(|hop| owner_name(model, scanned, hop.rsplit_once('.')?.0))
+                        .collect();
+                    owners.sort();
+                    owners.dedup();
+                    owners
+                }
+            };
+            // AD-622: an import from another crate of the same component is a use of a public
+            // entry: the library publishes it for that crate (a binary target, AD-608).
+            let crossing = |to: &&str| *to != from || import.other_crate();
+            for to in owners.into_iter().filter(crossing) {
+                found.entry(to.to_owned()).or_default().push(import);
+            }
+        }
+    }
+    found
+}
+
+/// The label of the component that owns a scanned module of the model.
+fn owner_name<'m>(model: &'m Model, scanned: &HashSet<&str>, module: &str) -> Option<&'m str> {
+    if !scanned.contains(module) {
+        return None;
+    }
+    let owner = owner_of(model, module)?;
+    Some(model.component_by_id(owner)?.label().as_text())
+}
+
+/// `_entry_used`: a name of the route reaches the entry, or the import names the entry's module
+/// without a symbol of its own (`module` entry) or with unread symbols. A literal import call
+/// names a module namespace (AD-1920). Other call-form imports prove no use (AD-514).
+fn used(entry: &str, records: &[&Import], written: &[(String, String)]) -> bool {
+    let (module, name) = entry
+        .split_once(':')
+        .map_or((entry, None), |(module, name)| (module, Some(name)));
+    let matches = |at: &str, symbol: &str| at == module && name.is_none_or(|name| name == symbol);
+    written.iter().any(|(at, symbol)| matches(at, symbol))
+        || records
+            .iter()
+            .filter(|record| !record.unbound_type())
+            .any(|record| {
+                if record.call_form() {
+                    return name.is_none()
+                        && record.module_namespace()
+                        && record.target_module() == module;
+                }
+                let module_import =
+                    record.target_module() == module && (name.is_none() || !record.symbols_known());
+                module_import || named_route(record).any(|(_, at, symbol)| matches(at, symbol))
+            })
+}

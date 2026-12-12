@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Bind the generated libtest registry to written tests before their reach joins the unit (AD-2010).
+//! Bind the generated libtest registry to written tests (AD-2010).
 
 use rustc_hir::def::{CtorKind, CtorOf, DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId};
@@ -17,18 +17,6 @@ pub(crate) struct Registration {
     pub(crate) wrapper: LocalDefId,
     pub(crate) test: LocalDefId,
     pub(crate) attribute: Span,
-}
-
-pub(crate) struct Registry {
-    pub(crate) main: LocalDefId,
-    pub(crate) tests: Vec<Registration>,
-    bodies: HashSet<LocalDefId>,
-}
-
-impl Registry {
-    pub(crate) fn owns(&self, body: LocalDefId) -> bool {
-        self.bodies.contains(&body)
-    }
 }
 
 fn path(expr: &Expr<'_>) -> Option<DefId> {
@@ -120,7 +108,7 @@ fn descriptor<'hir>(tcx: TyCtxt<'hir>, id: LocalDefId, runner: DefId) -> Option<
 }
 
 /// A complete standard registry is one atomic match. A custom or unbound entry keeps the unit intact.
-pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Registry> {
+pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Vec<Registration>> {
     if find_attr!(
         tcx.hir_krate_attrs(),
         TestRunner(..) | ReexportTestHarnessMain(..)
@@ -172,9 +160,5 @@ pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Registry> {
         }
         registrations.push(registration);
     }
-    Some(Registry {
-        main,
-        tests: registrations,
-        bodies,
-    })
+    Some(registrations)
 }

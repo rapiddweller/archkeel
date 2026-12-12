@@ -1,0 +1,226 @@
+import type { TargetHold } from "../model/verification-model.js";
+import type { fetchVerification } from "../api/studio-api.js";
+import type { DesignScope, UmlView } from "../design-model/contracts.js";
+import type { ReviewResponse } from "../model/review-model.js";
+import type {
+  ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationKind, RelationOrigin, StudioItem,
+} from "../model/studio-model.js";
+
+type VerificationPage = Awaited<ReturnType<typeof fetchVerification>>;
+type Verification = NonNullable<VerificationPage["verification"]>;
+export type VerificationRows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises" | "rules" | "coverage" | "access_causes"> & { targetHolds?: readonly TargetHold[] };
+
+export interface VerificationState {
+  head: VerificationPage | null;
+  rows: VerificationRows;
+  nextCursor: string | null;
+  previous: VerificationPage | null;
+  error: string | null;
+  loadMore(): void;
+  retry(): void;
+}
+
+export interface ArchitectureTree {
+  snapshot?: string;
+  root: StudioItem;
+  items: ReadonlyMap<string, StudioItem>;
+  children: ReadonlyMap<string, readonly StudioItem[]>;
+  chain(id: string): StudioItem[];
+}
+
+// One facet selects published relation kinds. It never computes a relation.
+export type FacetId = "structure" | "declared" | "imports" | "calls" | "interfaces";
+export type StudioMode = "explore" | "design";
+export type NeighborFocus = "all" | "both" | "in" | "out";
+
+// Addressable directional relationship identity preserved across Explore facets, Design, and Verification.
+export interface RelationshipContext {
+  readonly sourceId: string;
+  readonly targetId: string | null;
+  readonly sourceComponentId: string | null;
+  readonly targetComponentId: string | null;
+  readonly consumer: string;
+  readonly provider: string;
+  readonly relationId?: string | null;
+  readonly kind?: RelationKind | null;
+  readonly scopeId?: string | null;
+}
+
+export interface InterfaceAccessScope {
+  provider: string;
+  consumer: string | null;
+  snapshot: string;
+  revision: string;
+}
+
+export interface ReviewState {
+  readonly status: "idle" | "loading" | "ready" | "error";
+  readonly data: ReviewResponse | null;
+  readonly error: string | null;
+  loadMore(): void;
+  retry(): void;
+}
+
+// A bundle draws many published relations as one line between two groups. It never replaces them:
+// `relations` holds the published edges unchanged, so the Inspector can show each one with its evidence.
+export interface EdgeBundle {
+  source: StudioItem;
+  target: StudioItem;
+  kind: string;
+  origin: RelationOrigin;
+  relations: readonly MapEdge[];
+}
+
+// The published Target scope for the UML views, with the contract nodes and `requires` relations that the
+// Workspace requested for it.
+export interface DesignData {
+  /** Eligible providers in the current Explore scope. Null means the revision could not be matched. */
+  providers: readonly { item: StudioItem; names: readonly string[] }[] | null;
+  scope: DesignScope | null;
+  /** Dependencies with an end that the published tree lacks. */
+  dropped: number;
+  loading: boolean;
+  error: string | null;
+  contractError: string | null;
+  /** The contract tree as one JSON text, or null when the artifact does not publish all nodes. */
+  exported: string | null;
+  exportRefusal: string;
+  retry(): void;
+}
+
+export type VerdictKey = "PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL";
+
+// Published verification summary for the active snapshot, shown prominently across Explore and Design.
+// Values come straight from the published verification query and overview identity; nothing is inferred or counted.
+export interface VerificationSummary {
+  status: VerdictKey;
+  kind: "current" | "historical" | "discovery";
+  freshness: "fresh" | "stale" | "unknown";
+  scope: string;
+  parts: readonly string[];
+  contractRevision: string | null;
+  contractChanged: boolean;
+  rescanning: boolean;
+  snapshot: string;
+  counts: Readonly<Record<VerdictKey, number>>;
+  declaredRulesCount: number | null;
+  builtinChecksCount: number | null;
+  evaluatedRulesCount: number | null;
+  findingsCount: number;
+  gapsCount: number;
+}
+
+// The Workspace owns navigation state and the request order. It has no DOM and no layout.
+export interface Workspace {
+  artifact: ArtifactKind;
+  revision: string | undefined;
+  verificationSummary: VerificationSummary | null;
+  verification: VerificationState;
+  mode: StudioMode;
+  view: UmlView;
+  tree: ArchitectureTree | null;
+  treeError: string | null;
+  /** Scope chain from the system down to the current scope. */
+  scope: readonly StudioItem[];
+  response: MapResponse | null;
+  status: "loading" | "ready" | "error";
+  error: string | null;
+  levels: { modules: number; components: number; files: boolean; showFiles(value: boolean): void } | null;
+  facet: FacetId;
+  relationships: readonly { id: FacetId; label: string; count: number }[];
+  selection: StudioItem | null;
+  /** The selected interface, apart from `selection`. Only the Design mode sets it. */
+  interfaceId: string | null;
+  edge: MapEdge | null;
+  bundle: EdgeBundle | null;
+  /** Directional published relationship identity preserved across view and mode switches. */
+  relationshipContext: RelationshipContext | null;
+  neighborFocus: NeighborFocus;
+  neighborAnchor: StudioItem | null;
+  neighborRefusal: string | null;
+  review: ReviewState;
+  /** A declared UML entity. It shares the one selection slot with `selection`, `edge` and `bundle`. */
+  entity: DeclaredEntity | null;
+  design: DesignData;
+  positions: CardPositions;
+  /** The item to return to after a type definition opened, while that definition is selected. */
+  back: StudioItem | null;
+  /** Why the last request to open an item failed, for the selected item. */
+  revealError: string | null;
+  /** Non-intrusive status message when a contract/source change reconciled or removed a prior selection. */
+  reconciliationNotice: string | null;
+  dismissReconciliationNotice(): void;
+  open(item: StudioItem): void;
+  /** Move the map to a search result: its own scope when it has one, else its owner with the result selected. */
+  showResult(item: StudioItem): void;
+  up(index: number): void;
+  setFacet(facet: FacetId): void;
+  setNeighborFocus(focus: NeighborFocus): void;
+  setView(view: UmlView): void;
+  setMode(mode: StudioMode): void;
+  select(item: StudioItem | null): void;
+  movePosition(page: string, card: string, point: Point): void;
+  resetPositions(page?: string): void;
+  getViewport(scopeKey: string): { x: number; y: number; zoom: number } | null;
+  setViewport(scopeKey: string, viewport: { x: number; y: number; zoom: number }): void;
+  clearViewport(scopeKey: string): void;
+  /** Select the published definition with this id. The Workspace offers `goBack` afterwards. */
+  openDefinition(id: string): void;
+  /** Select the endpoint of a relation of the selected item. */
+  openRelated(id: string, name: string): void;
+  goBack(): void;
+  selectInterface(id: string | null): void;
+  selectEdge(edge: MapEdge | null): void;
+  selectBundle(bundle: EdgeBundle | null): void;
+  selectRelationship(context: RelationshipContext | null): void;
+  selectEntity(entity: DeclaredEntity | null): void;
+  retry(): void;
+  retryTree(): void;
+}
+
+// The Whiteboard draws one published map page. It never fetches and never decides a verdict.
+export interface WhiteboardProps {
+  levels: Workspace["levels"];
+  response: MapResponse;
+  artifact: ArtifactKind;
+  facet: FacetId;
+  selectedId: string | null;
+  /** The selected relation. The Whiteboard marks its line and holds no copy of it. */
+  edge: MapEdge | null;
+  bundle: EdgeBundle | null;
+  relationshipContext?: RelationshipContext | null;
+  neighborFocus?: NeighborFocus;
+  neighborAnchor?: StudioItem | null;
+  entity: DeclaredEntity | null;
+  onSelect(item: StudioItem | null): void;
+  onSelectEntity(entity: DeclaredEntity | null): void;
+  onOpen(item: StudioItem): void;
+  onSelectEdge(edge: MapEdge): void;
+  onSelectBundle(bundle: EdgeBundle): void;
+  positions: CardPositions;
+  onMove(page: string, card: string, point: Point): void;
+  getViewport?(): { x: number; y: number; zoom: number } | null;
+  viewportRestoreKey?: number;
+  onViewportChange?(viewport: { x: number; y: number; zoom: number }): void;
+}
+
+// The Inspector explains one selection. It reads more evidence through the Architecture Client.
+export interface InspectorProps {
+  item: StudioItem | null;
+  edge: MapEdge | null;
+  bundle: EdgeBundle | null;
+  relationshipContext?: RelationshipContext | null;
+  review?: ReviewState;
+  entity: DeclaredEntity | null;
+  artifact: ArtifactKind;
+  response: MapResponse;
+  /** The item to return to after a type definition opened, or null. */
+  backTo: StudioItem | null;
+  revealError: string | null;
+  onOpen(item: StudioItem): void;
+  onSelect(item: StudioItem): void;
+  onSelectEntity(entity: DeclaredEntity | null): void;
+  onOpenDefinition(id: string): void;
+  onOpenRelated(id: string, name: string): void;
+  onBack(): void;
+}

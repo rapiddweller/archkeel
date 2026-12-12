@@ -240,7 +240,8 @@ def test_a_reserved_name_that_is_only_tested_keeps_the_window(
     root, frame = _run(tmp_path, release_core, monkeypatch, CONTROLS[name])
 
     assert not _loads_lib(root), "CPython must leave app.lib unloaded: the control is clean"
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     assert any(
         gap["reason"].startswith("dynamic_import:") and gap["evidence"]
         for gap in frame["collection_gaps"]

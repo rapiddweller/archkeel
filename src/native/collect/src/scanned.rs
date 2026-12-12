@@ -1,0 +1,118 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The completed scan output and its post-collection repository queries (AD-406, AD-1870).
+
+use std::time::Duration;
+
+use archkeel_facts::data::entry_points::EntryPoints;
+use archkeel_facts::data::file_sizes::{FileSizeInventory, FileSizes};
+use archkeel_facts::envelope::Profile;
+use archkeel_facts::request::Request;
+use archkeel_store::Ingested;
+
+use crate::repository::{Over, Root};
+use crate::{entry_points, file_sizes, implicit_scope};
+
+/// The result of one scan: what the core needs to decide the run.
+pub struct Scanned {
+    /// The profile whose collector made the reply; the core reads its name (`collector`).
+    pub(crate) profile: Profile,
+    /// The scan roots of the contract.
+    pub roots: Vec<String>,
+    /// The namespace of the scanned code.
+    pub namespace: String,
+    /// The repository path of the root contract and its bytes.
+    pub contract: Option<(String, Vec<u8>)>,
+    /// The typed collection request that ran.
+    pub request: Request,
+    /// The reply of the linked collector, validated once by the store.
+    pub reply: Ingested,
+    /// The time of the configuration, the Git state and the survey, before the collector (#659).
+    pub prepared: Duration,
+    /// The time of compiler-facts / producer preparation before the linked collector runs.
+    pub producer_prepared: Duration,
+    /// The time of the linked collector, on its own thread.
+    pub collected: Duration,
+    /// The time of the one validation of the reply by the store, with the checks of its profile.
+    pub validated: Duration,
+    /// The Explorer default left test sources out because the config states no scope (AD-1119).
+    pub(crate) implicit_test_exclusion: bool,
+    pub(crate) root: Root,
+}
+
+impl Scanned {
+    /// Read the operator-configured Git origin of the verified scan root.
+    pub fn git_origin(&self) -> Option<String> {
+        crate::git::origin(self.root.path())
+    }
+
+    /// Read physical line counts in the selected paths of this repository.
+    pub fn file_sizes(
+        &self,
+        include: &[String],
+        exclude: &[String],
+        max_lines: u64,
+        max_bytes: u64,
+    ) -> FileSizes {
+        file_sizes::measure(&self.root, include, exclude, max_lines, max_bytes)
+    }
+
+    /// Measure every `file_size` rule in one batch, memoizing listings per unique
+    /// `(include, exclude)` scope and line counts per unique matched file path.
+    pub fn measure_file_sizes(
+        &self,
+        rules: &[(&str, &[String], &[String], u64)],
+        max_bytes: u64,
+    ) -> FileSizeInventory {
+        file_sizes::measure_batch(&self.root, rules, max_bytes)
+    }
+
+    /// The entry points that the manifests and the files of the scan prove (#2040); `None` when no
+    /// reader exists for the language of the scan.
+    pub fn entry_points(&self) -> Option<EntryPoints> {
+        let files: Vec<(&str, &str)> = (self.reply.reply().facts.files.iter())
+            .map(|file| (file.module.as_str(), file.rel_path.as_str()))
+            .collect();
+        entry_points::read(&self.root, self.profile, &files)
+    }
+
+    /// The name of the collector that made the reply: the adapter name that its reply must have.
+    pub fn collector(&self) -> &'static str {
+        self.profile.as_str()
+    }
+
+    /// An inside contract: its identity and bytes, `None` when the path is missing, not a file
+    /// or outside the root, and `Over` above `budget` bytes (`read_inside` of the shell).
+    pub fn read_inside(
+        &self,
+        reference: &str,
+        budget: u64,
+    ) -> Result<Option<(String, Vec<u8>)>, Over> {
+        self.root.read(reference, budget)
+    }
+
+    /// True when the scan can verify the absence of an exact input.
+    pub fn absent_input(&self, path: &str) -> bool {
+        self.root.absent(path)
+    }
+
+    /// AD-1119: a scan that left test sources out because the config states no scope holds the
+    /// verdict.
+    pub fn test_scope_hold(&self) -> Option<String> {
+        implicit_scope::test_scope_hold(self.implicit_test_exclusion, &self.reply)
+    }
+
+    /// Number of `git ls-files` calls executed by file-size measurement inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn file_size_listing_count() -> usize {
+        file_sizes::listing_count()
+    }
+
+    /// Number of unique file reads executed by file-size measurement inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn file_size_read_count() -> usize {
+        file_sizes::read_count()
+    }
+}

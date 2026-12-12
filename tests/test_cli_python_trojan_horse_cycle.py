@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from test_cli_native_python_imports import command, rows
 from test_cli_python_trojan_horse_reach import TROJAN_HORSE, declaration, scanned, truth
 
@@ -43,3 +44,49 @@ def test_a_cycle_through_a_declared_load_names_the_declaration_and_the_edge(
 
     text = command(release_core, tmp_path, "--text").stdout
     assert "app.service.model -> app.client.page, declared by D-EVAL" in text, text
+
+
+@pytest.mark.parametrize(
+    ("extra_source", "declared_loads", "suppliers"),
+    [
+        ("import app.client.page\n", [("D-EVAL", 2, "app.client.page")], []),
+        (
+            'OTHER = eval(os.environ.get("OTHER", "1"))\n',
+            [("D-EVAL", 2, "app.client.page"), ("D-SECOND", 3, "app.client.page")],
+            ["D-EVAL", "D-SECOND"],
+        ),
+        ("", [("D-EVAL", 2, "app.missing")], []),
+    ],
+    ids=["observed-alternative", "declared-alternatives", "missing-supplier"],
+)
+def test_cycle_steps_name_suppliers_only_without_observed_support(
+    release_core: Path,
+    tmp_path: Path,
+    extra_source: str,
+    declared_loads: list[tuple[str, int, str]],
+    suppliers: list[str],
+) -> None:
+    declarations = [
+        declaration(id=site, line=line, loads=[target]) for site, line, target in declared_loads
+    ]
+    result = scanned(release_core, tmp_path, {MODEL: TROJAN_HORSE + extra_source}, declarations)
+    frame = result["frame"]
+    assert frame["rule_windows"]["CYCLES"]["count"] == len(declarations)
+    assert frame.get("fail_from_declared_reach", {}).get("CYCLES", []) == suppliers
+    if not extra_source:
+        # Per rule (AD-2260 rule 9): the declared load of a module that the scan does not hold
+        # adds no edge, so the cycle rule reads PASS over its written doors; the eval of the
+        # model stays an unapproved window (FAIL of `WINDOWS-ACCEPTED`), attached to the rule.
+        assert rows(result)["CYCLES"] == "PASS"
+        assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+        assert "CYCLES" not in frame.get("details", {})
+        return
+    assert rows(result)["CYCLES"] == "FAIL"
+    [cycle] = frame["explain"]["cycles"]["CYCLES"]["items"]
+    [finding] = frame["details"]["CYCLES"]
+    assert cycle["id"] == finding["id"]
+    [step] = [step for step in cycle["path"] if step["from"] == "service"]
+    assert step.get("possible", False) == bool(suppliers)
+    assert [edge["declaration"] for edge in step.get("declared", [])] == suppliers
+    assert step["imports"] == len(declarations) + int(not suppliers)
+    assert step["evidence"]

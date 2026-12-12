@@ -1,0 +1,4 @@
+[scan]
+language = "python"
+roots = ["src"]
+namespace = "app"

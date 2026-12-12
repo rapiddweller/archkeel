@@ -1,0 +1,507 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The part of the model that only the reply and the settings give (slices S1 to S3): the
+//! modules, packages, imports, edges, measures and cycles. It needs no contract, so a run whose
+//! contract the core cannot use yet still has its rows. The core derives it one time per run.
+//! The declared reach of the trojan horses of the root contract (AD-664) is the one contract input: it
+//! adds declared imports, so the edges and the cycles read them.
+//! The macro bodies are typed rows of the split (`MacroBody`): the fan counts of the modules
+//! read them while the graph is derived, and nothing reads them after.
+
+use archkeel_facts::envelope::Facts;
+use archkeel_facts::profile_traits::AnalysisCapabilities;
+use archkeel_store::Ingested;
+
+use crate::constructs::Constructs;
+use crate::coverage::{self, Incomplete};
+use crate::cycles::{self, Cycle};
+use crate::door_reach::{self, TrojanHorses};
+use crate::edges::{self, Edge, Level};
+use crate::gap_class::{self, Class};
+use crate::ids::{id_of, Id, ModuleId, PackageId, Table};
+use crate::imports::{self, FixedRuntimeLoad, Import};
+use crate::modules::{self, Module, Package};
+use crate::needs::Needs;
+use crate::observed::{self, Observed};
+use crate::reason::Reason;
+use crate::settings::{Producer, Settings};
+use crate::topology::{self, Measure};
+
+pub(crate) mod join;
+pub(crate) mod pair_cycles;
+mod part;
+mod profiles;
+mod written;
+
+pub use profiles::Authority;
+pub use written::DoorInventory;
+
+/// The reply part of the model of one run.
+#[derive(Debug)]
+pub struct Graph {
+    modules: Table<ModuleId, Module>,
+    packages: Table<PackageId, Package>,
+    incomplete: Vec<Incomplete>,
+    gaps: Vec<crate::gaps::CoverageGap>,
+    windows: std::collections::BTreeMap<String, crate::gaps::Window>,
+    linked: bool,
+    settings: Settings,
+    imports: Vec<Import>,
+    fixed_runtime_loads: Vec<FixedRuntimeLoad>,
+    /// The names that the records of the reply bind or declare (AD-668, AD-1048).
+    names: crate::imports::Names,
+    /// The source and target module of each resolved macro body (AD-670).
+    macro_bodies: Vec<(String, String)>,
+    /// The public module-level items, when a rule of the run reads them (AD-670).
+    published: Option<Vec<crate::published_items::PublicItem>>,
+    module_edges: Vec<Edge>,
+    package_edges: Vec<Edge>,
+    module_measures: Vec<Measure>,
+    package_measures: Vec<Measure>,
+    symbol_counts: Option<Vec<usize>>,
+    cycles: Vec<Cycle>,
+    observed: Observed,
+    builtins: Vec<String>,
+    constructs: Constructs,
+    /// The symbol table, when a need of the run reads it (AD-512).
+    symbols: Option<crate::symbols::Symbols>,
+    written_doors: Option<DoorInventory>,
+    joined_platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
+    configuration_imports: Option<Vec<std::ops::Range<usize>>>,
+    /// The declared reach of the trojan horse sites (AD-664).
+    trojan_horses: TrojanHorses,
+    unresolved_imports: Vec<imports::UnresolvedImport>,
+    /// Joins lack authority that belongs only to a part.
+    joined: bool,
+    /// True when a part of the join had declared trojan horse reach: the join keeps the narrowed effects of each part,
+    /// but not the declarations that justify them.
+    lost_reach: bool,
+    /// Profile graphs retain profile evidence. Empty for a single profile.
+    profile_graphs: Vec<Graph>,
+    /// The profile of each module of a system of several profiles.
+    module_profiles: std::collections::BTreeMap<String, String>,
+    module_parts: std::collections::BTreeMap<String, Option<String>>,
+    import_parts: std::collections::BTreeMap<String, part::Origin>,
+    evidence_parts: std::collections::BTreeMap<String, part::Origin>,
+    part_binding: part::Origin,
+    source_targets: std::collections::BTreeMap<String, Option<archkeel_facts::envelope::Target>>,
+    origin_targets:
+        std::collections::BTreeMap<(String, String), Option<archkeel_facts::envelope::Target>>,
+}
+
+fn cycles_for_inputs(
+    modules: &Table<ModuleId, Module>,
+    packages: &Table<PackageId, Package>,
+    facts: &Facts,
+    settings: &Settings,
+    imports: &[Import],
+    configurations: Option<&[std::ops::Range<usize>]>,
+    static_facades: bool,
+) -> Vec<Cycle> {
+    if let Some(configurations) = configurations {
+        cycles::compiled(
+            modules,
+            packages,
+            &facts.files,
+            settings,
+            configurations.iter().map(|range| &imports[range.clone()]),
+            |_| static_facades,
+        )
+    } else {
+        cycles::from_imports(modules, packages, imports, settings, |_| static_facades)
+    }
+}
+
+impl Graph {
+    /// Derive the reply part for a run with `needs`: a need that reads the symbols adds the
+    /// symbol table (AD-512), when the collector of the profile states symbol facts.
+    pub fn derive_for(
+        reply: &Ingested,
+        settings: Settings,
+        needs: &Needs,
+        reach: TrojanHorses,
+    ) -> Result<Graph, Reason> {
+        let facts = profiles::admitted(reply, &settings)?;
+        let mut graph = Self::from_facts(
+            facts,
+            reply.analysis_capabilities(),
+            settings,
+            reach,
+            reply.linked(),
+        )?;
+        graph.linked = reply.linked();
+        if !reply.linked() {
+            graph.observed.scope_premise = None;
+        }
+        if needs.symbols() && graph.observed.analysis.symbol_facts {
+            graph.symbols = Some(crate::symbol_table::derive(
+                facts,
+                &graph.modules,
+                graph.observed.analysis.symbol_sites,
+            ));
+        }
+        if needs.published() {
+            graph.published = Some(crate::published_items::items(facts));
+        }
+        Ok(graph)
+    }
+
+    pub(crate) fn from_facts(
+        facts: &Facts,
+        analysis: AnalysisCapabilities,
+        settings: Settings,
+        mut trojan_horses: TrojanHorses,
+        linked: bool,
+    ) -> Result<Graph, Reason> {
+        let settings = settings.bound(&facts.adapter.name, facts.profile.as_str());
+        let (modules, packages) = modules::tables(&facts.files)?;
+        // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
+        let written_doors = if linked && settings.producer() == Producer::Trusted {
+            facts.written_sites.as_ref().map(DoorInventory::read)
+        } else {
+            None
+        };
+        let (split, configuration_imports) =
+            import_inputs(facts, analysis, written_doors.as_ref(), &mut trojan_horses);
+        let builtins = imports::builtins(facts, &settings, &split.imports);
+        let (module_edges, package_edges) = edges::both(&facts.files, &split.imports, &settings);
+        let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
+        let package_measured = topology::packages(&packages, &package_edges);
+        let static_facades = analysis.static_facade_reexports;
+        let cycles = cycles_for_inputs(
+            &modules,
+            &packages,
+            facts,
+            &settings,
+            &split.imports,
+            configuration_imports.as_deref(),
+            static_facades,
+        );
+        // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
+        let names: std::collections::HashSet<&str> =
+            modules.iter().map(|(_, module)| module.name()).collect();
+        let classes = gap_class::classes(&facts.coverage, |name| names.contains(name));
+        let whole = classes.iter().filter(|c| **c == Class::Whole).count();
+        let live_target = match settings.producer() {
+            Producer::Trusted if facts.profile_limits.is_some() => facts.runtime.target_source,
+            Producer::Trusted | Producer::External => None,
+        };
+        let mut observed = observed::observed(facts, analysis, &classes, live_target);
+        pair_cycles::measure_module_cycles(
+            &mut observed.pair_gaps,
+            &names,
+            &modules,
+            &packages,
+            &split.imports,
+            static_facades,
+        );
+        let windows = if settings.door_rules() {
+            crate::gaps::windows(facts, &classes, |name| names.contains(name))
+        } else {
+            std::collections::BTreeMap::new()
+        };
+        observed.effect_gaps = door_reach::narrowed(&trojan_horses, observed.effect_gaps, |id| {
+            windows.contains_key(id)
+        });
+        let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
+        let constructs = Constructs::derive(facts, &names);
+        let (import_parts, evidence_parts) = part::indexes(facts, &split.imports);
+        Ok(Graph {
+            symbol_counts: modules::symbol_counts(facts, &modules),
+            modules,
+            packages,
+            incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown.len()),
+            gaps,
+            windows,
+            linked: false,
+            settings,
+            imports: split.imports,
+            fixed_runtime_loads: split.fixed_runtime_loads,
+            names: split.names,
+            macro_bodies: split
+                .macro_bodies
+                .iter()
+                .map(|body| {
+                    (
+                        body.source_module().to_owned(),
+                        body.target_module().to_owned(),
+                    )
+                })
+                .collect(),
+            published: None,
+            module_edges,
+            package_edges,
+            module_measures: module_measured.measures,
+            package_measures: package_measured.measures,
+            cycles,
+            observed,
+            builtins,
+            constructs,
+            symbols: None,
+            written_doors,
+            joined_platform_coverage: Vec::new(),
+            configuration_imports,
+            trojan_horses,
+            unresolved_imports: split.unknown,
+            joined: false,
+            lost_reach: false,
+            profile_graphs: Vec::new(),
+            module_profiles: std::collections::BTreeMap::new(),
+            module_parts: std::collections::BTreeMap::new(),
+            import_parts,
+            evidence_parts,
+            part_binding: part::Origin::Unbound,
+            source_targets: part::source_targets(facts),
+            origin_targets: std::collections::BTreeMap::new(),
+        })
+    }
+
+    /// The declared reach of the trojan horse sites, matched to the trojan horses of the reply (AD-664).
+    pub fn trojan_horses(&self) -> &TrojanHorses {
+        &self.trojan_horses
+    }
+
+    /// The compiler's written sites and their bound imports, when supplied.
+    pub fn written_doors(&self) -> Option<&DoorInventory> {
+        self.written_doors.as_ref()
+    }
+
+    pub(crate) fn platform_coverage(&self) -> &[archkeel_facts::door::PlatformGap] {
+        self.written_doors.as_ref().map_or(
+            &self.joined_platform_coverage,
+            DoorInventory::platform_coverage,
+        )
+    }
+
+    pub(crate) fn import_sets(&self) -> impl Iterator<Item = (usize, &[Import])> {
+        self.configuration_imports
+            .iter()
+            .flatten()
+            .map(|range| (range.start, &self.imports[range.clone()]))
+            .chain(
+                self.configuration_imports
+                    .is_none()
+                    .then_some((0, self.imports.as_slice())),
+            )
+    }
+
+    /// The modules of the reply, in the order of the reply.
+    pub(crate) fn modules(&self) -> &Table<ModuleId, Module> {
+        &self.modules
+    }
+
+    /// The number of observed modules in the reply.
+    pub fn module_count(&self) -> usize {
+        self.modules.len()
+    }
+
+    /// The module IDs and rows, in the order of the reply.
+    pub fn module_rows(&self) -> impl Iterator<Item = (ModuleId, &Module)> {
+        // A nested opaque iterator can re-enter the compiler facts hook while it holds its lock.
+        self.modules
+            .rows()
+            .iter()
+            .enumerate()
+            .map(|(index, module)| (id_of(index), module))
+    }
+
+    /// The recorded module with this ID.
+    pub fn module(&self, id: ModuleId) -> Option<&Module> {
+        self.modules.get(id)
+    }
+
+    /// The package names of the reply, in name order.
+    pub fn package_names(&self) -> impl Iterator<Item = &str> {
+        self.packages.rows().iter().map(Package::name)
+    }
+
+    /// The package name, record ID, member record IDs, and (fan-in, fan-out, rank), in name order.
+    pub fn package_rows(
+        &self,
+    ) -> impl Iterator<Item = (&str, &str, Vec<&str>, (usize, usize, usize))> {
+        let packages = self.packages.rows();
+        packages.iter().enumerate().map(|(index, package)| {
+            let members = package
+                .modules()
+                .iter()
+                .filter_map(|&id| self.module(id))
+                .map(Module::fact_id)
+                .collect();
+            let measure = self.package_measure(id_of(index));
+            (package.name(), package.fact_id(), members, measure)
+        })
+    }
+
+    /// The name of the recorded package of this module.
+    pub fn module_package_name(&self, id: ModuleId) -> Option<&str> {
+        let module = self.modules.get(id)?;
+        self.packages.get(module.package()).map(Package::name)
+    }
+
+    /// What the reply proves not seen. This evidence can hold coverage, never establish it.
+    pub fn incomplete(&self) -> &[Incomplete] {
+        &self.incomplete
+    }
+
+    /// Referencing sites for the unresolved imports that no coverage gap names.
+    pub fn unresolved_imports(&self) -> &[imports::UnresolvedImport] {
+        &self.unresolved_imports
+    }
+
+    /// The coverage gaps of the reply, in its order (AD-484).
+    pub fn coverage_gaps(&self) -> &[crate::gaps::CoverageGap] {
+        &self.gaps
+    }
+
+    /// The windows of this linked scan, by gap ID.
+    pub fn windows(&self) -> &std::collections::BTreeMap<String, crate::gaps::Window> {
+        &self.windows
+    }
+
+    /// The settings of the shell: the namespace and the standard library of the profile.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// The resolved imports that are not macro bodies, in the order of the reply.
+    pub fn imports(&self) -> &[Import] {
+        &self.imports
+    }
+
+    /// Walk reverse re-export edges from a module. A cycle visits each module once.
+    pub fn reexport_facades<'a>(
+        module: &'a str,
+        reexports: &[(&'a str, &'a str)],
+    ) -> impl Iterator<Item = &'a str> {
+        let mut reached = vec![module];
+        let mut next = 0;
+        while let Some(&target) = reached.get(next) {
+            next += 1;
+            add_reexport_facades(target, reexports, &mut reached);
+        }
+        reached.into_iter().skip(1)
+    }
+
+    /// Fixed targets from the linked collector, before dependency resolution or declarations.
+    pub fn fixed_runtime_loads(&self) -> &[FixedRuntimeLoad] {
+        &self.fixed_runtime_loads
+    }
+
+    /// The source and target module of each resolved macro body (AD-670).
+    pub fn macro_bodies(&self) -> &[(String, String)] {
+        &self.macro_bodies
+    }
+
+    /// The public module-level items, when a rule of the run reads them (AD-670).
+    pub fn published(&self) -> Option<&[crate::published_items::PublicItem]> {
+        self.published.as_deref()
+    }
+
+    /// Whether a record binds `symbol` under another name (`use a::Profile as Lang`, AD-668).
+    pub fn renamed(&self, symbol: &str) -> bool {
+        self.names.renamed(symbol)
+    }
+
+    /// Whether a module-level symbol of this name lies in a module that `of_target` accepts
+    /// (AD-1048).
+    pub fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
+        self.names.declared(of_target, symbol)
+    }
+
+    /// The edges of one level, in the order of their (source, target) pairs.
+    pub fn edges(&self, level: Level) -> &[Edge] {
+        match level {
+            Level::Module => &self.module_edges,
+            Level::Package => &self.package_edges,
+        }
+    }
+
+    /// The fan-in, fan-out and rank of a module. The fan counts include macro body pairs.
+    pub fn module_measure(&self, module: ModuleId) -> (usize, usize, usize) {
+        topology::of(&self.module_measures, module)
+    }
+
+    /// The fan-in, fan-out and rank of a package.
+    pub(crate) fn package_measure(&self, package: PackageId) -> (usize, usize, usize) {
+        topology::of(&self.package_measures, package)
+    }
+
+    /// The number of symbols of a module, or `None` when the reply has no symbols section.
+    pub fn symbol_count(&self, module: ModuleId) -> Option<usize> {
+        let counts = self.symbol_counts.as_ref()?;
+        Some(counts.get(module.index()).copied().unwrap_or(0))
+    }
+
+    /// The module and package cycles, sorted by id.
+    pub fn cycles(&self) -> &[Cycle] {
+        &self.cycles
+    }
+
+    /// Construct observations and producer coverage before rule selection.
+    pub fn constructs(&self) -> &Constructs {
+        &self.constructs
+    }
+
+    /// The symbol table, when a need of the run reads it (AD-512).
+    pub(crate) fn symbols(&self) -> Option<&crate::symbols::Symbols> {
+        self.symbols.as_ref()
+    }
+
+    /// The language name of the collector that read the modules, as the collector states it
+    /// (AD-494). The model compares no name and maps none.
+    pub fn language(&self) -> &'static str {
+        self.observed.analysis.language
+    }
+
+    /// True only when the store validated the output of a linked evidence producer.
+    pub fn linked(&self) -> bool {
+        self.linked
+    }
+
+    /// What the reply says about its own scope (slice S4).
+    pub fn observed(&self) -> &Observed {
+        &self.observed
+    }
+
+    /// The names of the builtin import targets of the reply.
+    pub fn builtins(&self) -> &[String] {
+        &self.builtins
+    }
+}
+
+fn import_inputs(
+    facts: &Facts,
+    analysis: AnalysisCapabilities,
+    doors: Option<&DoorInventory>,
+    trojan_horses: &mut TrojanHorses,
+) -> (imports::Split, Option<Vec<std::ops::Range<usize>>>) {
+    let (mut split, ranges) = if analysis.written_sites_required {
+        let mut split = imports::Split::default();
+        let ranges = doors
+            .map(|doors| doors.project(facts, &mut split.imports))
+            .unwrap_or_default();
+        (split, Some(ranges))
+    } else {
+        let mut split = imports::split(facts, analysis.target_marks, |gap| {
+            trojan_horses.of_gap(gap).is_some()
+        });
+        split.imports.extend(trojan_horses.take_imports());
+        (split, None)
+    };
+    split.names.declared = crate::published_items::declared(facts);
+    (split, ranges)
+}
+
+fn add_reexport_facades<'a>(
+    target: &str,
+    reexports: &[(&'a str, &'a str)],
+    reached: &mut Vec<&'a str>,
+) {
+    for (facade, _) in reexports.iter().filter(|(_, to)| *to == target) {
+        if !reached.contains(facade) {
+            reached.push(facade);
+        }
+    }
+}

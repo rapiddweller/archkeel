@@ -1,0 +1,46 @@
+# AD-3422: Init drafts a marker-6 contract in two steps, from the layout and from a snapshot
+
+**Status.** Proposed by the Discovery Init owner (work package F1). Builds on AD-3247 and AD-3245.
+
+**Problem.** `archkeel init` reads the folder layout only. It cannot use what the Core measured. A person who opens a
+repository has a snapshot of its source and no contract.
+
+**Decision.** Two steps. Neither step collects source.
+1. `archkeel init --out FOLDER [--area FOLDER]` writes the skeleton: one node for the repository and one for each crate
+   folder, with `TODO` responsibilities and no `decided_by`. The documents hold no `requires`, no `provides` and no
+   operation. The Core reads no grant from them, so an import across components is a violation until a person writes the
+   grant. A person adopts the skeleton as the contract and runs `archkeel explore`.
+2. `archkeel init --from-snapshot SNAPSHOT --out FOLDER` reads the snapshot of that run and writes the sidecar
+   `.archkeel.draft.json`. The Core never reads the sidecar. It lists a proposed grant for each resolved import across two
+   components, with its source lines, a proposed operation only where the snapshot proves it, and each gap by component
+   and cause. It records the snapshot id and the identity that the snapshot states (`git_head`, `dirty`, part digests).
+
+Rules:
+- Observed use is never authorization. Only a person writes a grant.
+- Ownership has one resolver, the Core. A Discovery snapshot has no owner (every module row says `ownership: unknown`),
+  so step 2 needs the snapshot of the run under the skeleton. `init` reads each module's owner from those rows and keeps
+  no ownership rule. A Discovery snapshot is refused by name. The layout detector of `init_areas` still names the crate
+  folders of step 1.
+- A proposed operation needs proof: the import states a complete route (`route_complete`) that ends in one public
+  function that the snapshot defines in the provider. A name match is a gap, `route_not_proven`.
+- The Rust collector resolves no call across crates (3,252 of 47,202 calls resolved, none across a crate). A call is no
+  evidence. The import site is the written door.
+- The snapshot must be a complete verification snapshot of this repository. Each source file that it cites must equal the
+  file now, and no source file of a scanned language may be new since the measured commit, also in a new folder. Else init refuses by name (`SnapshotRefused`).
+- Validity. Step 1 checks each document against the one frozen schema, `schema/archkeel-contract-6.schema.json`, with no
+  Core, and refuses to write an invalid document. The reader freeze test reads the same file. The Python code that writes
+  the grammar is `_nodes`, `write_skeleton`, `sidecar` and `write_sidecar`. The typed writer of S4 replaces it.
+- Never replace. If any target file exists, nothing is written.
+
+**Numbers (ArchKeel `native/` of commit `e9b691d76`, native tree `a1e4a72fd`; skeleton as contract; no compiler facts; not rerun on later commits).** 18 components (17 crates and the repository
+node). The Core reads the skeleton as 18 components, 0 requires, 0 holds. The sidecar has 47 proposed grants, 103 proposed
+operations and 879 gaps (878 `route_not_proven`, 1 `no_source_evidence` for the repository node). Core to Eval: 1 proposed
+grant (16 source lines), 0 proven operations. 103 operations are proven for other pairs, where the collector states a
+complete route.
+
+**Not done.** TypeScript (the data of #2491 exists; mapping it is the next slice), Dart and Python layouts; signatures
+and types of a provider; a Core request that runs the derivation. Studio reads the skeleton with `explore --target`.
+
+**Check.** `tests/test_init_discovery.py`: each guarantee has a valid case and a negative control. The documents are
+checked without the Core. Two cases use the Core: it reads the skeleton, and a real run with the skeleton as contract and
+one rule that a person decides gives a violation for the import, with and without the sidecar.

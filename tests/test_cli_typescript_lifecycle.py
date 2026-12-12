@@ -1,107 +1,73 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-514: a `module:name` entry on TypeScript, decided by the tests of the core alone.
-
-Release 4.0.1 gives `rule_unsupported_by_profile` for a symbol entry on TypeScript, so there is no
-4.0.1 verdict to compare with. The core proves the use from the import `import { t } from '../b/t'`
-and gives no lifecycle finding.
-"""
+"""TypeScript lifecycle checks at import level."""
 
 from __future__ import annotations
 
-import json
-import re
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
 from corpus_support import commit_tree
-from test_cli_native_python_imports import command, verdict
+from test_cli_native_python_imports import command, edit_json, verdict
+from v6_projects import project as v6_project
+from v6_tree import node
 
 GRAPH = (
     "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n"
     '    n_0["consumer"]\n    n_1["lib"]\n    n_0 --> n_1\n```\n'
 )
-BASE = {
-    "role": "component",
-    "responsibilities": ["Own the modules."],
-    "forbidden_responsibilities": [],
-    "provenance": ["docs/target.md"],
-    "decided_by": "architect",
-}
+PORT = "app.src.b.t_x2e_ts"
+RULE = {"rationale": "Keep it.", "provenance": ["docs/target.md"], "decided_by": "architect"}
 
 
-def tree(root: Path, source: str, *, requires_only: bool = False) -> Path:
-    components = [
-        {
-            **BASE,
-            "id": "consumer",
-            "label": "consumer",
-            "packages": ["app.src.a"],
-            "requires": [{"component": "lib", "rationale": "Use it."}],
-        },
-        {
-            **BASE,
-            "id": "lib",
-            "label": "lib",
-            "packages": ["app.src.b"],
-            "requires": [],
-            "public": ["app.src.b.t_x2e_ts:t"],
-        },
-    ]
+def tree(
+    root: Path, source: str, *, requires_only: bool = False, public: list[str] | None = None
+) -> Path:
+    """The consumer `a` requires the provider `b`. `public` lists the module ports of `b` and of
+    the grant; a symbol entry (`module:name`) is refused where it is written."""
+    ports = public if public is not None else ([PORT] if requires_only else [f"{PORT}:t"])
     rules = [
-        {
-            "id": "BOUNDARY",
-            "kind": "interface_boundary",
-            "rationale": "Callers use the declared interface.",
-            "provenance": ["docs/target.md"],
-            "decided_by": "architect",
-            "include_type_checking": True,
-        },
-        {
-            "id": "REQUIRES",
-            "kind": "complete_requires",
-            "rationale": "Keep it.",
-            "provenance": ["docs/target.md"],
-            "decided_by": "architect",
-        },
+        {**RULE, "id": "BOUNDARY", "kind": "interface_boundary", "include_type_checking": True},
+        {**RULE, "id": "REQUIRES", "kind": "complete_requires"},
     ]
     if requires_only:
-        components[1]["public"] = ["app.src.b"]
         rules = rules[1:]
         source = "import { t } from '../b/t';\nexport const base = t;\n" + source
+    grant = {"component": "lib", "rationale": "Use it.", "through": [], "modules": ports}
+    nodes = {
+        "src/a": node("consumer", requires=[grant]),
+        "src/b": node("lib", **({"modules": ports} if ports else {})),
+    }
     files = {
-        "archkeel.toml": (
-            '[scan]\nlanguage = "typescript"\nroots = ["src"]\nnamespace = "app"\n'
-            'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
-        ),
-        "tsconfig.json": '{"compilerOptions": {"strict": true}, "include": ["src"]}',
         "docs/target.md": GRAPH,
         "src/a/one.ts": source,
         "src/b/t.ts": "export const t = 1;\nexport type TT = number;\n",
-        "architecture-contract.json": json.dumps(
-            {"schema_version": "2.2.0", "components": components, "rules": rules}
-        ),
     }
-    for name, text in files.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
-    commit_tree(root)
-    return root
+    return v6_project(root, "typescript", files, rules=rules, nodes=nodes)
 
 
-def codes(result: dict[str, object]) -> set[str]:
-    rows = result["frame"]["unsupported"]["rules"]  # type: ignore[index]
-    found = {re.match(r"hygiene:(interface\.\w+):", name) for name in rows}
-    return {match.group(1) for match in found if match}
+def ports_of(owner: dict, ports: list[str]) -> None:
+    """Set the ports of a node or a grant; no port is an absent key (an empty list is refused)."""
+    owner.pop("modules", None)
+    if ports:
+        owner["modules"] = ports
+
+
+def set_ports(root: Path, relative: str, change) -> None:  # noqa: ANN001
+    edit_json(root, relative, change)
+
+
+def assert_symbol_refusal(core: Path, root: Path, *entries: str) -> None:
+    result = command(core, root, "--json", verb="validate")
+    assert result.returncode == 2, result.stdout
+    assert all(entry in result.stdout for entry in entries), result.stdout
 
 
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
         ("import { t } from '../b/missing';\nexport const used = t;\n", "UNKNOWN"),
-        ("export const load = (name: string) => import(name);\n", "UNKNOWN"),
         ("export const alone = 1;\n", "PASS"),
     ],
 )
@@ -110,23 +76,91 @@ def test_requires_with_typescript_import_limits(
 ) -> None:
     result = verdict(release_core, tree(tmp_path, source, requires_only=True))
     frame = result["frame"]
-    assert runtime_status(frame, "REQUIRES") == expected
-    if expected == "UNKNOWN":
+    assert frame["rules"]["REQUIRES"][1] == expected
+    if expected != "PASS":
         assert frame["explained"].get("REQUIRES") or frame["rule_windows"]["REQUIRES"]["ids"]
     else:
         assert result["status"] == "PASS"
+
+
+def test_requires_links_the_computed_import_window(release_core: Path, tmp_path: Path) -> None:
+    source = "export const load = (name: string) => import(name);\n"
+    result = verdict(release_core, tree(tmp_path, source, requires_only=True))
+    assert (result["exit_code"], result["status"]) == (1, "FAIL"), result
+    frame = result["frame"]
+    assert frame["rules"]["REQUIRES"] == ["complete_requires", "PASS"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert "Computed" in window["cause"], window
+    sites = [frame["locations"][evidence] for evidence in window["evidence"]]
+    assert any(site["path"] == "src/a/one.ts" and site["line"] == 3 for site in sites), window
+    assert frame["rule_windows"].get("REQUIRES") == {"count": 1, "ids": [window["id"]]}, frame
+
+
+def test_requires_alone_enforces_the_provider_door(release_core: Path, tmp_path: Path) -> None:
+    target = "app.src.b.t_x2e_cts"
+    root = tree(tmp_path, "", requires_only=True)
+    (root / "src/a/one.ts").rename(root / "src/a/one.cts")
+    (root / "src/b/t.ts").rename(root / "src/b/t.cts")
+    (root / "src/a/one.cts").write_text("import '../b/t.cjs';\nexport const one = 1;\n")
+    boundary = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
+    original = None
+    for public, through, add_boundary, requires in [
+        ([], [], False, "FAIL"),
+        ([], [], True, "FAIL"),
+        # Not claimed: a grant with no listed port passes. A port is open only when the grant lists
+        # it (SM16: no default), so a grant without `modules` FAILs on the import.
+        ([target], [], False, "FAIL"),
+        ([target], [target], False, "PASS"),
+        ([], [target], False, "FAIL"),
+        ([target], ["app.src.b.other"], False, "FAIL"),
+    ]:
+        set_ports(root, "src/b/.archkeel.json", lambda data, ports=public: ports_of(data, ports))
+        set_ports(
+            root,
+            "src/a/.archkeel.json",
+            lambda data, ports=through: ports_of(data["requires"][0], ports),
+        )
+        rules = [{**RULE, "id": "REQUIRES", "kind": "complete_requires"}]
+        rules += [boundary] if add_boundary else []
+        edit_json(root, ".archkeel.json", lambda data, rules=rules: data.update(rules=rules))
+        if requires == "refused":
+            done = command(release_core, root, "--json", verb="report")
+            assert done.returncode == 2 and "command_refused" in done.stdout, done.stdout
+            continue
+        result = verdict(release_core, root, "report")
+        frame = result["frame"]
+        assert frame["rules"]["REQUIRES"][1] == result["status"] == requires
+        if requires == "FAIL":
+            [finding] = frame["details"]["REQUIRES"]
+            assert finding["target"] == target
+            [evidence] = finding["evidence"]
+            location = frame["locations"][evidence]
+            assert (location["path"], location["line"]) == ("src/a/one.cts", 1)
+            if original is None:
+                original = finding
+        if add_boundary:
+            assert frame["rules"]["BOUNDARY"][1] == "FAIL"
+            [boundary_finding] = frame["details"]["BOUNDARY"]
+            assert finding == original
+            assert boundary_finding["fact_ids"] == finding["fact_ids"]
+            assert boundary_finding["evidence"] == finding["evidence"]
+
+    edit_json(root, "src/a/.archkeel.json", lambda d: ports_of(d["requires"][0], [target]))
+    (root / "src/a/one.cts").write_text("import '../b/missing.cjs';\nexport const one = 1;\n")
+    commit_tree(root)
+    held = verdict(release_core, root, "report")["frame"]
+    assert held["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert held["explained"]["REQUIRES"]
+    assert not held["details"].get("REQUIRES")
 
 
 def test_audit_keeps_the_unresolved_import_site_behind_a_syntax_error(
     release_core: Path, tmp_path: Path
 ) -> None:
     root = tree(tmp_path, 'export { x } from "./missing";\n', requires_only=True)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["rules"].append(
-        {**contract["rules"][0], "id": "LAYOUT", "kind": "complete_assignment", "source": "app"}
-    )
-    path.write_text(json.dumps(contract))
+    layout = {**RULE, "id": "LAYOUT", "kind": "complete_assignment", "source": "app"}
+    edit_json(root, ".archkeel.json", lambda data: data["rules"].append(layout))
 
     def unresolved(frame):
         audit = frame["explain"]["audit"]
@@ -136,7 +170,7 @@ def test_audit_keeps_the_unresolved_import_site_behind_a_syntax_error(
         assert row["rule"] == "REQUIRES"
         assert row["route"] == {"source": "app.src.a.one_x2e_ts", "target": "./missing"}
         [site] = row["evidence"]
-        assert frame["locations"][site] == {"path": "src/a/one.ts", "line": 3}
+        assert {"path": "src/a/one.ts", "line": 3}.items() <= frame["locations"][site].items()
         return row
 
     control = verdict(release_core, root)["frame"]
@@ -148,51 +182,30 @@ def test_audit_keeps_the_unresolved_import_site_behind_a_syntax_error(
     assert unresolved(blocked) == expected
 
 
-def test_a_symbol_entry_that_an_import_uses_gives_no_lifecycle_finding(
-    release_core: Path, tmp_path: Path
-) -> None:
+def test_a_symbol_entry_that_an_import_uses_is_refused(release_core: Path, tmp_path: Path) -> None:
     root = tmp_path / "p"
     root.mkdir()
-    result = verdict(
-        release_core, tree(root, "import { t } from '../b/t';\nexport const used = t;\n")
-    )
-    assert codes(result) == set(), result["frame"]["unsupported"]
+    tree(root, "import { t } from '../b/t';\nexport const used = t;\n")
+    assert_symbol_refusal(release_core, root, "app.src.b.t_x2e_ts:t")
 
 
-def test_a_symbol_entry_that_no_import_uses_is_usage_unknown(
-    release_core: Path, tmp_path: Path
-) -> None:
+def test_a_symbol_entry_that_no_import_uses_is_refused(release_core: Path, tmp_path: Path) -> None:
     root = tmp_path / "p"
     root.mkdir()
-    result = verdict(release_core, tree(root, "export const alone = 1;\n"))
-    assert codes(result) == {"interface.usage_unknown"}, result["frame"]["unsupported"]
+    tree(root, "export const alone = 1;\n")
+    assert_symbol_refusal(release_core, root, "app.src.b.t_x2e_ts:t")
 
 
-def test_usage_unknown_names_the_action_of_each_entry(release_core: Path, tmp_path: Path) -> None:
-    """#1963: an entry whose module has an import is not the same as one that no import reaches."""
+@pytest.mark.parametrize(
+    "entry",
+    ["app.src.b.t_x2e_ts:t", "app.src.b.t_x2e_ts:TT", "app.src.b.other_x2e_ts:o"],
+)
+def test_refusal_names_each_symbol_entry(release_core: Path, tmp_path: Path, entry: str) -> None:
+    """The refusal reads one entry at a time, so each symbol entry is tried alone."""
     root = tmp_path / "p"
     root.mkdir()
     tree(root, "import type { TT } from '../b/t';\nexport type X = TT;\n")
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["components"][1]["public"] = [
-        "app.src.b.t_x2e_ts:t",
-        "app.src.b.t_x2e_ts:TT",
-        "app.src.b.other_x2e_ts:o",
-        "app.src.b.other_x2e_ts",
-    ]
-    path.write_text(json.dumps(contract))
     (root / "src/b/other.ts").write_text("export const o = 1;\n")
-    commit_tree(root)
-    result = verdict(release_core, root)
-    rows = [g for g in result["frame"]["gaps"] if g["kind"] == "interface.usage_unknown"]
-    found = {g["subject"].rsplit("/", 1)[-1]: g["action"] for g in rows}
-    assert found == {
-        "2:app.src.b.other_x2e_ts:o": "no_import_found",
-        "3:app.src.b.other_x2e_ts": "no_import_found",
-        "0:app.src.b.t_x2e_ts:t": "import_seen",
-    }, rows
-    assert all("action" not in g for g in result["frame"]["gaps"] if g not in rows)
-    text = command(release_core, root, "--text", verb="validate").stdout
-    assert "      2 x no import found: delete the entry or name the importer" in text
-    assert "      1 x import seen, no proven use: read the import or delete the entry" in text
+    edit_json(root, "src/a/.archkeel.json", lambda d: ports_of(d["requires"][0], []))
+    edit_json(root, "src/b/.archkeel.json", lambda data: data.update(modules=[entry]))
+    assert_symbol_refusal(release_core, root, entry)

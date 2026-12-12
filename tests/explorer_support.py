@@ -16,7 +16,6 @@ import functools
 import http.server
 import json
 import os
-import re
 import select
 import shutil
 import subprocess
@@ -250,6 +249,42 @@ class Browser:
             features=[{"name": "prefers-color-scheme", "value": scheme}],
         )
 
+    def facet(self, value: str) -> None:
+        self.wait("document.querySelector('#map-facets select') !== null")
+        self.select_control("#map-facets select", value)
+
+    def show_module_cards(self) -> None:
+        button = "document.querySelector('.ak-scope-views button:last-child')"
+        self.wait(f"{button}?.textContent === 'Cards'")
+        self.evaluate(f"{button}.click()")
+        self.wait("!!document.querySelector('.ak-inventory')")
+
+    def select_map_card(self, element: str) -> None:
+        self.evaluate(
+            element + ".dispatchEvent(new MouseEvent('click', {bubbles:true, shiftKey:true}))"
+        )
+
+    def inspect_line(self) -> None:
+        panel = "document.querySelector('[aria-label=\"Published relationship\"]')"
+        self.wait(f"{panel} !== null", timeout=10)
+        self.evaluate(
+            f"(() => {{const panel = {panel}; "
+            "const all = [...panel.querySelectorAll('button')]"
+            ".find(b => b.textContent.trim() === 'Inspect all records'); "
+            "(all ?? panel.querySelector('[data-relation-id]')).click();})()"
+        )
+
+    def show_line_counts(self) -> None:
+        self.wait("document.querySelector('.ak-relation-counts') !== null", timeout=10)
+        self.evaluate("document.querySelector('.ak-relation-counts').open = true")
+
+    def select_control(self, selector: str, value: str) -> None:
+        self.evaluate(
+            f"(() => {{const el = document.querySelector({json.dumps(selector)}); "
+            f"if (!el.disabled) {{el.value = {json.dumps(value)}; "
+            "el.dispatchEvent(new Event('change', {bubbles: true}));}})()"
+        )
+
     def press(self, key: str, *, code: str | None = None, modifiers: int = 0) -> None:
         """Press one key on the focused element (modifiers: 1 Alt, 2 Ctrl, 4 Meta, 8 Shift)."""
         codes = {"Enter": 13, "Escape": 27, "ArrowUp": 38, "ArrowDown": 40, " ": 32}
@@ -259,7 +294,7 @@ class Browser:
             "modifiers": modifiers,
             "windowsVirtualKeyCode": codes.get(key, ord(key[0].upper())),
         }
-        text = {"text": key} if len(key) == 1 else {}
+        text = {"text": "\r"} if key == "Enter" else {"text": key} if len(key) == 1 else {}
         self.send("Input.dispatchKeyEvent", type="keyDown", **common, **text)
         self.send("Input.dispatchKeyEvent", type="keyUp", **common)
 
@@ -300,31 +335,3 @@ def browser(profile: Path, **size: int) -> Iterator[Browser]:
         yield driven
     finally:
         driven.close()
-
-
-def shell_layer_components() -> dict[str, list[str]]:
-    path = Path(__file__).resolve().parents[1] / "docs/architecture/target/shell-contract.json"
-    layers: dict[str, list[str]] = {}
-    for component in json.loads(path.read_text())["components"]:
-        if layer := component.get("layer"):
-            layers.setdefault(layer, []).append(component["id"])
-    return layers
-
-
-def shell_layer_frames(site: str, page: Browser, folder: Path) -> dict[str, Any]:
-    """Read the shell's module frames with enough cards to exercise ungrouped layout."""
-    import urllib.request  # noqa: PLC0415
-
-    report = urllib.request.urlopen(f"{site}/system.html").read().decode()  # noqa: S310
-    report, replacements = re.subn(r'("module_box_limit":)\d+', r"\g<1>100", report, count=1)
-    assert replacements == 1
-    (folder / "system.html").write_text(report)
-    with serve(folder) as fixture:
-        page.open(f"{fixture}/system.html?scope=PART%3Ashell&content=modules")
-        frames = page.evaluate(
-            "[...document.querySelectorAll('#flow svg .uml-frame')].map((g) => {"
-            " const r = g.querySelector('.target-frame').getBoundingClientRect();"
-            " return { id: g.dataset.umlId, label: g.dataset.label,"
-            " box: [r.left, r.top, r.right, r.bottom] }; })"
-        )
-    return {frame["id"]: frame for frame in frames}

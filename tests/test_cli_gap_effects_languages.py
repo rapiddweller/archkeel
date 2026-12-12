@@ -19,8 +19,8 @@ from typing import NamedTuple
 import pytest
 from corpus_support import commit_tree
 from test_cli_native_python_imports import rows, verdict
+from v6_tree import node, write_tree
 
-GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    a --> b\n```\n"
 TS_CONFIG = {
     "compilerOptions": {"target": "ES2022", "module": "esnext", "moduleResolution": "bundler"},
     "include": ["src"],
@@ -70,22 +70,7 @@ WORKSPACE = "name: app\nworkspace:\n  - other\nenvironment:\n  sdk: ^3.5.0\n"
 
 
 def project(root: Path, language: Language, more: dict[str, str]) -> Path:
-    rule = {"rationale": "r", "provenance": ["p"], "decided_by": "architect"}
-    components = [
-        {
-            "id": f"COMP-{label.upper()}",
-            "label": label,
-            "role": "component",
-            "packages": [f"app.src.{label}"],
-            "public": [f"app.src.{label}"],
-            "responsibilities": [label],
-            "forbidden_responsibilities": [],
-            "provenance": ["p"],
-            "requires": [{"component": "b", "rationale": "r"}] if label == "a" else [],
-            "decided_by": "architect",
-        }
-        for label in ("a", "b")
-    ]
+    rule = {"rationale": "r", "provenance": ["README.md"], "decided_by": "architect"}
     rules = [
         {**rule, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"},
         {
@@ -97,11 +82,9 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
             "include_type_checking": True,
         },
     ]
-    contract = {"schema_version": "2.2.0", "components": components, "rules": rules}
     files = {
-        "archkeel.toml": f'[scan]\n{language.config}contract = "architecture-contract.json"\n',
-        "architecture-contract.json": json.dumps(contract),
-        "p": GRAPH,
+        "archkeel.toml": f"[scan]\n{language.config}",
+        "README.md": "# Fixture\n",
         language.source[0]: language.source[1],
         **language.files,
         **more,
@@ -110,25 +93,19 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+    # `a` owns the directory of the first language file (`.../src/a`); `b` owns its sibling.
+    directory = Path(language.source[0]).parent
+    write_tree(
+        root,
+        node("app", rules=rules),
+        {str(directory): node("a"), str(directory.parent / "b"): node("b")},
+    )
     commit_tree(root)
     return root
 
 
 PLANTS = {
     "typescript clean": (TYPESCRIPT, {}, {"ASSIGN": "PASS", "A-NO-B": "PASS"}),
-    "typescript gap": (
-        TYPESCRIPT,
-        {"src/b/y.ts": "export const y = 1;\n" + WRITES_ANY_GLOBAL},
-        {"ASSIGN": "PASS", "A-NO-B": "PASS"},
-    ),
-    "typescript seen violation beside the gap": (
-        TYPESCRIPT,
-        {
-            "src/a/x.ts": TYPESCRIPT.uses_b,
-            "src/b/y.ts": "export const y = 1;\n" + WRITES_ANY_GLOBAL,
-        },
-        {"ASSIGN": "PASS", "A-NO-B": "FAIL"},
-    ),
     # A resolution gap without an effect (an unresolved import) leaves the edges unknown, not the
     # files and their owners: `ASSIGN` reads only the files. A gap on a file, and a file that no
     # component owns, still hold or fail it.
@@ -137,15 +114,17 @@ PLANTS = {
         {"src/a/x.ts": UNRESOLVED},
         {"ASSIGN": "PASS", "A-NO-B": "UNKNOWN"},
     ),
-    "typescript unresolved import gap and a file outside every component": (
+    # v6 owns every file by a directory: a file outside `a` and `b` belongs to the root node, so
+    # `ASSIGN` has nothing to fail (the flat plants read FAIL). The gap still holds only `A-NO-B`.
+    "typescript unresolved import gap and a file of the root component": (
         TYPESCRIPT,
         {"src/a/x.ts": UNRESOLVED, "src/c/z.ts": "export const z = 1;\n"},
-        {"ASSIGN": "FAIL", "A-NO-B": "UNKNOWN"},
+        {"ASSIGN": "PASS", "A-NO-B": "UNKNOWN"},
     ),
-    "typescript unresolved import gap and a generated file outside every component": (
+    "typescript unresolved import gap and a generated file of the root component": (
         TYPESCRIPT,
         {"src/a/x.ts": UNRESOLVED, "src/c/gen.d.ts": "export declare const g: number;\n"},
-        {"ASSIGN": "FAIL", "A-NO-B": "UNKNOWN"},
+        {"ASSIGN": "PASS", "A-NO-B": "UNKNOWN"},
     ),
     "typescript unresolved import gap and a generated file of a component": (
         TYPESCRIPT,
@@ -180,15 +159,10 @@ def test_a_gap_holds_the_rules_that_read_its_effect(
     language, more, expected = PLANTS[name]
     result = verdict(release_core, project(tmp_path, language, more))
     fixed = "UNKNOWN" if expected["ASSIGN"] == "UNKNOWN" else "PASS"
-    windows = (
-        "UNKNOWN"
-        if name in {"typescript gap", "typescript seen violation beside the gap"}
-        else fixed
-    )
     assert rows(result) == {
         **expected,
         "FIXED-RUNTIME-LOAD": fixed,
-        "WINDOWS-ACCEPTED": windows,
+        "WINDOWS-ACCEPTED": fixed,
     }, result["frame"].get("explained")
     gaps = result["frame"]["collection_gaps"]
     assert bool(gaps) == ("gap" in name), gaps

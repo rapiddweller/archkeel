@@ -1,0 +1,135 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The contract grammar exposed by the core's rule catalog (AD-1830).
+
+use serde::Serialize;
+
+use crate::model::RuleKind;
+use crate::read::{rule_fields, RECORD_FIELDS, RULE_FIELDS};
+use crate::rules::PARSERS;
+
+/// One accepted rule form. The evaluator owns its decision and evidence requirements.
+#[derive(Serialize)]
+pub struct RuleForm {
+    /// The word used in the contract's `kind` field.
+    pub kind: RuleKind,
+    /// The need that the rule serves.
+    pub need: &'static str,
+    /// Fields that must be present.
+    pub required: Vec<&'static str>,
+    /// Fields that can be absent.
+    pub optional: &'static [&'static str],
+}
+
+fn need(kind: RuleKind) -> &'static str {
+    use RuleKind as K;
+    match kind {
+        K::FileSize => "Limit the physical line count of each selected file.",
+        K::ForbiddenDependency => "Reject an import or an import chain across a selected boundary.",
+        K::ForbiddenConstruct => "Reject selected source constructs.",
+        K::ExternalDependencyScope => "Restrict where an external dependency can be imported.",
+        K::CompleteAssignment => "Require one owner for each module.",
+        K::RootLayout => "Restrict the immediate children of a root.",
+        K::CompleteExternalScope => "Reject undeclared external dependencies.",
+        K::CompleteRequires => "Require a declared permission for each component dependency.",
+        K::LayerOrder => "Require declared dependencies to follow layer order.",
+        K::NoComponentCycles => "Reject component or module import cycles.",
+        K::InterfaceBoundary => "Require imports to use the declared public interface.",
+        K::SiblingIsolation => "Prevent peers from importing each other.",
+        K::SignatureConformity => {
+            "Require the declared signature of an operation to agree with the measured signature."
+        }
+        K::UnusedPublic => {
+            "Require each selected public name to have a user outside its component."
+        }
+    }
+}
+
+/// The accepted rule forms, in parser order.
+pub fn rule_forms() -> impl Iterator<Item = RuleForm> {
+    PARSERS.iter().map(|&kind| {
+        let (required, optional) = rule_fields(kind);
+        RuleForm {
+            kind,
+            need: need(kind),
+            required: RECORD_FIELDS
+                .into_iter()
+                .chain(RULE_FIELDS)
+                .chain(required.iter().copied())
+                .collect(),
+            optional,
+        }
+    })
+}
+
+/// A Class C form or an extension of a form. This neither creates a rule nor approves a premise.
+#[derive(Serialize)]
+pub struct DeclarationForm {
+    id: &'static str,
+    path: &'static str,
+    need: &'static str,
+    required: Vec<&'static str>,
+    optional: Vec<&'static str>,
+}
+
+/// The declarations and extensions that the catalog explains.
+pub fn declaration_forms() -> Vec<DeclarationForm> {
+    use crate::trojan_horse_reach as reach;
+
+    vec![
+        DeclarationForm {
+            id: "trojan_horse_reach",
+            path: "declarations.trojan_horse_reach[]",
+            need: "State the possible loads and changes of a runtime site.",
+            required: RECORD_FIELDS.into_iter().chain(reach::REQUIRED).collect(),
+            optional: reach::OPTIONAL.into_iter().collect(),
+        },
+        DeclarationForm {
+            id: "premises",
+            path: "declarations.premises[]",
+            need: "Record a named premise and its provenance.",
+            required: RECORD_FIELDS
+                .into_iter()
+                .chain(crate::premises::FIELDS)
+                .collect(),
+            optional: Vec::new(),
+        },
+        DeclarationForm {
+            id: "public_api",
+            path: "declarations.public_api",
+            need: "Declare names and types promised to external consumers.",
+            required: Vec::new(),
+            optional: vec!["public_api_provenance"],
+        },
+        DeclarationForm {
+            id: "compat",
+            path: "declarations.compat[]",
+            need: "Declare a permanent or migration compatibility shim.",
+            required: crate::declarations::COMPAT_FIELDS.to_vec(),
+            optional: Vec::new(),
+        },
+        DeclarationForm {
+            id: "covers",
+            path: "declarations.trojan_horse_reach[].covers",
+            need: "State which module prefixes may use the bound name.",
+            required: Vec::new(),
+            optional: Vec::new(),
+        },
+        DeclarationForm {
+            id: "user_code",
+            path: "declarations.trojan_horse_reach[].user_code",
+            need: "Declare a Python evaluation site that runs code outside the product.",
+            required: Vec::new(),
+            optional: Vec::new(),
+        },
+        DeclarationForm {
+            id: "uml",
+            path: "declarations.uml",
+            need: "Declare a target model that generates comparison rules.",
+            required: crate::uml::TARGET_REQUIRED.to_vec(),
+            optional: crate::uml::TARGET_OPTIONAL.to_vec(),
+        },
+    ]
+}

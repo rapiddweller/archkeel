@@ -1,0 +1,21 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "data",
+  "responsibilities": [
+    "Persist and retrieve domain data through external systems."
+  ],
+  "modules": [
+    "shop.src.data.local_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "domain",
+      "rationale": "Implement the domain ports.",
+      "through": [],
+      "modules": [
+        "shop.src.domain.index_x2e_ts",
+        "shop.src.domain.repository_x2e_ts"
+      ]
+    }
+  ]
+}

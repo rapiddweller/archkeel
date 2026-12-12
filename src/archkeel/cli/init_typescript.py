@@ -83,7 +83,7 @@ def _has_source(folder: Path, repo: Path) -> bool:
 
 
 def _is_test(path: Path, repo: Path) -> bool:
-    """`is_test_source` of the TypeScript collector (`native/typescript/src/test_sources.rs`):
+    """`is_test_source` of the TypeScript collector (`src/native/typescript/src/test_sources.rs`):
     a folder `test`, `tests` or `__tests__` above the file, or `*.test.<ext>`, `*.spec.<ext>`."""
     relative = path.relative_to(repo)
     stem = relative.name.rsplit(".", 1)[0]
@@ -97,21 +97,47 @@ def _own_project(folder: Path) -> bool:
 
 
 def _selected(folder: Path) -> Callable[[Path], bool]:
-    """Whether the `include` of the tsconfig of the project can select a file below a folder
-    (relative to the project). Without a readable `include`, every folder: TypeScript then takes
-    `**/*` or the `include` of the config that it extends."""
+    """Whether the config can select a path below a folder, relative to the project.
+
+    An inherited or unreadable selection can include any folder.
+    """
     try:
         config = json.loads(_jsonc(folder / "tsconfig.json"))
     except (OSError, UnicodeError, ValueError):
         return lambda _: True
-    patterns = config.get("include") if isinstance(config, dict) else None
+    if not isinstance(config, dict):
+        return lambda _: True
+    patterns = config.get("include")
+    files = config.get("files", [])
+    if patterns is None and ("files" not in config or "extends" in config):
+        return lambda _: True
+    bases = config.get("extends", [])
+    bases = [bases] if isinstance(bases, str) else bases
+    # A local base can add `files`; package bases already leave the collector UNKNOWN.
+    if "files" not in config and (
+        not isinstance(bases, list)
+        or any(not isinstance(base, str) or base.startswith((".", "/")) for base in bases)
+    ):
+        return lambda _: True
+    if patterns is None:
+        patterns = []
     if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
         return lambda _: True
-    literal = [_literal(pattern) for pattern in patterns]
+    if not isinstance(files, list) or not all(isinstance(p, str) for p in files):
+        return lambda _: True
+    named = [Path(name.replace("\\", "/")) for name in files]
+    literal = []
+    for pattern in patterns:
+        if not any(char in pattern for char in "*?[{") and Path(pattern).suffix in _code_suffixes():
+            named.append(Path(pattern.replace("\\", "/")))
+        else:
+            literal.append(_literal(pattern))
 
     def selects(relative: Path) -> bool:
         parts = relative.parts
-        return any(parts[: len(lead)] == lead or lead[: len(parts)] == parts for lead in literal)
+        return any(
+            parts[: len(lead)] == lead or lead[: len(parts)] == parts for lead in literal
+        ) or any(relative == file or relative in file.parents for file in named)
 
     return selects
 
@@ -163,17 +189,14 @@ _OWN_OUTPUTS = frozenset({"report.html", "test-artifacts"})
 _NOT_ROOTS = _OWN_OUTPUTS | {".git", "node_modules", "jspm_packages", "bower_components"}
 
 
-def _roots(repo: Path, folder: Path) -> tuple[str, ...]:
-    """The scan roots of a TypeScript project (#1754, AD-822): each folder of the project folder
-    and each code file beside them, as they are at the time of the draft, without ArchKeel's own
-    outputs. An entry made later, such as the page of `archkeel report --output`, is outside the
-    scan. A file root is a module of the scan, so only the code files of the `root` component are
-    roots."""
+def _roots(repo: Path, folder: Path, selects: Callable[[Path], bool]) -> tuple[str, ...]:
+    """Select existing project folders and code files that the TSConfig can include."""
     found = tuple(
         entry.relative_to(repo).as_posix()
         for entry in sorted(folder.iterdir())
         if entry.name not in _NOT_ROOTS
         and (entry.is_dir() or (entry.is_file() and entry.suffix in _code_suffixes()))
+        and selects(entry.relative_to(folder))
     )
     return found or (folder.relative_to(repo).as_posix(),)
 
@@ -234,5 +257,5 @@ def _typescript_project(repo: Path, folder: Path) -> Layout:
         parts.append(Part("root", modules=tuple(selector(path) for path in own)))
     if not parts:
         raise _refuse(f"no TypeScript or JavaScript code in {folder.relative_to(repo).as_posix()}")
-    roots = _roots(repo, folder)
+    roots = _roots(repo, folder, selects)
     return Layout("typescript", namespace, roots, tuple(parts), _tsconfig(repo, folder) + _TESTS)

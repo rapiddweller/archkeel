@@ -16,17 +16,18 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from areas import fetch_sources
 
 from tools import select_areas
+from tools.areas import fetch_sources
 
 ROOT = Path(__file__).parents[1]
 
 
 def test_a_change_that_can_alter_a_real_project_fetches_its_source() -> None:
     for path in (
-        "native/python/src/survey/hazards_comprehension.rs",
-        "native/dart/src/lib.rs",
+        "src/native/python/src/survey/hazards_comprehension.rs",
+        "src/native/dart/src/lib.rs",
+        "tools/rustc-facts/src/main.rs",
         "fixtures/matrix.json",
         "fixtures/N-fastapi-realworld/SOURCE.json",
         "tools/fixture_source.py",
@@ -36,7 +37,7 @@ def test_a_change_that_can_alter_a_real_project_fetches_its_source() -> None:
 
 
 def test_other_changes_stay_offline() -> None:
-    for path in ("docs/known-limits.md", "src/archkeel/cli/main.py", "tests/areas.py", "README.md"):
+    for path in ("docs/known-limits.md", "src/archkeel/cli/main.py", "tools/areas.py", "README.md"):
         assert not fetch_sources([path]), path
     assert not fetch_sources([])
 
@@ -44,7 +45,7 @@ def test_other_changes_stay_offline() -> None:
 def test_the_selector_prints_the_decision(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for paths, expected in ((["native/core/src/main.rs"], "fetch"), (["docs/a.md"], "skip")):
+    for paths, expected in ((["src/native/core/src/main.rs"], "fetch"), (["docs/a.md"], "skip")):
         monkeypatch.setattr(select_areas, "changed", lambda base, paths=paths: paths)
         assert select_areas.main(["--fetch", "base"]) == 0
         assert capsys.readouterr().out == f"{expected}\n"
@@ -52,7 +53,7 @@ def test_the_selector_prints_the_decision(
 
 def test_the_selector_exits_non_zero_on_a_bad_ref() -> None:
     done = subprocess.run(
-        ["python3", "tools/select_areas.py", "--fetch", "no-such-ref"],
+        ["python3", "-m", "tools.select_areas", "--fetch", "no-such-ref"],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -70,7 +71,9 @@ def _decide(base: str, tmp_path: Path) -> tuple[int, str]:
     """Run the `run:` script of the decision step as the job does."""
     [decision] = [step for step in _steps() if "id: fetch" in step]
     script = decision.split("run: |\n", 1)[1]
-    script = "\n".join(line[10:] for line in script.splitlines())
+    # A comment of the next step can follow the block: keep only the lines that the block indents.
+    block = [line for line in script.splitlines() if not line.strip() or line.startswith(" " * 10)]
+    script = "\n".join(line[10:] for line in block)
     output = tmp_path / "output"
     output.touch()
     env = {**os.environ, "BASE": base, "GITHUB_OUTPUT": str(output)}

@@ -1,0 +1,40 @@
+{
+  "schema_version": "archkeel-edit-outcomes-1",
+  "outcomes": [
+    {
+      "name": "applied",
+      "exit_code": 0,
+      "caller_side": false,
+      "core_sends": true,
+      "read_revision_before_retry": false
+    },
+    {
+      "name": "refused",
+      "exit_code": 1,
+      "caller_side": false,
+      "core_sends": true,
+      "read_revision_before_retry": false
+    },
+    {
+      "name": "could_not_run",
+      "exit_code": 2,
+      "caller_side": true,
+      "core_sends": true,
+      "read_revision_before_retry": false
+    },
+    {
+      "name": "failed_after_write",
+      "exit_code": 3,
+      "caller_side": false,
+      "core_sends": true,
+      "read_revision_before_retry": true
+    },
+    {
+      "name": "unknown_outcome",
+      "exit_code": 3,
+      "caller_side": true,
+      "core_sends": false,
+      "read_revision_before_retry": true
+    }
+  ]
+}

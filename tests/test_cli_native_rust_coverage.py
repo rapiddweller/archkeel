@@ -1,0 +1,275 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""AD-2260 rule 12: code that no build examined holds the rules that read it, and never passes.
+
+Each case has a control: the same tree without the orphan file or the unbuilt module gives PASS.
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+from rust_repository import CRATE_RULES, component, outcome, repository, validate
+from rustc_dev_support import needs_rustc_dev
+
+pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
+
+USES_BASE = "use base_crate::make;\npub fn go() { make(); }\n"
+CLEAN = USES_BASE
+
+
+def _frame(
+    tmp_path: Path, release_core: Path, monkeypatch, source: str, files=None, requires=("base",)
+) -> dict:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        rules=CRATE_RULES,
+        components=(component("base", "base_crate"), component("app", "app", requires)),
+        files={"crates/app/src/lib.rs": source, **(files or {})},
+    )
+    return validate(root)["frame"]
+
+
+def _holds(frame: dict, cause: str) -> list[str]:
+    """The cited files of the REQUIRES audit rows that state this typed cause."""
+    audit = frame["explain"].get("audit")
+    if audit is None:
+        return []
+    rows = [
+        row
+        for page in audit["pages"]
+        for row in page
+        if row["rule"] == "REQUIRES" and row.get("written_cause") == cause
+    ]
+    return [frame["locations"][evidence]["path"] for row in rows for evidence in row["evidence"]]
+
+
+@needs_rustc_dev
+def test_the_control_tree_passes(tmp_path: Path, release_core: Path, monkeypatch) -> None:
+    frame = _frame(tmp_path, release_core, monkeypatch, CLEAN)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+
+
+@needs_rustc_dev
+def test_a_source_file_in_no_module_tree_holds_the_rules_that_read_it(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    frame = _frame(
+        tmp_path,
+        release_core,
+        monkeypatch,
+        CLEAN,
+        {"crates/app/src/orphan.rs": "pub fn lost() {}\n"},
+    )
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert _holds(frame, "outside_module_tree") == ["crates/app/src/orphan.rs"], frame["explain"]
+
+
+@needs_rustc_dev
+def test_a_module_under_an_unbuilt_cfg_holds_the_rules_that_read_it(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + "#[cfg(any())]\nmod win;\n"
+    frame = _frame(
+        tmp_path, release_core, monkeypatch, source, {"crates/app/src/win.rs": "pub fn w() {}\n"}
+    )
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert _holds(frame, "outside_configuration") == ["crates/app/src/lib.rs"], frame["explain"]
+
+
+@needs_rustc_dev
+def test_an_item_under_an_unbuilt_cfg_holds_the_rules_that_read_it(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = "#[cfg(any())]\npub fn hidden() { base_crate::make(); }\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert _holds(frame, "outside_configuration") == ["crates/app/src/lib.rs"], frame["explain"]
+    assert "platform_coverage" not in frame
+
+
+@needs_rustc_dev
+def test_a_mixed_platform_and_feature_cfg_is_not_a_platform_row(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + '#[cfg(any(windows, feature = "missing"))]\npub fn hidden() {}\n'
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert _holds(frame, "outside_configuration") == ["crates/app/src/lib.rs"], frame["explain"]
+    assert "platform_coverage" not in frame
+
+
+@needs_rustc_dev
+def test_an_unbuilt_platform_item_is_listed_and_holds_no_rule(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + '#[cfg(target_os = "no-such-os")]\npub fn other_os_only() {}\n'
+    source += "#[cfg(not(unix))]\nmod other_family {}\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert not _holds(frame, "outside_configuration"), frame["explain"]
+    assert frame["platform_coverage"] == [
+        {"file": "crates/app/src/lib.rs", "line": 4, "cfg": 'cfg(target_os = "no-such-os")'},
+        {"file": "crates/app/src/lib.rs", "line": 6, "cfg": "cfg(not(unix))"},
+    ]
+    assert "listed and not checked" in frame["premise"], frame["premise"]
+    assert "`cfg(test)`" in frame["premise"], frame["premise"]
+
+
+@pytest.mark.parametrize("module", ["mod other {}", "mod absent;"])
+def test_platform_cfg_without_compiler_evidence_keeps_the_gap(
+    tmp_path: Path, release_core: Path, monkeypatch, module: str
+) -> None:
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        files={"crates/app/src/lib.rs": CLEAN + f"#[cfg(not(unix))] {module}\n"},
+        rules=CRATE_RULES,
+        components=(component("base", "base_crate"), component("app", "app", ("base",))),
+    )
+    _, result = outcome(root, allow_build=False)
+    frame = result["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert any("cfg condition gates a module" in gap["reason"] for gap in frame["collection_gaps"])
+    if module.endswith(";"):
+        assert any("Module file not found" in gap["reason"] for gap in frame["collection_gaps"])
+
+
+@needs_rustc_dev
+def test_a_missing_module_excluded_by_the_platform_holds_no_rule(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + "#[cfg(not(unix))] mod absent;\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert not frame["collection_gaps"]
+    assert frame["platform_coverage"][0]["cfg"] == "cfg(not(unix))"
+
+
+@needs_rustc_dev
+def test_a_missing_module_with_unknown_feature_stays_unknown(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + '#[cfg(not(unix))] #[cfg(feature = "missing")] mod absent;\n'
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert any("Module file not found" in gap["reason"] for gap in frame["collection_gaps"])
+
+
+@needs_rustc_dev
+def test_a_platform_only_dependency_is_outside_the_checked_scope(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = "#[cfg(not(unix))] mod other { use base_crate::make; }\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert not frame["details"].get("REQUIRES")
+    assert frame["platform_coverage"][0]["cfg"] == "cfg(not(unix))"
+
+
+@needs_rustc_dev
+def test_a_platform_gap_does_not_hide_a_production_violation(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = "#[cfg(not(unix))] mod other { use base_crate::make; }\nuse base_crate::make;\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source, requires=())
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["rules"]
+    assert any("base_crate" in row["target"] for row in frame["details"]["REQUIRES"])
+
+
+@needs_rustc_dev
+def test_a_platform_row_does_not_hide_an_unknown_feature_on_the_same_line(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + '#[cfg(not(unix))] mod other {} #[cfg(feature = "missing")] mod unknown {}\n'
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    assert any("feature" in gap["reason"] for gap in frame["collection_gaps"])
+
+
+@needs_rustc_dev
+def test_a_platform_or_test_condition_is_a_platform_row(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    source = CLEAN + "#[cfg(any(windows, test))]\npub fn windows_or_test() {}\n"
+    frame = _frame(tmp_path, release_core, monkeypatch, source)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["rules"]
+    assert frame["platform_coverage"] == [
+        {"file": "crates/app/src/lib.rs", "line": 4, "cfg": "cfg(any(windows, test))"}
+    ]
+
+
+AD = (
+    Path(__file__).parent.parent
+    / "docs/architecture/decisions/ad-2406-state-rust-platform-coverage.md"
+)
+
+
+@needs_rustc_dev
+@pytest.mark.parametrize(
+    ("limit", "source", "files"),
+    [
+        (
+            "a `macro_rules!` body",
+            "macro_rules! generated { () => { #[cfg(any())] "
+            "fn hidden() { base_crate::make(); } } }\n"
+            "generated!();\n",
+            {},
+        ),
+        (
+            "a file that `include!` loads",
+            'include!("shared.rs");\n',
+            {"crates/app/src/shared.rs": "#[cfg(any())]\nfn hidden() { base_crate::make(); }\n"},
+        ),
+    ],
+)
+def test_a_stated_limit_of_the_cfg_inventory_is_written_down(
+    tmp_path: Path, release_core: Path, monkeypatch, limit: str, source: str, files: dict
+) -> None:
+    """The decision record names this limit of the cfg inventory."""
+    frame = _frame(tmp_path, release_core, monkeypatch, source, files, requires=())
+    assert "REQUIRES" in frame["rules"], frame
+    assert limit in AD.read_text()
+
+
+APP_WITH_FEATURE = """[package]
+name = "app"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+base-crate = { path = "../base" }
+[features]
+dump = []
+"""
+
+
+@needs_rustc_dev
+def test_an_indirect_call_behind_a_feature_is_one_window(
+    tmp_path: Path, release_core: Path, monkeypatch
+) -> None:
+    """The window inventory reads the same configurations as the written facts."""
+    source = CLEAN + '#[cfg(feature = "dump")]\npub fn dump(call: fn()) { call(); }\n'
+    frame = _frame(
+        tmp_path, release_core, monkeypatch, source, {"crates/app/Cargo.toml": APP_WITH_FEATURE}
+    )
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert window["id"].startswith("INDIRECT-") and window["file"] == "crates/app/src/lib.rs"
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    # The call through the fn pointer is an unresolved written site (`closure_call`): the rules of
+    # its module hold UNKNOWN with that reason, as in `closure_doors`. Red on `release/5.0` too.
+    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
+    held = {
+        row["written_cause"]
+        for page in frame["explain"]["audit"]["pages"]
+        for row in page
+        if row["rule"] == "REQUIRES" and row.get("written_cause")
+    }
+    assert held == {"closure_call"}, held
+    receipt = frame["rust_indirect_calls"]
+    assert receipt["complete"], receipt

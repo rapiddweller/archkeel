@@ -5,193 +5,38 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
-import shutil
 import sqlite3
 import sys
-import tempfile
+import uuid
 import webbrowser
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from pathlib import Path
 
-from archkeel.explorer_queries import populate
-from archkeel.explorer_store import (
+from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     cache_path,
     open_snapshot,
     publish_snapshot,
     repository_writer,
+    snapshot_lease,
 )
-from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer_queries import populate, system_map_edges
 
 from .core_arguments import Options, OutputMode
+from .core_binary import locate_core
 from .core_binding import ProjectRoot
-from .core_exit import Outcome, envelope, exit_for, rule_views, verdict_view
-from .core_explorer_http import _ExplorerServer
-from .core_explorer_identity import _file_digest, _fingerprint
-from .core_explorer_scip import (
-    ScipIndex,
-    ScipLoadError,
-    _discover_rust_index,
-    _store_resolution,
-)
-from .core_frame import CoreError, CoreFrame, GapKind, RuleStatus
-from .core_json import as_object, as_text, as_texts
-from .init_draft import draft, write_missing
-from .native_scan import prepare_disposable_git
-
-_REPORT_CACHE_BYTES = 64 << 20
-
-
-def _observed_scan(
-    project: ProjectRoot,
-    digests: dict[str, str],
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame]],
-) -> tuple[bytes, CoreFrame]:
-    if Path(tempfile.gettempdir()).resolve().is_relative_to(project.path):
-        raise CoreError("the Explorer temporary directory must be outside the project root")
-    with tempfile.TemporaryDirectory(prefix="archkeel-observed-") as temporary:
-        copy = Path(temporary).resolve() / project.path.name
-        copy.mkdir()
-        for name, digest in digests.items():
-            if len(digest) != 64:
-                continue  # Git paths that are missing, links or submodule directories.
-            original, target = project.path / name, copy / name
-            if original.resolve() != original or not original.is_file():
-                raise CoreError("a project file changed before the observed scan")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(original, target)
-            if _file_digest(target) != digest:
-                raise CoreError("a project file changed while copying the observed scan")
-        # Isolate scanner inputs from repository documentation with the same filenames.
-        folder = ".archkeel-observed"
-        while (copy / folder).exists():
-            folder += "_"
-        layout = draft(copy, scan_folder=folder)
-        write_missing(copy, layout)
-        prepare_disposable_git(copy)
-        return scan(ProjectRoot.of(copy, layout.entry))
-
-
-def _verdict_rows(
-    frame: CoreFrame,
-    document: Mapping[str, object],
-    digests: Mapping[str, str],
-    assessed: Iterable[str],
-    pattern_inputs: tuple[tuple[str, str | None], ...],
-) -> VerdictRows:
-    """Copy the verdict rows of the frame. The core decided them; nothing is decided again."""
-    topology = frame.topology
-    if topology is None:
-        raise CoreError("the core did not give Explorer topology")
-    owners = {module.name: module.component for module in topology.modules}
-    parents = {component.id: component.parent for component in topology.components}
-    # A cycle names its members by component name, and a module names its component by id.
-    ids = {
-        name: component.id
-        for component in topology.components
-        for name in (component.name, component.id)
-    }
-
-    def lineage(name: str) -> Iterator[str]:
-        """The component of a module or a component name, then each parent of it."""
-        current = ids.get(owners.get(name) or name)
-        while current is not None:
-            yield current
-            current = parents.get(current)
-
-    def place(keys: tuple[str, ...]) -> str | None:
-        return next(
-            (f"{found.path}:{found.line}" for key in keys if (found := frame.locations.get(key))),
-            None,
-        )
-
-    findings = tuple(
-        Finding(
-            rule,
-            detail.source if detail.target is None else f"{detail.source} -> {detail.target}",
-            place(detail.evidence),
-            Basis.DECLARED if detail.possible else Basis.PROVEN,
-            tuple(
-                sorted(
-                    {
-                        found
-                        for name in detail.members or (detail.source, detail.target or "")
-                        for found in lineage(name)
-                    }
-                )
-            ),
-        )
-        for rule, details in frame.details.items()
-        for detail in details
-    )
-    unknowns = (
-        *(Unknown(gap.kind, gap.subject, gap.reason, None) for gap in frame.gaps),
-        *(
-            Unknown(gap.kind, ", ".join(gap.subjects), gap.reason, place(gap.evidence))
-            for gap in frame.collection_gaps
-        ),
-        *(
-            Unknown("window", rule, window.cause, window.at(frame.locations), window.action)
-            for rule, windows in frame.windows.items()
-            for window in windows
-            if window.approval is None
-        ),
-    )
-    digest = document.get("contract_digest")
-    # Approved windows can bind launch files outside the scanned module roots.
-    freshness_inputs = digests if frame.premises.approvals else assessed
-    return VerdictRows(
-        frame.status.value,
-        exit_for(Outcome.VERDICT, frame, baseline=False),
-        sum(1 for count in frame.violations.values() if count),
-        sum(1 for verdict in frame.rules.values() if verdict.status is RuleStatus.UNKNOWN),
-        None if digest is None else as_text(digest, "contract_digest"),
-        as_texts(document.get("rule_rationales", {}), "rule_rationales"),
-        findings,
-        unknowns,
-        {
-            name: digests[name]
-            for name in sorted(set(freshness_inputs))
-            if len(digests.get(name, "")) == 64
-        },
-        frame.excluded_sources,
-        tuple(rule_views(frame)),
-        verdict_view(frame),
-        pattern_inputs,
-    )
-
-
-def _drop_contract(topology: dict[str, object]) -> None:
-    """Keep no rule or responsibility of the drafted contract of an observed scan."""
-    topology["requires"] = []
-    for section, drop in (
-        ("components", ("responsibilities", "forbidden_responsibilities", "public")),
-        ("edges", ("rules",)),
-        ("component_edges", ("rules",)),
-    ):
-        rows = topology[section]
-        if not isinstance(rows, list):
-            raise CoreError(f"invalid topology section {section}")
-        topology[section] = [
-            {key: value for key, value in as_object(row, section).items() if key not in drop}
-            for row in rows
-        ]
-
-
-def _pattern_inputs(collect: dict[str, object]) -> tuple[tuple[str, str | None], ...]:
-    raw = collect.get("pattern_inputs")
-    if not isinstance(raw, list):
-        raise CoreError("the core frame does not record the verified launch inputs")
-    inputs: list[tuple[str, str | None]] = []
-    for pair in raw:
-        if not isinstance(pair, list) or len(pair) != 2:
-            raise CoreError("invalid verified launch input in the core frame")
-        name = as_text(pair[0], "pattern input path")
-        digest = None if pair[1] is None else as_text(pair[1], "pattern input digest")
-        inputs.append((name, digest))
-    return tuple(inputs)
+from .core_exit import Outcome, envelope, exit_for
+from .core_explorer_http import _open_server
+from .core_explorer_identity import _fingerprint, snapshot_identity
+from .core_explorer_runs import attach_rescan
+from .core_explorer_verdict import _verdict_rows as _verdict_rows
+from .core_frame import CoreError, CoreFrame
+from .core_json import as_object, as_text
+from .core_target import enrich_topology_from_contract, publish_target, read_contract
 
 
 def _publish(
@@ -200,112 +45,112 @@ def _publish(
     binary: Path,
     snapshot: SnapshotIdentity,
     digests: dict[str, str],
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame]],
+    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
-    scip: ScipIndex | None,
+    system: bool = False,
 ) -> None:
-    stdout, frame = _observed_scan(project, digests, scan) if observed else scan(project)
-    refused = next((gap for gap in frame.gaps if gap.kind is GapKind.COLLECT), None)
+    _, frame = scan(project)
+    if observed:
+        if not isinstance(frame, Mapping):
+            raise CoreError("the core did not give a Discovery frame")
+        document = dict(frame)
+        topology: dict[str, object] = {
+            "version": 1,
+            "components": [],
+            "modules": [],
+            "edges": [],
+            "explorer": document["explorer"],
+            "locations": document["locations"],
+            "coverage": document.get("coverage"),
+            "observed_only": True,
+            "verdict": None,
+        }
+
+        def build_discovery(connection: sqlite3.Connection) -> None:
+            populate(connection, topology, project.path, file_digests=digests)
+            connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+            connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
+            if _fingerprint(project, binary, discovery=True, system=system)[0] != snapshot:
+                raise CoreError("the project changed during Discovery")
+
+        publish_snapshot(
+            path,
+            snapshot,
+            build_discovery,
+            "UNKNOWN",
+            system_edges=system_map_edges,
+            config=project.config,
+            discovery=True,
+            system=system,
+        )
+        return
+    if not isinstance(frame, CoreFrame):
+        raise CoreError("the core did not give a Verification frame")
     if frame.topology is None:
-        raise CoreError(refused.reason if refused else "the core did not give Explorer topology")
-    document = as_object(json.loads(stdout), "frame")
+        raise CoreError("the core did not give Explorer topology")
+    document = dict(frame.document)
     topology = dict(as_object(document["topology"], "frame.topology"))
     topology["explorer"] = document.get("explorer", [])
     topology["locations"] = document.get("locations", {})
-    if "system" in document and not observed:
-        system = as_object(document["system"], "frame.system")
-        rows = system.get("interfaces")
+    topology["file_sizes"] = document.get("file_sizes")
+    topology["coverage"] = document.get("coverage")
+    topology["contract_revision"] = document.get("contract_revision")
+    if "system" in document:
+        system_info = as_object(document["system"], "frame.system")
+        rows = system_info.get("interfaces")
         if not isinstance(rows, list):
             raise CoreError("the core frame has invalid system interfaces")
+        part_rows = system_info.get("parts")
+        if not isinstance(part_rows, list):
+            raise CoreError("the core frame has invalid system parts")
         parts = {
-            component.id for component in frame.topology.components if component.parent is None
+            as_text(as_object(part, "system.parts[]")["id"], "system.parts.id")
+            for part in part_rows
         }
+        topology["system_parts"] = part_rows
         interfaces = []
         for item in rows:
             fields = as_object(item, "system.interfaces[]")
-            row = {
-                key: as_text(fields[key], f"system.interfaces.{key}")
-                for key in (
-                    "id",
-                    "source",
-                    "target",
-                    "title",
-                    "schema",
-                )
-            }
-            if f"PART:{row['source']}" in parts and f"PART:{row['target']}" in parts:
+            row = dict(fields)
+            source = as_text(row["source"], "system.interfaces.source")
+            target = as_text(row["target"], "system.interfaces.target")
+            if source in parts and target in parts:
                 interfaces.append(row)
         topology["interfaces"] = interfaces
+    enrich_topology_from_contract(topology, project.path, binary)
     collect = as_object(as_object(document["self_test"], "self_test")["collect"], "collect")
     contract_files = as_object(collect["contract_files"], "contract_files")
     paths = {module.path for module in frame.topology.modules}
-    if not observed:
-        paths.update(contract_files)
+    paths.update(contract_files)
     if any(len(digests.get(path, "")) != 64 for path in paths):
         raise CoreError("some assessed files are outside the Explorer fingerprint")
     coverage = "complete" if frame.topology.complete and not frame.topology.truncated else "UNKNOWN"
 
-    if observed:
-        _drop_contract(topology)
-
-    # An observed scan runs against a drafted contract, so it has no verdict to keep.
-    rows = None
-    if not observed:
-        assessed = {*paths, Path(project.config).as_posix()}
-        inputs = _pattern_inputs(collect) if frame.premises.approvals else ()
-        rows = _verdict_rows(frame, document, digests, assessed, inputs)
+    assessed = {*paths, Path(project.config).as_posix()}
+    rows = _verdict_rows(frame, document, digests, assessed)
 
     def build(connection: sqlite3.Connection) -> None:
         display = topology | {
-            "verdict": None if observed else frame.status.value,
-            "observed_only": observed,
+            "verdict": frame.status.value,
+            "observed_only": False,
         }
-        populate(connection, display, project.path, rows)
-        if scip is not None:
-            _store_resolution(connection, scip, binary, project.path, digests, topology)
-        if _current_identity(project, binary, scip) != snapshot:
+        populate(connection, display, project.path, rows, file_digests=digests)
+        connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
+        if _fingerprint(project, binary, system=system)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 
-    publish_snapshot(path, snapshot, build, coverage)
-
-
-def _current_identity(
-    project: ProjectRoot, binary: Path, scip: ScipIndex | None
-) -> SnapshotIdentity:
-    identity, _ = _fingerprint(project, binary)
-    if scip is None:
-        return identity
-    scip.confirm()
-    return scip.bind(identity)
-
-
-def _bind_artifact(
-    path: Path | None, snapshot: SnapshotIdentity
-) -> tuple[ScipIndex | None, SnapshotIdentity]:
-    if path is None:
-        return None, snapshot
-    artifact = ScipIndex.read(path)
-    return artifact, artifact.bind(snapshot)
-
-
-def _resolve_scip(
-    options: Options, root: Path, snapshot: SnapshotIdentity
-) -> tuple[ScipIndex | None, SnapshotIdentity, bool]:
-    if options.scip_index is not None:
-        artifact, bound = _bind_artifact(options.scip_index, snapshot)
-        return artifact, bound, True
-    if options.no_scip:
-        return None, snapshot, False
-    discovered = _discover_rust_index(root)
-    if discovered is None:
-        return None, snapshot, False
-    try:
-        artifact, bound = _bind_artifact(discovered, snapshot)
-    except ScipLoadError as error:
-        print(f"SCIP index {discovered} skipped ({error}); using native scan", file=sys.stderr)
-        return None, snapshot, False
-    return artifact, bound, False
+    publish_snapshot(
+        path,
+        snapshot,
+        build,
+        coverage,
+        system_edges=system_map_edges,
+        config=project.config,
+        discovery=False,
+        system=system,
+    )
 
 
 def _cache_location(root: Path, snapshot: SnapshotIdentity) -> Path:
@@ -321,52 +166,78 @@ def _ensure_snapshot(
     binary: Path,
     snapshot: SnapshotIdentity,
     digests: dict[str, str],
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame]],
+    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
-    scip: ScipIndex | None,
+    system: bool = False,
+    lease: ExitStack | None = None,
 ) -> Path:
-    path = _cache_location(project.path, snapshot)
-    if not path.exists():
-        with repository_writer(path):
-            if not path.exists():
-                _publish(
-                    path,
-                    project,
-                    binary,
-                    snapshot,
-                    digests,
-                    scan,
-                    observed=observed,
-                    scip=scip,
-                )
+    base = _cache_location(project.path, snapshot)
+    path = base.with_name(f"{base.stem}-{uuid.uuid4().hex}.sqlite3")
+    path.parent.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if lease is not None:
+        lease.enter_context(snapshot_lease(path))
+    with repository_writer(path):
+        _publish(
+            path,
+            project,
+            binary,
+            snapshot,
+            digests,
+            scan,
+            observed=observed,
+            system=system,
+        )
     return path
 
 
 def _prepare_snapshot(
-    options: Options,
     project: ProjectRoot,
     binary: Path,
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame]],
+    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
-) -> tuple[Path, SnapshotIdentity, ScipIndex | None]:
-    base_snapshot, digests = _fingerprint(project, binary)
-    scip, snapshot, explicit = _resolve_scip(options, project.path, base_snapshot)
-    try:
-        path = _ensure_snapshot(
-            project, binary, snapshot, digests, scan, observed=observed, scip=scip
+    system: bool = False,
+    lease: ExitStack | None = None,
+) -> tuple[Path, SnapshotIdentity]:
+    snapshot, digests = _fingerprint(project, binary, discovery=observed, system=system)
+    path = _ensure_snapshot(
+        project, binary, snapshot, digests, scan, observed=observed, system=system, lease=lease
+    )
+    return path, snapshot
+
+
+def prepare_target(
+    root: Path, lease: ExitStack, binary: Path | None = None
+) -> tuple[Path, SnapshotIdentity]:
+    """Read declared intent and publish it without collecting source."""
+    binary = binary or locate_core()
+    contract = read_contract(root, binary)
+    with binary.open("rb") as stream:
+        policy = hashlib.file_digest(stream, "sha256").hexdigest()
+    snapshot = SnapshotIdentity(contract.revision.digest, policy, "target")
+    base = _cache_location(root, snapshot)
+    path = base.with_name(f"{base.stem}-{uuid.uuid4().hex}.sqlite3")
+    path.parent.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    lease.enter_context(snapshot_lease(path))
+    with repository_writer(path):
+        publish_target(path, root, snapshot, contract)
+    return path, snapshot
+
+
+def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, binary: Path) -> int:
+    """Publish a target and serve it through the existing Explorer."""
+    with ExitStack() as lease:
+        path, snapshot = prepare_target(project.path, lease, binary)
+        return _launch_snapshot(
+            options,
+            mode,
+            project,
+            binary,
+            snapshot,
+            path,
+            lambda later: prepare_target(project.path, later, binary),
         )
-    except ScipLoadError as error:
-        if explicit or scip is None:
-            raise
-        print(f"SCIP index {scip.path} skipped ({error}); using native scan", file=sys.stderr)
-        scip = None
-        snapshot = base_snapshot
-        path = _ensure_snapshot(
-            project, binary, snapshot, digests, scan, observed=observed, scip=None
-        )
-    return path, snapshot, scip
 
 
 def launch(
@@ -374,52 +245,72 @@ def launch(
     mode: OutputMode,
     project: ProjectRoot,
     binary: Path,
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame]],
-    render_report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
+    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
+    verified: bool,
 ) -> int:
-    """Use a matching snapshot or publish a new one, then start the local Explorer."""
-    scip_possible = options.scip_index is not None or (
-        not options.no_scip and _discover_rust_index(project.path) is not None
-    )
-    try:
-        path, snapshot, scip = _prepare_snapshot(
-            options, project, binary, scan, observed=render_report is None
+    """Scan and publish a new snapshot, then start the local Explorer."""
+    with ExitStack() as lease:
+        path, snapshot = _prepare_snapshot(
+            project, binary, scan, observed=not verified, system=options.system, lease=lease
         )
-    except KeyboardInterrupt:
-        if not scip_possible:
-            raise
-        return 130
+        return _launch_snapshot(
+            options,
+            mode,
+            project,
+            binary,
+            snapshot,
+            path,
+            lambda later: _prepare_snapshot(
+                project, binary, scan, observed=not verified, system=options.system, lease=later
+            ),
+        )
+
+
+def _launch_snapshot(
+    options: Options,
+    mode: OutputMode,
+    project: ProjectRoot,
+    binary: Path,
+    snapshot: SnapshotIdentity,
+    path: Path,
+    rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
+) -> int:
+    """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
+    pinned = [snapshot]
+    active = [path]
+
+    def rescan_tracked(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
+        new_path, new_snapshot = rescan(stack)
+        active[0] = new_path
+        pinned[0] = new_snapshot
+        return new_path, new_snapshot
 
     def confirm_snapshot() -> None:
-        if _current_identity(project, binary, scip) != snapshot:
+        if options.target:
+            return
+        probed = snapshot_identity(active[0], project.path, binary)
+        if probed is None or probed[0] != pinned[0]:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
-    cached_report: tuple[str, tuple[str, bytes]] | None = None
-
-    def report() -> tuple[str, tuple[str, bytes]]:
-        nonlocal cached_report
-        confirm_snapshot()
-        if render_report is None:
-            raise CoreError("the core did not give the native report")
-        if cached_report is None:
-            result = render_report()
-            confirm_snapshot()
-            if len(result[0].encode("utf-8")) + len(result[1][1]) <= _REPORT_CACHE_BYTES:
-                cached_report = result
-            return result
-        return cached_report
-
-    code = exit_for(Outcome.COMPLETED, None, baseline=False)
+    code = exit_for(Outcome.COMPLETED, None)
     with (
+        ExitStack() as later,
         open_snapshot(path, snapshot),
-        _ExplorerServer(
-            path, project.path, report if render_report else None, options.port, confirm_snapshot
+        _open_server(
+            path,
+            project.path,
+            options.port,
+            confirm_snapshot,
+            None if options.target else lambda: snapshot_identity(active[0], project.path, binary),
+            lambda: binary,
         ) as server,
     ):
-        confirm_snapshot()
+        attach_rescan(server, rescan_tracked, later)
+        # Startup already bracketed the scan with pre-scan + post-scan fingerprints in `_publish`;
+        # `confirm_snapshot` remains wired on the HTTP server for mutation gates (story-chat).
         url = f"http://127.0.0.1:{server.server_port}/"
         if mode is OutputMode.JSON:
-            result = envelope("explore", Outcome.COMPLETED, None, code) | {
+            result = envelope(options.command, Outcome.COMPLETED, None, code) | {
                 "url": url,
                 "snapshot": str(path),
                 "root": str(project.path),

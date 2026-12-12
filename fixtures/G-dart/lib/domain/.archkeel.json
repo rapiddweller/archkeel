@@ -1,0 +1,14 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "comp-domain",
+  "responsibilities": [
+    "Order entities and the repository port every implementation fulfils."
+  ],
+  "forbidden_responsibilities": [
+    "Widgets, platform I/O and any transport."
+  ],
+  "modules": [
+    "shop.domain.domain",
+    "shop.domain.repository"
+  ]
+}

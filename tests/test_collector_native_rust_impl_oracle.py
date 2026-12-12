@@ -7,10 +7,11 @@ Consumer: the nightly Full run (the file is in `SLOW_FILES`). The oracle is `car
 file `m` of `native/`, delete its impl blocks from a copy and check the workspace. A file other than
 `m` that then fails to compile runs code of an impl in `m`. The collector must hold that pair: an
 import edge into `m`, or a pair gap `file -> m` of the trait-impl and method-call rules (AD-806).
-A failing file that the collector does not reach over its held pairs is a missed edge, a
-candidate for a false PASS. A file that it reaches only over a re-exporting module has no direct
-pair. That meaning is tested on a controlled case in `test_collector_rust_facade_reexport.py`
-(AD-772, AD-1085), and no list of such files is kept here.
+A failing file that WRITES a path into `m` and that the collector does not reach over its held
+pairs is a missed edge, a candidate for a false PASS (AD-2403: a file that only needs the impl
+is no caller door, so it is not held for that). A file that it reaches only over a re-exporting
+module has no direct pair. That meaning is tested on a controlled case in
+`test_collector_rust_facade_reexport.py` (AD-772, AD-1085), and no list of such files is kept here.
 
 The oracle only finds disagreements. It never decides a verdict. The module oracle in
 `test_collector_native_rust_module_oracle.py` deletes a `mod` line and runs on seven modules; this
@@ -123,7 +124,7 @@ def _facts(binary: Path, root: Path) -> dict[str, Any]:
     request = {
         "protocol_version": "9.0.0",
         "snapshot": {"root": str(root), "git_head": "0" * 40, "dirty": False},
-        "scope": {"roots": ["native"], "namespace": "native", "exclude_test_sources": True},
+        "scope": {"roots": ["src/native"], "namespace": "native", "exclude_test_sources": True},
         "resolver": {"language": "rust"},
     }
     done = subprocess.run([str(binary)], input=json.dumps(request).encode(), capture_output=True)
@@ -135,7 +136,7 @@ def _site(span: dict[str, Any]) -> str:
     """The file of the code that the author wrote: the call site of the outermost macro."""
     while span.get("expansion"):
         span = span["expansion"]["span"]
-    return f"native/{span['file_name']}"
+    return f"src/native/{span['file_name']}"
 
 
 def _failing_files(work: Path, target: Path) -> set[str]:
@@ -146,7 +147,9 @@ def _failing_files(work: Path, target: Path) -> set[str]:
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
         filter(None, (rustflags, "--force-warn=unreachable_pub"))
     )
-    checked = subprocess.run(CHECK, cwd=work / "native", capture_output=True, text=True, env=env)
+    checked = subprocess.run(
+        CHECK, cwd=work / "src/native", capture_output=True, text=True, env=env
+    )
     failing: set[str] = set()
     for line in checked.stdout.splitlines():
         message = json.loads(line) if line.startswith("{") else {}
@@ -210,7 +213,7 @@ def _candidates() -> list[Any]:
     """Each production file with impl blocks of one kind: a trait impl or an inherent impl."""
     root = Path(__file__).resolve().parents[1]
     found = []
-    for path in sorted((root / "native").glob("*/src/**/*.rs")):
+    for path in sorted((root / "src/native").glob("*/src/**/*.rs")):
         relative = path.relative_to(root).as_posix()
         if path.name.endswith("_tests.rs") or "/tests/" in relative or path.name == "build.rs":
             continue
@@ -227,6 +230,10 @@ def test_each_file_that_fails_without_the_impls_of_a_file_is_held_against_it(
     relative: str, trait: bool, facts: dict[str, Any], work: tuple[Path, Path]
 ) -> None:
     tree, target = work
+    if relative not in facts_modules(facts):
+        # AD-2406: a platform file (`#[cfg(unix)]`) is outside the host scope of the collector; the
+        # coverage listing names it; no pair is held against a file that the scan does not read.
+        pytest.skip(f"{relative} is not in the scan: a platform file (AD-2406)")
     path = tree / relative
     original = path.read_text()
     blocks = [block for block, is_trait in _impl_blocks(original) if is_trait == trait]
@@ -238,7 +245,25 @@ def test_each_file_that_fails_without_the_impls_of_a_file_is_held_against_it(
         path.write_text(original)
     others = [other for other in sorted(failing - {relative}) if other in held.modules]
     unreached = [other for other in others if not held.reaches(other, relative)]
-    assert not unreached, f"the compiler fails in {unreached} without the impls of {relative}"
+    # AD-2403 and AD-2594: the impl of a type that a file merely uses is no caller door, and the
+    # reach pairs that held it are retired. A file that the compiler needs the impls for is
+    # therefore not held against `m` for that reason. The search for a missed edge stays: a file
+    # that WRITES a path into the module of `m` (`m::`) must reach `m` over a held pair.
+    written = [other for other in unreached if _names_module(tree / other, relative)]
+    assert not written, f"{written} write a path into {relative} and the collector holds no pair"
+
+
+def facts_modules(facts: dict[str, Any]) -> set[str]:
+    """The files that the collector scanned."""
+    return {item["rel_path"] for item in facts["files"]}
+
+
+def _names_module(source: Path, relative: str) -> bool:
+    """The source writes `<module>::` for the module of the file `relative` (`a/b.rs` is `b`)."""
+    path = Path(relative)
+    module = path.parent.name if path.name in {"mod.rs", "lib.rs"} else path.stem
+    code = re.sub(r"//[^\n]*", "", source.read_text())  # a comment names no module
+    return re.search(rf"\b{re.escape(module)}::", code) is not None
 
 
 def test_the_scanner_finds_the_top_level_impl_blocks_and_their_kind() -> None:
@@ -258,3 +283,16 @@ def test_the_scanner_finds_the_top_level_impl_blocks_and_their_kind() -> None:
     )
     assert _impl_blocks(text) == [((5, 7), True), ((8, 10), False)]
     assert _without(text, [(5, 7)]).count("\n") == text.count("\n") - 5
+
+
+def test_a_written_path_into_a_module_is_a_held_reference_and_a_comment_is_none(
+    tmp_path: Path,
+) -> None:
+    """The oracle keeps its search: a file that writes `m::` is reached; a comment names none."""
+    (tmp_path / "writes.rs").write_text("pub fn f() { crate::m::g(); }\n")
+    (tmp_path / "comment.rs").write_text("// as in `m::g`\npub fn f() {}\n")
+    (tmp_path / "other.rs").write_text("pub fn f() { crate::n::g(); }\n")
+    assert _names_module(tmp_path / "writes.rs", "native/x/src/m.rs")
+    assert not _names_module(tmp_path / "comment.rs", "native/x/src/m.rs")
+    assert not _names_module(tmp_path / "other.rs", "native/x/src/m.rs")
+    assert _names_module(tmp_path / "writes.rs", "native/x/src/m/mod.rs")

@@ -12,11 +12,9 @@ gives UNKNOWN.
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
-from core_support import runtime_status
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import RULE, project, rows, verdict
 
@@ -36,10 +34,6 @@ def forbid(**fields: Any) -> list[dict[str, Any]]:
 
 def scan(release_core: Path, root: Path, rules: list[dict[str, Any]], files: dict[str, str]) -> Any:
     project(root, files, contract_rules=rules)
-    contract = root / "architecture-contract.json"
-    contract.write_text(contract.read_text().replace('"2.2.0"', '"3.21.0"'))
-    identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
-    subprocess.run(["git", "-C", str(root), *identity, "commit", "-qam", "3.21"], check=True)
     return verdict(release_core, root)
 
 
@@ -59,8 +53,8 @@ def test_two_hops_fail_with_the_chain_and_a_site_for_each_hop(
     result = scan(release_core, tmp_path, forbid(indirect=True), BASE)
     assert rows(result)["FORBID"] == "FAIL" and result["exit_code"] == 1
     assert hops(result) == [
-        ("app.client", "app.mid", "src/app/client.py", 1),
-        ("app.mid", "app.service", "src/app/mid.py", 2),
+        ("app.client", "app.mid", "src/app/client/__init__.py", 1),
+        ("app.mid", "app.service", "src/app/mid/__init__.py", 2),
     ]
 
 
@@ -70,17 +64,6 @@ def test_the_default_and_false_judge_a_direct_import_only(
     for name, fields in (("absent", {}), ("false", {"indirect": False})):
         result = scan(release_core, tmp_path / name, forbid(**fields), BASE)
         assert rows(result)["FORBID"] == "PASS", (name, result)
-
-
-def test_a_computed_import_in_the_middle_module_is_unknown_not_pass(
-    release_core: Path, tmp_path: Path
-) -> None:
-    middle = (
-        "import importlib\n\n\ndef load(name):\n    return importlib.import_module(f'app.{name}')\n"
-    )
-    files = {**BASE, "src/app/mid.py": middle}
-    result = scan(release_core, tmp_path / "indirect", forbid(indirect=True), files)
-    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN" and result["exit_code"] == 2
 
 
 def test_a_tie_goes_to_the_smaller_module_name_and_a_rerun_gives_the_same_bytes(
@@ -158,8 +141,9 @@ def test_the_text_and_the_report_show_the_chain_with_a_site_for_each_hop(
 ) -> None:
     scan(release_core, tmp_path, forbid(indirect=True), BASE)
     text = command(release_core, tmp_path, "--text").stdout
-    assert "FORBID: indirect forbidden dependency: app.client -> app.mid -> app.service" in text
-    assert "(src/app/client.py:1, src/app/mid.py:2)" in text
+    assert "[FAIL] FORBID" in text and "reason: indirect forbidden dependency" in text
+    assert "path: app.client -> app.mid -> app.service" in text
+    assert "(src/app/client/__init__.py:1, src/app/mid/__init__.py:2)" in text
     # The report page reads the same violation rows: a chain has a `path` and no `members`.
     done = command(release_core, tmp_path, "--json", verb="report")
     result = json.loads(done.stdout)

@@ -28,12 +28,12 @@ from frozen_native import live_files
 from archkeel.cli import core_only
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT / "native"
+NATIVE = ROOT / "src" / "native"
 SUFFIX = ".exe" if os.name == "nt" else ""
 
 
 def build_environment() -> dict[str, str]:
-    """The environment of every build of the shared `native/target`, the same for all of them.
+    """The environment of every build of the shared `src/native/target`, the same for all of them.
 
     The build script reads `ARCHKEEL_VERSION` and cargo relinks the binary when it changes, so an
     exported value, or a builder with another value, would replace the core under a worker that
@@ -56,14 +56,16 @@ def runtime_status(frame: dict[str, Any], rule: str) -> str:
     if status != "PASS" or not links:
         return status
     assert kind != "windows_accepted" and frame["status"] != "PASS", frame
-    known = {
-        window["id"]
+    # AD-2260 rule 9: an unapproved window makes its acceptance rule FAIL (UNKNOWN: unmeasured).
+    cited = {
+        window["id"]: frame["rules"][acceptance][1]
         for acceptance, windows in frame["windows"].items()
-        if frame["rules"][acceptance] == ["windows_accepted", "UNKNOWN"]
+        if frame["rules"][acceptance][0] == "windows_accepted"
+        and frame["rules"][acceptance][1] != "PASS"
         for window in windows
     }
-    assert known.issuperset(links), frame
-    return "UNKNOWN"
+    assert cited.keys() >= set(links), frame
+    return "FAIL" if "FAIL" in {cited[key] for key in links} else "UNKNOWN"
 
 
 def runtime_statuses(result: dict[str, Any]) -> dict[str, str]:
@@ -80,7 +82,7 @@ def copy_cited(root: Path, source: Path, contract: str) -> None:
     document = json.loads((source / contract).read_text(encoding="utf-8"))
     cited = {
         path
-        for item in [*document["components"], *document["rules"]]
+        for item in [*document.get("components", []), *document.get("rules", [])]
         for path in item.get("provenance", [])
     }
     for path in cited:
@@ -89,16 +91,17 @@ def copy_cited(root: Path, source: Path, contract: str) -> None:
 
 
 def copy_native(root: Path, source: Path = ROOT) -> None:
-    """Copy `native/` of `source` without its build, and each document that its contract cites.
+    """Copy `src/native/` of `source` without its build, and the files outside it that it needs.
 
-    Pass the frozen tree as `source` (`frozen_native.frozen_root`), which holds both.
+    A scan of the copy needs the documents that its contract cites; this copy is for a build only.
     """
-    shutil.copytree(source / "native", root / "native", ignore=shutil.ignore_patterns("target"))
-    copy_cited(root, source, "native/architecture-contract.json")
-    # `native/` includes files outside it (`schema/`, the driver of `tools/rustc-facts`). Without
-    # them it cannot compile, and a scan of the copy loses the compiler facts (#2127).
+    shutil.copytree(
+        source / "src" / "native", root / "src" / "native", ignore=shutil.ignore_patterns("target")
+    )
+    # The workspace includes files outside it (`schema/`, the driver of `tools/rustc-facts`).
+    # Without them it cannot compile, and a scan of the copy loses the compiler facts (#2127).
     for name in live_files(source):
-        if not name.startswith("native/"):
+        if not name.startswith("src/native/"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / name, root / name)
 
@@ -119,7 +122,7 @@ CACHE_TAG = (
 
 
 def ensure_target_dir(native: Path) -> None:
-    """Give `native/target` the `CACHEDIR.TAG` that cargo writes when it creates the directory.
+    """Give `src/native/target` the `CACHEDIR.TAG` that cargo writes when it creates the directory.
 
     A test that makes the directory first for the build lock leaves it untagged, and so does an
     older checkout. The core then counts the build output as source and refuses a scan of this
@@ -129,9 +132,6 @@ def ensure_target_dir(native: Path) -> None:
     target.mkdir(exist_ok=True)
     with contextlib.suppress(FileExistsError), (target / "CACHEDIR.TAG").open("x") as tag:
         tag.write(CACHE_TAG)
-
-
-COLLECTORS = ("archkeel-typescript-collector", "archkeel-rust-collector")
 
 
 def _build(*arguments: str, timeout: int = 1200) -> None:
@@ -153,20 +153,19 @@ def _build(*arguments: str, timeout: int = 1200) -> None:
 
 @pytest.fixture(scope="session")
 def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A private copy of the debug binaries; another worker can relink the shared build."""
+    """A private copy of the debug core; another test can relink the shared build."""
     target = NATIVE / "target" / "shell"
-    packages = [argument for name in COLLECTORS for argument in ("-p", name)]
-    _build(*packages, "--target-dir", str(target))
+    _build("--target-dir", str(target))
     copied = tmp_path_factory.mktemp("core-binaries")
     with FileLock(str(NATIVE / "target" / ".pytest-native-build.lock")):
-        check_build_tree(target / "debug" / f"archkeel-core{SUFFIX}")
-        for name in ("archkeel-core", *COLLECTORS):
-            shutil.copy2(target / "debug" / f"{name}{SUFFIX}", copied)
+        binary = target / "debug" / f"archkeel-core{SUFFIX}"
+        check_build_tree(binary)
+        shutil.copy2(binary, copied)
     return copied
 
 
 def check_build_tree(binary: Path) -> None:
-    """Reject a core or worker from another checkout snapshot before the test runs a scan."""
+    """Reject a core from another checkout snapshot before the test runs a scan."""
     try:
         done = subprocess.run(
             [str(binary), "--check-build-tree", str(NATIVE)],
@@ -205,7 +204,7 @@ def release_core() -> Path:
     binary = NATIVE / "target" / "release" / f"archkeel-core{SUFFIX}"
     if (prebuilt := prebuilt_core(binary)) is not None:
         return prebuilt
-    _build("--release", *(argument for name in COLLECTORS for argument in ("-p", name)))
+    _build("--release")
     check_build_tree(binary)
     return binary
 

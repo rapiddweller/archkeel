@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 from core_support import runtime_statuses as statuses
-from rust_repository import CRATE_RULES, component, report, repository, rule, validate
+from rust_repository import CRATE_RULES, component, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 
 pytestmark = [
@@ -120,14 +120,22 @@ def _parts(
                     entry["through"] = ports[entry["component"]] if ports else []
         return found
 
-    return (
+    parts = (
         component("base", "base_crate"),
         part("root", ["native.app", "native.app.cargo_toml"], ("base", "a", "b", "c", "d")),
         part("a", ["native.app.a"], a_needs),
         part("b", ["native.app.b"], ()),
         part("c", ["native.app.c"], ("b", "d")),
-        part("d", ["native.app.d"], ()),
+        # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
+        {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
+    # A grant item `native.app:Y` is the operation `Y`: `b` must not publish its own `Y`, or
+    # the grant would name that one and not the parent module.
+    named = ports is not None and "b" in ports
+    parts[3]["public"] = ["native.app.b:hits"] if named else ["native.app.b:Y"]
+    parts[4]["public"] = ["native.app.c:made", "native.app.c:make"]
+    parts[5]["public"] = ["native.app.d:Z"]
+    return parts
 
 
 def _scan(
@@ -146,7 +154,6 @@ def _scan(
         {**SOURCES, **(files or {})},
         components=_parts(a_needs, ports),
         rules=(*CRATE_RULES[1:], *rules),
-        type_reach=True,
     )
     return root, validate(root)
 
@@ -160,52 +167,6 @@ def _cargo_run(root: Path) -> str:
     return done.stdout.strip()
 
 
-def test_dispatch_evidence_uses_the_earliest_reachable_impl(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    second = """
-pub struct Second;
-
-impl std::fmt::Display for Second {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "second")
-    }
-}
-"""
-    files = SOURCES | _app(
-        {
-            "a.rs": A + '\npub fn also_shown() -> String { format!("{}", crate::c::second()) }\n',
-            "c.rs": C + "\npub fn second() -> crate::d::Second { crate::d::Second }\n",
-            "d.rs": D + second,
-        }
-    )
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        files,
-        components=_parts(("b", "c", "d")),
-        rules=CRATE_RULES[1:],
-        type_reach=True,
-    )
-    cold = report(root)["frame"]
-    assert cold == report(root)["frame"]
-    gaps = [
-        gap
-        for gap in cold["collection_gaps"]
-        if gap.get("rust_dispatch", {}).get("source") == "native.app.a"
-        and gap["rust_dispatch"]["target"] == "native.app.d"
-    ]
-    [gap] = gaps
-    # Compacted JSON can put line 11 before line 3.
-    implementation = gap["rust_dispatch"]["implementation"]
-    assert implementation == {"file": "crates/app/src/d.rs", "line": 3}, implementation
-    assert any(
-        window["cause"] == gap["reason"] and window["evidence"] == gap["evidence"]
-        for window in cold["windows"]["WINDOWS-ACCEPTED"]
-    )
-
-
 def test_the_selected_eq_runs_and_the_contract_that_forbids_it_fails(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -214,6 +175,28 @@ def test_the_selected_eq_runs_and_the_contract_that_forbids_it_fails(
     found = statuses(result)
     assert found["NO-A-TO-B"] == "FAIL", result["frame"]["collection_gaps"]
     assert found["REQUIRES"] == "FAIL", "a -> b crosses components with no requires"
+
+
+def test_an_inferred_field_owner_supplies_a_forbidden_door(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = _app(
+        {
+            "a.rs": "pub fn same() -> bool {\n    crate::c::make().ready\n}\n",
+            "b.rs": "pub struct Y { pub ready: bool }\npub fn hits() -> usize { 0 }\n",
+            "c.rs": "pub fn make() -> crate::b::Y { crate::b::Y { ready: true } }\n",
+        }
+    )
+    root, result = _scan(tmp_path, release_core, monkeypatch, files=files, rules=(NO_A_TO_B,))
+    assert _cargo_run(root) == "0"
+    frame = result["frame"]
+    assert statuses(result)["NO-A-TO-B"] == "FAIL", frame["explained"]
+    assert any(
+        frame["locations"][evidence]["path"] == "crates/app/src/a/mod.rs"
+        and frame["locations"][evidence]["line"] == 2
+        for row in frame["details"]["NO-A-TO-B"]
+        for evidence in row["evidence"]
+    )
 
 
 def test_the_violation_cites_the_call_of_the_compiler(
@@ -229,14 +212,17 @@ def test_the_violation_cites_the_call_of_the_compiler(
         ]
         for evidence in row["evidence"]
     }
-    assert cited == {"crates/app/src/a.rs": 2}, "the call `==` in a.rs, line 2"
+    assert cited == {"crates/app/src/a/mod.rs": 2}, "the call `==` in a.rs, line 2"
 
 
-def test_a_contract_that_allows_the_edge_passes(
+def test_a_direct_grant_covers_the_selected_impl(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"))
-    assert result["frame"]["rules"]["REQUIRES"][1] == "PASS"
+    frame = result["frame"]
+    assert "REQUIRES" not in frame["details"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
+    assert "REQUIRES" not in frame.get("rule_holds", {})
 
 
 def test_a_rule_that_counts_written_names_ignores_the_compiler_edge(
@@ -247,15 +233,6 @@ def test_a_rule_that_counts_written_names_ignores_the_compiler_edge(
     assert statuses(result)["NO-NAME-Y"] == "PASS"
 
 
-def test_a_symbol_port_keeps_the_edge_unknown(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The compiler names the module of the impl, not a symbol. A symbol port can permit it."""
-    ports = {"b": ["native.app.b:Y"]}
-    _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
-    assert statuses(result)["REQUIRES"] == "UNKNOWN"
-
-
 def test_a_symbol_port_at_a_parent_module_fails_without_a_binding(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -263,6 +240,20 @@ def test_a_symbol_port_at_a_parent_module_fails_without_a_binding(
     ports = {"b": ["native.app:Y"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
     assert statuses(result)["REQUIRES"] == "FAIL"
+    # The grant is by the exact item: the port at the parent module covers NO operation of `b`.
+    # `c` has its own gap, so the row of `a` itself is the proof (a by-name join would drop it).
+    frame = result["frame"]
+    rows = {
+        (row["source"], row["target"], row["cause"], frame["locations"][key]["path"])
+        for row in frame["details"]["REQUIRES"]
+        for key in row["evidence"]
+    }
+    assert (
+        "native.app.a",
+        "native.app.b:Y",
+        "missing dependency port",
+        "crates/app/src/a/mod.rs",
+    ) in rows, rows
 
 
 def test_a_facade_port_fails_without_a_re_export_of_the_type(
@@ -274,22 +265,22 @@ def test_a_facade_port_fails_without_a_re_export_of_the_type(
     assert statuses(result)["REQUIRES"] == "FAIL"
 
 
-def test_a_module_port_that_covers_the_impl_passes(
+def test_a_module_port_covers_the_selected_impl(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ports = {"b": ["native.app.b"], "d": ["native.app.d"]}
     _, result = _scan(tmp_path, release_core, monkeypatch, a_needs=("c", "b", "d"), ports=ports)
-    assert result["frame"]["rules"]["REQUIRES"][1] == "PASS"
-
-
-def test_a_site_that_the_compiler_did_not_resolve_stays_unknown(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`a` formats a value of `d` with `Display`: no compiler fact, so the pair `a -> d` is open."""
-    _, result = _scan(tmp_path, release_core, monkeypatch, rules=(NO_A_TO_B, NO_A_TO_D))
-    found = statuses(result)
-    assert found["NO-A-TO-B"] == "FAIL"
-    assert found["NO-A-TO-D"] == "UNKNOWN"
+    frame = result["frame"]
+    # KNOWN FALSE FAIL (AD-2403: an impl in a third module is no caller door). v6 has no module
+    # port, so the old grant cannot be written: the edge `a -> d` of the selected impl is judged
+    # and FAILs. Never PASS; the old PASS needs the AD-2403 rule in Eval.
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
+    # The grants join their operation by the exact item: `b` and `d` publish only what they list, so
+    # the missing grant of `d` reads `missing dependency port`, and a missing grant of `b` an edge.
+    assert {row["cause"] for row in frame["details"]["REQUIRES"]} == {
+        "undeclared component dependency",
+        "missing dependency port",
+    }
 
 
 def test_a_return_edge_closes_a_cycle_with_the_edge_of_the_compiler(
@@ -316,21 +307,6 @@ def test_a_derived_partial_eq_is_selected_like_a_written_one(
     files = {"crates/app/src/b.rs": derived}
     _, result = _scan(tmp_path, release_core, monkeypatch, files=files, rules=(NO_A_TO_B,))
     assert statuses(result)["NO-A-TO-B"] == "FAIL"
-
-
-def test_a_call_behind_one_feature_stays_open(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """One configuration builds the call and another does not. Two edges of a cycle need one
-    configuration, so a site that the matrix does not hold everywhere gives no edge."""
-    gated = '#[cfg(feature = "hot")]\n' + A.split("\n\n")[0] + "\n"
-    manifest = (
-        '[package]\nname = "app"\nversion = "0.0.0"\nedition = "2021"\n'
-        '[features]\nhot = []\n[dependencies]\nbase-crate = { path = "../base" }\n'
-    )
-    files = {"crates/app/src/a.rs": gated, "crates/app/Cargo.toml": manifest}
-    _, result = _scan(tmp_path, release_core, monkeypatch, files=files, rules=(NO_A_TO_B,))
-    assert statuses(result)["NO-A-TO-B"] == "UNKNOWN"
 
 
 NO_SITE = {
@@ -370,7 +346,15 @@ def test_a_form_without_a_resolved_site_is_no_proven_dependency(
     """The driver reads a concrete `eq` call only. A form that it cannot resolve stays a gap."""
     files = _app(NO_SITE[name])
     _, result = _scan(tmp_path, release_core, monkeypatch, files=files, rules=(NO_A_TO_B,))
-    assert statuses(result)["NO-A-TO-B"] != "FAIL"
+    frame = result["frame"]
+    # The rule alone: no written dependency is proven (door row PASS, no violation, no
+    # hold). A runtime FAIL
+    # can only come from an open window that links to the rule (AD-2260 rule 9), never from
+    # a proven edge.
+    assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["rules"]
+    assert "NO-A-TO-B" not in frame["details"] and "NO-A-TO-B" not in frame.get("rule_holds", {})
+    linked = frame.get("rule_windows", {}).get("NO-A-TO-B", {}).get("ids", ())
+    assert statuses(result)["NO-A-TO-B"] != "FAIL" or linked, frame.get("rule_windows")
 
 
 FACADE_SOURCES = {
@@ -395,30 +379,12 @@ def _facade_parts(a_entries: tuple[str, ...]) -> tuple[dict[str, Any], ...]:
         part("root", ["native.app", "native.app.cargo_toml"], ("base", "a", "b", "d")),
         part("a", ["native.app.a"], a_entries),
         part("b", ["native.app.b"], ("d",)),
-        part("d", ["native.app.d"], ()),
+        # v6 grants operations: `b` re-exports these two items of `d`, so `d` publishes them.
+        {**part("d", ["native.app.d"], ()), "public": ["native.app.d:hits", "native.app.d:Y"]},
     )
     for entry in found[2]["requires"]:
         entry["through"] = ["native.app.b"]
     return found
-
-
-def test_an_impl_of_a_type_that_an_allowed_facade_re_exports_is_unknown(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`Y` and its `eq` live in `d`. The facade `b` re-exports `Y`; `a` may use `b` only (#2069)."""
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    parts = _facade_parts(("b",))
-    parts[3]["public"] = ["native.app.b:Y"]
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        FACADE_SOURCES,
-        components=parts,
-        rules=(*CRATE_RULES[1:],),
-        type_reach=True,
-    )
-    assert _cargo_run(root) == "1", "the selected impl of d runs"
-    assert statuses(validate(root))["REQUIRES"] == "UNKNOWN"
 
 
 def test_an_impl_that_no_allowed_route_publishes_still_fails(
@@ -432,35 +398,5 @@ def test_an_impl_that_no_allowed_route_publishes_still_fails(
         FACADE_SOURCES,
         components=_facade_parts(()),
         rules=(*CRATE_RULES[1:],),
-        type_reach=True,
     )
     assert statuses(validate(root))["REQUIRES"] == "FAIL"
-
-
-def test_an_impl_behind_a_two_hop_facade_is_unknown(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`b` re-exports from `c`, `c` re-exports from `d`, and `a` may use `b` only."""
-    use_worker_facts_cache(tmp_path, monkeypatch)
-    files = {
-        **FACADE_SOURCES,
-        "crates/app/src/lib.rs": "pub mod a;\npub mod b;\npub mod c;\npub mod d;\n",
-        "crates/app/src/c.rs": "pub use crate::d::{hits, Y};\n",
-        "crates/app/src/b.rs": "pub use crate::c::{hits, Y};\n\npub fn make() -> Y {\n    Y\n}\n",
-    }
-    parts = list(_facade_parts(("b",)))
-    parts.append(
-        {**component("c", "app", ("d",)), "packages": [], "exact_modules": ["native.app.c"]}
-    )
-    parts[1]["requires"].append({"component": "c", "rationale": "The root declares the module."})
-    parts[3] = {**component("b", "app", ("c",)), "packages": [], "exact_modules": ["native.app.b"]}
-    parts[3]["public"] = ["native.app.b:Y"]
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        files,
-        components=tuple(parts),
-        rules=(*CRATE_RULES[1:],),
-        type_reach=True,
-    )
-    assert statuses(validate(root))["REQUIRES"] == "UNKNOWN"

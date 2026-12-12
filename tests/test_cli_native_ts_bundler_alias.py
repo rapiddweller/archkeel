@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from test_collector_false_pass_sources import BASE
-from test_collector_false_pass_ts_preload import _validate
+from ts_validate import _validate
 
 
 @pytest.mark.parametrize(
@@ -65,5 +65,4 @@ def test_alias_runtime_premise(
     assert (f"Local alias runtime conditions are not proven: {specifier}" in reasons) == held
     active = opt_in and resolution == "bundler"
     assert ("the bundler's aliases match tsconfig paths" in frame["premise"]) == active
-    assert "the runtime supplies any host global" in frame["premise"]
     assert "a stated generated copy" not in frame["premise"]

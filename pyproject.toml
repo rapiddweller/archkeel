@@ -61,21 +61,30 @@ replacement = '\1="https://raw.githubusercontent.com/rapiddweller/archkeel/main/
 pattern = '\]\(((?:docs|fixtures)/[^)]+)\)'
 replacement = '](https://github.com/rapiddweller/archkeel/blob/main/\1)'
 
+[tool.hatch.build]
+# The TypeScript compiler also emits modules for checkout tests. Studio loads the bundle and client.
+exclude = [
+    "/src/archkeel/cli/assets/SKILL.md",
+    "/src/archkeel/cli/assets/**/*.js",
+    "/src/studio/node_modules",
+]
+# Hatch includes artifacts even when Git or the exclude list ignores them.
+artifacts = [
+    "/src/archkeel/cli/assets/explorer-app.js",
+    "/src/archkeel/cli/assets/explorer-app.css",
+    "/src/archkeel/cli/assets/explorer-react-flow-licenses.txt",
+    "/src/archkeel/cli/assets/api/studio-api.js",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/archkeel"]
-exclude = ["src/archkeel/cli/assets/SKILL.md"]
 
 # AD-436: the hook puts the core into each wheel and refuses a wheel without the core.
 [tool.hatch.build.targets.wheel.hooks.custom]
-path = "native/hatch_build.py"
+path = "src/native/hatch_build.py"
 
 [tool.hatch.build.targets.wheel.force-include]
 "schema" = "archkeel/schema"
-"native/report/assets/tokens.css" = "archkeel/cli/assets/explorer-tokens.css"
-"native/report/assets/explorer/elkjs-0.12.0.bundled.js" = "archkeel/cli/assets/elkjs-0.12.0.bundled.js"
-"native/report/assets/explorer/report-layout.js" = "archkeel/cli/assets/report-layout.js"
-"native/report/assets/explorer/report-placement.js" = "archkeel/cli/assets/report-placement.js"
-"native/report/assets/explorer/ELKJS-LICENSE.md" = "archkeel/cli/assets/ELKJS-LICENSE.md"
 "skills/archkeel/SKILL.md" = "archkeel/cli/assets/SKILL.md"
 
 [tool.hatch.build.targets.sdist]
@@ -87,14 +96,9 @@ path = "native/hatch_build.py"
 # The wheel hook is a build input; the native sources are not, so an sdist never runs cargo.
 # A wheel from the sdist needs a prebuilt core in ARCHKEEL_BUNDLE_NATIVE (AD-436).
 only-include = [
-    "src", "schema", "README.md", "skills", "native/hatch_build.py",
-    "studio",
+    "src/archkeel", "schema", "README.md", "skills", "src/native/hatch_build.py",
+    "src/studio",
     "tools/studio_ui.py", "tools/browser-runtime/package.json", "tools/browser-runtime/package-lock.json",
-    "native/report/assets/tokens.css",
-    "native/report/assets/explorer/elkjs-0.12.0.bundled.js",
-    "native/report/assets/explorer/report-layout.js",
-    "native/report/assets/explorer/report-placement.js",
-    "native/report/assets/explorer/ELKJS-LICENSE.md",
 ]
 
 [dependency-groups]
@@ -119,8 +123,8 @@ pythonpath = ["."]
 addopts = "-rs -p no:cacheprovider -m 'not native_wheel'"
 markers = [
     "native_wheel: builds or installs the platform wheel; make native-wheel runs it",
-    "slow: scaling, memory and large-scan tests of tests/areas.py SLOW_FILES; only the nightly run runs them",
-    "heavy: a file of HEAVY_FILES in tests/areas.py; the PR gate leaves it out, the main tier runs it",
+    "slow: scaling, memory and large-scan tests of tools/areas.py SLOW_FILES; only the nightly run runs them",
+    "heavy: a file of HEAVY_FILES in tools/areas.py; the PR gate leaves it out, the main tier runs it",
     "debug_build: needs a debug build of the workspace; the PR gate leaves it out, the main tier runs it",
 ]
 
@@ -138,14 +142,9 @@ select = ["E", "F", "I", "UP", "B", "ARG", "RUF059", "D100", "D101", "D102", "D1
 "tests/*" = ["ARG", "D"]
 "fixtures/*" = ["ARG", "D"]
 "tools/*" = ["D"]
-"native/*" = ["D"]
+"src/native/*" = ["D"]
 "skills/*" = ["D"]
 
 [tool.mypy]
 python_version = "3.11"
 strict = true
-
-# The optional MCP distribution is installed only when the mcp extra is selected.
-[[tool.mypy.overrides]]
-module = "fastmcp"
-ignore_missing_imports = true

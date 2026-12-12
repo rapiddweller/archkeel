@@ -10,14 +10,13 @@ decides from the names that each directive binds, without the names of every dep
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 from test_cli_native_dart_imports import PUBSPEC, project
-from test_cli_native_python_imports import RULE, component, rows, verdict
+from test_cli_native_python_imports import RULE, command, edit_json, rows, verdict
+from v6_tree import node
 
 MODEL = "class Public {}\nclass Secret {}\n"
 BOUNDARY = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}
@@ -196,14 +195,6 @@ PLANTS: dict[str, tuple[dict[str, str], list[str], str, list[dict[str, Any]], st
         [],
         "UNKNOWN",
     ),
-    # A `target_symbol` verdict reads every dependency name, so it still holds the rule.
-    "target-symbol-holds": (
-        {"lib/data/repo.dart": use("import 'package:shop/domain/model.dart' show Public;")},
-        ["shop.domain.model:Public"],
-        "shop.domain",
-        [SYMBOL],
-        "UNKNOWN",
-    ),
 }
 
 
@@ -214,29 +205,71 @@ def files(name: str) -> dict[str, str]:
     return {"pubspec.yaml": PUBSPEC, model: MODEL, "lib/data/repo.dart": "class Repo {}\n", **own}
 
 
-def _recommit(root: Path) -> None:
-    names = {
-        f"GIT_{who}_{key}": "t" for who in ("AUTHOR", "COMMITTER") for key in ("NAME", "EMAIL")
-    }
-    env = {**os.environ, **names}
-    for step in (["add", "-A"], ["commit", "-qm", "contract"]):
-        subprocess.run(["git", "-C", str(root), *step], check=True, env=env)
+def build(tmp_path: Path, name: str, rules: list[dict[str, Any]] | None = None) -> Path:
+    """The plant as a marker-6 tree: the node `domain` publishes the listed modules as ports, and
+    the node `data` is granted the same ports. A directory is the unit of a node, so `domain` is
+    the directory of its package."""
+    _, public, package, extra, _ = PLANTS[name]
+    root = project(tmp_path, files(name))
+    directory = "lib/" + package.removeprefix("shop.").replace(".", "/")
+    ports = {"modules": public} if public else {}
+    (root / directory).mkdir(parents=True, exist_ok=True)
+    (root / directory / ".archkeel.json").write_text(json.dumps(node("domain", **ports)))
+    edit_json(
+        root,
+        "lib/data/.archkeel.json",
+        lambda data: data["requires"][0].update(modules=public),
+    )
+    edit_json(root, ".archkeel.json", lambda data: data.update(rules=rules or [BOUNDARY, *extra]))
+    return root
 
 
-@pytest.mark.parametrize("name", sorted(PLANTS))
-def test_the_dart_interface_rule_reads_the_publication_surface(
+@pytest.mark.parametrize("publication", [None, []], ids=["absent", "empty"])
+def test_dart_unpublished_provider_fails(
+    release_core: Path, tmp_path: Path, publication: list[str] | None
+) -> None:
+    root = build(tmp_path, "whole-listed")
+    control = verdict(release_core, root)
+    assert rows(control)["BOUNDARY"] == "PASS", control["frame"]  # the listed module is a port
+    # The domain publishes nothing: no `modules` port, and the grant names no port.
+    edit_json(root, "lib/domain/.archkeel.json", lambda data: data.pop("modules", None))
+    edit_json(root, "lib/data/.archkeel.json", lambda data: data["requires"][0].pop("modules"))
+    result = verdict(release_core, root)
+    assert rows(result)["BOUNDARY"] == "FAIL", result["frame"]
+
+
+SYMBOL_LEVEL = sorted(name for name, plant in PLANTS.items() if any(":" in e for e in plant[1]))
+MODULE_LEVEL = sorted(set(PLANTS) - set(SYMBOL_LEVEL))
+
+
+@pytest.mark.parametrize("name", SYMBOL_LEVEL)
+def test_a_symbol_level_publication_is_refused_by_name(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    _, public, package, extra, expected = PLANTS[name]
-    root = project(tmp_path, files(name))
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["components"] = [
-        {**component("domain", [package]), "public": public},
-        component("data", ["shop.data"], ["domain"]),
-    ]
-    contract["rules"] = [BOUNDARY, *extra]
-    path.write_text(json.dumps(contract))
-    _recommit(root)
-    result = verdict(release_core, root)
+    """Not claimed: what a `show` or `hide` combinator binds, against a list of public names.
+    Dart is import level only (AD-2390), and a port is a module path, so each plant that lists a
+    name (`module:Name`) has no v6 verdict. The entry is refused by name, with no frame."""
+    public = PLANTS[name][1]
+    result = command(release_core, build(tmp_path, name), "--json", verb="validate")
+    assert result.returncode == 2, result.stdout
+    document = json.loads(result.stdout)
+    assert document["outcome"] == "command_refused" and "frame" not in document
+    # The refusal names the first entry that it reads.
+    assert public[0] in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize("name", MODULE_LEVEL)
+def test_the_dart_interface_rule_reads_the_module_ports(
+    release_core: Path, tmp_path: Path, name: str
+) -> None:
+    expected = PLANTS[name][4]
+    result = verdict(release_core, build(tmp_path, name))
     assert rows(result)["BOUNDARY"] == expected, result["frame"]["explained"]
+
+
+def test_dart_refuses_a_target_symbol_rule_at_load(release_core: Path, tmp_path: Path) -> None:
+    """AD-2390: Dart is import level only, so a rule that needs a symbol fact is refused."""
+    root = build(tmp_path, "whole-listed", rules=[BOUNDARY, SYMBOL])
+    result = command(release_core, root, "--json", verb="validate")
+    assert result.returncode == 2, result.stdout
+    assert "SYMBOL" in result.stdout, result.stdout

@@ -1,0 +1,45 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The whole parsed contract.
+
+use crate::model::{Component, ContractDigest};
+use crate::model_declarations::Declarations;
+use crate::premises::PremiseName;
+use crate::rule::Rule;
+
+record!(
+    pub(crate),
+    /// One parsed contract. Its digest is the SHA-256 of the bytes: the contract identity of a run.
+    Contract {
+        /// The components of the contract.
+        components: Vec<Component>,
+        /// The rules of the contract.
+        rules: Vec<Rule>,
+        /// The declarations that are not rules.
+        declarations: Option<Declarations>,
+        /// The digest of the contract file.
+        digest: ContractDigest,
+        /// The signatures that the marker-6 nodes declare. The Model relates them to the observed signatures.
+        #[serde(skip)]
+        signatures: Vec<crate::node6_signatures::DeclaredSignature>,
+        /// The data types that the marker-6 nodes declare, projected for Eval.
+        #[serde(skip)]
+        declared_types: Vec<crate::node6_declarations::DeclaredTypeSpec>,
+        /// The constants that the marker-6 nodes declare, projected for Eval.
+        #[serde(skip)]
+        declared_constants: Vec<crate::node6_declarations::DeclaredConstant>,
+    }
+);
+
+/// The contract ID of a named premise, if the contract declares it.
+pub fn declared_premise_id(contract: &Contract, name: PremiseName) -> Option<&str> {
+    contract
+        .declarations
+        .as_ref()?
+        .premises
+        .iter()
+        .find(|premise| premise.name == name)
+        .map(|premise| premise.id.as_text())
+}

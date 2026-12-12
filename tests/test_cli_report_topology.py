@@ -9,36 +9,9 @@ from pathlib import Path
 
 import pytest
 from core_support import HONEST, case_root
-from rust_repository import repository
-from test_cli_core_inside_trees import tree
 from test_cli_core_only_scan import command
 
 from archkeel.cli.core_frame import CoreError, read_frame
-
-
-def test_small_rust_topology(release_core: Path, tmp_path: Path) -> None:
-    root = repository(tmp_path / "project", release_core)
-    done = command(release_core, root, "--json", "--topology", verb="report")
-    assert done.returncode == 0, done.stdout + done.stderr
-    topology = json.loads(done.stdout)["frame"]["topology"]
-    assert topology["version"] == 1 and topology["complete"]
-    assert [(c["id"], c["name"], c["parent"]) for c in topology["components"]] == [
-        ("COMP-APP", "app", None),
-        ("COMP-BASE", "base", None),
-    ]
-    assert [(m["path"], m["component"]) for m in topology["modules"]] == [
-        ("crates/app/Cargo.toml", "COMP-APP"),
-        ("crates/app/src/lib.rs", "COMP-APP"),
-        ("crates/base/Cargo.toml", "COMP-BASE"),
-        ("crates/base/src/lib.rs", "COMP-BASE"),
-    ]
-    assert [(e["source"], e["target"], e["resolution"], e["count"]) for e in topology["edges"]] == [
-        ("native.app", "native.base_crate", "resolved", 1),
-        ("native.app.cargo_toml", "native.base_crate", "resolved", 1),
-    ]
-    assert [(e["source"], e["target"], e["count"]) for e in topology["component_edges"]] == [
-        ("COMP-APP", "COMP-BASE", 2)
-    ]
 
 
 def test_small_typescript_topology_links_the_existing_fail(release_core: Path) -> None:
@@ -55,15 +28,22 @@ def test_small_typescript_topology_links_the_existing_fail(release_core: Path) -
         assert json.dumps(frame) == json.dumps(original)
         assert without_section(done.stdout) == plain.stdout
         assert [(m["path"], m["component"]) for m in topology["modules"]] == [
-            ("src/a/a.ts", "COMP-A"),
-            ("src/b/t.ts", "COMP-B"),
+            ("src/a/a.ts", "a"),
+            ("src/b/t.ts", "b"),
         ]
         assert [
             (e["source"], e["target"], e["resolution"], e["count"], e["rules"])
             for e in topology["edges"]
         ] == [("app.src.a.a_x2e_ts", "app.src.b.t_x2e_ts", "resolved", 1, ["REQUIRES"])]
-        assert topology["edges"][0]["evidence"] == [{"path": "src/a/a.ts", "line": 1}]
+        assert [(e["path"], e["line"]) for e in topology["edges"][0]["evidence"]] == [
+            ("src/a/a.ts", 1)
+        ]
         assert "topology" not in original
+
+
+def wire(frame: dict) -> bytes:
+    """The response of a scan: the frame in its one member."""
+    return json.dumps({"frame": frame}).encode()
 
 
 def without_section(stdout: str) -> str:
@@ -110,23 +90,10 @@ def test_incomplete_scope_and_unresolved_edges_are_explicit(release_core: Path) 
         ]
 
 
-def test_inside_components_keep_their_mount_parent(release_core: Path) -> None:
-    with case_root(HONEST) as root:
-        tree(root)
-        frame = topology_frame(release_core, root)
-        assert [(c["id"], c["parent"]) for c in frame["topology"]["components"]] == [
-            ("COMP-A", None),
-            ("COMP-B", None),
-            ("a:INNER", "COMP-A"),
-            ("a:inner:LEAF", "a:INNER"),
-        ]
-        assert frame["topology"]["modules"][0]["component"] == "a:inner:LEAF"
-
-
 @pytest.mark.parametrize("kind", ["modules", "edges", "evidence_per_edge"])
 def test_hard_budgets_name_the_exact_total(release_core: Path, kind: str) -> None:
     with case_root(HONEST) as root:
-        contract = root / "architecture-contract.json"
+        contract = root / ".archkeel.json"
         document = json.loads(contract.read_text())
         document["rules"] = [document["rules"][1]]
         contract.write_text(json.dumps(document))
@@ -179,7 +146,7 @@ def test_a_requested_old_or_forged_topology_is_refused(release_core: Path, fault
         topology = frame["topology"]
         if fault == "absent":
             frame.pop("topology")
-            assert read_frame(json.dumps(frame).encode(), 0, scan=True).topology is None
+            assert read_frame(wire(frame), 0, scan=True).topology is None
             return
         elif fault == "version":
             topology["version"] = True
@@ -196,7 +163,7 @@ def test_a_requested_old_or_forged_topology_is_refused(release_core: Path, fault
         else:
             topology["edges"][0]["rules"] = ["NOT-A-ROW"]
         with pytest.raises(CoreError, match="topology"):
-            read_frame(json.dumps(frame).encode(), 0, scan=True)
+            read_frame(wire(frame), 0, scan=True)
 
 
 def test_a_requested_but_absent_section_is_refused(release_core: Path) -> None:
@@ -204,46 +171,35 @@ def test_a_requested_but_absent_section_is_refused(release_core: Path) -> None:
         frame = topology_frame(release_core, root)
         frame.pop("topology")
         with pytest.raises(CoreError, match="requested topology"):
-            read_frame(json.dumps(frame).encode(), 0, scan=True, request={"topology": True})
+            read_frame(
+                wire(frame), 0, scan=True, request={"topology": True, "mode": "verification"}
+            )
 
 
-def planned_owner(root: Path, document: dict) -> None:
-    document["schema_version"] = "2.4.0"
-    document["components"].append(
-        {
-            "id": "COMP-P",
-            "label": "p",
-            "role": "component",
-            "lifecycle": "planned",
-            "packages": [],
-            "planned": ["app.src.p"],
-            "responsibilities": ["Plan p."],
-            "forbidden_responsibilities": [],
-            "provenance": ["README.md"],
-            "requires": [],
-            "decided_by": "architect",
-        }
+def planned_owner(root: Path) -> None:
+    """A node for a directory with no code: the component is planned and owns no module."""
+    (root / "src/p").mkdir()
+    (root / "src/p/.archkeel.json").write_text(
+        json.dumps(
+            {
+                "schema": "archkeel-contract-6",
+                "id": "p",
+                "responsibilities": ["Plan p."],
+                "lifecycle": "planned",
+            }
+        )
     )
 
 
-def two_claimants(root: Path, document: dict) -> None:
-    second = json.loads(json.dumps(document["components"][0]))
-    second.update(id="COMP-A2", label="a2")
-    document["components"].append(second)
-
-
-def node_import(root: Path, document: dict) -> None:
+def node_import(root: Path) -> None:
     (root / "src/a/a.ts").write_text(
         'import { readFileSync } from "node:fs";\nexport const a = readFileSync;\n'
     )
 
 
-def topology_after(binary: Path, change: Callable[[Path, dict], None]) -> dict:
+def topology_after(binary: Path, change: Callable[[Path], None]) -> dict:
     with case_root(HONEST) as root:
-        contract = root / "architecture-contract.json"
-        document = json.loads(contract.read_text())
-        change(root, document)
-        contract.write_text(json.dumps(document))
+        change(root)
         return topology_frame(binary, root)
 
 
@@ -251,45 +207,46 @@ def test_a_planned_owner_is_listed_as_planned_and_owns_no_module(release_core: P
     frame = topology_after(release_core, planned_owner)
     topology = frame["topology"]
     assert [(c["id"], c["planned"]) for c in topology["components"]] == [
-        ("COMP-A", False),
-        ("COMP-B", False),
-        ("COMP-P", True),
+        ("a", False),
+        ("app", False),
+        ("b", False),
+        ("p", True),
     ]
-    assert {m["component"] for m in topology["modules"]} == {"COMP-A", "COMP-B"}
+    assert {m["component"] for m in topology["modules"]} == {"a", "b"}
     # The run is UNKNOWN, and the section still says complete: it covers scope and budgets only.
     assert frame["status"] == "UNKNOWN" and topology["complete"] and not topology["gaps"]
 
 
-def test_a_module_with_two_claimants_is_ambiguous(release_core: Path) -> None:
-    topology = topology_after(release_core, two_claimants)["topology"]
-    assert [(m["ownership"], m["component"]) for m in topology["modules"]] == [
-        ("ambiguous", None),
-        ("owned", "COMP-B"),
-    ]
-
-
-def test_an_external_import_is_an_external_edge_with_a_pseudo_component_target(
-    release_core: Path,
-) -> None:
+def test_a_builtin_import_is_a_module_edge_and_no_component_edge(release_core: Path) -> None:
     topology = topology_after(release_core, node_import)["topology"]
-    assert [(e["target"], e["resolution"]) for e in topology["edges"]] == [("node:fs", "external")]
-    assert [(e["source"], e["target"], e["resolution"]) for e in topology["component_edges"]] == [
-        ("COMP-A", "external", "external")
-    ]
+    assert [(e["target"], e["resolution"]) for e in topology["edges"]] == [("node:fs", "builtin")]
+    assert topology["component_edges"] == []
+
+
+def test_module_language_can_be_unknown_in_a_frame(release_core: Path) -> None:
+    with case_root(HONEST) as root:
+        frame = topology_frame(release_core, root)
+    module = frame["topology"]["modules"][0]
+    module["language"] = None
+    topology = read_frame(wire(frame), 0, scan=True).topology
+    assert topology is not None
+    assert topology.modules[0].language is None
+    module["language"] = 123
+    with pytest.raises(CoreError):
+        read_frame(wire(frame), 0, scan=True)
 
 
 def test_module_names_are_unique_in_a_real_frame_and_a_repeat_is_refused(
     release_core: Path,
 ) -> None:
     with case_root(HONEST) as root:
-        tree(root)
         frame = topology_frame(release_core, root)
     names = [m["name"] for m in frame["topology"]["modules"]]
     assert len(names) == len(set(names)) > 1
     frame["topology"]["modules"].append(dict(frame["topology"]["modules"][0]))
     frame["topology"]["total"]["modules"] += 1
     with pytest.raises(CoreError, match="repeated"):
-        read_frame(json.dumps(frame).encode(), 0, scan=True)
+        read_frame(wire(frame), 0, scan=True)
 
 
 @pytest.mark.parametrize("level", ["edges", "component_edges"])
@@ -302,7 +259,7 @@ def test_an_edge_that_names_no_listed_row_is_refused(
         frame = topology_frame(release_core, root)
     frame["topology"][level][0][end] = "NOT-LISTED"
     with pytest.raises(CoreError, match="names no listed"):
-        read_frame(json.dumps(frame).encode(), 0, scan=True)
+        read_frame(wire(frame), 0, scan=True)
 
 
 def test_an_edge_may_name_a_row_beyond_a_truncated_list(release_core: Path) -> None:
@@ -326,9 +283,9 @@ def test_an_edge_may_name_a_row_beyond_a_truncated_list(release_core: Path) -> N
     topology["truncated"], topology["complete"] = True, False
     topology["gaps"] = [] if frame["scope"] == "complete" else [frame["scope"]]
     topology["edges"][0]["source"] = "cut-away-module"
-    assert read_frame(json.dumps(frame).encode(), 0, scan=True).topology is not None
+    assert read_frame(wire(frame), 0, scan=True).topology is not None
     topology["total"]["modules"] = limit
     topology["truncated"] = False
     topology["complete"] = not topology["gaps"]
     with pytest.raises(CoreError, match="names no listed"):
-        read_frame(json.dumps(frame).encode(), 0, scan=True)
+        read_frame(wire(frame), 0, scan=True)

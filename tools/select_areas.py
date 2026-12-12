@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: MIT
 """Print the test areas that a change selects (AD-674, AD-736).
 
-`python tools/select_areas.py <base-ref>` reads `git diff --name-only --no-renames
-<base-ref>...HEAD` (a rename lists the old and the new path), applies `tests/areas.py` and prints
+`python -m tools.select_areas <base-ref>` reads `git diff --name-only --no-renames
+<base-ref>...HEAD` (a rename lists the old and the new path), applies `tools/areas.py` and prints
 one `--area '<name>'` option for each selected area, ready for pytest.
-`python tools/select_areas.py --fetch <base-ref>` prints `fetch` when a change can alter the
+`python -m tools.select_areas --fetch <base-ref>` prints `fetch` when a change can alter the
 result of a real project (`areas.fetch_sources`), else `skip`. A bad ref exits non-zero.
 A change without files selects the area `self-check and CI`, so the selection is never empty.
 """
@@ -16,10 +16,8 @@ from __future__ import annotations
 import shlex
 import subprocess
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
-from areas import AREAS, areas_of_change, fetch_sources, parallel_areas, rust_checks  # noqa: E402
+from tools.areas import AREAS, areas_of_change, fetch_sources, parallel_areas, rust_checks
 
 
 def changed(base: str) -> list[str]:

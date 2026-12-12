@@ -18,10 +18,17 @@ import sys
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
-from python_reexport_plants import Plant
+from corpus_support import commit_tree
+from python_reexport_plants import CLIENT, Plant
 from python_setattr_plants import ALL as PLANTS
-from test_cli_native_python_imports import RULE, project, verdict
+from test_cli_native_python_imports import (
+    RULE,
+    covered_bindings,
+    project,
+    rows,
+    session_project,
+    verdict,
+)
 
 FORBID = [
     {
@@ -41,6 +48,60 @@ MOVED = {
     "parameter-named-like-a-door-module",
     "literal-getattr-of-a-module-attribute",
 }
+# The client imports the submodule `app.pkg.sub`. A window holds the rule only if it can change
+# what the rule reads.
+# `truth` is what CPython does. The negative control of each plant is the same tree with
+# `import app.service` added to the client: the rule must give FAIL (`test_the_rule_still_bites`).
+NO_WINDOW = {
+    # `tuple` is rebound by a `def` of the package; no site reads or writes `sub`.
+    "builtin-name-rebound-stays-an-escape",
+    # `FACTORY = make()` is a plain call of a written function; nothing touches `sub`.
+    "call-result-of-the-package-stays-an-escape",
+    # `BASE` is deleted and imported again; the writer stores on `BASE`, never on `sub`.
+    "inert-name-deleted-in-the-package",
+    # `COPY = BASE` under a flag binds a value; nothing touches `sub`.
+    "inert-name-with-a-conditional-origin",
+}
+# These writes affect `app.service`, outside the source of FORBID.
+UNLINKED_WRITE = {
+    "inert-name-whose-origin-is-rebound-to-a-module",
+    "name-of-a-module-of-the-scan-stays-an-escape",
+}
+WRITE_WINDOW = UNLINKED_WRITE | {
+    # `setattr` or `delattr` on a receiver that the scan cannot read: a copy, a global, a call
+    # result, an attribute of a parameter, a `getmodule` result, a path patch.
+    "setattr-on-a-copied-local",
+    "setattr-on-a-deepcopy-of-the-copy-module",
+    "setattr-on-a-global-name",
+    "setattr-on-a-call-result",
+    "delattr-on-an-attribute-of-a-parameter",
+    "monkeypatch-setattr-with-a-path-in-a-local",
+    "setattr-on-a-copy-with-a-copy-hook",
+    "setattr-on-the-module-from-getmodule",
+    "setattr-on-a-local-that-holds-the-getmodule-result",
+}
+DOOR_ONLY = NO_WINDOW | WRITE_WINDOW
+# An open window that can change the rule gives UNKNOWN. WINDOWS-ACCEPTED gives FAIL.
+OPEN_WINDOW = {
+    "frame-globals-write-at-import",
+    "globals-builtins-key",
+    "globals-computed-key",
+    "globals-copied-into-a-name-written-twice",
+    "globals-given-to-eval",
+    "globals-in-a-local-passed-to-a-lookup",
+    "globals-items",
+    "globals-passed-to-a-function-that-iterates",
+    "globals-passed-to-an-external-call",
+    "globals-passed-to-an-unknown-callee",
+    "globals-read-with-a-literal-key",
+    "globals-returned",
+    "globals-written",
+    "init-writes-globals",
+    "literal-getattr-of-a-door",
+    "the-door-module-itself",
+    "comprehension-variable-does-not-bind-outside",
+    "computed-getattr-of-a-module",
+}
 # The plants where the core is stricter than main was: a frame namespace is a door now.
 STRICTER = {
     "setattr-on-a-copied-local",
@@ -49,42 +110,6 @@ STRICTER = {
     # AD-762 (#1520): a runner of `code` on the name `code` is a gap whatever binds the name.
     "comprehension-variable-does-not-bind-outside",
 }
-
-
-@pytest.mark.parametrize("delete", [False, True], ids=["setattr", "delattr"])
-@pytest.mark.parametrize(
-    "name", ["setattr-on-a-copied-local", "setattr-on-a-deepcopy-of-the-copy-module"]
-)
-def test_copy_write_is_cited(release_core: Path, tmp_path: Path, name: str, delete: bool) -> None:
-    plant = PLANTS[name]
-    if delete:
-        path = "src/app/pkg/__init__.py"
-        files = dict(plant.files)
-        files[path] = files[path].replace("setattr(new, 'sub', value)", "delattr(new, 'sub')")
-        plant = plant._replace(files=files)
-    frame = verdict(release_core, write(tmp_path, plant))["frame"]
-    sites = [
-        frame["locations"][evidence]
-        for gap in frame["collection_gaps"]
-        if gap["reason"] == "reexport_ambiguity: app.pkg.sub"
-        for evidence in gap["evidence"]
-    ]
-    assert sites[0]["path"] == "src/app/pkg/__init__.py" and sites[0]["line"] == 4
-
-
-def test_reexported_copy_write_is_cited(release_core: Path, tmp_path: Path) -> None:
-    plant = PLANTS["setattr-on-a-copied-local"]
-    files = dict(plant.files)
-    files["src/app/helpers.py"] = files["src/app/pkg/__init__.py"]
-    files["src/app/pkg/__init__.py"] = "from app.helpers import make\n"
-    frame = verdict(release_core, write(tmp_path, plant._replace(files=files)))["frame"]
-    sites = [
-        frame["locations"][evidence]
-        for gap in frame["collection_gaps"]
-        if gap["reason"] == "reexport_ambiguity: app.pkg.sub"
-        for evidence in gap["evidence"]
-    ]
-    assert sites[0]["path"] == "src/app/helpers.py" and sites[0]["line"] == 4
 
 
 # How CPython runs an inert read: the call, and the modules that it imports (none).
@@ -127,13 +152,84 @@ def truth(root: Path, plant: Plant) -> str:
     return "|".join(sorted(found))
 
 
+# The plants whose hold moved from the rule to the window (AD-2260 rule 9): `FORBID` reads PASS over
+# its written doors, and `WINDOWS-ACCEPTED` FAILs at the site that can rewrite the module. The
+# effect is never silent: the run reads FAIL (checked in `test_the_core_row_is_the_pinned_row`).
+MOVED_TO_WINDOW = {
+    "comprehension-variable-does-not-bind-outside",
+    "frame-globals-write-at-import",
+    "computed-getattr-of-a-module",
+    "delattr-on-an-attribute-of-a-parameter",
+    "globals-builtins-key",
+    "globals-computed-key",
+    "globals-copied-into-a-name-written-twice",
+    "globals-given-to-eval",
+    "globals-in-a-local-passed-to-a-lookup",
+    "globals-items",
+    "globals-passed-to-a-function-that-iterates",
+    "globals-passed-to-an-external-call",
+    "globals-passed-to-an-unknown-callee",
+    "globals-read-with-a-literal-key",
+    "globals-returned",
+    "globals-written",
+    "init-writes-globals",
+    "literal-getattr-of-a-door",
+    "monkeypatch-setattr-with-a-path-in-a-local",
+    "setattr-on-a-call-result",
+    "setattr-on-a-copied-local",
+    "setattr-on-a-copy-with-a-copy-hook",
+    "setattr-on-a-deepcopy-of-the-copy-module",
+    "setattr-on-a-global-name",
+    "setattr-on-a-local-that-holds-the-getmodule-result",
+    "setattr-on-the-module-from-getmodule",
+    "the-door-module-itself",
+}
+
+
+def row(name: str) -> str:
+    if name in NO_WINDOW | UNLINKED_WRITE | MOVED_TO_WINDOW:
+        return "PASS"
+    if name in WRITE_WINDOW | OPEN_WINDOW:
+        return "UNKNOWN"
+    return PLANTS[name].after
+
+
 @pytest.mark.parametrize("name", sorted(PLANTS))
 def test_the_core_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name: str) -> None:
     plant = PLANTS[name]
-    result = verdict(release_core, write(tmp_path, plant))
-    assert runtime_status(result["frame"], "FORBID") == plant.after
-    gaps = [gap["reason"] for gap in result["frame"].get("collection_gaps", [])]
-    assert bool(gaps) == (plant.after == "UNKNOWN"), gaps
+    frame = verdict(release_core, write(tmp_path, plant))["frame"]
+    assert frame["rules"]["FORBID"][1] == row(name)
+    if name in MOVED_TO_WINDOW:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["explained"]
+        assert frame["status"] == "FAIL" and frame.get("collection_gaps")
+        return
+    if name in DOOR_ONLY:
+        # Not claimed: `inert-name-deleted-in-the-package` has no window. It has one now (FAIL),
+        # the stricter direction, at the write of the package that deletes and imports `BASE`.
+        window = "FAIL" if name in WRITE_WINDOW | {"inert-name-deleted-in-the-package"} else "PASS"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == window
+        return
+    gaps = [gap["reason"] for gap in frame.get("collection_gaps", [])]
+    assert bool(gaps) == (row(name) == "UNKNOWN"), gaps
+
+
+@pytest.mark.parametrize("name", sorted(WRITE_WINDOW))
+def test_a_write_is_a_window_at_its_site(release_core: Path, tmp_path: Path, name: str) -> None:
+    frame = verdict(release_core, write(tmp_path, PLANTS[name]))["frame"]
+    sites = {
+        frame["locations"][evidence]["path"]
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        for evidence in window["evidence"]
+    }
+    assert sites & {"src/app/pkg/__init__.py", "src/app/writer/__init__.py"}, frame["windows"]
+
+
+@pytest.mark.parametrize("name", sorted(DOOR_ONLY))
+def test_the_rule_still_bites(release_core: Path, tmp_path: Path, name: str) -> None:
+    plant = PLANTS[name]
+    files = {**plant.files, CLIENT: plant.files[CLIENT] + "import app.service\n"}
+    frame = verdict(release_core, write(tmp_path, plant._replace(files=files)))["frame"]
+    assert frame["rules"]["FORBID"][1] == "FAIL"
 
 
 @pytest.mark.parametrize(
@@ -164,8 +260,9 @@ def test_the_core_is_never_weaker_than_the_release_and_cpython_agrees(
 
 
 def test_each_row_that_moves_toward_pass_is_listed_and_is_a_release_pass() -> None:
-    moved = {n for n, p in PLANTS.items() if (p.before, p.after) == ("UNKNOWN", "PASS")}
-    assert moved == MOVED
+    moved = {n for n in PLANTS if (PLANTS[n].before, row(n)) == ("UNKNOWN", "PASS")}
+    listed = MOVED | NO_WINDOW | UNLINKED_WRITE | MOVED_TO_WINDOW
+    assert moved == {name for name in listed if PLANTS[name].before == "UNKNOWN"}
     assert all(PLANTS[name].release == "PASS" for name in moved)
     # No plant gets worse than before, and none moves from FAIL.
     assert all(p.after in {p.before, "PASS"} or n in STRICTER for n, p in PLANTS.items())
@@ -188,5 +285,109 @@ def test_a_python_verdict_states_its_assumption(release_core: Path, tmp_path: Pa
         premise = (
             "Code outside the scan roots, including test code, hands in no module object of the"
             " scan and writes no binding of a module or class of the scan."
+            " A namespace package receives no portion from outside the configured import roots."
+            " No code outside the scan roots rewrites a scanned source file."
         )
         assert result["frame"]["premise"] == premise
+
+
+@pytest.mark.parametrize(
+    ("middle", "expected", "decision"),
+    [
+        ("from app.io.session import Session", "PASS", "covered"),
+        ("from app.io.session import Missing as Session", "UNKNOWN", "undecided"),
+        ("from app.io.api import Session", "UNKNOWN", "undecided"),
+    ],
+)
+def test_guarded_import_through_implicit_aliases(
+    release_core: Path, tmp_path: Path, middle: str, expected: str, decision: str
+) -> None:
+    source = (
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.io.api import Session\n"
+    )
+    root = session_project(tmp_path, source)
+    provider = root / "src/app/io"
+    (provider / "api.py").write_text("from app.io.mid import Session\n")
+    (provider / "mid.py").write_text(middle + "\n")
+    commit_tree(root)
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == expected
+    [entry] = result["frame"]["verification"]["access_conformance"]["items"]
+    assert entry["observed_binding"] == "app.io.api:Session"
+    assert entry["verdict"] == decision
+    assert entry["evidence"]
+
+
+@pytest.mark.parametrize("spelling", ["api.Session", "Session"])
+@pytest.mark.parametrize(
+    ("mutation", "expected"),
+    [
+        ("", "covered"),
+        ("api.Session = Replacement", "undecided"),
+        ("setattr(api, 'Session', Replacement)", "undecided"),
+    ],
+)
+def test_mutated_module_does_not_prove_a_receiver(
+    release_core: Path, tmp_path: Path, spelling: str, mutation: str, expected: str
+) -> None:
+    source = (
+        "import app.io.api as api\n"
+        "class Replacement:\n    def create_tables(self): return 99\n"
+        f"{mutation}\n"
+        "from app.io.api import Session\n"
+        f"def f(session: {spelling}):\n    return session.create_tables()\n"
+    )
+    root = session_project(tmp_path, source)
+    frame = verdict(release_core, root)["frame"]
+    [site] = [
+        row
+        for row in frame["verification"]["access_conformance"]["items"]
+        if any(frame["locations"][ev]["line"] == 7 for ev in row["evidence"])
+    ]
+    assert site["verdict"] == expected, site
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("def use(s: str): return s.create_tables()", "PASS"),
+        ("def use(s: str): return s.internal_reset()", "FAIL"),
+        ("def get() -> str: ...\ndef use(): return get().internal_reset()", "FAIL"),
+        ("def use(s: 'str'): return s.internal_reset()", "UNKNOWN"),
+        (
+            "def use(other):\n    str = other\n    x: str = other\n    return x.create_tables()",
+            "UNKNOWN",
+        ),
+        (
+            "def use(other):\n    str = other\n    x: 'str' = other\n    return x.create_tables()",
+            "UNKNOWN",
+        ),
+        (
+            "class Box:\n    item: 'str'\nBox.item = other\n"
+            "def use(b: Box): return b.item.create_tables()",
+            "UNKNOWN",
+        ),
+        ("def use(*s: str): return s.create_tables()", "UNKNOWN"),
+        ("def use(**s: str): return s.internal_reset()", "UNKNOWN"),
+        ("str = other\ndef use(s: str): return s.create_tables()", "UNKNOWN"),
+    ],
+)
+def test_receiver_binding_precedes_builtin_spelling(
+    release_core: Path, tmp_path: Path, source: str, expected: str
+) -> None:
+    root = session_project(tmp_path, f"from app.io.api import Session as str\n{source}\n")
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == expected
+    if expected == "PASS":
+        assert "app.io.session:Session.create_tables" in covered_bindings(result)
+    elif expected == "FAIL":
+        [violation] = result["frame"]["details"]["REQUIRES"]
+        assert violation["target"] == "app.io.session:uses:Session.internal_reset"
+        assert violation["evidence"]
+    else:
+        assert any(
+            row["verdict"] == "undecided"
+            and row["reason"] == "unresolved call target cannot verify grant.uses"
+            and row["evidence"]
+            for row in result["frame"]["verification"]["access_conformance"]["items"]
+        )

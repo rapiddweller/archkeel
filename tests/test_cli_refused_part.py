@@ -9,13 +9,95 @@ exit codes of the core in one module. The typed refusal `parse_work_limit` has i
 """
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+from v6_projects import project
 
-from archkeel.cli import core_only
+from archkeel.cli import core_only, core_schema
 from archkeel.cli.core_frame import CoreError, Gap, GapKind
+from archkeel.cli.core_frame_gaps import _core_gaps
 from archkeel.cli.core_words import _refused_part, _RefusedPart, fix_for
+
+
+def test_a_removed_stale_window_approval_gap_is_refused() -> None:
+    row = {"kind": "window.approval_stale", "subject": "R", "reason": "stale"}
+    with pytest.raises(CoreError, match="unknown word"):
+        _core_gaps({"gaps": [row]}, {"R": "stale"}, {})
+
+
+def test_an_unknown_gap_kind_is_refused() -> None:
+    row = {"kind": "unknown.kind", "subject": "R", "reason": "unknown"}
+    with pytest.raises(CoreError, match="unknown word"):
+        _core_gaps({"gaps": [row]}, {"R": "unknown"}, {})
+
+
+@pytest.mark.parametrize("kind", ["unused_public_undecided", "unused_public_missing_item"])
+def test_a_kind_that_the_core_produces_is_read_without_renaming(kind: str) -> None:
+    row = {"kind": kind, "subject": "R", "reason": "reason"}
+    [gap] = _core_gaps({"gaps": [row]}, {"R": "reason"}, {})
+    assert str(gap.kind) == kind
+
+
+def test_mixed_system_gaps_keep_their_parts() -> None:
+    rows = [
+        {"kind": "other", "subject": "R", "reason": "rule gap"},
+        {
+            "kind": "contract_refused",
+            "subject": "the whole contract",
+            "reason": "bad",
+            "part": "one",
+        },
+        {
+            "kind": "contract_refused",
+            "subject": "the whole contract",
+            "reason": "bad",
+            "part": "two",
+        },
+    ]
+    gaps = _core_gaps({"gaps": rows}, {"R": "rule gap"}, {"one": "bad", "two": "bad"})
+    assert [gap.part for gap in gaps] == [None, "one", "two"]
+    with pytest.raises(CoreError):
+        _core_gaps({"gaps": rows[:-1]}, {"R": "rule gap"}, {"one": "bad", "two": "bad"})
+
+
+def test_the_shell_gap_words_equal_the_core_schema() -> None:
+    assert {kind.value for kind in GapKind} == set(core_schema.frame_variants("GapKind"))
+
+
+@pytest.mark.parametrize("difference", ["missing", "extra"])
+@pytest.mark.parametrize("vocabulary", ["GapKind", "Conformity"])
+def test_a_mismatched_frame_vocabulary_is_refused_at_load(vocabulary: str, difference: str) -> None:
+    script = """
+import sys
+from archkeel.cli import core_schema
+read = core_schema.frame_variants
+vocabulary, difference = sys.argv[1:]
+words = read(vocabulary)
+changed = words[:-1] if difference == "missing" else (*words, "UNKNOWN_TO_SHELL")
+core_schema.frame_variants = lambda name: changed if name == vocabulary else read(name)
+from archkeel.cli import core_frame
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", script, vocabulary, difference],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode != 0
+    expected = "gap kinds" if vocabulary == "GapKind" else "verdict words"
+    assert f"the frame schema and the shell {expected} differ" in done.stderr
+
+
+@pytest.mark.parametrize("words", [[], ["other", "other"], [""], [3]])
+def test_an_invalid_gap_schema_vocabulary_is_refused(
+    monkeypatch: pytest.MonkeyPatch, words: list[object]
+) -> None:
+    monkeypatch.setattr(core_schema, "_schema", lambda _: {"$defs": {"GapKind": {"enum": words}}})
+    with pytest.raises(CoreError):
+        core_schema.frame_variants("GapKind")
 
 
 @pytest.mark.parametrize(
@@ -41,13 +123,14 @@ def test_the_part_of_a_refusal_is_read_in_one_place(
     [
         ("config: cannot read archkeel.toml", "create archkeel.toml"),
         ("root: not a Git work tree", "run inside a Git work tree"),
-        ("contract: missing", "check `contract` under [scan]"),
-        ("system: bad part", "check the system document"),
+        ("contract: missing", "check that the root node `.archkeel.json` exists"),
+        ("system: bad part", "check the part configurations"),
         ("git head: moved", "read the problem above"),
         ("collector: file or folder not found", "check the path and run again."),
         ("dirty: permission denied", "check the permissions"),
-        ("Rust worker: permission denied", "check that the installed Rust worker"),
-        ("TypeScript worker: permission denied", "check that the installed TypeScript worker"),
+        # Not claimed: a hint for an installed Rust or TypeScript worker. The workers are linked
+        # into the one executable (0be594a8c), so a permission error falls to the generic hint.
+        ("Rust worker: permission denied", "check the permissions of that path"),
     ],
 )
 def test_each_refused_part_keeps_its_fix(message: str, start: str) -> None:
@@ -58,10 +141,11 @@ def test_each_refused_part_keeps_its_fix(message: str, start: str) -> None:
 def test_a_parse_work_refusal_of_the_core_has_its_own_kind_and_fix(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refused(*_: object) -> tuple[bytes, int]:
+    def refused(*_: object, **_kw) -> tuple[bytes, int]:
         gap = Gap(GapKind.PARSE_WORK_LIMIT, "src/deep.ts", "too deep")
         raise CoreError("the core refused the request (exit 2): too deep", gap=gap)
 
+    project(tmp_path, "python", {"src/app/__init__.py": ""}, rules=[])
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
     monkeypatch.setattr(core_only, "exchange", refused)
     code = core_only.run(["validate", "--root", str(tmp_path), "--json"])
@@ -84,9 +168,10 @@ def test_a_refusal_prints_the_paths_that_the_core_gives(
         "duplicate source record id: a/vendor/httpx2/x.py, b/vendor/httpx2/x.py"
     )
 
-    def refused(*_: object) -> tuple[bytes, int]:
+    def refused(*_: object, **_kw) -> tuple[bytes, int]:
         raise CoreError(message)
 
+    project(tmp_path, "python", {"src/app/__init__.py": ""}, rules=[])
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
     monkeypatch.setattr(core_only, "exchange", refused)
     core_only.run(["validate", "--root", str(tmp_path), "--text"])

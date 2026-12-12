@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "storage",
+  "responsibilities": [
+    "Persist a receipt in a backend."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "save",
+          "binding": "orders.storage:save"
+        }
+      ]
+    }
+  ]
+}

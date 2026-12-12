@@ -7,42 +7,37 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from urllib.parse import parse_qsl, urlsplit
+from typing import TYPE_CHECKING
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
+from archkeel.explorer.snapshot.runs import Run
+from archkeel.explorer_activity import activity
 from archkeel.explorer_agent import _create_story
+from archkeel.explorer_comparison import compare_verification
+from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
 from archkeel.explorer_stories import list_stories, read_story
+from archkeel.explorer_verification import VerificationProjectionCache
 
+from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
+from .core_explorer_identity import _FingerprintResult, _unpack_fingerprint
 from .core_frame import CoreError
+
+_COMPARISON = "comparison"
 
 _ASSETS = Path(__file__).with_name("assets")
 _ROUTES = {
     "/": ("explorer.html", "text/html; charset=utf-8"),
-    "/studio-api.js": ("studio-api.js", "text/javascript; charset=utf-8"),
-    "/studio-dom.js": ("studio-dom.js", "text/javascript; charset=utf-8"),
-    "/studio-state.js": ("studio-state.js", "text/javascript; charset=utf-8"),
-    "/explorer.js": ("explorer.js", "text/javascript; charset=utf-8"),
-    "/explorer-startup.js": ("explorer-startup.js", "text/javascript; charset=utf-8"),
-    "/explorer-navigation.js": ("explorer-navigation.js", "text/javascript; charset=utf-8"),
-    "/explorer-uml.js": ("explorer-uml.js", "text/javascript; charset=utf-8"),
-    "/explorer-tree.js": ("explorer-tree.js", "text/javascript; charset=utf-8"),
-    "/explorer-story.js": ("explorer-story.js", "text/javascript; charset=utf-8"),
-    "/explorer-scip.js": ("explorer-scip.js", "text/javascript; charset=utf-8"),
-    "/explorer-story-loading.js": ("explorer-story-loading.js", "text/javascript; charset=utf-8"),
-    "/explorer-story-routes.js": ("explorer-story-routes.js", "text/javascript; charset=utf-8"),
+    "/explorer-app.js": ("explorer-app.js", "text/javascript; charset=utf-8"),
+    "/explorer-app.css": ("explorer-app.css", "text/css; charset=utf-8"),
+    "/api/studio-api.js": ("api/studio-api.js", "text/javascript; charset=utf-8"),
     "/explorer-story.css": ("explorer-story.css", "text/css; charset=utf-8"),
-    "/explorer-map.js": ("explorer-map.js", "text/javascript; charset=utf-8"),
-    "/explorer-map-view.js": ("explorer-map-view.js", "text/javascript; charset=utf-8"),
-    "/explorer-map.css": ("explorer-map.css", "text/css; charset=utf-8"),
-    "/explorer-map-layout.js": ("explorer-map-layout.js", "text/javascript; charset=utf-8"),
-    "/report-layout.js": ("report-layout.js", "text/javascript; charset=utf-8"),
-    "/report-placement.js": ("report-placement.js", "text/javascript; charset=utf-8"),
-    "/elkjs-0.12.0.bundled.js": ("elkjs-0.12.0.bundled.js", "text/javascript; charset=utf-8"),
     "/explorer.css": ("explorer.css", "text/css; charset=utf-8"),
+    "/explorer-tokens.css": ("explorer-tokens.css", "text/css; charset=utf-8"),
 }
 _OPERATIONS = frozenset(
     {
@@ -54,15 +49,97 @@ _OPERATIONS = frozenset(
         "source",
         "story",
         "map",
-        "call_resolution",
         "rules",
+        "findings",
+        "verdict",
+        "verify",
         "unknowns",
+        "windows",
+        "proposals",
+        "verification",
+        _COMPARISON,
+    }
+)
+# These reads compare the snapshot with the tree: a stale answer is never served as current.
+_FINGERPRINTED = frozenset(
+    {
+        "verdict",
+        "verify",
+        "findings",
+        "unknowns",
+        "rules",
+        "windows",
+        "proposals",
+        "verification",
+        "review",
     }
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+
+
+class _ExplorerState:
+    """Mutable server state owned separately from ThreadingHTTPServer inheritance (Q01/SoC)."""
+
+    def __init__(
+        self,
+        path: Path,
+        root: Path,
+        confirm: Callable[[], None] | None = None,
+        fingerprint: Callable[[], _FingerprintResult] | None = None,
+        core: Callable[[], Path] | None = None,
+        assets_dir: Path | None = None,
+    ) -> None:
+        self._snapshot_lock = Lock()
+        self.snapshot = path
+        self.map_pages = MapScopePages()
+        self.verification_cache = VerificationProjectionCache()
+        self.root = root
+        self.confirm = confirm
+        self.fingerprint = fingerprint
+        self.core = core
+        self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
+        self.runs: list[Run] = []
+        self.rescan_lock = Lock()
+        self.write_lock = Lock()
+        self.chat_lock = Lock()
+        # A running server must serve the client that matches its query protocol.
+        root_assets = assets_dir or _ASSETS
+        self.assets: dict[str, tuple[bytes, str]] = {
+            route: ((root_assets / file).read_bytes(), content)
+            for route, (file, content) in _ROUTES.items()
+        }
+
+    def map_current(self) -> tuple[Path, MapScopePages]:
+        with self._snapshot_lock:
+            return self.snapshot, self.map_pages
+
+    def set_rescan(
+        self,
+        publish: Callable[[], tuple[Path, Sequence[Run]]],
+        initial_runs: Sequence[Run],
+    ) -> None:
+        """Install initial run history and the rescan publisher; state owns its updates."""
+        self.runs = list(initial_runs)
+        self._publish = publish
+
+    def can_rescan(self) -> bool:
+        """True when a rescan publisher is installed."""
+        return self._publish is not None
+
+    def run_rescan(self) -> str:
+        """Publish a fresh snapshot and atomically swap active server state."""
+        publish = self._publish
+        if publish is None:
+            raise ValueError("rescan is not configured")
+        path, kept_runs = publish()
+        with self._snapshot_lock:
+            self.runs = list(kept_runs)
+            self.snapshot = path
+            self.map_pages = MapScopePages()
+        return path.stem
 
 
 class _ExplorerServer(ThreadingHTTPServer):
@@ -73,32 +150,65 @@ class _ExplorerServer(ThreadingHTTPServer):
         self,
         path: Path,
         root: Path,
-        report: Callable[[], tuple[str, tuple[str, bytes]]] | None,
         port: int,
         confirm: Callable[[], None] | None = None,
+        fingerprint: Callable[[], _FingerprintResult] | None = None,
+        core: Callable[[], Path] | None = None,
+        assets_dir: Path | None = None,
     ) -> None:
-        self.snapshot = path
-        self.root = root
-        self.report = report
-        self.confirm = confirm
-        self.chat_lock = Lock()
-        self.report_lock = Lock()
-        tokens = _ASSETS / "explorer-tokens.css"
-        if not tokens.is_file():
-            tokens = _ASSETS.parents[3] / "native/report/assets/tokens.css"
-        self.css = tokens.read_bytes()
-        # A running server must serve the client that matches its query protocol.
-        self.assets: dict[str, tuple[bytes, str]] = {}
-        for route, (file, content) in _ROUTES.items():
-            asset = _ASSETS / file
-            if not asset.is_file() and file in {
-                "report-layout.js",
-                "report-placement.js",
-                "elkjs-0.12.0.bundled.js",
-            }:
-                asset = _ASSETS.parents[3] / "native/report/assets/explorer" / file
-            self.assets[route] = asset.read_bytes(), content
+        # Isolate mutable server state from ThreadingHTTPServer inheritance.
+        self._state = _ExplorerState(path, root, confirm, fingerprint, core, assets_dir)
         super().__init__(("127.0.0.1", port), _Browse)
+
+    @property
+    def state(self) -> _ExplorerState:
+        return self._state
+
+    if TYPE_CHECKING:
+        snapshot: Path
+    else:
+
+        @property
+        def snapshot(self) -> Path:
+            return self._state.snapshot
+
+    @property
+    def runs(self) -> list[Run]:
+        return self._state.runs
+
+    @property
+    def assets(self) -> dict[str, tuple[bytes, str]]:
+        return self._state.assets
+
+    @property
+    def rescan_lock(self) -> Lock:
+        return self._state.rescan_lock
+
+    @property
+    def write_lock(self) -> Lock:
+        return self._state.write_lock
+
+    @property
+    def rescan(self) -> Callable[[], str] | None:
+        return self._state.run_rescan if self._state.can_rescan() else None
+
+    def set_rescan(
+        self, publish: Callable[[], tuple[Path, Sequence[Run]]], runs: Sequence[Run]
+    ) -> None:
+        self._state.set_rescan(publish, runs)
+
+
+def _open_server(
+    path: Path,
+    root: Path,
+    port: int,
+    confirm: Callable[[], None] | None = None,
+    fingerprint: Callable[[], _FingerprintResult] | None = None,
+    core: Callable[[], Path] | None = None,
+    assets_dir: Path | None = None,
+) -> _ExplorerServer:
+    """Create the local loopback HTTP server without exposing the private server class."""
+    return _ExplorerServer(path, root, port, confirm, fingerprint, core, assets_dir)
 
 
 class _Browse(BaseHTTPRequestHandler):
@@ -143,7 +253,84 @@ class _Browse(BaseHTTPRequestHandler):
     def _json(self, status: int, value: object) -> None:
         self._reply(status, json.dumps(value).encode(), "application/json; charset=utf-8")
 
+    def _contract_edit(self) -> None:
+        """One typed edit with its base revision, sent to the Contract Writer. The answer is the
+        typed answer of the Writer, never a guess: `outcome`, `cause`, `revision`, `message`."""
+        if not self._local(write=True):
+            self._json(403, {"error": "Open Studio from its local page to edit."})
+            return
+        try:
+            lengths = self.headers.get_all("Content-Length") or []
+            if self.headers.get_content_type() != "application/json" or len(lengths) != 1:
+                raise ValueError("Send one JSON edit request.")
+            size = int(lengths[0])
+            if not 0 < size <= MAX_EDIT_BYTES + 4096:
+                raise ValueError("The edit request is too large.")
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict) or data.keys() != {"expected_revision", "edit"}:
+                raise ValueError("Expected expected_revision and edit.")
+            revision, edit = data["expected_revision"], data["edit"]
+            if not isinstance(revision, str) or not isinstance(edit, dict):
+                raise ValueError("Expected a revision text and an edit object.")
+        except ValueError as error:
+            self._json(400, {"error": str(error)})
+            return
+        state = self.server.state
+        if state.core is None:
+            result = shell_result(COULD_NOT_RUN, "this Studio has no Contract Writer")
+        else:
+            with state.write_lock:
+                result = run_edit(state.root, state.core(), revision, edit)
+        self._json(200, result.as_json())
+
+    def _contract_read(self, *, revision_only: bool = False) -> None:
+        """The node documents and the revision that the next edit must carry."""
+        state = self.server.state
+        try:
+            if state.core is None:
+                raise CoreError("this Studio has no Contract Writer")
+            tree = read_tree(state.root, state.core())
+            if revision_only or "revision_only" in parse_qs(urlsplit(self.path).query):
+                # Draft conflicts use the Writer token. Verification excludes layout changes.
+                tree = {
+                    "revision": tree["revision"],
+                    "architecture_revision": tree["architecture_revision"],
+                    "activity": activity(state.root),
+                }
+            self._json(200, tree | {"authorized": False})
+        except (CoreError, OSError) as error:
+            self._json(200, shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None})
+
+    def _contract_rescan(self) -> None:
+        """Scan the Contract on disk again. The answer is the new snapshot id; the old view stays
+        historical until then. One scan at a time."""
+        if not self._local(write=True):
+            self._json(403, {"error": "Open Studio from its local page to rescan."})
+            return
+        state = self.server.state
+        if not state.can_rescan():
+            self._json(409, {"error": "This Studio cannot scan again."})
+            return
+        if not state.rescan_lock.acquire(blocking=False):
+            self._json(409, {"error": "A scan is running."})
+            return
+        try:
+            with state.write_lock:
+                snapshot = state.run_rescan()
+        except (CoreError, OSError, ValueError, sqlite3.Error) as error:
+            self._json(500, {"error": f"The scan failed: {error}"})
+        else:
+            self._json(200, {"snapshot": snapshot})
+        finally:
+            self.server.rescan_lock.release()
+
     def do_POST(self) -> None:
+        if self.path == "/api/v1/contract/edit":
+            self._contract_edit()
+            return
+        if self.path == "/api/v1/contract/rescan":
+            self._contract_rescan()
+            return
         if self.path != "/api/v1/story-chat":
             self._reply(405, b"Method not allowed.")
             return
@@ -166,22 +353,23 @@ class _Browse(BaseHTTPRequestHandler):
             prompt, element, story = (data.get(k, "") for k in ("prompt", "element", "story"))
             if not all(isinstance(v, str) for v in (prompt, element, story)) or not prompt.strip():
                 raise ValueError("Enter a flow to explain.")
-            if not self.server.chat_lock.acquire(blocking=False):
+            if not self.server.state.chat_lock.acquire(blocking=False):
                 self._json(409, {"error": "A story is being prepared. Wait for it to finish."})
                 return
+            state = self.server.state
             try:
-                if self.server.confirm:
-                    self.server.confirm()
+                if state.confirm:
+                    state.confirm()
                 result = _create_story(
-                    self.server.root,
-                    self.server.snapshot,
+                    state.root,
+                    state.snapshot,
                     prompt,
                     element,
                     story,
-                    confirm=self.server.confirm,
+                    confirm=state.confirm,
                 )
             finally:
-                self.server.chat_lock.release()
+                state.chat_lock.release()
         except CoreError:
             self._json(409, {"error": "The project changed. Open Studio again to scan it."})
         except ValueError as error:
@@ -202,16 +390,16 @@ class _Browse(BaseHTTPRequestHandler):
             if url.netloc or url.scheme or len(self.path) > 4096:
                 raise ValueError("invalid request")
             operation = url.path.removeprefix("/api/").removeprefix("v1/")
-            if url.path in self.server.assets:
-                self._reply(200, *self.server.assets[url.path])
+            if url.path in self.server.state.assets:
+                self._reply(200, *self.server.state.assets[url.path])
+            elif url.path == "/api/v1/contract":
+                self._contract_read()
+            elif url.path == "/api/v1/contract/revision":
+                self._contract_read(revision_only=True)
             elif url.path == "/api/v1/stories":
                 self._stories(parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))
-            elif url.path == "/report":
-                self._native_report()
-            elif url.path.startswith("/archkeel-gaps-") and url.path.endswith(".json"):
-                self._report_gaps(url.path)
-            elif url.path == "/report.css":
-                self._reply(200, self.server.css, "text/css; charset=utf-8")
+            elif url.path in {"/api/v1/review", "/api/review"}:
+                self._api("review", url.query)
             elif url.path.startswith("/api/") and operation in _OPERATIONS:
                 self._api(operation, url.query)
             else:
@@ -219,16 +407,15 @@ class _Browse(BaseHTTPRequestHandler):
         except ValueError:
             self._reply(400, b"Invalid Explorer request.")
         except (OSError, CoreError):
-            self._reply(409, b"The report is unavailable for this snapshot. Restart the Explorer.")
+            self._reply(409, b"The snapshot is unavailable. Restart the Explorer.")
 
     def _stories(self, args: list[tuple[str, str]]) -> None:
+        state = self.server.state
         try:
             if not args:
-                result: dict[str, object] = {
-                    "items": list_stories(self.server.root, self.server.snapshot)
-                }
+                result: dict[str, object] = {"items": list_stories(state.root, state.snapshot)}
             elif len(args) == 1 and args[0][0] == "id":
-                result = read_story(self.server.root, self.server.snapshot, args[0][1])
+                result = read_story(state.root, state.snapshot, args[0][1])
             else:
                 raise ValueError("invalid story request")
         except ValueError as error:
@@ -238,39 +425,66 @@ class _Browse(BaseHTTPRequestHandler):
         else:
             self._json(200, result)
 
-    def _native_report(self) -> None:
-        if self.server.report is None:
-            self._reply(404, b"The observed-only snapshot has no architecture contract report.")
-            return
-        link = '<a class="ui" href="/">Open architecture whiteboard</a>'
-        with self.server.report_lock:
-            page, _ = self.server.report()
-        page = page.replace("</header>", link + "</header>", 1)
-        self._reply(
-            200,
-            page.encode(),
-            "text/html; charset=utf-8",
-            csp="base-uri 'none'; frame-ancestors 'none'",
-        )
-
-    def _report_gaps(self, path: str) -> None:
-        if self.server.report is None:
-            self._reply(404, b"Page not found.")
-            return
-        with self.server.report_lock:
-            _, (name, content) = self.server.report()
-        if path != "/" + name:
-            self._reply(404, b"Page not found.")
-            return
-        self._reply(200, content, "application/json; charset=utf-8")
-
     def _api(self, operation: str, query_string: str) -> None:
         pairs = parse_qsl(query_string, keep_blank_values=True, max_num_fields=12)
         arguments: dict[str, object] = dict(pairs)
         if len(arguments) != len(pairs):
             raise ValueError("repeated argument")
+        state = self.server.state
         try:
-            result = query(self.server.snapshot, self.server.root, operation, arguments)
+            if operation == _COMPARISON:
+                if arguments:
+                    raise ValueError("comparison takes no arguments")
+                with state.rescan_lock:
+                    runs = state.runs
+                    result = compare_verification(
+                        state.snapshot,
+                        runs[-2].path if len(runs) >= 2 else None,
+                        cache=state.verification_cache,
+                    )
+            elif operation == "verification":
+                previous = arguments.pop("previous", None) is not None
+                runs = state.runs
+                if previous and len(runs) < 2:
+                    self._reply(404, b"There is no previous run.")
+                    return
+                run = runs[-2] if previous else runs[-1] if runs else None
+                current, digests = _unpack_fingerprint(None if previous else state.fingerprint)
+                path = run.path if run else state.snapshot
+                result = query(
+                    path,
+                    state.root,
+                    operation,
+                    arguments,
+                    current=current,
+                    digests=digests,
+                    verification_cache=state.verification_cache,
+                )
+                result = result | {
+                    "run_at": run.at if run else None,
+                    "has_previous": len(runs) >= 2,
+                }
+            elif operation in _FINGERPRINTED:
+                current, digests = _unpack_fingerprint(state.fingerprint)
+                query_op = "relationship_review" if operation == "review" else operation
+                result = query(
+                    state.snapshot,
+                    state.root,
+                    query_op,
+                    arguments,
+                    current=current,
+                    digests=digests,
+                )
+            elif operation == "map":
+                path, map_pages = state.map_current()
+                result = query(path, state.root, operation, arguments, map_pages=map_pages)
+            else:
+                path = state.snapshot
+                if operation == "source" and "snapshot" in arguments:
+                    expected_snapshot = arguments.pop("snapshot")
+                    if expected_snapshot != path.stem:
+                        raise ValueError("snapshot changed; refresh the evidence")
+                result = query(path, state.root, operation, arguments)
         except (OSError, ValueError, sqlite3.Error) as error:
             if operation == "source":
                 reason = str(error) if isinstance(error, ValueError) else "source cannot be read"

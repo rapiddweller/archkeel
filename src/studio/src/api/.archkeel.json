@@ -1,0 +1,58 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "api",
+  "responsibilities": [
+    "Request data from the local Studio server."
+  ],
+  "forbidden_responsibilities": [
+    "Decide architecture rules or collect source facts."
+  ],
+  "layer": "foundation",
+  "modules": [
+    "studio.src.studio.src.api.contract_x2d_overview_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_contract_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_map_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_records_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_review_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_source_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_verification_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "design-model",
+      "rationale": "Name the design records that the contract-document reply carries.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.design_x2d_model.contracts_x2e_ts"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Check the type shape of a reply with the one shape reader of the model.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.story_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.type_x2d_shape_x2e_ts",
+        "studio.src.studio.src.model.verification_x2d_model_x2e_ts"
+      ]
+    },
+    {
+      "component": "shell",
+      "rationale": "Cross-process local HTTP boundary (/api/v1/*): the Studio API client requests snapshot queries, verification views, stories, contract documents, contract edits, and rescans from the Python loopback server over HTTP; never a static source import.",
+      "through": [
+        "studio-http.query",
+        "studio-http.contract",
+        "studio-http.contract_revision",
+        "studio-http.contract_edit",
+        "studio-http.rescan",
+        "studio-http.stories",
+        "studio-http.story"
+      ],
+      "decided_by": "agent"
+    }
+  ]
+}

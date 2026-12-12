@@ -1,0 +1,55 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "inspector",
+  "responsibilities": [
+    "Present one selection and its published evidence, and emit the intent to open another item. Own the source excerpt and the path text that other views reuse."
+  ],
+  "forbidden_responsibilities": [
+    "Lay out the Whiteboard, own the active scope, request items to select or decide a verdict."
+  ],
+  "layer": "presentation",
+  "modules": [
+    "studio.src.studio.src.inspector.BrokenPath_x2e_tsx",
+    "studio.src.studio.src.inspector.Bundle_x2e_tsx",
+    "studio.src.studio.src.inspector.Edge_x2e_tsx",
+    "studio.src.studio.src.inspector.EvidenceSites_x2e_tsx",
+    "studio.src.studio.src.inspector.ObservedSurfaceModel_x2e_ts",
+    "studio.src.studio.src.inspector.ObservedSurface_x2e_tsx",
+    "studio.src.studio.src.inspector.Relations_x2e_tsx",
+    "studio.src.studio.src.inspector.RelationshipReview_x2e_tsx",
+    "studio.src.studio.src.inspector.SignatureType_x2e_tsx",
+    "studio.src.studio.src.inspector.SourceExcerpt_x2e_tsx",
+    "studio.src.studio.src.inspector.Source_x2e_tsx",
+    "studio.src.studio.src.inspector.Surface_x2e_tsx",
+    "studio.src.studio.src.inspector.index_x2e_tsx",
+    "studio.src.studio.src.inspector.view_x2d_model_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "api",
+      "rationale": "Request the relations, the evidence and the source of a selection.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.api.studio_x2d_api_x2e_ts"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Read the type shape of a signature, with its unproven and unsupported forms.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.type_x2d_shape_x2e_ts"
+      ]
+    },
+    {
+      "component": "workspace",
+      "rationale": "Name the selection and facet types of the Workspace.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.workspace.contracts_x2e_ts"
+      ]
+    }
+  ]
+}

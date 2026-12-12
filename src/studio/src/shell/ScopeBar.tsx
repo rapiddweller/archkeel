@@ -1,0 +1,136 @@
+import { Fragment, type ReactNode } from "react";
+import type { VerdictKey, Workspace } from "../workspace/contracts.js";
+import { views, viewOwner } from "../workspace/design-navigation.js";
+import type { DesignScope } from "../design-model/contracts.js";
+import { itemLabel } from "./ArchitectureTree.js";
+
+const VERDICT_BUTTONS: readonly VerdictKey[] = ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"];
+
+function verdictLabel(word: VerdictKey): string {
+  return word.replace("_", " ");
+}
+
+function freshnessLabel(verification: NonNullable<Workspace["verificationSummary"]>): string {
+  if (verification.kind === "current") return "Current · fresh (matches tree)";
+  if (verification.rescanning) return "Historical · rescanning";
+  if (verification.contractChanged) return "Historical · contract changed";
+  return `Historical · ${verification.freshness}`;
+}
+
+export function ScopeBar({
+  workspace,
+  designScope,
+  verificationOpen = false,
+  verificationVerdict = "",
+  onSelectVerification,
+  children,
+}: {
+  workspace: Workspace;
+  designScope: DesignScope | null;
+  verificationOpen?: boolean;
+  verificationVerdict?: VerdictKey | "";
+  onSelectVerification?: (verdict: VerdictKey | "") => void;
+  children?: ReactNode;
+}) {
+  const { tree, scope, view } = workspace;
+  const design = workspace.mode === "design";
+  const owner = designScope?.owner ?? scope.at(-1);
+  const shownView = designScope?.view ?? view;
+  const publishedChain = design && owner && tree ? tree.chain(owner.id) : [];
+  const chain = publishedChain.length ? publishedChain : scope;
+  const interfaceLabel = design && shownView === "interface" && owner;
+
+  const verification = workspace.verificationSummary;
+  const revShort = verification?.contractRevision?.replace(/^sha256:/, "").slice(0, 8) ?? null;
+
+  return <>
+    <div className="studio-sub">
+      <div className="studio-scope-heading">
+      <nav id="scope-breadcrumbs" className="studio-crumb" aria-label="Current scope">
+        {chain.map((item, index) => {
+          const shown = index === 0 && item.id === "system" && tree?.root.id === "system" ? tree.root : item;
+          const name = itemLabel(shown, index === 0);
+          const current = index === chain.length - 1 && !interfaceLabel;
+          return <Fragment key={item.id}>
+            {index ? <span aria-hidden="true">/</span> : null}
+            {current ? <strong aria-current="page">{name}</strong>
+              : <button type="button" onClick={() => {
+                if (design) workspace.open(item);
+                else workspace.up(index);
+              }}>{name}</button>}
+          </Fragment>;
+        })}
+        {interfaceLabel ? <><span aria-hidden="true">/</span>
+          <strong aria-current="page">{itemLabel(interfaceLabel)} interface</strong></> : null}
+      </nav>
+      <h1 title={owner?.path ?? undefined}>{!design && owner?.kind === "module" && owner.path
+        ? owner.path.split("/").at(-1) : owner ? itemLabel(owner) : "Architecture"}</h1>
+      </div>
+      {design ? <div className="studio-seg" role="group" aria-label="UML diagrams">
+        <span>UML diagrams</span>
+        {views.map(({ id, label, refusal }) => {
+          const enabled = id === "system" || !!(tree && owner && viewOwner(id, tree, owner, workspace.selection));
+          return <button key={id} type="button" disabled={!enabled} aria-pressed={shownView === id}
+            title={enabled ? undefined : refusal} onClick={() => workspace.setView(id)}>{label}</button>;
+        })}
+      </div> : null}
+      {children}
+    </div>
+    {verification ? <section id="verification-summary" className="studio-verification-strip" aria-label="Verification summary">
+      <strong className="studio-verdict-badge" data-verdict={verification.status}>
+        {verdictLabel(verification.status)}
+      </strong>
+      <span className="studio-verif-group" role="group" aria-label="Rules by verdict">
+        {VERDICT_BUTTONS.map(word => <button key={word} type="button" className="studio-verif-count"
+          data-verdict={word} aria-pressed={verificationOpen && verificationVerdict === word}
+          onClick={() => onSelectVerification?.(word)}>
+          {verdictLabel(word)} {verification.counts[word]}
+        </button>)}
+      </span>
+      <button type="button" className="studio-verif-btn" data-verif-action="coverage"
+        onClick={() => onSelectVerification?.("")}>
+        Gaps {verification.gapsCount} · Undecided accesses {workspace.verification.head?.verification?.undecided_accesses ?? "not published"}
+      </button>
+      <details className="studio-measurements"><summary>Snapshot details</summary><div>
+      <span className="studio-verif-group" role="group" aria-label="Rule counts">
+        <span className="studio-verif-metric" data-metric="declared">
+          Declared {verification.declaredRulesCount ?? "not published"}
+        </span>
+        {verification.builtinChecksCount !== null ? <span className="studio-verif-metric" data-metric="builtin">
+          Built-in {verification.builtinChecksCount}
+        </span> : null}
+        <button type="button" className="studio-verif-btn" data-verif-action="evaluated"
+          aria-pressed={verificationOpen && verificationVerdict === ""}
+          onClick={() => onSelectVerification?.("")}>
+          Evaluated {verification.evaluatedRulesCount ?? "not published"}
+        </button>
+      </span>
+
+      <span className="studio-verif-group" role="group" aria-label="Proven violations and gaps">
+        <button type="button" className="studio-verif-btn" data-verif-action="violations"
+          onClick={() => onSelectVerification?.("FAIL")}>
+          Violations {verification.findingsCount}
+        </button>
+        <button type="button" className="studio-verif-btn" data-verif-action="gaps"
+          onClick={() => onSelectVerification?.("")}>
+          Gaps {verification.gapsCount}
+        </button>
+      </span>
+      <span className="studio-verif-meta" title={verification.scope}>
+        Scope: {verification.parts.length ? `${verification.parts.join(", ")} · ` : ""}{verification.scope}
+      </span>
+      <span className="studio-verif-meta" data-evaluated-revision={verification.contractRevision ?? ""}
+        title={verification.contractRevision ?? undefined}>
+        Contract rev: <code>{revShort ?? "not recorded"}</code>
+      </span>
+      <span className="studio-verif-meta" title={verification.snapshot}>
+        Snapshot: <code>{verification.snapshot.slice(0, 8)}</code>
+      </span>
+      </div></details>
+      <span className="studio-freshness" data-freshness={verification.freshness}
+        data-snapshot-kind={verification.kind}>
+        {freshnessLabel(verification)}
+      </span>
+    </section> : null}
+  </>;
+}

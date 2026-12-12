@@ -1,0 +1,29 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "store",
+  "responsibilities": [
+    "Store orders."
+  ],
+  "forbidden_responsibilities": [],
+  "layer": "Adapters",
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "save",
+          "binding": "shop.store:save"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "model",
+      "rationale": "Store the order model.",
+      "through": [
+        "api.Order"
+      ]
+    }
+  ]
+}

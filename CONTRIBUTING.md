@@ -14,7 +14,7 @@ uv sync --locked
 ```
 
 `.python-version` pins 3.11.12: CI runs the gate on it. Full also runs the shell tests on 3.12.
-The Rust core decides each run (AD-432), so you need a Rust toolchain: `native/rust-toolchain.toml`
+The Rust core decides each run (AD-432), so you need a Rust toolchain: `src/native/rust-toolchain.toml`
 pins it. Run `make core` to build `archkeel-core`. Without the core binary, `archkeel validate`
 refuses with exit 2. The tests build their own core; without `cargo` they are skipped locally.
 Browser code checks, Mermaid rendering and the UML TypeScript compiler check require
@@ -22,30 +22,38 @@ Node.js 22 and npm; CI installs them. `make typescript-compiler-check` runs pinn
 TypeScript 5.9.3 against `fixtures/H-uml-typescript/tsconfig.json` with `--noEmit`.
 Main supports Rust and TypeScript projects and the import rules of Python (AD-450) and Dart
 (AD-468) projects. Use archkeel 4.0.1 for the other Python and Dart rules.
-Native Python and Dart unit tests stay under `native/`. The tests that compared them with the
+Native Python and Dart unit tests stay under `src/native/`. The tests that compared them with the
 Python collectors are deleted; the Python collectors are gone, and a release 4.0.1 oracle is not wired.
 
 ## Before you push
 
-```bash
-make ci-pr-check BASE=origin/main        # lint, types and a fixed set of tests
-```
+Find affected consumers and tests before implementation. Run focused tests during work.
+Reuse evidence when the code, inputs and environment are unchanged; check only the affected delta.
+The lead coordinates builds and self-checks. The reviewer challenges the change and its evidence;
+the reviewer does not repeat the author's full checks by default.
 
-`make pr-precheck` runs the cheap static checks in about 20 seconds: format, lint and `cargo fmt`. Run it before every push. `make pr-gate-report` (or `make pr-gate KEEP_GOING=1`) runs every step of the PR gate and prints one table of failures. CI keeps independent checks running after a failure and collects their results (AD-2240).
+Before integration, run relevant tests and `make ci-pr-static`. `make pr-precheck` is a cheap
+format, lint and Rust format check, not a complete gate. Reuse its overlapping results when valid.
+Run `make native-check` for native changes. Use `make pr-gate-report` only for a keep-going
+diagnostic. `make ci-pr-check` includes a self-check and selected tests; do not run it after an
+equivalent check without a relevant change.
 
+Run comprehensive verification on a stable integrated candidate. Coordinate one `make self-check`
+for the candidate and reuse its frame for review when the scanned inputs match. If integration
+changes those inputs, verify the affected delta. For a new feature, check a real repository too.
 
-Merge only when local verification and the required `PR gate` check pass, and the review is done. A PR that deletes a whole feature says in its text that the owner approved the deletion; no label is needed ([AD-1270](docs/architecture/decisions/ad-1270-the-merge-tools-are-deleted-and-github-enforces-the-pr-gate.md)). Never `git reset --soft` onto a moved `origin/main`: your tree is then compared with a newer main and reverts what landed in between.
+One independent review covers the change. Fix its findings and run targeted checks. Use false-PASS
+counter-examples where the change can enable a PASS. Record unrelated findings in the existing
+register. Once a bounded work package is reviewed and integrated, reopen it only for new evidence.
 
-Merge rules ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md), updated by [AD-348](docs/architecture/decisions/ad-348-a-pr-gets-one-class-and-the-lead-dispatches-full.md), 2026-11-10):
+Integrate an authorized change without waiting for hosted CI. Respect enforced branch protection.
+Integration, architecture acceptance and final release acceptance are separate decisions. The release
+condition below remains unchanged. A PR that deletes a whole feature states the owner's approval.
 
-1. One review per PR. The review checks the responsibility of each new file, module and crate against the contract (see "Keep the contract true"), and the PR text shows the dog-food run (AGENTS.md). A PR that can enable a PASS also gets the false-PASS probes (`tests/test_collector_false_pass_*.py`); a probe expects UNKNOWN or FAIL, never PASS. See "Counter-examples for a PASS". The author fixes the findings and the lead checks the fixes. There is no second review round. A problem found later becomes a follow-up issue. The goal is a good solution, not perfection.
-   A change against [the one model](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md) is not accepted.
-2. Local gate on the final head: `make ci-pr-static BASE=origin/main`, the area tests, `make native-check` when `native/` changes, and the lead's merge-tree check. Push only on a green local gate.
-3. The required `PR gate` must pass before merge. The owner restores branch protection and `enforce_admins` after AD-2240 merges. Codex review stays active.
-4. Do not update the branch unless the merge-tree shows a real conflict.
-5. Full runs on `main` nightly, and by dispatch when useful. A failure on `main` becomes a backlog issue with a priority, except when `main` no longer builds locally: then fix it at once, because no agent can work.
-6. Run `python3 tools/ci_daily.py` for the daily line. Targets: CI at most 10 min, queue wait at most 3 min.
-7. Revisit these rules when the Rust corpus is complete, or after a second red `main` of more than 1 hour.
+- Do not update the branch unless the merge-tree shows a real conflict.
+- Full runs on `main` nightly, and by dispatch when useful. A failure on `main` becomes a backlog issue with a priority, except when `main` no longer builds locally: then fix it at once, because no agent can work.
+- Run `python3 tools/ci_daily.py` for the daily line. Targets: CI at most 10 min, queue wait at most 3 min.
+- Revisit these rules when the Rust corpus is complete, or after a second red `main` of more than 1 hour.
 
 ### Counter-examples for a PASS
 
@@ -60,20 +68,22 @@ A false PASS destroys trust, so a PASS must be hard to get. A false FAIL or UNKN
 - A false FAIL is a normal bug.
 
 Each CI run runs the fast tests, one area in each job (`make fast-test AREA=...`).
-The PR gate selects areas from changed paths with the rules of `tests/areas.py`. A native or CLI
+The PR gate selects areas from changed paths with the rules of `tools/areas.py`. A native or CLI
 source change runs the main-tier tests of its selected areas in parallel. A native report change
 selects the CLI and report areas. Other native and CLI changes select every area. A native change
 also runs `native-check`. Changes to the gate run all areas and the native check. Other changes
 keep the PR-tier selection. A path that no rule names selects every area.
+Every Python file change selects every area
+([AD-3000](docs/architecture/decisions/ad-3000-run-all-areas-when-python-imports-are-dynamic.md)).
 The slow files of `SLOW_FILES` in
-`tests/areas.py` (memory, large scans) carry the marker `slow` and run only in the nightly Full run.
+`tools/areas.py` (memory, large scans) carry the marker `slow` and run only in the nightly Full run.
 A requested area that holds no test after the marker filter fails. Samples do not replace testing the behavior you change.
 Python import rules run through the release core in `tests/test_cli_native_python_imports.py`.
 Dart import rules run through the release core in `tests/test_cli_native_dart_imports.py`.
 No new recordings replace the other Dart project tests.
 
 The scheduled **Full verification** workflow runs `make ci-core-check SKIP_TESTS=1`, which
-includes the UML TypeScript compiler check. It also runs `make self-validate`. It runs the whole suite in area jobs on Linux/Python 3.11, and the shell tests
+includes the UML TypeScript compiler check. It also runs `make self-check`. It runs the whole suite in area jobs on Linux/Python 3.11, and the shell tests
 and the package check on Linux/Python 3.12. Manual dispatch uses the same checks.
 Release tags call that workflow before package build and
 publication. Use `make ci BASE=origin/main` locally for the complete gate.
@@ -86,25 +96,24 @@ workflows. A new workflow file needs the approval of the owner in its PR text (A
 
 ## Where things run
 
-Only `publish-gallery` has a condition (it publishes from `main` only). No other job has one, so no other job shows as skipped. Each aggregate runs `always()`: a skipped
+No job has a condition, so no job shows as skipped. Each aggregate runs `always()`: a skipped
 aggregate would count as passed.
 
 | Workflow and job | Runs on | Command to reproduce |
 |---|---|---|
-| CI: Lint, types and architecture | push to `main`, nightly at 02:00 UTC, or by dispatch | `make ci-pr-static`, then `make self-validate` |
+| CI: Lint, types and architecture | push to `main`, nightly at 02:00 UTC, or by dispatch | `make ci-pr-static`, then `make self-check` |
 | PR gate: PR gate | pull request or dispatch | `make pr-gate PR_BASE=<base-sha>` |
 | CI: Tests: `<area>` | push to `main`, nightly, or by dispatch | `make fast-test AREA="<area>"` |
 | CI: Native: Rust checks and dependency policy | push to `main`, nightly, or by dispatch | `make native-check` |
-| Windows cache: Windows native type check | nightly at 02:43 UTC on `main`, or by dispatch | `cargo check --locked --tests` in `native/` on Windows |
-| Pages: Publish the report gallery | nightly and by dispatch on `main` | `make report-gallery` |
+| Windows cache: Windows native type check | nightly at 02:43 UTC on `main`, or by dispatch | `cargo check --locked --tests` in `src/native/` on Windows |
 | CI: All checks passed | push to `main`, nightly, or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
-| Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check SKIP_TESTS=1`, `make self-validate` |
+| Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check self-check SKIP_TESTS=1` |
 | Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
 | Full: Publish the latest main build | nightly and dispatch with `publish`, on `main` only | `python3 tools/publish_main_build.py` after the wheels of Full |
 | Full: Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make build smoke` |
 | Full: Native wheel: `<target>` (six targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
 | Full: All Full checks passed | same as above | none: it needs every Full job |
-| Release: Full, build, publish and gallery refresh | each version tag | `make build plugin-release VERSION=<version>` |
+| Release: Full, build and publish | each version tag | `make sdist plugin-release VERSION=<version>` |
 
 To run the hosted PR gate, fetch the base branch and supply its full commit SHA. For a PR into `main`:
 
@@ -115,46 +124,36 @@ gh workflow run pr-gate.yml --ref <pr-branch> -f base="$(git rev-parse origin/ma
 
 The dispatch checks the selected branch. Use a branch that contains the intended merge result when
 you need to check that result. `gh workflow run area-checks.yml --ref <branch>` runs all areas.
-The area workflow also runs directly on a pull request and through the PR gate.
+On a pull request, the PR gate calls the area workflow once.
 
 The final 5.0.0 release also checks the complete system frame with its candidate wheel
 ([AD-991](docs/architecture/decisions/ad-991-final-5-0-requires-the-complete-system-frame.md)).
 Every required door rule must be present once and decided. The frame keeps each premise.
-[AD-2030](docs/architecture/decisions/ad-2030-the-final-release-keeps-the-window-inventory-and-rejects-new-windows.md)
-requires complete window inventories and blocks new open window pairs against the trusted bases.
+The release condition is the one of [AD-2260](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md):
+0 FAIL, 0 UNKNOWN and every window approved. There is no comparison with a trusted base.
 Before release, compare FastAPI and bazel_worker with 4.0.1. These comparisons are separate.
 Release 4.0.1 gave PASS for FastAPI (AD-530). Release 5 gives UNKNOWN with 10 gaps, all computed or literal dunder attribute reads (AD-1053, AD-1058). This difference is expected.
 
 A red job means its command failed: run the command in the third column to reproduce it.
-`tests/areas.py` puts each test file in exactly one area. The main tier runs `make fast-test`;
+`tools/areas.py` puts each test file in exactly one area. The main tier runs `make fast-test`;
 Full runs all tests, on `main` nightly, by dispatch, or when a release calls it. No PR runs Full. Full covers changes to these paths, and a PR that changes them gets no run before its merge:
 `.github/workflows/**`, `.github/actions/**`, `.python-version`, `pyproject.toml`, `uv.lock`,
 `tools/browser-runtime/package*.json`, `tests/conftest.py` and `tools/full.mk`. `tools/full.mk`
 holds each Make recipe that CI does not run, such as `full-test` and `shell-compat`. The `Makefile`, the
-`tests/areas.py` do not start Full. Tests in CI check that `tests/areas.py`
+`tools/areas.py` do not start Full. Tests in CI check that `tools/areas.py`
 still gives each area its files and matches the Full job matrix. A change to a `Makefile` variable
 (`UV`, `TEST_WORKERS`) does not start Full: the nightly run covers it. Full on `main` checks it
 after the merge. Name a new test file so that an area pattern matches it.
 
-The nightly run (03:47 UTC) and a manual dispatch publish the report gallery to GitHub Pages; a push to
-`main` does not ([AD-1420](docs/architecture/decisions/ad-1420-pages-runs-at-night-only.md), [AD-462](docs/architecture/decisions/ad-462-fixture-results-are-pinned-and-the-nightly-run-publishes-a-gallery.md)).
-The job `publish-gallery` of the workflow `pages.yml` (AD-740; it ran in CI before, and a newer push cancelled it) runs `make report-gallery` and deploys `test-artifacts/gallery`. It is
-not in the needs of `All checks passed`, so a Pages error never fails CI. The Pages source of the
-repository must be set to GitHub Actions. The gallery has two sections: ArchKeel as one system
-(`self/index.html` and its shield endpoint `self/badge.json`; the weakest verdict of the parts of
-`docs/architecture/architecture-system.json`, an interim,
-[AD-522](docs/architecture/decisions/ad-522-archkeel-shows-one-system-verdict-built-from-its-two-self-runs.md)),
-with the reports of the Rust core, Python shell and Studio UI (one HTML file and a
-shield endpoint file for each part), and the fixture table. The README links these paths, so do not rename them. `fixtures/matrix.json` states the intent of each
-run (PASS, FAIL or UNKNOWN) and the issue that blocks it when the core differs; it holds no observed
-count. A test fails when the core gives another status than the intent without a named blocker (AD-1261).
-The Python engine built the older gallery and its Pages workflow (`pages.yml`); AD-432 deleted both.
+`fixtures/matrix.json` states the intent of each run (PASS, FAIL or UNKNOWN) and the issue that blocks it when the core
+differs; it holds no observed count. A test fails when the core gives another status than the intent without a named
+blocker (AD-1261). Studio is the one interactive view of a result; the standalone HTML report and its gallery are gone.
 The Windows wheel job builds and checks the wheel. It also runs the disk-root Rust tests and
 `tests/test_cli_windows_root.py` through the release core. It does not run the full shell suite.
 
 ## Rust documentation and helpers
 
-Each non-test `.rs` file under `native/` starts with a `//!` line that names its responsibility.
+Each non-test `.rs` file under `src/native/` starts with a `//!` line that names its responsibility.
 Each public item has a short `///` that says what it is or what it means (`missing_docs` is
 `deny` for every crate). A macro that declares items takes the doc of each one from its input.
 
@@ -166,39 +165,43 @@ file, directory or crate is named `util`, `utils`, `common`, `helper`, `helpers`
 
 ## Browser assets
 
-Edit the Studio TypeScript in `studio/src/`. Run `make studio-ui-generate` to build its
-ES modules in `src/archkeel/cli/assets/`. Run `make studio-ui-check` to compare the shipped
-files with the pinned compiler output. The installed Studio serves these files without Node.js.
+Edit the Studio TypeScript in `src/studio/src/`. Run `make studio-ui-generate` to build the assets
+in `src/archkeel/cli/assets/`. Git ignores the generated files. Run `make studio-ui-check` to
+type-check Studio and check the assets in a clean build. Both targets install the pinned Studio
+dependencies. After installation, `uv run --locked python tools/studio_ui.py` can build the assets
+without network access when the Python environment is ready.
+Tests build missing or stale assets once. Build the assets before calling `uv build` on a checkout.
+The Make package targets prepare the assets for you. The installed Studio needs no Node.js.
 
 ## Inspect the native self-check
 
-`make self-check` runs `make self-validate` and prints at most 40 lines from its results: the
+`make self-check` prints at most 40 lines from the system result: the
 verdicts, the violations, the largest UNKNOWN causes, files over the size limit
 and near it, the import hotspots and the cycles. Run it before you change code and before you push.
-Its exit code is the one of `make self-validate`. The full output is in
+The gate decides the exit code. The full output is in
 `test-artifacts/selfcheck/self-validate.log` ([AD-1088](docs/architecture/decisions/ad-1088-make-self-check-prints-the-first-minute-of-a-change-in-40-lines.md)).
 
-ArchKeel checks the Rust source of `native/` with its own core (AD-432). No file lists accepted
+ArchKeel checks the Rust source of `src/native/` with its own core (AD-432). No file lists accepted
 gaps, no run is compared with an earlier run, and no label approves anything
 ([AD-1260](docs/architecture/decisions/ad-1260-the-self-check-gate-checks-one-run-and-compares-nothing.md)).
 The README badge shows the verdict counts of main.
 
 ```bash
-make self-validate
+make self-check
 ```
 
 This builds the core, runs one system check of `docs/architecture/architecture-system.json` (the shell,
-`native/` and the Studio UI) and prints the counts (rules PASS, FAIL and UNKNOWN, gap records,
-violations). The gate checks each part on its own rules. It is red only when the result is missing,
-empty, malformed or a refusal, or when the core reports a FAIL or a violation in any part. An UNKNOWN rule and a gap never fail it and never turn into
-a PASS. The last line is `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a
-violation has no approval path: fix it. A new class of gaps gets a decision record. For a new
-field-receiver gap, write the call as a path call (`Type::method(&value)`) or bind a typed local. The
+`src/native/`, the Studio UI and the report Explorer) and prints the counts (rules PASS, FAIL and UNKNOWN,
+gap records, violations). The gate checks each part on its own rules. It is red when the result is missing,
+empty, malformed or a refusal, or when the core reports FAIL, UNKNOWN or a violation in any part.
+The gate log records `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a
+violation has no approval path: fix it. A new class of gaps gets a decision record. Never change
+checked code so the analyzer can see it; fix the instrument (AD-2260 rules 7 and 11). The
 full result is in ignored `test-artifacts/validation-system/result.json`.
 
-The system check holds the Python shell of `src/archkeel` with the contract
-`docs/architecture/target/shell-contract.json` ([shell](docs/architecture/shell.md), AD-478), and the
-Studio UI contract at `studio/architecture-contract.json`. One run scans each part once
+The system check reads the contract tree: the root node `.archkeel.json` and the nodes of the
+Rust core in `src/native/`, the Python shell in `src/archkeel` ([shell](docs/architecture/shell.md), AD-478)
+and the Studio UI in `src/studio/`. One run scans each part once
 ([AD-1380](docs/architecture/decisions/ad-1380-the-self-check-scans-each-part-once.md)). To scan
 one part alone, run `archkeel report --config <its configuration>`. The tools have no architecture
 contract.
@@ -213,9 +216,9 @@ contract.
   shared list. Update documents that describe
   the old behaviour. Keep the decision short. The
   [roadmap](docs/roadmap.md) lists open work only.
-- **ArchKeel is the single point of truth for architecture drift.** ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into `native/architecture-contract.json`, or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
-- **Keep the contract true.** A new crate or module in `native/` needs a component in
-  `native/architecture-contract.json`, and a new import between components needs a `requires`
+- **ArchKeel is the single point of truth for architecture drift.** ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into the contract tree (`.archkeel.json` and its nodes), or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
+- **Keep the contract true.** A new crate or module in `src/native/` needs a node in
+  `src/native/<crate>/.archkeel.json`, and a new import between components needs a `requires`
   entry with its reason. A new module in `src/archkeel/` belongs to a component of the shell contract
   (AD-432). Its first docstring or `//!` line names one
   responsibility, and no `forbidden_responsibilities` item of its component applies to it.
@@ -225,7 +228,7 @@ contract.
   lands ([AD-1870](docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md)).
   Split source only at a real responsibility seam.
   Change generated files through their source or generator.
-- **A change in `native/` needs a Rust toolchain.** `native/rust-toolchain.toml` pins it. Run
+- **A change in `src/native/` needs a Rust toolchain.** `src/native/rust-toolchain.toml` pins it. Run
   `make native-tools` once for the pinned `cargo-deny` and `cargo-auditable`. Then run
   `make native-check` ([AD-316](docs/architecture/decisions/ad-316-native-collectors-live-in-native-and-reply-with-protocol-8.md)).
   Without `cargo`, the native tests are skipped locally. CI always has `cargo`, so they
@@ -242,13 +245,14 @@ contract.
   function can hold 3 nested `if` blocks, and a method 2. Production
   code has no `panic!`, `unreachable!`, `todo!` or `unimplemented!`. A function over a limit carries
   `#[expect(clippy::..., reason = "...")]`; remove it when you fix the function. A new crate or module needs
-  a component in `native/architecture-contract.json`. Do not add a module cycle (the contract
+  a node in the contract tree. Do not add a module cycle (the contract
   rule `NATIVE-NO-MODULE-CYCLES` fails). `make native-report` counts
   indexing, arithmetic and `as` casts that can panic or truncate.
 
 ## Write in Simplified Technical English
 
-Write issues, pull request text, commit messages, docs, decision records and code comments in
+Write issues, pull request text, commit messages, docs, decision records, contract rationales, code comments,
+agent briefs and agent reports in
 [ASD-STE100](https://www.asd-ste100.org/) (Simplified Technical English). Aim for about 80 % of
 the spec. The full spec is very strict, and 80 % already makes text much easier to read. This
 applies to people and to coding agents. Agents receive it through [AGENTS.md](AGENTS.md).

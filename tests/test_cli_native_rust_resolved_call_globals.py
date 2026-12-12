@@ -1,11 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1185: a resolved call stays open when a global can hold a callback of `b`.
-
-The callback sits in a static, a constant or an associated constant of a file that the call touches.
-The counter that `cargo run` prints is `1 0` (`b` runs), so the candidate must stay.
-"""
+"""A compiled callback through a global is a runtime window (AD-2260, rule 3)."""
 
 from __future__ import annotations
 
@@ -17,6 +13,7 @@ from rust_resolved_support import (
     COUNTER,
     _cargo_run,
     _hit0_scan,
+    assert_runtime_window,
 )
 from rustc_dev_support import needs_rustc_dev
 
@@ -26,7 +23,7 @@ pytestmark = [
 ]
 
 
-def test_a_static_callback_of_the_callee_file_keeps_the_gap(
+def test_a_static_callback_of_the_callee_file_is_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`d::U::m` calls `CALLBACK`, a static of `d` that holds `b::hit0`: no signature names it."""
@@ -43,10 +40,10 @@ def test_a_static_callback_of_the_callee_file_keeps_the_gap(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the static function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(found, "crates/app/src/d/mod.rs", 15)
 
 
-def test_a_constant_callback_of_the_callee_file_keeps_the_gap(
+def test_a_constant_callback_of_the_callee_file_is_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`d::U::m` calls `CALLBACK`, a constant of `d` that holds `b::hit0`: no signature names it."""
@@ -63,10 +60,10 @@ def test_a_constant_callback_of_the_callee_file_keeps_the_gap(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the constant function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(found, "crates/app/src/d/mod.rs", 15)
 
 
-def test_an_associated_constant_callback_of_the_callee_keeps_the_gap(
+def test_an_associated_constant_callback_of_the_callee_is_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`d::U::m` calls `CALLBACK`, an associated constant that holds `b::hit0`."""
@@ -84,10 +81,10 @@ def test_an_associated_constant_callback_of_the_callee_keeps_the_gap(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the associated constant function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(found, "crates/app/src/d/mod.rs", 15)
 
 
-def test_a_static_callback_that_a_second_file_holds_keeps_the_gap(
+def test_a_static_callback_that_a_second_file_holds_is_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`d` holds a static of type `c::State`, and `c` holds the static callback into `b`."""
@@ -108,10 +105,10 @@ def test_a_static_callback_that_a_second_file_holds_keeps_the_gap(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the static function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(found, "crates/app/src/c/mod.rs", 15)
 
 
-def test_a_static_callback_that_the_receiver_call_reads_keeps_the_gap(
+def test_a_static_callback_that_the_receiver_call_reads_is_a_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`c::make` reads a static of `c` that holds `b::hit0` before it returns the `d::U`."""
@@ -127,4 +124,4 @@ def test_a_static_callback_that_the_receiver_call_reads_keeps_the_gap(
     }
     root, found = _hit0_scan(tmp_path, release_core, monkeypatch, files)
     assert _cargo_run(root) == "1 0", "the static function of `b` runs"
-    assert found["NO-A-TO-B"] != "PASS"
+    assert_runtime_window(found, "crates/app/src/c/mod.rs", 8)

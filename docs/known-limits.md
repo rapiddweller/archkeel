@@ -2,6 +2,10 @@
 
 Every false-PASS fix PR updates its row in this file in the same PR.
 
+| Limit | Evidence | Owner |
+|---|---|---|
+| Python fixed-load detection leaves non-empty `fromlist` and nonzero `level` calls as windows. These forms can load more modules or need package context. | `tests/test_collector_false_pass_python_literal_loader.py` | Python collector |
+
 ## Supported projects on main
 
 What each language decides on main. The README quotes this block, and `tests/test_readme_showcase.py` keeps the two equal.
@@ -180,8 +184,8 @@ are a gap of each module whose import reaches that file. So the plant
 `src/b/node_modules/local/index.ts` with `import { a } from '../../../a/a'`, imported as `local`
 from `src/b/t.ts`, gives UNKNOWN. Release 4.0.1 gives PASS. A loader with an unknown target in a
 runtime file of the closure (a computed `require` or `import()`, a call of `createRequire`) is a
-reach too (AD-812, #1749). A preload that a repository data file names is read with the AD-788
-writer guard. A preload that patches the module loader withholds every route (AD-845, #1750).
+reach too (AD-812, #1749). Repository data files do not establish a Node launch. The collector
+does not yet report a Node launch written inside a scanned source file as a runtime window.
 A closure of more than 20 000 installed files is a gap of each importer.
 The Rust core is the only decision path (AD-432). There is no Python fallback.
 Saved results do not carry host verification; dependency scope proofs replay as UNKNOWN with `dependency_scope_runtime_unverified`.
@@ -200,16 +204,16 @@ See the [CLI reference](reference.md) for current commands and baselines.
 - The core decides on Windows since AD-442, and the installed Windows wheel must equal the core of
   the checkout. A release from `main` is open (AD-476): it publishes the sdist and the six platform
   wheels that Full builds and runs. The Windows wheel writes no report file (see `report --output`).
-- `init` drafts a contract from the folder layout of Python packages, a Cargo workspace or a
-  `package.json` workspace (AD-626, AD-638). Each decision is a `TODO`. `validate` and `report`
-  run `init` when `archkeel.toml` is missing and writing is allowed.
+- `init` drafts Cargo workspaces and Python projects: `archkeel.toml` and, through the Core's one
+  writer, a root and one component for each crate or physical package directory. Each decision is a
+  `TODO`. Nothing is authorized. TypeScript, Dart, and single-crate Rust layouts remain refused by
+  name.
 - `studio` opens the local Explorer. Existing scripts can use `explore`. Interactive, saved and
   focused reports, `architecture.json`, amendments and `--write-graph` are refused by option name.
-  `--baseline` and
-  `--write-baseline` are served ([reference](reference.md#baselines)).
+  `--baseline` and `--write-baseline` are retired and refused by name ([reference](reference.md#baselines)).
 - `report --output PATH` writes one static HTML page or the JSON frame (`--format json`). It has no graph.
   The parent must exist. Safe file output needs POSIX directory handles; Windows refuses `--output` with exit 2 (`io_error`), writes no file and keeps the frame.
-- A rule kind without a port in the core is UNKNOWN with the gap `rule_kind_not_ported`. The run exits 2.
+- A rule kind without a port in the core is UNKNOWN with the gap `rule_kind_not_ported`. The run exits 3.
 - The core compares the module and import part of `declarations.uml` (AD-494) and the symbol part
   for TypeScript (AD-512) and Dart (AD-796) and, for the declarations only, for Python (AD-518).
   Rust gives no symbol facts, and Python gives no site (base, call, reference, `creates`,
@@ -254,7 +258,8 @@ See the [CLI reference](reference.md) for current commands and baselines.
   give a row that keeps the run from PASS. A cited path must be in normal form. An `interface_boundary`
   rule gets the interface lifecycle rows of AD-514. A contract with `declarations.compat`, and a mounted
   contract with an `allowed_dependency` rule, get a named gap: these checks are not ported. The
-  `declarations.measurement_budgets` are compared with a baseline of schema 1.4.0 (AD-1090).
+  name and measurement budgets are not carried into 5.0: a contract that declares `facade_budgets`,
+  `coupling_budgets` or `measurement_budgets` is refused by name ([AD-3431](architecture/decisions/ad-3431-name-budgets-are-not-carried-into-5-0.md)).
 - Source that nests deeper than the parse work limit is the typed refusal `parse_work_limit` (AD-735).
 - A `collector_argv` in `archkeel.toml` is refused. The core starts only its own collectors.
 - The survey refuses a root with more than 1 GiB of file bytes or more than 100,000 entries, by name.
@@ -264,7 +269,7 @@ See the [CLI reference](reference.md) for current commands and baselines.
   A root with more than 1,000,000 entries below such directories is refused by name.
   A tool that writes build output without this file gets no exclusion.
 - The exclusion selects no source. A Rust module that a `#[path]` attribute places below `target/` or
-  below another tagged directory gives UNKNOWN, exit 2, with "impossible collection coverage counts".
+  below another tagged directory gives UNKNOWN, exit 3, with "impossible collection coverage counts".
   An `include!` of a generated file is a `collection_gap`. A TypeScript source below a tagged directory
   is still collected.
 - The shell trusts the rule rows of the core binary that it located. It checks the root, the commit,
@@ -307,10 +312,9 @@ comprehension, or as a subscript read, is no gap. Comparisons keep the gap (AD-8
 
 A use of a name through a module object (`import app.lib` then `app.lib._priv.secret()`) is the
 import of that name: each attribute load through a module binding, and through each child module of
-a chain, is a record of its own (AD-708). A module object that escapes (a bare load, an assignment,
-an argument, a namespace attribute, a store) leaves the names of its import unread: the rule is
-UNKNOWN for it. A name is read in its scope: a parameter or another local binding of the spelling is
-another value (#1506), and a name that an import and another binding share may be the module.
+a chain, is a record of its own (AD-708). An escape of a module object leaves a runtime window
+(AD-2210). The written check still needs a unique binding. A parameter or a local binding can
+shadow a module name (#1506).
 
 The core gives PASS where Python binds something else at import time only under the stated
 premise. 4.0.1 gives PASS for these forms too. Plants: `tests/python_interface_plants.py`,
@@ -318,7 +322,7 @@ premise. 4.0.1 gives PASS for these forms too. Plants: `tests/python_interface_p
 
 - A write to a package that the repository does not show, after its statements ran. The survey
   reads the code of the repository outside the scan roots (AD-770): a script or an extension source
-  that writes a module of the scan, or names it beside a trojan horse, withholds its routes (UNKNOWN). A test
+  that can write a module of the scan leaves a runtime window. A test
   file (`test_*.py`, `*_test.py`, a file below `test/` or `tests/`), a name built at run time from
   data and code outside the repository (`sitecustomize`, an installed package, a `.pth` file) are
   the stated premise of the run: "Code outside the scan roots, including test code, hands in no
@@ -784,7 +788,7 @@ call of a macro whose expansion the scan does not read (a procedural macro, a `m
 crate outside the scan, a macro that an import binds) gives a gap of its module with an unseen
 target, and each module that may reach an impl in the module of the call gets a pair gap (AD-662).
 A `std` macro by its prelude name or a `std`, `core` or `alloc` path, and the registry macros
-`serde_json` 1.0.154 `json!` and `schemars` 1.2.3 `json_schema!` with a proved identity, are read
+`serde_json` 1.0.157 `json!` and `schemars` 1.2.3 `json_schema!` with a proved identity, are read
 through their tokens.
 The independent token inventory remains open (#1026); it must detect tokens that a macro reader loses.
 Attribute macros and unproved derives have named expansion gaps on every scanned syntax position.
@@ -798,7 +802,7 @@ Built-in derives need a macro-namespace proof. Block-local and enum-variant glob
 a module-level derive. Workspace-module globs need a closed export proof; unseen macro output
 and external globs keep the gap. The native workspace has no proc-macro crate.
 A glob that can reach macro output withholds built-in derive identity; use explicit imports.
-One typed table models `serde::Serialize`, `serde::Deserialize` (1.0.229), and
+One typed table models `serde::Serialize`, `serde::Deserialize` (1.0.230), and
 `schemars::JsonSchema` (1.2.3). File use records must prove the identity without a glob or shadow.
 The library and its derive implementation need unique crates.io registry identities in `Cargo.lock`.
 Path/git sources, workspace members and stale locks withhold this proof. Renamed registry
@@ -849,7 +853,7 @@ refuses with `core_binary_not_found`
 
 ### Rust: what the collector does not prove
 
-The compiler type-reach facts (`rust_type_reach`, AD-1047) need the operator's permission `ARCHKEEL_ALLOW_BUILD=1`
+The compiler type-reach facts (AD-1047, AD-3426) need the operator's permission `ARCHKEEL_ALLOW_BUILD=1`
 (AD-1130). The setting of the scanned repository alone starts no build. Without the permission every trait-impl,
 destructor and receiver gap stays and the scan names the cause `type reach not allowed by the operator`. With the
 permission, the build of the scanned repository runs without a sandbox: allow it only for a repository that you trust
@@ -1003,8 +1007,9 @@ work or depth bounds. Each refusal names the file and gives incomplete scope
 **Python reply acceptance — entry condition:** the store must not accept the native Python reply
 before #1072 is closed. [AD-402](architecture/decisions/ad-402-the-python-raise-site-inventory-keeps-unproved-paths-open.md)
 refuses the 100 reviewed sources and checks the H1–H5 scope/name families.
-The source inventory has 257 message witnesses and 1,077 unproved
-rows. A matching message does not prove every compiler path. Indirect errors, dynamic messages,
+The pinned raise-site inventory (257 message witnesses, 1,077 unproved rows) is removed
+([AD-3430](architecture/decisions/ad-3430-the-unread-python-raise-site-inventory-is-removed.md)): nothing read it.
+A matching message does not prove every compiler path. Indirect errors, dynamic messages,
 AST-only failure reachability, memory exhaustion and interpreter settings still need proof.
 Issue #1072 stays open. The oracle uses the default recursion limit of 1,000, not the host's 20,000.
 Native checks every static-block branch and reserves an async cleanup block. CPython can remove
@@ -1015,8 +1020,6 @@ Two parser false-refusal classes remain. On 3.13/3.14, Tangut named escapes such
 On 3.12, a single-quoted f-string format spec with a literal newline gets the named newline gap,
 although CPython accepts it. The annotation-comprehension walrus false refusal (F2) on 3.14 is fixed.
 Ordinary annotation comprehensions can bind; type-parameter and type-alias scopes still cannot.
-The CPython source hash/extractor comparison is not gated: no target or workflow supplies
-`ARCHKEEL_CPYTHON_SOURCES`. Without it, the test visibly skips with its reason.
 
 ## Scope and nested contracts
 

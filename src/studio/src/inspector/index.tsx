@@ -1,0 +1,198 @@
+import "./inspector.css";
+import type { InspectorProps } from "../workspace/contracts.js";
+import { inventoryStatus, memberInventory, typeKindExplanation } from "../model/studio-model.js";
+import { errorType } from "../model/type-shape.js";
+import { AggregateDisclosure, Bundle } from "./Bundle.js";
+import { Edge } from "./Edge.js";
+import { ObservedSurface } from "./ObservedSurface.js";
+import { attributeCoverage, classifierLabel, enumMembers, isCallable, isTypeDefinition, visibilityLabel } from "./ObservedSurfaceModel.js";
+import { Relations } from "./Relations.js";
+import { InterfaceAccesses, RelationshipReview } from "./RelationshipReview.js";
+import { SignatureType } from "./SignatureType.js";
+import { Planned, Surface } from "./Surface.js";
+import { useOperationEvidence, Source } from "./Source.js";
+import { count, identity, mapConnections, unpublished } from "./view-model.js";
+
+export { InterfaceAccesses, useOperationEvidence, RelationshipReview, Source };
+
+export function sourceForLeaf(response: InspectorProps["response"], onDependencies?: () => void) {
+  const item = response.scope_chain.at(-1);
+  if (!item || (item.kind !== "module" && !item.module) || response.items.length || response.groups.length ||
+    ((response.stubs.length || response.edges.length) && !item.source && !item.declaration_evidence?.length)) return null;
+  return <article className="studio-leaf-source" aria-label="Definition source">
+    <header><span>{classifierLabel(item)} · {item.language ?? "Language unpublished"}</span>
+      <h2>{item.display_name ?? item.name}</h2></header>
+    {(!response.scope_complete || response.scope_truncated || response.coverage?.complete !== true || response.coverage.truncated) &&
+      <p className="inspector-muted" role="status">Incomplete scope. Additional contents or connections may be missing.</p>}
+    {(response.edges.length > 0 || response.stubs.length > 0) && <p>
+      {response.edges.length} relationship records · {response.edges.filter(edge => edge.drawn).length} marked for drawing
+      {" · "}{response.stubs.length} outside {response.stubs.length === 1 ? "endpoint" : "endpoints"}{" "}
+      {onDependencies && <button type="button" onClick={onDependencies}>Review dependencies</button>}
+    </p>}
+    {item.declaration_evidence?.length ? item.declaration_evidence.map((site, index) =>
+      <Source key={site.evidence_id} snapshot={response.snapshot} reference={site.reference} language={item.language}
+        path={site.path} line={site.line} label={`${site.path}:${site.line}`} autoOpen={index === 0} />)
+      : <Source snapshot={response.snapshot} reference={item.source} language={item.language} autoOpen />}
+  </article>;
+}
+
+export function Inspector({
+  item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,
+  onOpen, onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
+}: InspectorProps) {
+  if (!item && !edge && !bundle && !relationshipContext && !entity) {
+    return <aside aria-label="Inspector">Select an item or relation.</aside>;
+  }
+  const details = item ? identity(item) : null;
+  const source = item?.source;
+  const definition = !!item?.module;
+  const moduleSource = item?.kind === "module" && item.id === response.parent;
+  const callable = item ? isCallable(item) : false;
+  const typeDefinition = item ? isTypeDefinition(item) : false;
+  const error = errorType(item?.returns_shape, item?.returns_error_index);
+  const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
+  const relationProps = { snapshot: response.snapshot, onOpenRelated, coverage: response.coverage, artifact };
+  const scoped = item && (item.kind === "component" || item.kind === "part" ||
+    response.groups.some(group => group.id === item.id));
+  const connections = item && scoped ? mapConnections(response.edges, known, item.id) : null;
+  const relTitle = bundle
+    ? `${bundle.source.display_name ?? bundle.source.name} → ${bundle.target.display_name ?? bundle.target.name}`
+    : edge
+      ? `${edge.source_display_name ?? edge.source_name ?? edge.source} → ${edge.target_display_name ?? edge.target_name ?? edge.target ?? "unresolved"}`
+      : relationshipContext
+        ? `${relationshipContext.consumer || relationshipContext.sourceId} → ${relationshipContext.provider || relationshipContext.targetId || "unresolved"}`
+        : null;
+  const isRelationship = Boolean(bundle || edge || relationshipContext);
+  const sourceDetails = item && <details open className="inspector-evidence">
+    <summary>Source</summary>
+    {!definition && !moduleSource && item.path && <p className="inspector-id">{item.path}</p>}
+    {item.recorded_calls === null ? <p>Calls: {count(item.recorded_calls)}</p> :
+      item.unresolved_calls && item.recorded_calls !== undefined ?
+        <p>{item.unresolved_calls.toLocaleString()} of {item.recorded_calls.toLocaleString()} indexed calls have no linked target</p> : null}
+    {item.declaration_evidence?.map((site, index) =>
+      <Source key={site.evidence_id} autoOpen={definition && index === 0} snapshot={response.snapshot}
+        language={item.language} reference={site.reference} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />)}
+    {source && !item.declaration_evidence?.some(site => site.reference === source) &&
+      <Source autoOpen={moduleSource || (definition && !item.declaration_evidence?.length)}
+        snapshot={response.snapshot} language={item.language} reference={source} />}
+    {!source && !item.declaration_evidence?.length && <p className="inspector-muted">Source reference is not published.</p>}
+  </details>;
+  return <aside aria-label="Inspector" className="inspector" data-code={definition || moduleSource}>
+    <header>
+      <strong>
+        {entity ? `«${entity.kind}»`
+          : bundle ? bundle.kind
+          : edge ? edge.kind
+          : relationshipContext ? "relationship"
+          : item && classifierLabel(item)}
+      </strong>
+      <h2>{entity ? entity.qualified_name : relTitle ?? item?.display_name ?? item?.name}</h2>
+    </header>
+    {!entity && !isRelationship && item?.module && item.has_children && <button type="button"
+      onClick={() => onOpen(item)}>Explore members</button>}
+    {entity ? <aside className="ak-wb-uml-selection" aria-label="Declared UML selection">
+      <button type="button" onClick={() => onSelectEntity(null)}>Close</button>
+      <strong>{entity.qualified_name}</strong>
+      <pre>{JSON.stringify(entity, null, 2)}</pre>
+    </aside> : isRelationship ? <div key={`${response.snapshot}:${relationshipContext?.consumer ?? ""}:${relationshipContext?.provider ?? ""}:${edge?.id ?? ""}`}>
+      {review ? <RelationshipReview review={review} mode="pair" /> : null}
+      {bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} snapshot={response.snapshot} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> : null}
+      {!bundle && edge ? <div key={`${response.snapshot}:${edge.id}`}>
+        <Edge edge={edge} snapshot={response.snapshot} origin={edge.origin} />
+        {edge.aggregate_id && <AggregateDisclosure id={edge.aggregate_id} snapshot={response.snapshot} />}
+      </div> : null}
+    </div> : item && <div key={`${response.snapshot}:${item.id}`}>
+      {backTo ? <button type="button" onClick={onBack}>Back to {backTo.display_name ?? backTo.name}</button> : null}
+      {revealError ? <p role="alert">{revealError}</p> : null}
+      {(definition || moduleSource) && sourceDetails}
+      {callable ? <details open><summary>Operation</summary>
+        {item.parameters?.length ? <ul>{item.parameters.map((parameter, index) => <li key={`${parameter.name}:${index}`}>
+          {parameter.name}: <code><SignatureType shape={parameter.shape} text={parameter.annotation}
+            language={item.language} onLink={onOpenDefinition} /></code>
+        </li>)}</ul> : item.parameters ? <p>No parameters are published.</p> :
+          <p className="inspector-muted">Unknown: Parameters are not published.</p>}
+        <p>Return: <code><SignatureType shape={item.returns_shape} text={item.returns}
+          language={item.language} onLink={onOpenDefinition} /></code></p>
+        {error ? <p>Error type: <code><SignatureType shape={error} language={item.language} onLink={onOpenDefinition} /></code></p> :
+          <p className="inspector-muted">Error type is not published separately.</p>}
+        <p>Signature complete: {item.signature_complete === undefined ? "not published" : item.signature_complete ? "yes" : "no"}</p>
+      </details> : null}
+      {typeDefinition ? <section><h3>Type definition</h3>
+        <p>Visibility: {visibilityLabel(item.visibility_detail)}</p>
+        {item.kind === "class" && <p className="inspector-muted">Method inventory: {inventoryStatus(memberInventory(item, "method"))}</p>}
+        {(item.attributes !== undefined || item.enum_members === undefined) &&
+          <p className="inspector-muted">Attribute inventory: {attributeCoverage(item)}</p>}
+        {item.attributes?.length ? <details open><summary>Published fields ({item.attributes.length})</summary>
+          <ul>{item.attributes.map((field, index) => <li key={index}>
+            <strong>{field.name ?? "Name unpublished"}</strong>{field.annotation && <> · <code>{field.annotation}</code></>}
+            {field.declaration_evidence?.length ? field.declaration_evidence.map(site =>
+              <Source key={site.evidence_id} reference={site.reference} snapshot={response.snapshot}
+                language={item.language} path={site.path} line={site.line} label={`${site.path}:${site.line}`} />)
+              : <small className="inspector-muted"> · source unpublished</small>}
+          </li>)}</ul>
+        </details> : null}
+        {item.enum_members !== undefined ? <>
+          <p>Variants: <code>{enumMembers(item).join(", ") || "none published"}</code> · coverage UNKNOWN</p>
+          <p className="inspector-muted" title={typeKindExplanation("enumeration")?.summary}>
+            Enumeration: {typeKindExplanation("enumeration")?.summary}
+          </p>
+        </> : item.property_names !== undefined ? <>
+          <p>Fields: <code>{item.property_names.join(", ") || "no names published"}</code>
+            {item.members_complete === false ? " (the list is incomplete)" : null}</p>
+          <p className="inspector-muted" title={typeKindExplanation("record")?.summary}>
+            Record: {typeKindExplanation("record")?.summary}
+          </p>
+        </> : item.attributes?.length ? null : <>
+          <p className="inspector-muted">Fields: not published</p>
+          <p className="inspector-muted" title={typeKindExplanation("opaque")?.summary}>
+            Opaque: {typeKindExplanation("opaque")?.summary}
+          </p>
+        </>}
+      </section> : null}
+      {callable || typeDefinition ? <section><h3>Used by</h3>
+        {typeDefinition ? <>
+          <p className="inspector-muted">Unknown: type uses are not published</p>
+          <p>Owning module: <code>{item.module ?? "not published"}</code></p>
+        </> : <Relations item={item} kind="call" direction="in" title="Observed callers" {...relationProps} />}
+      </section> : null}
+      {!definition ? <section aria-label="Purpose"><h3>Purpose</h3>
+        {item.kind === "component" && <p className="inspector-muted">Responsibilities describe design intent.
+          Check the rule scope and granted operations separately. An import check cannot prove the absence of file reads.</p>}
+        {item.responsibilities === undefined ? <p className="inspector-muted">Unknown: Responsibilities are not published.</p> :
+          item.responsibilities.length ? <ul>{item.responsibilities.map(text => <li key={text}>{text}</li>)}</ul> : <p>None (confirmed)</p>}
+        <details><summary>Forbidden responsibilities</summary>
+          {item.forbidden_responsibilities === undefined ? <p className="inspector-muted">Unknown: Forbidden responsibilities are not published.</p> :
+            item.forbidden_responsibilities.length ? <ul>{item.forbidden_responsibilities.map(text => <li key={text}>{text}</li>)}</ul> : <p>None (confirmed)</p>}
+        </details>
+      </section> : null}
+      {(item.kind === "component" || item.kind === "part") && <section aria-label="Provided interfaces"><h3>Provided interfaces</h3>
+        <Relations item={item} kind="interface" direction="in" title="Declared interfaces provided" projected={connections?.incoming} {...relationProps} />
+        <Surface item={item} />
+        {Array.isArray(item.planned) && <Planned names={item.planned} />}
+      </section>}
+      {!callable && !typeDefinition ? <section aria-label="Consumer components"><h3>Consumer components</h3>
+        <Relations item={item} kind="requires" direction="in" title="Permitted consumers" projected={connections?.incoming} {...relationProps} />
+        <Relations item={item} kind="import" direction="in" title="Observed importers" projected={connections?.incoming} {...relationProps} />
+        <Relations item={item} kind="call" direction="in" title="Observed callers" projected={connections?.incoming} {...relationProps} />
+      </section> : null}
+      {!typeDefinition ? <section aria-label="Required dependencies"><h3>Required dependencies</h3>
+        <Relations item={item} kind="requires" direction="out" title="Permitted dependencies" projected={connections?.outgoing} {...relationProps} />
+        <Relations item={item} kind="import" direction="out" title="Observed imports" projected={connections?.outgoing} {...relationProps} />
+        <Relations item={item} kind="call" direction="out" title="Observed calls" projected={connections?.outgoing} {...relationProps} />
+      </section> : null}
+      {(item.kind === "component" || item.kind === "part") && review ? (
+        <section aria-label="Relevant verification findings"><h3>Relevant verification findings</h3>
+          <RelationshipReview review={review} mode="component" />
+        </section>
+      ) : null}
+      <ObservedSurface item={item} artifact={artifact} response={response} onSelect={onSelect} onLink={onOpenDefinition} />
+      {!definition ? <details><summary>Exchanged types</summary>
+        <p className="inspector-muted">Unknown: Member types are not published.</p>
+      </details> : null}
+      {!definition && !moduleSource && sourceDetails}
+      <details><summary>Technical identity</summary><dl className="inspector-identity">
+        {details?.rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd className={row.monospace ? "inspector-id" : undefined}>{row.value}</dd></div>)}
+      </dl>{details && unpublished(details.missing) && <p className="inspector-muted">{unpublished(details.missing)}</p>}</details>
+    </div>}
+  </aside>;
+}

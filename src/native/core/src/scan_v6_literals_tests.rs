@@ -1,0 +1,322 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use super::{fs, json, node, request, root};
+use crate::scan::tests::{fixture_repository, frame};
+
+#[test]
+fn python_written_constant_reexport_checks_exact_permit() {
+    for (name, imported, permit, expected) in [
+        ("facade", "LIMIT", true, "PASS"),
+        ("sibling", "OTHER", true, "FAIL"),
+        ("ungranted", "LIMIT", false, "FAIL"),
+        ("absent", "MISSING", true, "FAIL"),
+        ("unresolved", "LIMIT", true, "UNKNOWN"),
+        ("unresolved-alias", "PUBLIC", true, "UNKNOWN"),
+        ("ungranted-constant", "PUBLIC", true, "FAIL"),
+        ("unrelated", "LIMIT", true, "FAIL"),
+    ] {
+        let repo = fixture_repository(name, "S-python-open-contract");
+        let mut root = root();
+        root["requires"] = json!([]);
+        let mut provider = node("provider");
+        provider["constants"] = json!([
+            {"name": "LIMIT", "binding": "shop.provider.values:LIMIT", "type": "integer"},
+            {"name": "OTHER", "binding": "shop.provider.values:OTHER", "type": "integer"}
+        ]);
+        let mut consumer = node("consumer");
+        if permit {
+            consumer["requires"] = json!([{
+                "component": "provider", "rationale": "Read only the declared limit.", "through": [], "constants": ["LIMIT"]
+            }]);
+        }
+        let mut direct = node("direct");
+        direct["requires"] = json!([{
+            "component": "provider", "rationale": "Read the same canonical limit directly.", "through": [], "constants": ["LIMIT"]
+        }]);
+        let operation_only = name == "unrelated";
+        if operation_only {
+            provider.as_object_mut().unwrap().remove("constants");
+        }
+        let direct_symbol = if matches!(name, "unrelated" | "ungranted-constant") {
+            provider["provides"] = json!([{"id": "operations", "operations": [
+                {"name": "read", "binding": "shop.provider.values:read"}
+            ]}]);
+            let operation_grant = json!([{
+                "component": "provider", "rationale": "Call the declared operation only.", "through": ["operations.read"]
+            }]);
+            consumer["requires"] = operation_grant.clone();
+            if operation_only {
+                direct["requires"] = operation_grant;
+                "read"
+            } else {
+                "LIMIT"
+            }
+        } else {
+            "LIMIT"
+        };
+        let facade = match name {
+            "unresolved-alias" | "ungranted-constant" => "from shop.provider.values import LIMIT as PUBLIC, OTHER\n__all__ = list(('PUBLIC', 'OTHER'))\n",
+            "unresolved" | "unrelated" => "from shop.provider.values import LIMIT, OTHER\n__all__ = list(('LIMIT', 'OTHER'))\n",
+            _ => "from shop.provider.values import LIMIT, OTHER\n__all__ = ['LIMIT', 'OTHER']\n",
+        };
+        for (path, content) in [
+            (
+                "archkeel.toml",
+                "[scan]\nlanguage = 'python'\nroots = ['shop']\nnamespace = 'shop'\n".to_owned(),
+            ),
+            (".archkeel.json", root.to_string()),
+            ("shop/__init__.py", String::new()),
+            ("shop/provider/.archkeel.json", provider.to_string()),
+            ("shop/provider/__init__.py", String::new()),
+            (
+                "shop/provider/values.py",
+                "LIMIT = 1\nOTHER = 2\ndef read():\n    return LIMIT\n".to_owned(),
+            ),
+            ("shop/provider/api.py", facade.to_owned()),
+            ("shop/consumer/.archkeel.json", consumer.to_string()),
+            ("shop/consumer/__init__.py", String::new()),
+            ("shop/direct/.archkeel.json", direct.to_string()),
+            (
+                "shop/direct/use_value.py",
+                format!("from shop.provider.values import {direct_symbol}\n"),
+            ),
+            (
+                "shop/consumer/use_value.py",
+                format!("from shop.provider.api import {imported}\n"),
+            ),
+        ] {
+            let path = repo.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+        }
+        let frame = frame(&request(&repo)).0;
+        assert_eq!(frame["rules"]["ASSIGN"][1], "PASS", "{name}");
+        assert_eq!(
+            frame["rules"]["REQ"][1],
+            expected,
+            "{name}: {}",
+            json!({"details": frame["details"], "holds": frame["rule_holds"], "verification": frame["verification"]["gap_breakdown"]})
+        );
+    }
+}
+
+#[test]
+fn computed_constant_needs_proven_binding_and_exact_grant() {
+    for (name, value, imported, permit, expected) in [
+        (
+            "enum-set",
+            "frozenset({Mode.A, Mode.B})",
+            "MODES",
+            true,
+            "PASS",
+        ),
+        ("sibling-set", "frozenset({Mode.A})", "OTHER", true, "FAIL"),
+        (
+            "missing-grant",
+            "frozenset({Mode.A})",
+            "MODES",
+            false,
+            "FAIL",
+        ),
+        (
+            "unknown-source",
+            "frozenset(available())",
+            "MODES",
+            true,
+            "UNKNOWN",
+        ),
+        ("mutated", "frozenset({Mode.A})", "MODES", true, "UNKNOWN"),
+        ("hash", "frozenset({Mode.A})", "MODES", true, "UNKNOWN"),
+        ("escaped", "frozenset({Mode.A})", "MODES", true, "UNKNOWN"),
+        ("shadowed", "frozenset({Mode.A})", "MODES", true, "UNKNOWN"),
+    ] {
+        let repo = fixture_repository(name, "S-python-open-contract");
+        let mut root = root();
+        root["requires"] = json!([]);
+        let mut provider = node("provider");
+        provider["types"] = json!([{"name":"ModeSet","kind":"opaque","lifecycle":"planned"}]);
+        provider["constants"] = json!([
+            {"name":"MODES","binding":"shop.provider.values:MODES","type":"ModeSet"},
+            {"name":"OTHER","binding":"shop.provider.values:OTHER","type":"ModeSet"}
+        ]);
+        let mut consumer = node("consumer");
+        if permit {
+            consumer["requires"] = json!([{
+                "component":"provider","rationale":"Read only the declared modes.","through":[],"constants":["MODES"]
+            }]);
+        }
+        let intervening = match name {
+            "shadowed" => "def frozenset(items): return items\n",
+            "mutated" => "type.__setattr__(Mode, 'A', object())\n",
+            "hash" => "Mode.__hash__ = None\n",
+            "escaped" => "expose(Mode)\n",
+            _ => "",
+        };
+        let source = format!("from enum import StrEnum\nclass Mode(StrEnum):\n    A = 'a'\n    B = 'b'\n{intervening}MODES: frozenset[Mode] = {value}\nOTHER = frozenset({{Mode.B}})\n");
+        let frame = value_frame(&repo, root, provider, consumer, source, imported);
+        assert_eq!(frame["rules"]["REQ"][1], expected, "{name}: {frame}");
+    }
+}
+
+#[test]
+fn alias_grants_cover_only_proven_local_bindings() {
+    for (name, definition, imported, expected) in [
+        (
+            "type-alias",
+            "Element: TypeAlias = etree._Element",
+            "Element",
+            "PASS",
+        ),
+        (
+            "sibling-alias",
+            "Element: TypeAlias = etree._Element",
+            "Other",
+            "FAIL",
+        ),
+        (
+            "callable-alias",
+            "Element: TypeAlias = Callable[[Path], bytes]",
+            "Element",
+            "PASS",
+        ),
+        ("implicit-alias", "Element = set[str]", "Element", "UNKNOWN"),
+        (
+            "alias-target",
+            "class Concrete: pass\nElement: TypeAlias = Concrete",
+            "Concrete",
+            "FAIL",
+        ),
+        (
+            "computed-alias",
+            "Element: TypeAlias = resolve()",
+            "Element",
+            "UNKNOWN",
+        ),
+        (
+            "computed-index",
+            "Element: TypeAlias = resolve()[0]",
+            "Element",
+            "UNKNOWN",
+        ),
+        (
+            "computed-prefix",
+            "Element: TypeAlias = resolve().classref",
+            "Element",
+            "UNKNOWN",
+        ),
+        (
+            "computed-argument",
+            "Element: TypeAlias = Callable[[resolve()], bytes]",
+            "Element",
+            "UNKNOWN",
+        ),
+        ("unknown-alias", "Element = resolve()", "Element", "UNKNOWN"),
+        (
+            "replaced-alias",
+            "Element: TypeAlias = etree._Element\nElement = resolve()",
+            "Element",
+            "UNKNOWN",
+        ),
+        ("wrong-kind", "class Element: pass", "Element", "FAIL"),
+    ] {
+        check_alias(name, definition, imported, expected);
+    }
+}
+
+#[test]
+fn alias_use_distinguishes_annotation_operation_and_escape() {
+    for (name, imported, expected) in [
+        ("alias-constructor", "Element\nElement()", "FAIL"),
+        ("alias-member", "Element as Local\nLocal.other()", "FAIL"),
+        ("alias-mixed", "Element\nvalue: Element\nElement()", "FAIL"),
+        ("alias-annotation", "Element\nvalue: Element", "PASS"),
+        (
+            "alias-shadow",
+            "Element\ndef run(Element): return Element()",
+            "UNKNOWN",
+        ),
+        (
+            "alias-decorator",
+            "Element\n@Element\ndef run(): pass",
+            "UNKNOWN",
+        ),
+        (
+            "alias-base",
+            "Element\nclass Child(Element): pass",
+            "UNKNOWN",
+        ),
+        ("alias-escape", "Element\nctor = Element\nctor()", "UNKNOWN"),
+        ("alias-list", "Element\nvalue: list[Element]", "PASS"),
+        (
+            "alias-argument",
+            "Element\nvalue: factory(Element)",
+            "UNKNOWN",
+        ),
+        ("alias-index", "Element\nElement[0]", "FAIL"),
+    ] {
+        check_alias(
+            name,
+            "Element: TypeAlias = etree._Element",
+            imported,
+            expected,
+        );
+    }
+}
+
+fn check_alias(name: &str, definition: &str, imported: &str, expected: &str) {
+    let repo = fixture_repository(name, "S-python-open-contract");
+    let mut root = root();
+    root["requires"] = json!([]);
+    let mut provider = node("provider");
+    provider["types"] = json!([
+        {"kind":"alias","name":"Element","binding":"shop.provider.values:Element"},
+        {"kind":"alias","name":"Other","binding":"shop.provider.values:Other"},
+        {"kind":"opaque","name":"Concrete","binding":"shop.provider.values:Concrete"}
+    ]);
+    let mut consumer = node("consumer");
+    consumer["requires"] = json!([{
+        "component":"provider","rationale":"Name the XML element.","through":[],
+        "uses":[{"type":"Element","members":[]}]
+    }]);
+    let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
+    let frame = value_frame(&repo, root, provider, consumer, source, imported);
+    assert_eq!(
+        frame["rules"]["REQ"][1], expected,
+        "{name}: {}",
+        frame["reason"]
+    );
+}
+
+fn value_frame(
+    repo: &std::path::Path,
+    root: serde_json::Value,
+    provider: serde_json::Value,
+    consumer: serde_json::Value,
+    source: String,
+    imported: &str,
+) -> serde_json::Value {
+    for (path, content) in [
+        (
+            "archkeel.toml",
+            "[scan]\nlanguage = 'python'\nroots = ['shop']\nnamespace = 'shop'\n".to_owned(),
+        ),
+        (".archkeel.json", root.to_string()),
+        ("shop/__init__.py", String::new()),
+        ("shop/provider/.archkeel.json", provider.to_string()),
+        ("shop/provider/__init__.py", String::new()),
+        ("shop/provider/values.py", source),
+        ("shop/consumer/.archkeel.json", consumer.to_string()),
+        ("shop/consumer/__init__.py", String::new()),
+        (
+            "shop/consumer/use_value.py",
+            format!("from shop.provider.values import {imported}\n"),
+        ),
+    ] {
+        let path = repo.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    frame(&request(repo)).0
+}

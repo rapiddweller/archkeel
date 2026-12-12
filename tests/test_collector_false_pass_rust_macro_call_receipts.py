@@ -109,7 +109,6 @@ def macro_results(
             for name, (crate, _) in cases.items()
             for target in (("b", "d") if name in CONTROLS else ("b",))
         ),
-        type_reach=True,
     )
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("ARCHKEEL_FACTS_CACHE", str(directory / "cache"))
@@ -129,9 +128,11 @@ def test_a_standard_macro_links_its_written_inner_call(
 
 
 @pytest.mark.parametrize("case", COUNTER_EXAMPLES)
-def test_no_other_call_can_fill_a_macro_argument_receipt(
+def test_macro_arguments_do_not_add_a_door_to_an_unselected_receiver(
     macro_results: tuple[dict[str, str], dict[str, str]], case: str
 ) -> None:
     found, hits = macro_results
     assert hits[case] == COUNTER_EXAMPLES[case][2]
-    assert found[rule_id(case, "b")] in {"UNKNOWN", "FAIL"}, found
+    # AD-2260: holding a B value does not create a door to B's method.
+    expected = "FAIL" if case == "two_receivers" else "PASS"
+    assert found[rule_id(case, "b")] == expected, found

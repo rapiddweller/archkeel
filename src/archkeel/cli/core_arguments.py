@@ -14,14 +14,14 @@ import argparse
 import os
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Final, NoReturn
 
 from .core_frame import CheckKind, CoreError
 from .core_frame import CoreCommand as Command
-from .init_preset import Preset, Shape
 
 RELEASE: Final = "4.0.1"
 _LINE: Final = "not available in ArchKeel 5.0 yet"
@@ -62,7 +62,7 @@ REMOVED_OPTIONS: Final = frozenset(
 # The 5.0 command that replaces a removed option. Release 4.0.1 cannot read a 5.0 config, so it is
 # no remedy. The tests parse each command here, so each refusal names a command that runs.
 _REPLACEMENTS: Final[dict[str, tuple[str, ...]]] = {
-    "--against": ("validate", "--baseline", "FILE"),
+    "--against": ("validate", "--json"),
     "--full": ("report", "--json"),
     "--input": ("report", "--json"),
     "--only": ("report", "--json"),
@@ -77,8 +77,12 @@ class NotOnThisLine(CoreError):
     """
 
     def __init__(self, message: str, *, fix: str | None = None) -> None:
-        super().__init__(message)
-        self.fix = fix
+        Exception.__init__(self, message, fix)
+
+    @property
+    def fix(self) -> str | None:
+        """The fix when the message names a 5.0 command, or `None`."""
+        return self.args[1] if len(self.args) > 1 and isinstance(self.args[1], str) else None
 
 
 _REPLACED_FIX: Final = "run the command named above instead, or leave this option out."
@@ -106,10 +110,11 @@ def _removed(command: str, name: str) -> NotOnThisLine:
     return NotOnThisLine(f"{command} {name} is {_LINE}; {_remedy(name not in UNRELEASED_OPTIONS)}")
 
 
-class Options(argparse.Namespace):
-    """The options of one command line, as read by the parser."""
+@dataclass(frozen=True, slots=True)
+class Options:
+    """The immutable options of one command line, as read by the parser."""
 
-    command: Command
+    command: Command = Command.VALIDATE
     root: Path | None = None
     project: Path | None = None
     config: str = "archkeel.toml"
@@ -122,35 +127,96 @@ class Options(argparse.Namespace):
     all: bool = False
     verbose: bool = False
     summary: bool = False
+    no_color: bool = False
     action: str = ""
     agent: str = ""
     output: Path | None = None
     timings: Path | None = None
-    format: str = "html"
-    baseline: str | None = None
-    write_baseline: str | None = None
+    format: str = "json"
     no_init: bool = False
-    part_of: str | None = None
-    system_href: str | None = None
+    system: bool = False
     port: int = 0
     no_open: bool = False
-    scip_index: Path | None = None
-    no_scip: bool = False
     explorer: bool = False
-    preset: Preset | None = None
-    layers: tuple[str, ...] = ()
-    adapters: tuple[str, ...] = ()
-
-    def shape(self) -> Shape | None:
-        """The preset of `init` with the names of the user; `ValueError` when they do not fit."""
-        if self.preset is None:
-            if self.layers or self.adapters:
-                raise ValueError("--layers and --adapters need --preset layered or hexagonal")
-            return None
-        return Shape(self.preset, self.layers, self.adapters)
+    discovery: bool = False
+    target: bool = False
+    from_snapshot: Path | None = None
+    out: Path | None = None
+    area: str | None = None
 
 
-class Parser(argparse.ArgumentParser):
+def _blank_namespace() -> argparse.Namespace:
+    return argparse.Namespace(
+        root=None,
+        project=None,
+        config="archkeel.toml",
+        json=False,
+        text=False,
+        core_only=False,
+        topology=False,
+        all=False,
+        verbose=False,
+        summary=False,
+        no_color=False,
+        action="",
+        agent="",
+        output=None,
+        timings=None,
+        format="json",
+        no_init=False,
+        system=False,
+        port=0,
+        no_open=False,
+        explorer=False,
+        discovery=False,
+        target=False,
+        from_snapshot=None,
+        out=None,
+        area=None,
+    )
+
+
+def _freeze_options(
+    command: Command,
+    parsed: argparse.Namespace,
+    *,
+    root: Path | None = None,
+    topology: bool | None = None,
+    config_given: bool = False,
+) -> Options:
+    return Options(
+        command=command,
+        root=parsed.root if root is None else root,
+        project=parsed.project,
+        config=parsed.config,
+        config_given=config_given,
+        json=parsed.json,
+        text=parsed.text,
+        core_only=parsed.core_only,
+        topology=parsed.topology if topology is None else topology,
+        all=parsed.all,
+        verbose=parsed.verbose,
+        summary=parsed.summary,
+        no_color=parsed.no_color,
+        action=parsed.action,
+        agent=parsed.agent,
+        output=parsed.output,
+        timings=parsed.timings,
+        format=parsed.format,
+        no_init=parsed.no_init,
+        system=parsed.system,
+        port=parsed.port,
+        no_open=parsed.no_open,
+        explorer=parsed.explorer,
+        discovery=parsed.discovery,
+        target=parsed.target,
+        from_snapshot=parsed.from_snapshot,
+        out=parsed.out,
+        area=parsed.area,
+    )
+
+
+class _Parser(argparse.ArgumentParser):
     """An argument parser that raises `ValueError` and never exits or prints."""
 
     def error(self, message: str) -> NoReturn:
@@ -195,14 +261,15 @@ def output_mode(argv: Sequence[str]) -> OutputMode:
     return OutputMode.JSON
 
 
+_EXPLORE_COMMANDS: Final = frozenset({Command.EXPLORE, Command.STUDIO})
+
+
 def command_of(argv: Sequence[str]) -> Command:
     """The registered command, or the refusal of a command that this line does not serve."""
     try:
         command = Command(argv[0])
     except ValueError as error:
         raise ValueError(f"unknown command {argv[0]!r}; run archkeel --help") from error
-    if command is Command.STUDIO:
-        return Command.EXPLORE
     if command is Command.CHECK:
         names = "; ".join(_active_checks())
         raise NotOnThisLine(
@@ -233,65 +300,30 @@ def _new_file_path(flag: str, value: str) -> Path:
     return path
 
 
-def _baseline_path(value: str) -> str:
-    """A baseline path below the root, in the form that the core reads (AD-546)."""
-    path = PurePosixPath(value.replace("\\", "/"))
-    if not value or path.is_absolute() or ".." in path.parts or path.name in {"", "."}:
-        raise argparse.ArgumentTypeError(
-            "a baseline path must name a file below the root, not an absolute or parent path"
-        )
-    return path.as_posix()
-
-
-def _document_path(value: str) -> str:
-    """A system document below the root, in the form that the core reads (E4)."""
-    path = PurePosixPath(value.replace("\\", "/"))
-    if not value or path.is_absolute() or ".." in path.parts or path.name in {"", "."}:
-        raise argparse.ArgumentTypeError(
-            "--part-of must name a system document below the root, not an absolute or parent path"
-        )
-    return path.as_posix()
-
-
 def _port(value: str) -> int:
     if not value.isascii() or not value.isdecimal() or len(value) > 5 or int(value) > 65535:
         raise argparse.ArgumentTypeError("port must be an integer from 0 to 65535")
     return int(value)
 
 
-def _preset(value: str) -> Preset:
-    try:
-        return Preset(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"--preset is one of: {', '.join(Preset)}") from None
-
-
-def _names(value: str) -> tuple[str, ...]:
-    return tuple(name.strip() for name in value.split(","))
-
-
-def _add_preset_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--preset", type=_preset)
-    parser.add_argument("--layers", type=_names, default=())
-    parser.add_argument("--adapters", type=_names, default=())
-
-
 def parse(argv: Sequence[str]) -> Options:
     """The options of a served command. Each other argument is refused by name."""
     command = command_of(argv)
-    parser = Parser(prog=f"archkeel {command}", add_help=False, allow_abbrev=False)
+    parser = _Parser(prog=f"archkeel {command}", add_help=False, allow_abbrev=False)
     form = parser.add_mutually_exclusive_group()
     for flag in (
         ("json", "text")
-        if command in {Command.SKILL, Command.EXPLORE, Command.RULES}
+        if command in {Command.SKILL, Command.RULES, *_EXPLORE_COMMANDS}
         else ("json", "text", "summary")
     ):
         form.add_argument(f"--{flag}", action="store_true")
     if command is Command.RULES:
-        return parser.parse_args(argv[1:], Options(command=command))
+        parsed_rules = parser.parse_args(argv[1:], _blank_namespace())
+        return _freeze_options(command, parsed_rules)
     parser.add_argument("--root", type=Path)
-    if command not in {Command.SKILL, Command.EXPLORE}:
+    if command not in {Command.SKILL, *_EXPLORE_COMMANDS}:
         parser.add_argument("--all", action="store_true")
+        parser.add_argument("--no-color", action="store_true")
         parser.add_argument("--verbose", action="store_true")
     if command is Command.SKILL:
         parser.add_argument("action", choices=["install"])
@@ -299,29 +331,29 @@ def parse(argv: Sequence[str]) -> Options:
     else:
         parser.add_argument("--core-only", action="store_true")
         if command is Command.INIT:
-            _add_preset_arguments(parser)
+            parser.add_argument("--from-snapshot", type=Path)
+            parser.add_argument("--out", type=Path)
+            parser.add_argument("--area")
         else:
             parser.add_argument("--config", default="archkeel.toml")
-        if command is Command.EXPLORE:
+        if command in _EXPLORE_COMMANDS:
             parser.add_argument("project", nargs="?", type=Path)
             parser.add_argument("--port", type=_port, default=0)
             parser.add_argument("--no-open", action="store_true")
-            parser.add_argument("--scip", type=Path, dest="scip_index")
-            parser.add_argument("--no-scip", action="store_true")
+            parser.add_argument("--system", action="store_true")
+            architecture = parser.add_mutually_exclusive_group()
+            architecture.add_argument("--discovery", action="store_true")
+            architecture.add_argument("--target", action="store_true")
         if command in {Command.VALIDATE, Command.REPORT}:
             parser.add_argument("--no-init", action="store_true")
+            parser.add_argument("--system", action="store_true")
             parser.add_argument("--timings", type=partial(_new_file_path, "--timings"))
-        if command is Command.VALIDATE:
-            parser.add_argument("--baseline", type=_baseline_path)
-            parser.add_argument("--write-baseline", type=_baseline_path)
         if command is Command.REPORT:
             parser.add_argument("--topology", action="store_true")
             parser.add_argument("--output", type=partial(_file_path, "--output"))
-            parser.add_argument("--format", choices=["html", "json", "markdown"], default="html")
-            parser.add_argument("--part-of", type=_document_path)
-            parser.add_argument("--system-href")
+            parser.add_argument("--format", choices=["json", "markdown"], default="json")
     try:
-        options, extra = parser.parse_known_args(argv[1:], Options(command=command))
+        parsed, extra = parser.parse_known_args(argv[1:], _blank_namespace())
     except ValueError as error:
         if command is Command.SKILL:
             raise ValueError(
@@ -333,28 +365,89 @@ def parse(argv: Sequence[str]) -> Options:
             raise _removed(command, name)
     if extra:
         raise ValueError(f"unknown arguments: {' '.join(extra)}; run archkeel --help")
-    if command is Command.EXPLORE and options.project is not None:
-        if options.root is not None:
+    root = parsed.root
+    if command in _EXPLORE_COMMANDS and parsed.project is not None:
+        if parsed.root is not None:
             raise ValueError("use either a project path or --root, not both")
-        options.root = options.project
-    if options.scip_index is not None and options.no_scip:
-        raise ValueError("use either --scip or --no-scip, not both")
-    if options.baseline is not None and options.baseline == options.write_baseline:
-        raise ValueError(
-            "--baseline and --write-baseline name the same file; "
-            "compare with one file and write another, or use --write-baseline alone"
-        )
-    if any(arg == "--format" or arg.startswith("--format=") for arg in argv) and not options.output:
+        root = parsed.project
+    if any(arg == "--format" or arg.startswith("--format=") for arg in argv) and not parsed.output:
         raise ValueError("--format needs --output; no report file was written")
-    if options.timings is not None and options.output is not None:
-        if options.timings.resolve() == options.output.resolve():
+    if parsed.timings is not None and parsed.output is not None:
+        if parsed.timings.resolve() == parsed.output.resolve():
             raise ValueError("--output and --timings name the same file; use two names")
-    if options.system_href is not None and options.part_of is None:
-        raise ValueError("--system-href needs --part-of: name the system document of this part")
-    if options.part_of is not None and (options.output is None or options.format != "html"):
-        raise ValueError("--part-of needs an HTML --output: only the page names its system")
-    if options.format == "markdown":
-        options.topology = True  # the guide is the topology section of the core frame
-    options.shape()
-    options.config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
+    topology = True if parsed.format == "markdown" else parsed.topology
+    config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
+    options = _freeze_options(
+        command, parsed, root=root, topology=topology, config_given=config_given
+    )
+    if options.target and options.config_given:
+        raise ValueError("--target reads the contract tree; omit --config")
+    if options.system and (options.target or options.discovery):
+        raise ValueError(
+            "--system verifies all parts of the contract tree; omit --target and --discovery"
+        )
     return options
+
+
+@dataclass(frozen=True, slots=True)
+class ContractOptions:
+    """The typed command-line options of `archkeel contract revision` or `... edit`."""
+
+    action: str
+    root: Path
+    expected_revision: str = ""
+    edit: str | None = None
+    edit_file: Path | None = None
+
+
+class _ContractNamespace(argparse.Namespace):
+    """Typed argparse namespace for `parse_contract`."""
+
+    action: str = ""
+    root: Path = Path()
+    expected_revision: str = ""
+    edit: str | None = None
+    edit_file: Path | None = None
+
+
+def parse_contract(
+    argv: Sequence[str], *, authorization: str, outcome_table: str, operations: str = ""
+) -> ContractOptions:
+    """Parse `archkeel contract ...` arguments inside the command-arguments boundary."""
+    # Command-line argument parsing stays in core_arguments (SHELL-ONLY-COMMANDS-PARSE-ARGUMENTS).
+    base_epilog = (
+        f"{outcome_table}. A new Contract starts with the edit init_contract and the revision none."
+    )
+    epilog = f"{base_epilog}\n\n{operations}" if operations else base_epilog
+    parser = argparse.ArgumentParser(
+        prog="archkeel contract",
+        description=f"Edit the marker-6 contract through the Core. An edit {authorization}.",
+        epilog=epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    for name, text in (
+        ("revision", "Print the revision that the next edit must carry."),
+        ("edit", f"Send one typed edit. It {authorization}."),
+    ):
+        action = sub.add_parser(
+            name,
+            help=text,
+            description=text,
+            epilog=epilog if name == "edit" else None,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
+        action.add_argument("--root", type=Path, default=Path.cwd())
+    edit = sub.choices["edit"]
+    edit.add_argument("--expected-revision", required=True)
+    source = edit.add_mutually_exclusive_group(required=True)
+    source.add_argument("--edit", help="the typed edit as JSON")
+    source.add_argument("--edit-file", type=Path, help="a file that holds the typed edit")
+    options = parser.parse_args(list(argv), _ContractNamespace())
+    return ContractOptions(
+        action=options.action,
+        root=options.root,
+        expected_revision=options.expected_revision,
+        edit=options.edit,
+        edit_file=options.edit_file,
+    )

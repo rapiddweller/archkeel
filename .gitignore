@@ -21,12 +21,17 @@ fixtures/D-self/architecture.json
 # Locked development-only Flow publication dependencies.
 /tools/browser-runtime/node_modules/
 
+# The Studio build writes these assets from TypeScript and the pinned dependencies.
+/src/archkeel/cli/assets/**/*.js
+/src/archkeel/cli/assets/explorer-app.css
+/src/archkeel/cli/assets/explorer-react-flow-licenses.txt
+
 # Verified browser dependency bridge; source bytes remain pinned in the tool lock.
 /node_modules/elkjs/
 
 # Cargo build output of the native collectors.
-/native/target/
+/src/native/target/
 /tools/rustc-facts/target/
-/native/.digests/
+/src/native/.digests/
 /src/archkeel/_native/
 /src/archkeel/_version.py

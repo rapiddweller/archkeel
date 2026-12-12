@@ -1,0 +1,142 @@
+import { Drawer } from "./Drawer.js";
+import { useRef, useState, type KeyboardEvent } from "react";
+import type { ArchitectureTree as PublishedTree } from "../workspace/architecture-tree.js";
+import type { Workspace } from "../workspace/contracts.js";
+import type { StudioItem } from "../model/studio-model.js";
+
+export function itemLabel(item: StudioItem, root = false): string {
+  const name = item.display_name ?? item.name;
+  if (root && item.id === "system") return name || "System";
+  return name;
+}
+
+interface TreeRow {
+  item: StudioItem;
+  level: number;
+  children: readonly StudioItem[];
+  open: boolean;
+}
+
+function visibleRows(tree: PublishedTree, open: ReadonlyMap<string, boolean>, text: string): TreeRow[] {
+  const visible = new Set<string>();
+  const filter = text.trim().toLowerCase();
+  if (filter) {
+    for (const item of tree.items.values()) {
+      if (itemLabel(item, item.id === tree.root.id).toLowerCase().includes(filter) ||
+          item.id.toLowerCase().includes(filter)) {
+        for (const ancestor of tree.chain(item.id)) visible.add(ancestor.id);
+      }
+    }
+  }
+  const rows: TreeRow[] = [];
+  function add(item: StudioItem, level: number) {
+    if (filter && !visible.has(item.id)) return;
+    const children = (tree.children.get(item.id) ?? []).filter(child => !filter || visible.has(child.id));
+    const expanded = !!children.length && (filter !== "" || (open.get(item.id) ?? level < 3));
+    rows.push({ item, level, children, open: expanded });
+    if (expanded) for (const child of children) add(child, level + 1);
+  }
+  add(tree.root, 1);
+  return rows;
+}
+
+export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnSmallScreen }: {
+  workspace: Workspace; context: readonly StudioItem[]; kind: string; revision: string | null;
+  hiddenOnSmallScreen: boolean;
+}) {
+  const { tree, mode, selection, scope } = workspace;
+  const design = mode === "design";
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [focused, setFocused] = useState<string | null>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const current = selection?.id ?? scope.at(-1)?.id;
+  const rows = tree ? visibleRows(tree, expanded, query) : [];
+  const focusId = rows.some(row => row.item.id === focused) ? focused
+    : rows.some(row => row.item.id === current) ? current : rows[0]?.item.id;
+
+  function expand(row: TreeRow, open: boolean) {
+    if (!query.trim()) setExpanded(previous => new Map(previous).set(row.item.id, open));
+  }
+
+  function open(row: TreeRow) {
+    expand(row, true);
+    workspace.open(row.item);
+  }
+
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, row: TreeRow, index: number) {
+    let next: string | null | undefined;
+    switch (event.key) {
+      case "ArrowUp": next = rows[index - 1]?.item.id; break;
+      case "ArrowDown": next = rows[index + 1]?.item.id; break;
+      case "Home": next = rows[0]?.item.id; break;
+      case "End": next = rows.at(-1)?.item.id; break;
+      case "ArrowLeft":
+        if (row.open && !query.trim()) expand(row, false);
+        else next = row.item.parent;
+        break;
+      case "ArrowRight":
+        if (row.open) next = row.children[0]?.id;
+        else if (row.children.length) expand(row, true);
+        break;
+      case "Enter":
+        open(row);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    if (next) buttons.current.get(next)?.focus();
+  }
+
+  return <Drawer side="left" hiddenOnSmallScreen={hiddenOnSmallScreen}>
+    <div className="studio-left-head">
+      <h2 className="studio-section-title" id="tree-title">Architecture tree</h2>
+      <input type="search" aria-label="Find component" placeholder="Find component…" value={query}
+        onChange={event => setQuery(event.currentTarget.value)} />
+    </div>
+    <div className="studio-left-body">
+      {workspace.treeError ? <p role="alert">{workspace.treeError} <button type="button" onClick={workspace.retryTree}>Retry tree</button></p>
+        : tree === null ? <p role="status">Loading components…</p>
+        : rows.length === 0 ? <p role="status">No components match.</p> : null}
+      <div role="tree" aria-labelledby="tree-title">
+        {rows.map((row, index) => {
+          const { item } = row;
+          const name = itemLabel(item, item.id === tree?.root.id);
+          return <div key={item.id} className="studio-tree-row" data-current={current === item.id}
+            style={{ paddingInlineStart: (row.level - 1) * 11 }}>
+            {row.children.length && !query.trim() ? <button type="button" className="studio-tree-expand"
+              tabIndex={-1} aria-label={`${row.open ? "Collapse" : "Expand"} ${name}`}
+              onClick={() => {
+                buttons.current.get(item.id)?.focus();
+                expand(row, !row.open);
+              }}>{row.open ? "▾" : "▸"}</button> : <span aria-hidden="true">⊞</span>}
+            <button type="button" role="treeitem" aria-level={row.level} aria-selected={current === item.id}
+              aria-expanded={row.children.length ? row.open : undefined} data-component-id={item.id}
+              tabIndex={focusId === item.id ? 0 : -1} title={name}
+              ref={button => {
+                if (!button) return;
+                buttons.current.set(item.id, button);
+                return () => { buttons.current.delete(item.id); };
+              }}
+              onFocus={() => setFocused(item.id)} onClick={() => workspace.select(item)} onDoubleClick={() => open(row)}
+              onKeyDown={event => navigate(event, row, index)}>{name}</button>
+          </div>;
+        })}
+      </div>
+      <div className="studio-tree-notes">
+        {design ? <>
+          <h2 className="studio-section-title">Outside scope</h2>
+          {context.length ? <details>
+            <summary>{context.length} referenced {context.length === 1 ? "component" : "components"}</summary>
+            {context.map(item => <button key={item.id} type="button" onClick={() => workspace.select(item)}
+              onDoubleClick={() => workspace.open(item)}>{itemLabel(item)}</button>)}
+          </details> : <p>No outside components in this view.</p>}
+        </> : null}
+        <h2 className="studio-section-title">Workspace</h2>
+        <p>{kind}{revision ? ` · Contract revision ${revision}` : ""}</p>
+        <p>Stable IDs link the views. Directories define containment.</p>
+      </div>
+    </div>
+  </Drawer>;
+}

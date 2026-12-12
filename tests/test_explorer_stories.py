@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_stories import list_stories, read_story, save_story
 
 
@@ -28,10 +28,25 @@ def snapshot(
         db.execute("CREATE TABLE location(id TEXT,path TEXT,line INTEGER,digest TEXT)")
         db.execute(
             "INSERT INTO element VALUES (?,?,?,?,?)",
-            ("component", "Service", "component", "system", "{}"),
+            (
+                "component",
+                "Service",
+                "component",
+                "system",
+                json.dumps(
+                    {"id": "component", "name": "Service", "kind": "component", "parent": "system"}
+                ),
+            ),
         )
         db.execute(
-            "INSERT INTO element VALUES (?,?,?,?,?)", ("app", "app", "module", "component", "{}")
+            "INSERT INTO element VALUES (?,?,?,?,?)",
+            (
+                "app",
+                "app",
+                "module",
+                "component",
+                json.dumps({"id": "app", "name": "app", "kind": "module", "parent": "component"}),
+            ),
         )
         for key, line in [("a", 1), ("b", 3), ("call", 2)]:
             db.execute("INSERT INTO location VALUES (?,?,?,?)", (key, "app.py", line, digest))
@@ -43,10 +58,26 @@ def snapshot(
                     "app." + key,
                     "function",
                     "app",
-                    json.dumps({"source": key, "module": "app"}),
+                    json.dumps(
+                        {
+                            "id": key,
+                            "name": "app." + key,
+                            "kind": "function",
+                            "parent": "app",
+                            "source": key,
+                            "module": "app",
+                        }
+                    ),
                 ),
             )
-        body = {"resolution": "resolved", "evidence": [{"reference": "call"}]}
+        body = {
+            "id": "call",
+            "source": "a",
+            "target": "b",
+            "kind": "call",
+            "resolution": "resolved",
+            "evidence": [{"reference": "call"}],
+        }
         db.execute(
             "INSERT INTO relation VALUES (?,?,?,?,?)", ("call", "a", "b", "call", json.dumps(body))
         )
@@ -71,7 +102,7 @@ def test_checked_story_revalidates_sources_and_never_overwrites(tmp_path: Path) 
     db = tmp_path / "snapshot.sqlite3"
     snapshot(tmp_path, db)
     result = save_story(tmp_path, db, spec())
-    assert [item["status"] for item in result["steps"]] == ["proven", "proven"]
+    assert [item["status"] for item in result["steps"]] == ["recorded", "resolved"]
     assert result["steps"][1]["evidence"][0]["line"] == 2
     assert result["steps"][0]["lane"] == "app"
     assert result["steps"][0]["function"] == "a"
@@ -110,7 +141,7 @@ def test_rejects_forged_fields_and_does_not_prove_unresolved_calls(tmp_path: Pat
     body["steps"][1]["node"] = "app.missing"
     body["nodes"].append("app.missing")
     result = save_story(tmp_path, db, body)
-    assert [step["status"] for step in result["steps"]] == ["proven", "unknown"]
+    assert [step["status"] for step in result["steps"]] == ["recorded", "unknown"]
     assert result["steps"][0]["text_status"] == "claim"
 
 
@@ -127,7 +158,7 @@ def test_snapshot_rebind_checks_again_without_rewriting_spec(tmp_path: Path) -> 
     before = path.read_bytes()
     result = read_story(tmp_path, db, "example")
     assert result["rebound"] is True
-    assert [step["status"] for step in result["steps"]] == ["proven", "proven"]
+    assert [step["status"] for step in result["steps"]] == ["recorded", "resolved"]
     assert path.read_bytes() == before
 
 
@@ -185,17 +216,6 @@ def test_older_story_without_steps_and_unchecked_kind_remains_unknown(tmp_path: 
     assert save_story(tmp_path, db, body)["steps"] == []
 
 
-def test_saved_story_conforms_to_view_schema(tmp_path: Path) -> None:
-    import jsonschema
-
-    db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
-    save_story(tmp_path, db, spec())
-    saved = json.loads((tmp_path / ".archkeel/stories/example.story.json").read_text())
-    schema = json.loads((Path(__file__).parents[1] / "schema/view-spec.schema.json").read_text())
-    jsonschema.validate(saved, schema)
-
-
 def test_list_does_not_recheck_source_content(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -210,7 +230,7 @@ def test_list_does_not_recheck_source_content(
     assert list_stories(tmp_path, db) == [{"id": "example", "title": "Story", "steps": 2}]
 
 
-def test_external_systems_need_current_external_import_evidence(tmp_path: Path) -> None:
+def test_external_import_and_call_do_not_classify_a_system(tmp_path: Path) -> None:
     import sqlite3
 
     db = tmp_path / "snapshot.sqlite3"
@@ -233,9 +253,7 @@ def test_external_systems_need_current_external_import_evidence(tmp_path: Path) 
         )
     result = save_story(tmp_path, db, spec())
     external = result["steps"][0]["external"]
-    assert len(external) == 1
-    assert external[0]["label"] == "SQLite" and external[0]["status"] == "observed_call"
-    assert external[0]["evidence"][0]["line"] == 2
+    assert external == []
     (tmp_path / "app.py").write_text("changed\n")
     assert read_story(tmp_path, db, "example")["steps"][0]["external"] == []
 
@@ -258,7 +276,12 @@ def test_external_call_with_unresolved_binding_stays_unknown(tmp_path: Path) -> 
     import sqlite3
 
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(
+        tmp_path,
+        db,
+        'def a(sqlite3):\n    with sqlite3.connect("x") as con: con.execute("SELECT 1")\n'
+        "def b():\n    pass\n",
+    )
     with sqlite3.connect(db) as connection:
         source = {"target": "sqlite3", "resolution": "external", "evidence": [{"reference": "a"}]}
         call = {
@@ -271,18 +294,22 @@ def test_external_call_with_unresolved_binding_stays_unknown(tmp_path: Path) -> 
             "resolution": "unresolved",
             "evidence": [{"reference": "call"}],
         }
+        execute = {
+            "expression": "con.execute",
+            "resolution": "unresolved",
+            "evidence": [{"reference": "call"}],
+        }
         for id, src, target, kind, body in (
             ("i", "app", "sqlite3", "import", source),
             ("c", "a", None, "call", call),
             ("e", "a", None, "call", other),
+            ("sql", "a", None, "call", execute),
         ):
             connection.execute(
                 "INSERT INTO relation VALUES (?,?,?,?,?)", (id, src, target, kind, json.dumps(body))
             )
     rows = save_story(tmp_path, db, spec())["steps"][0]["external"]
-    assert len(rows) == 1 and rows[0]["status"] == "observed_call"
-    assert rows[0]["binding"] == "unknown"
-    assert "binding is unresolved" in rows[0]["reason"]
+    assert rows == []
 
 
 def test_external_hint_excludes_known_local_shadow(tmp_path: Path) -> None:
@@ -310,7 +337,6 @@ def test_external_hint_excludes_known_local_shadow(tmp_path: Path) -> None:
 
 
 def test_return_checks_inverse_call_without_claiming_runtime_return(tmp_path: Path) -> None:
-    import jsonschema
 
     db = tmp_path / "snapshot.sqlite3"
     snapshot(tmp_path, db)
@@ -322,17 +348,17 @@ def test_return_checks_inverse_call_without_claiming_runtime_return(tmp_path: Pa
     assert step["status"] == "unknown"
     assert step["evidence"][0]["line"] == 2
     assert "runtime return" in step["reason"]
-    schema = json.loads((Path(__file__).parents[1] / "schema/view-spec.schema.json").read_text())
-    jsonschema.validate(body, schema)
     old = {
         "schema_version": "1.1.0",
         "title": "Old",
         "snapshot": body["snapshot"],
         "nodes": body["nodes"],
+        "story": body["story"],
         "steps": [{"node": "app.b", "transition": "return"}],
     }
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(old, schema)
+    # The one validator of a story refuses the old version at the version gate, not at another one.
+    with pytest.raises(ValueError, match="needs view spec 1.2.0"):
+        save_story(tmp_path, db, old)
 
 
 def test_process_request_and_response_remain_unknown_with_stdio_source(tmp_path: Path) -> None:
@@ -361,19 +387,17 @@ def test_process_request_and_response_remain_unknown_with_stdio_source(tmp_path:
         {"node": "app.a", "transition": "process_response"},
     ]
     steps = save_story(tmp_path, db, body)["steps"]
-    assert [step["status"] for step in steps] == ["proven", "unknown", "unknown"]
+    assert [step["status"] for step in steps] == ["recorded", "unknown", "unknown"]
     assert [step["transition"] for step in steps] == ["call", "process_request", "process_response"]
-    assert steps[1]["evidence"][0]["line"] == steps[2]["evidence"][0]["line"] == 2
+    assert steps[1]["evidence"] == steps[2]["evidence"] == []
 
 
-def test_pipe_direction_does_not_guess_from_a_plain_subprocess_call(tmp_path: Path) -> None:
-    from archkeel.explorer_stories import _pipe_site
-
-    path = tmp_path / "script.py"
-    path.write_text("subprocess.run(command)\n")
-    site = {"path": "script.py", "line": 1}
-    assert not _pipe_site(tmp_path, site, "process_request")
-    assert not _pipe_site(tmp_path, site, "process_response")
-    path.write_text("subprocess.run(command, input=None, capture_output=False)\n")
-    assert not _pipe_site(tmp_path, site, "process_request")
-    assert not _pipe_site(tmp_path, site, "process_response")
+def test_external_author_claim_remains_a_claim(tmp_path: Path) -> None:
+    db = tmp_path / "snapshot.sqlite3"
+    snapshot(tmp_path, db)
+    body = spec()
+    body["steps"][0]["external"] = [{"system": "relational_database", "direction": "reads"}]
+    [item] = save_story(tmp_path, db, body)["steps"][0]["external"]
+    assert item["status"] == "claim"
+    assert item["direction"] == "reads"
+    assert item["evidence"] == []

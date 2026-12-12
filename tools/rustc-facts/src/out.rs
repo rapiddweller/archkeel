@@ -7,36 +7,14 @@
 //! The file is JSON lines. Every id is an index in the string table of the same file.
 //! Schema 1:
 //!
-//! - `build`: `schema`, `crate`, `unit`, `test`, `crate_types`, `rustc` (the text of `rustc -vV`),
+//! - `build`: `schema`, `crate`, `unit`, `test`, `target_kind`, `crate_types`, `rustc` (the text of `rustc -vV`),
 //!   `driver_sha256`, `target_triple`, `cfg`, `cfg_args`, `cargo_lock_sha256`, and `files`:
 //!   `[[path, sha256]]` for each source file that rustc read, with the hash that rustc made.
 //!   `artifact_sources` holds the root and `[[name, file]]` of its direct modules after expansion.
 //! - `str`: `v`, the string table. `end`: `lines`, the number of lines before it; always the last line.
-//! - `mod`: `m`, `file`, `mentions`, `dyn`, `opaque`, `dyn_in`: the type reach of one module.
-//!   A binary definition ID starts with its Cargo target file and a NUL. `binary_body` marks the
-//!   reach of a binary body in a non-test unit (AD-1790).
-//! - `binary_module`: `m`, `file`: the source file of a binary module, even without a MIR body.
-//! - `fn`: `f`, `m`, `implements`: a generic function, with the bodies of its closures.
-//! - `seed`: `to`, `args`; `edge`: `from`, `to`, `args`: type arguments of calls to a generic callee.
-//! - `coerce`: `tr`, `src`, `src_dyn`, `param_in`: the source types of unsize casts to the `dyn` trait `tr`.
-//!   `src_dyn` holds the `dyn` traits of the source (trait upcasting).
-//! - `opaque`: `d`, `hidden`, `dyn`, `opaque` (opaque types and coroutines that the hidden type mentions). `adt`: `d`, `m`, `file`, `fields`, `dyn`.
-//! - `sel`: `from`, `to`, `impl`, `file`, `impl_file`, `line`, `col`: a call of `PartialEq::eq` in module `from` that the
-//!   compiler resolved to the `eq` of the impl `impl` in module `to`, a workspace impl (AD-1136). `impl_file` is the file
-//!   that holds the `eq`. `line` and `col` are plain numbers.
-//! - `call`: `from`, `to`, `callee`, `file`, `callee_file`, `touch`, `open`, `line`, `col`: a method call `x.m()` in module `from` that the
-//!   compiler resolved to `callee`. `to` and `callee_file` are `null` when the callee is not workspace code. `touch` lists the
-//!   files that the type arguments of the call can run, and `open` names the first type that made an argument not fully known (`null` when none did).
-//!   `line` and `col` are plain numbers: the place of `m(..)` (AD-1185).
-//!   In a `sel` or `call`, `operand` holds the nominal module, name and file, then the written type path (AD-2080).
-//! - `fmt_arg`, `fmt_field`, `fmt_origin`: formatter argument, derived field, and Debug body evidence
-//!   (AD-1970). `unit` is the original Cargo unit even after test merge. `owner`, `file`, `line`,
-//!   `col` and `slot` identify the site. A Debug module names its contributor with `fmt_unit`.
-//!   A null `stop` proves the formatter of `ty`; `hop` names the first type that stopped proof.
-//!   `receivers` lists the types of the selected formatters.
-//! - `test_registry`, `test_registration`: the bound registry and written tests excluded by AD-2010.
-//!   `unit` names the original Cargo unit after merge; the configuration comes from the build line.
-//! - `impl`: `trait`, `self`, `self_adts`, `assoc` (ADTs and opaque types), `assoc_dyn`, `items`, `m`, `file`, `line`, `run`, `expansion`.
+//! - `door_bindings`, `door_site`, `door_unlocated`, `cfg_gate`: the written inventory.
+//! - `test_registration`: a written test bound to the generated registry for AD-2010.
+//! - The compiler analysis pass also records indirect call sites (AD-2260, AD-3415).
 
 use crate::state::State;
 use crate::{items, json};
@@ -50,11 +28,14 @@ const TEST_SCOPE_SCHEMA: u32 = 2;
 
 /// What the driver knows about its unit before it compiles.
 pub(crate) struct Unit {
+    pub(crate) indirect_calls: bool,
+    pub(crate) analysis_written: bool,
     pub(crate) root: String,
     target_source: Option<String>,
+    target_role: TargetRole,
     file: String,
     stem: String,
-    krate: String,
+    pub(crate) krate: String,
     pub(crate) test: bool,
     pub(crate) exclude_test_registrations: bool,
     crate_types: Vec<String>,
@@ -92,9 +73,23 @@ fn canonical_root(root: &str) -> String {
     format!("{}/", real.replace('\\', "/").trim_end_matches('/'))
 }
 
+#[derive(Clone, Copy)]
 enum TargetRole {
     Binary,
+    BuildScript,
+    Test,
     Other,
+}
+
+impl TargetRole {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Binary => "bin",
+            Self::BuildScript => "build_script",
+            Self::Test => "test",
+            Self::Other => "other",
+        }
+    }
 }
 
 fn member_targets(text: &str) -> BTreeMap<String, BTreeMap<String, TargetRole>> {
@@ -103,6 +98,8 @@ fn member_targets(text: &str) -> BTreeMap<String, BTreeMap<String, TargetRole>> 
         let fields: Vec<&str> = line.split('\t').collect();
         let (dir, file, role) = match fields.as_slice() {
             [dir, file, "bin"] => (dir, file, TargetRole::Binary),
+            [dir, file, "build_script"] => (dir, file, TargetRole::BuildScript),
+            [dir, file, "test"] => (dir, file, TargetRole::Test),
             [dir, file, "other"] => (dir, file, TargetRole::Other),
             _ => continue,
         };
@@ -125,9 +122,10 @@ impl Unit {
         };
         let dir = env("CARGO_MANIFEST_DIR").and_then(|d| real(&d))?;
         let file = real(&items::absolute(root_file))?;
-        let role = self.members.get(&dir)?.get(&file)?;
+        let role = *self.members.get(&dir)?.get(&file)?;
+        self.target_role = if self.test { TargetRole::Test } else { role };
         self.target_source = file.strip_prefix(&self.root).map(str::to_owned);
-        if matches!(role, TargetRole::Binary) {
+        if matches!(role, TargetRole::Binary | TargetRole::BuildScript) {
             st.names.binary_root = Some(self.target_source.clone()?);
         }
         Some(())
@@ -166,8 +164,23 @@ impl Unit {
             .unwrap_or("")
             .to_string();
         Some(Unit {
+            analysis_written: env("AK_FACTS_ANALYSIS_WRITTEN").as_deref() != Some("0"),
+            indirect_calls: env("AK_FACTS_INDIRECT_CALLS").as_deref() == Some("1")
+                && !test
+                && args.iter().any(|arg| {
+                    // `cargo check` compiles a workspace library with `--emit=metadata`, and a
+                    // build script with `--emit=link`: each has one analysis run.
+                    arg.starts_with("--emit=")
+                        && arg.split(',').any(|part| {
+                            matches!(
+                                part,
+                                "link" | "metadata" | "--emit=link" | "--emit=metadata"
+                            )
+                        })
+                }),
             root: canonical_root(&env("AK_FACTS_ROOT")?),
             target_source: None,
+            target_role: TargetRole::Other,
             file: format!("{dir}/{stem}.jsonl"),
             stem,
             krate,
@@ -200,10 +213,11 @@ fn build_line(u: &Unit, files: &[(String, String)], artifact_sources: &str) -> S
         SCHEMA
     };
     format!(
-        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"exclude_test_registrations\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
+        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"target_kind\":{},\"exclude_test_registrations\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
         json::text(&u.krate),
         json::text(&u.stem),
         u.test,
+        json::text(u.target_role.word()),
         u.exclude_test_registrations,
         json::texts(&u.crate_types),
         json::text(&u.rustc_vv),
@@ -217,7 +231,12 @@ fn build_line(u: &Unit, files: &[(String, String)], artifact_sources: &str) -> S
 }
 
 /// The hash that rustc made of each real source file of this crate, in the source map.
-fn source_files(tcx: TyCtxt<'_>, root: &str) -> Vec<(String, String)> {
+fn source_files(
+    tcx: TyCtxt<'_>,
+    root: &str,
+    parsed: &crate::cfg_probe::ParsedFiles,
+    binaries: &crate::cfg_probe::BinaryFiles,
+) -> Vec<(String, String)> {
     let mut files: Vec<(String, String)> = tcx
         .sess
         .source_map()
@@ -236,6 +255,42 @@ fn source_files(tcx: TyCtxt<'_>, root: &str) -> Vec<(String, String)> {
             )
         })
         .collect();
+    let parsed = parsed.lock().unwrap_or_else(|_| {
+        fail(
+            "source files",
+            std::io::Error::other("source lock is poisoned"),
+        )
+    });
+    let binaries = binaries.lock().unwrap_or_else(|_| {
+        fail(
+            "binary files",
+            std::io::Error::other("binary lock is poisoned"),
+        )
+    });
+    for (path, hash) in binaries.iter() {
+        let name = items::relative(root, &path.display().to_string());
+        let hash = hash.to_string();
+        let hash = hash.strip_prefix("sha256=").unwrap_or(&hash).to_owned();
+        let text_read = parsed
+            .iter()
+            .any(|file| items::absolute(&file.display().to_string()) == path.display().to_string());
+        let mut found = false;
+        for (file, observed) in &mut files {
+            if *file == name {
+                if text_read && *observed != hash {
+                    fail(
+                        &name,
+                        std::io::Error::other("source changed during compilation"),
+                    );
+                }
+                *observed = hash.clone();
+                found = true;
+            }
+        }
+        if !found {
+            files.push((name, hash));
+        }
+    }
     files.sort();
     files
 }
@@ -264,36 +319,18 @@ fn artifact_sources(tcx: TyCtxt<'_>, root: &str, target: &str) -> String {
 }
 
 /// Write the facts of the whole crate. A failure to write stops the build: no file means no facts.
-pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
+pub(crate) fn write(
+    u: &Unit,
+    tcx: TyCtxt<'_>,
+    st: &mut State,
+    registrations: &[crate::test_registration::Registration],
+    parsed: &crate::cfg_probe::ParsedFiles,
+    binaries: &crate::cfg_probe::BinaryFiles,
+) {
     let mut lines: Vec<String> = Vec::new();
-    items::opaques(tcx, st, &mut lines);
-    items::items(tcx, st, &mut lines);
-    items::foreign(tcx, st, &mut lines);
-    items::open(tcx, st, &mut lines);
-    items::supers(tcx, st, &mut lines);
-    items::close_erased(st);
-    let ptr = st.names.text("<ptr>");
-    for (key, flow) in &st.via {
-        if *key == ptr || st.erased_adts.contains(key) {
-            lines.push(format!(
-                "{{\"k\":\"via\",\"e\":{key},\"adts\":{},\"dyn\":{}}}",
-                json::ids(&flow.adts),
-                json::ids(&flow.dyns)
-            ));
-        }
-    }
-    for (m, file) in &st.binary_modules {
-        lines.push(format!(
-            "{{\"k\":\"binary_module\",\"m\":{m},\"file\":{file}}}"
-        ));
-    }
-    let unit = st.names.text(&u.stem);
-    if let Some(registry) = crate::TEST_REGISTRY.get() {
-        let main = st.names.def(tcx, registry.main.to_def_id());
-        lines.push(format!(
-            "{{\"k\":\"test_registry\",\"unit\":{unit},\"main\":{main}}}"
-        ));
-        for entry in &registry.tests {
+    if !registrations.is_empty() {
+        let unit = st.names.text(&u.stem);
+        for entry in registrations {
             let file = items::span_file(tcx, st, entry.attribute);
             let line = tcx
                 .sess
@@ -308,87 +345,21 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
             ));
         }
     }
-    let debug = tcx
-        .get_diagnostic_item(rustc_span::sym::Debug)
-        .map(|id| st.names.def(tcx, id));
-    for (m, f) in &st.modules {
-        let binary_body = st.names.binary_root.is_some() && !u.test;
-        let formatting = if debug.is_some_and(|id| f.dyns.contains(&id) || f.dyn_in.contains(&id)) {
-            format!(",\"fmt_unit\":{unit}")
-        } else {
-            String::new()
-        };
-        lines.push(format!(
-            "{{\"k\":\"mod\",\"m\":{m},\"file\":{},\"mentions\":{},\"dyn\":{},\"opaque\":{},\"dyn_in\":{},\"erased\":{},\"binary_body\":{binary_body}{formatting}}}",
-            f.file, json::ids(&f.mentions), json::ids(&f.dyns), json::ids(&f.opaques), json::ids(&f.dyn_in), f.erased
-        ));
-    }
-    for (id, f) in &st.fns {
-        let implements = f.implements.map_or("null".to_string(), |n| n.to_string());
-        lines.push(format!(
-            "{{\"k\":\"fn\",\"f\":{id},\"m\":{},\"implements\":{implements}}}",
-            f.module
-        ));
-    }
-    for (to, a) in &st.seeds {
-        lines.push(format!(
-            "{{\"k\":\"seed\",\"to\":{to},\"args\":{},\"dyn\":{}}}",
-            json::ids(&a.adts),
-            json::ids(&a.dyns)
-        ));
-    }
-    for ((from, to), a) in &st.edges {
-        lines.push(format!(
-            "{{\"k\":\"edge\",\"from\":{from},\"to\":{to},\"args\":{},\"dyn\":{},\"param\":{}}}",
-            json::ids(&a.adts),
-            json::ids(&a.dyns),
-            a.param
-        ));
-    }
-    for (tr, c) in &st.coerce {
-        lines.push(format!(
-            "{{\"k\":\"coerce\",\"tr\":{tr},\"src\":{},\"src_dyn\":{},\"param_in\":{},\"src_opaque\":{}}}",
-            json::ids(&c.adts),
-            json::ids(&c.dyns),
-            json::ids(&c.param_in),
-            json::ids(&c.opaques)
-        ));
-    }
-    let mut operands = crate::publication::Bodies::default();
-    for s in std::mem::take(&mut st.selected) {
-        let operand = (!u.test)
-            .then(|| operands.receipt(tcx, st, s.operand))
-            .flatten();
-        lines.push(format!(
-            "{{\"k\":\"sel\",\"from\":{},\"to\":{},\"impl\":{},\"file\":{},\"impl_file\":{},\"line\":{},\"col\":{},\"operand\":{}}}",
-            s.from, s.to, s.imp, s.file, s.impl_file, s.line, s.column, json::ids(operand.iter().flatten())
-        ));
-    }
-    for c in std::mem::take(&mut st.calls) {
-        let opt = |v: Option<u32>| v.map_or("null".to_string(), |n| n.to_string());
-        let operand = (!u.test)
-            .then(|| operands.receipt(tcx, st, c.operand))
-            .flatten();
-        let origin = c.macro_site.map_or_else(String::new, |(line, col)| {
-            format!(",\"macro_site\":[{line},{col}]")
-        });
-        let publication = c.receiver_publication.map_or(String::new(), |name| {
-            format!(",\"receiver_publication\":{name}")
-        });
-        lines.push(format!(
-            "{{\"k\":\"call\",\"from\":{},\"to\":{},\"callee\":{},\"file\":{},\"callee_file\":{},\"touch\":{},\"open\":{},\"line\":{},\"col\":{},\"operand\":{}{origin}{publication}}}",
-            c.from, opt(c.to), c.callee, c.file, opt(c.callee_file), json::ids(&c.touch), opt(c.open), c.line, c.column, json::ids(operand.iter().flatten())
-        ));
-    }
-    lines.push(format!(
-        "{{\"k\":\"lost\",\"adts\":{},\"dyn\":{}}}",
-        json::ids(&st.cast_lost.adts),
-        json::ids(&st.cast_lost.dyns)
-    ));
-    lines.extend(st.formatting.iter().map(|witness| witness.line(unit)));
+    crate::written::write(tcx, st, &mut lines, false);
     if !u.test {
-        crate::written::write(tcx, st, &mut lines);
+        lines.extend(crate::cfg_probe::rows(&u.root, &mut st.names));
     }
+    write_rows(u, tcx, st, &lines, parsed, binaries);
+}
+
+pub(crate) fn write_rows(
+    u: &Unit,
+    tcx: TyCtxt<'_>,
+    st: &State,
+    lines: &[String],
+    parsed: &crate::cfg_probe::ParsedFiles,
+    binaries: &crate::cfg_probe::BinaryFiles,
+) {
     let strings = json::texts(st.names.list());
     let scope = u
         .target_source
@@ -398,7 +369,7 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
     let head = [
         build_line(
             u,
-            &source_files(tcx, &u.root),
+            &source_files(tcx, &u.root, parsed, binaries),
             scope.as_deref().unwrap_or("null"),
         ),
         format!("{{\"k\":\"str\",\"v\":{strings}}}"),
@@ -418,7 +389,7 @@ pub(crate) fn write(u: &Unit, tcx: TyCtxt<'_>, st: &mut State) {
     std::fs::rename(&temporary, &u.file).unwrap_or_else(|e| fail(&u.file, e));
 }
 
-fn fail(file: &str, e: std::io::Error) -> ! {
+pub(crate) fn fail(file: &str, e: std::io::Error) -> ! {
     eprintln!("archkeel-rustc-facts: cannot write {file}: {e}");
     std::process::exit(2);
 }

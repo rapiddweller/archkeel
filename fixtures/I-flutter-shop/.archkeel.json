@@ -1,0 +1,113 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "composition",
+  "responsibilities": [
+    "Wire the application, deterministic backend, repositories, view models, and Flutter entry widget."
+  ],
+  "modules": [
+    "shop.main",
+    "shop.app.shop_app"
+  ],
+  "requires": [
+    {
+      "component": "cart",
+      "rationale": "Construct the app shell and its user-facing screens.",
+      "through": [],
+      "modules": [
+        "shop.presentation.shopping.cart.cart_page",
+        "shop.presentation.shopping.cart.cart_view_model"
+      ]
+    },
+    {
+      "component": "catalog",
+      "rationale": "Construct the app shell and its user-facing screens.",
+      "through": [],
+      "modules": [
+        "shop.presentation.shopping.catalog.catalog_page",
+        "shop.presentation.shopping.catalog.catalog_view_model"
+      ]
+    },
+    {
+      "component": "orders",
+      "rationale": "Construct the app shell and its user-facing screens.",
+      "through": [],
+      "modules": [
+        "shop.presentation.orders.order_detail_page",
+        "shop.presentation.orders.orders_page",
+        "shop.presentation.orders.orders_view_model"
+      ]
+    },
+    {
+      "component": "domain-catalog",
+      "rationale": "Wire domain ports and use cases into the app.",
+      "through": [],
+      "modules": [
+        "shop.domain.catalog.catalog_repository",
+        "shop.domain.catalog.product"
+      ]
+    },
+    {
+      "component": "domain-cart",
+      "rationale": "Wire domain ports and use cases into the app.",
+      "through": [],
+      "modules": [
+        "shop.domain.cart.cart"
+      ]
+    },
+    {
+      "component": "domain-checkout",
+      "rationale": "Wire domain ports and use cases into the app.",
+      "through": [],
+      "modules": [
+        "shop.domain.checkout.place_order",
+        "shop.domain.checkout.shop_status"
+      ]
+    },
+    {
+      "component": "domain-orders",
+      "rationale": "Wire domain ports and use cases into the app.",
+      "through": [],
+      "modules": [
+        "shop.domain.orders.order",
+        "shop.domain.orders.order_repository"
+      ]
+    },
+    {
+      "component": "repositories",
+      "rationale": "Construct the demo backend, cache, and repository adapters.",
+      "through": [],
+      "modules": [
+        "shop.data.repositories.cached_catalog_repository",
+        "shop.data.repositories.memory_order_repository"
+      ]
+    },
+    {
+      "component": "services",
+      "rationale": "Construct the demo backend, cache, and repository adapters.",
+      "through": [],
+      "modules": [
+        "shop.data.services.demo_backend",
+        "shop.data.services.memory_store"
+      ]
+    },
+    {
+      "component": "state",
+      "rationale": "Supply view models with the shared async state value.",
+      "through": [],
+      "modules": [
+        "shop.state.async_state"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "REQUIRES-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "Unlisted component dependencies are outside the approved demo boundary.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "agent"
+    }
+  ]
+}

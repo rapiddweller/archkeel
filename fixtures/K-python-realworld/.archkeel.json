@@ -1,0 +1,78 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "host-runtime",
+  "responsibilities": [
+    "Configure the service, resolve environment settings, and manage application lifecycle."
+  ],
+  "rules": [
+    {
+      "id": "REQUIRES-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "Source imports outside the declared direct component dependencies are outside the Target.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "agent"
+    }
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "get_app_settings",
+          "binding": "app.core.config:get_app_settings"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "AppSettings",
+      "binding": "app.core.settings.app:AppSettings"
+    },
+    {
+      "kind": "opaque",
+      "name": "Environments",
+      "binding": "app.core.config:environments"
+    }
+  ],
+  "modules": [
+    "app.core.config",
+    "app.core.settings.app"
+  ],
+  "constants": [
+    {
+      "name": "environments",
+      "type": "Environments",
+      "binding": "app.core.config:environments"
+    }
+  ],
+  "requires": [
+    {
+      "component": "http-interface",
+      "rationale": "Host and runtime composition directly imports these source modules.",
+      "through": [
+        "api.http422_error_handler",
+        "api.http_error_handler"
+      ],
+      "modules": [
+        "app.api.errors.http_error",
+        "app.api.errors.validation_error",
+        "app.api.routes.api"
+      ]
+    },
+    {
+      "component": "postgres-adapter",
+      "rationale": "Host and runtime composition directly imports these source modules.",
+      "through": [
+        "api.close_db_connection",
+        "api.connect_to_db"
+      ],
+      "modules": [
+        "app.db.events"
+      ]
+    }
+  ]
+}

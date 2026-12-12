@@ -1,11 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Compiler-backed storage controls for erased destructor dispatch (#1811)."""
+"""AD-2260: dropping a stored value creates no dependency on its origin."""
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -14,8 +13,8 @@ from pathlib import Path
 import pytest
 from core_support import NATIVE
 from core_support import runtime_statuses as statuses
-from corpus_support import commit_tree
-from rust_repository import CRATE_RULES, assert_open_pair, component, repository, rule, validate
+from rust_repository import CRATE_RULES, component, repository, rule, validate
+from rust_repository import statuses as door_statuses
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
 
@@ -76,7 +75,7 @@ def _rustc_asserts(tmp_path: Path, root: Path, expression: str) -> None:
 
 @pytest.mark.parametrize(
     ("case", "status"),
-    [("allowed", "PASS"), ("named-import", "FAIL"), ("opaque-hold", "UNKNOWN")],
+    [("allowed", "PASS"), ("named-import", "FAIL"), ("opaque-hold", "PASS")],
 )
 def test_destructor_origin_controls(
     tmp_path: Path, release_core: Path, case: str, status: str
@@ -143,12 +142,9 @@ def test_destructor_origin_controls(
             ("native.app.a", "native.app.b")
         ]
     elif case == "opaque-hold":
-        assert_open_pair(frame, "NO-A-TO-B", "native.app.a", "native.app.b")
-        assert any(
-            gap["subjects"] == ["native.app.a"]
-            and gap["reason"] == "An unproved value origin may run a destructor in native.app.b"
-            for gap in frame["collection_gaps"]
-        )
+        # AD-2260 rule 2: the drop belongs to the door of the type. `b` boxes its own guard, so
+        # `a` names nothing of `b`, and the dropping side needs no grant.
+        assert not frame["collection_gaps"], frame["collection_gaps"]
 
 
 @pytest.mark.parametrize(
@@ -162,6 +158,7 @@ def test_destructor_origin_controls(
         "opaque-store",
         "different-trait",
         "no-read",
+        "boxed-in-a",
     ],
 )
 def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str) -> None:
@@ -203,6 +200,10 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
         if case != "no-read"
         else "pub fn run() {}",
     }
+    if case == "boxed-in-a":
+        # The boxing site names the type of `b`: that site is the door (AD-2260 rule 2).
+        files["b.rs"] += "impl Y { pub fn new() -> Self { Y(Arc::new(AtomicBool::new(false))) } }"
+        files["a.rs"] = "pub fn run() { crate::slot::set(Box::new(crate::b::Y::new())); }"
     if case == "opaque-store":
         files["slot.rs"] = HOOK_STORE
     if case == "stored-named":
@@ -283,28 +284,43 @@ def test_drop_from_sibling_storage(tmp_path: Path, release_core: Path, case: str
     if case != "stored-named":
         rules += ({**NO_A_TO_B, "target_match": "exact"},)
     root = repository(tmp_path / "repo", release_core, _app(files), tuple(parts), rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    if "declarations" not in contract:  # a contract with the type-reach premise needs 3.22.0
-        contract["schema_version"] = "3.4.0"
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
-    runs_drop = case not in {"different-trait", "no-read"}
-    _rustc_asserts(tmp_path, root, f"probe::b::drive() == {str(runs_drop).lower()}")
+    runs_drop = case not in {"different-trait", "no-read", "boxed-in-a"}
+    _rustc_asserts(
+        tmp_path,
+        root,
+        "true" if case == "boxed-in-a" else f"probe::b::drive() == {str(runs_drop).lower()}",
+    )
     result = validate(root)
-    actual = statuses(result)
+    # The door rows are read alone: AD-2260 rule 9 makes an unapproved window its own finding
+    # (the row `WINDOWS-ACCEPTED`), and the runtime fold of `statuses` would read it into the rows.
+    actual = door_statuses(result)
     assert actual["ASSIGNED"] == "PASS"
-    interface = {"stored": "PASS", "stored-named": "FAIL", "stored-unread": "UNKNOWN"}
+    interface = {"stored": "PASS", "stored-named": "FAIL", "stored-unread": "PASS"}
     if case in interface:
         assert actual["INTERFACE"] == interface[case], result["frame"]["explained"]
     checked = ("NO-A-TO-B", "MODULE-CYCLE", "NO-CYCLES")
     results = {key: actual[key] for key in checked if key in actual}
-    if runs_drop:
-        assert set(results.values()) <= {"UNKNOWN", "FAIL"}, results
-        for name, status in results.items():
-            if status == "UNKNOWN":
-                assert_open_pair(result["frame"], name, "native.app.a", "native.app.b")
-    elif case == "different-trait":
-        assert set(results.values()) == {"PASS"}, results
+    if case == "boxed-in-a":
+        # Counter-example: `a` has no grant to `b`, so the boxing site fails the door rules.
+        assert actual["REQUIRES"] == "FAIL", result["frame"]["explained"]
+        assert actual["NO-A-TO-B"] == "FAIL", result["frame"]["explained"]
+    elif case == "stored-named":
+        # `a` writes `crate::b::secret()`: a written door a -> b, and `b` calls `a`: a cycle.
+        assert results["MODULE-CYCLE"] == "FAIL", result["frame"]["explained"]
     else:
-        assert results["NO-A-TO-B"] == "PASS"
+        # AD-2260 rule 2: the drop belongs to the type door. The reader does not name the
+        # concrete type, so every door row is PASS.
+        assert set(results.values()) == {"PASS"}, result["frame"]["explained"]
+        # AD-2260 rule 9: the box that `b` hands over is a window at the boxing site in `b`. It is
+        # unapproved, so the row `WINDOWS-ACCEPTED` is FAIL, and no window lies in `a`.
+        windows = result["frame"]["rust_indirect_calls"]["windows"]
+        assert actual["WINDOWS-ACCEPTED"] == "FAIL", result["frame"]["explained"]
+        assert windows, "the boxing site in b is a window"
+        # The fixture writer gives the module `a` its own directory: `a.rs` is `a/mod.rs`. The old
+        # path would make the check below vacuous, so the file is named and must exist.
+        assert (root / "crates/app/src/a/mod.rs").is_file()
+        assert not any(row["site"]["file"] == "crates/app/src/a/mod.rs" for row in windows), windows
+        assert {row["site"]["file"] for row in windows} <= {
+            "crates/app/src/b/mod.rs",
+            "crates/app/src/slot/mod.rs",
+        }, windows

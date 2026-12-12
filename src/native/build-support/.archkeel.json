@@ -1,0 +1,51 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-build-support",
+  "responsibilities": [
+    "Record the native tree digest at build time and check it for local build tools (AD-2030)."
+  ],
+  "forbidden_responsibilities": [
+    "Reading the source of a scanned project or deciding a verdict.",
+    "Importing a collector crate."
+  ],
+  "requires": [],
+  "decided_by": "architect",
+  "layer": "foundation",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check_tree",
+          "binding": "native.archkeel_build_support:check_tree",
+          "signature": {
+            "parameters": [
+              {
+                "name": "native",
+                "type": "text"
+              },
+              {
+                "name": "built",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "emit",
+          "binding": "native.archkeel_build_support:emit",
+          "signature": {
+            "parameters": [],
+            "returns": "unit"
+          }
+        }
+      ]
+    }
+  ]
+}

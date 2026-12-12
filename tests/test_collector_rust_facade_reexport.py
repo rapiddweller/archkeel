@@ -7,19 +7,17 @@
 never writes `m`. Rust runs the code of `m` (the counter is 101). The import edge names the facade
 `f`, as AD-772 decides (the facade semantics of an item re-export do not change). So a direct
 `forbidden_dependency` `c -> m` is PASS by design, and the contract that wants the facade to be
-the only way adds `indirect: true` (AD-1085): that rule is FAIL. A method call on a value of `T`
-is a pair gap `c -> m` (UNKNOWN). A path that writes `m` is FAIL in both modes.
+the only way adds `indirect: true` (AD-1085): that rule is FAIL. Rustc binds a written method
+call to its owner in `m` (AD-2260). This call and a path that writes `m` fail in both modes.
 """
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
-from corpus_support import commit_tree
 from rust_repository import component, repository, rule, statuses, validate
 
 pytestmark = pytest.mark.skipif(shutil.which("cargo") is None, reason="rustc is the oracle")
@@ -63,7 +61,7 @@ VERDICTS = {
     "associated function": ("PASS", "FAIL"),
     "function": ("PASS", "FAIL"),
     "glob": ("PASS", "FAIL"),
-    "method call": ("UNKNOWN", "FAIL"),
+    "method call": ("FAIL", "FAIL"),
     "written m": ("FAIL", "FAIL"),
 }
 LAYOUT = (
@@ -91,13 +89,7 @@ def _root(tmp_path: Path, binary: Path, form: str, indirect: bool) -> Path:
         include_type_checking=True,
         **({"indirect": True} if indirect else {}),
     )
-    root = repository(tmp_path / "repo", binary, files, parts, (forbidden,), type_reach=False)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.21.0"
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
-    return root
+    return repository(tmp_path / "repo", binary, files, parts, (forbidden,))
 
 
 def _counter(tmp_path: Path, root: Path) -> str:

@@ -6,7 +6,7 @@ nightly (`tests/test_cli_phase_timings_reference.py`, in `SLOW_FILES`) and one u
 
 ## The pinned project
 
-`sympy/` holds our files only: `archkeel.toml` and `architecture-contract.json` (drafted by
+`sympy/` holds our files only: `archkeel.toml` and `.archkeel.json` nodes (a root and one for each top-level package, drafted by
 `archkeel init`, not edited) and `SOURCE.json`. The source is never committed. The pin is SymPy tag
 `sympy-1.13.3`, commit `b4ce69ad5d40e4e545614b6c76ca9b0be0b98f0b`, BSD-3-Clause, about 850 modules of
 `sympy/` without tests. `tools/fixture_source.py` fetches exactly that commit and refuses another.

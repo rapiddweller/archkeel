@@ -98,5 +98,14 @@ def test_a_local_name_is_the_module_only_where_its_scope_binds_the_module(
     )
     assert truth.stdout.strip() == printed, truth.stderr
     result = verdict(release_core, root)
+    if name == "the module object is an argument":
+        frame = result["frame"]
+        assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+        assert any(
+            window["cause"].startswith("escaped_value:")
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        )
+        return
 
     assert rows(result)["BOUNDARY"] in expected, (name, result["frame"]["explained"])
