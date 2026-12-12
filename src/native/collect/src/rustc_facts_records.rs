@@ -4,53 +4,9 @@
 
 //! Decode the string table in a Rust compiler analysis receipt.
 
+use archkeel_facts::identity::sha256_hex;
 use serde_json::Value;
-use std::collections::BTreeMap;
-use std::path::{Component, Path};
-
-pub(super) fn source_digests(build: &Value, root: &Path) -> Option<BTreeMap<String, String>> {
-    let files = build.get("files")?.as_array()?;
-    if files.is_empty() {
-        return None;
-    }
-    let mut digests = BTreeMap::new();
-    for file in files {
-        let [path, _] = file.as_array()?.as_slice() else {
-            return None;
-        };
-        let path = path.as_str()?;
-        if !Path::new(path)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-        {
-            return None;
-        }
-        let bytes = std::fs::read(root.join(path)).ok()?;
-        digests.insert(
-            path.to_owned(),
-            archkeel_facts::identity::sha256_hex(&bytes),
-        );
-    }
-    Some(digests)
-}
-
-pub(super) fn sources_match(build: &Value, root: &Path) -> bool {
-    let Some(current) = source_digests(build, root) else {
-        return false;
-    };
-    build["files"].as_array().is_some_and(|files| {
-        files.iter().all(|file| {
-            let Some([path, digest]) = file.as_array().map(Vec::as_slice) else {
-                return false;
-            };
-            path.as_str()
-                .zip(digest.as_str())
-                .is_some_and(|(path, digest)| {
-                    current.get(path).is_some_and(|value| value == digest)
-                })
-        })
-    })
-}
+use std::collections::BTreeSet;
 
 pub(super) struct ReceiptIdentity<'a> {
     pub(super) rustc: &'a str,
@@ -63,8 +19,7 @@ pub(super) fn check_header(
     build: &Value,
     (unit, config): (&str, &str),
     identity: ReceiptIdentity<'_>,
-    inputs: &BTreeMap<&str, &str>,
-) -> Option<Vec<(String, String)>> {
+) -> Option<()> {
     if build.get("k")?.as_str()? != "build"
         || build.get("schema")?.as_u64()? != 1
         || build.get("unit")?.as_str()? != unit
@@ -83,34 +38,55 @@ pub(super) fn check_header(
             return None;
         }
     }
-    build
-        .get("files")?
-        .as_array()?
-        .iter()
-        .map(|file| {
-            let [path, digest] = file.as_array()?.as_slice() else {
-                return None;
-            };
-            let (path, digest) = (path.as_str()?, digest.as_str()?);
-            if inputs.get(path).is_some_and(|observed| *observed != digest) {
+    Some(())
+}
+
+/// Only successful decoding of the exact string table, rows and trailer is reusable.
+/// Headers and their bindings are always checked independently, even on a hit.
+#[derive(Default)]
+pub(super) struct CheckedBodies(BTreeSet<String>);
+
+impl CheckedBodies {
+    pub(super) fn header(&mut self, text: &str) -> Option<Value> {
+        let (header, body) = split(text)?;
+        let digest = sha256_hex(body.as_bytes());
+        if !self.0.contains(&digest) {
+            if !decode(body, drop)? {
                 return None;
             }
-            Some((path.to_owned(), digest.to_owned()))
-        })
-        .collect()
+            self.0.insert(digest);
+        }
+        Some(header)
+    }
+}
+
+fn split(text: &str) -> Option<(Value, &str)> {
+    let (header, body) = text.split_once('\n')?;
+    Some((serde_json::from_str(header).ok()?, body))
 }
 
 pub(super) fn load(text: &str) -> Option<(Value, Vec<Value>, bool)> {
-    let lines: Vec<&str> = text.lines().collect();
-    let end: Value = serde_json::from_str(lines.last()?).ok()?;
-    let table: Value = serde_json::from_str(lines.get(1)?).ok()?;
-    if end.get("k")?.as_str()? != "end" || end.get("lines")?.as_u64()? + 1 != lines.len() as u64 {
+    let (header, body) = split(text)?;
+    let mut records = Vec::new();
+    let complete = decode(body, |row| records.push(row))?;
+    Some((header, records, complete))
+}
+
+fn decode(body: &str, mut emit: impl FnMut(Value)) -> Option<bool> {
+    let mut lines = body.lines();
+    let end: Value = serde_json::from_str(lines.next_back()?).ok()?;
+    let table: Value = serde_json::from_str(lines.next()?).ok()?;
+    if end.get("k")?.as_str()? != "end" || table.get("k")?.as_str()? != "str" {
         return None;
     }
     let names = table.get("v")?.as_array()?;
-    let mut records = Vec::new();
+    if !names.iter().all(Value::is_string) {
+        return None;
+    }
+    let mut count = 2; // build and string table
     let mut complete = true;
-    for line in lines.get(2..lines.len() - 1)? {
+    for line in lines {
+        count += 1;
         let record = serde_json::from_str(line)
             .ok()
             .and_then(|mut record: Value| {
@@ -120,16 +96,12 @@ pub(super) fn load(text: &str) -> Option<(Value, Vec<Value>, bool)> {
                 Some(record)
             });
         if let Some(record) = record {
-            records.push(record);
+            emit(record);
         } else {
             complete = false;
         }
     }
-    Some((
-        serde_json::from_str(lines.first()?).ok()?,
-        records,
-        complete,
-    ))
+    (end.get("lines")?.as_u64()? == count).then_some(complete)
 }
 
 fn resolve_call_names(record: &mut Value, names: &[Value]) -> Option<()> {
@@ -157,6 +129,44 @@ fn resolve_call_names(record: &mut Value, names: &[Value]) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sharing_a_body_preserves_each_header_and_never_approves_a_changed_row() {
+        let text = concat!(
+            "{\"cfg\":\"default\"}\n",
+            "{\"k\":\"str\",\"v\":[\"app\"]}\n",
+            "{\"k\":\"indirect_call\",\"module\":0,\"owner_file\":0,\"file\":0,\"kind\":0}\n",
+            "{\"k\":\"end\",\"lines\":3}\n"
+        );
+        let mut checked = CheckedBodies::default();
+        assert_eq!(checked.header(text).unwrap()["cfg"], "default");
+        let other = text.replace("default", "other");
+        assert_eq!(checked.header(&other).unwrap()["cfg"], "other");
+        assert!(checked.header(&text.replace("[\"app\"]", "[]")).is_none());
+        assert!(checked
+            .header(&text.replace("\"str\"", "\"wrong\""))
+            .is_none());
+        assert!(checked.header(&text.replace("\"app\"", "42")).is_none());
+        let bad = text.replace("\"kind\":0", "\"kind\":1");
+        assert!(checked.header(&bad).is_none());
+        assert!(checked.header(&bad).is_none());
+        assert!(checked
+            .header(&text.replace("\"lines\":3", "\"lines\":4"))
+            .is_none());
+        assert!(checked
+            .header(&text.replace("{\"cfg\"", "broken"))
+            .is_none());
+    }
+
+    #[test]
+    fn an_impossible_end_count_refuses_the_receipt() {
+        let text = concat!(
+            "{\"k\":\"build\"}\n",
+            "{\"k\":\"str\",\"v\":[]}\n",
+            "{\"k\":\"end\",\"lines\":18446744073709551615}\n"
+        );
+        assert!(load(text).is_none());
+    }
 
     #[test]
     fn an_indirect_record_keeps_its_source_position_and_compiler_facts() {

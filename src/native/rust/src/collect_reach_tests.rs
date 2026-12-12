@@ -13,12 +13,11 @@ use archkeel_snapshot::test_tree::Tree;
 
 fn reach(module: &str, file: &str, record: &str) -> crate::type_reach::Announced {
     let mut facts = crate::type_reach_facts::Facts::default();
-    let text = format!(
-        "{{\"k\":\"build\",\"test\":false}}\n{{\"k\":\"str\",\"v\":[\"{module}\",\"{file}\"]}}\n{record}"
-    );
-    facts.absorb(&text).unwrap();
+    let build = serde_json::json!({"k":"build", "test":false});
+    let text = format!("{{\"k\":\"str\",\"v\":[\"{module}\",\"{file}\"]}}\n{record}");
+    facts.absorb(&build, text.lines()).unwrap();
     let mut linked = crate::type_reach_facts::Facts::default();
-    linked.absorb(&text).unwrap();
+    linked.absorb(&build, text.lines()).unwrap();
     facts.analysis_written = Some(linked.written);
     Some(Ok((vec![facts], "aarch64-apple-darwin".to_owned())))
 }

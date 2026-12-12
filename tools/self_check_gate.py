@@ -106,6 +106,14 @@ def rule_findings(frame: dict[str, Any], rules: list[str]) -> list[str]:
     return found
 
 
+def _refusal(result: dict[str, Any]) -> str | None:
+    if refusal := result.get("refusal"):
+        kind = refusal.get("kind") if isinstance(refusal, dict) else refusal
+        message = refusal.get("message") if isinstance(refusal, dict) else ""
+        return f"the result is a refusal: {kind}: {message}"
+    return None
+
+
 def problems(result: dict[str, Any]) -> list[str]:
     """Why the run is not a usable answer or is not accepted; empty when the gate is green.
 
@@ -114,10 +122,8 @@ def problems(result: dict[str, Any]) -> list[str]:
     and the frame names each part in its coverage. FAIL, UNKNOWN or a violation of any rule fails
     the gate.
     """
-    if refusal := result.get("refusal"):
-        kind = refusal.get("kind") if isinstance(refusal, dict) else refusal
-        message = refusal.get("message") if isinstance(refusal, dict) else ""
-        return [f"the result is a refusal: {kind}: {message}"]
+    if reason := _refusal(result):
+        return [reason]
     frame = result.get("frame", result)
     if not isinstance(frame, dict):
         return ["the result has no frame"]
@@ -292,9 +298,12 @@ def main(argv: list[str]) -> int:
                     result = json.loads(stdout_text)
                 except ValueError:
                     result = None
-            # A FAIL or UNKNOWN verdict exits 1 or 2 and the gate reads it; else no verdict.
+            # A FAIL or UNKNOWN verdict is still a usable result.
             if code != 0 and not (isinstance(result, dict) and result.get("outcome") == "verdict"):
-                raise ValueError(f"the verification command failed with exit {code}")
+                reason = f"the verification command failed with exit {code}"
+                if isinstance(result, dict) and (refusal := _refusal(result)):
+                    reason += f" ({refusal})"
+                raise ValueError(reason)
             if before != after:
                 raise ValueError("the verification inputs changed during the run")
             if not isinstance(result, dict) or result.get("outcome") != "verdict":

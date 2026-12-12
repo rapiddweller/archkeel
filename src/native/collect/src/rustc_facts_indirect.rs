@@ -27,14 +27,14 @@ use std::time::Instant;
 
 struct PassCtx<'a> {
     manifests_sha: &'a str,
-    source_cache: &'a mut analysis_cache::SourceDigestCache,
+    verification: &'a mut analysis_cache::VerificationCache,
 }
 
 pub(super) fn build(
     job: &Job<'_>,
     wants_written: bool,
     manifests_sha: &str,
-    source_cache: &mut analysis_cache::SourceDigestCache,
+    verification: &mut analysis_cache::VerificationCache,
 ) -> AnalysisReceipts {
     let start = Instant::now();
     // The window inventory reads the same configurations as the written facts (AD-2260, rule 12).
@@ -43,7 +43,7 @@ pub(super) fn build(
     let complete = matrix.is_ok();
     let mut ctx = PassCtx {
         manifests_sha,
-        source_cache,
+        verification,
     };
     let runs = matrix
         .into_iter()
@@ -84,7 +84,7 @@ fn build_receipt(
             &cfg,
             wants_written,
             ctx.manifests_sha,
-            ctx.source_cache,
+            ctx.verification,
         ) {
             analysis_cache::publish_verified(&published, &hit.units, &hit.files)?;
             std::fs::write(published.with_extension("index"), &hit.index_bytes).ok()?;
@@ -94,9 +94,9 @@ fn build_receipt(
         }
     }
     analysis_cache::remove_index(&raw)?;
+    // Even a failed Cargo invocation can change inputs.
+    ctx.verification.clear_sources();
     let output = run_release_check(job, config, &base, &raw, wants_written)?;
-    // Cargo ran: discard pre-check source digests so post-build checks read live disk bytes.
-    ctx.source_cache.clear();
     let (units, matched) = units(&raw, job, std::str::from_utf8(&output.stdout).ok()?)?;
     if output.status.success() && !matched && !force {
         eprintln!("rustc facts: {cfg} has missing or incomplete receipts; analyzing again");
@@ -107,7 +107,7 @@ fn build_receipt(
         return Some((published, units, false));
     }
     let Some(scanned) =
-        analysis_cache::receipt_hashes_with_bytes(&raw, job, &cfg, ctx.source_cache)
+        analysis_cache::receipt_hashes_with_bytes(&raw, job, &cfg, ctx.verification)
     else {
         eprintln!("rustc facts: {cfg} receipt validation failed");
         return (!force)
@@ -255,7 +255,7 @@ pub(crate) fn read(
         .collect();
     let mut names = BTreeSet::new();
     let mut configurations = BTreeSet::new();
-    let mut source_cache = analysis_cache::SourceDigestCache::default();
+    let mut verification = analysis_cache::VerificationCache::default();
     for AnalysisRun {
         run,
         complete: run_complete,
@@ -285,7 +285,7 @@ pub(crate) fn read(
                         receipts,
                         &inputs,
                         root,
-                        &mut source_cache,
+                        &mut verification,
                     )
                 })
             else {
@@ -399,10 +399,10 @@ fn read_unit(
     receipts: &CompilerReceipts,
     inputs: &BTreeMap<&str, &str>,
     root: &Path,
-    source_cache: &mut analysis_cache::SourceDigestCache,
+    verification: &mut analysis_cache::VerificationCache,
 ) -> Option<UnitObservation> {
     let (header, rows, decoded) = load(text)?;
-    let files = check_header(
+    check_header(
         &header,
         identity,
         ReceiptIdentity {
@@ -411,9 +411,13 @@ fn read_unit(
             driver: &receipts.driver_sha256,
             lock: &receipts.cargo_lock_sha256,
         },
-        inputs,
     )?;
-    if !source_cache.sources_match(&header, root) {
+    let files = verification.matching_sources(&header, root)?;
+    if files.iter().any(|(path, digest)| {
+        inputs
+            .get(path.as_str())
+            .is_some_and(|observed| *observed != digest)
+    }) {
         return None;
     }
     let mut observed = BTreeMap::new();

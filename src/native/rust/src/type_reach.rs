@@ -51,31 +51,47 @@ const SCHEMA: u64 = 1;
 const TEST_SCOPE_SCHEMA: u64 = 2;
 
 impl Expected<'_> {
-    /// Check the facts of each expected unit against the scan. `files` pairs a unit with the text of
-    /// its file; a file of another unit is ignored. `scanned` maps the path of each scanned `.rs`
-    /// file to its SHA-256.
-    #[cfg(test)]
-    fn verify(
+    /// Bind and consume the same bytes. Publish nothing until every expected unit succeeds.
+    fn read<T: AsRef<str>>(
         &self,
-        files: &[(String, String)],
         scanned: &BTreeMap<String, String>,
-    ) -> Result<(), Unavailable> {
-        verify(files, self, scanned)
+        mut fetch: impl FnMut(&str) -> Option<T>,
+    ) -> Result<Facts, FactsRefusal> {
+        if self.units.is_empty() {
+            return Err(mismatch(Field::Build).refusal());
+        }
+        let mut facts = Facts {
+            configuration: self.config.clone(),
+            ..Facts::default()
+        };
+        let mut seen = BTreeSet::new();
+        for unit in self.units {
+            let missing = || mismatch(Field::Unit(unit.clone())).refusal();
+            if !seen.insert(unit) {
+                return Err(missing());
+            }
+            let text = fetch(unit).ok_or_else(missing)?;
+            let build =
+                check_unit((unit, text.as_ref()), self, scanned).map_err(|why| why.refusal())?;
+            facts
+                .absorb(&build, text.as_ref().lines().skip(1))
+                .ok_or_else(|| FactsRefusal {
+                    cause: RefusalCause::FactsUnreadable,
+                    site: Some(self.config.cfg_name()),
+                    message: "the facts cannot be read".to_owned(),
+                })?;
+        }
+        Ok(facts)
     }
 
-    /// Read the file `<unit>.jsonl` of each expected unit from `dir`, then check them.
-    fn verify_dir(
+    fn read_dir(
         &self,
         dir: &Path,
         scanned: &BTreeMap<String, String>,
-    ) -> Result<(), Unavailable> {
-        let mut files = Vec::new();
-        for unit in self.units {
-            let text = std::fs::read_to_string(dir.join(format!("{unit}.jsonl")))
-                .map_err(|_| mismatch(Field::Unit(unit.clone())))?;
-            files.push((unit.clone(), text));
-        }
-        verify(&files, self, scanned)
+    ) -> Result<Facts, FactsRefusal> {
+        self.read(scanned, |unit| {
+            std::fs::read_to_string(dir.join(format!("{unit}.jsonl"))).ok()
+        })
     }
 }
 
@@ -92,21 +108,23 @@ fn same(build: &Value, key: &str, want: &str, field: Field) -> Result<(), Unavai
 
 /// One `[path, sha256]` pair of the `files` list.
 fn pair(entry: &Value) -> Option<(&str, &str)> {
-    let row = entry.as_array()?;
-    Some((row.first()?.as_str()?, row.get(1)?.as_str()?))
+    let [path, digest] = entry.as_array()?.as_slice() else {
+        return None;
+    };
+    Some((path.as_str()?, digest.as_str()?))
 }
 
 /// The last line is `{"k":"end","lines":N}` and N lines come before it: the file is not cut off.
 fn complete(unit: &str, text: &str) -> Result<(), Unavailable> {
-    let lines: Vec<&str> = text.lines().collect();
+    let mut lines = text.lines();
     let end: Option<Value> = lines
-        .last()
+        .next_back()
         .and_then(|line| serde_json::from_str(line).ok());
     let counted = end
         .filter(|end| end.get("k").and_then(Value::as_str) == Some("end"))
         .and_then(|end| end.get("lines").and_then(Value::as_u64));
     match counted {
-        Some(count) if count + 1 == lines.len() as u64 => Ok(()),
+        Some(count) if count == lines.count() as u64 => Ok(()),
         _ => Err(mismatch(Field::End(unit.to_string()))),
     }
 }
@@ -131,7 +149,7 @@ fn check_unit(
     (unit, text): (&str, &str),
     want: &Expected<'_>,
     scanned: &BTreeMap<String, String>,
-) -> Result<(), Unavailable> {
+) -> Result<Value, Unavailable> {
     complete(unit, text)?;
     let line = text.lines().next().unwrap_or_default();
     let build: Value = serde_json::from_str(line).map_err(|_| mismatch(Field::Build))?;
@@ -175,6 +193,7 @@ fn check_unit(
     let files = build
         .get("files")
         .and_then(Value::as_array)
+        .filter(|files| !files.is_empty())
         .ok_or_else(|| mismatch(Field::Build))?;
     for entry in files {
         let (path, sha) = pair(entry).ok_or_else(|| mismatch(Field::Build))?;
@@ -190,23 +209,7 @@ fn check_unit(
             return Err(mismatch(Field::SourceFile(path.to_string())));
         }
     }
-    Ok(())
-}
-
-fn verify(
-    files: &[(String, String)],
-    want: &Expected<'_>,
-    scanned: &BTreeMap<String, String>,
-) -> Result<(), Unavailable> {
-    if want.units.is_empty() {
-        return Err(mismatch(Field::Build));
-    }
-    for unit in want.units {
-        let found = files.iter().find(|(name, _)| name == unit);
-        let (name, text) = found.ok_or_else(|| mismatch(Field::Unit(unit.clone())))?;
-        check_unit((name, text), want, scanned)?;
-    }
-    Ok(())
+    Ok(build)
 }
 
 /// The verified written facts and their host target, or the cause that prevents their use.
@@ -254,16 +257,8 @@ fn read_receipts(
             members,
             excludes_tests,
         };
-        let name = run.config.cfg_name();
-        checked.insert(name.clone());
-        want.verify_dir(&run.dir, scanned)
-            .map_err(|why| why.refusal())?;
-        let mut facts = Facts::load_dir(&run.dir, &run.units).ok_or_else(|| FactsRefusal {
-            cause: RefusalCause::FactsUnreadable,
-            site: Some(name.clone()),
-            message: "the facts cannot be read".to_owned(),
-        })?;
-        facts.configuration = run.config.clone();
+        checked.insert(run.config.cfg_name());
+        let mut facts = want.read_dir(&run.dir, scanned)?;
         facts.analysis_written = analysis_written(analysis, verified_analysis, &want, scanned);
         all.push(facts);
     }
@@ -333,26 +328,16 @@ fn analysis_written(
     let mut matching = verified_analysis
         .iter()
         .filter(|item| item.0 == entry.run.config);
-    let verified = matching.next()?;
-    if matching.next().is_some() {
+    let (_, files) = matching.next()?;
+    if matching.next().is_some() || files.len() != units.len() {
         return None;
     }
-    let files: Vec<_> = verified
-        .1
-        .iter()
-        .map(|(name, text)| (name.clone(), text.clone()))
-        .collect();
-    verify(&files, &expected, scanned).ok()?;
-    if !files
-        .iter()
-        .all(|(_, text)| inventory_written(text) == Some(true))
-    {
-        return None;
-    }
-    let mut facts = Facts::default();
-    for (_, text) in &files {
-        facts.absorb(text)?;
-    }
+    let facts = expected
+        .read(scanned, |unit| {
+            let text = files.get(unit)?;
+            inventory_written(text)?.then_some(text)
+        })
+        .ok()?;
     let written = facts.written;
     written.has_modules().then_some(written)
 }
