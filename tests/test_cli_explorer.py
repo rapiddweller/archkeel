@@ -342,7 +342,8 @@ def test_mcp_main_passes_archkeel_version_to_fastmcp(
 ) -> None:
     import json
     import sys
-    from types import SimpleNamespace
+
+    from mcp_recording import record_server
 
     from archkeel import explorer_mcp
     from archkeel.cli import core_binary, core_explorer, core_target
@@ -368,19 +369,8 @@ def test_mcp_main_passes_archkeel_version_to_fastmcp(
     }
     seen: dict[str, object] = {}
 
-    class Server:
-        def __init__(self, name: str, *, version: str | None = None) -> None:
-            seen["name"] = name
-            seen["version"] = version
-
-        def tool(self, _operation: object) -> None:
-            pass
-
-        def run(self, transport: str) -> None:
-            seen["transport"] = transport
-
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setitem(sys.modules, "fastmcp", SimpleNamespace(FastMCP=Server))
+    record_server(monkeypatch, seen=seen)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
     monkeypatch.setattr(core_explorer, "locate_core", lambda: binary)
     monkeypatch.setattr(core_target, "confirm", lambda _: None)

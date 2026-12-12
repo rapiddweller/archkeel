@@ -19,6 +19,7 @@ from core_support import release_core  # noqa: F401
 from archkeel import explorer_mcp
 from archkeel.cli.core_only import run
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer_mcp_session import _ActiveSession
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_stories import list_stories, read_story, save_story
 
@@ -185,7 +186,7 @@ def _server(path: Path, root: Path) -> Any:
     server = fastmcp.FastMCP("hostile")
     explorer_mcp._query_tools(server, path, root)
     explorer_mcp._verdict_tools(server, path, root)
-    explorer_mcp._story_tools(server, path, root)
+    explorer_mcp._story_tools(server, _ActiveSession(path), root)
     return server
 
 

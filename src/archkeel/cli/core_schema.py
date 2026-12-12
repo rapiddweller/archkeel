@@ -20,7 +20,7 @@ from functools import cache
 from pathlib import Path
 from typing import Final
 
-from .core_json import CoreError
+from .core_json import CoreError, as_object
 
 _SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
@@ -89,6 +89,13 @@ def _schema(name: str) -> Mapping[str, object]:
     if not isinstance(value, dict):
         raise CoreError(f"the schema {name} is not an object")
     return value
+
+
+@cache
+def contract_definitions() -> dict[str, dict[str, object]]:
+    """Read the generated marker-6 definitions used in client guidance."""
+    definitions = as_object(_schema(_NODE6_NAME)["$defs"], "$defs")
+    return {name: as_object(value, name) for name, value in definitions.items()}
 
 
 def frame_variants(name: str) -> tuple[str, ...]:

@@ -7,13 +7,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import shutil
 import sys
 from collections.abc import Callable, Sequence
 from functools import cache
 from pathlib import Path
-from typing import Final, Protocol
+from typing import Final
 
 from .cli.core_binary import installed_version, locate_core
 from .cli.core_contract import (
@@ -24,44 +23,20 @@ from .cli.core_contract import (
     OUTCOMES,
     Cause,
 )
-from .cli.core_help import CONTRACT_OPERATIONS
-from .cli.core_json import CoreError
-from .cli.core_schema import schema_file
+from .cli.core_edit_schema import edit_operations
+from .cli.core_help import IDENTIFIER_FORMATS
+from .cli.core_json import CoreError, as_text_list
+from .cli.core_schema import contract_definitions
 from .explorer_mcp_session import (
     _contract_revision_call,
     _FingerprintResult,
+    _freshness_reason,
+    _Mode,
     _Session,
     _session_of,
     _unpack_fingerprint,
 )
 from .explorer_queries import Row, query
-
-EXISTING_MCP_TOOLS: Final[tuple[str, ...]] = (
-    "overview",
-    "map",
-    "children",
-    "search",
-    "relations",
-    "evidence",
-    "source",
-    "story",
-    "verdict",
-    "verify",
-    "findings",
-    "unknowns",
-    "windows",
-    "rules",
-    "proposals",
-    "verification",
-    "rescan",
-    "rule_catalog",
-    "stories",
-    "story_read",
-    "story_save",
-    "contract_revision",
-    "contract_read",
-    "contract_edit",
-)
 
 
 def _tax(code: str, summary: str, symptoms: str, detection: str, recovery: str) -> dict[str, str]:
@@ -162,13 +137,6 @@ _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
 _TAXONOMY_BY_CODE: Final[dict[str, dict[str, str]]] = {
     entry["code"]: entry for entry in _TAXONOMY_ENTRIES
 }
-_OPERATION_LINE: Final = re.compile(r"^\s{2}([a-z_]+)\s+(\{[^}]+\}|.+\})\s*(.*)$")
-
-
-class _ToolServer(Protocol):
-    """Minimal tool-registration surface shared by FastMCP and test doubles."""
-
-    def tool(self, fn: Callable[..., object]) -> object: ...
 
 
 def diagnostic_taxonomy() -> list[Row]:
@@ -187,49 +155,13 @@ def diagnostic_entry(code: str, *, detail: str | None = None) -> Row:
     return entry
 
 
-def _parse_operations_text(text: str) -> tuple[list[Row], dict[str, str]]:
-    operations: list[Row] = []
-    formats: dict[str, str] = {}
-    in_formats = False
-    for raw_line in text.splitlines():
-        if raw_line.strip() == "identifier formats:":
-            in_formats = True
-            continue
-        if in_formats:
-            if ":" in raw_line:
-                label, value = raw_line.strip().split(":", 1)
-                formats[label.strip()] = value.strip()
-            continue
-        match = _OPERATION_LINE.match(raw_line)
-        if match:
-            op, shape, note = match.groups()
-            row: Row = {"op": op, "shape": shape}
-            cleaned_note = note.strip()
-            if cleaned_note:
-                row["note"] = cleaned_note
-            operations.append(row)
-    return operations, formats
-
-
 @cache
 def contract_edit_schema_summary() -> Row:
-    """Derive authoritative `contract_edit` schema guidance from Core schemas and constants."""
-    schema_doc = json.loads(schema_file("archkeel-contract-6.schema.json").read_text("utf-8"))
-    defs = schema_doc.get("$defs", {})
-    operations, identifier_formats = _parse_operations_text(CONTRACT_OPERATIONS)
-
-    def _enum_values(name: str) -> list[str]:
-        raw = defs.get(name, {}).get("enum", [])
-        return [str(item) for item in raw] if isinstance(raw, list) else []
-
-    def _pattern(name: str) -> str | None:
-        raw = defs.get(name, {}).get("pattern")
-        return raw if isinstance(raw, str) else None
-
-    marker = _enum_values("Marker")
+    """Describe the Writer request format and the Core outcome contract."""
+    defs = contract_definitions()
     return {
         "schema_version": _EDIT_SCHEMA,
-        "contract_schema": marker[0] if marker else "archkeel-contract-6",
+        "contract_schema": as_text_list(defs["Marker"]["enum"], "Marker")[0],
         "initial_revision": INITIAL_REVISION,
         "max_edit_bytes": MAX_EDIT_BYTES,
         "authorization": AUTHORIZATION,
@@ -243,15 +175,13 @@ def contract_edit_schema_summary() -> Row:
             for name, row in OUTCOMES.items()
         },
         "causes": [cause.value for cause in Cause],
-        "operations": operations,
-        "identifier_formats": identifier_formats,
+        "operations": edit_operations(INITIAL_REVISION),
+        "identifier_formats": IDENTIFIER_FORMATS,
         "identifier_patterns": {
-            name: pattern
-            for name in ("ItemBinding", "OperationRef", "Slug", "Name")
-            if (pattern := _pattern(name)) is not None
+            name: defs[name]["pattern"] for name in ("ItemBinding", "OperationRef", "Slug", "Name")
         },
-        "decided_by_values": _enum_values("DecidedBy"),
-        "lifecycle_values": _enum_values("Lifecycle"),
+        "decided_by_values": defs["DecidedBy"]["enum"],
+        "lifecycle_values": defs["Lifecycle"]["enum"],
     }
 
 
@@ -293,27 +223,6 @@ def _core_identity(core_binary_path: Path | None = None) -> Row:
         "sha256": _sha256_of(binary),
         "error": None,
     }
-
-
-def _freshness_reason(session_mode: str, can_rescan: bool) -> tuple[bool, str]:
-    if session_mode == "discovery":
-        return False, ("Discovery rescan refreshes observations without verification or a verdict.")
-    if session_mode == "target":
-        return False, (
-            "Target mode reads declared contract intent only; rescan() refreshes the target "
-            "contract projection without collecting source code or running verification."
-        )
-    if session_mode == "pinned_snapshot":
-        return False, (
-            "Session is pinned to a static snapshot file; rescan() is disabled. Start "
-            "archkeel-mcp with --root (and optionally --system or --config) for live verification."
-        )
-    if can_rescan:
-        return True, (
-            "Live session supports rescan() to run a fresh verification scan and atomically "
-            "swap the active snapshot."
-        )
-    return False, "This MCP session has no rescan recipe configured."
 
 
 def _read_mcp_json_archkeel(mcp_json_path: Path) -> dict[str, object] | None:
@@ -401,7 +310,7 @@ def session_diagnostics(
     root: Path,
     *,
     fingerprint: Callable[[], _FingerprintResult] | None = None,
-    registered_tools: Sequence[str] | None = None,
+    registered_tools: Sequence[str] = (),
     expected_root: str = "",
     core_binary_path: Path | None = None,
 ) -> Row:
@@ -415,7 +324,7 @@ def session_diagnostics(
     identity: Row = dict(raw_ident) if isinstance(raw_ident, dict) else {}
 
     snapshot_kind = artifact.get("kind")
-    session_mode = "target" if snapshot_kind == "target" and not active.pinned else active.mode
+    session_mode = active.mode
     fresh_supported, fresh_reason = _freshness_reason(session_mode, active.can_rescan())
     verdict_freshness: object = None
     verdict_kind: object = "target" if snapshot_kind == "target" else None
@@ -439,7 +348,6 @@ def session_diagnostics(
                 detail=f"Session bound_worktree is {resolved_root}, expected {candidate}.",
             )
 
-    tools = list(registered_tools) if registered_tools is not None else list(EXISTING_MCP_TOOLS)
     core_ok = bool(core_info["available"])
     return {
         "server_version": installed_version(),
@@ -460,41 +368,18 @@ def session_diagnostics(
         "verdict_kind": verdict_kind,
         "worktree_match": worktree_match,
         "worktree_diagnostic": worktree_diagnostic,
-        "available_tools": tools,
+        "available_tools": list(registered_tools),
         "capabilities": {
             "contract_read": core_ok,
-            "contract_edit": core_ok,
+            "contract_edit": core_ok and "contract_edit" in registered_tools,
             "contract_edit_authorizes": False,
-            "target_projection_rescan": session_mode == "target" and active.can_rescan(),
+            "target_projection_rescan": session_mode == _Mode.TARGET and active.can_rescan(),
             "fresh_verification_rescan": fresh_supported,
             "verification_queries": snapshot_kind == "verification",
-            "system_scope": session_mode == "live_system",
-            "story_playback": True,
+            "system_scope": session_mode == _Mode.LIVE_SYSTEM,
+            "story_playback": "story_read" in registered_tools,
+            "story_save": "story_save" in registered_tools,
         },
         "contract_edit_schema": contract_edit_schema_summary(),
         "diagnostic_taxonomy": diagnostic_taxonomy(),
     }
-
-
-def register_session_diagnostics(
-    server: _ToolServer,
-    source: Path | _Session,
-    root: Path,
-    fingerprint: Callable[[], _FingerprintResult] | None = None,
-    *,
-    registered_tools: Sequence[str] | None = None,
-) -> None:
-    """Register the `session_info` diagnostic tool on an MCP server."""
-    tool_names = tuple(dict.fromkeys([*(registered_tools or EXISTING_MCP_TOOLS), "session_info"]))
-
-    def session_info(expected_root: str = "") -> Row:
-        """Inspect MCP server version, Core binary identity, session mode, and diagnostics."""
-        return session_diagnostics(
-            source,
-            root,
-            fingerprint=fingerprint,
-            registered_tools=tool_names,
-            expected_root=expected_root,
-        )
-
-    server.tool(session_info)

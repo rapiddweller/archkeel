@@ -12,7 +12,6 @@ import { boardEdgeTypes, boardNodeTypes, Legend, Markers, type BoardEdge, type B
 import { placeEdgeLabel, shiftRoute, type Rectangle } from "./uml-geometry.js";
 import { buildInterfaceLayout, buildUmlLayout, cardName, connectionsOf, ownerCoordinates, type UmlCard, type UmlDrawing, type UmlLine } from "./uml-layout.js";
 
-type Layout = Placement;
 const noPositions: ReadonlyMap<string, XYPosition> = new Map();
 const fitOptions = { padding: 0.1, maxZoom: 1.15 };
 const zero = { x: 0, y: 0 };
@@ -31,7 +30,7 @@ function relationDescription(line: UmlLine, source: string, target: string) {
   }
 }
 
-function drawingGeometry(drawing: UmlDrawing, layout: Layout, positions: ReadonlyMap<string, XYPosition>, named: boolean, labelFor?: string | null) {
+function drawingGeometry(drawing: UmlDrawing, layout: Placement, positions: ReadonlyMap<string, XYPosition>, named: boolean, labelFor?: string | null) {
   const moved = new Map<string, XYPosition>();
   const boxes = new Map<string, Rectangle>();
   const offsets = new Map<string, XYPosition>();
@@ -157,19 +156,18 @@ function ViewportSync({
 
 // What a caller decides about a board: the title, which card holds the selection and the actions.
 interface BoardBehavior {
+  changes?: DesignBoardProps["changes"];
   title: string;
   actions: BoardActions;
   isSelected(card: UmlCard): boolean;
-  /** A selected dependency line shows only while no card or interface holds the selection. */
   lineMayShow: boolean;
   clear(): void;
   legend: boolean;
-  /** Notes drawn inside the board, for example the proposal banner. */
   notes?: ReactNode;
 }
 
 type PlacedProps = {
-  drawing: UmlDrawing; layout: Layout; named: boolean; behavior: BoardBehavior;
+  drawing: UmlDrawing; layout: Placement; named: boolean; behavior: BoardBehavior;
   /** Where a person moved cards on this page. The caller owns them. */
   positions: ReadonlyMap<string, XYPosition>;
   onMove(card: string, point: XYPosition): void;
@@ -228,15 +226,21 @@ export function PlacedBoard({
   // A new node object makes React Flow drop its edges until it measures the nodes again.
   const flags = nodes.map(node => isSelected(node.data.card));
   const flagKey = flags.join();
-  const shownNodes = useMemo(() => nodes.map((node, index) => ({ ...node, selected: flags[index] })),
-    [nodes, flagKey]); // `flagKey` stands for `flags`.
+  const shownNodes = useMemo(() => nodes.map((node, index) => {
+    const card = node.data.card;
+    const mark = "item" in card && behavior.changes?.cards.get(card.item.id);
+    return { ...node, selected: flags[index], className: mark ? `ak-change-${mark}` : undefined };
+  }), [nodes, flagKey, behavior.changes]); // `flagKey` stands for `flags`.
   const edges = drawing.lines.flatMap((line): BoardEdge[] => {
     const { id, source, target } = line;
     const route = routes.get(id);
     const from = drawing.cards.get(source);
     const to = drawing.cards.get(target);
     if (!route || !from || !to) return [];
+    const dep = line.dependency;
+    const mark = dep && behavior.changes?.links.get(dep.source.id)?.get(dep.target.id);
     return [{
+      className: mark ? "ak-link-changed" : undefined,
       id, source, target, type: "umlLine", selectable: false, focusable: Boolean(line.dependency),
       selected: lineMayShow && selectedLine === id, zIndex: 2,
       ariaRole: line.dependency ? "button" : "img",
@@ -315,7 +319,7 @@ function designBehavior(props: DesignBoardProps, named: boolean): BoardBehavior 
   const items = interfaceItems(scope.interfaces);
   const proposals = named ? items.filter(definition => definition.proposal) : [];
   return {
-    title: boardTitle(scope),
+    title: boardTitle(scope), changes: props.changes,
     actions: { onSelect, onSelectInterface, onOpenComponent, onSelectDependency, operationStatus: props.operationStatus },
     isSelected(card) {
       switch (card.kind) {
@@ -405,6 +409,12 @@ export function UmlBoard(input: DesignBoardProps) {
       : null;
 
   const activeDrawing = activeBoard?.drawing ?? drawing;
+  const focused = useRef<typeof input.focusChange>(undefined);
+  useEffect(() => {
+    if (!input.focusChange || focused.current === input.focusChange || !layout) return;
+    const card = [...drawing.cards.values()].find(c => "item" in c && c.item.id === input.focusChange?.id);
+    if (card) { focused.current = input.focusChange; fit(card.id); }
+  }, [input.focusChange, drawing, layout]);
   const layers = [...activeDrawing.cards.values()].filter(card => card.kind === "layer");
   const activeLayout = activeBoard?.layout ?? layout;
   const activeFocus = layers.length && focus?.page === storageKey ? activeDrawing.cards.get(focus.card) : undefined;

@@ -7,7 +7,7 @@ import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-m
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
 import { DesignCanvas } from "../shell/DesignCanvas.js";
 import { InspectorPanel } from "../shell/InspectorPanel.js";
-import { ChangesView } from "./ChangesView.js";
+import { ActivityButton, ChangesView, RevisionNotice } from "./ChangesView.js";
 import { ContractEditor } from "./ContractEditor.js";
 import { useContractDraft, type ContractDraft } from "./useContractDraft.js";
 import type { InspectorTab } from "../shell/InspectorPanel.js";
@@ -173,14 +173,14 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     nextPositions: Parameters<typeof collectDeclaredLayoutPositions>[0],
     reset = false,
   ) => {
-    if (!contractDraft.tree || contractDraft.draft.length > 0) return;
+    if (!contractDraft.tree || contractDraft.liveStatus === "syncing" || contractDraft.draft.length > 0) return;
     const declaredIds = new Set(Object.values(contractDraft.tree.documents).map(doc => doc.id));
     const layoutPlaces = collectDeclaredLayoutPositions(nextPositions, declaredIds);
     if (layoutPlaces.length > 0 || reset) void contractDraft.persistLayout(layoutPlaces);
   }, [contractDraft]);
 
   const workspace = useWorkspace({
-    artifact, active: !storyActive, contractSnapshot, rescanning, artifactVersion,
+    artifact, active: !storyActive, contractSnapshot, checkedRevision: contractDraft.checkedRevision, rescanning, artifactVersion,
     onPersistLayout: persistLayoutCallback, contractFailed: contractDraft.loadError !== null,
     interfaceProvider: detail?.provider ?? null, interfaceAccess: detail?.access ?? null,
     contractIssues: contractDraft.tree?.issues ?? [],
@@ -225,11 +225,19 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const sourceCommit = identity?.git_head ? `${identity.git_head.slice(0, 8)}${identity.dirty ? " (dirty)" : ""}` : null;
   const contractDigest = identity?.contract_digest?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
   const evaluatedRevision = workspace.verificationSummary?.contractRevision ?? null;
-  const liveArchRevision = contractDraft.tree?.architecture_revision ?? null;
-  const snapshotHistorical = verified && liveArchRevision !== null && evaluatedRevision !== null && liveArchRevision !== evaluatedRevision;
+  const snapshotHistorical = verified && workspace.verificationSummary?.kind === "historical";
   const exploreInterfaces = !target && detail !== null;
   useEffect(() => { setDetail(null); }, [mode, response?.snapshot, response?.parent, selection?.id, edge?.id, bundle?.source.id, bundle?.target.id, bundle?.kind]);
-  const externalChange = contractDraft.tree !== null && contractDraft.onDisk !== null && contractDraft.onDisk !== contractDraft.tree.revision;
+  const [focusChange, setFocusChange] = useState<{ id: string }>();
+  function showChanges() { onTab("changes"); setShowInspector(true); setShowTree(false); }
+  function showChange(id: string) {
+    const item = workspace.tree?.items.get(id);
+    if (!item) return;
+    const parent = item.parent && workspace.tree?.items.get(item.parent);
+    if (parent && !designScope?.members.some(member => member.id === id)) workspace.open(parent);
+    selectComponent(id);
+    setFocusChange({ id });
+  }
 
   const incomplete = !target && response && (coverage?.complete !== true || coverage.truncated === true);
   const activeError = target ? error ?? workspace.treeError ?? design.error ?? (!design.scope ? contractDraft.loadError : null) : error;
@@ -313,7 +321,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
       </div>
           <button type="button" id="story" hidden={target} aria-pressed={storyActive}
             onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Scenarios</button>
-      <span className="studio-artifact" id="artifact-banner" hidden={!target}>{targetLabel}</span>
+      <span className="studio-artifact" id="artifact-banner" title={targetLabel} hidden={!target}>{targetLabel}</span>
       <div className="studio-provenance" hidden={target}>
         <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
           {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
@@ -324,6 +332,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         </span>
       </div>
       {target ? <>
+        <ActivityButton draft={contractDraft} open={showChanges} />
         <LiveRefreshButton draft={contractDraft} />
         <button type="button" id="studio-check-revision" className="studio-control"
           title="Check whether the contract changed on disk"
@@ -332,7 +341,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           disabled={contractDraft.busy}
           title="Reload contract from disk without scanning source"
           onClick={() => void onReloadContract()}>Reload</button>
-        {snapshotHistorical ? <button type="button" id="studio-rescan-source" className="studio-control"
+        {snapshotHistorical && contractDraft.liveStatus !== "syncing" ? <button type="button" id="studio-rescan-source" className="studio-control"
           disabled={rescanning} onClick={() => void onRescanSource()}>
           {rescanning ? "Rescanning…" : "Rescan source"}
         </button> : null}
@@ -352,18 +361,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         </div>
       </details>
     </header>
-    {externalChange && contractDraft.tree && contractDraft.onDisk ? <div id="studio-revision-banner"
-      className="studio-revision-banner" role="alert">
-      <span>
-        Contract changed on disk: loaded <code title={contractDraft.tree.revision}>{contractDraft.tree.revision.slice(0, 12)}</code>
-        {" → "}on disk <code title={contractDraft.onDisk}>{contractDraft.onDisk.slice(0, 12)}</code>.
-        {contractDraft.draft.length > 0
-          ? ` Your ${contractDraft.draft.length} pending ${contractDraft.draft.length === 1 ? "edit is" : "edits are"} kept; saving against the old revision is refused.`
-          : " Reload to refresh Design views without a source scan."}
-      </span>
-      <button type="button" id="studio-reload-contract" disabled={contractDraft.busy}
-        onClick={() => void onReloadContract()}>Reload contract</button>
-    </div> : null}
+    <RevisionNotice draft={contractDraft} reload={onReloadContract} />
     <main className="studio-main" hidden={storyActive}>
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
@@ -411,6 +409,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           {exploreInterfaces && !designScope ? <p role="status">No matching evaluated interface. Return to Architecture or rescan the project.</p>
             : target || exploreInterfaces ? <DesignCanvas key={activeViewportKey}
             dropped={design.dropped} authoring={target ? authoring : undefined} board={designScope && {
+              changes: target ? contractDraft.change : null, focusChange,
               scope: designScope, selectedId, selectedInterfaceId, onSelectInterface: selectInterface,
               onSelect: selectComponent, onOpenComponent: open,
               onSelectDependency: dependency => workspace.selectEdge(dependency.edge),
@@ -459,10 +458,10 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null}
           edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={enforcement} />}
-          changes={<ChangesView draft={contractDraft} />} pending={contractDraft.draft.length} />
+          changes={<ChangesView draft={contractDraft} snapshot={workspace.verificationSummary?.snapshot} show={target ? showChange : undefined} />} pending={contractDraft.draft.length} />
       </div>
       <VerificationPanel available={verified} verification={workspace.verification}
-        loadedRevision={contractDraft.tree?.architecture_revision ?? null} rescanning={rescanning}
+        summary={workspace.verificationSummary} rescanning={rescanning}
         open={verificationOpen} onOpenChange={setVerificationOpen}
         verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
         onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} onOpen={open}

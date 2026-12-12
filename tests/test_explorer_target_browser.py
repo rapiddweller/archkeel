@@ -115,8 +115,8 @@ def test_an_empty_target_says_that_no_component_is_declared(
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait(
-            "document.querySelector('.studio-canvas-note')?.textContent"
-            " === 'No components in this scope.'"
+            "document.querySelector('.studio-canvas-note')?.checkVisibility() && "
+            "/no .*components/i.test(document.querySelector('.studio-canvas-note').innerText)"
         )
         assert not page.evaluate("""document.querySelector('[data-component-id^="component:"]')""")
         assert page.evaluate("document.getElementById('artifact-banner').hidden") is False

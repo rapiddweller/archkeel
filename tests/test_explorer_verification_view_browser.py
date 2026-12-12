@@ -42,7 +42,9 @@ def test_the_view_shows_a_fail_beside_an_unknown_and_goes_historical(
     files = _plants()
     files[ENTITIES] = files[ENTITIES] + EVAL_LINE
     with _scan(release_core, tmp_path / "cache", files) as scan:
-        server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
+        server = _ExplorerServer(
+            scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint, core=lambda: release_core
+        )
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
             running = pool.submit(server.serve_forever)
             try:

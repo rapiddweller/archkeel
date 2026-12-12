@@ -16,10 +16,10 @@ import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
 from urllib.request import urlopen
 
 import pytest
+from mcp_recording import record_server
 from test_explorer_verdict import Scan, _scan
 
 from archkeel import explorer_mcp
@@ -118,18 +118,8 @@ def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
             finally:
                 server.shutdown()
                 running.result(timeout=5)
-    registered: dict[str, Callable] = {}
-
-    class Server:
-        def __init__(self, *_: object, **__: object) -> None: ...
-
-        def tool(self, operation: Callable) -> None:
-            registered[operation.__name__] = operation
-
-        def run(self, transport: str) -> None: ...
-
     with pytest.MonkeyPatch.context() as patch:
-        patch.setitem(sys.modules, "fastmcp", SimpleNamespace(FastMCP=Server))
+        registered = record_server(patch)
         patch.setattr(
             sys,
             "argv",

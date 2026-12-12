@@ -95,11 +95,11 @@ def test_the_python_uml_fixture_holds_only_the_sites_that_the_collector_lacks(
     states no `creates` and no `instance_of` site, so exactly those two assessments hold the row.
     """
     code, envelope = run("validate", "--root", str(_copy(tmp_path, "H-uml")))
-    assert _rows(envelope) == {
-        PYTHON_ROW: ["uml_target", "UNKNOWN"],
-        "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
-        "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
-    }
+    rows = _rows(envelope)
+    assert rows[PYTHON_ROW] == ["uml_target", "UNKNOWN"]
+    assert rows["FIXED-RUNTIME-LOAD"] == ["fixed_runtime_load", "PASS"]
+    assert rows["WINDOWS-ACCEPTED"] == ["windows_accepted", "PASS"]
+    assert {rule for rule, (_, verdict) in rows.items() if verdict != "PASS"} == {PYTHON_ROW}
     reason = envelope["frame"]["explained"][PYTHON_ROW]
     assert "2 assessments cannot be decided" in reason, reason
     assert "unresolved creates site" in reason and "unresolved instance_of site" in reason, reason

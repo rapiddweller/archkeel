@@ -103,6 +103,10 @@ function isInterfaceImplementation(value: unknown): boolean {
 
 export function decodeReviewResponse(value: unknown): ReviewResponse {
   if (!isRecord(value) || typeof value.snapshot !== "string" || typeof value.snapshot_id !== "string" ||
+      (value.missing_topology_components !== undefined && !isStringList(value.missing_topology_components)) ||
+      (value.coverage != null && (!isRecord(value.coverage) ||
+        (value.coverage.complete !== null && typeof value.coverage.complete !== "boolean") ||
+        (value.coverage.truncated !== null && typeof value.coverage.truncated !== "boolean"))) ||
       typeof value.verification_mode !== "string" || typeof value.verification_evidence_present !== "boolean" ||
       !isNullableString(value.missing_verification_evidence) ||
       !isNullableString(value.live_contract_revision) || !isNullableString(value.evaluated_contract_revision) ||

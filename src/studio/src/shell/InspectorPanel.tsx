@@ -17,7 +17,7 @@ export function InspectorPanel({ treeOpen, design, tab, onTab, inspector, contra
     inspector: useRef<HTMLButtonElement>(null), contract: useRef<HTMLButtonElement>(null),
     edit: useRef<HTMLButtonElement>(null), changes: useRef<HTMLButtonElement>(null),
   };
-  const labels = { inspector: "Inspector", contract: "Contract JSON", edit: "Edit", changes: `Changes (${pending})` };
+  const labels = { inspector: "Inspector", contract: "Contract JSON", edit: "Edit", changes: pending ? `Changes (${pending})` : "Changes" };
   return <Drawer side="right" besideTree={treeOpen} hiddenOnSmallScreen={hiddenOnSmallScreen}>
     <div className="studio-panel-tabs" role="tablist" aria-label="Inspector tabs" onKeyDown={event => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;

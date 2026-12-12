@@ -30,7 +30,7 @@ def _mcp(root: Path) -> dict[str, Callable]:
         def tool(self, operation: Callable) -> None:
             registered[operation.__name__] = operation
 
-    explorer_mcp._contract_tools(Server(), root)
+    explorer_mcp._contract_tools(Server(), root, mode="live_part")
     return registered
 
 
@@ -155,6 +155,12 @@ def test_external_mcp_revision_is_detected_automatically_without_rescan_or_overw
             # Without focus or clicks, the lightweight revision check detects the MCP write.
             editor.wait("document.getElementById('ce-changed') !== null", timeout=10)
             assert done["revision"][:12] in editor.text("ce-changed")
+            assert (
+                editor.page.evaluate(
+                    "document.querySelector('.studio-freshness').dataset.snapshotKind"
+                )
+                == "historical"
+            )
             assert editor.page.evaluate("window.__revReads >= 1")
             assert editor.page.evaluate("window.__treeReads") == 0
             assert editor.page.evaluate("window.__rescans") == 0
@@ -163,12 +169,32 @@ def test_external_mcp_revision_is_detected_automatically_without_rescan_or_overw
                 == loaded
             )
             assert "1 pending edit." in editor.text("ce-pending")
-            # Explicit Reload reads the new contract tree cleanly without rescanning.
+            # A dirty reload must show the exact base and pending edits before replacing the base.
             editor.press("ce-reload")
+            editor.wait("document.getElementById('review-accept') !== null")
+            content = editor.page.evaluate("document.querySelector('.design-review').innerText")
+            assert loaded[:12] in content and done["revision"][:12] in content
+            assert "Written by MCP." in content and "Pending local edit." in content
+            assert loaded[:12] in editor.text("ce-revision")
+            # Cancel while the confirmation read is outstanding. It cannot change the base.
+            editor.page.evaluate(
+                "const fetchNow = window.fetch; window.fetch = (url, init) => {"
+                " if (!String(url).includes('/contract/revision')) return fetchNow(url, init);"
+                " window.fetch = fetchNow; return new Promise(resolve => {"
+                " window.finishReview = () => resolve(fetchNow(url, init)); }); };"
+            )
+            editor.press("review-accept")
+            editor.page.evaluate("document.querySelector('.design-review footer button').click()")
+            editor.page.evaluate("window.finishReview()")
+            editor.wait("document.querySelector('.design-review') === null")
+            editor.press("ce-reload")
+            editor.wait("document.getElementById('review-accept') !== null")
+            assert loaded[:12] in editor.text("ce-revision")
+            editor.press("review-accept")
             wanted = json.dumps(done["revision"])
             editor.wait(f"document.getElementById('ce-revision').dataset.revision === {wanted}")
             editor.wait("document.getElementById('ce-changed') === null")
-            assert editor.page.evaluate("window.__treeReads") == 1
+            assert editor.page.evaluate("window.__treeReads") == 2
             assert editor.page.evaluate("window.__rescans") == 0
             assert "1 pending edit." in editor.text("ce-pending")
             editor.fill("ce-component", "b")

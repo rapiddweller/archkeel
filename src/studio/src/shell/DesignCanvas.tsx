@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { DesignBoardProps } from "../design-model/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
@@ -14,7 +14,8 @@ export interface DesignAuthoringProps {
   readonly available: boolean;
   providerOperations(providerContractId: string): readonly string[];
   existingGrant(consumerContractId: string, providerContractId: string): ExistingGrantInfo | null;
-  onAddComponent(input: { id: string; directory: string; responsibilities: readonly string[] }): void;
+  renderComponentForm(parentId: string, close: () => void): ReactNode;
+  readonly pendingComponents: ReactNode;
   onStageGrant(input: {
     consumerId: string;
     providerId: string;
@@ -39,10 +40,13 @@ export function DesignCanvas({ board, dropped, authoring }: {
   authoring?: DesignAuthoringProps;
 }) {
   const [tool, setTool] = useState<CanvasTool>("select");
-  const [addOpen, setAddOpen] = useState(false);
-  const [newId, setNewId] = useState("");
-  const [newDir, setNewDir] = useState("");
-  const [newResp, setNewResp] = useState("");
+  const [addParent, setAddParent] = useState<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const addOpen = addParent !== null;
+  function closeAdd() {
+    setAddParent(null);
+    addButton.current?.focus();
+  }
   const [connectSource, setConnectSource] = useState<StudioItem | null>(null);
   const [connectTarget, setConnectTarget] = useState<StudioItem | null>(null);
   const [selectedOps, setSelectedOps] = useState<readonly string[]>([]);
@@ -64,7 +68,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
     if (tool !== "connect" && !addOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (addOpen) setAddOpen(false);
+      if (addOpen) closeAdd();
       else if (tool === "connect") cancelConnect();
     };
     window.addEventListener("keydown", onKey);
@@ -113,10 +117,16 @@ export function DesignCanvas({ board, dropped, authoring }: {
       {canAuthor ? <>
         <hr />
         <button type="button" id="design-tool-add-component" aria-label="Add component" title="Add component"
-          aria-pressed={addOpen} onClick={() => { setAddOpen(open => !open); if (tool === "connect") cancelConnect(); }}>+</button>
+          ref={addButton} aria-expanded={addOpen} aria-controls={addOpen ? "design-add-component-form" : undefined}
+          onClick={() => {
+            if (addOpen) return closeAdd();
+            if (tool === "connect") cancelConnect();
+            const parent = board?.selectedId ? findScopeItem(board, board.selectedId) : null;
+            setAddParent(board ? contractIdOf(parent?.kind === "component" ? parent : board.scope.owner) : "");
+          }}>+</button>
         <button type="button" id="design-tool-connect" aria-label="Connect components" title="Connect components (consumer → provider)"
           aria-pressed={tool === "connect"} onClick={() => {
-            setAddOpen(false);
+            setAddParent(null);
             if (tool === "connect") cancelConnect();
             else { setConnectSource(null); setConnectTarget(null); setTool("connect"); }
           }}>⇄</button>
@@ -130,37 +140,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
       </span>
       <button type="button" onClick={cancelConnect}>Cancel</button>
     </div> : null}
-    {addOpen && authoring ? <form className="studio-author-popover" id="design-add-component-form" aria-label="Add component"
-      onSubmit={event => {
-        event.preventDefault();
-        const id = newId.trim();
-        const directory = newDir.trim();
-        const responsibilities = newResp.split("\n").map(line => line.trim()).filter(Boolean);
-        if (!id || !directory) return;
-        authoring.onAddComponent({ id, directory, responsibilities });
-        setNewId("");
-        setNewDir("");
-        setNewResp("");
-        setAddOpen(false);
-      }}>
-      <h3>Add component</h3>
-      <label>Component ID
-        <input id="design-add-id" type="text" value={newId} placeholder="e.g. billing"
-          onChange={event => setNewId(event.currentTarget.value)} required />
-      </label>
-      <label>Directory
-        <input id="design-add-dir" type="text" value={newDir} placeholder="e.g. src/billing"
-          onChange={event => setNewDir(event.currentTarget.value)} required />
-      </label>
-      <label>Responsibilities (one per line)
-        <textarea id="design-add-resp" rows={3} value={newResp} placeholder="Own invoice generation."
-          onChange={event => setNewResp(event.currentTarget.value)} />
-      </label>
-      <div className="studio-author-actions">
-        <button type="submit" id="design-add-submit">Stage component</button>
-        <button type="button" onClick={() => setAddOpen(false)}>Cancel</button>
-      </div>
-    </form> : null}
+    {addOpen && canAuthor ? authoring.renderComponentForm(addParent, closeAdd) : null}
     {connectSource && connectTarget && authoring ? <form className="studio-author-popover" id="design-connect-form"
       aria-label="Connect components" onSubmit={event => {
         event.preventDefault();
@@ -192,8 +172,9 @@ export function DesignCanvas({ board, dropped, authoring }: {
       </div>
     </form> : null}
     {wrappedBoard ? <div className="studio-canvas-view">
+      {authoring?.pendingComponents}
       <UmlBoard {...wrappedBoard} panMode={tool === "pan"} />
-      {wrappedBoard.scope.view !== "interface" && wrappedBoard.scope.members.length === 0 ? <p className="studio-canvas-note">No components in this scope.</p> : null}
+      {wrappedBoard.scope.view !== "interface" && wrappedBoard.scope.members.length === 0 ? <p className="studio-canvas-note">No saved components in this scope.</p> : null}
     </div> : null}
     {dropped ? <p className="studio-dependency-notice" role="note">
       {dropped} {dropped === 1 ? "dependency has" : "dependencies have"} an unknown end and cannot be drawn.

@@ -9,14 +9,14 @@
   ],
   "layer": "foundation",
   "modules": [
-    "studio.studio.src.api.contract_x2d_overview_x2e_ts",
-    "studio.studio.src.api.studio_x2d_api_x2d_contract_x2e_ts",
-    "studio.studio.src.api.studio_x2d_api_x2d_map_x2e_ts",
-    "studio.studio.src.api.studio_x2d_api_x2d_records_x2e_ts",
-    "studio.studio.src.api.studio_x2d_api_x2d_review_x2e_ts",
-    "studio.studio.src.api.studio_x2d_api_x2d_source_x2e_ts",
-    "studio.studio.src.api.studio_x2d_api_x2d_verification_x2e_ts",
-    "studio.studio.src.api.studio_x2d_api_x2e_ts"
+    "studio.src.studio.src.api.contract_x2d_overview_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_contract_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_map_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_records_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_review_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_source_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2d_verification_x2e_ts",
+    "studio.src.studio.src.api.studio_x2d_api_x2e_ts"
   ],
   "requires": [
     {
@@ -24,7 +24,7 @@
       "rationale": "Name the design records that the contract-document reply carries.",
       "through": [],
       "modules": [
-        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
+        "studio.src.studio.src.design_x2d_model.contracts_x2e_ts"
       ]
     },
     {
@@ -32,12 +32,12 @@
       "rationale": "Check the type shape of a reply with the one shape reader of the model.",
       "through": [],
       "modules": [
-        "studio.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts",
-        "studio.studio.src.model.review_x2d_model_x2e_ts",
-        "studio.studio.src.model.story_x2d_model_x2e_ts",
-        "studio.studio.src.model.studio_x2d_model_x2e_ts",
-        "studio.studio.src.model.type_x2d_shape_x2e_ts",
-        "studio.studio.src.model.verification_x2d_model_x2e_ts"
+        "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.story_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.type_x2d_shape_x2e_ts",
+        "studio.src.studio.src.model.verification_x2d_model_x2e_ts"
       ]
     },
     {

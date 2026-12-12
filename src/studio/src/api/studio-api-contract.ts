@@ -1,8 +1,6 @@
-import { CAUSES, OUTCOMES, type ContractEdit, type ContractTree, type EditAnswer } from "../model/contract-edit-model.js";
+import { CAUSES, OUTCOMES, type ContractEdit, type ContractTree, type EditAnswer, type DesignActivity, type WriterReceipt } from "../model/contract-edit-model.js";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord, isStringList } from "./studio-api-records.js";
 
 function nullableText(value: unknown): value is string | null {
   return value === null || typeof value === "string";
@@ -59,9 +57,20 @@ export async function rescanViews(): Promise<void> {
   throw new Error(isRecord(value) && typeof value.error === "string" ? value.error : `HTTP ${response.status}`);
 }
 
-// The revision alone, for focus, visibility and periodic checks: no tree is moved for it.
-export async function readContractRevision(): Promise<string | null> {
+function isReceipt(value: unknown): value is WriterReceipt {
+  return isRecord(value) && typeof value.client === "string" && typeof value.before === "string" &&
+    typeof value.after === "string" && typeof value.operation === "string" && nullableText(value.component);
+}
+
+function isActivity(value: unknown): value is DesignActivity {
+  return isRecord(value) && isStringList(value.connected) && Array.isArray(value.receipts) && value.receipts.every(isReceipt);
+}
+
+// A missing activity cache must never prevent revision checks.
+export async function readContractRevision(): Promise<{ revision: string; architecture_revision: string | null; activity: DesignActivity | null }> {
   const response = await fetch("/api/v1/contract/revision", { cache: "no-store" });
   const value: unknown = await response.json();
-  return isRecord(value) && typeof value.revision === "string" ? value.revision : null;
+  if (!response.ok || !isRecord(value) || typeof value.revision !== "string") throw new Error("Cannot check revision.");
+  return { revision: value.revision, architecture_revision: typeof value.architecture_revision === "string" ? value.architecture_revision : null,
+    activity: isActivity(value.activity) ? value.activity : null };
 }

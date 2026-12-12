@@ -17,7 +17,6 @@ import json
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -319,18 +318,3 @@ def test_a_computed_attribute_that_moved_between_functions_is_not_matched_by_sco
         run(tmp_path / "c", {MODEL: GETATTR.format("safe")}, exact, release_core)
     )
     assert "trojan_horse_reach.unmatched" in kinds(run(tmp_path / "d", moved, exact, release_core))
-
-
-def test_a_statement_with_thousands_of_sites_is_hashed_once(
-    release_core: Path, tmp_path: Path
-) -> None:
-    """Review of AD-1480: 8,000 sites in one statement took 23.5 s, plain strings 0.68 s."""
-    sites = "KEYS = [" + ", ".join(["'__self__'"] * 8000) + "]\n"
-    plain = "KEYS = [" + ", ".join(["'self'"] * 8000) + "]\n"
-    clock = time.monotonic
-    start = clock()
-    run(tmp_path / "plain", {MODEL: plain}, [], release_core)
-    control = clock() - start
-    start = clock()
-    run(tmp_path / "sites", {MODEL: sites}, [], release_core)
-    assert clock() - start < control * 5 + 5

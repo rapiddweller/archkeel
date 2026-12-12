@@ -198,6 +198,9 @@ export function scopeFromPublished(
     return false;
   }
   for (const relation of relations) {
+    if (relation.kind !== "requires" || typeof relation.binding === "object") {
+      throw new Error("Expected a declared dependency on the Design board.");
+    }
     if (seen.has(relation.id)) continue;
     seen.add(relation.id);
     const source = drawn.get(relation.source) ?? items.get(relation.source);
@@ -215,7 +218,7 @@ export function scopeFromPublished(
     if (!drawn.has(target.id)) context.set(target.id, target);
     // The relations query preserves individual grants; the map can group them.
     const edge = {
-      ...relation, drawn: true, origin: "declared",
+      ...relation, binding: relation.binding, drawn: true, origin: "declared",
       scope_class: drawn.has(source.id) && drawn.has(target.id) ? "internal" : "boundary",
     } satisfies DesignDependency["edge"];
     // Consume P1's explicit semantic fields directly without heuristic re-derivation.

@@ -44,6 +44,8 @@ def generator_inputs() -> list[Path]:
         ROOT / "schema/archkeel-contract-6.schema.json",
         STUDIO / "generate-schema.mjs",
         STUDIO / "generate-contract.mjs",
+        ROOT / "src/archkeel/cli/core_edit_schema.py",
+        ROOT / "tools/studio_ui.py",
     ]
 
 
@@ -53,6 +55,7 @@ def generated_outputs() -> list[Path]:
         STUDIO / "src/api/map-page-validate.ts",
         STUDIO / "src/design-interface/contract-6.ts",
         STUDIO / "src/design-interface/contract-validate.ts",
+        STUDIO / "src/model/writer-edit.ts",
     ]
 
 
@@ -75,7 +78,6 @@ def assets_are_current() -> bool:
     builders = (
         STUDIO / "tsconfig.json",
         STUDIO / "package-lock.json",
-        Path(__file__),
         ROOT / "tools/browser-runtime/package-lock.json",
     )
     outputs = [ASSETS / file for file in (BUNDLE, BUNDLE_CSS, LICENSES)]
@@ -136,9 +138,43 @@ def generate_contract_files(node: str, types: Path, validator: Path) -> None:
     )
 
 
+def generate_writer_edits(output: Path) -> None:
+    """Give Studio the same operation names and fields as CLI and MCP.
+
+    The forms narrow the nested payloads they can author. A new field definition
+    must have a known TypeScript type before the generated module can compile.
+    """
+    from archkeel.cli.core_edit_schema import EDIT_FIELDS
+    from archkeel.cli.core_schema import contract_definitions
+
+    definitions = contract_definitions()
+    lines = [
+        "// Generated from core_edit_schema.py by tools/studio_ui.py.",
+        "export type WriterEdit<Operation, DataType, Grant, Rule, Position> =",
+    ]
+    for op, fields in EDIT_FIELDS.items():
+        members = [f'op: "{op}"']
+        for field in fields:
+            definition = definitions.get(field.definition, {})
+            kind = field.definition
+            if definition.get("type") == "string":
+                options = definition.get("enum")
+                kind = (
+                    " | ".join(map(json.dumps, options)) if isinstance(options, list) else "string"
+                )
+            if field.array:
+                kind = f"ReadonlyArray<{kind}>"
+            if field.nullable:
+                kind += " | null"
+            members.append(f"{field.key}: {kind}")
+        lines.append("  | { " + "; ".join(members) + " }")
+    output.write_text("\n".join(lines) + ";\n", encoding="utf-8", newline="\n")
+
+
 def generate_into(node: str, targets: list[Path]) -> None:
     """Write the generated modules; `targets` has the order of `generated_outputs`."""
-    map_types, map_validator, contract_types, contract_validator = targets
+    map_types, map_validator, contract_types, contract_validator, edits = targets
+    generate_writer_edits(edits)
     generate_schema_files(node, map_types, map_validator)
     generate_contract_files(node, contract_types, contract_validator)
 

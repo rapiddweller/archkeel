@@ -24,7 +24,12 @@ _PRIMARY_BUCKETS = (
     "dependency_rules",
     "design_intent",
 )
-_FALLBACK_BUCKETS = ("planned_declarations", "contract_grants", "interface_implementations")
+_FALLBACK_BUCKETS = (
+    "planned_declarations",
+    "contract_grants",
+    "interface_implementations",
+    "provider_public_modules",
+)
 
 
 def _bucket_items(answer: Row, key: str) -> list[object]:
@@ -115,6 +120,7 @@ def _build_drilldown(
         ("findings", "findings", pair_args),
         ("coverage_gaps", "unknowns", {}),
         ("contract_grants", "contract_read", {}),
+        ("provider_public_modules", "contract_read", {"component": scope_params.get("provider")}),
         ("design_intent", "contract_read", {}),
         ("dependency_rules", "contract_read", {}),
         ("planned_declarations", "contract_read", {}),
@@ -404,6 +410,13 @@ def fit_review_answer(
     initial_totals: dict[str, int] = {
         key: len(_bucket_items(answer, key)) for key in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS)
     }
+    if answer.get("compact"):
+        # Compact pages attach matched findings to sites. Keep a route to the rest.
+        count = answer.get("finding_count")
+        if isinstance(count, int) and count != answer.get("matched_finding_count"):
+            initial_totals["findings"] = count
+        if isinstance(gaps := answer.get("coverage_gap_count"), int):
+            initial_totals["coverage_gaps"] = gaps
     trimmed = False
     _refresh_metadata(
         answer,

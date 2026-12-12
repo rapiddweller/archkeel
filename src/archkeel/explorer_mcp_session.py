@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
+from enum import StrEnum
 from pathlib import Path
 from threading import Lock
 from typing import Protocol
@@ -22,28 +23,49 @@ from .cli.core_explorer_identity import (
     snapshot_identity,
 )
 from .explorer.snapshot.runs import Run, attach_rescan
+from .explorer_comparison import compare_verification
 from .explorer_map import MapScopePages
 from .explorer_queries import Row, query
 from .explorer_verification import VerificationProjectionCache
 
-_PINNED_REFUSAL = (
-    "This MCP session is pinned to a static snapshot file; start archkeel-mcp "
-    "with --root (and optionally --system or --config) to run fresh verification."
-)
-_RESCAN_HINT = "Call rescan() to verify against the updated contract and refresh queries."
+
+class _Mode(StrEnum):
+    LIVE_PART = "live_part"
+    LIVE_SYSTEM = "live_system"
+    DISCOVERY = "discovery"
+    TARGET = "target"
+    PINNED_SNAPSHOT = "pinned_snapshot"
+
+
+def _freshness_reason(mode: _Mode, can_rescan: bool = True) -> tuple[bool, str]:
+    if mode == _Mode.PINNED_SNAPSHOT:
+        return False, (
+            "This MCP session is pinned to a static snapshot file. Start archkeel-mcp "
+            "with --root (and optionally --system or --config) to run fresh verification."
+        )
+    if not can_rescan:
+        return False, "This MCP session has no rescan recipe configured."
+    if mode == _Mode.DISCOVERY:
+        return False, "Call rescan() to refresh observations only. Discovery has no verdict."
+    if mode == _Mode.TARGET:
+        return False, (
+            "Call rescan() to refresh the target contract projection only. "
+            "Start archkeel-mcp without --target for source verification."
+        )
+    return True, "Call rescan() to verify against the updated contract and refresh queries."
 
 
 class _Session(Protocol):
     """Session boundary used by MCP tools without exposing mutable session internals."""
 
-    pinned: bool
-    mode: str
+    mode: _Mode
     config: str | None
-    system: bool
     binary: Path | None
     rescan_lock: Lock
 
     def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]: ...
+
+    def comparison(self) -> Row: ...
 
     def can_rescan(self) -> bool: ...
 
@@ -57,23 +79,15 @@ class _ActiveSession:
         self,
         path: Path,
         *,
-        pinned: bool = False,
-        mode: str | None = None,
+        mode: _Mode = _Mode.LIVE_PART,
         config: str | None = None,
-        system: bool = False,
         binary: Path | None = None,
     ) -> None:
         self._lock = Lock()
         self.rescan_lock = Lock()
         self.snapshot: Path = path
-        self.pinned = pinned
-        self.mode = (
-            mode
-            if mode is not None
-            else ("pinned_snapshot" if pinned else ("live_system" if system else "live_part"))
-        )
+        self.mode = mode
         self.config = config
-        self.system = system
         self.binary = binary
         self.map_pages = MapScopePages()
         self.verification_cache = VerificationProjectionCache()
@@ -83,6 +97,15 @@ class _ActiveSession:
     def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]:
         with self._lock:
             return self.snapshot, self.map_pages, self.verification_cache
+
+    def comparison(self) -> Row:
+        """Compare findings and coverage before and after a rescan of this session.
+
+        A missing finding does not prove a fix. Inspect both stored revisions and coverage.
+        """
+        with self.rescan_lock:
+            previous = self.runs[-2].path if len(self.runs) >= 2 else None
+            return compare_verification(self.snapshot, previous, cache=self.verification_cache)
 
     def can_rescan(self) -> bool:
         return self._publish is not None
@@ -111,7 +134,9 @@ class _ActiveSession:
 
 
 def _session_of(source: Path | _Session) -> _Session:
-    return _ActiveSession(source, pinned=True) if isinstance(source, Path) else source
+    return (
+        _ActiveSession(source, mode=_Mode.PINNED_SNAPSHOT) if isinstance(source, Path) else source
+    )
 
 
 def _rescan_summary(
@@ -187,13 +212,9 @@ def _rescan_call(
     if not active.can_rescan():
         return {
             "outcome": "refused",
-            "cause": "pinned_snapshot" if active.pinned else "no_rescan",
+            "cause": _Mode.PINNED_SNAPSHOT if active.mode == _Mode.PINNED_SNAPSHOT else "no_rescan",
             "authorized": False,
-            "message": (
-                _PINNED_REFUSAL
-                if active.pinned
-                else "This MCP session has no rescan recipe configured."
-            ),
+            "message": _freshness_reason(active.mode, False)[1],
         }
     if not active.rescan_lock.acquire(blocking=False):
         return {
@@ -315,7 +336,7 @@ def _contract_read_call(root: Path, component: str = "", include_documents: bool
     }
 
 
-def _contract_edit_call(root: Path, expected_revision: str, edit: Row) -> Row:
+def _contract_edit_call(root: Path, expected_revision: str, edit: Row, *, hint: str) -> Row:
     from .cli.core_binary import locate_core
     from .cli.core_contract import COULD_NOT_RUN, run_edit, shell_result
     from .cli.core_json import CoreError
@@ -328,7 +349,7 @@ def _contract_edit_call(root: Path, expected_revision: str, edit: Row) -> Row:
         result = run_edit(root, binary, expected_revision, dict(edit))
     answer: Row = result.as_json() | {"pinned_snapshot_refreshed": False}
     if result.applied:
-        answer["hint"] = _RESCAN_HINT
+        answer["hint"] = hint
     return answer
 
 
@@ -338,7 +359,7 @@ def _target_session(root: Path, lease: ExitStack) -> _Session:
 
     binary = locate_core()
     path, _ = prepare_target(root, lease, binary)
-    active = _ActiveSession(path, pinned=False, mode="target", binary=binary)
+    active = _ActiveSession(path, mode=_Mode.TARGET, binary=binary)
     attach_rescan(active, lambda later: prepare_target(root, later, binary), lease)
     return active
 
@@ -348,7 +369,7 @@ def _pinned_session(
     root: Path,
     config: str | None,
 ) -> tuple[_Session, Callable[[], _FingerprintResult]]:
-    active = _ActiveSession(snapshot, pinned=True, mode="pinned_snapshot", config=config)
+    active = _ActiveSession(snapshot, mode=_Mode.PINNED_SNAPSHOT, config=config)
 
     def pinned_fingerprint() -> _FingerprintResult:
         return snapshot_identity(active.current()[0], root, config=config)
@@ -383,10 +404,8 @@ def _live_session(
     )
     active = _ActiveSession(
         path,
-        pinned=False,
-        mode="discovery" if discovery else "live_system" if system else "live_part",
+        mode=_Mode.DISCOVERY if discovery else _Mode.LIVE_SYSTEM if system else _Mode.LIVE_PART,
         config=project.config,
-        system=system,
         binary=binary,
     )
     attach_rescan(

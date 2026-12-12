@@ -45,6 +45,12 @@ function isEdgeSite(value: unknown): boolean {
     optionalString(value.role) && (value.reference == null || typeof value.reference === "string");
 }
 
+function navigationBinding(value: unknown): boolean {
+  return isRecord(value) && (value.kind === "module" ||
+    (value.kind === "import" && typeof value.import_id === "string" && value.import_id !== "") ||
+    (value.kind === "receiver" && typeof value.class_id === "string" && value.class_id !== ""));
+}
+
 export function isEdge(value: unknown): value is StudioEdge {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id ||
       typeof value.source !== "string" || (value.target !== null && typeof value.target !== "string") ||
@@ -65,7 +71,9 @@ export function isEdge(value: unknown): value is StudioEdge {
     (value.source_display_name == null || typeof value.source_display_name === "string") &&
     (value.target_display_name == null || typeof value.target_display_name === "string") &&
     (value.binding_import_id == null || typeof value.binding_import_id === "string") &&
-    optionalString(value.binding) && optionalString(value.published_as) && optionalStrings(value.reexport_chain) &&
+    (optionalString(value.binding) || (value.kind === "source_call" && navigationBinding(value.binding))) &&
+    (value.trust === undefined || value.trust === "linked" || value.trust === "unverified") &&
+    optionalString(value.published_as) && optionalStrings(value.reexport_chain) &&
     (value.route_complete === undefined || typeof value.route_complete === "boolean") &&
     (value.candidate_count == null || isCount(value.candidate_count)) &&
     (value.count === undefined || isCount(value.count)) &&

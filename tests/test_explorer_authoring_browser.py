@@ -233,7 +233,10 @@ def test_a_lost_answer_after_the_writer_ran_reads_the_disk_and_never_claims_save
             assert editor.pending().startswith("1 pending"), "the draft is kept"
             # The disk is read: the file did change, and the editor lists it.
             assert git_diff_files(scan.root) == [B]
-            assert "Written, answer lost." in editor.text("ce-responsibilities")
+            assert "Written, answer lost." in editor.page.evaluate(
+                "document.querySelector('.design-review').innerText"
+            )
+            assert editor.page.evaluate("document.getElementById('ce-save').disabled")
             assert read_revision(scan.root, release_core)[:12] in shown
 
 
@@ -375,6 +378,6 @@ def test_a_child_edit_and_a_rescan_show_the_full_revision_that_the_cli_and_mcp_r
                 def tool(self, operation: object) -> None:
                     registered[operation.__name__] = operation
 
-            explorer_mcp._contract_tools(Server(), scan.root)
+            explorer_mcp._contract_tools(Server(), scan.root, mode="live_part")
             assert registered["contract_revision"]()["revision"] == tree["revision"]
             assert read_revision(scan.root, release_core) == tree["revision"]

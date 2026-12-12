@@ -109,7 +109,8 @@ export interface StudioEdge {
   evidence_class?: string;
   source_file?: { kind: "observed"; id: string } | { kind: "not_observed" | "ambiguous" };
   binding_import_id?: string | null;
-  binding?: string;
+  binding?: string | { kind: "module" } | { kind: "import"; import_id: string } | { kind: "receiver"; class_id: string };
+  trust?: "linked" | "unverified";
   reexport_chain?: string[];
   route_complete?: boolean;
   published_as?: string;

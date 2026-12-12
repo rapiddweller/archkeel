@@ -1,3 +1,5 @@
+import type { WriterEdit } from "./writer-edit.js";
+
 // The typed edits that Studio sends to the one Contract Writer, and the answer of the Writer.
 // Nothing here validates the Contract or writes it: the Writer refuses what is wrong, and Studio shows the refusal.
 
@@ -9,22 +11,13 @@ export const OUTCOMES: readonly EditOutcome[] = [
 ];
 export const CAUSES: readonly EditCause[] = ["stale", "invalid", "unsafe", "store", "exists"];
 
-// One typed operation of the Writer (native/contract/src/writer.rs). The Writer has no other operation.
-export type ContractEdit =
-  | { op: "add_component"; directory: string; id: string; responsibilities: readonly string[] }
-  | { op: "add_responsibility" | "remove_responsibility"; component: string; text: string }
-  | { op: "add_interface"; component: string; id: string; operation: OperationInput }
-  | { op: "add_operation" | "set_operation"; component: string; interface: string; operation: OperationInput }
-  | { op: "add_type"; component: string; data_type: DataTypeInput }
-  | { op: "add_grant" | "set_grant"; component: string; grant: GrantInput }
-  | { op: "add_forbidden_responsibility" | "remove_forbidden_responsibility"; component: string; text: string }
-  | { op: "set_layer"; component: string; layer: string | null }
-  | { op: "set_lifecycle"; component: string; lifecycle: "planned" | null }
-  | { op: "remove_grant"; component: string; provider: string }
-  | { op: "remove_interface"; component: string; id: string }
-  | { op: "remove_operation"; component: string; interface: string; name: string }
-  | { op: "remove_type"; component: string; name: string }
-  | { op: "set_layout"; positions: readonly { id: string; x: number; y: number }[] };
+// The form supplies explicit nulls to clear optional fields. It edits an existing
+// draft and does not author rules or replace a type.
+type Position = { id: string; x: number; y: number };
+export type ContractEdit = Exclude<
+  WriterEdit<OperationInput, DataTypeInput, GrantInput, never, Position>,
+  { op: "init_contract" | "set_type" | "add_rule" | "set_rule" | "remove_rule" }
+>;
 
 // An operation as the Contract writes it. Every key is kept, also the ones that Studio does not edit
 // (`async`, `lifecycle`, an `omittable` flag of a parameter, a type that is not a plain name).
@@ -276,4 +269,17 @@ export function mergeOperation(
     if (kinds.length) next.errors = kinds; else delete next.errors;
   }
   return next;
+}
+
+export interface WriterReceipt {
+  client: string;
+  before: string;
+  after: string;
+  operation: string;
+  component: string | null;
+}
+
+export interface DesignActivity {
+  connected: readonly string[];
+  receipts: readonly WriterReceipt[];
 }

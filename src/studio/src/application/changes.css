@@ -1,0 +1,27 @@
+.design-activity { display: flex; align-items: center; gap: .6rem; }
+.design-activity span { max-width: 13rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.design-online::before { content: ""; background: var(--studio-green); display: inline-block; width: .56rem; height: .56rem; margin-inline-end: .4rem; border-radius: 50%; }
+.design-review {
+  width: min(44rem, 90vw); max-height: 85dvh; padding: 1.4rem; color: var(--studio-text); background: var(--studio-panel);
+  border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--studio-lift); white-space: normal; text-align: left;
+}
+.design-review::backdrop { background: rgb(0 0 0 / 55%); }
+.design-review footer { display: flex; gap: .6rem; justify-content: flex-end; flex-wrap: wrap; }
+.design-review h2 { margin: 0; font-size: 1.25rem; }
+#review-accept { color: var(--studio-accent); border-color: currentColor; }
+.design-differences article, .design-impact {
+  padding: .8rem; margin: .6rem 0; background: var(--studio-sub); border-radius: .5rem;
+  border: 1px solid var(--studio-line); border-inline-start: 3px solid var(--studio-accent); overflow-wrap: anywhere;
+}
+.design-differences [data-change="added"] { border-inline-start-color: var(--studio-green); }
+.design-differences [data-change="removed"] { border: 1px dashed var(--line-strong); }
+.design-differences button { float: right; }
+.design-differences small, .design-impact small { display: block; color: var(--studio-muted); margin: .35rem 0; }
+.design-differences summary { cursor: pointer; margin-block: .4rem; }
+.design-before-after { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .6rem; }
+.design-before-after pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 15rem; overflow: auto; font-size: .85em; }
+
+.studio-top:has(.design-activity) { column-gap: .5rem; }
+.studio-top:has(.design-activity) #artifact-banner { white-space: normal; max-width: 20em; }
+.design-impact > div { margin-block: .6rem; padding-top: .5rem; border-top: 1px solid var(--studio-line); }
+.design-review footer { margin-top: 1rem; }

@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Final
 
 from .core_arguments import RELEASE
+from .core_edit_schema import edit_operations
 from .core_exit import table_lines
 from .core_frame import CoreCommand as Command
 
@@ -174,35 +175,22 @@ List the rule forms and language support of the installed core. This command nee
 project and starts no scan. It prints short text by default. Use --json for the fields,
 window kinds, built-in rules and declaration forms.
 """
-CONTRACT_OPERATIONS: Final = """\
-typed edit operations (`edit` JSON object; unknown fields are refused):
-  init_contract                 {op, id, responsibilities: [str, ...]}  (expected_revision: "none")
-  add_component                 {op, directory, id, responsibilities: [str, ...]}
-  add_responsibility            {op, component, text}
-  remove_responsibility         {op, component, text}
-  add_forbidden_responsibility  {op, component, text}
-  remove_forbidden_responsibility {op, component, text}
-  add_interface                 {op, component, id, operation: {name, binding?, ...}}
-  remove_interface              {op, component, id}
-  add_operation                 {op, component, interface, operation: {name, binding?, ...}}
-  set_operation                 {op, component, interface, operation: {name, binding?, ...}}
-  remove_operation              {op, component, interface, name}
-  add_type                      {op, component, data_type: {kind, name, ...}}
-  set_type                      {op, component, data_type: {kind, name, ...}}
-  remove_type                   {op, component, name}
-  add_grant                     {op, component, grant: {component, rationale, through: [...], ...}}
-  set_grant                     {op, component, grant: {component, rationale, through: [...], ...}}
-  remove_grant                  {op, component, provider}
-  add_rule                      {op, rule: {id, kind, rationale, provenance, ...}}
-  set_rule                      {op, rule: {id, kind, rationale, provenance, ...}}
-  remove_rule                   {op, id}
-  set_layer                     {op, component, layer: str | null}
-  set_lifecycle                 {op, component, lifecycle: "planned" | null}
-  set_layout                    {op, positions: [{id, x, y}, ...]}
+IDENTIFIER_FORMATS: Final = {
+    "ItemBinding (`binding`)": "module.path:Symbol (example: app.orders:create_order)",
+    "OperationRef (`through[]`)": "interface.operation (e.g. orders.create_order; [] for none)",
+}
 
-identifier formats:
-  ItemBinding (`binding`):    module.path:Symbol (e.g. app.orders:create_order; never bare module)
-  OperationRef (`through[]`): interface.operation (e.g. orders.create_order; [] for none)"""
+
+def contract_operations(initial_revision: str) -> str:
+    """Format the edit catalogue for both CLI help and MCP."""
+    rows = ["typed edit operations (`edit` JSON object; unknown fields are refused):"]
+    for entry in edit_operations(initial_revision):
+        rows.append(f"  {entry['op']:<32} {entry['shape']} {entry.get('note', '')}".rstrip())
+    rows.append("\nidentifier formats:")
+    rows.extend(f"  {key}: {value}" for key, value in IDENTIFIER_FORMATS.items())
+    return "\n".join(rows)
+
+
 _TOOL: Final = """\
 usage: archkeel <command> [options]
 

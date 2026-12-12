@@ -1,0 +1,243 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Review selection must distinguish unknown components, missing evidence and empty scopes."""
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+from test_explorer_review_query import (
+    make_repo,
+    provider_ops,
+    req,
+    resolve_core_bin,
+    scan_repo,
+)
+from test_explorer_review_query import studio_assets as studio_assets
+
+from archkeel.explorer_queries import query
+
+
+@pytest.fixture
+def snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    make_repo(
+        tmp_path,
+        "from app.provider.api import allowed, private\n",
+        "def allowed(): pass\ndef private(): pass\n",
+        provider_ops(("allowed", None)),
+        req(["api.allowed"]),
+    )
+    snap, _ = scan_repo(
+        tmp_path, tmp_path.parent / f"{tmp_path.name}-cache", resolve_core_bin(), monkeypatch
+    )
+    return snap
+
+
+def test_review_checks_each_selector_before_reporting_empty(snapshot: Path, tmp_path: Path) -> None:
+    for role, selection in (
+        ("component", {"component": "ghost"}),
+        ("consumer", {"consumer": "ghost"}),
+        ("provider", {"provider": "ghost"}),
+        ("consumer", {"consumer": "ghost", "provider": "provider"}),
+        ("provider", {"consumer": "consumer", "provider": "component:ghost"}),
+    ):
+        with pytest.raises(ValueError, match=f"unknown {role}"):
+            query(snapshot, tmp_path, "relationship_review", selection)
+    # Both endpoints exist. The reverse direction has no facts.
+    empty = query(
+        snapshot, tmp_path, "relationship_review", {"consumer": "provider", "provider": "consumer"}
+    )
+    assert empty["counts"]["underlying_sites"] == 0
+    assert empty["observed_accesses"] == [] and empty["contract_grants"] == []
+    with sqlite3.connect(snapshot) as db:
+        coverage = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
+        assert empty["coverage"]["complete"] is coverage["complete"]
+        assert empty["coverage"]["truncated"] is coverage["truncated"]
+        db.execute("""UPDATE analysis SET coverage='{"complete":false,"truncated":true}'""")
+    partial = query(
+        snapshot, tmp_path, "relationship_review", {"consumer": "provider", "provider": "consumer"}
+    )
+    assert partial["coverage"]["complete"] is False
+    assert partial["coverage"]["truncated"] is True
+    assert partial["truncated"] is False
+
+
+def test_review_resolves_element_ids_before_matching_sites_and_grants(
+    snapshot: Path, tmp_path: Path
+) -> None:
+    pair = {"consumer": "consumer", "provider": "provider"}
+    named = query(snapshot, tmp_path, "relationship_review", pair)
+    assert named["contract_grants"] and named["observed_accesses"] and named["findings"]
+    by_id = query(
+        snapshot, tmp_path, "relationship_review", {k: "component:" + v for k, v in pair.items()}
+    )
+    assert by_id == named
+
+
+def test_compact_access_keeps_two_rules_on_one_fact_and_the_granted_peer(
+    snapshot: Path, tmp_path: Path
+) -> None:
+    pair = {"consumer": "consumer", "provider": "provider"}
+    with sqlite3.connect(snapshot) as db:
+        # Keep the declared spelling even when the file has a different measured name.
+        db.execute(
+            """UPDATE element SET body=json_set(
+                   body,'$.public',json_array('pkg.api','app.provider.api'))
+               WHERE id='component:provider'"""
+        )
+    full = query(snapshot, tmp_path, "relationship_review", pair)
+    compact = query(snapshot, tmp_path, "relationship_review", pair | {"compact": True})
+    assert compact["compact"] is True and "dependency_rules" not in compact
+    assert compact["coverage"] == full["coverage"]
+    assert compact["coverage_gap_count"] == len(full["coverage_gaps"])
+    assert compact["contract_grants"] == full["contract_grants"]
+    assert compact["provider_public_modules"] == [
+        {"name": "pkg.api", "observed": False},
+        {"name": "app.provider.api", "observed": True},
+    ]
+    assert compact["condition_counts"] == full["condition_counts"]
+    assert compact["finding_count"] == compact["matched_finding_count"] == 2
+    assert len(json.dumps(compact)) < len(json.dumps(full))
+    allowed, private = sorted(compact["observed_accesses"], key=lambda site: site["symbol"])
+    assert {row["fact_id"]: row["binding"] for row in compact["observed_accesses"]} == {
+        row["fact_id"]: row["binding"] for row in full["observed_accesses"]
+    }
+    assert allowed["grant_id"] == full["contract_grants"][0]["id"]
+    assert allowed["granted_operation"] == "api.allowed"
+    assert allowed["condition"] == "covered"
+    assert private["condition"] == "uncovered"
+    assert private["target_module"] == "app.provider.api"
+    assert private["target_path"] == "src/app/provider/api.py"
+    assert {row["rule"] for row in private["findings"]} == {"PRIVATE", "REQUIRES"}
+    assert private["findings"] == [
+        {key: f[key] for key in ("id", "rule", "cause", "contract_declaration")}
+        for f in full["findings"]
+        if private["fact_id"] in f["fact_ids"]
+    ]
+    assert private["fact_id"] != allowed["fact_id"]
+    assert private["evidence_ids"] == allowed["evidence_ids"]
+    for row in (allowed, private):
+        reference = row["locations"][0]["reference"]
+        source = query(snapshot, tmp_path, "source", {"reference": reference})
+        assert source["path"] == "src/app/consumer/use.py"
+
+
+def test_compact_cursor_is_scoped_to_projection_and_operation(
+    snapshot: Path, tmp_path: Path
+) -> None:
+    args = {
+        "provider": "provider",
+        "compact": True,
+        "limit": 1,
+        "interface_operation": "api.allowed",
+    }
+    page = query(snapshot, tmp_path, "relationship_review", args)
+    assert page["interface_operation_status"] == "matched"
+    resume = page["drilldown"]["observed_accesses"]["args"]
+    assert resume["compact"] is True and resume["cursor"] == page["next_cursor"]
+    end = query(snapshot, tmp_path, "relationship_review", resume)
+    assert end["next_cursor"] is None
+    assert page["observed_accesses"][0]["fact_id"] != end["observed_accesses"][0]["fact_id"]
+    for changed in ({"compact": False}, {"interface_operation": ""}, {"consumer": "consumer"}):
+        with pytest.raises(ValueError, match="cursor"):
+            query(snapshot, tmp_path, "relationship_review", resume | changed)
+    with pytest.raises(ValueError, match="invalid compact"):
+        query(snapshot, tmp_path, "relationship_review", args | {"compact": "maybe"})
+
+
+def test_verdict_page_shapes_each_finding_once_and_keeps_only_shown_rationales(
+    snapshot: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from archkeel import explorer_verdict
+
+    with sqlite3.connect(snapshot) as db:
+        db.execute("UPDATE violation SET body=json_set(body,'$.rationale',?)", ("é" * 1700,))
+    seen = []
+    original = explorer_verdict.present_finding
+
+    def track(db, item, *, cache):
+        seen.append(item["id"])
+        return original(db, item, cache=cache)
+
+    monkeypatch.setattr(explorer_verdict, "present_finding", track)
+    first = query(snapshot, tmp_path, "findings", {"limit": 100})
+    assert len(seen) == len(set(seen)) == first["total"] == 2
+    assert len(first["items"]) == 1 and first["truncated"]
+    assert set(first["rationales"]) == {first["items"][0]["rule"]}
+    second = query(snapshot, tmp_path, "findings", {"cursor": first["next_cursor"]})
+    assert len(second["items"]) == 1 and not second["truncated"]
+    assert second["next_cursor"] is None and first["items"] != second["items"]
+    assert all(len(json.dumps(p).encode()) <= 16 * 1024 for p in (first, second))
+
+
+def test_review_does_not_drop_late_coverage_gaps_before_classification(
+    snapshot: Path, tmp_path: Path
+) -> None:
+    args = {"consumer": "consumer", "provider": "provider"}
+    with sqlite3.connect(snapshot) as db:
+        # Only the last row cites the granted site. Earlier gaps concern the same module.
+        db.execute("DELETE FROM gap")
+        evidence = db.execute(
+            """SELECT json_extract(body,'$.evidence_ids[0]') FROM relation
+               WHERE kind='import_site' AND json_extract(body,'$.symbol')='allowed'"""
+        ).fetchone()[0]
+        db.executemany(
+            "INSERT INTO gap VALUES (?,?,?)",
+            [
+                (
+                    f"{i:08d}",
+                    "example",
+                    json.dumps(
+                        {
+                            "subjects": ["app.consumer.use"],
+                            "evidence_ids": [evidence] if i == 100 else [],
+                            "reason": "Incomplete evidence." * 12,
+                        }
+                    ),
+                )
+                for i in range(101)
+            ],
+        )
+    compact = query(snapshot, tmp_path, "relationship_review", args | {"compact": True})
+    assert compact["coverage_gap_count"] == 101
+    assert compact["drilldown"]["coverage_gaps"]["operation"] == "unknowns"
+    granted = next(site for site in compact["observed_accesses"] if site["symbol"] == "allowed")
+    assert granted["condition"] == "undecided" and granted["gap_ids"] == ["00000100"]
+    full = query(snapshot, tmp_path, "relationship_review", args)
+    assert len(json.dumps(full).encode()) <= 16 * 1024
+    assert full["drilldown"]["coverage_gaps"]["total"] == 101
+    assert full["condition_counts"] == compact["condition_counts"]
+
+
+def test_compact_names_the_remaining_evidence_when_no_fact_matches(
+    snapshot: Path, tmp_path: Path
+) -> None:
+    with sqlite3.connect(snapshot) as db:
+        db.execute("""UPDATE violation SET body=json_set(body,'$.fact_ids',json_array('other'))""")
+    pair = {"consumer": "consumer", "provider": "provider"}
+    page = query(snapshot, tmp_path, "relationship_review", pair | {"compact": True})
+    assert page["finding_count"] == 2 and page["matched_finding_count"] == 0
+    assert all("findings" not in site for site in page["observed_accesses"])
+    assert page["drilldown"]["findings"]["args"] == pair
+    assert page["drilldown"]["findings"]["operation"] == "findings"
+
+
+def test_unknowns_query_does_not_decode_the_whole_frame(
+    snapshot: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with sqlite3.connect(snapshot) as db:
+        db.execute(
+            "UPDATE frame SET document=json_set(document,'$.premise','Scope A','$.unused',?)",
+            ("x" * 150_000,),
+        )
+    decode = json.loads
+
+    def bounded(text):
+        assert len(text) < 150_000
+        return decode(text)
+
+    monkeypatch.setattr(json, "loads", bounded)
+    page = query(snapshot, tmp_path, "unknowns", {})
+    assert page["scope_premise"]["text"] == "Scope A"

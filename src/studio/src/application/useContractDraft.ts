@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EditRejected, readContract, readContractRevision, sendEdit } from "../api/studio-api.js";
 import {
-  afterLostAnswer, refusalOf, type ContractEdit, type ContractTree, type Refusal,
+  afterLostAnswer, refusalOf, type ContractEdit, type ContractTree, type DesignActivity, type Refusal,
 } from "../model/contract-edit-model.js";
+
+import { compareDesign } from "./design-changes.js";
 
 // One edit that the Writer applied in this session: the revision before and after, and the files it wrote.
 interface Applied { edit: ContractEdit; from: string; to: string; files: readonly string[] }
 
 // The pending edits against the loaded revision. Save sends each edit as one Writer call, in order, and stops at the
-// first refusal. The Writer decides every edit; this hook writes nothing and keeps no copy of the Contract.
+// first refusal. The Writer decides every edit; Studio holds the loaded base and a candidate revision while a conflict is open.
 type Rescan = { phase: "idle" | "running" | "done" | "failed"; text: string };
 export type LiveRefreshStatus = "live" | "paused_dirty" | "paused_off" | "syncing" | "error";
 
@@ -30,7 +32,11 @@ export function useContractDraft(
   // The component that the editor shows: survives rescans and contract reloads.
   const [chosen, setChosen] = useState("");
   // The revision that the disk holds now, read in the background: it differs when another writer saved.
-  const [onDisk, setOnDisk] = useState<string | null>(null);
+  const [disk, setDisk] = useState<Pick<ContractTree, "revision" | "architecture_revision"> | null>(null);
+  const [activity, setActivity] = useState<DesignActivity | null>();
+  const [change, setChange] = useState<ReturnType<typeof compareDesign> | null>(null);
+  const [candidate, setCandidate] = useState<ContractTree | null>(null);
+  const [checkFailed, setCheckFailed] = useState(false);
   const requested = useRef(false);
   const [liveRefresh, setLiveRefresh] = useState(initialLiveRefresh);
   const [syncing, setSyncing] = useState(false);
@@ -49,56 +55,84 @@ export function useContractDraft(
   onExternalAppliedRef.current = onExternalApplied;
   const layoutQueueRef = useRef<Promise<void>>(Promise.resolve());
 
-  const reload = useCallback(async (): Promise<ContractTree | null> => {
+  const install = useCallback((value: ContractTree) => {
+    treeRef.current = value;
+    setTree(value);
+    setDisk(null);
+    setCandidate(null);
+    setLoadError(null);
+  }, []);
+
+  const readLatest = useCallback(async (options: {
+    saved?: string; remaining?: number; lost?: string | null; activity?: DesignActivity | null; automatic?: boolean;
+  } = {}): Promise<ContractTree | null> => {
     const epoch = ++revisionEpochRef.current;
     requested.current = true;
     setSyncing(true);
     try {
       const value = await readContract();
       if (epoch !== revisionEpochRef.current) return null;
-      if ("documents" in value) {
-        treeRef.current = value;
-        setTree(value);
-        setOnDisk(null);
-        setLoadError(null);
-        return value;
-      }
-      setLoadError(value.message ?? "The Contract cannot be read.");
+      if (!("documents" in value)) throw new Error(value.message ?? "The Contract cannot be read.");
+      setLoadError(null);
+      if (options.lost) setRefusal(afterLostAnswer(options.lost, value.revision));
+      const base = treeRef.current;
+      if (base && value.revision !== base.revision && options.saved !== value.revision) {
+        if (options.automatic && !liveRefreshRef.current) return null;
+        setChange(compareDesign(base, value, options.activity?.receipts));
+        // Recheck after the request. An edit may have been staged during a clean refresh.
+        if ((options.remaining ?? draftRef.current.length) > 0) {
+          setDisk({ revision: value.revision, architecture_revision: value.architecture_revision });
+          setCandidate(value);
+          return null;
+        }
+      } else if (options.saved) setChange(null);
+      install(value);
+      return value;
     } catch (error) {
       if (epoch === revisionEpochRef.current) {
+        if (options.lost) setRefusal(afterLostAnswer(options.lost, null));
         setLoadError(error instanceof Error ? error.message : "The Contract cannot be read.");
       }
     } finally {
       if (epoch === revisionEpochRef.current) setSyncing(false);
     }
     return null;
-  }, []);
+  }, [install]);
 
+  const reload = useCallback(() => readLatest({ activity }), [readLatest, activity]);
+  const pollId = useRef(0);
   const checkRevision = useCallback(async (allowAutoApply = true): Promise<string | null> => {
-    const startEpoch = revisionEpochRef.current;
+    const epoch = revisionEpochRef.current;
+    const id = ++pollId.current;
     try {
-      const value = await readContractRevision();
-      if (startEpoch !== revisionEpochRef.current || value === null) return null;
-      setOnDisk(value);
-      const currentTree = treeRef.current;
-      if (
-        allowAutoApply &&
-        liveRefreshRef.current &&
-        draftRef.current.length === 0 &&
-        !busyRef.current &&
-        currentTree !== null &&
-        value !== currentTree.revision
-      ) {
-        const reloaded = await reload();
-        if (reloaded && onExternalAppliedRef.current) {
-          await onExternalAppliedRef.current();
-        }
+      const status = await readContractRevision();
+      if (epoch !== revisionEpochRef.current || id !== pollId.current) return null;
+      setCheckFailed(false);
+      setActivity(status.activity);
+      setDisk(status);
+      const base = treeRef.current;
+      if (base?.revision === status.revision) setCandidate(null);
+      if (allowAutoApply && liveRefreshRef.current && !draftRef.current.length && !busyRef.current &&
+          base && status.revision !== base.revision) {
+        const reloaded = await readLatest({ activity: status.activity, automatic: true });
+        if (reloaded) await onExternalAppliedRef.current?.();
       }
-      return value;
+      return status.revision;
     } catch {
+      if (id === pollId.current) { setActivity(null); setCheckFailed(true); }
       return null;
     }
-  }, [reload]);
+  }, [readLatest]);
+
+  async function acceptBase() {
+    if (!candidate || busyRef.current) return;
+    const revision = await checkRevision(false);
+    if (!revision) return;
+    if (revision !== candidate.revision) { await reload(); return; }
+    install(candidate);
+    if (refusal?.kind !== "lost") setRefusal(null);
+    await onExternalAppliedRef.current?.();
+  }
 
   const ensureLoaded = useCallback(() => {
     if (!requested.current) void reload();
@@ -109,14 +143,11 @@ export function useContractDraft(
   // Detect external contract edits (e.g. MCP/CLI) via lightweight revision polling (~3s, focus, visibilitychange).
   // Auto-applies when liveRefresh is ON and there are no pending local edits; never overwrites unsaved edits.
   const hasTree = tree !== null;
-  const wasLiveRef = useRef(liveRefresh);
+
   useEffect(() => {
     if (!hasTree || busy) return;
-    if (liveRefresh && !wasLiveRef.current) {
-      void checkRevision(true);
-    }
-    wasLiveRef.current = liveRefresh;
-    if (!liveRefresh) return;
+    if (!liveRefresh) { setActivity(undefined); return; }
+    void checkRevision(true);
     const check = () => { void checkRevision(true); };
     const onVisibility = () => {
       if (document.visibilityState === "visible") check();
@@ -135,7 +166,7 @@ export function useContractDraft(
 
   const save = useCallback(async () => {
     const start = treeRef.current;
-    if (busyRef.current || start === null || draftRef.current.length === 0) return;
+    if (busyRef.current || start === null || draftRef.current.length === 0 || candidate || refusal?.kind === "lost") return;
     revisionEpochRef.current += 1;
     setBusy(true);
     busyRef.current = true;
@@ -153,16 +184,17 @@ export function useContractDraft(
         if (stopped?.kind === "lost") break;
         sent = null;
         if (stopped !== null || answer.revision === null) { failure = stopped; break; }
-        setApplied(previous => [...previous, { edit, from: revision, to: answer.revision as string, files: answer.files }]);
+        const applied = { edit, from: revision, to: answer.revision, files: answer.files };
+        setApplied(previous => [...previous, applied]);
         revision = answer.revision;
         done += 1;
       }
     } catch (error) {
       if (error instanceof EditRejected) { sent = null; failure = { kind: "failed", revision: null, text: `Not saved. ${error.message}` }; }
     }
-    const now = await reload();
-    setRefusal(sent === null ? failure : afterLostAnswer(sent, now?.revision ?? null));
-    setDraft(previous => previous.slice(done));
+    const now = await readLatest({ saved: revision, remaining: pending.length - done, lost: sent });
+    setDraft(pending.slice(done));
+    if (sent === null) setRefusal(failure);
     const persisted = sent === null && failure === null && done === pending.length && now !== null;
     if (persisted && onPersisted) setRescan({ phase: "running", text: "Scanning the saved revision. The map and the verification are historical until the scan ends." });
     setBusy(false);
@@ -174,7 +206,7 @@ export function useContractDraft(
           text: `The scan failed (${error instanceof Error ? error.message : "no reason"}). The map and the verification stay historical.` });
       }
     }
-  }, [reload, onPersisted]);
+  }, [readLatest, onPersisted, candidate, refusal]);
 
   // Serialize layout writes so rapid drags, Auto Arrange, and rescans never race on revisions or disk.
   const persistLayout = useCallback((positions: readonly { id: string; x: number; y: number }[]): Promise<boolean> => {
@@ -189,7 +221,7 @@ export function useContractDraft(
           const nextTree = { ...current, revision: answer.revision };
           treeRef.current = nextTree;
           setTree(nextTree);
-          setOnDisk(null);
+          setDisk(null);
           return true;
         }
         if (answer.outcome === "refused" && answer.cause === "stale") {
@@ -206,17 +238,32 @@ export function useContractDraft(
 
   const waitForLayout = useCallback(() => layoutQueueRef.current, []);
 
-  const liveStatus: LiveRefreshStatus = loadError ? "error"
+  const liveStatus: LiveRefreshStatus = loadError || checkFailed ? "error"
     : (busy || syncing) ? "syncing"
     : !liveRefresh ? "paused_off"
     : draft.length > 0 ? "paused_dirty"
     : "live";
 
   return {
+    activity, change, candidate, acceptBase, checkFailed,
+    canSave: !busy && !candidate && draft.length > 0 && refusal?.kind !== "lost",
+    dismiss: () => { ++pollId.current; setChange(null); setCandidate(null); },
     tree, loadError, draft, applied, refusal, busy, rescan, ensureLoaded, reload, checkRevision, save, persistLayout,
-    waitForLayout, chosen, setChosen, onDisk, liveRefresh, setLiveRefresh, liveStatus,
-    stage: (edit: ContractEdit) => { setRefusal(null); setDraft(previous => [...previous, edit]); },
-    unstage: (index: number) => setDraft(previous => previous.filter((_, at) => at !== index)),
+    checkedRevision: checkFailed || loadError ? null : disk ? disk.architecture_revision : tree?.architecture_revision,
+    waitForLayout, chosen, setChosen, onDisk: disk?.revision ?? null, liveRefresh, setLiveRefresh, liveStatus,
+    stage: (edit: ContractEdit) => {
+      if (busyRef.current) return;
+      if (refusal?.kind !== "lost") setRefusal(null);
+      setDraft(previous => [...previous, edit]);
+    },
+    unstage: (index: number) => {
+      if (busyRef.current) return;
+      if (index === 0) setRefusal(null);
+      const removed = draft[index];
+      // A new component's details cannot be saved without its creation.
+      setDraft(draft.filter((edit, at) => at !== index && !(at > index && removed?.op === "add_component"
+        && (edit.op === "set_layer" || edit.op === "set_lifecycle") && edit.component === removed.id)));
+    },
     discard: () => { setDraft([]); setRefusal(null); },
   };
 }

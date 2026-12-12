@@ -90,7 +90,7 @@ def test_an_unowned_label_is_not_a_component_endpoint() -> None:
 
 def _system_frame(edges: list[dict[str, object]]) -> dict[str, object]:
     frame = _frame(edges)
-    frame["system"] = {"parts": [{"id": "one"}, {"id": "two"}]}
+    frame["coverage"] = [{"part": "one"}, {"part": "two"}]
     return frame
 
 
@@ -278,9 +278,9 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
     modules[1]["name"] = "local_service"
     assert frame_topology(frame, {}) is not None
     # A target name that two other parts hold has no single target: refused by name.
-    system = frame["system"]
-    assert isinstance(system, dict)
-    system["parts"].append({"id": "three"})
+    coverage = frame["coverage"]
+    assert isinstance(coverage, list)
+    coverage.append({"part": "three"})
     modules.append(dict(modules[3], part="three", fact_id="FILE-three-service"))
     topology_row["total"]["modules"] = 5
     with pytest.raises(CoreError, match="module edge target is held by two parts"):

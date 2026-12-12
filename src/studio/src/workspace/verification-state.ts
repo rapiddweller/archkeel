@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchPreviousVerification, fetchVerification } from "../api/studio-api.js";
-import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { StudioArtifact } from "../model/studio-model.js";
 import type { VerificationRows, VerificationState, VerificationSummary } from "./contracts.js";
 
@@ -15,11 +14,12 @@ export function useVerificationState(input: {
   artifact: StudioArtifact;
   snapshotId: string | null;
   observedOnly: boolean;
-  contractSnapshot: ContractDocumentSnapshot | null;
+  // Undefined before the first live read, null if a requested read failed.
+  checkedRevision: string | null | undefined;
   rescanning: boolean;
   artifactVersion?: number;
 }): { verification: VerificationState; verificationSummary: VerificationSummary | null } {
-  const { artifact, snapshotId, observedOnly, contractSnapshot, rescanning, artifactVersion = 0 } = input;
+  const { artifact, snapshotId, observedOnly, checkedRevision, rescanning, artifactVersion = 0 } = input;
   const { kind } = artifact;
   const [verificationHead, setVerificationHead] = useState<VerificationPage | null>(null);
   const [verificationRows, setVerificationRows] = useState<VerificationRows>(emptyVerificationRows);
@@ -90,9 +90,10 @@ export function useVerificationState(input: {
     const v = verificationHead.verification;
     if (verificationHead.kind === "discovery" || v === null) return null;
     const evaluated = v.revision.contract_revision ?? null;
-    const loadedRevision = contractSnapshot?.architectureRevision ?? null;
-    const contractChanged = loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated;
-    const outdated = rescanning || contractChanged;
+    const contractChanged = checkedRevision != null && evaluated !== null && checkedRevision !== evaluated;
+    // A failed live read cannot erase an already proven mismatch in the measured inputs.
+    const stale = verificationHead.freshness === "stale" || rescanning || contractChanged;
+    const outdated = stale || checkedRevision === null;
     const unknownIdentity = !verificationHead.identity_known || !evaluated;
     const shownKind = (outdated || unknownIdentity) && verificationHead.kind === "current"
       ? "historical"
@@ -103,7 +104,7 @@ export function useVerificationState(input: {
     return {
       status: v.status,
       kind: shownKind,
-      freshness: verificationHead.freshness,
+      freshness: stale ? "stale" : checkedRevision === null ? "unknown" : verificationHead.freshness,
       scope: v.scope,
       parts,
       contractRevision: evaluated,
@@ -117,7 +118,7 @@ export function useVerificationState(input: {
       findingsCount: v.findings_count,
       gapsCount: v.gaps_count,
     };
-  }, [artifact.identity, contractSnapshot?.architectureRevision, kind, observedOnly, rescanning, snapshotId, verificationHead]);
+  }, [artifact.identity, checkedRevision, kind, observedOnly, rescanning, snapshotId, verificationHead]);
 
   const loadMoreVerification = useCallback(() => {
     if (!snapshotId || !verificationNext) return;

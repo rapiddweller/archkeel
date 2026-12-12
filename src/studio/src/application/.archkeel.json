@@ -9,18 +9,18 @@
   ],
   "layer": "startup",
   "modules": [
-    "studio.studio.src.application.App_x2e_tsx",
-    "studio.studio.src.application.ChangesView_x2e_tsx",
-    "studio.studio.src.application.ContractEditor_x2e_tsx",
-    "studio.studio.src.application.ContractFields_x2e_tsx",
-    "studio.studio.src.application.ContractStructure_x2e_tsx",
-    "studio.studio.src.application.GroupedFindings_x2e_tsx",
-    "studio.studio.src.application.Search_x2e_tsx",
-    "studio.studio.src.application.StudioControls_x2e_tsx",
-    "studio.studio.src.application.VerificationPanel_x2e_tsx",
-    "studio.studio.src.application.main_x2e_tsx",
-    "studio.studio.src.application.studio_x2d_hooks_x2e_ts",
-    "studio.studio.src.application.useContractDraft_x2e_ts"
+    "studio.src.studio.src.application.App_x2e_tsx",
+    "studio.src.studio.src.application.ChangesView_x2e_tsx",
+    "studio.src.studio.src.application.ContractEditor_x2e_tsx",
+    "studio.src.studio.src.application.ContractFields_x2e_tsx",
+    "studio.src.studio.src.application.ContractStructure_x2e_tsx",
+    "studio.src.studio.src.application.GroupedFindings_x2e_tsx",
+    "studio.src.studio.src.application.Search_x2e_tsx",
+    "studio.src.studio.src.application.StudioControls_x2e_tsx",
+    "studio.src.studio.src.application.VerificationPanel_x2e_tsx",
+    "studio.src.studio.src.application.main_x2e_tsx",
+    "studio.src.studio.src.application.studio_x2d_hooks_x2e_ts",
+    "studio.src.studio.src.application.useContractDraft_x2e_ts"
   ],
   "requires": [
     {
@@ -28,7 +28,7 @@
       "rationale": "Read the artifact, the rules, the findings and the search results of the page.",
       "through": [],
       "modules": [
-        "studio.studio.src.api.studio_x2d_api_x2e_ts"
+        "studio.src.studio.src.api.studio_x2d_api_x2e_ts"
       ]
     },
     {
@@ -36,7 +36,7 @@
       "rationale": "Mount the Target inspector and the contract JSON view.",
       "through": [],
       "modules": [
-        "studio.studio.src.inspector.design.DesignInspector_x2e_tsx"
+        "studio.src.studio.src.inspector.design.DesignInspector_x2e_tsx"
       ]
     },
     {
@@ -44,7 +44,7 @@
       "rationale": "Mount the Inspector for the selection.",
       "through": [],
       "modules": [
-        "studio.studio.src.inspector.index_x2e_tsx"
+        "studio.src.studio.src.inspector.index_x2e_tsx"
       ]
     },
     {
@@ -52,10 +52,10 @@
       "rationale": "Name the records of the artifact, the rules and the coverage.",
       "through": [],
       "modules": [
-        "studio.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts",
-        "studio.studio.src.model.review_x2d_model_x2e_ts",
-        "studio.studio.src.model.studio_x2d_model_x2e_ts",
-        "studio.studio.src.model.verification_x2d_model_x2e_ts"
+        "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.verification_x2d_model_x2e_ts"
       ]
     },
     {
@@ -63,8 +63,8 @@
       "rationale": "Mount the Story screen and pause the Workspace through the Story state.",
       "through": [],
       "modules": [
-        "studio.studio.src.story.StoryScreen_x2e_tsx",
-        "studio.studio.src.story.use_x2d_story_x2e_ts"
+        "studio.src.studio.src.story.StoryScreen_x2e_tsx",
+        "studio.src.studio.src.story.use_x2d_story_x2e_ts"
       ]
     },
     {
@@ -72,10 +72,10 @@
       "rationale": "Mount the page chrome: the tree, the scope bar and the panels.",
       "through": [],
       "modules": [
-        "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
-        "studio.studio.src.shell.DesignCanvas_x2e_tsx",
-        "studio.studio.src.shell.InspectorPanel_x2e_tsx",
-        "studio.studio.src.shell.ScopeBar_x2e_tsx"
+        "studio.src.studio.src.shell.ArchitectureTree_x2e_tsx",
+        "studio.src.studio.src.shell.DesignCanvas_x2e_tsx",
+        "studio.src.studio.src.shell.InspectorPanel_x2e_tsx",
+        "studio.src.studio.src.shell.ScopeBar_x2e_tsx"
       ]
     },
     {
@@ -83,8 +83,8 @@
       "rationale": "Hand the layout engine and its port to the one composition root.",
       "through": [],
       "modules": [
-        "studio.studio.src.uml.layout_x2d_engine_x2e_ts",
-        "studio.studio.src.uml.use_x2d_placement_x2e_ts"
+        "studio.src.studio.src.uml.layout_x2d_engine_x2e_ts",
+        "studio.src.studio.src.uml.use_x2d_placement_x2e_ts"
       ]
     },
     {
@@ -92,7 +92,7 @@
       "rationale": "Mount the Whiteboard for the map.",
       "through": [],
       "modules": [
-        "studio.studio.src.whiteboard.index_x2e_tsx"
+        "studio.src.studio.src.whiteboard.index_x2e_tsx"
       ]
     },
     {
@@ -100,11 +100,11 @@
       "rationale": "Own the page controls on the one Workspace session.",
       "through": [],
       "modules": [
-        "studio.studio.src.workspace.contracts_x2e_ts",
-        "studio.studio.src.workspace.design_x2d_navigation_x2e_ts",
-        "studio.studio.src.workspace.violation_x2d_context_x2e_ts",
-        "studio.studio.src.workspace.workspace_x2d_state_x2e_ts",
-        "studio.studio.src.workspace.workspace_x2e_ts"
+        "studio.src.studio.src.workspace.contracts_x2e_ts",
+        "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts",
+        "studio.src.studio.src.workspace.violation_x2d_context_x2e_ts",
+        "studio.src.studio.src.workspace.workspace_x2d_state_x2e_ts",
+        "studio.src.studio.src.workspace.workspace_x2e_ts"
       ]
     }
   ]

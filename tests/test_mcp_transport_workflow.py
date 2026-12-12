@@ -6,17 +6,12 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
-import json
-import os
-import subprocess
 import sys
-from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Any
 
 import pytest
+from mcp_support import client_for, make_repo, make_system_repo
 
 from archkeel import explorer_mcp, explorer_mcp_diagnostics
 from archkeel.cli import core_binary, core_contract, core_help
@@ -24,128 +19,17 @@ from archkeel.cli.core_contract import OUTCOMES, Cause
 from archkeel.cli.core_json import CoreError
 
 
-class _ToolRegistry:
-    def __init__(self) -> None:
-        self.tools: dict[str, Callable[..., Any]] = {}
-
-    def tool(self, fn: Callable[..., Any]) -> None:
-        self.tools[fn.__name__] = fn
-
-
-def _fastmcp() -> Any:
-    try:
-        return importlib.import_module("fastmcp")
-    except ModuleNotFoundError:
-        if os.environ.get("CI"):
-            pytest.fail("fastmcp is missing: run `uv sync --locked --extra mcp`")
-        pytest.skip("fastmcp is not installed (the mcp extra)")
-
-
-def _git(root: Path, *args: str) -> None:
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_NAME": "Test",
-        "GIT_AUTHOR_EMAIL": "test@example.com",
-        "GIT_COMMITTER_NAME": "Test",
-        "GIT_COMMITTER_EMAIL": "test@example.com",
-    }
-    subprocess.run(["git", *args], cwd=root, check=True, env=env, capture_output=True)
-
-
-def _node(component_id: str, **extra: object) -> dict[str, object]:
-    return {
-        "schema": "archkeel-contract-6",
-        "id": component_id,
-        "responsibilities": [f"Own {component_id}."],
-        **extra,
-    }
-
-
-def _make_repo(root: Path, *, violated: bool = True) -> None:
-    (root / "src" / "app" / "a").mkdir(parents=True)
-    (root / "src" / "app" / "b").mkdir(parents=True)
-    (root / "src" / "app" / "__init__.py").write_text("", encoding="utf-8")
-    (root / "src" / "app" / "a" / "__init__.py").write_text(
-        "from app.b import value\nVALUE = value()\n" if violated else "VALUE = 1\n",
-        encoding="utf-8",
-    )
-    (root / "src" / "app" / "b" / "__init__.py").write_text(
-        "def value() -> int:\n    return 1\n", encoding="utf-8"
-    )
-    (root / "AD-1.md").write_text("# AD-1\n", encoding="utf-8")
-    (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n', encoding="utf-8"
-    )
-    rule = {
-        "id": "A-NO-B",
-        "kind": "forbidden_dependency",
-        "source": "app.a",
-        "target": "app.b",
-        "include_type_checking": False,
-        "rationale": "Component a must not import component b.",
-        "decided_by": "architect",
-        "provenance": ["AD-1.md"],
-    }
-    (root / ".archkeel.json").write_text(
-        json.dumps(_node("app", rules=[rule]), indent=2), encoding="utf-8"
-    )
-    (root / "src" / "app" / "a" / ".archkeel.json").write_text(
-        json.dumps(_node("a"), indent=2), encoding="utf-8"
-    )
-    (root / "src" / "app" / "b" / ".archkeel.json").write_text(
-        json.dumps(_node("b"), indent=2), encoding="utf-8"
-    )
-    _git(root, "init", "-q")
-    _git(root, "add", "-A")
-    _git(root, "commit", "-qm", "initial")
-
-
-def _make_system_repo(root: Path) -> None:
-    part = root / "part_a"
-    (part / "src" / "pkg").mkdir(parents=True)
-    (part / "src" / "pkg" / "__init__.py").write_text("VALUE = 1\n", encoding="utf-8")
-    (root / "AD-1.md").write_text("# AD-1\n", encoding="utf-8")
-    (part / "archkeel.toml").write_text(
-        '[scan]\nroot = ".."\nlanguage = "python"\nroots = ["part_a/src"]\nnamespace = "pkg"\n',
-        encoding="utf-8",
-    )
-    (root / ".archkeel.json").write_text(json.dumps(_node("sys"), indent=2), encoding="utf-8")
-    (part / ".archkeel.json").write_text(json.dumps(_node("part_a"), indent=2), encoding="utf-8")
-    _git(root, "init", "-q")
-    _git(root, "add", "-A")
-    _git(root, "commit", "-qm", "initial")
-
-
-def _stdio_env(tmp_path: Path) -> dict[str, str]:
-    src_dir = str(Path(__file__).resolve().parents[1] / "src")
-    return {
-        **os.environ,
-        "PYTHONPATH": src_dir,
-        "XDG_CACHE_HOME": str(tmp_path / "cache"),
-    }
-
-
 def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(
     tmp_path: Path, release_core: Path
 ) -> None:
-    del release_core
-    fastmcp = _fastmcp()
-    from fastmcp.client.transports import StdioTransport
-
     root = tmp_path / "repo"
-    _make_repo(root, violated=True)
-    env = _stdio_env(tmp_path)
+    make_repo(root, violated=True)
 
     async def drive() -> None:
-        transport = StdioTransport(
-            sys.executable,
-            ["-m", "archkeel.explorer_mcp", "--root", str(root)],
-            cwd=str(root),
-            env=env,
-        )
-        async with fastmcp.Client(transport) as client:
-            tools = {tool.name for tool in await client.list_tools()}
-            assert set(explorer_mcp_diagnostics.EXISTING_MCP_TOOLS) <= tools
+        async with client_for(root, tmp_path / "cache") as client:
+            registered = {tool.name: tool for tool in await client.list_tools()}
+            tools = set(registered)
+            assert {"story_save", "contract_edit", "contract_read", "contract_revision"} <= tools
             assert {"relationship_review", "session_info"} <= tools
 
             # Step 2: inspect active session/overview and session_info over live stdio.
@@ -157,8 +41,28 @@ def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(
             assert info["session_mode"] == "live_part"
             assert info["fresh_measurement_supported"] is True
             assert info["worktree_match"] is True
-            assert "relationship_review" in info["available_tools"]
-            assert "session_info" in info["available_tools"]
+            assert tools == set(info["available_tools"])
+            assert info["capabilities"]["contract_edit"] is True
+            assert info["capabilities"]["story_save"] is True
+
+            branches = registered["contract_edit"].input_schema["properties"]["edit"]["oneOf"]
+            by_op = {branch["properties"]["op"]["const"]: branch for branch in branches}
+            rows = {row["op"]: row for row in info["contract_edit_schema"]["operations"]}
+            assert by_op.keys() == rows.keys()
+            assert all(row["shape"].count("{") == row["shape"].count("}") for row in rows.values())
+            assert "note" not in rows["add_interface"]
+            assert by_op["set_layout"]["properties"]["positions"]["type"] == "array"
+            assert by_op["add_interface"]["properties"]["operation"]["type"] == "object"
+            assert by_op["add_interface"]["additionalProperties"] is False
+            schema = (
+                await client.call_tool("contract_edit_schema", {"op": "add_interface"})
+            ).structured_content
+            assert schema["$defs"]["Operation"]["required"] == ["name"]
+            assert "ItemBinding" in schema["$defs"] and "Grant" not in schema["$defs"]
+            unknown = await client.call_tool(
+                "contract_edit_schema", {"op": "typo"}, raise_on_error=False
+            )
+            assert unknown.is_error
 
             # Step 3: read contract and revision.
             read_before = (await client.call_tool("contract_read", {})).structured_content
@@ -248,6 +152,19 @@ def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(
             ).structured_content
             assert rels["items"]
 
+            compact = (
+                await client.call_tool(
+                    "relationship_review", {"consumer": "a", "provider": "b", "compact": True}
+                )
+            ).structured_content
+            assert (
+                compact["compact"]
+                and compact["observed_accesses"][0]["findings"][0]["rule"] == "A-NO-B"
+            )
+            assert (await client.call_tool("comparison", {})).structured_content[
+                "status"
+            ] == "not_available"
+
             # Step 9 & 10: fix source violation, observe stale verdict, rescan -> PASS.
             (root / "src" / "app" / "a" / "__init__.py").write_text("VALUE = 1\n", encoding="utf-8")
             stale_verdict = (await client.call_tool("verdict", {})).structured_content
@@ -260,6 +177,11 @@ def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(
             after_findings = (await client.call_tool("findings", {})).structured_content
             assert after_verdict["status"] == "PASS" and after_verdict["freshness"] == "fresh"
             assert after_findings["items"] == []
+            delta = (await client.call_tool("comparison", {})).structured_content
+            assert delta["status"] == "available" and delta["snapshot"] == rescanned["snapshot"]
+            assert delta["previous_snapshot"] == overview["snapshot"]
+            assert delta["no_longer_reported"]["examples"][0]["id"] == findings["items"][0]["id"]
+            assert delta["newly_reported"]["count"] == delta["persisting"]["count"] == 0
 
     asyncio.run(drive())
 
@@ -267,22 +189,11 @@ def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(
 def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
     tmp_path: Path, release_core: Path
 ) -> None:
-    del release_core
-    fastmcp = _fastmcp()
-    from fastmcp.client.transports import StdioTransport
-
     root = tmp_path / "target-repo"
-    _make_repo(root, violated=True)
-    env = _stdio_env(tmp_path)
+    make_repo(root, violated=True)
 
     async def drive_target() -> None:
-        transport = StdioTransport(
-            sys.executable,
-            ["-m", "archkeel.explorer_mcp", "--target", "--root", str(root)],
-            cwd=str(root),
-            env=env,
-        )
-        async with fastmcp.Client(transport) as client:
+        async with client_for(root, tmp_path / "cache", "--target") as client:
             overview = (await client.call_tool("overview", {"limit": 10})).structured_content
             assert overview["artifact"]["kind"] == "target"
             assert overview["identity"]["git_head"] is None
@@ -300,14 +211,24 @@ def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
                     {
                         "expected_revision": rev,
                         "edit": {
-                            "op": "add_responsibility",
-                            "component": "b",
-                            "text": "Own shared values.",
+                            "op": "add_component",
+                            "directory": "src/app/c",
+                            "id": "c",
+                            "responsibilities": ["Own shared values."],
                         },
                     },
                 )
             ).structured_content
             assert applied["outcome"] == "applied"
+
+            assert "projection" in applied["hint"]
+            assert "to verify" not in applied["hint"]
+
+            review = (
+                await client.call_tool("relationship_review", {"component": "a"})
+            ).structured_content
+            assert review["live_contract_revision"] == applied["revision"].split(":")[0]
+            assert review["evaluated_contract_revision"] is None
 
             # Target rescan refreshes target projection only, never claims a verification status.
             rescanned = (await client.call_tool("rescan", {})).structured_content
@@ -324,18 +245,29 @@ def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
     asyncio.run(drive_target())
 
     # Pinned snapshot over stdio refuses rescan() with cause="pinned_snapshot".
-    snap_files = list((tmp_path / "cache").rglob("*.sqlite3"))
-    assert snap_files
-    snap = snap_files[0]
+    snap = next((tmp_path / "cache" / "archkeel" / "explorer").rglob("*.sqlite3"))
 
     async def drive_pinned() -> None:
-        transport = StdioTransport(
-            sys.executable,
-            ["-m", "archkeel.explorer_mcp", "--snapshot", str(snap), "--root", str(root)],
-            cwd=str(root),
-            env=env,
-        )
-        async with fastmcp.Client(transport) as client:
+        async with client_for(root, tmp_path / "cache", "--snapshot", str(snap)) as client:
+            tools = {tool.name for tool in await client.list_tools()}
+            info = (await client.call_tool("session_info", {})).structured_content
+            assert info["session_mode"] == "pinned_snapshot"
+            assert tools == set(info["available_tools"])
+            assert {"story_read", "stories", "contract_read", "contract_revision", "map"} <= tools
+            revision = (await client.call_tool("contract_revision", {})).structured_content
+            writes = {
+                "contract_edit": {
+                    "expected_revision": revision["revision"],
+                    "edit": {"op": "add_responsibility", "component": "a", "text": "Forbidden."},
+                },
+                "story_save": {"spec": {"title": "Forbidden"}},
+            }
+            for name, args in writes.items():
+                assert name not in tools
+                assert info["capabilities"][name] is False
+                rejected = await client.call_tool(name, args, raise_on_error=False)
+                assert rejected.is_error
+            assert (await client.call_tool("contract_revision", {})).structured_content == revision
             refused = (await client.call_tool("rescan", {})).structured_content
             assert refused["outcome"] == "refused"
             assert refused["cause"] == "pinned_snapshot"
@@ -352,9 +284,9 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
     monkeypatch.setattr(core_contract, "locate_core", lambda: release_core)
 
     repo = tmp_path / "repo"
-    _make_repo(repo, violated=False)
+    make_repo(repo, violated=False)
     sys_repo = tmp_path / "sys-repo"
-    _make_system_repo(sys_repo)
+    make_system_repo(sys_repo)
 
     with ExitStack() as lease:
         target_active = explorer_mcp._target_session(repo, lease)
@@ -411,14 +343,7 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
         assert s_diag["capabilities"]["system_scope"] is True
         assert s_diag["fresh_measurement_supported"] is True
 
-        # register_session_diagnostics exposes `session_info` cleanly.
-        registry = _ToolRegistry()
-        explorer_mcp_diagnostics.register_session_diagnostics(
-            registry, live_active, live_root, live_fp
-        )
-        tool_info = registry.tools["session_info"]()
-        assert "session_info" in tool_info["available_tools"]
-        codes = [row["code"] for row in tool_info["diagnostic_taxonomy"]]
+        codes = [row["code"] for row in l_diag["diagnostic_taxonomy"]]
         assert codes == [
             "missing_registration",
             "configured_server_not_loaded",
@@ -428,15 +353,17 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
             "unsupported_capability",
             "rejected_input",
         ]
-        schema = tool_info["contract_edit_schema"]
+        schema = l_diag["contract_edit_schema"]
         assert schema["schema_version"] == core_contract._EDIT_SCHEMA
         assert schema["initial_revision"] == core_contract.INITIAL_REVISION
         assert set(schema["outcomes"]) == set(OUTCOMES)
         assert schema["causes"] == [c.value for c in Cause]
         op_names = {entry["op"] for entry in schema["operations"]}
         assert {"init_contract", "add_component", "add_rule", "set_layout"} <= op_names
-        for op in op_names:
-            assert op in core_help.CONTRACT_OPERATIONS
+        help_text = core_help.contract_operations(core_contract.INITIAL_REVISION)
+        assert all(
+            row["op"] in help_text and row["shape"] in help_text for row in schema["operations"]
+        )
 
 
 def test_host_setup_and_missing_fastmcp_diagnostics(
