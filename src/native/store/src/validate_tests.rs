@@ -318,3 +318,35 @@ fn each_decode_time_refusal_that_a_typed_value_can_hold_is_refused_by_both_doors
         assert_eq!(byte_door, reason);
     }
 }
+
+#[test]
+fn an_owned_file_needs_a_selected_input_even_when_coverage_lists_it() {
+    use archkeel_facts::envelope::{Input, OwnedFile, Reply, Role};
+
+    let mut typed: Reply = serde_json::from_value(reply()).expect("typed fixture");
+    let facts = &mut typed.facts;
+    let path = "src/data/part.ts".to_owned();
+    facts.owned_files.push(OwnedFile {
+        rel_path: path.clone(),
+        module: archkeel_facts::ids::ModuleName::new("shop.src.data.part"),
+        owner: facts.files[0].module.clone(),
+    });
+    facts.coverage.selected_files.push(path.clone());
+    facts.coverage.files_parsed += 1;
+    facts.coverage.files_read += 1;
+    facts.inputs.push(Input {
+        path,
+        digest: "a".repeat(64),
+        role: Role::Selected,
+    });
+    assert!(crate::ingest_typed(typed.clone()).is_ok());
+
+    typed.facts.inputs.last_mut().expect("part").role = Role::Resolution;
+    let expected = "an owned file needs a selected input";
+    assert_eq!(
+        crate::ingest_typed(typed.clone()).err().as_deref(),
+        Some(expected)
+    );
+    typed.facts.inputs.pop();
+    assert_eq!(crate::ingest_typed(typed).err().as_deref(), Some(expected));
+}

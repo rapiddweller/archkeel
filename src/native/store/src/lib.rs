@@ -34,7 +34,6 @@ mod construct_tests;
 mod construct_consistency_tests;
 
 use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply};
-use archkeel_facts::Section;
 
 pub use crate::standard::{
     sdk_libraries, standard_library, standard_library_at, standard_library_everywhere,
@@ -103,10 +102,8 @@ pub trait StoreFacts: sealed::Sealed {
 impl StoreFacts for Facts {
     fn admit(&self) -> Result<(), String> {
         validate::invariants(self)?;
-        let names: Vec<&str> = self.sections.iter().map(Section::name).collect();
-        validate::envelope(self, &names)?;
+        let index = validate::envelope(self)?;
         validation::check(self)?;
-        let index = validate::index(self);
         records::records(self, &index)?;
         records::written_sites(self, &index)?;
         call_witnesses::check(self, &index)
