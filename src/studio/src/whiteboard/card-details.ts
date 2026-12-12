@@ -2,6 +2,16 @@ import { classifierLabel, type StudioItem } from "../model/studio-model.js";
 
 export { classifierLabel };
 
+export const metricColors = {
+  normal: "var(--pass-text)", warning: "var(--unknown-text)", high: "var(--accent-text)",
+  critical: "var(--fail-text)", unknown: "var(--ink-muted)",
+};
+
+export function metricLabel(metric: NonNullable<StudioItem["physical_lines"]>, unit: string) {
+  const count = metric.lower_bound ? `≥${metric.count}` : metric.count;
+  return `${count} ${unit}${metric.count === 1 && !metric.lower_bound ? "" : "s"}`;
+}
+
 export function publicCount(item: StudioItem) {
   return item.public_names?.length ?? item.public?.length;
 }

@@ -3,7 +3,7 @@ import { createContext, useContext, useId, type KeyboardEvent } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
 import { inventoryStatus, memberInventory, type StudioItem } from "../model/studio-model.js";
-import { cardDetails, cardKind, classifierLabel, folderPath, isOperation, itemName } from "./card-details.js";
+import { cardDetails, cardKind, classifierLabel, folderPath, isOperation, itemName, metricColors, metricLabel } from "./card-details.js";
 import { relationStyle } from "./edges.js";
 import { bundleId } from "./relations.js";
 
@@ -73,6 +73,15 @@ function ClassMembers({ item, id }: { item: StudioItem; id: string }) {
   </span>;
 }
 
+function Measure({ value, unit }: { value?: StudioItem["physical_lines"]; unit: string }) {
+  if (!value) return null;
+  const label = metricLabel(value, unit);
+  const detail = `${label} · ${value.level}${value.lower_bound ? " · incomplete evidence" : ""} · review hint only`;
+  return <span data-level={value.level} style={{ color: metricColors[value.level] }} title={detail}>
+    {label}
+  </span>;
+}
+
 function MapCard({ parentId, data: { item, observed, vertical, outside, internal, label }, selected }: NodeProps<CardNode>) {
   return <ItemCard item={item} observed={observed} outside={outside} selected={selected}
     grouped={!!parentId} vertical={vertical} internal={internal} label={label} />;
@@ -88,6 +97,7 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
   const details = classCard ? [] : cardDetails(item, observed);
   const name = itemName(item);
   const component = !outside && item.kind === "component";
+  const metrics = !outside && (item.physical_lines || item.import_targets || item.declared_interfaces?.count);
   const names = component && !observed ? item.public_names?.slice(0, 2) : undefined;
   const compartmentTitle = item.kind === "component"
     ? (observed
@@ -96,7 +106,7 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
     : undefined;
   return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? classifierLabel(item) : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     {!onClick && <CardHandles vertical={vertical} />}
-    <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button" aria-label={`${name}, ${classifierLabel(item)}`} aria-describedby={classCard ? memberId : undefined}
+    <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button" aria-label={`${name}, ${classifierLabel(item)}`} aria-describedby={classCard || metrics ? memberId : undefined}
       aria-pressed={selected} title={`Open ${item.path ?? name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className={fileCard ? "ak-wb-name ak-inventory-name" : "ak-wb-name"}>{label ?? name}</strong>
@@ -105,6 +115,11 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
       {(item.kind === "component" || item.kind === "part" || item.kind === "module") && <LanguageMarks item={item} />}
       {component && item.responsibilities?.[0] && <span className="ak-wb-purpose"
         title={item.responsibilities[0]}>{item.responsibilities[0]}</span>}
+      {!!metrics && <span className="ak-measures" id={memberId}>
+        <Measure value={item.declared_interfaces} unit="interface" />
+        <Measure value={item.physical_lines} unit="line" />
+        <Measure value={item.import_targets} unit="import target" />
+      </span>}
       {classCard && <ClassMembers item={item} id={memberId} />}
       {details.length > 0 && <span title={compartmentTitle}
         className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>

@@ -343,6 +343,15 @@
           "items": {
             "$ref": "#/definitions/MapItem"
           }
+        },
+        "physical_lines": {
+          "$ref": "#/definitions/MapMetric"
+        },
+        "import_targets": {
+          "$ref": "#/definitions/MapMetric"
+        },
+        "declared_interfaces": {
+          "$ref": "#/definitions/MapMetric"
         }
       }
     },
@@ -1352,6 +1361,33 @@
         },
         "item": {
           "type": "string"
+        }
+      }
+    },
+    "MapMetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "level",
+        "lower_bound"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "level": {
+          "enum": [
+            "normal",
+            "warning",
+            "high",
+            "critical",
+            "unknown"
+          ]
+        },
+        "lower_bound": {
+          "type": "boolean"
         }
       }
     }

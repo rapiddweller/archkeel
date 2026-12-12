@@ -1,6 +1,6 @@
 import { BaseEdge, MarkerType, getSmoothStepPath, type Edge, type EdgeProps } from "@xyflow/react";
 import type { EdgeBundle } from "../workspace/contracts.js";
-import { itemName } from "./card-details.js";
+import { itemName, metricColors, metricLabel } from "./card-details.js";
 import type { Route } from "../uml/placement.js";
 import { bundleId } from "./relations.js";
 
@@ -20,7 +20,13 @@ type RelationEdge = Edge<{ bundle: EdgeBundle; route?: Route }, "published">;
 
 export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: boolean, muted: boolean,
   activate: (bundle: EdgeBundle) => void, violation = false, neighborDirection: "in" | "out" | null = null): RelationEdge {
-  const { color, dash, marker, label } = relationStyle(bundle);
+  const { color: base, dash, marker, label } = relationStyle(bundle);
+  const imports = bundle.kind === "imports" || bundle.kind === "import" || bundle.kind === "import_site";
+  const metric = imports ? bundle.source.import_targets
+    : bundle.kind === "requires" ? bundle.target.declared_interfaces : undefined;
+  const hint = metric && metric.level !== "unknown" && metric.count > 0 ? metric : undefined;
+  const color = violation ? "var(--fail)" : hint ? metricColors[hint.level] : base;
+  const review = hint && `${metricLabel(hint, imports ? "import target" : "interface")} · ${hint.level}`;
   const [relation] = bundle.relations;
   const projected = relation.source !== bundle.source.id || relation.target !== bundle.target.id;
   const count = bundle.kind === "imports" && bundle.relations.length > 1 ? undefined
@@ -33,7 +39,7 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
     id: bundleId(bundle), source: bundle.source.id, target: bundle.target.id, type: "published",
     focusable: true, selected: focused,
     label: text ?? (bundle.kind === "interface" ? title : undefined),
-    ariaLabel: [violation ? "proven violation" : undefined, dirLabel, title, itemName(bundle.source), itemName(bundle.target), text]
+    ariaLabel: [violation ? "proven violation" : undefined, dirLabel, title, itemName(bundle.source), itemName(bundle.target), text, review]
       .filter(Boolean).join(" · "),
     ariaRole: "button",
     domAttributes: {
@@ -49,7 +55,7 @@ export function mapEdge(bundle: EdgeBundle, route: Route | undefined, focused: b
     markerEnd: { type: marker, color, width: 14, height: 14 },
     // An inline stroke beats the style sheet: a proven violation sets its own colour and width here.
     style: violation
-      ? { stroke: "var(--fail)", strokeWidth: 3, strokeDasharray: dash }
+      ? { stroke: color, strokeWidth: 3, strokeDasharray: dash }
       : { stroke: color, strokeDasharray: dash },
     className: [
       violation ? "ak-wb-edge-violation" : "",

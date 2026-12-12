@@ -98,8 +98,8 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                 assert "1 public" in page.evaluate(
                     "document.querySelector('[data-id=\"component:store\"]').innerText"
                 )
-                page.evaluate(
-                    "document.querySelector('[data-id=\"component:store\"] button').click()"
+                page.select_map_card(
+                    "document.querySelector('[data-id=\"component:store\"] button')"
                 )
                 page.wait(
                     "document.querySelector('#selection-details').innerText"

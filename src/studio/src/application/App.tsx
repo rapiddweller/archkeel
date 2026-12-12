@@ -48,9 +48,8 @@ export function App() {
   const savedMode = savedPrefs?.mode && artifactKind && !modeRefusal(savedPrefs.mode, artifactKind)
     ? savedPrefs.mode : null;
   const resolvedMode = activeMode ?? savedMode ?? (artifactKind ? modeFor(artifactKind) : null);
-  // Explore can show interface names only after matching the evaluated contract revision.
   const contractNeeded =
-    tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target" || artifactKind === "verification";
+    tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target";
   const waitForLayoutRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const runRescan = useCallback(async () => {
     const epoch = ++artifactEpochRef.current;
@@ -209,6 +208,14 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const verified = artifact.kind === "verification" && !observedOnly;
 
   useEffect(() => { onModeChange(mode); }, [mode, onModeChange]);
+  // The snapshot tree identifies providers. Only then load the contract and check its revision.
+  const { ensureLoaded } = contractDraft;
+  useEffect(() => {
+    if (!verified || target || !workspace.tree) return;
+    for (const item of workspace.tree.items.values()) {
+      if (item.declared_interfaces?.count) { ensureLoaded(); break; }
+    }
+  }, [verified, target, workspace.tree, ensureLoaded]);
 
   const liveRevision = (
     contractDraft.tree?.architecture_revision ?? contractDraft.tree?.revision ?? artifact.contract_revision

@@ -226,6 +226,7 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
     )
     reference = query(snapshot, tmp_path, "children", {})["items"][0]["source"]
     story = {
+        "snapshot": snapshot.stem,
         "id": "example",
         "title": "Example",
         "chapters": [],
@@ -451,7 +452,7 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
                     page.send("Page.navigate", url=f"http://127.0.0.1:{server.server_port}/")
                     node = "document.querySelector('.react-flow__node[data-id=part]')"
                     page.wait(node + " !== null")
-                    page.evaluate(node + ".click()")
+                    page.select_map_card(node)
                     page.wait(
                         "document.querySelector('#selection-details h2')?.textContent === 'Part'"
                     )

@@ -253,7 +253,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                     ".find(n => n.dataset.id === 'module:src.a')"
                 )
                 page.wait(f"{mod_sel} !== undefined", 15)
-                page.evaluate(f"{mod_sel}.click()")
+                page.select_map_card(mod_sel)
                 page.wait(
                     "document.querySelector('#selection-details h2') !== null"
                     " && !document.querySelector('#selection-details')"

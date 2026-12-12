@@ -1,4 +1,4 @@
-import type { DeclaredUml, MapCoverage, MapEdge as GeneratedMapEdge, MapResponse as GeneratedMapResponse, RelationOrigin } from "./map-page.js";
+import type { DeclaredUml, MapCoverage, MapMetric, MapEdge as GeneratedMapEdge, MapResponse as GeneratedMapResponse, RelationOrigin } from "./map-page.js";
 import type { TypeShape } from "./type-shape.js";
 
 export interface DeclarationSite {
@@ -39,6 +39,9 @@ export interface StudioItem {
   collapsed?: boolean;
   // null means not measured: a Target has no source scan
   module_count?: number | null;
+  physical_lines?: MapMetric;
+  import_targets?: MapMetric;
+  declared_interfaces?: MapMetric;
   recorded_calls?: number | null;
   unresolved_calls?: number | null;
   property_names?: string[];

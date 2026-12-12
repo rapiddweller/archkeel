@@ -178,7 +178,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
         // ELK reads a compound node's minimum size before it rotates the layout.
         const minimum = vertical && children.length ? `(${height},${width})` : `(${width},${height})`;
         const top = layer ? height : vertical ? 50 : 61;
-        const bottom = vertical ? 12 : 16;
+        const bottom = vertical ? 12 : 26;
         return {
           id: item.id, width, height, children,
           layoutOptions: {
@@ -189,20 +189,25 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
             ...partition,
             "elk.nodeSize.constraints": "MINIMUM_SIZE",
             "elk.nodeSize.minimum": minimum,
-            "elk.padding": `[top=${top},left=26,bottom=${bottom + 10},right=26]`,
+            "elk.padding": `[top=${top},left=26,bottom=${bottom},right=26]`,
           },
         };
       }
       if (item.kind === "component" && outside.has(item.id)) return { id: item.id, width: 210, height: 82, layoutOptions: partition };
       if (item.kind === "component") {
-        return { id: item.id, width: narrow ? 232 : 280, height: item.responsibilities?.length ? 154 : 100, layoutOptions: partition };
+        const height = item.responsibilities?.length ? 154
+          : item.is_planned || (item.public_names?.length ?? 0) > 1 ? 100 : 78;
+        return { id: item.id, width: narrow ? 232 : 280,
+          height: height + (item.declared_interfaces?.count ? 18 : 0), layoutOptions: partition };
       }
       const detail = cardDetails(item).join(" · ");
       const wide = isOperation(item) || item.annotation !== undefined;
       if (item.module && !outside.has(item.id)) return { id: item.id, width: narrow ? 190 : 234,
         height: item.kind === "class" ? 138 : wide || detail ? 90 : 68, layoutOptions: partition };
       if (item.kind === "module" || item.kind === "directory") {
-        return { id: item.id, width: narrow ? 162 : 242, height: groups.has(parent) ? 70 : 82, layoutOptions: partition };
+        const measured = !outside.has(item.id) && (item.physical_lines || item.import_targets);
+        return { id: item.id, width: narrow ? (measured ? 202 : 162) : 242,
+          height: (groups.has(parent) ? 70 : 82) + (measured ? 20 : 0), layoutOptions: partition };
       }
       if (compact && !wide) return { id: item.id, width: outside.has(item.id) ? 128 : 158, height: 58, layoutOptions: partition };
       return { id: item.id, width: wide ? 388 : 180, height: wide ? 52 + 16 * Math.ceil(detail.length / 46) : 68,
@@ -219,7 +224,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.partitioning.activate": "true",
       "elk.separateConnectedComponents": "false",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "36",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "18",
       "elk.layered.spacing.edgeNodeBetweenLayers": "4",
       ...dense,
     } : relations.length ? {

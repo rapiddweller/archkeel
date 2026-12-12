@@ -381,6 +381,7 @@ def publish_target(
     topology: Row = {
         "version": 1,
         "components": components,
+        "documents": nodes,
         "modules": [],
         "edges": [],
         "requires": [dict(row, origin="declared") for row in contract.requires],
@@ -429,6 +430,8 @@ def enrich_topology_from_contract(topology: Row, root: Path, binary: Path) -> No
         contract = read_contract(root.resolve(), binary)
     except (CoreError, OSError):
         return
+    if topology.get("contract_revision") == contract.revision.digest:
+        topology["documents"] = contract.documents
     components = topology.get("components")
     if isinstance(components, list):
         by_id = {row["id"]: row for row in contract.components}
@@ -447,8 +450,7 @@ def enrich_topology_from_contract(topology: Row, root: Path, binary: Path) -> No
             for m in (modules if isinstance(modules, list) else ())
             if isinstance(m, dict) and isinstance(m.get("component"), str)
         }
-        # Unwrap single-child wrapper containers so System scope opens directly on
-        # top-level architecture components rather than one empty wrapper box.
+        # Open the first meaningful level of a single-child wrapper tree.
         unwrapped: set[str] = set()
         if not has_parts and root_comp is not None:
             cursor: str | None = root_comp["id"]

@@ -31,7 +31,7 @@ export function useContractDraft(
   const [chosen, setChosen] = useState("");
   // The revision that the disk holds now, read in the background: it differs when another writer saved.
   const [onDisk, setOnDisk] = useState<string | null>(null);
-  const [requested, setRequested] = useState(false);
+  const requested = useRef(false);
   const [liveRefresh, setLiveRefresh] = useState(initialLiveRefresh);
   const [syncing, setSyncing] = useState(false);
 
@@ -51,7 +51,7 @@ export function useContractDraft(
 
   const reload = useCallback(async (): Promise<ContractTree | null> => {
     const epoch = ++revisionEpochRef.current;
-    setRequested(true);
+    requested.current = true;
     setSyncing(true);
     try {
       const value = await readContract();
@@ -100,10 +100,11 @@ export function useContractDraft(
     }
   }, [reload]);
 
-  useEffect(() => {
-    if (!enabled || requested) return;
-    void reload();
-  }, [enabled, requested, reload]);
+  const ensureLoaded = useCallback(() => {
+    if (!requested.current) void reload();
+  }, [reload]);
+
+  useEffect(() => { if (enabled) ensureLoaded(); }, [enabled, ensureLoaded]);
 
   // Detect external contract edits (e.g. MCP/CLI) via lightweight revision polling (~3s, focus, visibilitychange).
   // Auto-applies when liveRefresh is ON and there are no pending local edits; never overwrites unsaved edits.
@@ -212,7 +213,7 @@ export function useContractDraft(
     : "live";
 
   return {
-    tree, loadError, draft, applied, refusal, busy, rescan, reload, checkRevision, save, persistLayout,
+    tree, loadError, draft, applied, refusal, busy, rescan, ensureLoaded, reload, checkRevision, save, persistLayout,
     waitForLayout, chosen, setChosen, onDisk, liveRefresh, setLiveRefresh, liveStatus,
     stage: (edit: ContractEdit) => { setRefusal(null); setDraft(previous => [...previous, edit]); },
     unstage: (index: number) => setDraft(previous => previous.filter((_, at) => at !== index)),
