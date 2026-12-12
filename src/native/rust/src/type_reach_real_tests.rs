@@ -4,9 +4,8 @@
 
 // Verify the facts produced by `make rustc-facts-e2e`.
 
-use super::{read_receipts, CompilerReceipts};
+use super::{read_receipts, CompilerReceipts, Scanned};
 use archkeel_facts::identity::sha256_hex;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 fn out(name: &str) -> PathBuf {
@@ -15,7 +14,7 @@ fn out(name: &str) -> PathBuf {
     Path::new(&dir).join(name)
 }
 
-fn scan_rust_files(root: &Path, dir: &Path, found: &mut BTreeMap<String, String>) {
+fn scan_rust_files(root: &Path, dir: &Path, found: &mut Scanned) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().to_string();
@@ -27,7 +26,7 @@ fn scan_rust_files(root: &Path, dir: &Path, found: &mut BTreeMap<String, String>
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            found.insert(relative, sha256_hex(&std::fs::read(&path).unwrap()));
+            found.insert(relative, Some(sha256_hex(&std::fs::read(&path).unwrap())));
         }
     }
 }
@@ -39,7 +38,7 @@ fn the_reader_verifies_the_facts_of_the_native_workspace() {
         .join("../../..")
         .canonicalize()
         .unwrap();
-    let mut scanned = BTreeMap::new();
+    let mut scanned = Scanned::new();
     scan_rust_files(&root, &root.join("src/native"), &mut scanned);
     let receipts: CompilerReceipts =
         serde_json::from_slice(&std::fs::read(out("native.json")).unwrap()).unwrap();

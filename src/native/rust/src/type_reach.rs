@@ -26,6 +26,9 @@ use std::path::Path;
 
 pub(crate) type VerifiedAnalysis = (Config, BTreeMap<String, String>);
 
+/// A listed source without a current digest cannot prove a receipt. An unlisted path may be generated.
+type Scanned = BTreeMap<String, Option<String>>;
+
 /// The binding that the scan expects of every unit of one configuration.
 pub(crate) struct Expected<'a> {
     /// The text of `rustc -vV` of the pinned toolchain.
@@ -58,11 +61,7 @@ enum UnitFiles<'a> {
 
 impl Expected<'_> {
     /// Bind and consume the same bytes. Publish nothing until every expected unit succeeds.
-    fn read(
-        &self,
-        scanned: &BTreeMap<String, String>,
-        files: UnitFiles<'_>,
-    ) -> Result<Facts, FactsRefusal> {
+    fn read(&self, scanned: &Scanned, files: UnitFiles<'_>) -> Result<Facts, FactsRefusal> {
         if self.units.is_empty() {
             return Err(mismatch(Field::Build).refusal());
         }
@@ -150,7 +149,7 @@ fn features_only(build: &Value) -> Result<(), Unavailable> {
 fn check_unit(
     (unit, text): (&str, &str),
     want: &Expected<'_>,
-    scanned: &BTreeMap<String, String>,
+    scanned: &Scanned,
 ) -> Result<Value, Unavailable> {
     complete(unit, text)?;
     let line = text.lines().next().unwrap_or_default();
@@ -199,15 +198,17 @@ fn check_unit(
         .ok_or_else(|| mismatch(Field::Build))?;
     for entry in files {
         let (path, sha) = pair(entry).ok_or_else(|| mismatch(Field::Build))?;
-        if scanned.contains_key(path)
-            && !want
-                .members
-                .iter()
-                .any(|dir| path.starts_with(dir.as_str()))
+        let Some(digest) = scanned.get(path) else {
+            continue;
+        };
+        if !want
+            .members
+            .iter()
+            .any(|dir| path.starts_with(dir.as_str()))
         {
             return Err(mismatch(Field::NonMember(path.to_string())));
         }
-        if scanned.get(path).is_some_and(|scan| scan != sha) {
+        if digest.as_deref() != Some(sha) {
             return Err(mismatch(Field::SourceFile(path.to_string())));
         }
     }
@@ -231,8 +232,8 @@ pub(crate) fn announced(
             let digest = source
                 .read(file)
                 .and_then(|_| source.input_digest(file))
-                .ok_or_else(|| mismatch(Field::SourceFile(file.clone())).refusal())?;
-            scanned.insert(file.clone(), digest.to_owned());
+                .map(str::to_owned);
+            scanned.insert(file.clone(), digest);
         }
         read_receipts(receipts, analysis, &scanned, excludes_tests)
     }))
@@ -241,7 +242,7 @@ pub(crate) fn announced(
 fn read_receipts(
     receipts: &CompilerReceipts,
     verified_analysis: &[VerifiedAnalysis],
-    scanned: &BTreeMap<String, String>,
+    scanned: &Scanned,
     excludes_tests: bool,
 ) -> Result<(Vec<Facts>, String), FactsRefusal> {
     let CompilerReceipts {
@@ -310,7 +311,7 @@ fn analysis_written(
     analysis: &AnalysisReceipts,
     verified_analysis: &[VerifiedAnalysis],
     checked: &Expected<'_>,
-    scanned: &BTreeMap<String, String>,
+    scanned: &Scanned,
 ) -> Option<crate::type_reach_written::Written> {
     let mut matching = analysis
         .runs

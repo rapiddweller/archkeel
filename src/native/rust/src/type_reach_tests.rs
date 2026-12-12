@@ -46,19 +46,15 @@ fn units(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
 }
 
-fn scan() -> BTreeMap<String, String> {
+fn scan() -> Scanned {
     [("a/src/lib.rs", "h1"), ("a/src/other.rs", "h2")]
         .into_iter()
-        .map(|(path, sha)| (path.to_string(), sha.to_string()))
+        .map(|(path, sha)| (path.to_string(), Some(sha.to_string())))
         .collect()
 }
 
 impl Expected<'_> {
-    fn verify(
-        &self,
-        files: &[(String, String)],
-        scanned: &BTreeMap<String, String>,
-    ) -> Result<Facts, FactsRefusal> {
+    fn verify(&self, files: &[(String, String)], scanned: &Scanned) -> Result<Facts, FactsRefusal> {
         let loaded = files.iter().cloned().collect();
         self.read(scanned, UnitFiles::Loaded(&loaded))
     }
@@ -283,7 +279,8 @@ fn the_matrix_requires_each_configuration_and_unchanged_sources() {
     let tree = archkeel_snapshot::test_tree::Tree::new(&[(source_file, "fn original() {}")]);
     let dir = std::path::PathBuf::from(tree.path());
     let mut snapshot = archkeel_snapshot::Snapshot::new(&tree.path());
-    let files = [source_file.to_owned()];
+    // No compiler unit used the other listed source. Its absence cannot invalidate this one.
+    let files = [source_file.to_owned(), "foreign/absent.rs".to_owned()];
     let driver = "d".repeat(64);
     let lock = "c".repeat(64);
     let hash = archkeel_facts::identity::sha256_hex(b"fn original() {}");
@@ -321,7 +318,7 @@ fn the_matrix_requires_each_configuration_and_unchanged_sources() {
     assert_eq!(snapshot.input_digest(source_file), Some(hash.as_str()));
 
     input.runs.pop();
-    let scanned = BTreeMap::from([(source_file.to_owned(), hash)]);
+    let scanned = BTreeMap::from([(source_file.to_owned(), Some(hash))]);
     let why = read_receipts(&input, &[], &scanned, false).err().unwrap();
     assert_eq!(why.cause, RefusalCause::BindingMismatch);
     assert_eq!(why.site.as_deref(), Some("cfg"));
@@ -334,7 +331,7 @@ fn a_scanned_file_under_no_member_is_a_refusal() {
         v["files"] = json!([["vendor/dep/src/lib.rs", "h5"]])
     })];
     let mut scanned = scan();
-    scanned.insert("vendor/dep/src/lib.rs".to_string(), "h5".to_string());
+    scanned.insert("vendor/dep/src/lib.rs".to_string(), Some("h5".to_string()));
     let (config, wanted) = (Config::Default, units(&["a-1"]));
     let got = field(expected(&config, &wanted).verify(&files, &scanned));
     assert_eq!(got, "non_member:vendor/dep/src/lib.rs");
