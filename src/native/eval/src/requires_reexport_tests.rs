@@ -421,6 +421,10 @@ fn python_reexport_rejects_ungranted_members_and_keeps_ambiguous_unknown() {
     let fail_mem = run_py(true, "REF-mem", "app.io.exporters.memstore.Memstore.put");
     assert_eq!(verdict(&fail_mem, "REQUIRES").0, "FAIL");
 
+    // An ambiguous ExportSession grant cannot authorize Memstore.put (#2633).
+    let unrelated = run_py(false, "REF-other", "app.io.exporters.memstore.Memstore.put");
+    assert_eq!(verdict(&unrelated, "REQUIRES").0, "FAIL");
+
     // Control 2b: ungranted internal member ExportSession.internal_reset FAILS.
     let fail_member = run_py(
         true,

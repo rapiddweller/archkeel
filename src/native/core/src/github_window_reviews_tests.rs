@@ -254,5 +254,5 @@ fn the_review_response_must_explicitly_report_edit_status() {
         "state":"APPROVED", "body":"Reviewed.", "submittedAt":"2026-12-11T05:30:59Z",
         "commit":{"oid":"a".repeat(40)}, "author":{"__typename":"User","login":"reviewer"}
     });
-    assert!(serde_json::from_value::<Review>(incomplete).is_err());
+    assert!(serde_json::from_value::<lineage::Review>(incomplete).is_err());
 }

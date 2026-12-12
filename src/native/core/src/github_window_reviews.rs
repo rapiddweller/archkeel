@@ -18,8 +18,8 @@ use serde::Deserialize;
 mod lineage;
 
 use lineage::{
-    review_scope, select_pull_request, unique_integrating_pr, CommitComparison,
-    ASSOCIATED_PR_PAGE_SIZE,
+    digest, name, review_scope, select_pull_request, unique_integrating_pr, Actor, ActorKind,
+    CommitComparison, Governance, PullRequest, ReviewState, ASSOCIATED_PR_PAGE_SIZE,
 };
 
 const QUERY: &str = "
@@ -52,102 +52,6 @@ struct Data {
 struct Repository {
     owner: Actor,
     pull_request: PullRequest,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PullRequest {
-    head_ref_oid: String,
-    base_ref_name: String,
-    merged: bool,
-    merged_at: Option<String>,
-    merge_commit: Option<MergeCommit>,
-    review_decision: Option<ReviewState>,
-    author: Actor,
-    reviews: Reviews,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Reviews {
-    page_info: PageInfo,
-    nodes: Vec<Review>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PageInfo {
-    has_previous_page: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Review {
-    state: ReviewState,
-    body: String,
-    // Only an explicit null confirms that GitHub reports no edit.
-    #[serde(deserialize_with = "Option::deserialize")]
-    last_edited_at: Option<String>,
-    submitted_at: Option<String>,
-    commit: Option<ReviewCommit>,
-    author: Option<Actor>,
-}
-
-#[derive(Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-enum ReviewState {
-    Approved,
-    ChangesRequested,
-    Commented,
-    Dismissed,
-    Pending,
-    #[serde(other)]
-    Other,
-}
-
-#[derive(Deserialize)]
-struct Commit {
-    oid: String,
-}
-
-#[derive(Deserialize)]
-struct ReviewCommit {
-    oid: String,
-    tree: Option<Tree>,
-}
-
-#[derive(Deserialize)]
-struct Tree {
-    oid: String,
-}
-
-#[derive(Deserialize)]
-struct MergeCommit {
-    oid: String,
-    tree: Option<Tree>,
-    parents: CommitNodes,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CommitNodes {
-    total_count: usize,
-    nodes: Vec<Commit>,
-}
-
-#[derive(Deserialize)]
-struct Actor {
-    login: String,
-    #[serde(rename = "__typename")]
-    kind: Option<ActorKind>,
-}
-
-#[derive(Deserialize, PartialEq, Eq)]
-enum ActorKind {
-    User,
-    Organization,
-    #[serde(other)]
-    Other,
 }
 
 #[derive(Deserialize)]
@@ -185,19 +89,6 @@ enum RepositoryPermission {
     Other,
 }
 
-fn name(value: &str) -> bool {
-    !value.is_empty()
-        && value != "."
-        && value != ".."
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
-}
-
-fn digest(value: &str, len: usize) -> bool {
-    value.len() == len && value.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
 fn gh<T: serde::de::DeserializeOwned>(args: &[&str]) -> Option<T> {
     let binary = [
         "/usr/bin/gh",
@@ -218,12 +109,6 @@ fn gh<T: serde::de::DeserializeOwned>(args: &[&str]) -> Option<T> {
         .success()
         .then(|| serde_json::from_slice(&result.stdout).ok())
         .flatten()
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Governance {
-    Independent,
-    Owner,
 }
 
 #[derive(Deserialize)]

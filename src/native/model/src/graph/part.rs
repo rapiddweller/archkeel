@@ -6,15 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use super::Graph;
+use super::{Graph, Origin};
 use archkeel_facts::envelope::{Facts, Target};
-
-#[derive(Clone, Debug)]
-pub(super) enum Origin {
-    Unbound,
-    Known(String),
-    Unknown,
-}
 
 pub(super) fn identities<'a>(ids: impl Iterator<Item = &'a str>) -> BTreeMap<String, Origin> {
     let mut result = BTreeMap::new();

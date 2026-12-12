@@ -2,16 +2,14 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The typed and closed contract. Each type holds what the Python dataclass of the same name in
-//! `ir/model.py` holds, so the canonical bytes come from the same values.
-//!
-//! The fields are private to the crate and each has a read accessor. So a `Contract` and each value
-//! in it come only from `parse`: a caller cannot build or change one.
+//! Typed contract values with read-only access outside the crate.
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 pub(crate) use crate::macros::{wrap_all, Wrap};
+use crate::node::FieldPresence;
+use crate::{MemberUse, ScanScope};
 
 text_type!(
     pub(crate),
@@ -42,8 +40,7 @@ text_type!(
 
 impl ContractDigest {
     pub(crate) fn of_bytes(bytes: &[u8]) -> Self {
-        let digest = Sha256::digest(bytes);
-        Self(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+        Self(format!("{:x}", Sha256::digest(bytes)))
     }
 }
 
@@ -80,7 +77,7 @@ record!(
         type_bindings: Vec<String>,
         /// The declared provider type members that the consumer may use (`grant.uses`).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        uses: Vec<crate::MemberUse>,
+        uses: Vec<MemberUse>,
         /// True when the grant carries `obligation: "required"`.
         #[serde(default, skip_serializing_if = "is_false")]
         required: bool,
@@ -149,7 +146,7 @@ record!(
         path: Option<String>,
         /// The scan settings that this component declares.
         #[serde(skip_serializing_if = "Option::is_none")]
-        scan: Option<crate::ScanScope>,
+        scan: Option<ScanScope>,
     }
 );
 
@@ -331,7 +328,7 @@ record!(
     /// Presence of the optional dependency rule fields.
     DependencyPresence {
         /// The target symbol field presence.
-        target_symbol: crate::node::FieldPresence,
+        target_symbol: FieldPresence,
         /// The source symbol flag was written.
         source_symbol_only: bool,
         /// The allowed source list was written.
@@ -429,13 +426,13 @@ record!(
         level: CycleLevel,
         /// The presence of the source level field.
         #[serde(skip)]
-        level_presence: crate::node::FieldPresence,
+        level_presence: FieldPresence,
         /// The components that the rule names.
         #[serde(skip_serializing_if = "Option::is_none")]
         components: Option<Vec<ComponentLabel>>,
         /// The presence of the source component list.
         #[serde(skip)]
-        components_presence: crate::node::FieldPresence,
+        components_presence: FieldPresence,
     }
 );
 

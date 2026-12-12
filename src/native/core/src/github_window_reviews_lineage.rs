@@ -6,7 +6,120 @@
 
 use serde::Deserialize;
 
-use super::{digest, Governance, PullRequest, Review};
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PullRequest {
+    head_ref_oid: String,
+    pub(super) base_ref_name: String,
+    pub(super) merged: bool,
+    merged_at: Option<String>,
+    pub(super) merge_commit: Option<MergeCommit>,
+    pub(super) review_decision: Option<ReviewState>,
+    pub(super) author: Actor,
+    pub(super) reviews: Reviews,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Reviews {
+    pub(super) page_info: PageInfo,
+    pub(super) nodes: Vec<Review>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PageInfo {
+    pub(super) has_previous_page: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Review {
+    pub(super) state: ReviewState,
+    pub(super) body: String,
+    // Only an explicit null confirms that GitHub reports no edit.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub(super) last_edited_at: Option<String>,
+    submitted_at: Option<String>,
+    commit: Option<ReviewCommit>,
+    pub(super) author: Option<Actor>,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(super) enum ReviewState {
+    Approved,
+    ChangesRequested,
+    Commented,
+    Dismissed,
+    Pending,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Deserialize)]
+struct Commit {
+    oid: String,
+}
+
+#[derive(Deserialize)]
+struct ReviewCommit {
+    oid: String,
+    tree: Option<Tree>,
+}
+
+#[derive(Deserialize)]
+struct Tree {
+    oid: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct MergeCommit {
+    pub(super) oid: String,
+    tree: Option<Tree>,
+    parents: CommitNodes,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitNodes {
+    total_count: usize,
+    nodes: Vec<Commit>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Actor {
+    pub(super) login: String,
+    #[serde(rename = "__typename")]
+    pub(super) kind: Option<ActorKind>,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+pub(super) enum ActorKind {
+    User,
+    Organization,
+    #[serde(other)]
+    Other,
+}
+
+pub(super) fn name(value: &str) -> bool {
+    !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+}
+
+pub(super) fn digest(value: &str, len: usize) -> bool {
+    value.len() == len && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Governance {
+    Independent,
+    Owner,
+}
 
 pub(super) const ASSOCIATED_PR_PAGE_SIZE: usize = 100;
 

@@ -268,13 +268,12 @@ fn check_member_permission(
     }
     if let Some(requirement) = requirement.filter(|grant| !grant.uses().is_empty()) {
         let mut ambiguous = false;
-        let mut matched: Option<&MemberUse> = None;
         for u in requirement.uses() {
+            if !u.members.iter().any(|m| m == member_short) {
+                continue;
+            }
             match member_use_matches(u, owner_entity, aliases) {
-                UseMatch::Matched => {
-                    matched = Some(u);
-                    break;
-                }
+                UseMatch::Matched => return Permission::Allowed,
                 UseMatch::Ambiguous => ambiguous = true,
                 UseMatch::Mismatch => {}
             }
@@ -290,9 +289,7 @@ fn check_member_permission(
         } else {
             Some(false)
         };
-        if through_match == Some(true)
-            || matched.is_some_and(|u| u.members.iter().any(|m| m == member_short))
-        {
+        if through_match == Some(true) {
             return Permission::Allowed;
         }
         if ambiguous || through_match.is_none() {

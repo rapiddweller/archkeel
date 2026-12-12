@@ -2,59 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Explicit declarations in the already parsed Dart tree.
-
-use crate::syntax::Span;
-use crate::tree::{named_children, Source};
-use tree_sitter::Node;
-
-pub(crate) struct Declaration {
-    pub name: String,
-    pub site: Span,
-    pub is_enum: bool,
-    pub enum_members: Vec<String>,
-    pub fields: Vec<(String, Span)>,
-}
-
-pub(crate) fn declarations(root: Node<'_>, source: &Source<'_>) -> Vec<Declaration> {
-    named_children(root)
-        .into_iter()
-        .filter_map(|node| declaration(node, source))
-        .collect()
-}
-
-fn declaration(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
-    let is_enum = match node.kind() {
-        "class_definition" => false,
-        "enum_declaration" => true,
-        _ => return None,
-    };
-    let name_node = node.child_by_field_name("name")?;
-    let name = source.text(name_node);
-    let body = node.child_by_field_name("body")?;
-    let mut fields = Vec::new();
-    let mut enum_members = Vec::new();
-    for member in named_children(body) {
-        if member.kind() == "enum_constant" {
-            if let Some(name) = member.child_by_field_name("name") {
-                enum_members.push(source.text(name));
-                fields.push((source.text(name), source.span(name)));
-            }
-        } else if member.kind() == "declaration" {
-            collect_fields(member, source, &mut fields);
-        }
-    }
-    Some(Declaration {
-        name,
-        site: source.span(name_node),
-        is_enum,
-        enum_members,
-        fields,
-    })
-}
+//! Symbol facts from indexed Dart declarations.
 
 use crate::import_survey::index::{Index, Kind, Owners};
 use crate::import_survey::names::Gaps;
+use crate::syntax::{Declaration, Span};
 use archkeel_facts::data::{ClassData, Declared};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
@@ -64,24 +16,6 @@ use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, ExceptionName, InventoryStatus, MemberKind,
 };
 use archkeel_facts::{Record, SymbolFact};
-pub(crate) fn unsupported(root: Node<'_>, source: &Source<'_>) -> Vec<Span> {
-    named_children(root)
-        .into_iter()
-        .filter(|node| match node.kind() {
-            "mixin_declaration"
-            | "extension_declaration"
-            | "extension_type_declaration"
-            | "type_alias" => true,
-            "class_definition" | "enum_declaration" => {
-                node.child_by_field_name("name").is_none()
-                    || node.child_by_field_name("body").is_none()
-            }
-            _ => false,
-        })
-        .map(|node| source.span(node))
-        .collect()
-}
-
 use std::collections::BTreeMap;
 
 fn visibility(name: &str) -> VisibilityDetail {
@@ -208,30 +142,6 @@ pub(crate) fn records(
     }
     records.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
     records
-}
-
-fn collect_fields(member: Node<'_>, source: &Source<'_>, fields: &mut Vec<(String, Span)>) {
-    for list in named_children(member) {
-        match list.kind() {
-            "initialized_identifier_list" | "static_final_declaration_list" => {
-                let names = named_children(list).into_iter().filter_map(|entry| {
-                    named_children(entry)
-                        .into_iter()
-                        .find(|n| n.kind() == "identifier")
-                });
-                fields.extend(names.map(|name| (source.text(name), source.span(name))));
-            }
-            "identifier_list" => {
-                for name in named_children(list)
-                    .into_iter()
-                    .filter(|n| n.kind() == "identifier")
-                {
-                    fields.push((source.text(name), source.span(name)));
-                }
-            }
-            _ => {}
-        }
-    }
 }
 
 fn field_records(

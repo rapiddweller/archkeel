@@ -11,9 +11,8 @@ use tree_sitter::{Node, Parser};
 use crate::dartstr::unclosed_block_comment;
 use crate::directives::directives;
 use crate::pytext::{is_assigned, is_space_byte};
-use crate::symbols::{self, Declaration};
-use crate::syntax::{Concern, ConcernKind, Directive, Span, Syntax};
-use crate::tree::{children, walk, Source};
+use crate::syntax::{Concern, ConcernKind, Declaration, Directive, Span, Syntax};
+use crate::tree::{self, children, walk, Source};
 
 /// The deepest node that the parse reads. Python stops the whole scan with `RecursionError`
 /// near a depth of 987; native gives a syntax concern and so a gap for the file (AD-369).
@@ -54,7 +53,7 @@ impl DartParser {
                     finish(front.directives, front.concerns, front.language_version),
                     loader,
                     mirrors,
-                    symbols::declarations(front.tree.root_node(), &source),
+                    tree::declarations(front.tree.root_node(), &source),
                 )
             }
             Err(stopped) => (*stopped, Vec::new(), Vec::new(), Vec::new()),
@@ -89,7 +88,7 @@ impl DartParser {
         let language_version = language_version(source, &mut concerns);
         let directives = directives(root, source, &mut concerns);
         concerns.extend(unsupported_concerns(root, source));
-        for span in symbols::unsupported(root, source) {
+        for span in tree::unsupported(root, source) {
             if !concerns.iter().any(|c| {
                 c.kind == ConcernKind::UnsupportedDeclaration
                     && c.span.start_byte == span.start_byte

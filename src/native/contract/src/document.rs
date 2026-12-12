@@ -6,6 +6,8 @@
 
 use crate::model::{Component, ContractDigest};
 use crate::model_declarations::Declarations;
+use crate::node6_declarations::{DeclaredConstant, DeclaredTypeSpec};
+use crate::node6_signatures::DeclaredSignature;
 use crate::premises::PremiseName;
 use crate::rule::Rule;
 
@@ -23,13 +25,13 @@ record!(
         digest: ContractDigest,
         /// The signatures that the marker-6 nodes declare. The Model relates them to the observed signatures.
         #[serde(skip)]
-        signatures: Vec<crate::node6_signatures::DeclaredSignature>,
+        signatures: Vec<DeclaredSignature>,
         /// The data types that the marker-6 nodes declare, projected for Eval.
         #[serde(skip)]
-        declared_types: Vec<crate::node6_declarations::DeclaredTypeSpec>,
+        declared_types: Vec<DeclaredTypeSpec>,
         /// The constants that the marker-6 nodes declare, projected for Eval.
         #[serde(skip)]
-        declared_constants: Vec<crate::node6_declarations::DeclaredConstant>,
+        declared_constants: Vec<DeclaredConstant>,
     }
 );
 
