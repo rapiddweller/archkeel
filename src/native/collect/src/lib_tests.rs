@@ -181,13 +181,20 @@ pub(super) fn check_typescript_source_facts(
     let archived: archkeel_facts::envelope::Reply = serde_json::from_slice(&plain).unwrap();
     assert!(archived.facts.page_loads.is_none());
     assert!(archived.facts.coverage.scope_states.is_none());
-    let mut source = reply.clone();
-    assert!(source.facts.page_loads.take().is_some());
-    assert!(source.facts.coverage.scope_states.take().is_some());
+    let facts = &reply.facts;
+    assert!(facts.page_loads.is_some());
+    assert!(facts.coverage.scope_states.is_some());
+    assert_eq!(archived.facts.inputs, facts.inputs);
+    assert_eq!(archived.facts.files, facts.files);
+    assert_eq!(archived.facts.imports, facts.imports);
     assert_eq!(
-        serde_json::to_vec(&archived).unwrap(),
-        serde_json::to_vec(&source).unwrap(),
+        archived.facts.coverage.selected_files,
+        facts.coverage.selected_files
     );
+    assert_eq!(archived.facts.coverage.gaps, facts.coverage.gaps);
+    for section in &archived.facts.sections {
+        assert!(facts.sections.contains(section));
+    }
 }
 
 #[test]

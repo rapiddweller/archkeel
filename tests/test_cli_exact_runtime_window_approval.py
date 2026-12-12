@@ -198,6 +198,7 @@ def _typescript(
         ("typescript_runtime", 'globalThis.name = "one";', 'globalThis.name = "two";'),
     ],
 )
+@pytest.mark.usefixtures("typescript_compiler")
 def test_typescript_requires_the_reviewed_expression(
     release_core: Path, tmp_path: Path, kind: str, source: str, changed: str
 ) -> None:
@@ -222,6 +223,7 @@ def test_typescript_requires_the_reviewed_expression(
             assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_page_approval_binds_the_operation_in_its_item(release_core: Path, tmp_path: Path) -> None:
     path = "boot.js"
     source = 'export function run() { Reflect.set(globalThis, "counter", 7); }\n'

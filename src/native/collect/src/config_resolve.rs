@@ -281,7 +281,7 @@ pub(crate) fn code_index_sources(
         .collect();
     roots.extend(additional);
     if typescript {
-        producer.typescript_index(config, listing);
+        producer.typescript_index(listing);
     }
     Ok(sources)
 }

@@ -8,7 +8,7 @@ use crate::config::Config;
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
-use crate::typescript_declarations::{Ask, Purpose};
+
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
 use archkeel_facts::page_load::PageLoadTarget;
@@ -42,9 +42,17 @@ pub(crate) fn built(features: &[&str]) -> Result<(), Refusal> {
 }
 
 /// Producer-owned preparation, before a collector starts.
+#[derive(Default)]
+enum TypeScript {
+    #[default]
+    Verification,
+    Exports,
+    Index(String),
+}
+
 pub(crate) struct Plan {
     rust: Option<RustPlan>,
-    typescript: Option<Ask>,
+    typescript: TypeScript,
     excluded: Vec<String>,
 }
 
@@ -52,8 +60,11 @@ impl Plan {
     pub(crate) fn new(config: &Config) -> Self {
         Self {
             rust: (config.profile == Profile::Rust).then(RustPlan::new),
-            typescript: (config.profile == Profile::TypeScript && config.typescript_declarations)
-                .then(|| Ask::new(&config.tsconfig, Purpose::Exports)),
+            typescript: if config.typescript_declarations {
+                TypeScript::Exports
+            } else {
+                TypeScript::Verification
+            },
             excluded: Vec::new(),
         }
     }
@@ -64,14 +75,11 @@ impl Plan {
         }
     }
 
-    pub(crate) fn typescript_index(&mut self, config: &Config, listing: String) {
-        self.typescript = Some(Ask::new(&config.tsconfig, Purpose::CodeIndex(listing)));
+    pub(crate) fn typescript_index(&mut self, listing: String) {
+        self.typescript = TypeScript::Index(listing);
     }
 
-    pub(crate) fn bind(&mut self, requirements: &[String], config: &Config) {
-        if config.profile == Profile::TypeScript && self.typescript.is_none() {
-            self.typescript = Some(Ask::new(&config.tsconfig, Purpose::Verification));
-        }
+    pub(crate) fn bind(&mut self, requirements: &[String]) {
         if let Some(plan) = &mut self.rust {
             plan.bind(requirements);
         }
@@ -96,7 +104,7 @@ impl Plan {
 #[derive(Default)]
 pub(crate) struct Ready {
     rust: Option<RustInputs>,
-    typescript: Option<Ask>,
+    typescript: TypeScript,
     excluded: Vec<String>,
 }
 
@@ -134,7 +142,7 @@ impl Ready {
         explorer: bool,
     ) -> Result<(Reply, Option<CollectionState>, CollectionState), String> {
         request.validate()?;
-        let root = std::path::PathBuf::from(&request.snapshot.root);
+
         let version = reply_version(request.protocol_version);
         let no_navigation = if explorer {
             CollectionState::Unsupported
@@ -166,7 +174,11 @@ impl Ready {
                 .map(|(reply, state)| (reply, Some(state), no_navigation)),
             Profile::TypeScript => {
                 let request = request.typescript()?;
-                let index = request.resolver.test_sources.is_some();
+                let inventory = match &self.typescript {
+                    TypeScript::Index(listing) => Some(listing.as_str()),
+                    _ => None,
+                };
+                let index = inventory.is_some();
                 let navigation = if index {
                     CollectionState::Partial
                 } else {
@@ -176,10 +188,10 @@ impl Ready {
                     &request,
                     archkeel_typescript_collector::provenance(),
                     version,
-                    |reply| match &self.typescript {
-                        Some(ask) => crate::typescript_declarations::augment(reply, &root, ask),
-                        None if index => Err("missing TypeScript compiler request".to_owned()),
-                        None => Ok(()),
+                    matches!(self.typescript, TypeScript::Exports),
+                    inventory,
+                    |reply, document, sources| {
+                        crate::typescript_index::admit(reply, &document, sources, index)
                     },
                 )?;
                 Ok((reply, Some(CollectionState::Complete), navigation))

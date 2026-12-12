@@ -168,6 +168,7 @@ def test_real_fixture_f_architecture_holds_truncate_and_expand_with_all(
     assert "shop.store.sqlite" in full_out
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_real_cli_init_edit_and_validate_lifecycle(
     tmp_path: Path,
     release_core: Path,

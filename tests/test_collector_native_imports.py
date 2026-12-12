@@ -1,18 +1,17 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-340: the native TypeScript collector gives the same reply on each run, and never crashes.
-
-Consumer: the core, which starts the collector. A reply must not depend on the order of a hash
-map, and a deep or damaged source must give a reply and not end the process.
-"""
+"""The TypeScript collector gives stable facts and refuses inputs the compiler cannot read."""
 
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
 
+import pytest
 from collector_wire import collect, request_bytes
+
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
 
 ROOT = Path(__file__).parents[1]
 FIXTURES = (
@@ -66,17 +65,27 @@ def test_the_reply_is_the_same_bytes_on_every_run(native_binary: Path) -> None:
         assert len(replies) == 1, path
 
 
-def test_deep_nesting_gives_a_result(tmp_path: Path, native_binary: Path) -> None:
-    # The walk of the tree is iterative, so nesting cannot overflow the stack. The Python collector
-    # stops with a RecursionError long before this depth; AD-320 records that difference.
-    (tmp_path / "tsconfig.json").write_text('{"include":["src"]}')
-    (tmp_path / "src").mkdir()
-    depth = 30_000
-    (tmp_path / "src/deep.ts").write_text(
-        'import a from "./a";\nconst x = ' + "[" * depth + "]" * depth + ";\nimport b from './b';\n"
+@pytest.mark.parametrize(
+    "text",
+    [
+        "const a = " + "(" * 3000 + "1" + ")" * 3000 + ";",
+        "const a = " + "[" * 30_000 + "]" * 30_000 + ";",
+        "type T = " + "Array<" * 1500 + "number" + ">" * 1500 + ";",
+        "{" * 5000 + "}" * 5000,
+    ],
+    ids=["parens", "arrays", "types", "blocks"],
+)
+def test_deep_nesting_refuses_without_facts(tmp_path: Path, native_binary: Path, text: str) -> None:
+    _write(tmp_path, {"tsconfig.json": '{"include":["src"]}', "src/deep.ts": text})
+    done = subprocess.run(
+        [str(native_binary)],
+        input=request_bytes(tmp_path, "app", "tsconfig.json"),
+        capture_output=True,
+        check=False,
+        timeout=120,
     )
-    facts = collect(native_binary, request_bytes(tmp_path, "app", "tsconfig.json"))
-    assert len(facts["files"]) == 1
+    assert done.returncode == 1 and not done.stdout, done
+    assert b"parse_work_limit" in done.stderr and b"src/deep.ts" in done.stderr, done.stderr
 
 
 def _pathological() -> dict[str, bytes]:
@@ -84,10 +93,6 @@ def _pathological() -> dict[str, bytes]:
         "nul.ts": b"import a from './a\x00b';\x00\x00",
         "binary.ts": bytes(range(256)) * 40,
         "invalid-utf8.ts": b"import a from './\xff\xfe\xc3(';\nimport b from './b';",
-        "deep-parens.ts": b"const a = " + b"(" * 3000 + b"1" + b")" * 3000 + b";",
-        "deep-arrays.ts": b"const a = " + b"[" * 3000 + b"]" * 3000 + b";",
-        "deep-types.ts": b"type T = " + b"Array<" * 1500 + b"number" + b">" * 1500 + b";",
-        "deep-blocks.ts": b"{" * 2500 + b"}" * 2500,
         "long-line.ts": b"import a from './" + b"x" * 2_000_000 + b"';",
         "many-imports.ts": b"".join(b'import a%d from "./m%d";\n' % (n, n) for n in range(5000)),
         "unclosed-string.ts": b'import a from "./a',

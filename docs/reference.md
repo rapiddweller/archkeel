@@ -80,26 +80,12 @@ unless that root is a Dart package directory.
 It does not classify a nested Dart package directory as a test only because of its name.
 The result names each excluded file. A scope with only excluded Dart files stays UNKNOWN.
 
-`bundler = true` (TypeScript only, default false) treats imports that a bundler
-resolves as known: tsconfig `paths` aliases (not `baseUrl`-only matches), package
-`exports` and `typesVersions` (an external edge to the package), and asset and JSON
-imports whose file exists (an external edge to the reserved package `bundler:asset`;
-a bare-package asset is an edge to its package and must lie inside it, without `.` or
-`..` segments; `.` and `..` imports count as relative). It needs `compilerOptions.moduleResolution`
-`bundler`; otherwise the scan records a gap and stays UNKNOWN. An active scan carries
-the resolution feature `bundler-mode-v1`. The trade-off: it asserts that the bundler's aliases
-equal tsconfig `paths`, which is not verified. See
-[AD-260](architecture/decisions/ad-260-typescript-bundler-mode.md).
-
-For supported UMD vendors, the `tsconfig` extension `archkeel` declares
-`scriptHost: "classic-browser"` and `scriptProviders`, each with `source` and
-`provenance` paths relative to `--root`. See the
-[provenance example](https://github.com/rapiddweller/archkeel/blob/4.0.1/src/archkeel/render/assets/ELKJS-LICENSE.md).
-Provenance records the package, version, bundle SHA-256 and license; the hash binds
-the exact bundle bytes. The written publication can establish a vendor dependency.
-The runtime branch and factory effects stay open. A declared vendor can replace standard
-globals, so its written publication does not prove those reads. A declared provider with
-missing, invalid or unrecognized source evidence still opens a runtime window.
+Use `bundler = true` for TypeScript only if the bundler follows the tsconfig
+`paths` mapping. ArchKeel checks that TypeScript resolves the same target
+through that mapping. A different `moduleResolution` than `bundler` leaves
+a gap. The scan records the feature `bundler-mode-v1` when active.
+An existing relative style, image or font import can give a `bundler:asset`
+edge at its exact path. JSON inputs use the compiler settings.
 
 Named ES imports can prove exact local ports when the destination has one witnessed
 runtime declaration and a direct or same-name export. Import aliases retain that
@@ -147,14 +133,16 @@ no cargo command starts, each rule that needs the facts is UNKNOWN with the caus
 operator`, and no such rule gives PASS. A key `rust_type_reach` in `[scan]` is refused. See
 [AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) and AD-3426.
 
-TypeScript declarations require Node, a valid tsconfig and the TypeScript compiler.
-Set `ARCHKEEL_ALLOW_TYPESCRIPT=1` for a trusted compiler. The compiler runs code
-from the selected package. Contract verification uses the selected files. Set
-`typescript_declarations = true` in `[scan]` to request the exported declaration
-surface and re-export aliases of the project compiler (AD-3420).
-Without a permitted compiler, verification retains import evidence and states
-the cause of missing declarations. The [code index](explorer.md#find-callers-and-tests-for-a-change)
-requires the compiler even when the architecture scan selects imports only.
+All TypeScript scans and the [code index](explorer.md#find-callers-and-tests-for-a-change)
+require Node, a valid tsconfig and a TypeScript compiler. Set
+`ARCHKEEL_ALLOW_TYPESCRIPT=1` only if you trust the compiler package. Node runs
+its code. Install TypeScript in the project or set `ARCHKEEL_TYPESCRIPT_COMPILER`
+to the absolute path of a trusted `typescript/lib/typescript.js`. A missing or
+forbidden compiler stops the scan. No other parser supplies import facts.
+
+The compiler selects the project files. Set `typescript_declarations = true`
+in `[scan]` to request the exported declarations and re-export aliases.
+The code index also selects test sources outside the tsconfig selection.
 
 The host limits the memory of each collector to 4 GiB ([AD-319](architecture/decisions/ad-319-a-collector-process-has-a-memory-limit-and-a-checked-adapter-version.md)).
 Linux limits address space and Windows limits committed memory. A collector that runs out of

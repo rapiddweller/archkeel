@@ -4,13 +4,13 @@
 
 use archkeel_snapshot::test_tree::Tree;
 
-use crate::collect::tests::{assembled_facts, provenance, request};
+use crate::collect::tests::{assembled_facts, reply, request};
 
-fn has_eval_site(facts: &crate::collected::Facts) -> bool {
+fn has_eval_site(facts: &archkeel_facts::envelope::Facts) -> bool {
     facts.evidence.iter().any(|evidence| {
         evidence.file == "src/b.js"
             && evidence.line == 1
-            && facts.gaps.iter().any(|gap| {
+            && facts.coverage.gaps.iter().any(|gap| {
                 gap.title == "Unbounded runtime operation in a scanned module"
                     && gap
                         .data
@@ -38,8 +38,8 @@ fn current_detection_of_other_runtime_forms() {
             ("tsconfig.json", r#"{"files":["src/a.ts"]}"#),
             ("src/a.ts", &text),
         ]);
-        let facts = crate::collect::gather(&request(&tree, true), provenance(), true).0;
-        let found = facts.gaps.iter().any(|gap| {
+        let facts = reply(&request(&tree, true)).unwrap().facts;
+        let found = facts.coverage.gaps.iter().any(|gap| {
             gap.data.data().runtime_hazard
                 && gap.evidence_ids.iter().any(|id| {
                     facts
@@ -57,20 +57,15 @@ fn computed_constructor_stays_unresolved() {
     let part = "globalThis['Fun'+'ction'](code);\n";
     let artifact = format!("(function () {{\nlet shared = 0;\n\n{part}}})();\n");
     let page = format!("<script>{artifact}</script>");
-    let facts = assembled_facts(
-        &page,
-        &artifact,
-        "assembly.json",
-        part,
-        "src/index.html",
-        true,
-    );
+    let facts = assembled_facts(&page, &artifact, "assembly.json", part, "src/index.html");
     assert!(!has_eval_site(&facts));
     assert!(facts
+        .coverage
         .gaps
         .iter()
         .any(|gap| gap.title == "global access not decided"));
     assert!(facts
+        .coverage
         .gaps
         .iter()
         .any(|gap| gap.data.data().window_inventory_incomplete));
@@ -131,8 +126,7 @@ fn direct_eval_is_a_site_in_modules_and_admitted_assemblies() {
             "assembly.json",
             &assembled_part,
             "src/index.html",
-            true,
-        );
+    );
         let tree = Tree::new(&[
             (
                 "tsconfig.json",
@@ -140,7 +134,7 @@ fn direct_eval_is_a_site_in_modules_and_admitted_assemblies() {
             ),
             ("src/b.js", part),
         ]);
-        let standalone = crate::collect::gather(&request(&tree, true), provenance(), true).0;
+        let standalone = reply(&request(&tree, true)).unwrap().facts;
         for facts in [&assembled, &standalone] {
             assert_eq!(has_eval_site(facts), expected, "{part}");
         }
@@ -159,22 +153,15 @@ fn incomplete_page_keeps_hold_and_only_proven_standalone_writes() {
         ),
     ] {
         let page = format!("<script>{artifact}</script>{extra}");
-        let facts = assembled_facts(
-            &page,
-            &artifact,
-            "assembly.json",
-            part,
-            "src/index.html",
-            true,
-        );
-        assert!(facts.gaps.iter().any(|gap| {
+        let facts = assembled_facts(&page, &artifact, "assembly.json", part, "src/index.html");
+        assert!(facts.coverage.gaps.iter().any(|gap| {
             gap.title == "The declared assembly context is incomplete"
                 && gap.data.data().window_inventory_incomplete
         }));
         let found = facts.evidence.iter().any(|evidence| {
             evidence.file == "src/b.js"
                 && evidence.excerpt == "shared = 2"
-                && facts.gaps.iter().any(|gap| {
+                && facts.coverage.gaps.iter().any(|gap| {
                     gap.title == "Global write in a scanned module"
                         && gap.evidence_ids.contains(&evidence.id)
                 })
@@ -225,21 +212,26 @@ fn page_markup_does_not_confuse_script_text_with_an_independent_load() {
             manifest: "assembly.json".to_owned(),
             page: "src/index.html".to_owned(),
         });
-        let facts = crate::collect::gather(&request, provenance(), true).0;
+        let facts = reply(&request).unwrap().facts;
         let found = facts.evidence.iter().any(|evidence| {
             evidence.file == "src/b.js"
                 && evidence.excerpt == "historyMode = true"
-                && facts.gaps.iter().any(|gap| {
+                && facts.coverage.gaps.iter().any(|gap| {
                     gap.title == "Global write in a scanned module"
                         && gap.evidence_ids.contains(&evidence.id)
                 })
         });
         assert_eq!(found, standalone, "{extra}");
         assert_eq!(
-            facts.page_loads.iter().any(|load| matches!(
-                &load.target,
-                archkeel_facts::page_load::PageLoadTarget::Unresolved(_)
-            )),
+            facts
+                .page_loads
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|load| matches!(
+                    &load.target,
+                    archkeel_facts::page_load::PageLoadTarget::Unresolved(_)
+                )),
             hold,
             "{extra}"
         );
@@ -261,14 +253,16 @@ fn report_like_page_keeps_unrelated_gaps_and_observes_inline_bytes() {
         "assembly.json",
         "shared = 2;\nwindow.actual = 1;\n",
         "src/index.html",
-        true,
     );
     assert!(!facts
+        .coverage
         .gaps
         .iter()
         .any(|gap| gap.title == "The declared assembly context is incomplete"));
     let holds = facts
         .page_loads
+        .as_ref()
+        .unwrap()
         .iter()
         .filter(|load| {
             matches!(
@@ -278,7 +272,7 @@ fn report_like_page_keeps_unrelated_gaps_and_observes_inline_bytes() {
         })
         .count();
     assert!(holds >= 4);
-    assert!(facts.gaps.iter().any(|gap| {
+    assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Global write in a scanned module"
             && gap
                 .data
@@ -299,9 +293,8 @@ fn separate_source_load_keeps_the_standalone_write() {
         "assembly.json",
         "shared = 2;\nwindow.actual = 1;\n",
         "src/index.html",
-        true,
     );
-    assert!(facts.gaps.iter().any(|gap| {
+    assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Global write in a scanned module"
             && gap.evidence_ids.iter().any(|id| {
                 facts.evidence.iter().any(|evidence| {
@@ -337,8 +330,8 @@ fn a_later_selected_page_keeps_the_standalone_write() {
         manifest: "assembly.json".to_owned(),
         page: "src/index.html".to_owned(),
     });
-    let facts = crate::collect::gather(&request, provenance(), true).0;
-    assert!(facts.gaps.iter().any(|gap| {
+    let facts = reply(&request).unwrap().facts;
+    assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Global write in a scanned module"
             && gap.evidence_ids.iter().any(|id| {
                 facts.evidence.iter().any(|evidence| {
@@ -379,7 +372,7 @@ fn a_separate_alias_load_keeps_the_standalone_write_and_digest() {
         manifest: "assembly.json".to_owned(),
         page: "src/index.html".to_owned(),
     });
-    let facts = crate::collect::gather(&request, provenance(), true).0;
+    let facts = reply(&request).unwrap().facts;
     let original = facts
         .inputs
         .iter()
@@ -391,7 +384,7 @@ fn a_separate_alias_load_keeps_the_standalone_write_and_digest() {
         .find(|input| input.path == "src/alias.js")
         .unwrap();
     assert_eq!(original.digest, alias.digest);
-    assert!(facts.gaps.iter().any(|gap| {
+    assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Global write in a scanned module"
             && gap.evidence_ids.iter().any(|id| {
                 facts.evidence.iter().any(|evidence| {
@@ -411,15 +404,9 @@ fn unsafe_inline_marker_keeps_the_context_incomplete() {
     ] {
         let artifact = format!("(function () {{\nlet shared = 0;\n\n{part_b}}})();\n");
         let page = format!("<script>{artifact}</script>");
-        let facts = assembled_facts(
-            &page,
-            &artifact,
-            "assembly.json",
-            part_b,
-            "src/index.html",
-            true,
-        );
+        let facts = assembled_facts(&page, &artifact, "assembly.json", part_b, "src/index.html");
         assert!(facts
+            .coverage
             .gaps
             .iter()
             .any(|gap| gap.title == "The declared assembly context is incomplete"));
@@ -447,38 +434,14 @@ fn computed_constructor_must_not_make_context_complete() {
     let part_b = "shared = 2;\n[][\"filter\"][\"constructor\"](\"globalThis.planted = 1\")();\n";
     let artifact = format!("(function () {{\nlet shared = 0;\n\n{part_b}}})();\n");
     let page = format!("<script>{artifact}</script>");
-    let facts = assembled_facts(
-        &page,
-        &artifact,
-        "assembly.json",
-        part_b,
-        "src/index.html",
-        true,
-    );
+    let facts = assembled_facts(&page, &artifact, "assembly.json", part_b, "src/index.html");
     assert!(!facts
+        .coverage
         .gaps
         .iter()
         .any(|gap| gap.title == "Global write in a scanned module"));
-    assert!(facts.gaps.iter().any(|gap| {
+    assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
-            && gap.data.data().window_inventory_incomplete
-    }));
-}
-
-#[test]
-fn assembly_is_incomplete_when_page_load_facts_are_not_collected() {
-    let artifact = "(function () {\nlet shared = 0;\n\nshared = 2;\nwindow.actual = 1;\n})();\n";
-    let page = format!("<script>{artifact}</script>");
-    let facts = assembled_facts(
-        &page,
-        artifact,
-        "assembly.json",
-        "shared = 2;\nwindow.actual = 1;\n",
-        "src/index.html",
-        false,
-    );
-    assert!(facts.gaps.iter().any(|gap| {
-        gap.title == "The declared assembly context is incomplete"
             && gap.data.data().window_inventory_incomplete
     }));
 }

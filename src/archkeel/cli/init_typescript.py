@@ -4,16 +4,13 @@
 """Read the folder layout of a TypeScript project or a package.json workspace (AD-638, AD-660).
 
 A TypeScript project is one scan with its tsconfig; a workspace with a root tsconfig is one scan of
-its members. Only the layout, the manifests and the tsconfig are read; no source file is read.
+its members. The draft reads folder names and manifests. The compiler selects the source files.
 """
 
 from __future__ import annotations
 
-import itertools
 import json
 import os
-import re
-from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 
@@ -96,91 +93,6 @@ def _own_project(folder: Path) -> bool:
     return (folder / "package.json").is_file() and (folder / "tsconfig.json").is_file()
 
 
-def _selected(folder: Path) -> Callable[[Path], bool]:
-    """Whether the config can select a path below a folder, relative to the project.
-
-    An inherited or unreadable selection can include any folder.
-    """
-    try:
-        config = json.loads(_jsonc(folder / "tsconfig.json"))
-    except (OSError, UnicodeError, ValueError):
-        return lambda _: True
-    if not isinstance(config, dict):
-        return lambda _: True
-    patterns = config.get("include")
-    files = config.get("files", [])
-    if patterns is None and ("files" not in config or "extends" in config):
-        return lambda _: True
-    bases = config.get("extends", [])
-    bases = [bases] if isinstance(bases, str) else bases
-    # A local base can add `files`; package bases already leave the collector UNKNOWN.
-    if "files" not in config and (
-        not isinstance(bases, list)
-        or any(not isinstance(base, str) or base.startswith((".", "/")) for base in bases)
-    ):
-        return lambda _: True
-    if patterns is None:
-        patterns = []
-    if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
-        return lambda _: True
-    if not isinstance(files, list) or not all(isinstance(p, str) for p in files):
-        return lambda _: True
-    named = [Path(name.replace("\\", "/")) for name in files]
-    literal = []
-    for pattern in patterns:
-        if not any(char in pattern for char in "*?[{") and Path(pattern).suffix in _code_suffixes():
-            named.append(Path(pattern.replace("\\", "/")))
-        else:
-            literal.append(_literal(pattern))
-
-    def selects(relative: Path) -> bool:
-        parts = relative.parts
-        return any(
-            parts[: len(lead)] == lead or lead[: len(parts)] == parts for lead in literal
-        ) or any(relative == file or relative in file.parents for file in named)
-
-    return selects
-
-
-def _literal(pattern: str) -> tuple[str, ...]:
-    """The folders of an include pattern before its first wildcard: `./src/**/*` is `("src",)`."""
-    parts = [part for part in pattern.replace("\\", "/").split("/") if part not in {"", "."}]
-    lead = itertools.takewhile(lambda part: not any(c in part for c in "*?[{"), parts)
-    found = tuple(lead)
-    # A last part without a wildcard can be a file (`src/index.ts`): its folder is the literal.
-    return found[:-1] if found == tuple(parts) and found and "." in found[-1] else found
-
-
-def _jsonc(path: Path) -> str:
-    """The text of a tsconfig without comments and trailing commas (JSON with comments)."""
-    text, out, i = path.read_text(encoding="utf-8"), [], 0
-    quoted = False
-    while i < len(text):
-        char = text[i]
-        if quoted:
-            out.append(char)
-            if char == "\\" and i + 1 < len(text):
-                out.append(text[i + 1])
-                i += 1
-            elif char == '"':
-                quoted = False
-        elif char == '"':
-            quoted = True
-            out.append(char)
-        elif text.startswith("//", i):
-            i = text.find("\n", i)
-            i = len(text) if i < 0 else i
-            continue
-        elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            i = len(text) if end < 0 else end + 2
-            continue
-        else:
-            out.append(char)
-        i += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
-
-
 # The outputs that the README names: `report --output report.html` in the project, and the CI
 # artifacts. A page of a report holds script text, so in the scan it holds each rule (#1754).
 _OWN_OUTPUTS = frozenset({"report.html", "test-artifacts"})
@@ -189,14 +101,13 @@ _OWN_OUTPUTS = frozenset({"report.html", "test-artifacts"})
 _NOT_ROOTS = _OWN_OUTPUTS | {".git", "node_modules", "jspm_packages", "bower_components"}
 
 
-def _roots(repo: Path, folder: Path, selects: Callable[[Path], bool]) -> tuple[str, ...]:
-    """Select existing project folders and code files that the TSConfig can include."""
+def _roots(repo: Path, folder: Path) -> tuple[str, ...]:
+    """Keep candidate roots for the compiler, including inherited files."""
     found = tuple(
         entry.relative_to(repo).as_posix()
         for entry in sorted(folder.iterdir())
         if entry.name not in _NOT_ROOTS
         and (entry.is_dir() or (entry.is_file() and entry.suffix in _code_suffixes()))
-        and selects(entry.relative_to(folder))
     )
     return found or (folder.relative_to(repo).as_posix(),)
 
@@ -212,17 +123,12 @@ def _typescript_project(repo: Path, folder: Path) -> Layout:
     # repository keeps a project below the root from naming its folder twice (`web.src.web`).
     namespace = _name(repo.name)
 
-    selects = _selected(folder)
-
     def code_dirs(parent: Path) -> list[Path]:
-        # A folder is a component when the tsconfig selects it, it holds code that is no test
-        # source, and it is no project of its own (another part of the system, #1710).
         return [
             path
             for path in sorted(parent.iterdir())
             if path.is_dir()
             and path.name not in _IGNORED
-            and selects(path.relative_to(folder))
             and not _own_project(path)
             and _has_source(path, repo)
         ]
@@ -257,5 +163,5 @@ def _typescript_project(repo: Path, folder: Path) -> Layout:
         parts.append(Part("root", modules=tuple(selector(path) for path in own)))
     if not parts:
         raise _refuse(f"no TypeScript or JavaScript code in {folder.relative_to(repo).as_posix()}")
-    roots = _roots(repo, folder, selects)
+    roots = _roots(repo, folder)
     return Layout("typescript", namespace, roots, tuple(parts), _tsconfig(repo, folder) + _TESTS)

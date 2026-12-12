@@ -57,6 +57,7 @@ def recommit(root: Path) -> None:
     subprocess.run([*GIT, "-C", str(root), "commit", "-qm", "change"], check=True)
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_report_keeps_tree_binding_and_lists_the_contract_file_identity(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

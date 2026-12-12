@@ -127,6 +127,7 @@ def test_a_refused_marker_6_run_is_not_a_pass_for_the_exit_code_or_the_frame(
     assert "symbol-level through port" in json.dumps(frame), frame
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_typescript_symbol_port_grant_is_decided_through_marker_6(
     tmp_path: Path, core_binary: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

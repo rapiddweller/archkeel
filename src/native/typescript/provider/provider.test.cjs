@@ -11,6 +11,10 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 
+const scope = (roots, tests = []) => JSON.stringify({
+  roots, tests, page_inputs:[], excluded:[],
+});
+
 const compiler = path.resolve(__dirname, "../../../../tools/browser-runtime/node_modules/typescript/lib/typescript.js");
 
 test("compiler index uses selected roots, original settings, and unique declaration places", () => {
@@ -62,17 +66,18 @@ test("compiler index uses selected roots, original settings, and unique declarat
     "function defineClass() { class Inner { [new Key().name](x = arrow()) {} child = new Key(); } return Inner; }",
   ].join("\n"));
   const files = path.join(temp, "files.json");
-  fs.writeFileSync(files, JSON.stringify(["provider.ts", "barrel.ts", "cases.test.ts"]));
-  const result = JSON.parse(execFileSync(process.execPath, [
+  fs.writeFileSync(files, scope(["provider.ts", "barrel.ts", "cases.test.ts"], ["provider.ts", "barrel.ts", "cases.test.ts"]));
+  const observed = JSON.parse(execFileSync(process.execPath, [
     path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
-    "--code-index", "--compiler", compiler, "--files", files,
+    "--code-index", "--compiler", compiler, "--scope", files,
   ], { encoding: "utf8" }));
+  const result = observed.declarations;
   const places = new Map(result.symbols.map((row) => [JSON.stringify(row.declaration), row]));
   assert.equal(places.size, result.symbols.length);
   assert.deepEqual(result.gaps.filter((gap) => gap.cause === "tsconfig_error"), []);
-  assert.ok(result.gaps.some((gap) => gap.reason === "cannot resolve @jest/globals"));
+  assert.ok(observed.scan.gaps.some((gap) => gap.reason === "Unresolved module: @jest/globals"));
   for (const file of ["base.json", "tsconfig.json", "package.json"]) {
-    assert.ok(result.inputs.some((input) => input.path === file), file);
+    assert.ok(observed.inputs.some((input) => input.path === file), file);
   }
   assert.ok(result.symbols.every((row) => row.module !== "unselected.ts"));
   const tests = result.symbols.filter((row) => row.is_test);
@@ -126,13 +131,13 @@ test("compiler index uses selected roots, original settings, and unique declarat
 test("compiler index refuses a selected path outside the snapshot", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-index-")));
   fs.writeFileSync(path.join(root, "tsconfig.json"), "{}");
-  fs.writeFileSync(path.join(root, "files.json"), '["../outside.ts"]');
+  fs.writeFileSync(path.join(root, "files.json"), scope(["."],["../outside.ts"]));
   assert.throws(() => execFileSync(process.execPath, [
     path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
-    "--code-index", "--compiler", compiler, "--files", path.join(root, "files.json"),
+    "--code-index", "--compiler", compiler, "--scope", path.join(root, "files.json"),
   ], { encoding: "utf8" }), (error) => {
     assert.equal(error.status, 2);
-    assert.equal(JSON.parse(error.stdout).gaps[0].cause, "index_input");
+    assert.match(JSON.parse(error.stdout).error, /index_input/);
     return true;
   });
 });
@@ -141,19 +146,19 @@ test("a broken config publishes no partial index", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-index-")));
   fs.writeFileSync(path.join(root, "tsconfig.json"), '{"extends":"./absent.json"}');
   fs.writeFileSync(path.join(root, "index.ts"), "export function example() {}");
-  fs.writeFileSync(path.join(root, "files.json"), '["index.ts"]');
+  fs.writeFileSync(path.join(root, "files.json"), scope(["."]));
   const result = JSON.parse(execFileSync(process.execPath, [
     path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
-    "--code-index", "--compiler", compiler, "--files", path.join(root, "files.json"),
+    "--code-index", "--compiler", compiler, "--scope", path.join(root, "files.json"),
   ], { encoding: "utf8" }));
-  assert.ok(result.gaps.some((gap) => gap.cause === "tsconfig_error"));
-  assert.deepEqual(result.symbols, []);
-  assert.equal(Object.hasOwn(result, "calls"), false);
+  assert.match(result.error, /tsconfig_error/);
+  assert.equal(result.status, "failure");
+  assert.equal(Object.hasOwn(result, "declarations"), false);
 });
 
 test("selected verification keeps written visibility, types and honest member inventories", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-verify-")));
-  fs.writeFileSync(path.join(root, "tsconfig.json"), '{"exclude":["**/*.ts"]}');
+  fs.writeFileSync(path.join(root, "tsconfig.json"), '{"files":["api.ts"]}');
   fs.writeFileSync(path.join(root, "api.ts"), [
     'export enum Role { Admin = "admin", Guest = "guest" }',
     "export interface Item { id: string; }",
@@ -172,11 +177,11 @@ test("selected verification keeps written visibility, types and honest member in
     "declare function seal(target: typeof Decorated): void;",
     "@seal export class Decorated { name: string = ''; }",
   ].join("\n"));
-  fs.writeFileSync(path.join(root, "files.json"), '["api.ts"]');
+  fs.writeFileSync(path.join(root, "files.json"), scope(["."]));
   const result = JSON.parse(execFileSync(process.execPath, [
     path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
-    "--verification", "--compiler", compiler, "--files", path.join(root, "files.json"),
-  ], { encoding: "utf8" }));
+    "--verification", "--compiler", compiler, "--scope", path.join(root, "files.json"),
+  ], { encoding: "utf8" })).declarations;
   assert.equal(Object.hasOwn(result, "calls"), false);
   assert.ok(result.gaps.every((gap) => gap.cause !== "tsconfig_error"));
   const rows = new Map(result.symbols.map((row) => [row.name, row]));
@@ -204,4 +209,45 @@ test("selected verification keeps written visibility, types and honest member in
     assert.equal(rows.get(name).fields_complete, false, name);
     assert.equal(rows.get(name).methods_complete, false, name);
   }
+});
+
+test("the compiler owns inherited paths, source closure and excluded test roots", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-scope-")));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const write = (p, value) => fs.writeFileSync(path.join(root,p), value);
+  write("base.json", JSON.stringify({compilerOptions:{noLib:true, paths:{"@model":["./model.ts"]}}}));
+  write("tsconfig.json", JSON.stringify({extends:"./base.json", files:["main.ts"]}));
+  write("main.ts", "import {value} from '@model'; export const x = value;");
+  write("model.ts", "export const value = 42;");
+  write("case.spec.ts", "import {x} from './main'; export function verify(){ return x; }");
+  write("scope.json", scope(["."],["case.spec.ts"]));
+  const result = JSON.parse(execFileSync(process.execPath, [
+    path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
+    "--code-index", "--compiler", compiler, "--scope", path.join(root, "scope.json"),
+  ], { encoding:"utf8" }));
+  assert.deepEqual(result.scan.files.map(f => f.path).sort(), ["case.spec.ts","main.ts","model.ts"]);
+  const edge = result.scan.files.find(f => f.path === "main.ts").imports[0];
+  assert.equal(edge.target.file, "model.ts");
+  assert.equal(edge.symbol, "value");
+  assert.ok(result.inputs.some(input => input.path === "base.json"));
+  assert.ok(result.declarations.symbols.some(sym => sym.name === "verify"));
+});
+
+test("JSON roots are measured without publishing code", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-json-")));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const write = (p, value) => fs.writeFileSync(path.join(root,p), value);
+  write("tsconfig.json", JSON.stringify({compilerOptions:{resolveJsonModule:true, noLib:true,
+    moduleResolution:"node"}, files:["model.ts","schema.json"]}));
+  write("schema.json", '{"version":1}');
+  write("model.ts", "export const x = 1;");
+  write("scope.json", scope(["."]));
+  const result = JSON.parse(execFileSync(process.execPath, [
+    path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
+    "--verification", "--compiler", compiler, "--scope", path.join(root, "scope.json"),
+  ], { encoding:"utf8" }));
+  assert.equal(result.status, "success", result.error);
+  assert.deepEqual(result.scan.files.map(f => f.path), ["model.ts"]);
+  assert.ok(result.inputs.some(input => input.path === "schema.json"));
+
 });

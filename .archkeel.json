@@ -288,15 +288,14 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TREE-SITTER",
-      "rationale": "Only native-dart and native-typescript own Tree-sitter runtime parsing of source files.",
+      "rationale": "Only native-dart owns Tree-sitter runtime parsing of source files.",
       "provenance": [
         "docs/architecture/native.md"
       ],
       "decided_by": "agent",
       "dependency": "tree_sitter",
       "allowed_sources": [
-        "native.archkeel_dart_collector",
-        "native.archkeel_typescript_collector"
+        "native.archkeel_dart_collector"
       ]
     },
     {
@@ -310,19 +309,6 @@
       "dependency": "tree_sitter_language",
       "allowed_sources": [
         "native.archkeel_dart_grammar"
-      ]
-    },
-    {
-      "kind": "external_dependency_scope",
-      "id": "EXTERNAL-TREE-SITTER-TYPESCRIPT",
-      "rationale": "Only native-typescript owns the TypeScript and TSX Tree-sitter grammar.",
-      "provenance": [
-        "docs/architecture/native.md"
-      ],
-      "decided_by": "agent",
-      "dependency": "tree_sitter_typescript",
-      "allowed_sources": [
-        "native.archkeel_typescript_collector"
       ]
     },
     {

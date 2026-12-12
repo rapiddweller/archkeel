@@ -15,6 +15,8 @@ from core_support import SUFFIX
 from corpus_support import case as corpus_case
 from corpus_support import commit_tree, materialized
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 MAIN = "shop.src.main_x2e_ts"
 PRIVATE = "missing provider publication"
 

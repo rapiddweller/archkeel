@@ -54,8 +54,8 @@ mod rustc_facts_preparation;
 mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod scanned;
-mod typescript_declarations;
 mod typescript_declarations_facts;
+mod typescript_index;
 
 use std::time::Duration;
 
@@ -232,7 +232,7 @@ impl LanguagePrepared {
 
     /// Bind validated compiler requirements to the selected producer before collection.
     pub fn bind_contract(&mut self, requirements: &[String]) {
-        self.producer.bind(requirements, &self.config);
+        self.producer.bind(requirements);
     }
 
     /// Forward contract `scan.exclude` paths to the collector producer without changing request schema.

@@ -23,8 +23,9 @@ from typing import Any
 
 import pytest
 import rust_repository
-from core_support import HONEST, NATIVE, ROOT, SUFFIX, case_root
+from core_support import NATIVE, ROOT, SUFFIX, case_root
 from filelock import FileLock
+from smoke_test import clean_python_project
 
 from archkeel.cli.native_scan import SCAN_PROTOCOL, identity
 from tools.fixture_tree import fixture_tree
@@ -220,8 +221,9 @@ def test_the_installed_wheel_gives_its_cores_verdict_and_report(
     installed: Installed, tmp_path: Path, status: str, code: int, page: str | None
 ) -> None:
     if page is None:
-        with case_root(HONEST) as root:
-            _compare_wheel_and_core(installed, root, tmp_path, status, code)
+        root = tmp_path / "clean"
+        clean_python_project(root)
+        _compare_wheel_and_core(installed, root, tmp_path, status, code)
     else:
         edit = {
             "path": "src/app/client/page.py",

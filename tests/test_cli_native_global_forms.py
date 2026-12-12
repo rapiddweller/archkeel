@@ -17,6 +17,8 @@ from pathlib import Path
 import pytest
 from test_cli_native_global_writes import MODULE, _project, _verdict
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 DECLARE = "declare const k: string, x: any, g: any, el: any, e: any, t: string, o: any;\n"
 LISTEN = "\naddEventListener('load', new C().m);"
 

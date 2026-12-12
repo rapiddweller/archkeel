@@ -59,7 +59,9 @@ def refusal(run: subprocess.CompletedProcess[str], kind: str) -> str:
     return str(result["refusal"]["message"])
 
 
-def assert_clean_frame(run: subprocess.CompletedProcess[str], native: Path) -> None:
+def assert_clean_frame(
+    run: subprocess.CompletedProcess[str], native: Path, *, language: str
+) -> None:
     """Check the clean project's exact rules and the location of its core."""
     assert run.returncode == 0 and "Traceback" not in run.stderr, (run.stdout, run.stderr)
     result = json.loads(run.stdout)
@@ -70,11 +72,19 @@ def assert_clean_frame(run: subprocess.CompletedProcess[str], native: Path) -> N
     ]  # #1757
     assert result["frame"]["engine"].startswith("archkeel-core "), result["frame"]["engine"]
     # AD-1770 and AD-1800 add two core rules to each linked scan.
-    assert result["frame"]["rules"] == {
+    rules = {
         "FIXED-RUNTIME-LOAD": ["fixed_runtime_load", "PASS"],
         "NO-CYCLES": ["no_component_cycles", "PASS"],
         "WINDOWS-ACCEPTED": ["windows_accepted", "PASS"],
-    }, result
+    }
+    if language == "python":
+        rules.update(
+            {
+                f"PYTHON-DEFAULT/app/{name}": ["forbidden_construct", "PASS"]
+                for name in ("delattr", "getattr", "hasattr", "setattr", "string_literal_compare")
+            }
+        )
+    assert result["frame"]["rules"] == rules, result
     assert result["frame"]["windows"] == {"WINDOWS-ACCEPTED": []}, result
 
 
@@ -87,7 +97,7 @@ CONTRACT = {
             "id": "NO-CYCLES",
             "kind": "no_component_cycles",
             "rationale": "The components have no cycle.",
-            "provenance": ["tsconfig.json"],
+            "provenance": ["archkeel.toml"],
             "decided_by": "architect",
         }
     ],
@@ -99,6 +109,17 @@ def commit(root: Path) -> None:
     git = ["git", "-c", "user.email=qa@example.invalid", "-c", "user.name=QA"]
     for step in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "base"]):
         subprocess.run([*git, "-c", "commit.gpgsign=false", *step], cwd=root, check=True)
+
+
+def clean_python_project(root: Path) -> None:
+    (root / "src" / "app").mkdir(parents=True)
+    (root / "src" / "app" / "__init__.py").write_text("value = 1\n")
+    (root / "pyproject.toml").write_text('[project]\nname = "app"\nversion = "1.0.0"\n')
+    (root / ".archkeel.json").write_text(json.dumps(CONTRACT) + "\n")
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
+    )
+    commit(root)
 
 
 def clean_typescript_project(root: Path) -> None:
@@ -122,7 +143,7 @@ def commands() -> None:
         # Studio reads every static route at startup.
         with _ExplorerServer(root / "unused.db", root, 0) as studio:
             assert studio.assets["/"][0]
-        clean_typescript_project(root)
+        clean_python_project(root)
         version = cli("--version")
         assert version.returncode == 0, version
         assert version.stdout == f"archkeel {distribution('archkeel').version}\n", version
@@ -137,7 +158,9 @@ def commands() -> None:
             ), help_page
         for command in ("validate", "report"):
             for extra in ((), ("--core-only",)):
-                assert_clean_frame(cli(command, "--root", str(root), "--json", *extra), native)
+                assert_clean_frame(
+                    cli(command, "--root", str(root), "--json", *extra), native, language="python"
+                )
             text = cli(command, "--root", str(root), "--text")
             assert text.returncode == 0, (text.stdout, text.stderr)
             assert text.stdout.startswith(f"{command}: PASS -> exit 0"), text.stdout

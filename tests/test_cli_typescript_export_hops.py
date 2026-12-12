@@ -17,6 +17,8 @@ from ts_validate import _validate
 from v6_projects import rule
 from v6_tree import node
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 USE = 'import * as ns from "../b/public";\nexport const a = ns;\n'
 NAMED = 'import { visible } from "../b/public";\nexport const a = visible;\n'
 
@@ -51,7 +53,6 @@ def _frame(
         (["app.src.b.public_x2e_ts:visible"], "FAIL"),
     ],
 )
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_namespace_import_needs_every_exported_name_to_be_public(
     tmp_path: Path, release_core: Path, public: list[str], verdict: str
 ) -> None:

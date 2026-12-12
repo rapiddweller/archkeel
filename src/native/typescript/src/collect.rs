@@ -2,402 +2,488 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The import facts of one request, as `analyzer/typescript/collect.py` collects them.
-//!
-//! The files, inputs, coverage, file evidence, import records and import targets follow the
-//! Python collector. The records are one for each statement. The expansion of a statement into one
-//! record for each named binding (`_named_imports`) is part of the same reply.
+//! Bind the compiler's input digests to the scanned snapshot before publishing any record.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::Write;
+use std::collections::{BTreeSet, HashMap};
 
-use archkeel_facts::envelope::{ExcludedSource, FileFact, Input, Provenance, Role};
+use archkeel_facts::envelope::{
+    Evidence, ExcludedSource, FileFact, Input, Provenance, Role, SectionName,
+};
 use archkeel_facts::identity::module_identity;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::TypeScriptRequest;
-use archkeel_facts::{GapFact, Record, Section};
-
-use crate::collected::Facts;
-use crate::collection::{Collection, GapKind};
-use crate::config::load_config;
-use crate::kept::Pending;
-use crate::options::Resolution;
-use crate::records::write_reply;
-use crate::resolver::Resolver;
-use crate::syntax::Parsers;
-use crate::test_sources::NO_PRODUCTION_SOURCE;
-use archkeel_snapshot::paths::join;
+use archkeel_facts::{GapFact, Record};
+use archkeel_snapshot::paths::{join, within};
 use archkeel_snapshot::Snapshot;
+use archkeel_wire::stream::Head;
+use serde::{de::DeserializeOwned, Deserialize};
 
-const FEATURES: [&str; 4] = [
-    "literal-imports",
-    "relative-specifiers",
-    "node-builtins",
-    "local-runtime-closure",
-];
-// What the compiler's `trim()` removes (`collect._WHITESPACE`).
-const COMPILER_SPACE: &str = " \t\n\u{b}\u{c}\r\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
+use crate::imports::Import;
+use crate::page_loads::{self, Pages};
+use crate::records::{self, Plan};
+use crate::runtime::Runtime;
+use crate::{compiler, runtime, test_sources};
 
-/// The reason of a project source under the scan roots that the TSConfig does not select.
-const UNREAD: &str =
-    "Source file under the scan roots is a code form that the collector does not read";
-const UNSELECTED: &str = "Source file under the scan roots is not selected by the TSConfig";
+#[derive(Deserialize)]
+struct Measured {
+    path: String,
+    sha256: String,
+}
 
-/// The reply of one request, written into `out`: the imports, the symbols, the calls, the
-/// references, the bindings and the constructs, with the capability `inner-uml-v1` (AD-340, PR
-/// 4.3a-3d). The compressed bytes go to `out` as they are made.
-pub fn reply(
-    request: &TypeScriptRequest,
-    provenance: Provenance,
-    version: archkeel_facts::protocol::Version,
-    out: impl Write,
+#[derive(Deserialize)]
+struct Source {
+    path: String,
+    imports: Vec<Import>,
+    runtime: Runtime,
+}
+
+#[derive(Deserialize)]
+struct Position {
+    file: String,
+    line: i64,
+    column: Option<i64>,
+    end_line: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Collection,
+    Resolution,
+}
+
+#[derive(Deserialize)]
+struct Problem {
+    kind: Kind,
+    reason: String,
+    at: Option<Position>,
+}
+
+#[derive(Deserialize)]
+struct Scan {
+    files: Vec<Source>,
+    installed_sources: Vec<String>,
+    gaps: Vec<Problem>,
+    pages: Pages,
+    bundler: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum Output<D> {
+    Failure {
+        error: String,
+        depth: Option<String>,
+    },
+    Success {
+        scan: Scan,
+        inputs: Vec<Measured>,
+        declarations: D,
+    },
+}
+
+pub(crate) struct Collected<D> {
+    pub head: Head,
+    pub plan: Plan,
+    pub excluded: Vec<ExcludedSource>,
+    pub bundler: bool,
+    pub pages: Pages,
+    pub runtime: Vec<(String, Runtime)>,
+    pub declarations: D,
+    pub sources: HashMap<String, Vec<String>>,
+}
+
+#[derive(Default)]
+struct Inventory {
+    code: BTreeSet<String>,
+    pages: Vec<String>,
+    excluded: BTreeSet<String>,
+}
+
+fn installed(snapshot: &mut Snapshot, dir: &str, child: &str) -> bool {
+    let manifest = match child {
+        "node_modules" | "jspm_packages" => "package.json",
+        "bower_components" => "bower.json",
+        _ => return false,
+    };
+    let path = join(dir, manifest);
+    snapshot.is_file(&path)
+        && snapshot.capture(&path).is_some_and(|bytes| {
+            serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&bytes).is_ok()
+        })
+}
+
+impl Inventory {
+    fn inspect(&mut self, path: String, snapshot: &mut Snapshot, request: &TypeScriptRequest) {
+        let Some((_, suffix)) = path.rsplit_once('.') else {
+            return;
+        };
+        let lower = suffix.to_ascii_lowercase();
+        let suffix = lower.as_str();
+        if matches!(suffix, "html" | "htm" | "svg") {
+            self.pages.push(path);
+        } else if matches!(
+            suffix,
+            "ts" | "tsx"
+                | "cts"
+                | "mts"
+                | "js"
+                | "jsx"
+                | "cjs"
+                | "mjs"
+                | "vue"
+                | "svelte"
+                | "astro"
+                | "mdx"
+                | "es6"
+        ) {
+            if request.excludes_test_sources()
+                && (test_sources::is_test_source(&path)
+                    || snapshot
+                        .real(&path)
+                        .is_some_and(|p| test_sources::is_test_source(&p)))
+            {
+                self.excluded.insert(path);
+            } else {
+                self.code.insert(path);
+            }
+        }
+    }
+
+    fn from_git(
+        snapshot: &mut Snapshot,
+        request: &TypeScriptRequest,
+        roots: &[String],
+        listing: &str,
+    ) -> Self {
+        let mut inventory = Self::default();
+        let roots: BTreeSet<_> = roots.iter().map(std::path::Path::new).collect();
+        let selected = |file: &&str| {
+            let path = std::path::Path::new(file);
+            roots.contains(std::path::Path::new(".")) || path.ancestors().any(|p| roots.contains(p))
+        };
+        let paths = listing.split_terminator('\0').filter(selected);
+        for path in paths {
+            if snapshot.is_file(path) {
+                inventory.inspect(path.to_owned(), snapshot, request);
+            }
+        }
+        inventory
+    }
+
+    fn discover(
+        snapshot: &mut Snapshot,
+        request: &TypeScriptRequest,
+        roots: &[String],
+        git: Option<&str>,
+    ) -> Self {
+        if let Some(listing) = git {
+            return Self::from_git(snapshot, request, roots, listing);
+        }
+        let mut inventory = Self::default();
+        let mut seen = BTreeSet::new();
+        let mut pending = roots.to_vec();
+        while let Some(dir) = pending.pop() {
+            if !snapshot.is_dir(&dir) {
+                inventory.inspect(dir, snapshot, request);
+                continue;
+            }
+            if !snapshot.real(&dir).is_some_and(|real| seen.insert(real)) {
+                continue;
+            }
+            let (names, dirs) = snapshot.entries(&dir);
+            for name in names {
+                inventory.inspect(join(&dir, &name), snapshot, request);
+            }
+            pending.extend(
+                dirs.into_iter()
+                    .filter(|child| child != ".git" && !installed(snapshot, &dir, child))
+                    .map(|child| join(&dir, &child)),
+            );
+        }
+        inventory
+    }
+}
+
+fn read_input(
+    snapshot: &mut Snapshot,
+    sources: &mut HashMap<String, Vec<String>>,
+    path: &str,
+) -> Result<Vec<u8>, String> {
+    let bytes = snapshot.read(path).ok_or_else(|| {
+        snapshot
+            .size_gap(path)
+            .unwrap_or_else(|| format!("unavailable TypeScript input: {path}"))
+    })?;
+    let text = String::from_utf8_lossy(&bytes);
+    if matches!(text, std::borrow::Cow::Owned(_)) {
+        snapshot
+            .problems
+            .insert(format!("Invalid UTF-8 in compiler input: {path}"));
+    }
+    sources.entry(path.to_owned()).or_insert_with(|| {
+        text.trim_start_matches('\u{feff}')
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    });
+    Ok(bytes)
+}
+
+fn verify(snapshot: &Snapshot, inputs: Vec<Measured>) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for input in inputs {
+        if snapshot.input_digest(&input.path) != Some(input.sha256.as_str()) {
+            return Err(format!("input_changed: {}", input.path));
+        }
+        if !seen.insert(input.path) {
+            return Err("duplicate TypeScript input".to_owned());
+        }
+    }
+    Ok(())
+}
+
+fn positioned(
+    problem: Problem,
+    namespace: &str,
+    sources: &HashMap<String, Vec<String>>,
+    plan: &mut Plan,
 ) -> Result<(), String> {
-    let (facts, pending) = gather(request, provenance, false);
-    let done = write_reply(version, facts, &pending, out);
-    drop(pending);
-    done
+    let Some(at) = problem.at else {
+        if matches!(problem.kind, Kind::Resolution) {
+            let fact = GapFact::resolution(&problem.reason, "");
+            plan.gaps
+                .push(Record::unknown_gap(&problem.reason, None, "", fact).1);
+        } else {
+            plan.problem(&problem.reason);
+        }
+        return Ok(());
+    };
+    let module = module_identity(namespace, &at.file)
+        .map_err(|_| format!("invalid module path: {}", at.file))?;
+    let lines = sources.get(&at.file).ok_or("unmeasured diagnostic")?;
+    let excerpt = usize::try_from(at.line - 1)
+        .ok()
+        .and_then(|n| lines.get(n))
+        .map_or("", String::as_str);
+    let row = Evidence::at(
+        &at.file,
+        at.line,
+        at.end_line.unwrap_or(at.line),
+        at.column.unwrap_or(0),
+        excerpt.trim(),
+    );
+    let fact = match problem.kind {
+        Kind::Collection => GapFact::collection(&problem.reason, &module),
+        Kind::Resolution => GapFact::resolution(&problem.reason, &module),
+    };
+    plan.gaps
+        .push(Record::unknown_gap(&problem.reason, Some(row.id.as_str()), &module, fact).1);
+    plan.evidence.push(row);
+    Ok(())
 }
 
-/// The facts of a request for the unit tests: the targets, the gaps and the evidence.
-#[cfg(test)]
-pub(crate) fn collect(request: &TypeScriptRequest, provenance: Provenance) -> Facts {
-    gather(request, provenance, false).0
+fn observe<D: DeserializeOwned>(
+    request: &TypeScriptRequest,
+    snapshot: &mut Snapshot,
+    paths: &Inventory,
+    sources: &mut HashMap<String, Vec<String>>,
+    roots: &[String],
+    exports: bool,
+    inventory: Option<&str>,
+) -> Result<(Scan, D), String> {
+    let page_inputs =
+        page_loads::page_inputs(snapshot, &paths.pages, request.resolver.assembly.as_ref());
+    let scope = serde_json::to_vec(&serde_json::json!({
+        "roots":roots,"tests":request.resolver.test_sources.as_deref().unwrap_or_default(),
+        "excluded":paths.excluded,"snapshot":true,"page_inputs":page_inputs,
+        "assembly":request.resolver.assembly,"bundler":request.resolver.bundler,
+        "depth":archkeel_snapshot::work::depth_limit(),
+    }))
+    .map_err(|e| e.to_string())?;
+    let prefix = if inventory.is_some() {
+        "TypeScript code index requires the compiler"
+    } else {
+        "TypeScript analysis requires the compiler"
+    };
+    let bytes = compiler::run(request, &scope, exports, inventory, |path| {
+        read_input(snapshot, sources, path)
+    })
+    .map_err(|e| format!("{prefix}: {e}"))?;
+    match serde_json::from_slice(&bytes)
+        .map_err(|e| format!("{prefix}: invalid provider output: {e}"))?
+    {
+        Output::Success {
+            scan,
+            inputs,
+            declarations,
+        } => {
+            verify(snapshot, inputs)?;
+            Ok((scan, declarations))
+        }
+        Output::Failure { error, depth } => {
+            if let Some(path) = depth {
+                archkeel_snapshot::work::refuse_depth(&path);
+                return Err(format!("parse_work_limit: {path}"));
+            }
+            Err(format!("{prefix}: {error}"))
+        }
+    }
 }
 
-pub(crate) fn gather(
+pub(crate) fn gather<D: DeserializeOwned>(
     request: &TypeScriptRequest,
     provenance: Provenance,
-    live: bool,
-) -> (Facts, Pending) {
-    let test_sources = request.resolver.test_sources.as_deref().unwrap_or_default();
-    let roots: Vec<String> = request
+    exports: bool,
+    inventory: Option<&str>,
+) -> Result<Collected<D>, String> {
+    let mut snapshot = Snapshot::new(&request.snapshot.root);
+    let roots: Vec<_> = request
         .scope
         .roots
         .iter()
         .map(|root| join(".", root))
         .collect();
-    let mut snapshot = Snapshot::new(&request.snapshot.root);
-    let config = load_config(&mut snapshot, &request.resolver.tsconfig, &roots);
-    let mut resolver = Resolver::new(config.options, config.partial);
-    if config.partial && resolver.options.unmodeled.is_empty() {
-        if let Some(reason) = config.partial_reason {
-            resolver.blocked = Some(crate::manifest::Unknown::new(reason));
-        }
-    }
-    let bundler = request.resolver.bundler
-        && resolver.blocked.is_none()
-        && resolver.options.resolution() == Resolution::Bundler;
-    let partial = config.partial;
-    let reach = config.reach;
-    let listed = select_tests(config.files, test_sources, &mut snapshot);
-    let mut collection = Collection {
+    let mut paths = Inventory::discover(&mut snapshot, request, &roots, inventory);
+    let mut sources = HashMap::new();
+    let (scan, declarations) = observe(
         request,
-        namespace: &request.scope.namespace,
-        roots: roots.clone(),
-        snapshot,
-        resolver,
-        parsers: Parsers::new(),
-        assembly: BTreeMap::new(),
-        assembly_page: None,
-        assembly_complete: false,
-        bundler,
-        queue: Vec::new(),
-        queued: HashSet::new(),
-        excluded: Default::default(),
-        gaps: BTreeMap::new(),
-        page_loads: Vec::new(),
-        http_gets: Vec::new(),
-        page_scripts: BTreeMap::new(),
-        reach: reach.into_iter().collect(),
-        evidence: BTreeMap::new(),
-        files: Vec::new(),
-        imports: Vec::new(),
-        targets: Vec::new(),
-        read: 0,
-        kept: BTreeMap::new(),
-        order: Vec::new(),
-        sites: HashMap::new(),
-        installed: Vec::new(),
-    };
-    collection.queue = listed
-        .iter()
-        .filter(|rel| !collection.excluded_test(rel))
-        .cloned()
-        .collect();
-    collection.queued = collection.queue.iter().cloned().collect();
-    collection.configure_assembly(live);
-    for rel in &listed {
-        if collection.excluded_test(rel) {
-            collection.excluded.insert(rel.clone());
+        &mut snapshot,
+        &paths,
+        &mut sources,
+        &roots,
+        exports,
+        inventory,
+    )?;
+    if !sources.contains_key(&request.resolver.tsconfig) || scan.files.is_empty() {
+        return Err("missing TypeScript project evidence".to_owned());
+    }
+    let namespace = &request.scope.namespace;
+    let mut plan = Plan::default();
+    let mut files = Vec::new();
+    let mut targets = Vec::new();
+    let mut runtime = Vec::new();
+    for file in scan.files {
+        let path = &file.path;
+        if !roots.iter().any(|root| within(root, path)) || paths.excluded.contains(path) {
+            return Err(format!("invalid TypeScript source: {path}"));
+        }
+        let lines = sources
+            .get(path)
+            .ok_or_else(|| format!("missing compiler input: {path}"))?;
+        paths.code.remove(path);
+        snapshot.select(path);
+        let module =
+            module_identity(namespace, path).map_err(|_| format!("invalid module path: {path}"))?;
+        let first = lines.first().map_or("", |s| s.trim_end());
+        let line = i64::from(!first.is_empty());
+        let row = Evidence::at(path, line, line, 0, first);
+        files.push(FileFact::of(
+            (path, &module),
+            lines.iter().all(|l| l.trim().is_empty()),
+            row.id.as_str().to_owned(),
+        ));
+        plan.evidence.push(row);
+        for import in file.imports {
+            import.record(namespace, path, &module, &mut plan, &mut targets)?;
+        }
+        if scan.pages.standalone(path) {
+            runtime::record_effects(
+                &file.runtime.effects,
+                &module,
+                &mut plan.evidence,
+                &mut plan.gaps,
+            );
+            runtime.push((module, file.runtime));
         }
     }
-    if request.excludes_test_sources() && !listed.is_empty() && collection.queue.is_empty() {
-        collection
-            .snapshot
-            .problems
-            .insert(NO_PRODUCTION_SOURCE.to_owned());
+    scan.pages
+        .record_effects(namespace, &mut plan.evidence, &mut plan.gaps);
+    for gap in scan.gaps {
+        positioned(gap, namespace, &sources, &mut plan)?;
     }
-    if request.resolver.bundler && !collection.bundler && collection.resolver.blocked.is_none() {
-        collection.gap(
-            "Bundler mode requires moduleResolution bundler",
-            None,
-            "",
-            GapKind::Resolution,
-        );
+    paths.code.extend(scan.installed_sources);
+    unselected(paths.code, &mut plan);
+    for reason in &snapshot.problems {
+        plan.problem(reason);
     }
-    let mut index = 0;
-    while index < collection.queue.len() {
-        let rel = collection.queue[index].clone();
-        collection.file(&rel);
-        index += 1;
-    }
-    Collection::package_closure(&mut collection);
-    collection.unselected(live);
-    let problems: Vec<String> = collection.snapshot.problems.iter().cloned().collect();
-    for problem in problems {
-        collection.gap(&problem, None, "", GapKind::Collection);
-    }
-    let scope = roots
-        .iter()
-        .map(|root| {
-            if collection.snapshot.is_dir(root) {
-                format!("{root}/**")
-            } else {
-                root.clone()
-            }
-        })
-        .collect();
-    let mut files = collection.files;
-    files.sort_by(|left, right| left.rel_path.cmp(&right.rel_path));
-    let mut selected_files = collection.queue;
-    selected_files.sort();
-    let gaps: Vec<Record<GapFact>> = collection.gaps.into_values().collect();
-    let mut imports = collection.imports;
-    imports.sort_by(|left, right| left.id.cmp(&right.id));
-    let mut features = FEATURES.to_vec();
-    if collection.bundler {
+    files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+    plan.selected_files = files.iter().map(|f| f.rel_path.clone()).collect();
+    let mut features = records::NATIVE_IMPORTS.to_vec();
+    if scan.bundler {
         features.push("bundler-mode-v1");
     }
-    let pending = Pending {
-        kept: collection.kept,
-        sites: collection.sites,
-        bundler: collection.bundler,
-        partial,
-    };
-    let facts = Facts {
+    let head = Head {
         provenance,
         git_head: request.snapshot.git_head.clone(),
-        dirty: serde_json::to_value(&request.snapshot.dirty).unwrap_or_default(),
-        scope,
-        sections: vec![Section::Imports(imports), Section::Unknowns(gaps.clone())],
+        dirty: serde_json::to_value(&request.snapshot.dirty).map_err(|e| e.to_string())?,
+        scope: roots
+            .into_iter()
+            .map(|root| {
+                if snapshot.is_dir(&root) {
+                    format!("{root}/**")
+                } else {
+                    root
+                }
+            })
+            .collect(),
+        sections: vec![
+            SectionName::Imports.as_str(),
+            SectionName::Unknowns.as_str(),
+        ],
         features,
         constructs: Vec::new(),
-        inputs: collection.snapshot.inputs(|path, digest, selected| Input {
+        inputs: snapshot.inputs(|path, digest, selected| Input {
             path: path.to_owned(),
             digest: digest.to_owned(),
             role: Role::of_read(selected),
         }),
+        source_digest: None,
         files,
-        imports: collection.targets,
-        selected_files,
-        excluded_sources: collection
-            .excluded
-            .into_iter()
-            .map(|path| ExcludedSource {
-                module: module_identity(collection.namespace, &path)
-                    .ok()
-                    .map(ModuleName::new),
-                path,
-            })
-            .collect(),
-        files_read: collection.read,
-        gaps,
-        page_loads: collection.page_loads,
-        http_gets: collection.http_gets,
-        evidence: collection.evidence.into_values().collect(),
+        imports: targets,
+        validation: records::validation(),
     };
-    (facts, pending)
+    let excluded = paths
+        .excluded
+        .into_iter()
+        .map(|path| ExcludedSource {
+            module: module_identity(namespace, &path).ok().map(ModuleName::new),
+            path,
+        })
+        .collect();
+    Ok(Collected {
+        head,
+        plan,
+        excluded,
+        bundler: scan.bundler,
+        pages: scan.pages,
+        runtime,
+        declarations,
+        sources,
+    })
 }
 
-fn select_tests(
-    mut files: Vec<String>,
-    test_sources: &[String],
-    snapshot: &mut Snapshot,
-) -> Vec<String> {
-    if !test_sources.is_empty() {
-        files.extend(
-            test_sources
-                .iter()
-                .filter(|rel| !crate::installed::installed(snapshot, rel))
-                .cloned(),
-        );
-        files.sort();
-        files.dedup();
-    }
-    files
-}
-
-impl Collection<'_> {
-    fn configure_assembly(&mut self, live: bool) {
-        let Some(assembly) = self.request.resolver.assembly.clone() else {
-            return;
+fn unselected(code: BTreeSet<String>, plan: &mut Plan) {
+    for path in code {
+        let kind = match path.rsplit_once('.').map(|(_, suffix)| suffix) {
+            Some("vue") => Some("Vue single-file components"),
+            Some("svelte") => Some("Svelte components"),
+            Some("astro") => Some("Astro components"),
+            Some("mdx") => Some("MDX documents"),
+            Some("es6") => Some(".es6 script suffix"),
+            _ => None,
         };
-        let context = live
-            .then(|| {
-                crate::assembly::read(
-                    &mut self.snapshot,
-                    &mut self.parsers,
-                    &assembly,
-                    &self.roots,
-                    &self.queue,
-                )
-            })
-            .flatten();
-        let (reason, page) = if let Some(context) = context {
-            let complete = context.complete;
-            self.assembly_complete = complete;
-            self.assembly = context.files;
-            self.assembly_page = Some((assembly.page.clone(), context.page));
-            (
-                if complete {
-                    "Runtime dispatch coverage for the assembled context is incomplete"
-                } else {
-                    "The declared assembly context is incomplete"
-                },
-                true,
-            )
+        if let Some(kind) = kind {
+            plan.problem(&format!(
+                "The TypeScript profile does not read {kind}: {path}"
+            ));
         } else {
-            ("The declared assembly context is incomplete", false)
-        };
-        for rel in self.queue.iter().filter(|_| !self.assembly_complete) {
-            if self.assembly.contains_key(rel) {
-                continue;
-            }
-            if let (Some(real), Some(bytes)) = (self.snapshot.real(rel), self.snapshot.capture(rel))
-            {
-                self.assembly.insert(
-                    rel.clone(),
-                    crate::assembly::File {
-                        bytes,
-                        real,
-                        writes: Vec::new(),
-                        dynamic: Vec::new(),
-                        unresolved: Vec::new(),
-                        standalone: false,
-                    },
-                );
-            }
+            plan.problem(&format!(
+                "Source file under the scan roots is not selected by the TSConfig: {path}"
+            ));
         }
-        if page {
-            self.page_loads(&assembly.page);
-        }
-        self.gap(reason, None, "", GapKind::RuntimeExport(None));
-    }
-
-    /// AD-488: each project source under the scan roots that the collection did not read is a
-    /// coverage gap. The TSConfig can drop a file that holds an import, so silence could pass a
-    /// rule. A test source that a 9.0.0 request removes is not a gap (AD-313). `reach` makes a
-    /// package of an installed-package directory project source.
-    fn unselected(&mut self, live: bool) {
-        let roots = self.roots.clone();
-        let reach = std::mem::take(&mut self.reach);
-        for rel in crate::unselected::project_sources(&mut self.snapshot, &roots, &reach) {
-            if live
-                && crate::outside_page::is_html(&rel)
-                && self
-                    .assembly_page
-                    .as_ref()
-                    .is_none_or(|(page, _)| page != &rel)
-            {
-                self.page_loads(&rel);
-            }
-            if live && crate::outside_page::is_html(&rel) {
-                continue;
-            }
-            if self.queued.contains(&rel) {
-                continue;
-            }
-            if self.excluded_test(&rel) {
-                self.excluded.insert(rel);
-                continue;
-            }
-            let module = module_identity(self.namespace, &rel).unwrap_or_default();
-            let Some(reason) = self.unread_reason(&rel) else {
-                continue;
-            };
-            self.gap(&reason, None, &module, GapKind::Collection);
-        }
-    }
-
-    /// The reason of the gap for a project source that the collection did not read, or `None` for
-    /// a page that holds no script element (#1528).
-    fn unread_reason(&mut self, rel: &str) -> Option<String> {
-        let Some(form) = crate::unselected::unread_form(rel) else {
-            return Some(format!("{UNSELECTED}: {rel}"));
-        };
-        let silent = crate::unselected::is_page(rel)
-            && self
-                .snapshot
-                .read(rel)
-                .is_some_and(|text| !crate::unselected::page_with_code(&text));
-        (!silent).then(|| format!("{UNREAD}: {rel}: {form}"))
-    }
-
-    fn file(&mut self, rel: &str) {
-        let content = self
-            .assembly
-            .get(rel)
-            .map(|file| file.bytes.clone())
-            .or_else(|| self.snapshot.read(rel));
-        let Some(content) = content else {
-            let reason = self
-                .snapshot
-                .size_gap(rel)
-                .unwrap_or_else(|| format!("Unreadable selected source: {rel}"));
-            self.gap(&reason, None, "", GapKind::Collection);
-            return;
-        };
-        let Ok(module) = module_identity(self.namespace, rel) else {
-            self.gap(
-                &format!("Source path has no module identity: {rel}"),
-                None,
-                "",
-                GapKind::Collection,
-            );
-            return;
-        };
-        self.read += 1;
-        self.snapshot.select(rel);
-        let text = String::from_utf8_lossy(&content);
-        let directory = match archkeel_snapshot::paths::dirname(rel) {
-            "" => ".",
-            directory => directory,
-        };
-        for name in crate::unselected::reference_types(&text) {
-            let candidates = crate::unselected::type_candidates(directory, &name);
-            self.reach.extend(candidates);
-        }
-        let evidence = self.file_evidence(rel, &text);
-        self.files.push(FileFact::of(
-            (rel, &module),
-            text.trim_matches(|c| COMPILER_SPACE.contains(c)).is_empty(),
-            evidence.clone(),
-        ));
-        self.references(rel, &module, &evidence, &text);
     }
 }
-
-#[path = "import_record.rs"]
-mod import_record;
-
-#[path = "import_target.rs"]
-mod import_target;
-
-#[path = "imports.rs"]
-mod imports;
-
-#[path = "package_closure.rs"]
-mod package_closure;
 
 #[cfg(test)]
 #[path = "collect_tests.rs"]

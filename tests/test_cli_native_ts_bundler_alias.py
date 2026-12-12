@@ -11,6 +11,8 @@ import pytest
 from test_collector_false_pass_sources import BASE
 from ts_validate import _validate
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 
 @pytest.mark.parametrize(
     ("resolution", "opt_in", "paths", "generated", "held"),
@@ -66,3 +68,53 @@ def test_alias_runtime_premise(
     active = opt_in and resolution == "bundler"
     assert ("the bundler's aliases match tsconfig paths" in frame["premise"]) == active
     assert "a stated generated copy" not in frame["premise"]
+
+
+def test_package_tsconfig_paths_resolve_a_re_export(tmp_path: Path, release_core: Path) -> None:
+    result = _validate(
+        tmp_path,
+        release_core,
+        {
+            "archkeel.toml": BASE["archkeel.toml"] + "bundler = true\n",
+            "tsconfig.json": '{"extends":"@example/tsconfig/base.json","include":["src"]}',
+            "node_modules/@example/tsconfig/package.json": '{"name":"@example/tsconfig"}',
+            "node_modules/@example/tsconfig/base.json": json.dumps(
+                {
+                    "compilerOptions": {
+                        "module": "esnext",
+                        "moduleResolution": "bundler",
+                        "paths": {"@ports/*": ["${configDir}/src/b/*"]},
+                    }
+                }
+            ),
+            "src/a/a.ts": 'export { hidden as door } from "@ports/b";\n',
+        },
+    )
+    frame = result["frame"]
+    assert (result["status"], frame["rules"]["REQUIRES"][1]) == ("FAIL", "FAIL"), frame
+    assert frame["collection_gaps"] == []
+    [detail] = frame["details"]["REQUIRES"]
+    assert (detail["source"], detail["target"]) == ("app.src.a.a_x2e_ts", "app.src.b.b_x2e_ts")
+    assert any(
+        site["path"] == "src/a/a.ts" and site["line"] == 1
+        for site in (frame["locations"][evidence] for evidence in detail["evidence"])
+    )
+
+
+@pytest.mark.parametrize(
+    ("allowed", "cause"),
+    [(False, "ARCHKEEL_ALLOW_TYPESCRIPT=1"), (True, "typescript_not_found")],
+    ids=["operator-denied", "compiler-absent"],
+)
+def test_validate_refuses_without_an_authorized_compiler(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, allowed: bool, cause: str
+) -> None:
+    if allowed:
+        monkeypatch.setenv("ARCHKEEL_TYPESCRIPT_COMPILER", str(tmp_path / "absent/typescript.js"))
+    else:
+        monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "0")
+    result = _validate(tmp_path, release_core, {"src/a/a.ts": "export const valid = 1;\n"})
+    assert result["outcome"] == "command_refused", result
+    assert result["status"] is None and result["exit_code"] == 2, result
+    assert "frame" not in result, result
+    assert cause in result["refusal"]["message"], result

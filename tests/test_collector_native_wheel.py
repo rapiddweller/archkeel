@@ -400,7 +400,6 @@ def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(
         "archkeel-python-collector",
         "archkeel-dart-collector",
         "archkeel-dart-grammar",
-        "tree-sitter-typescript",
         "syn",
     } <= set(linked)
     assert linked["flate2"]["hashes"] == [

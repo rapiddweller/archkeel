@@ -68,6 +68,7 @@ def test_a_rust_expression_below_the_work_limit_keeps_a_frame(
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
+@pytest.mark.usefixtures("typescript_compiler")
 def test_oversized_source_names_the_gap(release_core: Path, tmp_path: Path, language: str) -> None:
     root = tmp_path / "project"
     request = project(root, 1, 0, language)
@@ -79,12 +80,17 @@ def test_oversized_source_names_the_gap(release_core: Path, tmp_path: Path, lang
     contract.write_text(json.dumps(data))
     done, peak = measured_scan(release_core, request)
     frame = json.loads(done.stdout)["frame"]
-    assert frame["status"] == "UNKNOWN"
-    assert "over the size limit" in json.dumps(frame["collection_gaps"])
+    if language == "typescript":
+        assert frame["outcome"] == "refused" and "status" not in frame
+        assert "src/deep0.ts" in frame["reason"] and "over the size limit" in frame["reason"]
+    else:
+        assert frame["status"] == "UNKNOWN"
+        assert "over the size limit" in json.dumps(frame["collection_gaps"])
     assert peak is None or peak < 1 << 30
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
+@pytest.mark.usefixtures("typescript_compiler")
 def test_two_hundred_thousand_tiny_files_hit_the_survey_budget(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
@@ -170,6 +176,7 @@ def honest_source(language: str, shape: str, size: int) -> str:
 @pytest.mark.parametrize("size", [100_000, 1_000_000, (4 << 20) - 1])
 @pytest.mark.parametrize("shape", ["functions", "table"])
 @pytest.mark.parametrize("language", ["typescript", "rust"])
+@pytest.mark.usefixtures("typescript_compiler")
 def test_large_honest_source_keeps_a_decided_frame(
     release_core: Path,
     tmp_path: Path,
@@ -193,6 +200,7 @@ def test_large_honest_source_keeps_a_decided_frame(
     assert frame["rules"]["LARGE-COMPLETE"][1] == "PASS"
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_repeated_package_reads_do_not_refuse_a_small_distinct_project(
     release_core: Path, tmp_path: Path
 ) -> None:
@@ -264,22 +272,24 @@ def chain_source(language: str, shape: str, count: int) -> str:
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
 @pytest.mark.parametrize(
-    ("shape", "count"),
+    ("shape", "count", "compiler_depth_exceeded"),
     [
-        ("branches", 300),
-        ("branches", 1000),
-        ("branches", 5000),
-        ("concat", 1000),
-        ("concat", 10_000),
-        ("methods", 2000),
+        ("branches", 300, False),
+        ("branches", 1000, True),
+        ("branches", 5000, True),
+        ("concat", 1000, True),
+        ("concat", 10_000, True),
+        ("methods", 2000, True),
     ],
 )
-def test_flat_chains_keep_a_decided_frame(
+@pytest.mark.usefixtures("typescript_compiler")
+def test_flat_chains_respect_the_parse_budget(
     release_core: Path,
     tmp_path: Path,
     language: str,
     shape: str,
     count: int,
+    compiler_depth_exceeded: bool,
 ) -> None:
     root = tmp_path / "project"
     request = project(root, 0, 0, language)
@@ -288,12 +298,17 @@ def test_flat_chains_keep_a_decided_frame(
     path.write_text(chain_source(language, shape, count))
     if (language, shape, count) in OPERATOR_WORK_REFUSED:
         return assert_refused_by_operator_work(release_core, request)
+    if language == "typescript" and compiler_depth_exceeded:
+        done, _ = measured_scan(release_core, request)
+        assert_refusal(done, "parse_work_limit", "src/chain.ts")
+        return
     stdout, code = native_scan.exchange(str(release_core), "scan", json.dumps(request).encode())
     frame = json.loads(stdout)["frame"]
     assert code == 0, frame["unsupported"]
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
+@pytest.mark.usefixtures("typescript_compiler")
 def test_six_hundred_brackets_still_refuse_without_a_frame(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
@@ -308,16 +323,13 @@ def test_six_hundred_brackets_still_refuse_without_a_frame(
     assert_refusal(done, "parse_work_limit", "nesting levels")
 
 
-@pytest.mark.parametrize("links", [20_000, 200_000])
-def test_a_long_call_chain_without_an_import_reads_pass(
-    release_core: Path, tmp_path: Path, links: int
+@pytest.mark.parametrize(
+    ("links", "depth_exceeded"), [(100, False), (20_000, True), (200_000, True)]
+)
+@pytest.mark.usefixtures("typescript_compiler")
+def test_a_call_chain_without_an_import_respects_the_depth_budget(
+    release_core: Path, tmp_path: Path, links: int, depth_exceeded: bool
 ) -> None:
-    """The gap "is too long to record" is gone (retired in 0b1e77caa with the symbol collector).
-
-    The survey walks every node once with a cursor (`native/typescript/src/scan.rs:199`), so the
-    chain is not truncated. PASS is honest only because the test below shows that an import
-    inside the chain is still seen.
-    """
     root = tmp_path / "project"
     request = project(root, 1, 0, "typescript")
     (root / "src/deep0.ts").write_text("export const v = a" + ".b()" * links + ";\n")
@@ -325,27 +337,35 @@ def test_a_long_call_chain_without_an_import_reads_pass(
     started = time.monotonic()
     done, peak = measured_scan(release_core, request)
     elapsed = time.monotonic() - started
-    frame = json.loads(done.stdout)["frame"]
-    assert frame["status"] == "PASS" and frame["scope"] == "complete"
-    assert frame["collection_gaps"] == []
+    if depth_exceeded:
+        assert_refusal(done, "parse_work_limit", "src/deep0.ts")
+    else:
+        frame = json.loads(done.stdout)["frame"]
+        assert frame["status"] == "PASS" and frame["scope"] == "complete"
+        assert frame["collection_gaps"] == []
     assert peak is None or peak < 1 << 30
     assert elapsed < 10, elapsed
 
 
 @pytest.mark.parametrize(
-    ("links", "where", "call"),
+    ("links", "where", "call", "depth_exceeded"),
     [
-        (20_000, "last", "import"),
-        (20_000, "middle", "import"),
-        (200_000, "last", "import"),
-        (20_000, "last", "require"),
-        (20_000, "middle", "require"),
+        (100, "last", "import", False),
+        (100, "middle", "import", False),
+        (100, "last", "require", False),
+        (100, "middle", "require", False),
+        (20_000, "last", "import", True),
+        (20_000, "middle", "import", True),
+        (200_000, "last", "import", True),
+        (20_000, "last", "require", True),
+        (20_000, "middle", "require", True),
     ],
 )
-def test_an_import_inside_a_long_call_chain_is_seen(
-    release_core: Path, tmp_path: Path, links: int, where: str, call: str
+@pytest.mark.usefixtures("typescript_compiler")
+def test_a_call_chain_with_an_import_respects_the_depth_budget(
+    release_core: Path, tmp_path: Path, links: int, where: str, call: str, depth_exceeded: bool
 ) -> None:
-    """The cycle exists only through the import hidden in the chain: PASS would be a false PASS."""
+    """The cycle exists only through the hidden import, so the scan must never return PASS."""
     root = tmp_path / "project"
     request = project(root, 1, 0, "typescript")
     chain = [".b()"] * links
@@ -354,6 +374,9 @@ def test_an_import_inside_a_long_call_chain_is_seen(
     (root / "src/other.ts").write_text("import './deep0';\nexport const o = 1;\n")
     restrict_to_cycles(root)
     done, _ = measured_scan(release_core, request)
+    if depth_exceeded:
+        assert_refusal(done, "parse_work_limit", "src/deep0.ts")
+        return
     frame = json.loads(done.stdout)["frame"]
     assert frame["rules"]["MODULE-CYCLES"] == ["no_component_cycles", "FAIL"]
     assert frame["status"] == "FAIL"

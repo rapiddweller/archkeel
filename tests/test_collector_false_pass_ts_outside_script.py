@@ -13,6 +13,8 @@ from test_collector_false_pass_sources import ROOT_NODE
 from ts_validate import _validate
 from v6_tree import node
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 OUTSIDE = "globalThis.Math = { max() { return 7; } };\n"
 PAGE_PREMISE = {
     "id": "P-STATIC-PAGES",

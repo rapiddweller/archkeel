@@ -7,11 +7,10 @@
 // default import are not guessed (AD-2390).
 
 use archkeel_facts::envelope::Reply;
-use archkeel_facts::protocol::Version;
 use archkeel_facts::{ImportFact, IntoSection};
 use archkeel_snapshot::test_tree::Tree;
 
-use crate::collect::tests::{provenance, request};
+use crate::collect::tests::{reply, request};
 
 /// One import record: the symbol, whether the name is known, the route, and whether it is complete.
 type Row = (Option<String>, bool, Vec<String>, Option<bool>);
@@ -52,8 +51,7 @@ fn reply_of(files: &[(&str, &str)]) -> Reply {
     let mut all = vec![("tsconfig.json", "{}")];
     all.extend_from_slice(files);
     let tree = Tree::new(&all);
-    crate::typed_reply(&request(&tree, true), provenance(), Version::V9, |_| Ok(()))
-        .expect("a reply")
+    reply(&request(&tree, true)).expect("a reply")
 }
 
 #[test]

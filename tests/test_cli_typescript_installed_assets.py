@@ -25,7 +25,7 @@ from test_cli_core_ts_config_dropped import (
 )
 from test_cli_core_ts_config_dropped import release as release  # the autouse core fixture
 
-CONDITION = "Package exports condition is not observed: react-server"
+LINKED = "Installed package links to workspace source: packages/react/index.d.ts"
 BASE: Files = {
     "tsconfig.json": _tsconfig(
         {"compilerOptions": {"module": "ES2022", "moduleResolution": "bundler"}}
@@ -58,7 +58,7 @@ def _package(where: str) -> Files:
 def test_a_real_installed_package_is_external_whatever_the_export_condition() -> None:
     files = {**BASE, **_app("import { x } from 'react';"), **_package("node_modules/react")}
     code, document = _validate(files)
-    assert CONDITION not in _reasons(document), document["frame"]["gaps"]
+    assert LINKED not in _reasons(document), document["frame"]["gaps"]
     assert not any("react" in reason for reason in _reasons(document))
     assert code == 0 and document["status"] == "PASS"
 
@@ -71,7 +71,7 @@ def test_a_linked_workspace_package_keeps_its_gap_and_never_passes() -> None:
         "node_modules/react": f"{LINK}../packages/react",
     }
     code, document = _validate(files)
-    assert CONDITION in _reasons(document)
+    assert LINKED in _reasons(document)
     assert code != 0 and document["status"] != "PASS"
 
 

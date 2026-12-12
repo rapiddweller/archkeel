@@ -18,7 +18,7 @@ from typing import NamedTuple
 
 import pytest
 from corpus_support import commit_tree
-from test_cli_native_python_imports import rows, verdict
+from test_cli_native_python_imports import command, rows, verdict
 from v6_tree import node, write_tree
 
 TS_CONFIG = {
@@ -153,6 +153,7 @@ PLANTS = {
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_gap_holds_the_rules_that_read_its_effect(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
@@ -169,13 +170,16 @@ def test_a_gap_holds_the_rules_that_read_its_effect(
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a file that cannot be read")
-def test_an_unreadable_source_holds_the_assignment_beside_a_resolution_gap(
+@pytest.mark.usefixtures("typescript_compiler")
+def test_an_unreadable_typescript_source_refuses_without_a_verdict(
     release_core: Path, tmp_path: Path
 ) -> None:
     root = project(tmp_path, TYPESCRIPT, {"src/a/x.ts": UNRESOLVED})
     (root / "src/a/x.ts").chmod(0)
     try:
-        result = verdict(release_core, root)
+        done = command(release_core, root, "--json", verb="validate")
     finally:
         (root / "src/a/x.ts").chmod(0o644)
-    assert rows(result)["ASSIGN"] == "UNKNOWN", result["frame"].get("explained")
+    result = json.loads(done.stdout)
+    assert done.returncode == 2 and result["status"] is None and "frame" not in result
+    assert "unavailable TypeScript input: src/a/x.ts" in result["refusal"]["message"]

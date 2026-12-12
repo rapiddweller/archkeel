@@ -130,7 +130,6 @@ fn a_path_field_that_leaves_the_root_never_gives_a_pass() {
         ),
         ("config", json!("link/archkeel.toml")),
         ("config", json!("a\u{0}b")),
-        ("config", json!("")),
         ("root", json!("relative/root")),
         ("root", json!("/nonexistent-archkeel-root")),
         ("root", json!("a\u{0}b")),
@@ -183,25 +182,37 @@ fn a_configuration_refusal_stops_but_a_git_claim_still_gives_a_gap() {
 }
 
 #[test]
-fn a_native_directory_in_the_repository_and_the_path_change_nothing() {
+fn a_planted_collector_cannot_replace_node() {
     let _path = PATH
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let root = repository("redirect");
     let (before, _) = frame(&request(&root));
-    // A planted collector beside the sources and an empty PATH: the core starts no program.
+    assert!(before["rules"].is_object(), "{before}");
+    let mut default_config = request(&root);
+    default_config["config"] = json!("");
+    assert_eq!(frame(&default_config).0["rules"], before["rules"]);
     fs::create_dir_all(root.join("_native")).unwrap();
     fs::write(
         root.join("_native/archkeel-typescript-collector"),
         "#!/bin/sh\nexit 0\n",
     )
     .unwrap();
-    let path = std::env::var_os("PATH");
-    std::env::set_var("PATH", "");
     let (after, _) = frame(&request(&root));
-    if let Some(path) = path {
-        std::env::set_var("PATH", path);
-    }
     assert_eq!(before["rules"], after["rules"]);
     assert_eq!(before["self_test"]["reply"], after["self_test"]["reply"]);
+    let path = std::env::var_os("PATH");
+    std::env::set_var("PATH", "");
+    let (missing, _) = frame(&request(&root));
+    if let Some(path) = path {
+        std::env::set_var("PATH", path);
+    } else {
+        std::env::remove_var("PATH");
+    }
+    assert!(
+        missing["reason"]
+            .as_str()
+            .is_some_and(|s| s.contains("node_not_found")),
+        "{missing}"
+    );
 }

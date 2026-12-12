@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import pytest
 from discovery_support import discover
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
@@ -102,6 +103,7 @@ def test_rust_bin_targets_are_declared_and_default_files_are_observed(
     ]
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_package_json_bin_and_main_are_declared(tmp_path: Path, built: Path) -> None:
     root = tmp_path / "ts"
     shutil.copytree(FIXTURES / "H-typescript", root)

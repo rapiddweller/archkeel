@@ -124,6 +124,7 @@ def run_core(built: Path, root: Path) -> dict[str, Any]:
         ('import { Secret } from "./impl";', "app.api", "app.client", "FAIL"),
     ],
 )
+@pytest.mark.usefixtures("typescript_compiler")
 def test_direct_imports_and_exact_module_object_grants(
     built: Path, tmp_path: Path, source: str, public: str, grant: str | None, expected: str
 ) -> None:
@@ -133,6 +134,7 @@ def test_direct_imports_and_exact_module_object_grants(
 
 # An empty `modules` list is refused by the v6 grammar (at least one entry), so "empty" and "absent"
 # are one state: a provider without a publication.
+@pytest.mark.usefixtures("typescript_compiler")
 def test_typescript_unpublished_provider_fails(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
     edit(tmp_path, SERVICE, lambda value: value.pop("modules"))
@@ -152,6 +154,7 @@ def test_typescript_unpublished_provider_fails(built: Path, tmp_path: Path) -> N
         'import type { Secret } from "./impl";',
     ],
 )
+@pytest.mark.usefixtures("typescript_compiler")
 def test_an_unproved_crossing_never_passes(built: Path, tmp_path: Path, source: str) -> None:
     frame = scan(built, tmp_path, source)
     assert frame["rules"]["INTERFACE"][1] in {"UNKNOWN", "FAIL"}, frame
@@ -166,26 +169,34 @@ def test_an_unproved_crossing_never_passes(built: Path, tmp_path: Path, source: 
         "export class Published {} export namespace Published {}",
     ],
 )
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_public_barrel_publishes_what_it_writes(
     built: Path, tmp_path: Path, publication: str
 ) -> None:
     # AD-2390: an export statement is import-level syntax. The re-export is a door inside the
     # component of the barrel; the client crosses only through the public module.
     scan(built, tmp_path, 'import { Published } from "./api";')
+    (tmp_path / "src/service/impl.ts").write_text(
+        "export const Secret = 1; export const Published = Secret; export default Published;"
+    )
     (tmp_path / "src/service/api.ts").write_text(publication)
     frame = run_core(built, tmp_path)
     assert frame["rules"]["INTERFACE"][1] == "PASS", frame
     assert "unread import binding" not in json.dumps(frame), frame
 
 
-def test_an_export_star_holds_nothing_beside_a_public_import(built: Path, tmp_path: Path) -> None:
+@pytest.mark.usefixtures("typescript_compiler")
+def test_an_export_star_does_not_invent_a_missing_publication(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
     (tmp_path / "src/service/api.ts").write_text('export * from "./impl";')
     frame = run_core(built, tmp_path)
-    assert frame["rules"]["INTERFACE"][1] == "PASS", frame
-    assert "INTERFACE" not in frame["unknown_kinds"], frame
+    assert frame["rules"]["INTERFACE"][1] == "UNKNOWN", frame
+    assert "Unresolved export: ../service/api:Published" in {
+        gap["reason"] for gap in frame["collection_gaps"]
+    }
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_fail_retains_import_evidence_beside_a_gap(built: Path, tmp_path: Path) -> None:
     frame = scan(
         built, tmp_path, 'import { _private } from "./api"; import * as hidden from "./impl";'
@@ -194,6 +205,7 @@ def test_fail_retains_import_evidence_beside_a_gap(built: Path, tmp_path: Path) 
     assert frame["violations"], frame
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_excluded_types_and_forbidden_imports_are_not_subjects(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import type { Secret } from "./impl";')
     edit(tmp_path, ROOT_NODE, lambda value: value["rules"][0].update(include_type_checking=False))
@@ -210,6 +222,7 @@ def test_excluded_types_and_forbidden_imports_are_not_subjects(built: Path, tmp_
 
 
 @pytest.mark.parametrize("source", ['import "./service/impl";', ""])
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_file_of_the_root_component_is_a_subject_like_any_other(
     built: Path, tmp_path: Path, source: str
 ) -> None:
@@ -220,6 +233,7 @@ def test_a_file_of_the_root_component_is_a_subject_like_any_other(
     assert frame["rules"]["INTERFACE"][1] == ("FAIL" if source else "PASS"), frame
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_nested_component_owns_the_files_below_its_directory(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
     extra = tmp_path / "src/client/nested/extra.ts"
@@ -229,6 +243,7 @@ def test_a_nested_component_owns_the_files_below_its_directory(built: Path, tmp_
     assert run_core(built, tmp_path)["rules"]["INTERFACE"][1] == "PASS"
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_direct_private_import_fails_beside_an_unread_binding(
     built: Path, tmp_path: Path
 ) -> None:
@@ -239,6 +254,7 @@ def test_a_direct_private_import_fails_beside_an_unread_binding(
     assert frame["violations"], frame
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_path_alias_does_not_publish_a_private_name(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import { Published } from "./api";')
     config = tmp_path / "tsconfig.json"
@@ -268,6 +284,7 @@ def test_a_path_alias_does_not_publish_a_private_name(built: Path, tmp_path: Pat
         ),
     ],
 )
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_module_object_grant_covers_only_the_module_object(
     built: Path, tmp_path: Path, implementation: str, source: str, expected: str
 ) -> None:
@@ -278,6 +295,7 @@ def test_a_module_object_grant_covers_only_the_module_object(
     assert "unread import binding" not in json.dumps(frame), frame
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_import_equals_to_a_private_component_fails_without_a_grant(
     built: Path, tmp_path: Path
 ) -> None:
@@ -285,6 +303,7 @@ def test_import_equals_to_a_private_component_fails_without_a_grant(
     assert frame["rules"]["INTERFACE"][1] == "FAIL", frame
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_import_equals_to_a_forbidden_component_fails(built: Path, tmp_path: Path) -> None:
     scan(built, tmp_path, 'import hidden = require("./impl");', grant="app.client")
     edit(tmp_path, ROOT_NODE, lambda value: value["rules"].append(forbid()))
@@ -293,6 +312,7 @@ def test_import_equals_to_a_forbidden_component_fails(built: Path, tmp_path: Pat
     assert frame["rules"]["FORBID"][1] == "FAIL", frame
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_forbidden_side_effect_import_fails_and_a_symbol_selector_decides(
     built: Path, release_core: Path, tmp_path: Path
 ) -> None:
@@ -391,6 +411,7 @@ def test_rust_publication_controls(
 
 
 @pytest.mark.parametrize("case", ["no_public", "same_component"])
+@pytest.mark.usefixtures("typescript_compiler")
 def test_unpublished_and_non_subject_imports(built: Path, tmp_path: Path, case: str) -> None:
     # The flat cases `unowned_source` and `unowned_target` cannot exist: every file has an owner
     # in v6 (the root node owns what no directory node owns).
@@ -404,6 +425,7 @@ def test_unpublished_and_non_subject_imports(built: Path, tmp_path: Path, case: 
     assert run_core(built, tmp_path)["rules"]["INTERFACE"][1] == expected
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_failed_import_names_its_source_target_symbol_and_location(
     built: Path, tmp_path: Path
 ) -> None:

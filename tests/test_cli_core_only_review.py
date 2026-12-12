@@ -57,6 +57,7 @@ def test_an_unbound_other_projects_pass_is_a_refusal(
     assert ("another root" if fault == "foreign-root" else "contract digest") in refusal["message"]
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_contract_changed_after_the_real_scan_is_refused(
     built: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -134,6 +135,7 @@ def test_a_native_collection_refusal_is_also_typed(
 
 
 @pytest.mark.parametrize("form", ["--text", "--json"])
+@pytest.mark.usefixtures("typescript_compiler")
 def test_the_real_core_path_and_code_digest_are_visible(
     built: Path,
     form: str,
@@ -158,6 +160,7 @@ def test_the_real_core_path_and_code_digest_are_visible(
             assert f"Core: {binary}" in result and "code digest:" in result
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_the_post_scan_guard_catches_a_module_planted_without_an_import(built: Path) -> None:
     binary = built / f"archkeel-core{SUFFIX}"
     script = GUARD.replace(

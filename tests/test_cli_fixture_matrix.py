@@ -55,6 +55,7 @@ def test_language_and_contract_follow_the_project_config(entry: dict) -> None:
 
 
 @pytest.mark.parametrize("entry", RUNS, ids=lambda entry: entry["name"])
+@pytest.mark.usefixtures("typescript_compiler")
 def test_fixture_matches_its_product_expectation(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: dict
 ) -> None:
@@ -152,6 +153,7 @@ def test_fixture_matches_its_product_expectation(
     assert text.returncode == exit_code, text.stdout + text.stderr
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_nest_requires_holds_without_a_pinned_resolver_input(release_core: Path) -> None:
     with fixture_tree(FIXTURES / "L-nest-realworld", cache=CACHE) as root:
         package = root / "node_modules" / "@nestjs" / "core"

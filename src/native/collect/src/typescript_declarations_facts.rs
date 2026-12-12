@@ -25,8 +25,6 @@ pub(crate) struct Document {
     pub(crate) provider: Option<Provider>,
     pub(crate) calls: Option<Vec<Call>>,
     #[serde(default)]
-    pub(crate) inputs: Vec<Input>,
-    #[serde(default)]
     pub(crate) symbols: Vec<Declaration>,
     #[serde(default)]
     pub(crate) gaps: Vec<ProviderGap>,
@@ -39,12 +37,6 @@ pub(crate) struct Provider {
     pub(crate) script_sha256: String,
     pub(crate) tsconfig_sha256: String,
     pub(crate) diagnostics: Option<std::collections::BTreeMap<String, u64>>,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct Input {
-    pub(crate) path: String,
-    pub(crate) sha256: String,
 }
 
 #[derive(Deserialize)]

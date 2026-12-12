@@ -4,11 +4,9 @@
 """A leading `/// <reference types="name" />` is a type-only edge or a named gap (#686, AD-528).
 
 Consumer: `archkeel validate` on a TypeScript project, through the release core. The contract lets
-only `b` use one package (`external_dependency_scope`), and `a` holds the directive. The compiler
-reads `@types/<name>` first and then the package `name`; the resolver proves the first one that is
-installed, and the file then depends on that package: the rule FAILs. A directive that the resolver
-does not prove to one installed package is a named gap: the rule is UNKNOWN. A directive after
-code is not honored by the compiler: no edge, no gap. The control `import type` gives the same FAIL.
+only `b` use one package (`external_dependency_scope`), and `a` holds the directive. The rule
+fails when the compiler resolves the directive to that package. An unresolved directive holds
+the rule. A directive after code gives no edge and no gap. The control `import type` also fails.
 """
 
 from __future__ import annotations
@@ -23,6 +21,8 @@ from corpus_support import commit_tree
 from test_collector_false_pass_sources import BASE, ROOT_NODE
 
 from archkeel.cli import core_only
+
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
 
 DIRECTIVE = '/// <reference types="vite/client" />\nexport const a = 1;\n'
 INSTALLED = {
@@ -44,6 +44,25 @@ PATHS = (
     '"include":["src"]}'
 )
 TYPE_ROOTS = '{"compilerOptions":{"allowJs":true,"typeRoots":["./src"]},"include":["src"]}'
+
+# Explicit type roots select custom/foo ahead of the default @types folder.
+FOO = {
+    "node_modules/custom/foo/index.d.ts": "declare const c: number;\n",
+    "node_modules/custom/foo/package.json": '{"name":"foo","version":"1.0.0","types":"index.d.ts"}',
+    "node_modules/@types/foo/index.d.ts": "declare const t: number;\n",
+    "src/a/a.ts": '/// <reference types="foo" />\nexport const a = 1;\n',
+}
+# The compiler selects the matching version of @types/foo before the installed fallback.
+TYPES_VERSIONS = {
+    "node_modules/@types/foo/package.json": (
+        '{"name":"@types/foo","version":"1.0.0","types":"index.d.ts",'
+        '"typesVersions":{"*":{"*":["ts4/*"]}}}'
+    ),
+    "node_modules/@types/foo/index.d.ts": "declare const t: number;\n",
+    "node_modules/@types/foo/ts4/index.d.ts": "declare const t4: number;\n",
+    "node_modules/foo/index.d.ts": "declare const f: number;\n",
+    "src/a/a.ts": '/// <reference types="foo" />\nexport const a = 1;\n',
+}
 
 # Plant -> (files, the package that the rule guards).
 EDGES = {
@@ -95,6 +114,23 @@ EDGES = {
         {**INSTALLED, "src/a/a.ts": 'import type {} from "vite/client";\nexport const a = 1;\n'},
         "vite",
     ),
+    "type-roots-set": (
+        {**FOO, "tsconfig.json": TYPE_ROOTS_NODE_MODULES},
+        "foo",
+    ),
+    "type-roots-empty-list": (
+        {**INSTALLED, "tsconfig.json": TYPE_ROOTS_EMPTY, "src/a/a.ts": DIRECTIVE},
+        "vite",
+    ),
+    "types-versions-before-an-installed-fallback": (TYPES_VERSIONS, "@types/foo"),
+    "resolution-mode": (
+        {**INSTALLED, "src/a/a.ts": DIRECTIVE.replace(" />", ' resolution-mode="import" />')},
+        "vite",
+    ),
+    "type-root-in-the-project": (
+        {**INSTALLED, "tsconfig.json": TYPE_ROOTS, "src/a/a.ts": DIRECTIVE},
+        "vite",
+    ),
 }
 # The compiler does not honor these, or they are no `types` reference: no edge, no gap.
 SILENT = {
@@ -121,24 +157,6 @@ SILENT = {
         "vite",
     ),
 }
-# A leading directive that the resolver does not prove, or that names a path: a named gap.
-# The compiler picks `custom/foo`; the collector would record `@types/foo`.
-FOO = {
-    "node_modules/custom/foo/index.d.ts": "declare const c: number;\n",
-    "node_modules/@types/foo/index.d.ts": "declare const t: number;\n",
-    "src/a/a.ts": '/// <reference types="foo" />\nexport const a = 1;\n',
-}
-# `@types/foo` has `typesVersions`, which the resolver does not model; `foo` is installed too.
-TYPES_VERSIONS = {
-    "node_modules/@types/foo/package.json": (
-        '{"name":"@types/foo","version":"1.0.0","types":"index.d.ts",'
-        '"typesVersions":{"*":{"*":["ts4/*"]}}}'
-    ),
-    "node_modules/@types/foo/index.d.ts": "declare const t: number;\n",
-    "node_modules/@types/foo/ts4/index.d.ts": "declare const t4: number;\n",
-    "node_modules/foo/index.d.ts": "declare const f: number;\n",
-    "src/a/a.ts": '/// <reference types="foo" />\nexport const a = 1;\n',
-}
 # `types` names a missing declaration, so tsc reports TS2688; general resolution finds `index.js`.
 MISSING_DECLARATION = {
     "node_modules/bad/index.js": "exports.x = 1;\n",
@@ -148,24 +166,11 @@ MISSING_DECLARATION = {
     "src/a/a.ts": '/// <reference types="bad" />\nexport const a = 1;\n',
 }
 GAPS = {
-    "type-roots-set": (
-        {**FOO, "tsconfig.json": TYPE_ROOTS_NODE_MODULES},
-        "@types/foo",
-    ),
-    "type-roots-empty-list": (
-        {**INSTALLED, "tsconfig.json": TYPE_ROOTS_EMPTY, "src/a/a.ts": DIRECTIVE},
-        "vite",
-    ),
-    "types-versions-before-an-installed-fallback": (TYPES_VERSIONS, "@types/foo"),
     "types-field-names-a-missing-declaration": (MISSING_DECLARATION, "bad"),
     "package-not-installed": ({"src/a/a.ts": DIRECTIVE}, "vite"),
     "builtin-name-without-its-types-package": (
         {"src/a/a.ts": '/// <reference types="node" />\nexport const a = 1;\n'},
         "@types/node",
-    ),
-    "resolution-mode": (
-        {**INSTALLED, "src/a/a.ts": DIRECTIVE.replace(" />", ' resolution-mode="import" />')},
-        "vite",
     ),
     "name-with-a-space": (
         {**INSTALLED, "src/a/a.ts": DIRECTIVE.replace("vite/client", "vite client")},
@@ -179,20 +184,12 @@ GAPS = {
         {"src/a/a.ts": '/// <reference types="../b/t" />\nexport const a = 1;\n'},
         "vite",
     ),
-    "path-form": (
-        {"src/a/a.ts": '/// <reference path="../b/t.ts" />\nexport const a = 1;\n'},
-        "vite",
-    ),
     "name-that-paths-maps-to-the-project": (
         {
             "tsconfig.json": PATHS,
             "src/b/client.ts": "export const c = 1;\n",
             "src/a/a.ts": DIRECTIVE,
         },
-        "vite",
-    ),
-    "type-root-in-the-project": (
-        {**INSTALLED, "tsconfig.json": TYPE_ROOTS, "src/a/a.ts": DIRECTIVE},
         "vite",
     ),
 }
@@ -272,3 +269,16 @@ def test_a_directive_that_is_not_proven_to_one_installed_package_is_a_named_gap(
 ) -> None:
     files, dependency = GAPS[name]
     assert _status(_project(tmp_path, files, dependency), release_core) == "UNKNOWN", name
+
+
+def test_a_triple_slash_path_is_a_local_dependency(tmp_path: Path, release_core: Path) -> None:
+    files = {"src/a/a.ts": '/// <reference path="../b/t.ts" />\nexport const a = 1;\n'}
+    root = _project(tmp_path, files, "vite")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(core_only, "locate_core", lambda: release_core)
+        code, result = run("validate", "--root", str(root))
+    assert code == 1, result
+    frame = result["frame"]
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame
+    [edge] = frame["details"]["REQUIRES"]
+    assert (edge["source"], edge["target"]) == ("app.src.a.a_x2e_ts", "app.src.b.t_x2e_ts")

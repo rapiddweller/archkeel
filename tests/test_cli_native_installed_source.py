@@ -22,6 +22,8 @@ from test_collector_false_pass_sources import BASE
 
 from archkeel.cli import core_only
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 USE = "import { hidden } from 'local';\nexport const a = hidden;\n"
 MANIFEST = '{"name":"local","main":"index.js"}'
 

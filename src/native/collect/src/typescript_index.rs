@@ -5,11 +5,10 @@
 //! Resolve compiler locations once against the measured files. Only publish a whole document.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 use archkeel_facts::data::{CallData, Declared};
 use archkeel_facts::envelope::{Evidence, FileFact, Reply, SectionName};
-use archkeel_facts::identity::{sha256_hex, stable_id, Part};
+use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::VisibilityDetail;
 use archkeel_facts::nullable::Nullable;
@@ -20,39 +19,12 @@ use crate::typescript_declarations_facts::{
     fact, field_record, identity, Call, Declaration, Document, Place, Provider,
 };
 
-pub(super) fn sources<'a>(
-    root: &Path,
-    document: &'a Document,
-) -> Result<HashMap<&'a str, Vec<String>>, String> {
-    let mut sources = HashMap::new();
-    for input in &document.inputs {
-        let path = root.join(&input.path);
-        if !path.canonicalize().is_ok_and(|real| real.starts_with(root)) {
-            return Err(format!("invalid TypeScript input: {}", input.path));
-        }
-        let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
-        if sha256_hex(&bytes) != input.sha256 {
-            return Err(format!("input_changed: {}", input.path));
-        }
-        let text = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
-        let lines = text
-            .trim_start_matches('\u{feff}')
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        if sources.insert(input.path.as_str(), lines).is_some() {
-            return Err(format!("duplicate TypeScript input: {}", input.path));
-        }
-    }
-    Ok(sources)
-}
-
-struct Citations<'a> {
-    sources: HashMap<&'a str, Vec<String>>,
+struct Citations {
+    sources: HashMap<String, Vec<String>>,
     rows: HashMap<EvidenceId, Evidence>,
 }
 
-impl Citations<'_> {
+impl Citations {
     fn cite(&mut self, place: &Place) -> Result<EvidenceId, String> {
         let lines = self
             .sources
@@ -197,7 +169,7 @@ impl<'a> Definitions<'a> {
             .ok_or_else(|| format!("unknown TypeScript endpoint {place:?}"))
     }
 
-    fn call(&self, call: &Call, citations: &mut Citations<'_>) -> Result<Record<CallFact>, String> {
+    fn call(&self, call: &Call, citations: &mut Citations) -> Result<Record<CallFact>, String> {
         let source = self.endpoint(&call.caller)?;
         let target = call
             .target
@@ -265,7 +237,6 @@ fn definitions<'a>(
     reply: &'a Reply,
     document: &'a Document,
     index: bool,
-    citations: &Citations<'_>,
 ) -> Result<Definitions<'a>, String> {
     let files: HashMap<_, _> = reply
         .facts
@@ -273,27 +244,6 @@ fn definitions<'a>(
         .iter()
         .map(|f| (f.rel_path.as_str(), f))
         .collect();
-    if index {
-        let digests: HashMap<_, _> = reply
-            .facts
-            .inputs
-            .iter()
-            .map(|i| (i.path.as_str(), i.digest.as_str()))
-            .collect();
-        for path in files.keys() {
-            if !citations.sources.contains_key(path) {
-                return Err(format!("missing compiler input: {path}"));
-            }
-        }
-        for input in &document.inputs {
-            if digests
-                .get(input.path.as_str())
-                .is_some_and(|&digest| digest != input.sha256)
-            {
-                return Err(format!("input_changed: {}", input.path));
-            }
-        }
-    }
     let mut definitions = Definitions::default();
     if index {
         let sites: HashMap<_, _> = reply.facts.evidence.iter().map(|e| (&e.id, e)).collect();
@@ -334,8 +284,8 @@ fn definitions<'a>(
 
 pub(super) fn admit(
     reply: &mut Reply,
-    root: &Path,
     document: &Document,
+    sources: HashMap<String, Vec<String>>,
     index: bool,
 ) -> Result<(), String> {
     let problem = || {
@@ -354,10 +304,10 @@ pub(super) fn admit(
         ));
     }
     let mut citations = Citations {
-        sources: sources(root, document)?,
+        sources,
         rows: HashMap::new(),
     };
-    let definitions = definitions(reply, document, index, &citations)?;
+    let definitions = definitions(reply, document, index)?;
     let mut unread = 0;
     let mut symbols = Vec::new();
     for row in &definitions.rows {
@@ -435,7 +385,7 @@ pub(super) fn admit(
 /// State what the provider could not give, as part of the premise of the scan. A coverage gap is a
 /// window and would change import verdicts that do not read declarations (AD-3420). The `unknowns`
 /// reply of the Shared Query carries the premise.
-pub(super) fn note(reply: &mut Reply, text: &str) {
+fn note(reply: &mut Reply, text: &str) {
     let premise = reply.facts.scope_premise.take().unwrap_or_default();
     reply.facts.scope_premise = Some(if premise.is_empty() {
         text.to_owned()
@@ -485,3 +435,7 @@ fn state_premise(reply: &mut Reply, document: &Document, provider: &Provider) {
         ),
     );
 }
+
+#[cfg(test)]
+#[path = "typescript_declarations_tests.rs"]
+mod tests;

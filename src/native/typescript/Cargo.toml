@@ -18,8 +18,6 @@ archkeel-snapshot.workspace = true
 archkeel-wire.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tree-sitter.workspace = true
-tree-sitter-typescript.workspace = true
 
 [dev-dependencies]
 archkeel-snapshot = { workspace = true, features = ["test-tree"] }

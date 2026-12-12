@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use crate::collect::tests::{assembled_facts, provenance, request};
+use crate::collect::tests::{assembled_facts, reply, request};
 use archkeel_snapshot::test_tree::Tree;
 
 #[test]
@@ -17,16 +17,9 @@ fn matching_page_and_artifact_still_require_the_exact_manifest_bytes() {
         format!("{good} "),
     ] {
         let page = format!("<script>{artifact}</script>");
-        let facts = assembled_facts(
-            &page,
-            &artifact,
-            "assembly.json",
-            second,
-            "src/index.html",
-            true,
-        );
+        let facts = assembled_facts(&page, &artifact, "assembly.json", second, "src/index.html");
         assert!(
-            facts.gaps.iter().any(|gap| {
+            facts.coverage.gaps.iter().any(|gap| {
                 gap.title == "The declared assembly context is incomplete"
                     && gap.data.data().window_inventory_incomplete
             }),
@@ -79,9 +72,9 @@ fn unavailable_assembly_does_not_invent_standalone_writes() {
                 page: "src/index.html".to_owned(),
             });
         }
-        let facts = crate::collect::gather(&request, provenance(), true).0;
+        let facts = reply(&request).unwrap().facts;
         if declared {
-            assert!(facts.gaps.iter().any(|gap| {
+            assert!(facts.coverage.gaps.iter().any(|gap| {
                 gap.title == "The declared assembly context is incomplete"
                     && gap.data.data().window_inventory_incomplete
             }));
@@ -89,7 +82,7 @@ fn unavailable_assembly_does_not_invent_standalone_writes() {
         let found = facts.evidence.iter().any(|evidence| {
             evidence.file == "src/b.js"
                 && evidence.excerpt == "shared = 2"
-                && facts.gaps.iter().any(|gap| {
+                && facts.coverage.gaps.iter().any(|gap| {
                     gap.title == "Global write in a scanned module"
                         && gap.evidence_ids.contains(&evidence.id)
                 })
@@ -127,16 +120,21 @@ fn parent_alias_of_fragment_is_not_an_outside_script() {
         manifest: "assembly.json".to_owned(),
         page: "src/index.html".to_owned(),
     });
-    let facts = crate::collect::gather(&request, provenance(), true).0;
-    assert!(facts.page_loads.iter().any(|load| matches!(
-        &load.target,
-        archkeel_facts::page_load::PageLoadTarget::File { path, outside_writes }
-            if path == "alias.js" && outside_writes.is_empty()
-    )));
+    let facts = reply(&request).unwrap().facts;
+    assert!(facts
+        .page_loads
+        .as_ref()
+        .unwrap()
+        .iter()
+        .any(|load| matches!(
+            &load.target,
+            archkeel_facts::page_load::PageLoadTarget::File { path, outside_writes }
+                if path == "alias.js" && outside_writes.is_empty()
+        )));
     assert!(facts.evidence.iter().any(|evidence| {
         evidence.file == "src/b.js"
             && evidence.excerpt == "shared = 2"
-            && facts.gaps.iter().any(|gap| {
+            && facts.coverage.gaps.iter().any(|gap| {
                 gap.title == "Global write in a scanned module"
                     && gap.evidence_ids.contains(&evidence.id)
             })
@@ -180,15 +178,15 @@ fn selected_fragment_alias_needs_a_separate_load_for_standalone_writes() {
             manifest: "assembly.json".to_owned(),
             page: "src/index.html".to_owned(),
         });
-        let facts = crate::collect::gather(&request, provenance(), true).0;
-        assert!(facts.gaps.iter().any(|gap| {
+        let facts = reply(&request).unwrap().facts;
+        assert!(facts.coverage.gaps.iter().any(|gap| {
             gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
                 && gap.data.data().window_inventory_incomplete
         }));
         let found = facts.evidence.iter().any(|evidence| {
             (evidence.file == "src/alias.js" || evidence.file == "src/b.js")
                 && evidence.excerpt == "shared = 2"
-                && facts.gaps.iter().any(|gap| {
+                && facts.coverage.gaps.iter().any(|gap| {
                     gap.title == "Global write in a scanned module"
                         && gap.evidence_ids.contains(&evidence.id)
                 })
@@ -221,8 +219,8 @@ fn complete_assembly_keeps_global_write_in_selected_non_fragment() {
         manifest: "assembly.json".to_owned(),
         page: "src/index.html".to_owned(),
     });
-    let facts = crate::collect::gather(&request, provenance(), true).0;
-    assert!(facts.gaps.iter().any(|gap| {
+    let facts = reply(&request).unwrap().facts;
+    assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Global write in a scanned module"
             && gap
                 .data
@@ -231,7 +229,7 @@ fn complete_assembly_keeps_global_write_in_selected_non_fragment() {
                 .as_ref()
                 .is_some_and(|site| site.path == "src/c.js")
     }));
-    assert!(facts.gaps.iter().any(|gap| {
+    assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
             && gap.data.data().window_inventory_incomplete
     }));

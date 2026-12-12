@@ -376,6 +376,7 @@ def project(root: Path, plant: tuple, rules: list[dict] | None = None) -> Path:
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))
+@pytest.mark.usefixtures("typescript_compiler")
 def test_the_review_forms_give_the_release_row_or_a_stricter_or_ruled_row(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
@@ -422,6 +423,7 @@ def test_a_decorated_function_has_unknown_runtime_kind(
     ],
     ids=["component-scope", "component-parent"],
 )
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_component_entity_in_the_target_refuses_the_contract(
     release_core: Path, tmp_path: Path, target: dict
 ) -> None:

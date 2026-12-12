@@ -1,40 +1,25 @@
 // Archkeel
-// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// Copyright (c) 2026 Rapiddweller Asia Co. Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Verify an assembled script against a selected page and map its operations to source files.
+//! Admit the written assembly manifest and turn compiler observations into facts.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
-
-use archkeel_facts::data::RuntimeSite;
-use archkeel_facts::identity::inside;
-use archkeel_facts::request::TypeScriptAssembly;
-use archkeel_snapshot::paths::{normpath, within};
+use archkeel_facts::envelope::Evidence;
+use archkeel_facts::identity::{inside, module_identity};
+use archkeel_facts::{GapFact, Record};
+use archkeel_snapshot::paths::normpath;
 use archkeel_snapshot::Snapshot;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use crate::outside_page::{is_html, script_sources, PageScript};
-use crate::source::{Source, Span};
-use crate::syntax::{bounded_wrapper, Parsers};
+use crate::runtime::{self, Effect};
 
-#[derive(Clone)]
-pub(crate) struct File {
-    pub bytes: Vec<u8>,
-    pub real: String,
-    pub writes: Vec<(Span, Option<RuntimeSite>)>,
-    pub dynamic: Vec<(Span, Option<RuntimeSite>)>,
-    pub unresolved: Vec<Span>,
-    pub standalone: bool,
+#[derive(Serialize)]
+pub(crate) struct ManifestInput {
+    digest: String,
+    manifest: Manifest,
 }
 
-pub(crate) struct Context {
-    pub files: BTreeMap<String, File>,
-    pub page: Vec<u8>,
-    pub complete: bool,
-}
-
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
     artifact: String,
@@ -44,209 +29,58 @@ struct Manifest {
     parts: Vec<String>,
 }
 
-struct Part {
-    path: String,
-    range: Range<usize>,
-}
-
 fn safe_path(path: &str) -> bool {
     !path.contains('\0') && path != "." && inside(path) && normpath(path) == path
 }
 
-pub(crate) fn read(
-    snapshot: &mut Snapshot,
-    parsers: &mut Parsers,
-    request: &TypeScriptAssembly,
-    roots: &[String],
-    selected: &[String],
-) -> Option<Context> {
-    if !safe_path(&request.page)
-        || !safe_path(&request.manifest)
-        || !roots.iter().any(|root| within(root, &request.page))
-        || !is_html(&request.page)
-        || selected.contains(&request.page)
+pub(crate) fn manifest(snapshot: &mut Snapshot, path: &str) -> Option<ManifestInput> {
+    if !safe_path(path) {
+        return None;
+    }
+    let manifest: Manifest = serde_json::from_slice(&snapshot.capture(path)?).ok()?;
+    if !safe_path(&manifest.artifact)
+        || manifest.parts.is_empty()
+        || manifest.parts.iter().any(|part| !safe_path(part))
     {
         return None;
     }
-    let manifest: Manifest = serde_json::from_slice(&snapshot.capture(&request.manifest)?).ok()?;
-    if !safe_path(&manifest.artifact) || manifest.parts.is_empty() {
-        return None;
-    }
-    let mut real_paths = BTreeSet::new();
-    for path in [&request.manifest, &request.page, &manifest.artifact] {
-        if !real_paths.insert(snapshot.real(path)?) {
-            return None;
-        }
-    }
-    let mut files = BTreeMap::new();
-    let mut spans = Vec::new();
-    let source = snapshot.capture(&manifest.artifact)?;
-    let mut remaining = source.strip_prefix(manifest.prefix.as_bytes())?;
-    let mut names = BTreeSet::new();
-    for (index, name) in manifest.parts.iter().enumerate() {
-        if !safe_path(name)
-            || !selected.iter().any(|file| file == name)
-            || !names.insert(name.clone())
-            || *name == manifest.artifact
-            || *name == request.page
-        {
-            return None;
-        }
-        let real = snapshot.real(name)?;
-        if !real_paths.insert(real.clone()) {
-            return None;
-        }
-        let bytes = snapshot.capture(name)?;
-        std::str::from_utf8(&bytes).ok()?;
-        if index != 0 {
-            remaining = remaining.strip_prefix(manifest.separator.as_bytes())?;
-        }
-        let start = source.len() - remaining.len();
-        remaining = remaining.strip_prefix(bytes.as_slice())?;
-        spans.push(Part {
-            path: name.clone(),
-            range: start..start + bytes.len(),
-        });
-        files.insert(
-            name.clone(),
-            File {
-                bytes,
-                real,
-                writes: Vec::new(),
-                dynamic: Vec::new(),
-                unresolved: Vec::new(),
-                standalone: false,
-            },
-        );
-    }
-    if remaining != manifest.suffix.as_bytes()
-        || source.contains(&b'\r')
-        || source.contains(&0)
-        || source
-            .windows(8)
-            .any(|window| window.eq_ignore_ascii_case(b"</script"))
-        || source.windows(4).any(|window| window == b"<!--")
-    {
-        return None;
-    }
-    let page = snapshot.capture(&request.page)?;
-    std::str::from_utf8(&page).ok()?;
-    if page.contains(&0) {
-        return None;
-    }
-    Some(page_context(
-        parsers,
-        source,
-        spans,
-        files,
-        page,
-        &manifest.artifact,
-    ))
+    Some(ManifestInput {
+        digest: snapshot.input_digest(path)?.to_owned(),
+        manifest,
+    })
 }
 
-fn page_context(
-    parsers: &mut Parsers,
-    source: Vec<u8>,
-    spans: Vec<Part>,
-    mut files: BTreeMap<String, File>,
-    page: Vec<u8>,
-    artifact: &str,
-) -> Context {
-    let scripts = script_sources(&page);
-    let matches = scripts
-        .loaded
-        .iter()
-        .filter(|(_, script)| match script {
-            PageScript::Inline {
-                module: false,
-                body,
-                ..
-            } => page.get(body.clone()) == Some(source.as_slice()),
-            _ => false,
-        })
-        .count();
-    let complete = !scripts.admission_incomplete
-        && matches == 1
-        && measure(parsers, &source, &spans, &mut files, artifact).is_some();
-    if !complete {
-        for file in files.values_mut() {
-            file.writes.clear();
-            file.dynamic.clear();
-            file.unresolved.clear();
-        }
-    }
-    Context {
-        files,
-        page,
-        complete,
-    }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Assembly {
+    pub(crate) complete: bool,
+    pub(crate) fragments: std::collections::BTreeMap<String, Fragment>,
 }
 
-fn measure(
-    parsers: &mut Parsers,
-    source: &[u8],
-    spans: &[Part],
-    files: &mut BTreeMap<String, File>,
-    artifact: &str,
-) -> Option<()> {
-    let (tree, _) = parsers.parse(false, source)?;
-    let root = tree.root_node();
-    if archkeel_snapshot::work::depth_limit()
-        .is_some_and(|limit| crate::parse::brackets_too_deep(root, limit))
-    {
-        archkeel_snapshot::work::refuse_depth(artifact);
-        return None;
-    }
-    let ranges: Vec<_> = spans.iter().map(|part| part.range.clone()).collect();
-    if root.has_error() || !bounded_wrapper(root, source, &ranges) {
-        return None;
-    }
-    let writes = crate::outside_forms::writes_of(root, source, false);
-    let accesses = crate::outside_forms::global_accesses(root, source, |node| {
-        writes.iter().any(|write| {
-            node.start_byte() >= write.target.start && node.end_byte() <= write.target.end
-        })
-    });
-    for write in writes {
-        let (part, mapped) = map(&write.span, spans, files)?;
-        let site = crate::outside_forms::runtime_site(root, &write.span, source, &part.path);
-        let file = files.get_mut(&part.path)?;
-        if write.dynamic || write.opaque {
-            file.dynamic.push((mapped, site));
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Fragment {
+    pub(crate) standalone: bool,
+    effects: Vec<Effect>,
+}
+
+impl Assembly {
+    pub(crate) fn record_effects(
+        &self,
+        namespace: &str,
+        evidence: &mut Vec<Evidence>,
+        gaps: &mut Vec<Record<GapFact>>,
+    ) {
+        let reason = if self.complete {
+            "Runtime dispatch coverage for the assembled context is incomplete"
         } else {
-            file.writes.push((mapped, site));
+            "The declared assembly context is incomplete"
+        };
+        gaps.push(Record::unknown_gap(reason, None, "", runtime::runtime_gap(reason, "", None)).1);
+        for (path, fragment) in &self.fragments {
+            if let Ok(module) = module_identity(namespace, path) {
+                runtime::record_effects(&fragment.effects, &module, evidence, gaps);
+            }
         }
     }
-    for span in accesses {
-        let (part, mapped) = map(&span, spans, files)?;
-        files.get_mut(&part.path)?.unresolved.push(mapped);
-    }
-    Some(())
 }
-
-fn map<'a>(
-    span: &Span,
-    parts: &'a [Part],
-    files: &BTreeMap<String, File>,
-) -> Option<(&'a Part, Span)> {
-    let mut owners = parts.iter().filter(|part| {
-        span.bytes.start >= part.range.start
-            && span.bytes.end <= part.range.end
-            && span.bytes.start < span.bytes.end
-    });
-    let part = owners.next()?;
-    if owners.next().is_some() {
-        return None;
-    }
-    let file = files.get(&part.path)?;
-    let bytes = (span.bytes.start - part.range.start)..(span.bytes.end - part.range.start);
-    Some((part, Source::new(&file.bytes).byte_span(bytes)))
-}
-
-#[cfg(test)]
-#[path = "assembly_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "assembly_identity_tests.rs"]
-mod identity_tests;

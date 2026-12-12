@@ -13,6 +13,7 @@ import pytest
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
+from archkeel.cli.core_json import CoreRefused
 from archkeel.cli.native_scan import prepare_disposable_git
 from archkeel.explorer_queries import query
 
@@ -58,6 +59,11 @@ def _project(
     for name, text in {"model.ts": MODEL, "api.ts": api, "index.ts": INDEX}.items():
         (root / "src" / "domain" / name).parent.mkdir(parents=True, exist_ok=True)
         (root / "src" / "domain" / name).write_text(text, encoding="utf-8")
+    if clean:
+        config_path = root / "tsconfig.json"
+        settings = json.loads(config_path.read_text())
+        settings["compilerOptions"]["target"] = "ES2018"
+        config_path.write_text(json.dumps(settings))
     if broken:
         (root / "src" / "domain" / "broken.ts").write_text(
             'export const wrong: number = "text";\n', encoding="utf-8"
@@ -133,10 +139,10 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     ("toolchain", "allowed", "cause"),
     [
         (False, True, "typescript_not_found"),
-        (True, False, "not allowed by the operator"),
+        (True, False, "ARCHKEEL_ALLOW_TYPESCRIPT=1"),
     ],
 )
-def test_a_missing_toolchain_or_switch_states_the_cause_and_no_symbol(
+def test_snapshot_refuses_without_an_authorized_compiler(
     release_core: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -145,39 +151,11 @@ def test_a_missing_toolchain_or_switch_states_the_cause_and_no_symbol(
     cause: str,
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    if allowed:
-        monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
-    else:
-        monkeypatch.delenv("ARCHKEEL_ALLOW_TYPESCRIPT", raising=False)
-    path, root = _snapshot(_project(tmp_path, toolchain=toolchain), release_core)
-    assert not [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
-    frame = _frame(path)
-    assert cause in frame["premise"], frame["premise"]
-
-
-def test_a_missing_toolchain_is_an_explicit_gap_and_the_import_verdict_is_unchanged(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
-    plain, plain_root = _snapshot(
-        _project(tmp_path, toolchain=False, asked=False, name="plain"), release_core
-    )
-    asked, asked_root = _snapshot(_project(tmp_path, toolchain=False, name="asked"), release_core)
-    # Both declaration surfaces need the compiler and name a missing provider.
-    assert (
-        "typescript_not_found" in query(asked, asked_root, "unknowns", {})["scope_premise"]["text"]
-    )
-    assert (
-        "typescript_not_found" in query(plain, plain_root, "unknowns", {})["scope_premise"]["text"]
-    )
-
-    # A gap that states its effect withholds symbols only: the import verdicts do not change.
-    def verdict(path: Path, root: Path) -> dict:
-        reply = query(path, root, "verdict", {})
-        return {key: reply[key] for key in ("status", "exit_code", "rules_violated")}
-
-    assert verdict(asked, asked_root) == verdict(plain, plain_root)
+    monkeypatch.delenv("ARCHKEEL_TYPESCRIPT_COMPILER", raising=False)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1" if allowed else "0")
+    project = _project(tmp_path, toolchain=toolchain)
+    with pytest.raises(CoreRefused, match=cause):
+        _snapshot(project, release_core)
 
 
 def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
@@ -213,23 +191,21 @@ def _without_symbol_counts(coverage: dict) -> dict:
 _IMPORT_SCOPE = ("status", "violations", "rules", "scope_holds", "coverage")
 
 
-@pytest.mark.parametrize("case", ["no_toolchain", "type_error", "success"])
-def test_the_provider_changes_no_import_verdict_and_no_import_coverage(
-    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+@pytest.mark.parametrize("broken", [False, True], ids=["clean", "type-error"])
+def test_declarations_do_not_change_import_verdicts_or_import_coverage(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: bool
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
-    toolchain = case != "no_toolchain"
     frames = {}
     for name, asked in (("plain", False), ("asked", True)):
-        monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1" if asked else "0")
         project = _project(
             tmp_path,
-            toolchain=toolchain,
+            toolchain=True,
             asked=asked,
             name=name,
             clean=True,
-            broken=case == "type_error",
+            broken=broken,
         )
         path, root = _snapshot(project, release_core)
         reply = query(path, root, "verdict", {})
@@ -241,18 +217,12 @@ def test_the_provider_changes_no_import_verdict_and_no_import_coverage(
             query(path, root, "unknowns", {}),
         )
     plain, asked = frames["plain"], frames["asked"]
-    assert (
-        plain[0]["coverage"]["complete"] is True
-    )  # the import scope is complete without the provider
+    assert plain[0]["coverage"]["complete"] is True
     assert asked[1] == plain[1]
     for key in _IMPORT_SCOPE:
         assert asked[0][key] == plain[0][key], key
-    cause = {"no_toolchain": "typescript_not_found", "type_error": "typescript_diagnostics"}.get(
-        case
-    )
     premise = asked[2]["scope_premise"]["text"]
-    assert cause in premise if cause else "typescript_not_found" not in premise
-    assert "not_allowed" in plain[2]["scope_premise"]["text"]
+    assert ("typescript_diagnostics" in premise) == broken, premise
 
 
 def test_a_planted_provider_script_is_never_run(

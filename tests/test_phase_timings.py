@@ -52,6 +52,7 @@ def test_the_receipt_sets_no_limit_and_the_table_says_so() -> None:
     assert "Phase timings (report)" in phase_timings.markdown(receipt)
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_reference_report_writes_distinct_pages_and_measures_render(
     release_core: Path, tmp_path: Path
 ) -> None:

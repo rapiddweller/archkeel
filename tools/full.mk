@@ -15,7 +15,7 @@ ci-core-check: gate typescript-compiler-check typescript-libs-check studio-ui-ch
 full-test: TEST_WORKERS = 4
 full-test: core browser-runtime-install test
 
-test: core
+test: core $(TS_COMPILER)
 	ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked $(PYTEST_EXTRA) python -m pytest -n $(TEST_WORKERS) --dist=loadgroup --max-worker-restart=0 \
 		-q --tb=short -rfEs --durations=20 --junitxml=test-artifacts/pytest/results.xml \
 		$(if $(AREA),--area="$(AREA)",)
@@ -42,7 +42,7 @@ shell-compat:
 		tests/test_cli_core_only_review.py tests/test_cli_core_only_scan.py tests/test_skill.py
 
 typescript-compiler-check: $(TS_COMPILER)
-	node --test src/native/typescript/provider/provider.test.cjs
+	node --test src/native/typescript/provider/*.test.cjs
 	npx --yes --package typescript@5.9.3 tsc --noEmit --project fixtures/H-uml-typescript/tsconfig.json
 
 # Twine validates PyPI metadata; it is a build-only tool. `make sdist` is the sdist, the only

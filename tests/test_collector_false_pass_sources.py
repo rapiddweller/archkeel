@@ -26,6 +26,8 @@ from corpus_support import commit_tree
 
 from archkeel.cli import core_only
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 CONTRACT = {
     "schema_version": "2.2.0",
     "components": [

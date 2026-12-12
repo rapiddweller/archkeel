@@ -127,6 +127,7 @@ TYPESCRIPT = {
 }
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_a_typescript_source_below_a_tagged_directory_is_still_decided(
     tmp_path: Path, core_binary: Path
 ) -> None:

@@ -16,6 +16,8 @@ from test_collector_false_pass_sources import BASE
 
 from archkeel.cli import core_only
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 UNREAD = {
     "vue": ('<script>import "../b/t";</script>', "Vue single-file components"),
     "svelte": ('<script>import "../b/t";</script>', "Svelte components"),

@@ -3,11 +3,8 @@
 # SPDX-License-Identifier: MIT
 """A source file that the TSConfig drops under the scan roots is a coverage gap (AD-488).
 
-Each plant starts from a TypeScript project that gives PASS. It adds `src/b/<file>`, which imports
-component A. Component B does not require A, so the import breaks `complete_requires`. The
-TSConfig drops the file. Release 4.0.1 and the core before AD-488 gave PASS, because the
-collector never saw the file. Now the run is UNKNOWN and the gap names the file. The controls
-show what is not project source: they keep their verdict.
+Each plant adds an import from B to A, which breaks `complete_requires`. The compiler drops
+the source file. Coverage must name the file and hold the verdict. The controls keep PASS.
 """
 
 from __future__ import annotations
@@ -38,25 +35,20 @@ LINK = "-> "
 Files = dict[str, str]
 
 
-def test_an_unobserved_package_extends_names_its_config_and_package() -> None:
-    _, document = _validate(
+def test_a_missing_extended_config_refuses_and_names_the_package() -> None:
+    code, document = _validate(
         {
             "tsconfig.json": _tsconfig({"extends": "@sindresorhus/tsconfig", "include": ["src"]}),
             "src/a/a.ts": 'import { t } from "../b/t";\nexport const a = t;\n',
         }
     )
-    expected = (
-        "TSConfig 'tsconfig.json' extends through a package that is not observed: "
-        "@sindresorhus/tsconfig"
-    )
-    assert any(
-        gap["kind"] == "source_resolution_gap" and gap["reason"] == expected
-        for gap in document["frame"]["collection_gaps"]
-    )
+    assert code == 2 and document["status"] is None and "frame" not in document, document
+    reason = document["refusal"]["message"]
+    assert "TS6053" in reason and "@sindresorhus/tsconfig" in reason, reason
 
 
 @pytest.fixture(autouse=True)
-def release(release_core: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def release(release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
 
 

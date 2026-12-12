@@ -13,6 +13,8 @@ from test_cli_native_python_imports import command, edit_json, verdict
 from v6_projects import project as v6_project
 from v6_tree import node
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 GRAPH = (
     "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n"
     '    n_0["consumer"]\n    n_1["lib"]\n    n_0 --> n_1\n```\n'

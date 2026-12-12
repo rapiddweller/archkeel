@@ -5,7 +5,12 @@
 
 from pathlib import Path
 
+import pytest
 from ts_validate import _validate
+
+from archkeel.cli.init_typescript import _typescript_project
+
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
 
 
 def test_an_import_outside_the_roots_is_not_silently_accepted(
@@ -29,3 +34,14 @@ def test_an_import_outside_the_roots_is_not_silently_accepted(
         "Local dependency outside selected source scope: src/b/b.ts" in gap["reason"]
         for gap in result["frame"]["collection_gaps"]
     ), result["frame"]
+
+
+def test_draft_keeps_candidates_for_files_inherited_from_a_package(tmp_path: Path) -> None:
+    base = tmp_path / "node_modules" / "base"
+    base.mkdir(parents=True)
+    (base / "tsconfig.json").write_text('{"files":["../../shared/api.ts"]}')
+    (tmp_path / "tsconfig.json").write_text('{"extends":"base","include":["src/**/*.ts"]}')
+    for name in ("shared", "src"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "api.ts").write_text("export const value = 1;")
+    assert _typescript_project(tmp_path, tmp_path).roots == ("shared", "src")

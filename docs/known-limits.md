@@ -173,20 +173,14 @@ joins the table with a plant whose Python truth is a class.
 `for site in sites: site.id` can retain an `import_system_change` gap. These namespaces resolve
 names in execution order. The survey does not yet prove the binding at each read.
 
-**TypeScript: the code of an installed package (AD-798, #1529).** The collector reads the static
-imports of each installed file that an import of the scan reaches, and of each installed file that
-those reach. A package that the snapshot does not hold gives the unresolved-import gap, as before.
-It resolves a path directive from its own file and a module augmentation as an import, reads a
-repaired file by its quoted names too, and reads each file of an installed package whose entry the
-resolver cannot decide (`typesVersions`). An import that resolves to a file outside `node_modules`,
-another name that the resolver cannot decide, and an installed file that the collector cannot read
-are a gap of each module whose import reaches that file. So the plant
-`src/b/node_modules/local/index.ts` with `import { a } from '../../../a/a'`, imported as `local`
-from `src/b/t.ts`, gives UNKNOWN. Release 4.0.1 gives PASS. A loader with an unknown target in a
-runtime file of the closure (a computed `require` or `import()`, a call of `createRequire`) is a
-reach too (AD-812, #1749). Repository data files do not establish a Node launch. The collector
-does not yet report a Node launch written inside a scanned source file as a runtime window.
-A closure of more than 20 000 installed files is a gap of each importer.
+**TypeScript packages (AD-798, AD-3628).** The compiler resolves each import.
+ArchKeel follows the installed files that these imports reach. It uses the
+compiler parser for installed JavaScript outside the compiler program.
+A link back into the workspace, an unreadable target, an unresolved loader
+or more than 20 000 installed files leaves a gap. A declaration file alone
+cannot prove the executed implementation. Project references need separate
+observations. The code index sees only Git inputs and the compiler libraries.
+
 The Rust core is the only decision path (AD-432). There is no Python fallback.
 Saved results do not carry host verification; dependency scope proofs replay as UNKNOWN with `dependency_scope_runtime_unverified`.
 Windows ARM64, musllinux aarch64, Linux ppc64le/s390x/armv7 and BSD have no shipped binary.

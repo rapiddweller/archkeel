@@ -2,59 +2,30 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The native TypeScript collector of Archkeel as a library (AD-406).
-//!
-//! The core reads the typed reply. The encoded reply uses the same record producer.
+//! Translate one TypeScript compiler program into a measured ArchKeel reply.
 
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
 mod assembly;
-mod bound_names;
 mod collect;
-mod collected;
-mod collection;
-mod concerns;
-mod config;
-mod discover;
-mod export_names;
-mod glob;
+mod compiler;
 mod http_get;
-mod import_bindings;
-mod installed;
-mod jsdoc;
-mod kept;
-mod kinds;
-mod layer;
-mod manifest;
-mod options;
-mod options_target;
-mod outside_dynamic;
-mod outside_forms;
-mod outside_names;
+mod imports;
 mod outside_page;
 mod page_loads;
-mod parse;
-mod places;
-mod pytext;
 mod records;
-mod references;
-mod resolve;
-mod resolver;
-mod scan;
-mod source;
-mod source_input;
-mod syntax;
+mod runtime;
 mod test_sources;
-mod tree;
-mod unselected;
 
-use archkeel_facts::envelope::{test_features, Provenance, Reply};
+use std::collections::HashMap;
+use std::io::Write;
+
+use archkeel_facts::envelope::{test_features, LimitSupport, ProfileLimits, Provenance, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::TypeScriptRequest;
-
-pub use crate::collect::reply;
-use crate::http_get::HttpGetObservation;
+use archkeel_facts::Section;
+use serde::de::{DeserializeOwned, IgnoredAny};
 
 /// Test features read planted faults, so the core refuses a build with one (AD-406).
 pub const TEST_FEATURES: &[&str] = test_features(false);
@@ -64,38 +35,72 @@ pub fn provenance() -> Provenance {
     archkeel_facts::native_provenance!(TypeScript)
 }
 
-/// Whether this path identifies a TypeScript test source candidate.
+/// The discovery index includes TypeScript tests outside the project configuration.
 pub fn is_test_source(path: &str) -> bool {
-    use source_input::{classify_file, SourceKind};
-    matches!(
-        classify_file(path).and_then(|suffix| suffix.source_kind()),
-        Some(SourceKind::TypeScript)
-    ) && test_sources::is_test_source(path)
+    matches!(path.rsplit_once('.'), Some((stem,"ts"|"tsx"|"mts"|"cts")) if !stem.ends_with(".d"))
+        && test_sources::is_test_source(path)
 }
 
-/// The typed import reply with declarations admitted by the linked compiler provider.
-pub fn typed_reply(
+/// Write the import and coverage sections for the external wire oracle.
+pub fn reply(
     request: &TypeScriptRequest,
     provenance: Provenance,
     version: Version,
-    augment: impl FnOnce(&mut Reply) -> Result<(), String>,
+    out: impl Write,
+) -> Result<(), String> {
+    let collected = collect::gather::<IgnoredAny>(request, provenance, false, None)?;
+    archkeel_wire::stream::encode_stream(version, collected.head, out, |sink| {
+        collected.plan.write(sink)
+    })
+}
+
+/// Admit declarations and imports from the same run and the same measured source bytes.
+pub fn typed_reply<D: DeserializeOwned>(
+    request: &TypeScriptRequest,
+    provenance: Provenance,
+    version: Version,
+    exports: bool,
+    inventory: Option<&str>,
+    admit: impl FnOnce(&mut Reply, D, HashMap<String, Vec<String>>) -> Result<(), String>,
 ) -> Result<Reply, String> {
-    let (facts, pending) = collect::gather(request, provenance, true);
-    let (mut reply, http_gets) = records::typed_reply(version, facts, &pending)?;
-    drop(pending);
-    augment(&mut reply)?;
-    if !http_gets.is_empty() {
-        let symbols = reply
-            .facts
-            .sections
-            .iter()
-            .find_map(|section| match section {
-                archkeel_facts::Section::Symbols(rows) => Some(rows.as_slice()),
-                _ => None,
-            });
-        if let Some(symbols) = symbols {
-            reply.facts.http_gets = http_get::bind_http_gets(http_gets, symbols);
+    if request.resolver.test_sources.is_some() != inventory.is_some() {
+        return Err("missing TypeScript compiler inventory".to_owned());
+    }
+    let collected = collect::gather(request, provenance, exports, inventory)?;
+    let mut reply =
+        archkeel_wire::typed::assemble(version, collected.head, |sink| collected.plan.write(sink))?;
+    reply.facts.excluded_sources = collected.excluded;
+    reply.facts.scope_premise = Some(records::premise(collected.bundler).to_owned());
+    reply.facts.profile_limits = Some(ProfileLimits {
+        dependency_symbols: LimitSupport::Unsupported,
+        interface_boundary: LimitSupport::Supported,
+        publication_surface: LimitSupport::Supported,
+    });
+    admit(&mut reply, collected.declarations, collected.sources)?;
+    collected.pages.record(&mut reply);
+    let facts = &mut reply.facts;
+    if let Some(symbols) = facts.sections.iter().find_map(|section| match section {
+        Section::Symbols(rows) => Some(rows.as_slice()),
+        _ => None,
+    }) {
+        for (module, runtime) in collected.runtime {
+            http_get::record(
+                &runtime.http_gets,
+                &module,
+                symbols,
+                &mut facts.evidence,
+                &mut facts.http_gets,
+            );
         }
     }
+    facts.evidence.sort_by(|a, b| a.id.cmp(&b.id));
+    facts.evidence.dedup_by(|a, b| a.id == b.id);
     Ok(reply)
 }
+
+#[cfg(test)]
+mod assembly_identity_tests;
+#[cfg(test)]
+mod assembly_tests;
+#[cfg(test)]
+mod bound_names_tests;

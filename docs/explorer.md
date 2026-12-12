@@ -433,7 +433,7 @@ in the project or set `ARCHKEEL_TYPESCRIPT_COMPILER` to the absolute path of
 Both Git revisions use the active compiler. The code index reads project inputs
 visible to Git and the compiler standard library. Ignored dependencies can leave
 unresolved calls. Test sources are included even when tsconfig excludes them.
-The architecture scan has a [separate declaration option](reference.md).
+The architecture scan requires the same compiler. Its [declaration option](reference.md) selects the exported surface.
 
 For Rust call targets, install the pinned driver components with `make type-reach-setup`.
 Set `ARCHKEEL_ALLOW_BUILD=1` only for a trusted workspace. The index uses

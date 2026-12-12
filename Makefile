@@ -181,14 +181,15 @@ rustc-facts-clippy:
 # The core and the collector tests that run the compiler facts (AD-1047) need `rustc-dev` and
 # `ARCHKEEL_ALLOW_BUILD=1`: `native-test-compiler` runs them in their own CI job with its own timeout, so the
 # 15-minute budget of `native-check` stays. `native-test` runs the other packages.
-native-test:
-	cd src/native && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
+native-test: $(TS_COMPILER)
+	cd src/native && ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
 
 $(TS_COMPILER):
 	$(MAKE) browser-runtime-install
 
 native-test-compiler: $(TS_COMPILER)
-	cd src/native && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-collect
+	cd src/native && ARCHKEEL_ALLOW_TYPESCRIPT=0 cargo test --locked -p archkeel-collect no_analysis_without_the_compiler
+	cd src/native && ARCHKEEL_ALLOW_BUILD=1 ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" cargo test --locked --no-fail-fast -p archkeel-collect -- --skip no_analysis_without_the_compiler
 	cd src/native && ARCHKEEL_ALLOW_BUILD=1 ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" cargo test --locked --no-fail-fast -p archkeel-core
 
 # AD-754: the gate builds the core with a fast profile: no LTO, 16 codegen units, opt-level 1. The verdicts do not depend
@@ -226,6 +227,8 @@ core-run:
 # scanned workspace. Only the operator allows that, by the environment: this is the one place that does it
 # for the self-check.
 self-check-run: export ARCHKEEL_ALLOW_BUILD = 1
+self-check-run: export ARCHKEEL_ALLOW_TYPESCRIPT = 1
+self-check-run: export ARCHKEEL_TYPESCRIPT_COMPILER = $(CURDIR)/$(TS_COMPILER)
 
 # ArchKeel as one system: one core run reads the contract tree, collects each part with its own
 # `archkeel.toml`, joins the parts and evaluates the whole contract once. The gate (AD-1260) fails
@@ -235,7 +238,7 @@ self-check-run: export ARCHKEEL_ALLOW_BUILD = 1
 SYSTEM_RESULT := test-artifacts/validation-system/result.json
 SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log
 # AD-1088: read the frame for the summary and keep the gate's exit code.
-self-check-run:
+self-check-run: $(TS_COMPILER)
 	@mkdir -p $(dir $(SYSTEM_RESULT)) $(dir $(SYSTEM_LOG))
 	@rm -f $(SYSTEM_RESULT)
 	@status=0; \

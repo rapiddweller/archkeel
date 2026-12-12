@@ -142,6 +142,7 @@ def test_a_long_list_is_cut_and_names_how_to_see_it_all() -> None:
     assert "more findings" not in render(many, show_all=True)
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_the_real_core_result_prints_and_the_json_is_the_frame(
     release_core: Path,
     tmp_path: Path,
@@ -170,6 +171,7 @@ def test_the_real_core_result_prints_and_the_json_is_the_frame(
     assert json.dumps(envelope["frame"]["verification"]["status"]) == '"FAIL"'
 
 
+@pytest.mark.usefixtures("typescript_compiler")
 def test_the_rationale_of_a_rule_is_published_per_rule_and_per_finding_and_never_invented(
     release_core: Path, tmp_path: Path
 ) -> None:

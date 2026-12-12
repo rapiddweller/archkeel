@@ -2,282 +2,264 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! One import record for each reference, with its target (`collect._references` and below).
-//!
-//! A reference that cannot be proven is an UNKNOWN gap, never a PASS: a computed specifier, a
-//! setting that is not observed, a target that no rule covers.
+//! Translate compiler targets and bound names into architecture identities.
 
-use crate::http_get::{HttpGetObservation, Site};
-use archkeel_facts::data::RuntimeSite;
+use archkeel_facts::data::{
+    GapEffect, ImportData, RuntimeSiteKind, TrojanHorseForm, TrojanHorseSite,
+};
 use archkeel_facts::envelope::Target;
-use archkeel_facts::ids::EvidenceId;
+use archkeel_facts::identity::{module_identity, package_of, stable_id, Part};
+use archkeel_facts::ids::{FactId, ModuleName, PackageName};
+use archkeel_facts::vocab::{Area, EvidenceClass, Kind};
+use archkeel_facts::{GapFact, ImportFact, Record};
+use serde::Deserialize;
 
-use crate::collection::{Collection, GapKind};
-use crate::installed::in_node_modules;
-use crate::kept::Kept;
-use crate::manifest::Lookup;
-use crate::options::ModuleKind;
-use crate::parse::{parse_for, Parsed};
-use crate::references::{Form, Reference};
-use crate::resolve::format_of;
-use crate::source_input::{classify_file, classify_specifier, ModuleFormat, SourceKind};
+use crate::records::{Place, Plan};
+use crate::runtime::Operation;
 
-fn runtime_gap(reference: &Reference, shadowed: bool, site: Option<RuntimeSite>) -> GapKind {
-    match (reference.form, u32::try_from(reference.span.line), shadowed) {
-        (Form::DynamicImport | Form::Require, Ok(line), false) => {
-            GapKind::ComputedImport(line, site)
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Form {
+    Import,
+    Reexport,
+    ImportEquals,
+    DynamicImport,
+    ImportType,
+    Require,
+}
+
+impl Form {
+    /// The record kind of the form (archkeel-facts, AD-345).
+    fn kind(self) -> Kind {
+        match self {
+            Form::Import => Kind::Import,
+            Form::Reexport => Kind::Reexport,
+            Form::ImportEquals => Kind::ImportEquals,
+            Form::DynamicImport => Kind::DynamicImport,
+            Form::ImportType => Kind::ImportType,
+            Form::Require => Kind::Require,
         }
-        _ => GapKind::Resolution,
+    }
+
+    fn as_str(self) -> &'static str {
+        self.kind().as_str()
     }
 }
 
-impl Collection<'_> {
-    /// Parse a file, report what it cannot prove, and record each of its references.
-    pub(super) fn references(&mut self, rel: &str, module: &str, file_evidence: &str, text: &str) {
-        let mut reach = self.resolver.options.reach();
-        reach.own_package = self.resolver.own_package(&mut self.snapshot, rel);
-        let real = self.snapshot.real(rel);
-        let assembly = self.assembly.get(rel).or_else(|| {
-            real.as_ref()
-                .and_then(|real| self.assembly.values().find(|file| &file.real == real))
-        });
-        let mut parsed = parse_for(
-            &mut self.parsers,
-            rel,
-            text.as_bytes(),
-            reach,
-            archkeel_snapshot::work::depth_limit(),
-            assembly.map_or(
-                self.request.resolver.assembly.is_none() || self.assembly_complete,
-                |file| file.standalone,
-            ),
-        );
-        if parsed.depth_limited {
-            archkeel_snapshot::work::refuse_depth(rel);
-            return;
-        }
-        if let Some(line) = parsed.first_error {
-            let reason = format!("Syntax error in {rel}: unparseable construct at line {line}");
-            self.gap(&reason, Some(file_evidence), module, GapKind::Collection);
-        }
-        for concern in &parsed.concerns {
-            let evidence = self.cite(rel, &concern.span);
-            self.gap(
-                &concern.reason,
-                Some(&evidence),
-                module,
-                GapKind::Collection,
-            );
-        }
-        self.assembly_effects(rel, module);
-        self.standalone_effects(rel, module, &parsed);
-        for span in &parsed.syntax.exports.runtime_exports {
-            let evidence = self.cite(rel, span);
-            let site = parsed.runtime_site(span, module);
-            self.gap(
-                "Runtime export value is not bounded",
-                Some(&evidence),
-                module,
-                GapKind::RuntimeExport(site),
-            );
-        }
-        let format = format_of(&mut self.resolver, &mut self.snapshot, rel);
-        let explicit = self.resolver.options.module;
-        let suffix = classify_file(rel);
-        self.order.push(rel.to_owned());
-        self.kept
-            .insert(rel.to_owned(), Kept::from_parsed(&mut parsed));
-        let cjs = suffix.and_then(|suffix| suffix.format_hint()) == Some(ModuleFormat::Cjs)
-            || explicit == Some(ModuleKind::CommonJs)
-            || (format == Lookup::Hit(ModuleFormat::Cjs)
-                && matches!(explicit, Some(ModuleKind::NodeNext | ModuleKind::Node16)));
-        let mut handled = 0usize;
-        for reference in &parsed.references {
-            let evidence = self.cite(rel, &reference.span);
-            let site = || parsed.runtime_site(&reference.span, module);
-            if reference.form == Form::Require && (!cjs || parsed.shadows_require) {
-                let reason = "Unproven or shadowed require call";
-                let kind = runtime_gap(reference, parsed.shadows_require, site());
-                self.gap(reason, Some(&evidence), module, kind);
-            } else if reference.specifier.is_none() {
-                let reason = format!("Computed {} cannot be resolved", reference.form.as_str());
-                self.gap(
-                    &reason,
-                    Some(&evidence),
-                    module,
-                    runtime_gap(reference, false, site()),
-                );
-            } else {
-                self.import(rel, module, reference, &evidence, &format);
-            }
-            handled += 1;
-        }
-        self.check_extracted(&parsed, handled, (rel, module, file_evidence));
-        self.type_directives(&parsed, (rel, module), &format);
-        record_http_gets(self, rel, module, parsed.http_gets);
+/// The import fact of the form of a reference.
+fn fact(form: Form, data: ImportData) -> ImportFact {
+    match form {
+        Form::Import => ImportFact::Import(data),
+        Form::Reexport => ImportFact::Reexport(data),
+        Form::ImportEquals => ImportFact::ImportEquals(data),
+        Form::DynamicImport => ImportFact::DynamicImport(data),
+        Form::ImportType => ImportFact::ImportType(data),
+        Form::Require => ImportFact::Require(data),
     }
+}
 
-    fn assembly_effects(&mut self, rel: &str, module: &str) {
-        let Some(assembly) = self.assembly.get(rel).cloned() else {
-            return;
-        };
-        for (span, site) in assembly.writes {
-            let evidence = self.cite(rel, &span);
-            let site = site.map(|mut site| {
-                site.caller = module.to_owned();
-                site
+#[derive(Deserialize)]
+struct Hop {
+    file: String,
+    symbol: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Resolution {
+    Local {
+        file: String,
+        runtime_file: Option<String>,
+        declaration_file: Option<String>,
+    },
+    External {
+        package: String,
+    },
+    Builtin {
+        name: String,
+    },
+    Unresolved {
+        reason: String,
+    },
+}
+
+impl Resolution {
+    fn target(self, namespace: &str, import_id: FactId, specifier: &str) -> Result<Target, String> {
+        Ok(match self {
+            Self::Local {
+                file,
+                runtime_file,
+                declaration_file,
+            } => Target::Local {
+                import_id,
+                module: ModuleName::new(
+                    module_identity(namespace, &file)
+                        .map_err(|_| format!("invalid compiler target: {file}"))?,
+                ),
+                file,
+                runtime_file,
+                declaration_file,
+            },
+            Self::External { package } => Target::External {
+                import_id,
+                package: PackageName::new(package),
+            },
+            Self::Builtin { name } => Target::Builtin { import_id, name },
+            Self::Unresolved { reason } => Target::Unresolved {
+                import_id,
+                reason,
+                specifier: specifier.to_owned(),
+            },
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Import {
+    form: Form,
+    site: Place,
+    specifier: Option<String>,
+    type_only: bool,
+    module_level: bool,
+    fixed_runtime_load: bool,
+    target: Resolution,
+    symbol: Option<String>,
+    binding: Option<String>,
+    symbols_known: bool,
+    reexport_chain: Option<Vec<Hop>>,
+    route_complete: Option<bool>,
+    operation: Option<Operation>,
+}
+
+impl Import {
+    fn computed(&self, module: &str) -> Result<GapFact, String> {
+        let reason = format!("Computed {} cannot be resolved", self.form.as_str());
+        let mut fact = GapFact::resolution(&reason, module);
+        if let GapFact::SourceResolutionGap(data) = &mut fact {
+            let site = self
+                .operation
+                .as_ref()
+                .and_then(|op| op.site(&self.site.file, module));
+            data.effect = Some(GapEffect::EveryModule);
+            data.window_inventory_incomplete = site.is_none();
+            data.runtime_site_kind = site.as_ref().map(|_| RuntimeSiteKind::DynamicImport);
+            data.runtime_site = site;
+            let line = u32::try_from(self.site.line).map_err(|e| e.to_string())?;
+            data.trojan_horse = data.runtime_site.as_ref().map(|_| TrojanHorseSite {
+                form: Some(TrojanHorseForm::Loader),
+                site_name: None,
+                line,
+                line_only: true,
+                scope: None,
+                statement: None,
+                binding: None,
+                exposed_to: Vec::new(),
             });
-            self.gap(
-                "Global write in a scanned module",
-                Some(&evidence),
-                module,
-                GapKind::RuntimeExport(site),
-            );
         }
-        for (span, site) in assembly.dynamic {
-            let evidence = self.cite(rel, &span);
-            let site = site.map(|mut site| {
-                site.caller = module.to_owned();
-                site
-            });
-            self.gap(
-                "Unbounded runtime operation in a scanned module",
-                Some(&evidence),
-                module,
-                GapKind::RuntimeExport(site),
-            );
-        }
-        for span in assembly.unresolved {
-            let evidence = self.cite(rel, &span);
-            self.gap(
-                "global access not decided",
-                Some(&evidence),
-                module,
-                GapKind::RuntimeExport(None),
-            );
-        }
+        Ok(fact)
     }
 
-    /// A leading `/// <reference types="name" />` that the compiler honors (#686). The compiler
-    /// reads the type package: first `@types/<name>`, then the package `name`. It is a type-only edge
-    /// to the first one that the resolver proves in `node_modules`. Any other result is the gap
-    /// "Unresolved triple-slash types reference": no package installed, a name that reaches a
-    /// project file, a builtin, a `resolution-mode`, an unknown module format or a blocked option.
-    /// (A directive after the first statement is not honored and never reaches here.)
-    fn type_directives(
-        &mut self,
-        parsed: &Parsed,
-        file: (&str, &str),
-        format: &Lookup<ModuleFormat>,
-    ) {
-        let (rel, module) = file;
-        for reference in &parsed.directives {
-            if self.types_edge(rel, module, reference, format) {
-                continue;
-            }
-            let name = reference.specifier.as_deref().unwrap_or("");
-            let evidence = self.cite(rel, &reference.span);
-            let reason = format!("Unresolved triple-slash types reference: {name}");
-            self.gap(&reason, Some(&evidence), module, GapKind::Resolution);
-        }
-    }
-
-    /// Record the edge of a `types` directive when the resolver proves a package; else `false`.
-    fn types_edge(
-        &mut self,
-        rel: &str,
+    pub(crate) fn record(
+        self,
+        namespace: &str,
+        path: &str,
         module: &str,
-        reference: &Reference,
-        format: &Lookup<ModuleFormat>,
-    ) -> bool {
-        let name = reference.specifier.as_deref().unwrap_or("");
-        let mode = match format {
-            Lookup::Hit(format) => Some(*format),
-            Lookup::Missing => None,
-            Lookup::Unknown(_) => return false,
-        };
-        let rooted = self.resolver.options.type_roots_set;
-        if name.is_empty() || rooted || reference.mode_override || self.resolver.blocked.is_some() {
-            return false;
+        plan: &mut Plan,
+        targets: &mut Vec<Target>,
+    ) -> Result<(), String> {
+        if self.site.file != path {
+            return Err("incorrect compiler import location".to_owned());
         }
-        let mangled = name
-            .strip_prefix('@')
-            .map_or_else(|| name.to_owned(), |scoped| scoped.replacen('/', "__", 1));
-        for specifier in [format!("@types/{mangled}"), name.to_owned()] {
-            let class = classify_specifier(&specifier);
-            if !class.npm_package() || class.builtin() {
-                continue;
-            }
-            let found = self.resolver.resolve_classified(
-                &mut self.snapshot,
-                (&specifier, &class),
-                rel,
-                mode,
-                false,
+        let row = self.site.evidence();
+        let evidence = row.id.clone();
+        plan.evidence.push(row);
+        let Some(specifier) = self.specifier else {
+            let reason = format!("Computed {} cannot be resolved", self.form.as_str());
+            plan.gaps.push(
+                Record::unknown_gap(
+                    &reason,
+                    Some(evidence.as_str()),
+                    module,
+                    self.computed(module)?,
+                )
+                .1,
             );
-            let found = match found {
-                Lookup::Hit(found) => found,
-                Lookup::Missing => continue,
-                // A candidate that the resolver cannot decide may be the one that the compiler
-                // picks: never fall through to the next one.
-                Lookup::Unknown(_) => return false,
-            };
-            let declaration = classify_file(&found.path).and_then(|suffix| suffix.source_kind())
-                == Some(SourceKind::Declaration);
-            if !(found.external && in_node_modules(&found.path) && declaration) {
-                return false;
-            }
-            let evidence = self.cite(rel, &reference.span);
-            let edge = Reference {
-                specifier: Some(specifier),
-                ..reference.clone()
-            };
-            self.import(rel, module, &edge, &evidence, format);
-            return true;
-        }
-        false
-    }
-
-    /// The invariant of the extraction: each import-bearing node of the tree has a record or a gap.
-    /// A node in a repaired part of the file has the gap of the syntax error. Any other node that
-    /// has neither is a gap of its own, so a node that the extraction lost can never read as a
-    /// complete scan.
-    fn check_extracted(&mut self, parsed: &Parsed, handled: usize, file: (&str, &str, &str)) {
-        let (rel, module, evidence) = file;
-        let lost = parsed.places.saturating_sub(handled);
-        if lost > 0 && parsed.first_error.is_none() {
-            let reason = format!(
-                "unextracted: {lost} import-bearing node(s) of {rel} have no record and no gap"
-            );
-            self.gap(&reason, Some(evidence), module, GapKind::Collection);
-        }
-    }
-}
-
-fn record_http_gets(collection: &mut Collection<'_>, rel: &str, module: &str, sites: Vec<Site>) {
-    for site in sites {
-        let import = EvidenceId::new(collection.cite(rel, &site.import));
-        let Some(record) = collection
-            .imports
-            .iter()
-            .rev()
-            .find(|row| row.evidence_ids.first() == Some(&import))
-        else {
-            continue;
+            return Ok(());
         };
-        if !collection.targets.iter().rev().any(|target| {
-            matches!(target, Target::Builtin { import_id, name }
-                if import_id == &record.id && name == &site.builtin)
-        }) {
-            continue;
-        }
-        let call = EvidenceId::new(collection.cite(rel, &site.call));
-        collection.http_gets.push(HttpGetObservation {
-            module: module.to_owned(),
-            caller: site.caller,
-            call,
-            import,
-            url: site.url,
+        let identity = FactId::new(stable_id(
+            "IMP",
+            &[
+                Part::Text(module),
+                Part::Number(self.site.line),
+                Part::Number(self.site.column),
+                Part::Text(self.form.as_str()),
+                Part::Text(self.symbol.as_deref().unwrap_or("")),
+                Part::Text(self.binding.as_deref().unwrap_or("")),
+            ],
+        ));
+        let target = self
+            .target
+            .target(namespace, identity.clone(), &specifier)?;
+        let (target_module, target_package) = match &target {
+            Target::Local { module, .. } => {
+                let module = module.as_str();
+                (module.to_owned(), package_of(module).to_owned())
+            }
+            Target::Builtin { name, .. } => (name.clone(), name.clone()),
+            Target::External { package, .. } => {
+                (package.as_str().to_owned(), package.as_str().to_owned())
+            }
+            Target::Unresolved { specifier, .. } => (specifier.clone(), specifier.clone()),
+        };
+        let mut subjects: Vec<String> = [module, &target_module]
+            .into_iter()
+            .filter(|subject| !subject.is_empty())
+            .map(str::to_owned)
+            .collect();
+        subjects.sort();
+
+        let reexport_chain = self
+            .reexport_chain
+            .map(|hops| {
+                hops.into_iter()
+                    .map(|hop| {
+                        module_identity(namespace, &hop.file)
+                            .map(|name| format!("{name}.{}", hop.symbol))
+                            .map_err(|_| format!("invalid re-export target: {}", hop.file))
+                    })
+                    .collect::<Result<Vec<_>, String>>()
+            })
+            .transpose()?;
+        let data = ImportData {
+            source_module: ModuleName::new(module),
+            source_package: PackageName::new(package_of(module)),
+            target_module: ModuleName::new(target_module),
+            target_package: PackageName::new(target_package),
+            symbol: self.symbol,
+            binding: self.binding,
+            symbols_known: self.symbols_known,
+            specifier: Some(specifier.clone()),
+            type_only: Some(self.type_only),
+            fixed_runtime_load: self.fixed_runtime_load,
+            under_type_checking: self.type_only,
+            reexport: self.form == Form::Reexport,
+            module_level_import: self.module_level,
+            reexport_chain,
+            route_complete: self.route_complete,
+            ..ImportData::statement()
+        };
+        targets.push(target);
+        plan.imports.push(Record {
+            id: identity,
+            evidence_class: EvidenceClass::Fact,
+            area: Area::Source,
+            title: format!("{module} imports {specifier}"),
+            subjects,
+            evidence_ids: vec![evidence],
+            fact_ids: Vec::new(),
+            data: fact(self.form, data),
         });
+        Ok(())
     }
 }

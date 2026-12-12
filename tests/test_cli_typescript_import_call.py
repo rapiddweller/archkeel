@@ -31,6 +31,8 @@ from test_cli_core_uml_review import (
 )
 from v6_tree import grants, node, operations, provides
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 LAZY = {
     "t-dyn-mod": "export const one = import('../b/t');\n",
     "t-dyn-nobind-mod": "import('../b/t');\nexport const one = 1;\n",

@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 from ts_validate import _validate
 
+pytestmark = pytest.mark.usefixtures("typescript_compiler")
+
 WINDOW = "WINDOWS-ACCEPTED"
 CALLER = "import { write } from '../b/b';\nwrite(window);\n"
 
