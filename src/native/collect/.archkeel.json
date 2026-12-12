@@ -5,7 +5,7 @@
     "Compose one scan: read the configuration, derive the profile, the scan roots, the namespace and the test scope, run the linked collector of the language and give the store the typed reply (AD-406).",
     "Own the compiler evidence of a Rust scan: the pinned toolchain, the driver build, the cargo matrix, the receipts and the facts cache (AD-3426).",
     "Measure the physical lines of the selected repository files (AD-1870) and read the entry points that the manifests declare (AD-1140).",
-    "Own the typed refusals of a collection and the progress counter of a run."
+    "Own the typed refusals of a collection, the progress counter and the monotonic phase clock of a run."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule, writing a frame or giving a verdict.",
@@ -630,6 +630,22 @@
       "kind": "opaque",
       "name": "Over",
       "binding": "native.archkeel_collect:Over"
+    },
+    {
+      "kind": "opaque",
+      "name": "PhaseClock",
+      "binding": "native.archkeel_collect:PhaseClock",
+      "methods": [
+        {
+          "name": "monotonic"
+        },
+        {
+          "name": "now"
+        },
+        {
+          "name": "elapsed"
+        }
+      ]
     },
     {
       "kind": "enumeration",

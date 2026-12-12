@@ -103,6 +103,25 @@ mod tests {
     }
 
     #[test]
+    fn catalog_covers_every_language_for_each_rule_and_limit() {
+        let catalog = Catalog::new();
+        for profile in Language::ALL {
+            let name = profile.as_str();
+            assert!(catalog.languages.contains(&name));
+            assert!(catalog.contract_limits.contains_key(name));
+            for entry in &catalog.rules {
+                assert!(
+                    entry.status.get(name)
+                        == Some(&Capability::rule_support(profile, entry.form.kind))
+                );
+            }
+            for entry in &catalog.built_in {
+                assert!(entry.status.get(name) == Some(&RuleSupport::Decided));
+            }
+        }
+    }
+
+    #[test]
     fn catalog_reports_the_committed_import_and_symbol_boundaries() {
         let catalog = Catalog::new();
         let rule = |kind| {

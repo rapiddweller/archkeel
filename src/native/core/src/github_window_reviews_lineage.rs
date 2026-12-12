@@ -218,14 +218,43 @@ fn github_utc(value: &str) -> Option<&str> {
     .then_some(value)
 }
 
+pub(super) enum ScopeChoice<'a> {
+    Known(ReviewScope<'a>),
+    Compare {
+        integrated: &'a str,
+        if_descendant: ReviewScope<'a>,
+        otherwise: Option<ReviewScope<'a>>,
+    },
+}
+
+impl<'a> ScopeChoice<'a> {
+    pub(super) fn resolve(self, comparison: Option<&CommitComparison>) -> Option<ReviewScope<'a>> {
+        match self {
+            Self::Known(scope) => Some(scope),
+            Self::Compare {
+                integrated,
+                if_descendant,
+                otherwise,
+            } => {
+                if comparison.is_some_and(|evidence| evidence.proves_descendant(integrated)) {
+                    Some(if_descendant)
+                } else {
+                    otherwise
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn review_scope<'a>(
     pr: &'a PullRequest,
     scanned: &str,
     governance: Governance,
-    descends_from: impl FnOnce(&str, &str) -> bool,
-) -> Option<ReviewScope<'a>> {
+) -> Option<ScopeChoice<'a>> {
     if governance == Governance::Independent || !pr.merged {
-        return (pr.head_ref_oid == scanned).then_some(ReviewScope::ExactCommit(&pr.head_ref_oid));
+        return (pr.head_ref_oid == scanned).then_some(ScopeChoice::Known(
+            ReviewScope::ExactCommit(&pr.head_ref_oid),
+        ));
     }
 
     let merge = pr.merge_commit.as_ref()?;
@@ -239,32 +268,54 @@ pub(super) fn review_scope<'a>(
         return None;
     }
     match parents {
-        [base] => {
-            let exact = (digest(&pr.head_ref_oid, 40)
-                && pr.head_ref_oid == scanned
-                && merge.oid != scanned
-                && base.oid != scanned)
-                .then_some(pr.head_ref_oid.as_str());
-            let tree = merge.tree.as_ref().filter(|tree| digest(&tree.oid, 40));
-            let merged_at = pr.merged_at.as_deref().and_then(github_utc);
-            if let (Some(tree), Some(merged_at)) = (tree, merged_at) {
-                if merge.oid == scanned || descends_from(&merge.oid, scanned) {
-                    return Some(ReviewScope::IntegratedTree {
-                        exact_commit: exact,
-                        tree: &tree.oid,
-                        integration: &merge.oid,
-                        merged_at,
-                    });
-                }
-            }
-            exact.map(ReviewScope::ExactCommit)
-        }
+        [base] => one_parent_scope(pr, merge, base, scanned),
         // The second parent is fixed at integration. The PR's current head ref can move.
         [base, reviewed] if base.oid != reviewed.oid => {
-            (reviewed.oid == scanned || merge.oid == scanned || descends_from(&merge.oid, scanned))
-                .then_some(ReviewScope::ExactCommit(&reviewed.oid))
+            let scope = ReviewScope::ExactCommit(&reviewed.oid);
+            if reviewed.oid == scanned || merge.oid == scanned {
+                Some(ScopeChoice::Known(scope))
+            } else {
+                Some(ScopeChoice::Compare {
+                    integrated: &merge.oid,
+                    if_descendant: scope,
+                    otherwise: None,
+                })
+            }
         }
         _ => None,
+    }
+}
+
+fn one_parent_scope<'a>(
+    pr: &'a PullRequest,
+    merge: &'a MergeCommit,
+    base: &Commit,
+    scanned: &str,
+) -> Option<ScopeChoice<'a>> {
+    let exact = (digest(&pr.head_ref_oid, 40)
+        && pr.head_ref_oid == scanned
+        && merge.oid != scanned
+        && base.oid != scanned)
+        .then_some(pr.head_ref_oid.as_str());
+    let tree = merge.tree.as_ref().filter(|tree| digest(&tree.oid, 40));
+    let merged_at = pr.merged_at.as_deref().and_then(github_utc);
+    let (Some(tree), Some(merged_at)) = (tree, merged_at) else {
+        return exact.map(|oid| ScopeChoice::Known(ReviewScope::ExactCommit(oid)));
+    };
+    let scope = ReviewScope::IntegratedTree {
+        exact_commit: exact,
+        tree: &tree.oid,
+        integration: &merge.oid,
+        merged_at,
+    };
+    if merge.oid == scanned {
+        Some(ScopeChoice::Known(scope))
+    } else {
+        Some(ScopeChoice::Compare {
+            integrated: &merge.oid,
+            if_descendant: scope,
+            otherwise: exact.map(ReviewScope::ExactCommit),
+        })
     }
 }
 
@@ -291,24 +342,25 @@ pub(super) fn unique_integrating_pr(
     candidates.next().is_none().then_some(number)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum PullRequestChoice {
+    Explicit(u32),
+    DiscoverIntegration,
+}
+
 pub(super) fn select_pull_request(
     explicit: Result<String, std::env::VarError>,
     governance: Governance,
-    discover: impl FnOnce() -> Option<u32>,
-) -> Option<(u32, bool)> {
+) -> Option<PullRequestChoice> {
     match explicit {
         Ok(value) => value
             .parse()
             .ok()
             .filter(|number| *number != 0)
-            .map(|number| (number, false)),
+            .map(PullRequestChoice::Explicit),
         Err(std::env::VarError::NotPresent) if governance == Governance::Owner => {
-            discover().map(|number| (number, true))
+            Some(PullRequestChoice::DiscoverIntegration)
         }
         _ => None,
     }
 }
-
-#[cfg(test)]
-#[path = "github_window_reviews_lineage_tests.rs"]
-mod tests;

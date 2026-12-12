@@ -84,7 +84,8 @@
     },
     {
       "component": "native-collect",
-      "rationale": "core invokes the linked collectors, prepares rustc facts and tracks progress through collect: check, prepare_rustc_facts, steps.",
+      "rationale": "Core invokes Collect, prepares Rust compiler facts, tracks progress and reads the monotonic phase clock.",
+      "decided_by": "architect",
       "through": [
         "public.check",
         "public.prepare_rustc_facts",
@@ -114,6 +115,10 @@
         {
           "type": "Over",
           "members": []
+        },
+        {
+          "type": "PhaseClock",
+          "members": ["monotonic", "now", "elapsed"]
         },
         {
           "type": "PrepareError",

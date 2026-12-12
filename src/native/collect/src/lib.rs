@@ -30,6 +30,7 @@ mod git;
 mod identity;
 mod implicit_scope;
 mod outside_reach;
+mod phase_clock;
 #[cfg(feature = "test-prep-count")]
 mod prep_counter;
 mod producer;
@@ -70,6 +71,7 @@ use archkeel_store::Ingested;
 use crate::config_resolve::{language, request, ResolveError, TomlSource};
 use crate::config_scope::DeclaredScan;
 pub use crate::identity::Identity;
+pub use crate::phase_clock::PhaseClock;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
@@ -260,10 +262,10 @@ impl LanguagePrepared {
     pub fn prepare(
         identity: &Identity<'_>,
         contract_budget: Option<u64>,
-        clock: Option<&impl Fn() -> Duration>,
+        clock: Option<&PhaseClock>,
         _explorer: bool,
     ) -> Result<LanguagePrepared, PrepareError> {
-        let started = clock.map(|now| now());
+        let started = clock.map(PhaseClock::now);
         built(test_features())?;
         let root = repository::root_of(identity)?;
         let config = config_resolve::resolve(
@@ -286,7 +288,7 @@ impl LanguagePrepared {
             snapshot,
             config,
             contract,
-            elapsed(clock, started),
+            PhaseClock::elapsed(clock, started),
         ))
     }
 
@@ -295,9 +297,9 @@ impl LanguagePrepared {
         identity: &Identity<'_>,
         config_optional: bool,
         contract_scan: Option<(&str, &[String], &str, Option<&str>)>,
-        clock: Option<&impl Fn() -> Duration>,
+        clock: Option<&PhaseClock>,
     ) -> Result<LanguagePrepared, PrepareError> {
-        let started = clock.map(|now| now());
+        let started = clock.map(PhaseClock::now);
         built(test_features())?;
         let root = repository::root_of(identity)?;
         let declared = DeclaredScan::from_tuple(contract_scan);
@@ -313,7 +315,7 @@ impl LanguagePrepared {
             snapshot,
             config,
             None,
-            elapsed(clock, started),
+            PhaseClock::elapsed(clock, started),
         ))
     }
 
@@ -325,9 +327,9 @@ impl LanguagePrepared {
         config_source: Option<(&str, bool)>,
         contract_scan: Option<(&str, &[String], &str, Option<&str>)>,
         include_contract: bool,
-        clock: Option<&impl Fn() -> Duration>,
+        clock: Option<&PhaseClock>,
     ) -> Result<LanguagePrepared, PrepareError> {
-        let started = clock.map(|now| now());
+        let started = clock.map(PhaseClock::now);
         let Some(snapshot) = repo.snapshot().cloned() else {
             return Err(refused("root", "repository snapshot was not prepared").into());
         };
@@ -346,16 +348,12 @@ impl LanguagePrepared {
             snapshot,
             config,
             contract,
-            elapsed(clock, started),
+            PhaseClock::elapsed(clock, started),
         ))
     }
 
     /// Run the collector for a prepared configuration.
-    pub fn collect(
-        self,
-        clock: Option<&impl Fn() -> Duration>,
-        explorer: bool,
-    ) -> Result<Scanned, Refusal> {
+    pub fn collect(self, clock: Option<&PhaseClock>, explorer: bool) -> Result<Scanned, Refusal> {
         self.check_inputs()?;
         let LanguagePrepared {
             config,
@@ -367,9 +365,9 @@ impl LanguagePrepared {
             producer,
             ..
         } = self;
-        let producer_start = clock.map(|now| now());
+        let producer_start = clock.map(PhaseClock::now);
         let producer = producer.prepare(&root, &config);
-        let producer_prepared = elapsed(clock, producer_start);
+        let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
         let receipt = request.request.clone();
         let profile = config.profile;
@@ -386,7 +384,7 @@ impl LanguagePrepared {
         let (reply, collected, validated) = collected_reply?;
         // Time post-store binding only for profiles that run it (disjoint from `request.collect`).
         let binding = matches!(config.profile, Profile::Python | Profile::Dart)
-            .then(|| clock.map(|now| now()))
+            .then(|| clock.map(PhaseClock::now))
             .flatten();
         match config.profile {
             Profile::Python => python::bound(&root, reply.reply()),
@@ -394,7 +392,7 @@ impl LanguagePrepared {
             Profile::TypeScript | Profile::Rust => Ok(()),
         }
         .map_err(|why| refused("collector", why))?;
-        let validated = validated + elapsed(clock, binding);
+        let validated = validated + PhaseClock::elapsed(clock, binding);
         Ok(Scanned {
             profile: config.profile,
             roots: config.roots,
@@ -468,12 +466,6 @@ fn finish_prepared(
         implicit: false,
         prepared,
     }
-}
-
-fn elapsed(clock: Option<&impl Fn() -> Duration>, start: Option<Duration>) -> Duration {
-    clock
-        .zip(start)
-        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start))
 }
 
 /// A build of a collector with a test feature reads planted faults from the environment

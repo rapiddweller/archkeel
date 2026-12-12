@@ -7,11 +7,10 @@
 #[cfg(test)]
 use std::cell::Cell;
 use std::cell::RefCell;
-use std::time::Duration;
 
 use archkeel_collect::{
-    ContractDirectories, ContractFiles, Identity, LanguagePrepared, PrepareError, Refusal,
-    RefusalKind, Scanned,
+    ContractDirectories, ContractFiles, Identity, LanguagePrepared, PhaseClock, PrepareError,
+    Refusal, RefusalKind, Scanned,
 };
 use archkeel_contract::policy::{
     assemble_directory_tree, ReadFailure, TreeError, TreeReader, NODE_FILE,
@@ -178,7 +177,7 @@ pub(crate) fn preflight(
     identity: &Identity<'_>,
     max_bytes: u64,
     explorer: bool,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<Preflight, Error> {
     preflight_single(identity, max_bytes, false, explorer, clock)
 }
@@ -190,7 +189,7 @@ pub(crate) fn preflight_single(
     max_bytes: u64,
     config_optional: bool,
     _explorer: bool,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<Preflight, Error> {
     if !config_optional {
         // Preserve strict explicit-config preflight ordering (e.g., missing explicit `--config`
@@ -240,7 +239,7 @@ pub(crate) fn preflight_single(
 fn preflight_explicit(
     identity: &Identity<'_>,
     max_bytes: u64,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<Preflight, Error> {
     let mut collector = match LanguagePrepared::prepare(identity, Some(max_bytes), clock, false) {
         Ok(prepared) => prepared,
@@ -289,7 +288,7 @@ fn try_merge_contract_scan(
     files: &ContractFiles,
     max_bytes: u64,
     original_refusal: Refusal,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<Preflight, Error> {
     let (directories, auth) = prepared_authoritative(files, max_bytes, identity.config)?;
     let config_dir = identity.config.rsplit_once('/').map_or("", |(dir, _)| dir);

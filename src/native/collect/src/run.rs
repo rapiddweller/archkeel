@@ -10,6 +10,7 @@
 
 use std::time::Duration;
 
+use crate::phase_clock::PhaseClock;
 use crate::refusal::{refused, Refusal, RefusalKind};
 #[cfg(test)]
 use archkeel_facts::envelope::Profile;
@@ -100,7 +101,7 @@ where
 
     pub(crate) fn collect<F: CollectedFacts + Send>(
         self,
-        clock: Option<&impl Fn() -> Duration>,
+        clock: Option<&PhaseClock>,
         produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, String> + Send,
         check: impl FnOnce(&F) -> Result<(), String> + Send,
     ) -> Result<(archkeel_store::Ingested<F>, Duration, Duration), Refusal> {
@@ -155,7 +156,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
     let exclude_tests = request.scope.exclude_test_sources.unwrap_or(false);
     Prepared::new(request)
         .collect(
-            None::<&fn() -> Duration>,
+            None,
             move |request| crate::producer::Ready::default().language(profile, request, false),
             |facts| crate::producer::check_at(facts, Some((&root, exclude_tests))),
         )
@@ -164,18 +165,16 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
 
 /// The typed reply, and the time of the collector and of the validation of its reply (#659).
 pub(crate) fn collect_timed<F: StoreFacts + Send>(
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
     produce: impl FnOnce() -> Result<Reply<F>, String> + Send,
     check: impl FnOnce(&F) -> Result<(), String> + Send,
 ) -> Result<(Ingested<F>, Duration, Duration), Refusal> {
-    let started = clock.map(|now| now());
+    let started = clock.map(PhaseClock::now);
     crate::progress::step();
     let reply = isolated(produce)?.map_err(|why| refused("collector", why))?;
     crate::progress::step();
-    let collected = clock
-        .zip(started)
-        .map_or(Duration::ZERO, |(now, start)| now() - start);
-    let validating = clock.map(|now| now());
+    let collected = PhaseClock::elapsed(clock, started);
+    let validating = clock.map(PhaseClock::now);
     let ingested = archkeel_store::ingest_typed(reply).map_err(|reason| {
         refused(
             "collector",
@@ -192,13 +191,7 @@ pub(crate) fn collect_timed<F: StoreFacts + Send>(
             format!("the store refuses the reply of the collector: {reason}"),
         )
     })?;
-    Ok((
-        ingested,
-        collected,
-        clock
-            .zip(validating)
-            .map_or(Duration::ZERO, |(now, start)| now() - start),
-    ))
+    Ok((ingested, collected, PhaseClock::elapsed(clock, validating)))
 }
 
 /// Run `work` on its own thread. A panic is a named error of an unwind build; see the module text
@@ -280,11 +273,7 @@ mod source_port_tests {
         let mut wrong_snapshot = reply.clone();
         wrong_snapshot.facts.source.git_head = "b".to_owned();
         let refusal = Prepared::new(request.clone())
-            .collect(
-                None::<&fn() -> Duration>,
-                move |_| Ok(wrong_snapshot),
-                |_| Ok(()),
-            )
+            .collect(None, move |_| Ok(wrong_snapshot), |_| Ok(()))
             .err()
             .expect("a reply for another snapshot must be refused");
         assert_eq!(refusal.part, "collector");
@@ -296,11 +285,7 @@ mod source_port_tests {
         alternate_scope.facts.evidence[0].file = "other/deployment.yaml".to_owned();
         alternate_scope.facts.sources[0].rel_path = "other/deployment.yaml".to_owned();
         let refusal = Prepared::new(request.clone())
-            .collect(
-                None::<&fn() -> Duration>,
-                move |_| Ok(alternate_scope),
-                |_| Ok(()),
-            )
+            .collect(None, move |_| Ok(alternate_scope), |_| Ok(()))
             .err()
             .expect("a reply for another scope must be refused");
         assert!(refusal.reason.contains("scope"));
@@ -316,7 +301,7 @@ mod source_port_tests {
             outside.facts.evidence[0].file = path.to_owned();
             outside.facts.sources[0].rel_path = path.to_owned();
             let refusal = Prepared::new(request.clone())
-                .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
+                .collect(None, move |_| Ok(outside), |_| Ok(()))
                 .err()
                 .expect("a selected file outside the requested scope must be refused");
             assert!(refusal.reason.contains("scope"), "{path}: {refusal}");
@@ -338,11 +323,7 @@ mod source_port_tests {
         outside_evidence.facts.evidence.push(site);
         assert!(archkeel_store::ingest_typed(outside_evidence.clone()).is_ok());
         let refusal = Prepared::new(request.clone())
-            .collect(
-                None::<&fn() -> Duration>,
-                move |_| Ok(outside_evidence),
-                |_| Ok(()),
-            )
+            .collect(None, move |_| Ok(outside_evidence), |_| Ok(()))
             .err()
             .expect("evidence outside the requested scope must be refused");
         assert!(refusal.reason.contains("scope"));
@@ -356,11 +337,7 @@ mod source_port_tests {
         site.file = "ops/other.yaml".to_owned();
         inside_evidence.facts.evidence.push(site);
         Prepared::new(request.clone())
-            .collect(
-                None::<&fn() -> Duration>,
-                move |_| Ok(inside_evidence),
-                |_| Ok(()),
-            )
+            .collect(None, move |_| Ok(inside_evidence), |_| Ok(()))
             .expect("resolution evidence within the scope must remain usable");
     }
 
@@ -371,13 +348,13 @@ mod source_port_tests {
         let mut forged = reply.clone();
         forged.facts.entities[0].source_id = archkeel_facts::ids::FactId::new("FILE-absent");
         let refusal = Prepared::new(request.clone())
-            .collect(None::<&fn() -> Duration>, move |_| Ok(forged), |_| Ok(()))
+            .collect(None, move |_| Ok(forged), |_| Ok(()))
             .err()
             .unwrap();
         assert_eq!(refusal.part, "collector");
         assert!(refusal.reason.contains("entity needs an observed source"));
         let (stored, _, _) = Prepared::new(request.clone())
-            .collect(None::<&fn() -> Duration>, move |_| Ok(reply), |_| Ok(()))
+            .collect(None, move |_| Ok(reply), |_| Ok(()))
             .unwrap();
         assert!(stored.linked());
         assert_eq!(stored.reply().facts.sources.len(), 1);
@@ -404,14 +381,14 @@ mod source_port_tests {
         }
         partial.facts.coverage.gaps.push(gap);
         let (stored_partial, _, _) = Prepared::new(request.clone())
-            .collect(None::<&fn() -> Duration>, move |_| Ok(partial), |_| Ok(()))
+            .collect(None, move |_| Ok(partial), |_| Ok(()))
             .expect("a valid partial scope must remain usable");
         assert!(!stored_partial.reply().facts.coverage.full_scope);
         let mut invalid = request;
         invalid.scope.roots.clear();
         let refusal = Prepared::new(invalid)
             .collect(
-                None::<&fn() -> Duration>,
+                None,
                 |_| -> Result<Reply<EvidenceFacts>, String> {
                     Err("invalid request started the producer".to_owned())
                 },

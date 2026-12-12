@@ -203,7 +203,7 @@ kind exists in test builds and with the feature `harness` only (#1095)
 It carries the contract, the inside contracts, the collector reply, the scan roots and the
 namespace, and no trust field. The core reads the profile from the reply and takes the pinned
 standard library of that profile. The `code_digest` of a reply is public text that the caller can
-write: `check::stage_one_shell_trust` catches a stale build, not a forgery. In stage 1 the trust
+write: `stage_one_shell_trust` in `core/src/base.rs` catches a stale build, not a forgery. In stage 1 the trust
 root is the shell, which starts only bundled binaries with their recorded digests, and Python
 decides the same run, so a difference exits 2. That stage and the Python engine are gone: the core
 runs the native collectors itself in its own process, so no reply passes through a caller.

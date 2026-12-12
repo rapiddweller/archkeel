@@ -10,14 +10,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use archkeel_collect::{ContractFiles, Identity, LanguagePrepared, PrepareError, Scanned};
+use archkeel_collect::{
+    ContractFiles, Identity, LanguagePrepared, PhaseClock, PrepareError, Scanned,
+};
 use archkeel_contract::policy::NODE_FILE;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 
 use super::decision::{decide, refused, ScanRequest, MAX_BYTES};
-use super::trust_scan::in_process_shared;
 use crate::contract::Usable;
-use crate::dual_run::{Answered, Collect, ExtraPart};
+use crate::dual_run::{linked_trust, Answered, Collect, ExtraPart};
 use crate::scan_contracts::{self, AuthoritativeTree};
 
 /// Refuse the whole run by name: a missing or failed part is never a reduced scope.
@@ -73,7 +74,7 @@ fn prepare_system_parts(
             config_source,
             declared_scan,
             index == 0,
-            None::<&fn() -> Duration>,
+            None,
         )
         .map_err(|error| {
             let reason = match error {
@@ -99,9 +100,9 @@ fn prepare_system_parts(
 pub(super) fn parts_run(
     request: &ScanRequest,
     identity: &Identity<'_>,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
-    let preparing = clock.map(|now| now());
+    let preparing = clock.map(PhaseClock::now);
     // Pass no clock into `prepare_system_parts` so this single outer span covers the guarded
     // contract tree assembly, part discovery, repo survey/Git state, every part's config +
     // capability preflight, and `check_inputs` without overlapping `scanned.prepared`.
@@ -109,9 +110,7 @@ pub(super) fn parts_run(
         Ok(ready) => ready,
         Err(reason) => return stopped(request, &format!("system: {reason}")),
     };
-    let mut prepare_total = clock
-        .zip(preparing)
-        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    let mut prepare_total = PhaseClock::elapsed(clock, preparing);
     let mut producer_prepare_total = Duration::ZERO;
     let mut collect_total = Duration::ZERO;
     let mut validate_total = Duration::ZERO;
@@ -136,7 +135,7 @@ pub(super) fn parts_run(
     let Some((primary_id, primary)) = scans.next() else {
         return stopped(request, "system: the contract tree holds no part");
     };
-    let preparing_others = clock.map(|now| now());
+    let preparing_others = clock.map(PhaseClock::now);
     // Measure all `file_size` rules once in batch and share via `Arc<FileSizeInventory>` across
     // primary and extra parts (zero duplicate listings or file reads).
     let shared_file_sizes = Arc::new(scan_contracts::file_sizes(&primary, &usable, MAX_BYTES));
@@ -151,9 +150,7 @@ pub(super) fn parts_run(
             )
         })
         .collect();
-    prepare_total += clock
-        .zip(preparing_others)
-        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    prepare_total += PhaseClock::elapsed(clock, preparing_others);
     let mut evaluated = decide(
         primary,
         (usable, 0),
@@ -196,7 +193,12 @@ fn extra_part(
         .map(|(path, _)| path)
         .unwrap_or_else(|| NODE_FILE.to_owned());
     let target = reply.reply().facts.runtime.target_description.clone();
-    let trust = in_process_shared(collector, shared_file_sizes)(namespace.clone(), Some(&reply));
+    let trust = linked_trust(
+        collector,
+        shared_file_sizes,
+        namespace.clone(),
+        Some(&reply),
+    );
     ExtraPart {
         id,
         namespace,

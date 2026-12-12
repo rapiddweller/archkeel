@@ -232,7 +232,7 @@ fn hostile_gap(text: &str, reason: &str) {
     let prepared = LanguagePrepared::prepare(
         &identity(root.to_str().unwrap()),
         Some(1 << 26),
-        None::<&fn() -> Duration>,
+        None,
         false,
     )
     .unwrap();

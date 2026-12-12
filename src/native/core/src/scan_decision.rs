@@ -11,20 +11,16 @@
 #[cfg(test)]
 use std::cell::Cell;
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde::Deserialize;
 
-use archkeel_collect::Scanned;
+use archkeel_collect::{PhaseClock, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
-use archkeel_store::Ingested;
 
 use crate::contract::{RunTree, Usable};
-use crate::dual_run::{self, Answered, ReplyInput, Run, Shared};
+use crate::dual_run::{self, Answered, ReplyInput, Run, RunTrust};
 use crate::scan_contracts;
-
-use super::trust_scan::in_process_shared;
 
 /// The byte bound for scan inputs.
 pub(super) const MAX_BYTES: u64 = 64 << 20;
@@ -115,10 +111,10 @@ pub(super) fn decide(
     options: &ScanRequest,
     joined: Option<(String, Vec<dual_run::ExtraPart>)>,
     shared_file_sizes: Option<Arc<FileSizeInventory>>,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     let (part_id, others) = joined.map_or((None, Vec::new()), |(id, others)| (Some(id), others));
-    let reading = clock.map(|now| now());
+    let reading = clock.map(PhaseClock::now);
     let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
     let documents = crate::provenance::read(&scanned, &tree, inside_bytes, MAX_BYTES)?;
@@ -164,9 +160,7 @@ pub(super) fn decide(
         .collect();
     // End `read` right before `dual_run::evaluate` so provenance, file sizes, and entry points are
     // accounted for in `prepare` with zero overlap against `evaluate`.
-    let read = clock
-        .zip(reading)
-        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    let read = PhaseClock::elapsed(clock, reading);
     let mut evaluated = dual_run::evaluate(
         Run {
             window_reviews,
@@ -182,8 +176,10 @@ pub(super) fn decide(
             fixed_runtime_load: Some(FixedRuntimeLoadRule::Standalone),
             topology: options.topology,
             explorer: options.explorer,
-            base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
-            trust: in_process_shared(collector, file_sizes),
+            trust: RunTrust::Linked {
+                collector,
+                file_sizes,
+            },
             collect: Some(crate::dual_run::Collect::Derived {
                 request,
                 contract_files,

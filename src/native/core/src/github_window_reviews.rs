@@ -19,7 +19,8 @@ mod lineage;
 
 use lineage::{
     digest, name, review_scope, select_pull_request, unique_integrating_pr, Actor, ActorKind,
-    CommitComparison, Governance, PullRequest, ReviewState, ASSOCIATED_PR_PAGE_SIZE,
+    Governance, PullRequest, PullRequestChoice, ReviewScope, ReviewState, ScopeChoice,
+    ASSOCIATED_PR_PAGE_SIZE,
 };
 
 const QUERY: &str = "
@@ -133,34 +134,54 @@ enum MembershipState {
     Other,
 }
 
-fn is_owner(
-    repo_owner: &Actor,
-    reviewer: &str,
-    membership: impl FnOnce() -> Option<Membership>,
-) -> bool {
+impl Membership {
+    fn is_active_owner(&self) -> bool {
+        self.role == MembershipRole::Admin && self.state == MembershipState::Active
+    }
+}
+
+fn is_owner(repo_owner: &Actor, reviewer: &str, membership: Option<&Membership>) -> bool {
     match repo_owner.kind {
         Some(ActorKind::User) => reviewer.eq_ignore_ascii_case(&repo_owner.login),
-        Some(ActorKind::Organization) => membership()
-            .is_some_and(|m| m.role == MembershipRole::Admin && m.state == MembershipState::Active),
+        Some(ActorKind::Organization) => membership.is_some_and(Membership::is_active_owner),
         _ => false,
     }
 }
 
-fn grants(
-    pr: &PullRequest,
+fn review_scope_choice<'a>(
+    pr: &'a PullRequest,
     scanned: &str,
     governance: Governance,
-    authorized: impl Fn(&str) -> bool,
-    descends_from: impl FnOnce(&str, &str) -> bool,
-) -> WindowReviews {
+) -> Option<ScopeChoice<'a>> {
     if (governance == Governance::Independent && pr.review_decision != Some(ReviewState::Approved))
         || pr.reviews.page_info.has_previous_page
     {
-        return WindowReviews::new();
+        return None;
     }
-    let Some(scope) = review_scope(pr, scanned, governance, descends_from) else {
-        return WindowReviews::new();
-    };
+    review_scope(pr, scanned, governance)
+}
+
+struct EligibleReview<'a> {
+    actor: String,
+    digests: Vec<&'a str>,
+}
+
+impl EligibleReview<'_> {
+    fn grant(self, entries: &mut WindowReviews) {
+        for digest in self.digests {
+            entries
+                .entry(digest.to_owned())
+                .or_default()
+                .insert(self.actor.clone());
+        }
+    }
+}
+
+fn eligible_reviews<'a>(
+    pr: &'a PullRequest,
+    scope: &ReviewScope<'_>,
+    governance: Governance,
+) -> Vec<EligibleReview<'a>> {
     let mut latest = BTreeMap::new();
     for review in &pr.reviews.nodes {
         if let Some(actor) = review.author.as_ref().filter(|actor| {
@@ -176,7 +197,7 @@ fn grants(
             }
         }
     }
-    let mut entries = WindowReviews::new();
+    let mut eligible = Vec::new();
     let required_state = match governance {
         Governance::Independent => ReviewState::Approved,
         Governance::Owner => ReviewState::Commented,
@@ -194,16 +215,77 @@ fn grants(
             .filter_map(|line| line.strip_prefix("ArchKeel-Window: "))
             .filter(|value| digest(value, 64))
             .collect();
-        if !digests.is_empty() && authorized(&actor) {
-            for digest in digests {
-                entries
-                    .entry(digest.to_owned())
-                    .or_default()
-                    .insert(actor.clone());
-            }
+        if !digests.is_empty() {
+            eligible.push(EligibleReview { actor, digests });
         }
     }
-    entries
+    eligible
+}
+
+enum ReviewApi {
+    Live,
+    #[cfg(test)]
+    Fixture(BTreeMap<String, serde_json::Value>),
+}
+
+impl ReviewApi {
+    fn get<T: serde::de::DeserializeOwned>(&self, endpoint: &str) -> Option<T> {
+        match self {
+            Self::Live => gh(&[endpoint]),
+            #[cfg(test)]
+            Self::Fixture(replies) => serde_json::from_value(replies.get(endpoint)?.clone()).ok(),
+        }
+    }
+}
+
+fn authorized_reviewer(
+    api: &ReviewApi,
+    governance: Governance,
+    repo_owner: &Actor,
+    repo: &str,
+    owner: &str,
+    reviewer: &str,
+) -> bool {
+    match governance {
+        Governance::Owner => {
+            let membership = if repo_owner.kind == Some(ActorKind::Organization) {
+                api.get(&format!("orgs/{owner}/memberships/{reviewer}"))
+            } else {
+                None
+            };
+            is_owner(repo_owner, reviewer, membership.as_ref())
+        }
+        Governance::Independent => api
+            .get::<Permission>(&format!("repos/{repo}/collaborators/{reviewer}/permission"))
+            .is_some_and(|p| {
+                matches!(
+                    p.permission,
+                    RepositoryPermission::Admin
+                        | RepositoryPermission::Maintain
+                        | RepositoryPermission::Write
+                )
+            }),
+    }
+}
+
+fn branch_requires_approval(api: &ReviewApi, repo: &str, base: &str) -> Option<()> {
+    let base = base
+        .bytes()
+        .map(|b| format!("%{b:02X}"))
+        .collect::<String>();
+    let rules: Vec<BranchRule> = api.get(&format!("repos/{repo}/rules/branches/{base}"))?;
+    rules
+        .iter()
+        .any(|rule| {
+            rule.kind == RuleKind::PullRequest
+                && rule
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.required_approving_review_count)
+                    .unwrap_or(0)
+                    > 0
+        })
+        .then_some(())
 }
 
 fn github_repo(remote: &str) -> Option<(&str, &str)> {
@@ -227,14 +309,17 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
     let remote = scan.git_origin()?;
     let (owner, project) = github_repo(&remote)?;
     let repo = format!("{owner}/{project}");
-    let (number, discovered) =
-        select_pull_request(std::env::var("ARCHKEEL_GITHUB_PR"), governance, || {
+    let choice = select_pull_request(std::env::var("ARCHKEEL_GITHUB_PR"), governance)?;
+    let number = match choice {
+        PullRequestChoice::Explicit(number) => number,
+        PullRequestChoice::DiscoverIntegration => {
             let associated = gh(&[&format!(
                 "repos/{repo}/commits/{}/pulls?per_page={ASSOCIATED_PR_PAGE_SIZE}",
                 source.git_head
             )])?;
-            unique_integrating_pr(associated, &repo, &source.git_head)
-        })?;
+            unique_integrating_pr(associated, &repo, &source.git_head)?
+        }
+    };
     let result: GitHub = gh(&[
         "graphql",
         "-f",
@@ -251,7 +336,7 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
         pull_request: pr,
     } = result.data.repository;
     if !repo_owner.login.eq_ignore_ascii_case(owner)
-        || (discovered
+        || (choice == PullRequestChoice::DiscoverIntegration
             && (!pr.merged
                 || pr
                     .merge_commit
@@ -260,60 +345,54 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
     {
         return None;
     }
-    if governance == Governance::Owner {
-        return Some(grants(
-            &pr,
-            &source.git_head,
-            governance,
-            |reviewer| {
-                is_owner(&repo_owner, reviewer, || {
-                    gh(&[&format!("orgs/{owner}/memberships/{reviewer}")])
-                })
-            },
-            |integrated, scanned| {
-                gh::<CommitComparison>(&[&format!(
-                    "repos/{repo}/compare/{integrated}...{scanned}?per_page=1"
-                )])
-                .is_some_and(|comparison| comparison.proves_descendant(integrated))
-            },
-        ));
-    }
-    let base = pr
-        .base_ref_name
-        .bytes()
-        .map(|b| format!("%{b:02X}"))
-        .collect::<String>();
-    let rules: Vec<BranchRule> = gh(&[&format!("repos/{repo}/rules/branches/{base}")])?;
-    if !rules.iter().any(|rule| {
-        rule.kind == RuleKind::PullRequest
-            && rule
-                .parameters
-                .as_ref()
-                .and_then(|p| p.required_approving_review_count)
-                .unwrap_or(0)
-                > 0
-    }) {
-        return None;
-    }
-    Some(grants(
+    fetch_grants(
         &pr,
         &source.git_head,
         governance,
-        |actor| {
-            gh::<Permission>(&[&format!("repos/{repo}/collaborators/{actor}/permission")])
-                .is_some_and(|p| {
-                    matches!(
-                        p.permission,
-                        RepositoryPermission::Admin
-                            | RepositoryPermission::Maintain
-                            | RepositoryPermission::Write
-                    )
-                })
-        },
-        |_, _| false,
-    ))
+        &repo_owner,
+        owner,
+        &repo,
+        &ReviewApi::Live,
+    )
+}
+
+fn fetch_grants(
+    pr: &PullRequest,
+    scanned: &str,
+    governance: Governance,
+    repo_owner: &Actor,
+    owner: &str,
+    repo: &str,
+    api: &ReviewApi,
+) -> Option<WindowReviews> {
+    if governance == Governance::Independent {
+        branch_requires_approval(api, repo, &pr.base_ref_name)?;
+    }
+    let mut entries = WindowReviews::new();
+    let Some(choice) = review_scope_choice(pr, scanned, governance) else {
+        return Some(entries);
+    };
+    let comparison = match &choice {
+        ScopeChoice::Known(_) => None,
+        ScopeChoice::Compare { integrated, .. } => api.get(&format!(
+            "repos/{repo}/compare/{integrated}...{scanned}?per_page=1"
+        )),
+    };
+    let Some(scope) = choice.resolve(comparison.as_ref()) else {
+        return Some(entries);
+    };
+    for review in eligible_reviews(pr, &scope, governance) {
+        if authorized_reviewer(api, governance, repo_owner, repo, owner, &review.actor) {
+            review.grant(&mut entries);
+        }
+    }
+    Some(entries)
 }
 
 #[cfg(test)]
 #[path = "github_window_reviews_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "github_window_reviews_lineage_tests.rs"]
+mod lineage_tests;

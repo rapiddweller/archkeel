@@ -7,7 +7,7 @@
 use archkeel_store::Ingested;
 use serde_json::{json, Value};
 
-use super::super::{in_process, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
+use crate::dual_run::{linked_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
 
 fn ingested(change: impl FnOnce(&mut Value)) -> Ingested {
     let reply = crate::engine::tests::golden_reply_with(change);
@@ -28,15 +28,10 @@ fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
         git_head: None,
         dirty: None,
     };
-    let scanned = archkeel_collect::LanguagePrepared::prepare(
-        &identity,
-        None,
-        None::<&fn() -> std::time::Duration>,
-        false,
-    )
-    .unwrap()
-    .collect(None::<&fn() -> std::time::Duration>, false)
-    .unwrap();
+    let scanned = archkeel_collect::LanguagePrepared::prepare(&identity, None, None, false)
+        .unwrap()
+        .collect(None, false)
+        .unwrap();
     let mut reply = scanned.reply.reply().clone();
     let evidence = reply.facts.evidence.first().unwrap().id.as_str().to_owned();
     reply.facts.written_sites = Some(archkeel_facts::door::WrittenSites {
@@ -247,7 +242,7 @@ fn check_driver_sources(fixture: &std::path::Path, driver: &str) {
 #[test]
 fn the_in_process_trust_needs_the_profile_the_adapter_and_the_digest_of_this_build() {
     let trust = |profile, reply: &Ingested| {
-        in_process(profile, Default::default())("shop".to_owned(), Some(reply))
+        linked_trust(profile, Default::default(), "shop".to_owned(), Some(reply))
     };
     assert_eq!(
         trust("archkeel-typescript-imports", &ingested(ours)).gap,
@@ -300,7 +295,9 @@ fn the_in_process_trust_refuses_a_reply_of_another_profile_with_the_adapter_of_t
         foreign.reply().facts.adapter.name,
         "archkeel-typescript-imports"
     );
-    let gap = in_process("archkeel-typescript-imports", Default::default())(
+    let gap = linked_trust(
+        "archkeel-typescript-imports",
+        Default::default(),
         "shop".to_owned(),
         Some(&foreign),
     )

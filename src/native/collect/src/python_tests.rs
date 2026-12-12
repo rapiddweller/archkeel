@@ -6,7 +6,6 @@
 // planted difference between the reply and the files refuses the reply.
 
 use std::fs;
-use std::time::Duration;
 
 use archkeel_facts::envelope::{Profile, Reply};
 use archkeel_snapshot::test_tree::Tree;

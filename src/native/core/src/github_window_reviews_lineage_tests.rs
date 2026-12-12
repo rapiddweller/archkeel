@@ -5,11 +5,15 @@
 use archkeel_eval::WindowReviews;
 use serde_json::json;
 
-use super::super::grants;
-use super::*;
+use super::lineage::*;
+use super::tests::grants;
 
-fn no_ancestry(_: &str, _: &str) -> bool {
-    false
+fn ahead_of(integrated: &str) -> serde_json::Value {
+    json!({
+        "status":"ahead",
+        "base_commit":{"sha":integrated},
+        "merge_base_commit":{"sha":integrated}
+    })
 }
 
 #[test]
@@ -33,25 +37,58 @@ fn owner_decision_follows_the_attested_merge_parent() {
     let read =
         |value: &serde_json::Value| serde_json::from_value::<PullRequest>(value.clone()).unwrap();
     let pr = read(&raw);
-    let authorize = |actor: &str| actor == "owner";
+    let authorize = &["owner"];
     let expected = WindowReviews::from([(entry, ["owner".into()].into())]);
     for source in [&reviewed, &integrated] {
         assert_eq!(
-            grants(&pr, source, Governance::Owner, authorize, no_ancestry),
+            grants(&pr, source, Governance::Owner, authorize, None),
             expected
         );
     }
 
-    let proved = |merge: &str, scanned: &str| merge == integrated && scanned == descendant;
+    let comparison = ahead_of(&integrated);
+    let proved = Some(&comparison);
+    assert!(matches!(
+        review_scope(&pr, &descendant, Governance::Owner),
+        Some(ScopeChoice::Compare { integrated: oid, .. }) if oid == integrated
+    ));
+    for source in [&reviewed, &integrated] {
+        assert!(matches!(
+            review_scope(&pr, source, Governance::Owner),
+            Some(ScopeChoice::Known(_))
+        ));
+    }
     assert_eq!(
         grants(&pr, &descendant, Governance::Owner, authorize, proved),
         expected
     );
     for source in [&descendant, &base, &moved_head] {
-        assert!(grants(&pr, source, Governance::Owner, authorize, no_ancestry).is_empty());
+        assert!(grants(&pr, source, Governance::Owner, authorize, None).is_empty());
     }
-    assert!(grants(&pr, &descendant, Governance::Owner, |_| false, proved).is_empty());
+    assert!(grants(&pr, &descendant, Governance::Owner, &[], proved).is_empty());
 
+    reject_unattested_parents(&raw, &reviewed, &base, &moved_head, &integrated);
+
+    // Independent governance still has no integrated-head path.
+    raw["headRefOid"] = json!(reviewed);
+    raw["reviewDecision"] = json!("APPROVED");
+    raw["author"]["login"] = json!("writer");
+    raw["reviews"]["nodes"][0]["state"] = json!("APPROVED");
+    let pr = read(&raw);
+    assert_eq!(
+        grants(&pr, &reviewed, Governance::Independent, authorize, None),
+        expected
+    );
+    assert!(grants(&pr, &descendant, Governance::Independent, authorize, proved).is_empty());
+}
+
+fn reject_unattested_parents(
+    raw: &serde_json::Value,
+    reviewed: &str,
+    base: &str,
+    moved_head: &str,
+    integrated: &str,
+) {
     for (field, invalid) in [
         ("/reviews/nodes/0/submittedAt", json!(null)),
         ("/merged", json!(false)),
@@ -69,34 +106,16 @@ fn owner_decision_follows_the_attested_merge_parent() {
         *invalid_pr.pointer_mut(field).unwrap() = invalid;
         assert!(
             grants(
-                &read(&invalid_pr),
-                &integrated,
+                &serde_json::from_value(invalid_pr).unwrap(),
+                integrated,
                 Governance::Owner,
-                authorize,
-                no_ancestry
+                &["owner"],
+                None
             )
             .is_empty(),
             "{field}"
         );
     }
-
-    // Independent governance still has no integrated-head path.
-    raw["headRefOid"] = json!(reviewed);
-    raw["reviewDecision"] = json!("APPROVED");
-    raw["author"]["login"] = json!("writer");
-    raw["reviews"]["nodes"][0]["state"] = json!("APPROVED");
-    let pr = read(&raw);
-    assert_eq!(
-        grants(
-            &pr,
-            &reviewed,
-            Governance::Independent,
-            authorize,
-            no_ancestry
-        ),
-        expected
-    );
-    assert!(grants(&pr, &descendant, Governance::Independent, authorize, proved).is_empty());
 }
 
 #[test]
@@ -136,19 +155,14 @@ fn owner_can_verify_exact_head_after_one_parent_merge() {
     });
     let check = |value: &serde_json::Value, scanned: &str| {
         let pr: PullRequest = serde_json::from_value(value.clone()).unwrap();
-        let mut compared = false;
-        let entries = grants(
-            &pr,
-            scanned,
-            Governance::Owner,
-            |actor| actor == "owner",
-            |_, _| {
-                compared = true;
-                true
-            },
+        assert!(
+            !matches!(
+                review_scope(&pr, scanned, Governance::Owner),
+                Some(ScopeChoice::Compare { .. })
+            ),
+            "no ancestry check without tree evidence",
         );
-        assert!(!compared, "no ancestry check without tree evidence");
-        entries
+        grants(&pr, scanned, Governance::Owner, &["owner"], None)
     };
     assert_eq!(
         check(&raw, &reviewed),
@@ -194,14 +208,15 @@ fn owner_decision_follows_an_attested_equal_tree_squash() {
             "commit":{"oid":reviewed,"tree":{"oid":tree}}, "author":{"__typename":"User","login":"owner"}
         }]}
     });
+    let comparison = ahead_of(&integrated);
     let check = |value: &serde_json::Value, scanned: &str| {
         let pr: PullRequest = serde_json::from_value(value.clone()).unwrap();
         grants(
             &pr,
             scanned,
             Governance::Owner,
-            |actor| actor == "owner",
-            |ancestor, current| ancestor == integrated && current == descendant,
+            &["owner"],
+            (scanned == descendant).then_some(&comparison),
         )
     };
     let expected = WindowReviews::from([(entry, ["owner".into()].into())]);
@@ -213,13 +228,7 @@ fn owner_decision_follows_an_attested_equal_tree_squash() {
     assert_eq!(check(&current_head, &descendant), expected);
     let without_ancestry = |raw: &serde_json::Value| {
         let pr: PullRequest = serde_json::from_value(raw.clone()).unwrap();
-        grants(
-            &pr,
-            &descendant,
-            Governance::Owner,
-            |actor| actor == "owner",
-            no_ancestry,
-        )
+        grants(&pr, &descendant, Governance::Owner, &["owner"], None)
     };
     assert!(without_ancestry(&current_head).is_empty());
     current_head["reviews"]["nodes"][0]["submittedAt"] = json!("2026-12-11T06:08:14Z");
@@ -309,40 +318,22 @@ fn owner_pr_discovery_requires_a_unique_exact_integration() {
 
 #[test]
 fn owner_pr_discovery_only_replaces_an_absent_pr_number() {
-    let mut queried = false;
-    let mut must_not_discover = || {
-        queried = true;
-        Some(915)
-    };
     assert_eq!(
-        select_pull_request(Ok("914".into()), Governance::Owner, &mut must_not_discover),
-        Some((914, false))
+        select_pull_request(Ok("914".into()), Governance::Owner),
+        Some(PullRequestChoice::Explicit(914))
     );
     for invalid in ["", "invalid", "0"] {
         assert_eq!(
-            select_pull_request(
-                Ok(invalid.into()),
-                Governance::Owner,
-                &mut must_not_discover
-            ),
+            select_pull_request(Ok(invalid.into()), Governance::Owner),
             None
         );
     }
     assert_eq!(
-        select_pull_request(
-            Err(std::env::VarError::NotPresent),
-            Governance::Independent,
-            &mut must_not_discover
-        ),
+        select_pull_request(Err(std::env::VarError::NotPresent), Governance::Independent),
         None
     );
-    assert!(!queried);
     assert_eq!(
-        select_pull_request(
-            Err(std::env::VarError::NotPresent),
-            Governance::Owner,
-            || Some(914)
-        ),
-        Some((914, true))
+        select_pull_request(Err(std::env::VarError::NotPresent), Governance::Owner),
+        Some(PullRequestChoice::DiscoverIntegration)
     );
 }
