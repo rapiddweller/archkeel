@@ -310,13 +310,16 @@ def test_compiler_binding_requires_current_authorized_evidence(
         "class Base { run() {} }\nclass Child extends Base { override run() {} }\n"
         "export function invoke(x: Base) { x.run(); }\n"
         "function local() {}\nlocal = () => {};\nfunction call() { local(); }\n"
+        "class Factory { static create = () => 1; }\n"
+        "Factory.create = () => 2; const make = Factory.create;\n"
+        "function build() { return make(); }\n"
     )
     prepare_disposable_git(root)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        for text in ("x.run", "local"):
+        for text in ("x.run", "local", "make"):
             lookup = api.code_search(text, scope="calls")
-            assert lookup["coverage"]["source_candidates"] == 2
+            assert lookup["coverage"]["source_candidates"] == 3
             assert lookup["coverage"]["unlinked_calls"] == 0
             (site,) = lookup["items"]
             assert site["resolution"] == "source_candidate", site

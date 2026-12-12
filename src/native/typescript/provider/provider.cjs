@@ -28,26 +28,21 @@ const codeIndex = args.includes("--code-index");
 const selectedMode = codeIndex || args.includes("--verification");
 const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 const out = { schema: "archkeel-typescript-declarations-1", provider: null, inputs: [], symbols: [], gaps: [] };
-// A pipe takes the output in chunks: write all of it before the process exits.
-const writeAll = (text) => {
-  const buffer = Buffer.from(text);
-  for (let offset = 0; offset < buffer.length;) {
-    try { offset += fs.writeSync(1, buffer, offset); } catch (error) { if (error.code !== "EAGAIN") throw error; }
-  }
-};
-const finish = (code) => { writeAll(JSON.stringify(out)); process.exit(code); };
+// Let Node drain the output pipe before the process exits.
+const finish = (code) => { process.exitCode = code; process.stdout.write(JSON.stringify(out)); };
 const gap = (cause, reason, at) => out.gaps.push({ cause, reason, ...(at ? { at } : {}) });
 
-if (!tsconfigPath || !root) { gap("usage", "node provider.cjs --tsconfig <path> --root <dir>"); finish(2); }
+if (!tsconfigPath || !root) { gap("usage", "node provider.cjs --tsconfig <path> --root <dir>"); return finish(2); }
 
 // The compiler is the one of the project: a `node_modules/typescript` of the folder of the tsconfig
 // or of a folder above it. Node also searches global folders; a compiler found only there is not
 // part of the snapshot key (`core_explorer_identity.py`), so it is refused (AD-3420).
 const compilerOf = (folder) => {
-  const found = createRequire(path.join(folder, "noop.js")).resolve("typescript/package.json");
+  const load = createRequire(path.join(folder, "noop.js"));
+  const found = load.resolve("typescript/package.json");
   for (let dir = folder; ; dir = path.dirname(dir)) {
     const candidate = path.join(dir, "node_modules", "typescript", "package.json");
-    if (fs.existsSync(candidate) && fs.realpathSync(candidate) === found) return found;
+    if (fs.existsSync(candidate) && fs.realpathSync(candidate) === found) return load("typescript");
     if (path.dirname(dir) === dir) throw new Error("global");
   }
 };
@@ -57,14 +52,10 @@ try {
   if (selectedMode && args.includes("--compiler")) {
     if (!compiler || !path.isAbsolute(compiler) || path.basename(compiler) !== "typescript.js") throw new Error("compiler path");
     ts = require(compiler);
-  } else {
-    const folder = path.dirname(tsconfigPath);
-    compilerOf(folder);
-    ts = createRequire(path.join(folder, "noop.js"))("typescript");
-  }
+  } else ts = compilerOf(path.dirname(tsconfigPath));
 } catch (error) {
   gap("typescript_not_found", `the project has no typescript package in a node_modules folder at or above ${path.dirname(tsconfigPath)}`);
-  finish(0);
+  return finish(0);
 }
 const inside = (directory, file) => {
   const relative = path.relative(directory, file);
@@ -76,7 +67,7 @@ try {
   tsconfigBytes = fs.readFileSync(tsconfigPath);
 } catch (error) {
   gap("tsconfig_unreadable", `${path.relative(root, tsconfigPath)}: ${error.code || error.message}`);
-  finish(0);
+  return finish(0);
 }
 out.provider = {
   typescript: ts.version, node: process.version,
@@ -111,7 +102,7 @@ function allowed(file) {
 const read = (file) => {
   if (selectedMode && !allowed(file)) return undefined;
   let buffer;
-  try { buffer = fs.readFileSync(file); } catch { return undefined; }
+  try { buffer = file === tsconfigPath ? tsconfigBytes : fs.readFileSync(file); } catch { return undefined; }
   digests.set(path.resolve(file), sha256(buffer));
   return decode(buffer);
 };
@@ -133,11 +124,11 @@ if (selectedMode) {
       }
       return absolute;
     }));
-  } catch (error) { gap("index_input", error.message); finish(2); }
+  } catch (error) { gap("index_input", error.message); return finish(2); }
 }
 const sys = selectedMode ? { ...ts.sys, readFile: read, fileExists: (file) => allowed(file) && ts.sys.fileExists(file) } : ts.sys;
-const config = ts.readConfigFile(tsconfigPath, sys.readFile);
-if (config.error) { gap("tsconfig_unreadable", ts.flattenDiagnosticMessageText(config.error.messageText, "\n")); finish(0); }
+const config = ts.readConfigFile(tsconfigPath, read);
+if (config.error) { gap("tsconfig_unreadable", ts.flattenDiagnosticMessageText(config.error.messageText, "\n")); return finish(0); }
 const parsed = ts.parseJsonConfigFileContent(config.config, sys, path.dirname(tsconfigPath));
 // A configuration that fails to load (a missing `extends`, an unknown option, no input file) leaves
 // the compiler on fallback settings. Facts of such a run are not those of the project: each error is
@@ -146,26 +137,18 @@ const configErrors = parsed.errors.filter((error) => !selectedMode || ![18002, 1
 for (const error of configErrors) {
   gap("tsconfig_error", `TS${error.code}: ${ts.flattenDiagnosticMessageText(error.messageText, "\n")}`);
 }
-if (configErrors.length) finish(0);
+if (configErrors.length) return finish(0);
 const options = { ...parsed.options, noEmit: true };
 const host = ts.createCompilerHost(options);
 host.readFile = read;
 if (selectedMode) host.fileExists = sys.fileExists;
-const program = ts.createProgram({
-  rootNames: selectedMode ? [...selected] : parsed.fileNames, options, host,
-  ...(selectedMode ? { projectReferences: parsed.projectReferences } : {}),
-});
+const program = ts.createProgram({ rootNames: selectedMode ? [...selected] : parsed.fileNames, options, host,
+  projectReferences: selectedMode ? parsed.projectReferences : undefined });
 const checker = program.getTypeChecker();
 
 const rel = (file) => path.relative(root, file).split(path.sep).join("/");
 const inProject = (file) => file.startsWith(root + path.sep) && !file.includes(`${path.sep}node_modules${path.sep}`);
 const files = program.getSourceFiles().filter((sf) => selectedMode ? selected.has(path.resolve(sf.fileName)) : inProject(sf.fileName) && !sf.isDeclarationFile);
-for (const sf of selectedMode ? [] : files) {
-  const digest = digests.get(path.resolve(sf.fileName));
-  if (digest) out.inputs.push({ path: rel(sf.fileName), sha256: digest });
-  else gap("input_not_read", `the compiler gave no bytes for ${rel(sf.fileName)}`, { file: rel(sf.fileName), line: 1 });
-}
-
 if (wantDiagnostics) {
   const counts = {};
   for (const d of ts.getPreEmitDiagnostics(program)) counts[`TS${d.code}`] = (counts[`TS${d.code}`] || 0) + 1;
@@ -189,9 +172,8 @@ const KEYWORDS = new Map([
 
 // Where the compiler says that a name is declared: the identity of a type reference.
 function bindingOf(node) {
-  let symbol = checker.getSymbolAtLocation(node);
+  const symbol = unalias(checker.getSymbolAtLocation(node));
   if (!symbol) return { binding: "unproven", cause: "unbound" };
-  if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
   const declaration = (symbol.declarations || [])[0];
   if (!declaration) return { binding: "unproven", cause: "missing_compiler_evidence" };
   if (symbol.flags & ts.SymbolFlags.TypeParameter) return { binding: "unproven", cause: "generic_parameter" };
@@ -257,6 +239,8 @@ function operationOf(name, fn, kind, exportedAs) {
   return record;
 }
 
+const inlineFunction = (node) => !!node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+const callableField = (d) => codeIndex && ts.isPropertyDeclaration(d) && plainName(d.name) && inlineFunction(d.initializer);
 const callableMember = (node) => ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node);
 const visibilityOf = (node) => {
   const flags = ts.getCombinedModifierFlags(node);
@@ -278,7 +262,7 @@ function recordOf(d, name, declared = name) {
   if (ts.isFunctionDeclaration(d) || callableMember(d)) {
     return operationOf(declared, d, callableMember(d) ? "method" : "function", name);
   }
-  if (ts.isVariableDeclaration(d) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) {
+  if (ts.isVariableDeclaration(d) && inlineFunction(d.initializer)) {
     return operationOf(declared, d.initializer, "function", name);
   }
   const base = { name, declared_name: declared, declaration: lineOf(d) };
@@ -290,7 +274,7 @@ function recordOf(d, name, declared = name) {
   };
   if (ts.isTypeAliasDeclaration(d)) return { ...base, kind: "type_alias", written: d.type.getText(), shape: shapeOf(d.type) };
   if (ts.isClassDeclaration(d)) return { ...base, kind: "class", ...(selectedMode ? {
-    fields: d.members.filter(ts.isPropertyDeclaration).map(fieldOf),
+    fields: d.members.filter((m) => ts.isPropertyDeclaration(m) && !callableField(m)).map(fieldOf),
     ...inventories(d, (m) => (ts.isPropertyDeclaration(m) && plainName(m.name))
       || (ts.isMethodDeclaration(m) && plainName(m.name) && !!m.body)
       || (ts.isConstructorDeclaration(m) && !!m.body && m.parameters.every((p) => !ts.isParameterPropertyDeclaration(p, m)))),
@@ -315,58 +299,66 @@ function declarationOf(symbol, exportedAs) {
 
 // Index implementations as selected source instead of duplicating their public overload signatures.
 function codeDeclarations() {
-  const anchors = new Map(), owners = new Map();
-  const labels = new Map(), counts = new Map(), tests = [];
-  const emitted = new Map();
-  const visit = (node) => { publish(node); ts.forEachChild(node, visit); };
+  const anchors = new Map(), tests = new Map(), emitted = new Map(), calls = [];
+  function visit(node, caller, outer) {
+    const owner = publish(node);
+    if (caller && (ts.isCallExpression(node) || ts.isNewExpression(node))) calls.push({ node, caller });
+    ts.forEachChild(node, (child) => {
+      // Names and decorators run during class definition. Instance initializers have no written caller.
+      let scope = caller;
+      if (ts.isDecorator(child)) scope = outer;
+      else if (ts.isFunctionLike(node) && child !== node.name) scope = owner;
+      else if (ts.isPropertyDeclaration(node) && child === node.initializer
+          && !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static)) scope = undefined;
+      visit(child, scope, caller);
+    });
+  }
   function publish(node) {
-    if (codeIndex && ts.isCallExpression(node)) {
-      const label = testLabel(node);
-      if (label) {
-        labels.set(node.arguments[1], label);
-        const key = JSON.stringify([node.getSourceFile().fileName, label]);
-        counts.set(key, (counts.get(key) || 0) + 1);
-      }
-    }
-    const fn = ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+    const accessor = codeIndex && ts.isAccessor(node) && !!node.body;
+    const fn = inlineFunction(node) || accessor;
+    const field = fn && callableField(node.parent);
     const variable = fn && ts.isVariableDeclaration(node.parent) && node.parent.initializer === node;
-    if (ts.isVariableDeclaration(node) && node.initializer
-        && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) return;
+    if (ts.isVariableDeclaration(node) && inlineFunction(node.initializer)) return;
     if (!fn && !node.name && !ts.isConstructorDeclaration(node)) return;
-    if (variable || ts.isFunctionDeclaration(node) || callableMember(node)) {
-      if (!node.body) return;
-    }
-    const source = variable ? node.parent : node;
-    const label = labels.get(node);
+    const member = field || callableMember(node) || (accessor && ts.isClassDeclaration(node.parent));
+    if ((ts.isFunctionDeclaration(node) || member) && !node.body) return;
+    const source = variable || field ? node.parent : node;
+    const label = codeIndex && fn && ts.isCallExpression(node.parent)
+      && node.parent.arguments[1] === node && testLabel(node.parent);
     const at = lineOf(node);
-    const base = label || (source.name && source.name.getText()) || (fn ? "<callback>" : ts.isConstructorDeclaration(node) ? "constructor" : null);
+    const prefix = accessor ? (ts.isGetAccessorDeclaration(node) ? "get " : "set ") : "";
+    const base = label || (source.name && prefix + source.name.getText()) || (fn ? "<callback>" : ts.isConstructorDeclaration(node) ? "constructor" : null);
     if (!base) return;
     const name = base.replaceAll("%", "%25").replaceAll(".", "%2E")
-      + (fn && !variable && !label ? ` [${at.line}:${at.column}]` : "");
-    const record = fn && !variable ? operationOf(base, node, "function", name) : recordOf(source, name, base);
+      + (fn && !variable && !field && !label ? ` [${at.line}:${at.column}]` : "");
+    const record = fn && !variable ? operationOf(base, node, member ? "method" : "function", name) : recordOf(source, name, base);
     if (!record) return;
-    const parent = callableMember(node) && emitted.get(node.parent);
-    if (callableMember(node) && !parent) return;
-    const visibility = parent ? visibilityOf(node) : exportedFrom(source) ? "public" : "private";
+    const parent = member && emitted.get(source.parent);
+    if (member && !parent) return;
+    const visibility = parent ? visibilityOf(source) : exportedFrom(source) ? "public" : "private";
     const row = {
       module: at.file, alias: false, exported: parent ? parent.exported && visibility === "public" : visibility === "public",
       visibility, is_test: !!label,
       ...(parent ? { parent: parent.declaration,
-        is_static: !!(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static) } : {}), ...record,
+        is_static: !!(ts.getCombinedModifierFlags(source) & ts.ModifierFlags.Static) } : {}), ...record,
     };
     emitted.set(node, row);
-    if (label) tests.push([row, JSON.stringify([node.getSourceFile().fileName, label])]);
+    if (label) {
+      const key = JSON.stringify([at.file, label]);
+      if (!tests.has(key)) tests.set(key, []);
+      tests.get(key).push(row);
+    }
     out.symbols.push(row);
     if (codeIndex && (fn || ts.isFunctionDeclaration(node) || callableMember(node))) {
-      if (!variable || (source.parent.flags & ts.NodeFlags.Const)) anchors.set(source, row.declaration);
-      owners.set(node, row.declaration);
+      if (!accessor && (!variable || (source.parent.flags & ts.NodeFlags.Const))) anchors.set(source, row.declaration);
+      return row.declaration;
     }
   }
   for (const sf of files) visit(sf);
-  for (const [row, key] of tests) {
-    if (counts.get(key) > 1) row.name += ` [${row.declaration.line}:${row.declaration.column}]`;
+  for (const group of tests.values()) {
+    if (group.length > 1) for (const row of group) row.name += ` [${row.declaration.line}:${row.declaration.column}]`;
   }
-  return { anchors, owners };
+  if (codeIndex) out.calls = codeCalls(anchors, calls);
 }
 const unalias = (symbol) => symbol && ((symbol.flags & ts.SymbolFlags.Alias) ? checker.getAliasedSymbol(symbol) : symbol);
 const exportsByFile = new Map();
@@ -382,12 +374,11 @@ function exportedFrom(node) {
 
 function testLabel(call) {
   if (!ts.isIdentifier(call.expression) || call.questionDotToken || call.arguments.length !== 2) return null;
-  const [title, body] = call.arguments;
-  if (!ts.isStringLiteralLike(title) || !(ts.isArrowFunction(body) || ts.isFunctionExpression(body))) return null;
+  const [title] = call.arguments;
+  if (!ts.isStringLiteralLike(title)) return null;
   const binding = checker.getSymbolAtLocation(call.expression);
-  const declarations = binding?.declarations || [];
-  if (declarations.length !== 1) return null;
-  const [spec] = declarations;
+  if (binding?.declarations?.length !== 1) return null;
+  const [spec] = binding.declarations;
   const named = ts.isImportSpecifier(spec);
   if (!named && !ts.isImportClause(spec)) return null;
   const clause = named ? spec.parent.parent : spec;
@@ -419,61 +410,70 @@ function declaredRunner(sf, name) {
   return [manifest?.devDependencies?.[name], manifest?.dependencies?.[name]]
     .some((value) => typeof value === "string" && /^[~^]?\d/.test(value));
 }
-function codeCalls(anchors, owners) {
+function codeCalls(anchors, calls) {
+  function valueSymbol(expr) {
+    const symbol = checker.getSymbolAtLocation(expr);
+    if (!symbol || checker.getTypeOnlyAliasDeclaration(symbol)) return undefined;
+    while (ts.isPropertyAccessExpression(expr) || ts.isElementAccessExpression(expr)) {
+      expr = expr.expression;
+      const receiver = checker.getSymbolAtLocation(expr);
+      if (receiver && checker.getTypeOnlyAliasDeclaration(receiver)) return undefined;
+    }
+    return symbol;
+  }
   function target(call, symbol) {
     const type = checker.getTypeAtLocation(call.expression);
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Union)) return null;
     const signature = checker.getResolvedSignature(call)?.declaration;
     if (!signature) return null;
-    const declarations = unalias(symbol)?.declarations || [];
-    if (!declarations.some((node) => node === signature
-        || (ts.isVariableDeclaration(node) && node.initializer === signature))) return null;
+    let declarations = unalias(symbol)?.declarations || [];
+    const alias = declarations.length === 1 && declarations[0];
+    if (alias && ts.isVariableDeclaration(alias) && !alias.type && (alias.parent.flags & ts.NodeFlags.Const)
+        && alias.initializer && (ts.isIdentifier(alias.initializer) || ts.isPropertyAccessExpression(alias.initializer))) {
+      declarations = unalias(valueSymbol(alias.initializer))?.declarations || [];
+    }
+    if (ts.isNewExpression(call)) {
+      if (!ts.isConstructorDeclaration(signature) || !declarations.includes(signature.parent)) return null;
+      declarations = signature.parent.members.filter(ts.isConstructorDeclaration);
+    } else if (!declarations.some((node) => node === signature || node.initializer === signature)) return null;
     const places = declarations.map((node) => anchors.get(node)).filter(Boolean);
     return places.length === 1 ? places[0] : null;
   }
-  function visit(node, caller) {
-    if (ts.isFunctionLike(node)) caller = owners.get(node);
-    if (caller && ts.isCallExpression(node)) {
-      // Nested call expressions can start at the same token. The opening paren identifies the site.
-      const open = node.getChildren().find((child) => child.kind === ts.SyntaxKind.OpenParenToken);
-      const symbol = checker.getSymbolAtLocation(node.expression);
-      const specifier = ts.isIdentifier(node.expression) && symbol?.declarations?.length === 1 && symbol.declarations[0];
-      const clause = specifier && ts.isImportSpecifier(specifier) ? specifier.parent.parent : null;
-      out.calls.push({ caller, target: clause && (specifier.isTypeOnly || clause.isTypeOnly) ? null : target(node, symbol),
-        site: lineOf(node, open?.getStart()), expression: node.expression.getText(),
-        import_site: clause ? lineOf(clause.parent) : undefined });
-    }
-    ts.forEachChild(node, (child) => visit(child, caller));
-  }
-  for (const sf of files) visit(sf, null);
+  return calls.map(({ node, caller }) => {
+    // Nested call expressions can start at the same token. The opening paren identifies the site.
+    const open = node.getChildren().find((child) => child.kind === ts.SyntaxKind.OpenParenToken);
+    const symbol = valueSymbol(node.expression);
+    const specifier = ts.isIdentifier(node.expression) && symbol?.declarations?.length === 1 && symbol.declarations[0];
+    const clause = specifier && ts.isImportSpecifier(specifier) ? specifier.parent.parent : null;
+    return { caller, target: target(node, symbol),
+      site: lineOf(node, open?.getStart() ?? node.expression.getStart()), expression: node.expression.getText(),
+      import_site: clause ? lineOf(clause.parent) : undefined };
+  });
 }
-if (selectedMode) {
-  const { anchors, owners } = codeDeclarations();
-  if (codeIndex) { out.calls = []; codeCalls(anchors, owners); }
-  for (const sf of files) for (const statement of sf.statements) {
-    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)
-        && !program.getResolvedModuleFromModuleSpecifier(statement.moduleSpecifier)?.resolvedModule) {
-      gap("module_not_resolved", `cannot resolve ${statement.moduleSpecifier.text}`, lineOf(statement));
-    }
+if (typeof program.getResolvedModuleFromModuleSpecifier !== "function" ||
+    (codeIndex && typeof checker.getTypeOnlyAliasDeclaration !== "function")) {
+  gap("unsupported_compiler", "the compiler does not expose module or value-alias evidence");
+  if (selectedMode) { out.provider = null; return finish(0); }
+} else for (const sf of files) for (const statement of sf.statements) {
+  if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)
+      && !program.getResolvedModuleFromModuleSpecifier(statement.moduleSpecifier)?.resolvedModule) {
+    gap("module_not_resolved", `cannot resolve ${statement.moduleSpecifier.text}`, lineOf(statement));
   }
-  for (const file of selected) if (!digests.has(file)) gap("input_not_read", `the compiler gave no bytes for ${rel(file)}`);
-  for (const [file, digest] of digests) if (inside(root, file)) out.inputs.push({ path: rel(file), sha256: digest });
-  finish(0);
 }
+if (selectedMode) codeDeclarations();
+const required = selected || new Set(files.map((sf) => path.resolve(sf.fileName)));
+for (const file of required) if (!digests.has(file)) gap("input_not_read", "the compiler gave no bytes for " + rel(file), { file: rel(file), line: 1 });
+for (const [file, digest] of digests) {
+  if (selectedMode ? inside(root, file) : required.has(file)) out.inputs.push({ path: rel(file), sha256: digest });
+}
+if (selectedMode) return finish(0);
 const starred = new Set();
 for (const sf of files) {
-  // An import that the compiler cannot resolve stays visible as a gap, not as a type.
-  for (const st of sf.statements) {
-    if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
-      const resolved = ts.resolveModuleName(st.moduleSpecifier.text, sf.fileName, parsed.options, ts.sys).resolvedModule;
-      if (!resolved) gap("module_not_resolved", `cannot resolve ${st.moduleSpecifier.text}`, lineOf(st));
-    }
-  }
   const moduleSymbol = checker.getSymbolAtLocation(sf);
   if (!moduleSymbol) continue;
   for (const exported of checker.getExportsOfModule(moduleSymbol)) {
     const isAlias = (exported.flags & ts.SymbolFlags.Alias) !== 0;
-    const target = isAlias ? checker.getAliasedSymbol(exported) : exported;
+    const target = unalias(exported);
     const declarations = target.declarations || [];
     if (!declarations.length) { gap("export_without_declaration", `${exported.getName()} has no declaration`, { file: rel(sf.fileName), line: 1 }); continue; }
     if (!inProject(declarations[0].getSourceFile().fileName)) continue;
@@ -497,4 +497,4 @@ for (const sf of files) {
     }
   }
 }
-finish(0);
+return finish(0);

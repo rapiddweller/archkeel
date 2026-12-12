@@ -53,24 +53,11 @@ fn an_explicit_imported_standard_type_resolves_once_without_changing_layout() {
     contract["types"] =
         json!([{"kind": "opaque", "name": "PythonRandom", "binding": "random:Random"}]);
     let external = scan(&contract);
-    assert_eq!(external["rules"]["ENGINE-LAYOUT"][1], "PASS", "{external}");
-    assert_eq!(external["status"], "UNKNOWN", "{external}");
-    assert!(
-        external["gaps"]
-            .to_string()
-            .contains("example /types/0/binding"),
-        "{external}"
-    );
+    assert_opaque_binding_gap(&external);
     add_consumers(&root);
     let consumers = scan(&contract);
     assert_eq!(consumers["rules"]["ENGINE-LAYOUT"][1], "PASS");
     assert_consumer_gaps(&consumers);
-    assert!(
-        !external["scope"]
-            .to_string()
-            .contains("outside the namespace"),
-        "{external}"
-    );
     contract["types"] =
         json!([{"kind":"external","name":"PythonRandom","reference":"random:Random"}]);
     let referenced = scan(&contract);
@@ -209,6 +196,23 @@ fn add_consumers(root: &std::path::Path) {
         });
         fs::write(dir.join(".archkeel.json"), child.to_string()).unwrap();
     }
+}
+
+fn assert_opaque_binding_gap(external: &Value) {
+    assert_eq!(external["rules"]["ENGINE-LAYOUT"][1], "PASS", "{external}");
+    assert_eq!(external["status"], "UNKNOWN", "{external}");
+    assert!(
+        external["gaps"]
+            .to_string()
+            .contains("example /types/0/binding"),
+        "{external}"
+    );
+    assert!(
+        !external["scope"]
+            .to_string()
+            .contains("outside the namespace"),
+        "{external}"
+    );
 }
 
 fn assert_consumer_gaps(consumers: &Value) {

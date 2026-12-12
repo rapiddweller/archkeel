@@ -26,13 +26,18 @@ test("compiler index uses selected roots, original settings, and unique declarat
     "export function supplied(x: number): number;",
     "export function supplied(x: string | number) { return x; }",
     "export const arrow = () => 1;",
+    "export class Factory {",
+    "  constructor(public x: number) {}",
+    "  static create = (x: number) => new Factory(x);",
+    "}",
+    "export const make = Factory.create;",
   ].join("\n"));
-  write("barrel.ts", "export { supplied as actual, arrow } from './provider';");
+  write("barrel.ts", "export { supplied as actual, arrow, make } from './provider';");
   write("unselected.ts", "export const unselected = () => 3;");
   write("cases.test.ts", [
     "import { test as check } from '@jest/globals';",
     "import { test } from 'node:test';",
-    "import { actual, arrow } from './barrel';",
+    "import { actual, arrow, make } from './barrel';",
     "import { unselected } from './unselected';",
     "class Holder { method() { return arrow(); } }",
     "check('same.title', () => { const a = 'ä'; actual(a); });",
@@ -42,6 +47,19 @@ test("compiler index uses selected roots, original settings, and unique declarat
     "const target = arrow; function alias() { return target(); }",
     "let mutable = () => 1; mutable = () => 2; function unbound() { return mutable(); }",
     "function chain() { return (() => () => 1)()(); }",
+    "function build() { return make(42); }",
+    "const impostor: typeof arrow = () => 2; function wrong() { impostor(); }",
+    "function indirect(fn: typeof arrow) { fn(); }",
+    "let replaced = arrow; function unknown() { replaced(); }",
+    "class Empty {} function implicit() { return new Empty; }",
+    "import type { arrow as erased } from './provider';",
+    "const absent = erased; function invalid() { absent(); erased(); }",
+    "import type * as names from './provider';",
+    "function noRuntime() { names.arrow(); }",
+    "class Key { name = 'x'; constructor() {} }",
+    "class Fault { constructor() {} }",
+    "function wrap() { return { get error() { return new Fault(); } }; }",
+    "function defineClass() { class Inner { [new Key().name](x = arrow()) {} child = new Key(); } return Inner; }",
   ].join("\n"));
   const files = path.join(temp, "files.json");
   fs.writeFileSync(files, JSON.stringify(["provider.ts", "barrel.ts", "cases.test.ts"]));
@@ -75,9 +93,31 @@ test("compiler index uses selected roots, original settings, and unique declarat
   assert.equal(method.kind, "method");
   assert.equal(places.get(JSON.stringify(method.parent)).kind, "class");
   assert.equal(siteOf("unselected").target, null);
-  assert.equal(siteOf("target").target, null);
+  assert.equal(places.get(JSON.stringify(siteOf("target").target)).name, "arrow");
+  const factory = places.get(JSON.stringify(siteOf("make").target));
+  assert.equal(factory.name, "create");
+  assert.equal(factory.is_static, true);
+  assert.equal(factory.declaration.line, 7);
+  const owner = places.get(JSON.stringify(factory.parent));
+  assert.equal(owner.name, "Factory");
+  assert.deepEqual(owner.fields, []);
+  const creation = siteOf("Factory");
+  assert.deepEqual(creation.caller, factory.declaration);
+  const ctor = places.get(JSON.stringify(creation.target));
+  assert.equal(ctor.name, "constructor");
+  assert.deepEqual(ctor.parent, factory.parent);
+  for (const expression of ["impostor", "fn", "replaced", "Empty", "absent", "erased", "names.arrow"]) {
+    assert.equal(siteOf(expression).target, null, expression);
+  }
   assert.equal(Object.hasOwn(siteOf("target"), "import_site"), false);
   assert.equal(siteOf("mutable").target, null);
+  assert.deepEqual(result.calls.filter((call) => call.expression === "Key")
+    .map((call) => places.get(JSON.stringify(call.caller)).name), ["defineClass"]);
+  const getter = places.get(JSON.stringify(siteOf("Fault").caller));
+  assert.match(getter.name, /^get error \[\d+:\d+\]$/);
+  assert.equal(places.get(JSON.stringify(siteOf("Fault").target)).name, "constructor");
+  const defaultCall = result.calls.find((call) => call.expression === "arrow" && call.site.line > 12);
+  assert.equal(places.get(JSON.stringify(defaultCall.caller)).name, "[new Key()%2Ename]");
   const chain = result.calls.filter((call) => call.expression.startsWith("(() =>"));
   assert.equal(chain.length, 2);
   assert.notDeepEqual(chain[0].site, chain[1].site);

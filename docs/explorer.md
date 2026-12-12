@@ -444,7 +444,11 @@ can use the same ignored root Cargo.lock on both sides. The result then includes
 
 A step with `resolution="source_candidate"` gives static source evidence.
 For TypeScript, `compiler_signature` identifies the selected declaration.
-Dynamic dispatch can select a different implementation. Python candidates
+A direct constant alias, a function-valued class field and an explicit
+constructor can supply a candidate. Reassignment and dynamic dispatch
+can select another implementation at runtime. Type-only imports supply
+no call target. See [AD-3627](architecture/decisions/ad-3627-use-compiler-signatures-for-typescript-navigation.md).
+Python candidates
 include literal star exports and calls immediately after construction.
 Check `source_only_paths` in the gaps.
 The traversal prefers a resolved path when shortest paths have equal length.
