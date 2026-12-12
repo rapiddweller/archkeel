@@ -339,6 +339,9 @@ fn immediate_receiver(body: &[Stmt]) -> Option<TextSize> {
     let Expr::Attribute(attr) = &*call.func else {
         return None;
     };
+    if !call.arguments.is_empty() {
+        return None;
+    }
     Some(attr.value.as_name_expr()?.start())
 }
 

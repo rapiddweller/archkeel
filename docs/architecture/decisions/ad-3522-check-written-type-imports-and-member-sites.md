@@ -68,7 +68,8 @@ Keep even unrelated local constructions open when this write is present.
 An imported constructor does not supply this proof.
 
 Limit the proof to a two-statement function. Assign the result of a no-argument
-construction and return a direct method call on that receiver.
+construction and return a direct method call without arguments on that receiver.
+An argument could expose the class before the next invocation.
 A method can expose its class through its receiver on a previous call. Accept
 only methods with a literal return, a bare return, a string literal or a pass statement.
 The lookup must precede any other operation on the receiver. A closure or a prior

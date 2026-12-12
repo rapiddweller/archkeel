@@ -13,12 +13,16 @@ from test_cli_native_python_imports import covered_bindings, rows, session_proje
 def assert_last_call_undecided(result: dict[str, Any], source: str) -> None:
     frame = result["frame"]
     locations = frame["locations"]
-    last = len(source.splitlines())
+    lines = source.splitlines()
+    receiver = lines[-1].removeprefix("    return ")
+    column = lines[-1].index(receiver)
     assert any(
         item["verdict"] == "undecided"
         and item["fact_id"]
         and any(
-            locations[ev]["path"] == "src/app/runtime/__init__.py" and locations[ev]["line"] == last
+            locations[ev]["path"] == "src/app/runtime/__init__.py"
+            and locations[ev]["line"] == len(lines)
+            and locations[ev]["column"] == column
             for ev in item["evidence"]
         )
         for item in frame["verification"]["access_conformance"]["items"]
@@ -217,10 +221,19 @@ def test_function_namespace_can_expose_class(release_core: Path, tmp_path: Path)
     assert_last_call_undecided(result, source)
 
 
-def test_previous_call_can_expose_class(release_core: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("method", "call"),
+    [
+        ("def method(self, callback): callback(type(self))", "local.method(callback)"),
+        ("def method(self, unused): return 1", "local.method(callback(local))"),
+        ("def method(self, unused): return 1", "local.method(unused=callback(local))"),
+    ],
+)
+def test_previous_call_can_expose_class(
+    release_core: Path, tmp_path: Path, method: str, call: str
+) -> None:
     source = (
-        "class Local:\n    def method(self, callback): callback(type(self))\n"
-        "def use(callback):\n    local = Local()\n    return local.method(callback)\n"
+        f"class Local:\n    {method}\ndef use(callback):\n    local = Local()\n    return {call}\n"
     )
     result = verdict(release_core, session_project(tmp_path, source))
     assert_last_call_undecided(result, source)
