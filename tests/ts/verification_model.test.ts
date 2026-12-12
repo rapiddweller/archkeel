@@ -217,3 +217,21 @@ test("target evidence is qualified by part and byte-paged independently of the v
   assert.ok(!isVerificationPage(answer({ ...hold, part: "two" }, null)));
   assert.ok(isVerificationPage(answer({ ...hold, evidence: [{...evidence, part: null, location: null}] }, null)));
 });
+
+test("coverage is separate from zero UNKNOWN rules, including missing stream evidence", () => {
+  const snapshot = page("current");
+  const measured = {
+    ...verification, counts: { PASS: 1, CONDITIONAL_PASS: 0, FAIL: 1, UNKNOWN: 0 },
+    coverage: [{ part: null, states: { source: "partial", windows: "complete", source_calls: "not_requested" } }],
+    undecided_accesses: 22, undecided_evidence_ids: 19, shared_window_gap_ids: 1, applied_premises: 0,
+    access_causes: [{ count: 22, example: { rule: "REQ", source_component: "client", target_component: "service",
+      reason: "missing binding", evidence: ["E1"] }, locations: [{ path: "use.py", line: 11 }] }],
+  };
+  const valid = (fields: Record<string, unknown>) => isVerificationPage({ ...snapshot, verification: { ...measured, ...fields } });
+  assert.equal(valid({}), true);
+  assert.equal(valid({ coverage: [{ part: null, states: null }] }), true);
+  assert.equal(valid({ coverage: [{ part: null, states: { source: "PASS" } }] }), false);
+  assert.equal(valid({ undecided_accesses: -1 }), false);
+  assert.equal(valid({ access_causes: [{ count: 22 }] }), false);
+  assert.equal(valid({ gaps: [{ ...verification.gaps[0], affected_rules: [null] }] }), false);
+});

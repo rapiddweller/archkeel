@@ -108,8 +108,12 @@ pub(super) struct CollectionGap {
     pub(super) evidence: Vec<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub(super) struct Coverage {
+    part: Option<String>,
+    states: Option<archkeel_facts::envelope::ScopeStates>,
+    #[serde(skip_serializing)]
+    #[schemars(skip)]
     pub(super) snapshot: Snapshot,
 }
 
@@ -198,6 +202,10 @@ pub(super) struct Step {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct Gap {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) affected_rules: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) evidence: Vec<String>,
     pub(super) id: String,
     pub(super) source: &'static str,
     pub(super) kind: String,

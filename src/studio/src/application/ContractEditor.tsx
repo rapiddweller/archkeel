@@ -80,7 +80,7 @@ export function ContractEditor({ draft, hint, enforcement }: { draft: ContractDr
     {document ? <section aria-label="Component">
       <ComponentFields component={component} document={document} stage={draft.stage} />
       <InterfaceEditor component={component} document={document} stage={draft.stage} enforcement={enforcement} />
-      <DependencyEditor component={component} document={document} ids={ids} all={documents} stage={draft.stage} />
+      <DependencyEditor key={component} component={component} document={document} ids={ids} all={documents} stage={draft.stage} />
     </section> : <p>Choose a component.</p>}
     <section aria-label="New component"><h3>New component</h3>
       <Field id="ce-new-dir" label="Directory" value={newDirectory} onChange={setNewDirectory} />

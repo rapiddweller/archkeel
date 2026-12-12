@@ -1,7 +1,7 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
 import type { DeclaredEntity, Point, StudioItem } from "../model/studio-model.js";
 import type { PlacedNode } from "./placement.js";
-import { declaredLayer, memberLines, signatureLine } from "../design-model/contracts.js";
+import { declaredLayer, typePresentation, signatureLine } from "../design-model/contracts.js";
 import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design-model/contracts.js";
 import {
   UML_CARD_METRICS, classifierSize, dataTypeSize, edgeLabelSize, surfaceSize,
@@ -116,14 +116,15 @@ export function dependencyLabel(
   kind: "dependency" | "usage",
   typeBindings: readonly string[] = [],
 ): string {
+  const types = typeBindings.length === 1 ? "1 type" : `${typeBindings.length} types`;
   if (through.length === 0) {
-    if (typeBindings.length > 0) return `${typeBindings.length} types`;
+    if (typeBindings.length > 0) return types;
     return kind === "usage" ? "no operation list published" : "";
   }
   const opPart = through.length === 1
     ? (through[0].length <= 18 && !through[0].includes(".") ? through[0] : "1 op")
     : `${through.length} ops`;
-  return typeBindings.length > 0 ? `${opPart} · ${typeBindings.length} types` : opPart;
+  return typeBindings.length > 0 ? `${opPart} · ${types}` : opPart;
 }
 
 export function cardName(card: UmlCard) {
@@ -383,8 +384,8 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     const typeCards = inlineTypes.map(dataType => {
       const key = id("type", dataType.id);
       cards.set(key, { id: key, kind: "type", dataType });
-      const lines = memberLines(dataType);
-      return { id: key, ...dataTypeSize(dataType.qualifiedName, lines) };
+      const { caption, members } = typePresentation(dataType);
+      return { id: key, ...dataTypeSize(caption, members) };
     });
     const detail = id("detail");
     lines.push({ id: detail, kind: "classifier-link", source: row, target: classifier, joint, label: "" });

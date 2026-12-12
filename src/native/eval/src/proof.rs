@@ -306,11 +306,9 @@ pub(crate) fn outside_namespace(
         })
     };
     let mut standard_types = BTreeMap::new();
-    for ty in contract
-        .declared_types()
-        .iter()
-        .filter(|ty| ty.lifecycle.is_none())
-    {
+    for ty in contract.declared_types().iter().filter(|ty| {
+        ty.lifecycle.is_none() && ty.kind != archkeel_contract::DeclaredTypeKind::External
+    }) {
         if let Some(binding) = ty
             .binding
             .as_deref()

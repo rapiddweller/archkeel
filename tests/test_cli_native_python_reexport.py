@@ -18,9 +18,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from corpus_support import commit_tree
 from python_reexport_plants import CLIENT, Plant
 from python_setattr_plants import ALL as PLANTS
-from test_cli_native_python_imports import RULE, project, verdict
+from test_cli_native_python_imports import RULE, project, rows, session_project, verdict
 
 FORBID = [
     {
@@ -281,3 +282,59 @@ def test_a_python_verdict_states_its_assumption(release_core: Path, tmp_path: Pa
             " No code outside the scan roots rewrites a scanned source file."
         )
         assert result["frame"]["premise"] == premise
+
+
+@pytest.mark.parametrize(
+    ("middle", "expected", "decision"),
+    [
+        ("from app.io.session import Session", "PASS", "covered"),
+        ("from app.io.session import Missing as Session", "UNKNOWN", "undecided"),
+        ("from app.io.api import Session", "UNKNOWN", "undecided"),
+    ],
+)
+def test_guarded_import_through_implicit_aliases(
+    release_core: Path, tmp_path: Path, middle: str, expected: str, decision: str
+) -> None:
+    source = (
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.io.api import Session\n"
+    )
+    root = session_project(tmp_path, source)
+    provider = root / "src/app/io"
+    (provider / "api.py").write_text("from app.io.mid import Session\n")
+    (provider / "mid.py").write_text(middle + "\n")
+    commit_tree(root)
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == expected
+    [entry] = result["frame"]["verification"]["access_conformance"]["items"]
+    assert entry["observed_binding"] == "app.io.api:Session"
+    assert entry["verdict"] == decision
+    assert entry["evidence"]
+
+
+@pytest.mark.parametrize("spelling", ["api.Session", "Session"])
+@pytest.mark.parametrize(
+    ("mutation", "expected"),
+    [
+        ("", "covered"),
+        ("api.Session = Replacement", "undecided"),
+        ("setattr(api, 'Session', Replacement)", "undecided"),
+    ],
+)
+def test_mutated_module_does_not_prove_a_receiver(
+    release_core: Path, tmp_path: Path, spelling: str, mutation: str, expected: str
+) -> None:
+    source = (
+        "import app.io.api as api\n"
+        "class Replacement:\n    def create_tables(self): return 99\n"
+        f"{mutation}\n"
+        "from app.io.api import Session\n"
+        f"def f(session: {spelling}):\n    return session.create_tables()\n"
+    )
+    root = session_project(tmp_path, source)
+    frame = verdict(release_core, root)["frame"]
+    [site] = [
+        row
+        for row in frame["verification"]["access_conformance"]["items"]
+        if any(frame["locations"][ev]["line"] == 7 for ev in row["evidence"])
+    ]
+    assert site["verdict"] == expected, site

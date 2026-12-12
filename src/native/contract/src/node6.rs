@@ -212,6 +212,15 @@ pub(crate) enum DataType {
         methods: Option<Seq<Operation, 1, false>>,
         values: Seq<EnumValue, 1, false>,
     },
+    External {
+        name: Name,
+        reference: ItemBinding,
+    },
+    /// The binding of a type alias. It grants no access to the target or its members.
+    Alias {
+        name: Name,
+        binding: ItemBinding,
+    },
     Opaque {
         name: Name,
         #[serde(

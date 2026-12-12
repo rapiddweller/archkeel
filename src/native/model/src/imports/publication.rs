@@ -12,6 +12,7 @@ use archkeel_facts::ImportFact;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Published {
     pub(crate) written_binding: Option<bool>,
+    pub(crate) binding_operation: Option<bool>,
     pub(crate) written_exposure: Option<bool>,
     pub(crate) chain: Vec<String>,
     pub(crate) complete: bool,
@@ -37,6 +38,7 @@ impl Published {
             };
         Self {
             written_binding: data.written_binding,
+            binding_operation: data.binding_operation,
             written_exposure: data.written_exposure,
             chain,
             complete,

@@ -12,6 +12,11 @@ pub(in crate::survey) const IMPORT_SYSTEM: &str = "import_system_change";
 /// A proven literal import call: a static edge, not a gap (AD-472, `literal.rs`).
 pub(in crate::survey) const LITERAL: &str = "literal_import";
 
+pub(super) const RUNTIME: &str = "python_runtime";
+pub(super) const TRAVERSABLE: &str = "importlib.resources.abc.Traversable";
+pub(super) const FILES: &str = "importlib.resources.files";
+pub(super) const VERSION: &str = "importlib.metadata.version";
+
 const FILE_CONFIG: &str = "logging.config.fileConfig";
 pub(super) const FILE_CONFIG_MEMBER: &str = "fileConfig";
 
@@ -34,6 +39,11 @@ pub(in crate::survey) fn hazard(name: &str) -> Option<&'static str> {
     // The standard library exposes the import table through this binding too.
     if under(&"os.sys") || STATE.iter().any(under) {
         Some(IMPORT_SYSTEM)
+    } else if matches!(
+        name,
+        FILES | VERSION | "pickle.UnpicklingError" | "pickle.PickleError"
+    ) {
+        Some(RUNTIME)
     } else if trojan_horses()
         .chain(importers())
         .any(|entry| under(&entry))

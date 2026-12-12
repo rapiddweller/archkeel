@@ -92,7 +92,7 @@ fn unique_names(parts: &Parts<'_>) -> Result<(), String> {
                 first_repeat(fields.0.iter().map(|f| f.name.as_str())),
             )?,
             DataType::Enumeration { values, .. } => enumeration_names(&values.0, &repeat)?,
-            DataType::Opaque { .. } => {}
+            DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => {}
         }
     }
     Ok(())
@@ -143,21 +143,20 @@ impl Holds<'_> {
         }
     }
 
-    /// A planned item with no binding cannot be listed as planned for Eval.
-    fn planned(&mut self, name: &'static str, planned: bool, bound: bool, item: &str) {
-        if planned && !bound {
+    /// A binding alone does not prove that the declared lifecycle matches the source.
+    fn planned(&mut self, name: &'static str, planned: bool, item: &str) {
+        if planned {
             self.push(LIFECYCLE_CAPABILITY, name, item);
         }
     }
 
-    fn operation(&mut self, op: &Operation, item: &str) {
+    fn operation(&mut self, op: &Operation, item: &str, parent_planned: bool) {
         self.field("Operation.async", op.is_async.is_some(), item);
         self.field("Operation.signature", op.signature.is_some(), item);
         self.field("Operation.errors", op.errors.is_some(), item);
         self.planned(
             "Operation.lifecycle",
-            op.lifecycle.is_some(),
-            op.binding.is_some(),
+            parent_planned || op.lifecycle.is_some(),
             item,
         );
     }
@@ -168,11 +167,13 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
         component: parts.id,
         list: Vec::new(),
     };
+    let planned = parts.lifecycle.is_some();
     for interface in parts.provides {
         for op in &interface.operations.0 {
             holds.operation(
                 op,
                 &format!("{}.{}", interface.id.as_str(), op.name.as_str()),
+                planned,
             );
         }
     }
@@ -195,23 +196,18 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
             name,
         );
         for method in data.methods() {
-            holds.field("DataType.methods", true, name);
-            holds.operation(method, &format!("{name}.{}", method.name.as_str()));
+            let item = format!("{name}.{}", method.name.as_str());
+            holds.field("DataType.methods", true, &item);
+            holds.operation(method, &item, planned || data.is_planned());
         }
-        holds.planned(
-            "DataType.lifecycle",
-            data.is_planned(),
-            data.is_bound(),
-            name,
-        );
+        holds.planned("DataType.lifecycle", planned || data.is_planned(), name);
     }
     for constant in parts.constants {
         let name = constant.name.as_str();
         holds.field("Constant.type", true, name);
         holds.planned(
             "Constant.lifecycle",
-            constant.lifecycle.is_some(),
-            constant.binding.is_some(),
+            planned || constant.lifecycle.is_some(),
             name,
         );
     }
@@ -223,7 +219,11 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
             grant.uses.is_some(),
             &format!("uses of {}", grant.component.as_str()),
         );
-        holds.field("Grant.lifecycle", grant.lifecycle.is_some(), &item);
+        holds.field(
+            "Grant.lifecycle",
+            planned || grant.lifecycle.is_some(),
+            &item,
+        );
     }
     holds.list
 }
@@ -373,7 +373,18 @@ fn child_scan_scope(entries: &[Entry<'_>]) -> Result<(), Finding> {
     Ok(())
 }
 
-/// Check the semantic rules SM1 to SM3, SM6, SM8, SM15 and SM20 on the whole tree. The first finding wins.
+/// SM17: a planned component cannot publish a module port.
+fn planned_ports(parts: &Parts<'_>) -> Result<(), String> {
+    if let (Some(_), Some(module)) = (parts.lifecycle, parts.modules.first()) {
+        return Err(format!(
+            "SM17 planned component {:?} cannot publish module {:?}. Remove the port or implement the component.",
+            parts.id, module.as_str()
+        ));
+    }
+    Ok(())
+}
+
+/// Check the semantic rules SM1 to SM3, SM6, SM8, SM15, SM17 and SM20 on the whole tree.
 pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
     one_per_directory(entries)?;
     child_scan_scope(entries)?;
@@ -386,6 +397,7 @@ pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
     let declared = crate::node6_references::declared(&all);
     for (file, p) in &all {
         unique_names(p)
+            .and_then(|()| planned_ports(p))
             .and_then(|()| grants(p, &provided))
             .and_then(|()| crate::node6_references::check(p, &declared))
             .map_err(|message| Finding {

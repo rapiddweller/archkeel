@@ -59,9 +59,23 @@ pub(crate) struct Binders {
     pub all_unread: bool,
     pub logic_free: bool,
     pub(super) accesses_namespace: bool,
+    uses: HashMap<String, BindingUse>,
+}
+
+enum BindingUse {
+    Operation,
+    Escaped,
 }
 
 impl Binders {
+    pub(super) fn binding_operation(&self, name: &str) -> Option<bool> {
+        match self.uses.get(name) {
+            Some(BindingUse::Operation) => Some(true),
+            Some(BindingUse::Escaped) => None,
+            None => Some(false),
+        }
+    }
+
     pub(crate) fn of(tree: &ModModule) -> Self {
         let mut walk = Walk::default();
         walk.visit_body(&tree.body);
@@ -70,12 +84,8 @@ impl Binders {
             match statement {
                 Stmt::FunctionDef(node) => direct.push(node.name.id.to_string()),
                 Stmt::ClassDef(node) => direct.push(node.name.id.to_string()),
+                Stmt::Import(_) | Stmt::ImportFrom(_) => direct.extend(import_bindings(statement)),
                 _ => {}
-            }
-        }
-        for statement in &tree.body {
-            if let Stmt::Import(_) | Stmt::ImportFrom(_) = statement {
-                direct.extend(import_bindings(statement));
             }
         }
         let all_literal = !walk.all_imported && one_literal(&tree.body, walk.all_names);
@@ -92,6 +102,7 @@ impl Binders {
             all_unread: !all_literal && (walk.all_imported || walk.all_names > 0),
             logic_free: logic_free(&tree.body),
             accesses_namespace: walk.accesses_namespace,
+            uses: walk.uses,
         }
     }
 
@@ -180,6 +191,8 @@ struct Walk {
     /// An import names `__all__` as its name or its alias.
     all_imported: bool,
     accesses_namespace: bool,
+    uses: HashMap<String, BindingUse>,
+    annotation: bool,
 }
 
 impl Walk {
@@ -231,7 +244,21 @@ impl<'a> Visitor<'a> for Walk {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        let operand = match expr {
+            Expr::Call(node) => Some(node.func.as_ref()),
+            Expr::Attribute(node) => Some(node.value.as_ref()),
+            Expr::Subscript(node) => Some(node.value.as_ref()),
+            _ => None,
+        };
+        if let Some(Expr::Name(name)) = operand {
+            self.uses.insert(name.id.to_string(), BindingUse::Operation);
+        }
         if let Expr::Name(node) = expr {
+            if !self.annotation && node.ctx == ExprContext::Load {
+                self.uses
+                    .entry(node.id.to_string())
+                    .or_insert(BindingUse::Escaped);
+            }
             self.accesses_namespace |= matches!(node.id.as_str(), "globals" | "vars" | "locals");
             if node.id.as_str() == ALL {
                 self.all_names += 1;
@@ -240,7 +267,16 @@ impl<'a> Visitor<'a> for Walk {
                 self.bind(node.id.as_str());
             }
         }
+        let annotation = self.annotation;
+        self.annotation &= !matches!(expr, Expr::Call(_));
         visitor::walk_expr(self, expr);
+        self.annotation = annotation;
+    }
+
+    fn visit_annotation(&mut self, expr: &'a Expr) {
+        let outer = std::mem::replace(&mut self.annotation, true);
+        self.visit_expr(expr);
+        self.annotation = outer;
     }
 
     fn visit_parameter(&mut self, parameter: &'a Parameter) {

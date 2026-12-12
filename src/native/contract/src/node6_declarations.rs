@@ -30,8 +30,12 @@ pub struct MemberUse {
 /// The declared kind of a marker-6 `DataType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeclaredTypeKind {
+    /// A named type alias. It publishes only the alias binding.
+    Alias,
     /// An opaque type whose members are hidden unless explicitly declared as methods.
     Opaque,
+    /// A foreign identity. The declaring component does not own it.
+    External,
     /// A record type with named fields.
     Record,
     /// An enumeration type with plain or field-carrying variants.

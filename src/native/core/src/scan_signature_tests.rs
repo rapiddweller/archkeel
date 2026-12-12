@@ -259,45 +259,8 @@ fn a_binding_missing_in_clean_module_fails_and_unscanned_stays_unknown() {
         .contains("no observed definition"));
 }
 
-#[test]
-fn python_receivers_methods_static_class_and_decorators() {
-    let at = "app.lib.impl.Service:decide";
-    let wrapped = format!(
-        "def wrap(f):\n    return f\n\n\n{}",
-        METHOD.replace("    def decide", "    @wrap\n    def decide")
-    );
-    let ctx_code = METHOD.replace("(self, amount: int)", "(ctx, amount: int)");
-    let cases = [
-        ("sig-method", METHOD.to_owned(), "PASS", None),
-        ("sig-method-differ", METHOD.replace("amount: int", "amount: str"), "FAIL", None),
-        ("sig-method-unmeasured", wrapped, "UNKNOWN", Some("no observed definition")),
-        ("sig-ctx", ctx_code.clone(), "PASS", None),
-        ("sig-ctx-bad", ctx_code.replace("amount: int", "amount: str"), "FAIL", None),
-        ("sig-st-ok", "class Service:\n    @staticmethod\n    def decide(amount: int) -> bool:\n        return amount > 0\n".to_owned(), "PASS", None),
-        ("sig-st-bad", "class Service:\n    @staticmethod\n    def decide(ctx, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "FAIL", None),
-        ("sig-cm-ok", "class Service:\n    @classmethod\n    def decide(klass, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "PASS", None),
-        ("sig-kw", "class Service:\n    def decide(*, amount: int) -> bool:\n        return amount > 0\n".to_owned(), "UNKNOWN", Some("receiver not measured")),
-    ];
-    for (name, code, expected, hold_sub) in cases {
-        let f = plant_at(name, &code, &method_sig(), (true, at));
-        check_rule(&f, "SIG", expected);
-        if let Some(sub) = hold_sub {
-            assert!(
-                f["rule_holds"]["SIG"].to_string().contains(sub),
-                "{name}: {}",
-                f["rule_holds"]
-            );
-        }
-    }
-    let fn_self = plant(
-        "sig-self-fn",
-        "def decide(self: int, amount: int) -> bool:\n    return True\n",
-        &method_sig(),
-        true,
-    );
-    check_rule(&fn_self, "SIG", "FAIL");
-    assert!(fn_self["details"]["SIG"].to_string().contains("parameters"));
-}
+#[path = "scan_method_tests.rs"]
+mod methods;
 
 #[test]
 fn ce3_opaque_type_and_ce4_python_boundary_preserve_sigs() {

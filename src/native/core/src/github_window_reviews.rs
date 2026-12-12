@@ -85,6 +85,8 @@ struct PageInfo {
 struct Review {
     state: ReviewState,
     body: String,
+    // Only an explicit null confirms that GitHub reports no edit.
+    #[serde(deserialize_with = "Option::deserialize")]
     last_edited_at: Option<String>,
     submitted_at: Option<String>,
     commit: Option<ReviewCommit>,
@@ -296,7 +298,7 @@ fn grants(
     };
     for (actor, review) in latest {
         if review.state != required_state
-            || (governance == Governance::Owner && review.last_edited_at.is_some())
+            || review.last_edited_at.is_some()
             || !scope.matches(review)
         {
             continue;

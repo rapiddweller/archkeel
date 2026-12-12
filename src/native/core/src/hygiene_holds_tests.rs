@@ -143,7 +143,7 @@ fn a_real_obligation_document_gives_exactly_one_named_unknown_with_its_reason_te
     let found = found(&usable);
     assert_eq!(
         found.rules["hygiene:X9 obligation:.archkeel.json"].to_string(),
-        "unsupported: the contract hygiene checks X9 obligation: no slice ports them yet"
+        "unsupported: the contract hygiene checks X9 obligation: the active checks do not cover all declarations"
     );
 }
 
@@ -310,4 +310,26 @@ fn omittable_fields_and_untyped_methods_keep_s8_member_conformity_held() {
         hold_rows(&usable(core, untyped_method_eval)),
         ["hygiene:S8 member conformity:.archkeel.json"]
     );
+}
+
+#[test]
+fn one_signed_method_cannot_cover_an_unsigned_sibling() {
+    let mut core = node("core");
+    core["rules"] = json!([signature_rule()]);
+    let mut provider = node("eval");
+    provider["types"] = json!([{
+        "kind": "record", "name": "Page", "binding": "app:Page",
+        "fields": [{"name": "total", "type": "integer"}],
+        "methods": [
+            {"name": "count", "binding":"app.Page:count", "signature":{"parameters":[],"returns":"integer"}},
+            {"name": "read", "binding":"app.Page:read"}
+        ]
+    }]);
+    let mixed = usable(core.clone(), provider.clone());
+    assert_eq!(
+        hold_rows(&mixed),
+        ["hygiene:S8 member conformity:.archkeel.json"]
+    );
+    provider["types"][0]["methods"][1]["signature"] = json!({"parameters":[],"returns":"text"});
+    assert!(hold_rows(&usable(core, provider)).is_empty());
 }

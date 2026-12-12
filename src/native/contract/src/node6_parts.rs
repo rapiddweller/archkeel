@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The common structural view of a parsed marker-6 root or child node, plus `DataType` accessors.
+//! The common structural view of a parsed marker-6 root or child node.
 
-use crate::node6::{Constant, DataType, DecidedBy, Grant, Interface, Lifecycle, Operation};
+use crate::node6::{Constant, DataType, DecidedBy, Grant, Interface, Lifecycle};
 use crate::node6_names::{ModulePath, Text};
 use crate::node6_parse::Node6;
 
@@ -56,43 +56,5 @@ pub(crate) fn parts(node: &Node6) -> Parts<'_> {
     match node {
         Node6::Root(n) => of!(n),
         Node6::Child(n) => of!(n),
-    }
-}
-
-impl DataType {
-    /// The name of the type.
-    pub(crate) fn name(&self) -> &str {
-        match self {
-            Self::Record { name, .. }
-            | Self::Enumeration { name, .. }
-            | Self::Opaque { name, .. } => name.as_str(),
-        }
-    }
-
-    pub(crate) fn is_planned(&self) -> bool {
-        match self {
-            Self::Record { lifecycle, .. }
-            | Self::Enumeration { lifecycle, .. }
-            | Self::Opaque { lifecycle, .. } => lifecycle.is_some(),
-        }
-    }
-
-    pub(crate) fn is_bound(&self) -> bool {
-        match self {
-            Self::Record { binding, .. }
-            | Self::Enumeration { binding, .. }
-            | Self::Opaque { binding, .. } => binding.is_some(),
-        }
-    }
-
-    /// The methods of the type: the operation model again.
-    pub(crate) fn methods(&self) -> &[Operation] {
-        match self {
-            Self::Record { methods, .. }
-            | Self::Enumeration { methods, .. }
-            | Self::Opaque { methods, .. } => {
-                methods.as_ref().map_or(&[], |list| list.0.as_slice())
-            }
-        }
     }
 }

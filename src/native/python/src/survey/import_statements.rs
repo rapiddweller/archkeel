@@ -257,6 +257,10 @@ impl Collector<'_, '_> {
             symbols_known: true,
             specifier: None,
             type_only: None,
+            binding_operation: b
+                .binding
+                .filter(|name| self.unique.contains(*name))
+                .and_then(|name| self.binders.binding_operation(name)),
             relative_level: i64::from(b.level),
             under_type_checking: guarded,
             reexport: init || (exported && literal_unique),

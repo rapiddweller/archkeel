@@ -476,3 +476,24 @@ fn set_type_and_rule_edits_preserve_decided_by_and_refuse_invalid_inputs() {
     let root_doc: Value = serde_json::from_slice(&snapshot(&store)[NODE_FILE]).unwrap();
     assert!(root_doc.get("rules").is_none());
 }
+
+#[test]
+fn alias_and_external_type_edits_preserve_distinct_identities() {
+    let store = repository(None);
+    let alias = json!({"kind":"alias","name":"Rows","binding":"app.io:Rows"});
+    let external = json!({"kind":"external","name":"PythonRandom","reference":"random:Random"});
+    for data in [&alias, &external] {
+        let add = json!({"op":"add_type","component":"eval","data_type":data});
+        apply(&store, add).unwrap();
+    }
+    let before = snapshot(&store);
+    let doc: Value = serde_json::from_slice(&before[&format!("native/eval/{NODE_FILE}")]).unwrap();
+    assert_eq!(doc["types"], json!([alias, external]));
+    let invalid = json!({"kind":"external","name":"PythonRandom","binding":"random:Random"});
+    assert!(apply(
+        &store,
+        json!({"op":"set_type","component":"eval","data_type":invalid})
+    )
+    .is_err());
+    assert_eq!(snapshot(&store), before);
+}

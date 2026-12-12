@@ -27,7 +27,7 @@ use ruff_python_ast::name::Name;
 
 use super::trojan_horse::Site;
 use crate::survey::binders::Binders;
-use crate::survey::hazards_names::{module_hazard, DYNAMIC};
+use crate::survey::hazards_names::{module_hazard, DYNAMIC, RUNTIME};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
 use ruff_text_size::{Ranged, TextRange};
@@ -192,7 +192,11 @@ impl Trojans<'_> {
     fn record(&mut self, kind: &str, range: TextRange) {
         let statement = self.statement.unwrap_or(range);
         self.found.push(Site::plain(
-            DYNAMIC,
+            if WRITING.contains(&kind) {
+                RUNTIME
+            } else {
+                DYNAMIC
+            },
             kind,
             range,
             statement,

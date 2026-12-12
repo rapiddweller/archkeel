@@ -145,7 +145,8 @@ test("compact edge labels, shared card metrics, concise summaries, and scope-rel
   assert.equal(dependencyLabel(["public.sha256_hex"], "dependency"), "1 op");
   assert.equal(dependencyLabel(["a", "b", "c"], "dependency"), "3 ops");
   // Type bindings are never counted as operations.
-  assert.equal(dependencyLabel([], "dependency", ["Envelope", "Status", "Record"]), "types only (3)");
+  assert.equal(dependencyLabel([], "dependency", ["OrderId"]), "1 type");
+  assert.equal(dependencyLabel([], "dependency", ["Envelope", "Status", "Record"]), "3 types");
   assert.equal(
     dependencyLabel(["public.sha256_hex", "public.stable_id"], "dependency", ["Envelope", "Status", "Record"]),
     "2 ops · 3 types",

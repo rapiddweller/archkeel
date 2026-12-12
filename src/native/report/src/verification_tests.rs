@@ -349,3 +349,71 @@ fn declared_rules_count_does_not_fall_back_to_evaluated_rules_len() {
 
 #[path = "verification_finding_tests.rs"]
 mod finding_tests;
+
+#[test]
+fn coverage_and_access_evidence_are_independent_of_rule_verdicts() {
+    use crate::rule_publication::{AccessConformanceRow, AccessConformanceVerdict};
+    let mut publication = RulePublication::default();
+    publication
+        .rules
+        .insert("REQ".into(), ("complete_requires".into(), Conformity::Fail));
+    let access = AccessConformanceRow {
+        rule: "REQ".into(),
+        verdict: AccessConformanceVerdict::Undecided,
+        fact_id: None,
+        evidence: vec!["E1".into()],
+        source_component: "client".into(),
+        target_component: "service".into(),
+        observed_binding: None,
+        contract_declaration: None,
+        granted_operation: None,
+        reason: Some("missing binding".into()),
+    };
+    publication.access_decisions = vec![
+        AccessConformanceRow {
+            evidence: Vec::new(),
+            ..access.clone()
+        },
+        access.clone(),
+        access.clone(),
+        AccessConformanceRow {
+            verdict: AccessConformanceVerdict::Covered,
+            evidence: vec!["E2".into()],
+            ..access
+        },
+    ];
+    let run = Run {
+        status: Conformity::Fail,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let read = |parts: Value| {
+        serde_json::to_value(Verification::of(&run, parts.as_object().unwrap()).unwrap()).unwrap()
+    };
+    assert_eq!(read(json!({}))["coverage"], json!([]));
+    let result = read(json!({
+        "coverage": [{"part":"python", "snapshot":{}, "states": {
+            "source":"partial", "windows":"complete", "source_calls":"not_requested"
+        }}],
+        "locations": {"E1":{"path":"use.py","line":11}}
+    }));
+    assert_eq!(result["status"], "FAIL");
+    assert_eq!(result["counts"]["UNKNOWN"], 0);
+    assert_eq!(result["coverage"][0]["states"]["source"], "partial");
+    assert_eq!(result["undecided_accesses"], 3);
+    assert_eq!(result["undecided_evidence_ids"], 1);
+    let cause = &result["access_causes"][0];
+    assert_eq!(cause["count"], 3);
+    assert_eq!(cause["example"]["rule"], "REQ");
+    assert_eq!(cause["example"]["evidence"], json!(["E1"]));
+    assert_eq!(cause["locations"][0]["line"], 11);
+    let complete = read(json!({"coverage": [{"snapshot":{}, "states":{
+        "source":"complete", "windows":"complete", "source_calls":"complete"
+    }}, {"snapshot":{}}]}));
+    assert_eq!(complete["coverage"][0]["states"]["source"], "complete");
+    assert!(complete["coverage"][1]["states"].is_null());
+    assert_eq!(complete["undecided_accesses"], 3);
+    assert_eq!(published(true)["applied_premises"], 1);
+}

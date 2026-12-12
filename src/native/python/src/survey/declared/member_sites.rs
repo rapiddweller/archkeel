@@ -16,7 +16,7 @@ use ruff_text_size::{Ranged, TextSize};
 use super::member_index::{builtin_type_name, container_kind, ModuleBinding, TypeRef};
 use super::member_scope::{AttributeUses, Context, LocalBindings};
 
-/// Resolve deterministic member accesses and method calls within one function source.
+/// Resolve deterministic member accesses and method calls within a module or function body.
 pub(super) struct MemberResolver<'a> {
     pub context: &'a Context,
     pub module: &'a str,
@@ -187,13 +187,21 @@ impl MemberResolver<'_> {
                 return Some(TypeRef::Named(cls.to_owned()));
             }
         }
+        // A sole assignment cannot supply a receiver before its initializer finishes.
+        let value = self.bindings.local_values.get(name);
+        if value.is_some_and(|expr| expr.end() > pos) {
+            return None;
+        }
         if let Some(ann) = self.bindings.local_annotations.get(name) {
+            if ann.end() > pos {
+                return None;
+            }
             return self.resolve_type_expr(ann, self.module, self.annotation_hidden);
         }
         if !seen.insert(name.to_owned()) {
             return None;
         }
-        let found = if let Some(val) = self.bindings.local_values.get(name) {
+        let found = if let Some(val) = value {
             // An unannotated `x = C()` keeps `x.m()` without a constructor-inferred target
             // (`python_tests.rs`); direct `C().m()`, `x: C = C()`, and typed returns still resolve.
             if self.is_direct_class_constructor(val) {
@@ -344,15 +352,7 @@ impl MemberResolver<'_> {
     ) -> Option<TypeRef> {
         match expr {
             Expr::Name(name) => self.resolve_type_name(name.id.as_str(), decl_mod, hidden),
-            Expr::Attribute(attr) => {
-                let prefix = self.resolve_module_in(decl_mod, &attr.value, hidden)?;
-                let full = format!("{prefix}.{}", attr.attr.as_str());
-                if self.context.symbols.get(&full).is_some_and(|sym| sym.class) {
-                    Some(TypeRef::Named(full))
-                } else {
-                    Some(TypeRef::External(full))
-                }
-            }
+            Expr::Attribute(_) => self.resolve_type_text(&qualified_name(expr)?, decl_mod, hidden),
             Expr::Subscript(sub) => {
                 let Expr::Name(head) = &*sub.value else {
                     return None;
@@ -364,35 +364,6 @@ impl MemberResolver<'_> {
                     kind,
                     elem: Box::new(elem),
                 })
-            }
-            _ => None,
-        }
-    }
-
-    fn resolve_module_in(
-        &self,
-        decl_mod: &str,
-        expr: &Expr,
-        hidden: &HashSet<String>,
-    ) -> Option<String> {
-        match expr {
-            Expr::Name(name) if !hidden.contains(name.id.as_str()) => {
-                match self
-                    .context
-                    .members
-                    .module_bindings
-                    .get(decl_mod)?
-                    .get(name.id.as_str())?
-                {
-                    ModuleBinding::LocalModule(m) | ModuleBinding::ExternalModule(m) => {
-                        Some(m.clone())
-                    }
-                    ModuleBinding::ExternalSymbol(_) => None,
-                }
-            }
-            Expr::Attribute(attr) => {
-                let prefix = self.resolve_module_in(decl_mod, &attr.value, hidden)?;
-                Some(format!("{prefix}.{}", attr.attr.as_str()))
             }
             _ => None,
         }
@@ -483,6 +454,19 @@ impl MemberResolver<'_> {
             .get(member)?
             .as_ref()?;
         self.resolve_type_text(ret_ann, decl_mod, &HashSet::new())
+    }
+}
+
+fn qualified_name(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Name(name) => Some(name.id.to_string()),
+        Expr::Attribute(attr) => {
+            let mut prefix = qualified_name(&attr.value)?;
+            prefix.push('.');
+            prefix.push_str(attr.attr.as_str());
+            Some(prefix)
+        }
+        _ => None,
     }
 }
 

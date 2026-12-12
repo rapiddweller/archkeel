@@ -54,6 +54,8 @@ facts_data! {
         [live never] route_withheld_hops: Option<Vec<String>>,
         /// Whether the linked collector resolves the written entry in its named module.
         [live never] written_binding: Option<bool>,
+        /// The unique import binding is called, indexed or used as a receiver in the source.
+        [live never] binding_operation: Option<bool>,
         /// Whether a literal export list covers the written name. Absent for an unread list.
         [live never] written_exposure: Option<bool>,
         /// `false` when the collector proves only the first hops of `reexport_chain`: a later
@@ -141,6 +143,7 @@ impl ImportData {
             route_withheld_at: None,
             route_withheld_hops: None,
             written_binding: None,
+            binding_operation: None,
             written_exposure: None,
             published_as: None,
             other_crate: None,

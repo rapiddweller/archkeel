@@ -36,6 +36,46 @@ Before you change code, answer these questions in your report:
 The independent reviewer judges the architecture effect of the whole delta, not only its function.
 If a clean solution needs more time, take the time. If an architecture decision is needed, escalate it to the owner.
 
+## Engineering quality gate
+
+Apply Q01–Q24 to every file you read, every code change, every delegated task and every
+independent review. Inspect existing code and new code as you follow a change from its caller
+to its owner and back. Include this gate in each task brief. Check it during design, implementation
+and verification. Do not defer it to a cleanup pass.
+
+| ID | Pattern | Required investigation |
+| --- | --- | --- |
+| Q01 | Zombie legacy | Find old implementations that remain after replacement. |
+| Q02 | Dual authority | Find multiple owners of the same semantic information. |
+| Q03 | Silent fallbacks | Find defaults, guesses or obsolete data that replace missing canonical information. |
+| Q04 | Needless abstractions | Check that each class, protocol, wrapper and service has demonstrated value. |
+| Q05 | Pass-through layers | Find layers that only forward arguments or rename operations. |
+| Q06 | Dead code | Find unused functions, classes, parameters, imports and branches. |
+| Q07 | Meaningless stubs | Find functions that ignore inputs or always return a constant. |
+| Q08 | Duplicate representations | Find DTOs, models or schemas that express the same meaning. |
+| Q09 | Encapsulation leaks | Check whether consumers access another module's internal state or implementation. |
+| Q10 | Excessive public API | Check each public export for a real consumer or an approved requirement. |
+| Q11 | Weak typing | Look for generic dictionaries, arbitrary strings, `Any` and unstructured results. |
+| Q12 | Parameter complexity | Check long positional signatures, repeated parameter groups and nested tuples. |
+| Q13 | Defensive overengineering | Find unnecessary checks, broad exception handling and speculative recovery. |
+| Q14 | Implicit state machines | Trace scattered flags, contradictory states and undocumented transitions. |
+| Q15 | Ownership violations | Find consumers that implement business logic owned by a provider. |
+| Q16 | Circular dependencies | Check for mutually dependent responsibilities and misplaced types. |
+| Q17 | Repeated processing | Trace repeated file reads, parsing, hashing, resolution and serialization. |
+| Q18 | Performance traps | Check nested traversals, repeated lookups and accidental quadratic work. |
+| Q19 | Excessive permissions | Check broad architecture grants and accidental publication of internal types. |
+| Q20 | False completeness | Remove evidence and check that missing evidence cannot imply success or completeness. |
+| Q21 | Evidence loss | Trace identities, provenance, source locations, errors and coverage through each boundary. |
+| Q22 | Cosmetic refactoring | Check that each file split or new layer improves the division of responsibilities. |
+| Q23 | Test slop | Find weak assertions, duplicate tests and tests that preserve obsolete behavior. |
+| Q24 | Documentation drift | Compare documentation, help, schemas and examples with the implementation. |
+
+Before you mark any work done, check all 24 patterns against the integrated change. The independent
+reviewer must challenge the result with counter-examples and inspect open review comments. Report
+findings by ID with the affected code, evidence, correction and verification. Distinguish existing
+findings from regressions. Fix defects in scope at their owner and repeat the affected checks.
+State what you could not verify. An unchecked claim or unresolved defect in scope keeps the task open.
+
 ## The principles
 
 - Write in [Simplified Technical English](CONTRIBUTING.md#write-in-simplified-technical-english), about 80 %

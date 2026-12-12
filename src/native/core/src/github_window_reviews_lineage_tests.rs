@@ -26,6 +26,7 @@ fn owner_decision_follows_the_attested_merge_parent() {
         "reviewDecision":null, "author":{"login":"owner"},
         "reviews":{"pageInfo":{"hasPreviousPage":false},"nodes":[{
             "state":"COMMENTED", "body":format!("ArchKeel-Window: {entry}"),
+            "lastEditedAt":null, "submittedAt":"2026-12-11T05:30:59Z",
             "commit":{"oid":reviewed}, "author":{"__typename":"User","login":"owner"}
         }]}
     });
@@ -52,6 +53,7 @@ fn owner_decision_follows_the_attested_merge_parent() {
     assert!(grants(&pr, &descendant, Governance::Owner, |_| false, proved).is_empty());
 
     for (field, invalid) in [
+        ("/reviews/nodes/0/submittedAt", json!(null)),
         ("/merged", json!(false)),
         ("/mergeCommit", json!(null)),
         ("/mergeCommit/oid", json!("main")),
@@ -128,18 +130,25 @@ fn owner_can_verify_exact_head_after_one_parent_merge() {
         "reviewDecision":null, "author":{"login":"owner"},
         "reviews":{"pageInfo":{"hasPreviousPage":false},"nodes":[{
             "state":"COMMENTED", "body":format!("ArchKeel-Window: {entry}"),
+            "lastEditedAt":null, "submittedAt":"2026-12-11T05:30:59Z",
             "commit":{"oid":reviewed}, "author":{"__typename":"User","login":"owner"}
         }]}
     });
     let check = |value: &serde_json::Value, scanned: &str| {
         let pr: PullRequest = serde_json::from_value(value.clone()).unwrap();
-        grants(
+        let mut compared = false;
+        let entries = grants(
             &pr,
             scanned,
             Governance::Owner,
             |actor| actor == "owner",
-            |_, _| panic!("one-parent merge must not use ancestry"),
-        )
+            |_, _| {
+                compared = true;
+                true
+            },
+        );
+        assert!(!compared, "no ancestry check without tree evidence");
+        entries
     };
     assert_eq!(
         check(&raw, &reviewed),
@@ -250,9 +259,7 @@ fn owner_decision_follows_an_attested_equal_tree_squash() {
         ),
     ] {
         let mut invalid_pr = raw.clone();
-        *invalid_pr
-            .pointer_mut(field)
-            .unwrap_or_else(|| panic!("{field}")) = invalid;
+        *invalid_pr.pointer_mut(field).unwrap() = invalid;
         assert!(check(&invalid_pr, &integrated).is_empty(), "{field}");
         assert!(check(&invalid_pr, &descendant).is_empty(), "{field}");
     }
@@ -302,14 +309,22 @@ fn owner_pr_discovery_requires_a_unique_exact_integration() {
 
 #[test]
 fn owner_pr_discovery_only_replaces_an_absent_pr_number() {
-    let must_not_discover = || panic!("discovery was not requested");
+    let mut queried = false;
+    let mut must_not_discover = || {
+        queried = true;
+        Some(915)
+    };
     assert_eq!(
-        select_pull_request(Ok("914".into()), Governance::Owner, must_not_discover),
+        select_pull_request(Ok("914".into()), Governance::Owner, &mut must_not_discover),
         Some((914, false))
     );
     for invalid in ["", "invalid", "0"] {
         assert_eq!(
-            select_pull_request(Ok(invalid.into()), Governance::Owner, must_not_discover),
+            select_pull_request(
+                Ok(invalid.into()),
+                Governance::Owner,
+                &mut must_not_discover
+            ),
             None
         );
     }
@@ -317,10 +332,11 @@ fn owner_pr_discovery_only_replaces_an_absent_pr_number() {
         select_pull_request(
             Err(std::env::VarError::NotPresent),
             Governance::Independent,
-            must_not_discover
+            &mut must_not_discover
         ),
         None
     );
+    assert!(!queried);
     assert_eq!(
         select_pull_request(
             Err(std::env::VarError::NotPresent),

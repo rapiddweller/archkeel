@@ -101,3 +101,53 @@ pub(super) fn split(
     }
     (literals, found)
 }
+
+/// Keep only proven standard-library bindings that no other module can take.
+/// Outside scripts have written imports but no resolved attribute records.
+pub(super) fn local_bindings<'a>(
+    records: &'a [archkeel_facts::Record<archkeel_facts::ImportFact>],
+    targets: &[archkeel_facts::envelope::Target],
+    outside: &'a [archkeel_facts::Record<archkeel_facts::ImportFact>],
+) -> HashSet<(&'a str, &'a str)> {
+    use archkeel_facts::envelope::Target;
+    let mut local = HashSet::new();
+    if records.len() != targets.len() {
+        return local;
+    }
+    for (record, target) in records.iter().zip(targets) {
+        let data = record.data.data();
+        if matches!(target, Target::Builtin { .. }) && data.symbols_known && data.symbol.is_some() {
+            if let Some(binding) = data.binding.as_deref() {
+                local.insert((data.source_module.as_str(), binding));
+            }
+        }
+    }
+    let mut exposed = HashSet::new();
+    for record in records.iter().chain(outside) {
+        let data = record.data.data();
+        let module = data.target_module.as_str();
+        match data.symbol.as_deref() {
+            Some(name) if data.symbols_known && name != "*" => {
+                local.remove(&(module, name));
+            }
+            _ => {
+                exposed.insert(module);
+            }
+        }
+    }
+    local.retain(|(module, _)| !exposed.contains(module));
+    local
+}
+
+pub(super) fn local_binding(
+    site: &Site,
+    module: &Module,
+    body: &Bound,
+    local: &HashSet<(&str, &str)>,
+) -> bool {
+    use super::hazards_names::{FILES, TRAVERSABLE, VERSION};
+    matches!(site.detail.as_str(), FILES | TRAVERSABLE | VERSION)
+        && site.binding.as_deref().is_some_and(|name| {
+            body.sole(name, site.range.start()) && local.contains(&(module.name.as_str(), name))
+        })
+}

@@ -322,10 +322,17 @@
           "type": "string"
         },
         "through": {
-          "description": "The explicitly granted operation bindings and module ports that the import must pass through.",
+          "description": "The explicitly granted operation, module and constant ports.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Selector"
+          }
+        },
+        "constant_bindings": {
+          "description": "The subset of `through` that requires evidence of a constant kind.",
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
         "granted_operations": {

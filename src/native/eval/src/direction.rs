@@ -321,14 +321,14 @@ fn crossing_grant<'m>(
     if crossing.from_written_doors {
         return crate::requires_written::grant(model, crossing);
     }
-    let named = import.symbols_known()
-        && (!import.under_type_checking() || symbol.is_none())
-        && symbol != Some("*");
-    if let Some((op, u)) =
-        crate::crossing::find_req_match(model, crossing.source, crossing.target, |p| {
-            crate::crossing::port_matches(p, module, symbol, named)
-        })
-    {
+    let named = crate::requires::known_port_name(import);
+    if let Some((op, u)) = crate::crossing::find_req_match(
+        model,
+        crossing.source,
+        crossing.target,
+        import.binding_operation(),
+        |p| crate::crossing::port_matches(p, module, symbol, named),
+    ) {
         return Some((crossing.target, op, u));
     }
     if named && import.route_complete() {
@@ -341,9 +341,13 @@ fn crossing_grant<'m>(
                     == Some(crossing.target)
             })
             .find_map(|(hm, hn)| {
-                crate::crossing::find_req_match(model, crossing.source, crossing.target, |p| {
-                    crate::crossing::port_matches(p, hm, Some(hn), true)
-                })
+                crate::crossing::find_req_match(
+                    model,
+                    crossing.source,
+                    crossing.target,
+                    import.binding_operation(),
+                    |p| crate::crossing::port_matches(p, hm, Some(hn), true),
+                )
             });
         if let Some((op, u)) = matched {
             return Some((crossing.target, op, u));
@@ -360,9 +364,13 @@ fn crossing_grant<'m>(
                 (comp != crossing.source).then_some((comp, hm, hn))
             });
         if let Some((pub_comp, hm, hn)) = pub_hop {
-            return crate::crossing::find_req_match(model, crossing.source, pub_comp, |p| {
-                crate::crossing::port_matches(p, hm, Some(hn), true)
-            })
+            return crate::crossing::find_req_match(
+                model,
+                crossing.source,
+                pub_comp,
+                import.binding_operation(),
+                |p| crate::crossing::port_matches(p, hm, Some(hn), true),
+            )
             .map(|(op, u)| (pub_comp, op, u));
         }
     }

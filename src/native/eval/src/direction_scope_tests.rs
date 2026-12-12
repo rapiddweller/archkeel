@@ -125,30 +125,13 @@ fn a_dynamic_import_of_a_member_holds_the_sibling_rule_back() {
     assert_eq!(word(found), pass());
 }
 
-/// A planned component that publishes the modules `planned` (a subject without a module of the reply). v6 plant:
-/// a planned node, because a v6 component has no claim by package.
-fn planned(
-    _label: &'static str,
-    planned: &'static [&'static str],
-) -> impl FnOnce(&mut Vec<(&'static str, Value)>) + Clone {
-    move |c: &mut Vec<(&'static str, Value)>| {
-        crate::tests::add_planned(c);
-        if let Some((_, node)) = c.last_mut() {
-            node["modules"] = json!(planned);
-        }
-    }
-}
-
 #[test]
 fn a_side_that_only_a_planned_module_matches_gives_no_receipt() {
-    let plan = planned("domain", &["shop.later.thing", "shop.next.thing"]);
+    let plan = |c: &mut Vec<(&'static str, Value)>| {
+        crate::tests::plan_subjects(c, &["shop.later.thing", "shop.next.thing"])
+    };
     let source = set_rule("DOMAIN-NO-DATA", "source", json!("shop.later"));
-    let found = seen(
-        "DOMAIN-NO-DATA",
-        both(plan.clone(), source),
-        unchanged,
-        PLAIN,
-    );
+    let found = seen("DOMAIN-NO-DATA", both(plan, source), unchanged, PLAIN);
     assert_eq!(word(found), unknown(Some(Reason::NoSubjects)));
     let members = set_rule("DATA-PEERS", "members", json!(["shop.later", "shop.next"]));
     let found = seen("DATA-PEERS", both(plan, members), unchanged, PLAIN);

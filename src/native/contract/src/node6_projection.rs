@@ -36,7 +36,7 @@ pub(crate) enum Fate {
 pub const SIGNATURE_CAPABILITY: &str = "S8 signature conformity";
 const SIGNATURE: Fate = Fate::Held(SIGNATURE_CAPABILITY);
 const MEMBER: Fate = Fate::Held("S8 member conformity");
-/// The capability of a planned item that the projection cannot list (it has no binding) and of a grant lifecycle.
+/// The lifecycle of a planned declaration needs separate evidence.
 pub(crate) const LIFECYCLE_CAPABILITY: &str = "S6 lifecycle";
 const LIFECYCLE: Fate = Fate::Held(LIFECYCLE_CAPABILITY);
 const LAYOUT: Fate = Fate::Held("S4 layout");
@@ -95,6 +95,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("ResultOf.result", SIGNATURE),
     ("Tuple.tuple", SIGNATURE),
     ("DataType.binding", Fate::Projected),
+    ("DataType.reference", Fate::Projected),
     // `DataType.kind` carries the normative `opaque` member-access rule (SM15), which Eval does not check yet.
     ("DataType.kind", MEMBER),
     ("DataType.lifecycle", Fate::Projected),
@@ -189,17 +190,20 @@ fn child_measuring_area(scan: &node6::ChildScan) -> ScanScope {
     }
 }
 
-/// The declared signatures, data types, and constants of every node of the tree, in tree order.
+/// The active signatures in tree order. Planned signatures stay in the document and hold list.
 pub(crate) fn declared_signatures(entries: &[Entry<'_>]) -> Vec<DeclaredSignature> {
     let mut found = Vec::new();
     for entry in entries {
         let node = parts(entry.node);
+        if node.lifecycle.is_some() {
+            continue;
+        }
         for interface in node.provides {
             for operation in &interface.operations.0 {
                 found.extend(of_operation(node.id, interface.id.as_str(), operation));
             }
         }
-        for data in node.types {
+        for data in node.types.iter().filter(|data| !data.is_planned()) {
             for method in data.methods() {
                 found.extend(of_operation(node.id, data.name(), method));
             }
@@ -213,7 +217,9 @@ pub(crate) fn declared_types(entries: &[Entry<'_>]) -> Vec<DeclaredTypeSpec> {
     for entry in entries {
         let node = parts(entry.node);
         for data in node.types {
-            found.push(of_data_type(node.id, data));
+            let mut spec = of_data_type(node.id, data);
+            spec.lifecycle = spec.lifecycle.or_else(|| lifecycle(node.lifecycle));
+            found.push(spec);
         }
     }
     found
@@ -224,7 +230,9 @@ pub(crate) fn declared_constants(entries: &[Entry<'_>]) -> Vec<DeclaredConstant>
     for entry in entries {
         let node = parts(entry.node);
         for constant in node.constants {
-            found.push(of_constant(node.id, constant));
+            let mut spec = of_constant(node.id, constant);
+            spec.lifecycle = spec.lifecycle.or_else(|| lifecycle(node.lifecycle));
+            found.push(spec);
         }
     }
     found
@@ -247,6 +255,9 @@ fn declared_type(expr: &TypeExpr) -> DeclaredType {
 }
 
 fn of_operation(component: &str, place: &str, operation: &Operation) -> Option<DeclaredSignature> {
+    if operation.lifecycle.is_some() {
+        return None;
+    }
     let signature = operation.signature.as_ref()?;
     Some(DeclaredSignature {
         component: component.to_owned(),
@@ -332,6 +343,26 @@ fn of_data_type(component: &str, data: &DataType) -> DeclaredTypeSpec {
                 .collect(),
             methods,
             lifecycle: lifecycle(lc.as_ref()),
+        },
+        DataType::External { name, reference } => DeclaredTypeSpec {
+            component: component.to_owned(),
+            name: name.as_str().to_owned(),
+            binding: Some(reference.as_str().to_owned()),
+            kind: DeclaredTypeKind::External,
+            fields: Vec::new(),
+            variants: Vec::new(),
+            methods,
+            lifecycle: None,
+        },
+        DataType::Alias { name, binding } => DeclaredTypeSpec {
+            component: component.to_owned(),
+            name: name.as_str().to_owned(),
+            binding: Some(binding.as_str().to_owned()),
+            kind: DeclaredTypeKind::Alias,
+            fields: Vec::new(),
+            variants: Vec::new(),
+            methods,
+            lifecycle: None,
         },
         DataType::Opaque {
             name,

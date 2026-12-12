@@ -162,7 +162,7 @@ export type MapEdge = Omit<GeneratedMapEdge, "kind" | "resolution"> & Pick<
 export type DeclaredEntity = NonNullable<DeclaredUml["entities"]>[number];
 export type DeclaredRelationship = NonNullable<DeclaredUml["relationships"]>[number];
 
-export type DeclaredTypeKind = "opaque" | "record" | "enumeration";
+export type DeclaredTypeKind = "alias" | "external" | "opaque" | "record" | "enumeration";
 
 export interface TypeKindExplanation {
   readonly title: string;
@@ -171,6 +171,14 @@ export interface TypeKindExplanation {
 
 // Single source of truth for concise plain-language explanations of declared contract type kinds (UX-05).
 export const TYPE_KIND_EXPLANATIONS: Readonly<Record<DeclaredTypeKind, TypeKindExplanation>> = {
+  alias: {
+    title: "Alias",
+    summary: "A grant for this binding gives no access to the target or its members.",
+  },
+  external: {
+    title: "External",
+    summary: "The signature refers to a type outside the project. This declaration grants no access.",
+  },
   opaque: {
     title: "Opaque",
     summary: "Nominal/encapsulated type whose internal fields stay hidden across component boundaries.",
@@ -187,7 +195,7 @@ export const TYPE_KIND_EXPLANATIONS: Readonly<Record<DeclaredTypeKind, TypeKindE
 
 export function typeKindExplanation(kind: string): TypeKindExplanation | null {
   const normalized = kind.toLowerCase();
-  if (normalized === "opaque" || normalized === "record" || normalized === "enumeration") {
+  if (normalized === "alias" || normalized === "external" || normalized === "opaque" || normalized === "record" || normalized === "enumeration") {
     return TYPE_KIND_EXPLANATIONS[normalized];
   }
   return null;

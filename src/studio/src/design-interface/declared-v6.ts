@@ -61,16 +61,21 @@ function fieldsOf(fields: readonly { name: string; type: TypeExpr; omittable?: b
 
 function dataTypeOf(type: DataType, interfaceId: string, referencedBy: readonly string[], owner?: string): DesignDataType {
   const id = `${interfaceId}:${owner === undefined ? "" : `${owner}:`}${type.name}`;
+  const identity = {
+    id, name: type.name, qualifiedName: owner === undefined ? type.name : `${owner}.${type.name}`,
+    referencedBy, ...(owner === undefined ? {} : { owner }),
+  };
+  if (type.kind === "alias" || type.kind === "external") return { ...identity, ...type };
   const base = {
-    id, name: type.name, qualifiedName: owner === undefined ? type.name : `${owner}.${type.name}`, referencedBy, planned: type.lifecycle === "planned",
-    methods: type.methods?.map(method => operationOf(id, method)), ...(owner === undefined ? {} : { owner }),
+    ...identity, planned: type.lifecycle === "planned",
+    methods: type.methods?.map(method => operationOf(id, method)),
   };
   if (type.kind === "record") return { ...base, kind: "record", fields: fieldsOf(type.fields) };
   if (type.kind === "enumeration") {
     return { ...base, kind: "enumeration", values: type.values.map(value =>
       typeof value === "string" ? { name: value, fields: [] } : { name: value.name, fields: fieldsOf(value.fields) }) };
   }
-  return { ...base, kind: "opaque" };
+  return { ...base, kind: type.kind };
 }
 
 export interface V6Skipped {

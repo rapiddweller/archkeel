@@ -103,9 +103,11 @@ fn written_classes_and_part_fields_keep_the_physical_evidence() {
             .iter()
             .find(|r| matches!(&r.data, SymbolFact::Class(data) if data.name == name))
             .unwrap();
-        let SymbolFact::Class(data) = &row.data else {
-            unreachable!()
-        };
+        let data = match &row.data {
+            SymbolFact::Class(data) => Some(data),
+            _ => None,
+        }
+        .expect("expected a Dart class fact");
         assert_eq!(data.source_file.as_deref(), Some(path));
         let class = reply
             .facts
@@ -244,9 +246,11 @@ fn static_and_multiple_written_fields_have_distinct_evidence() {
             _ => None,
         })
         .unwrap();
-    let SymbolFact::Class(data) = &rows[0].data else {
-        unreachable!()
-    };
+    let data = match &rows[0].data {
+        SymbolFact::Class(data) => Some(data),
+        _ => None,
+    }
+    .expect("expected a Dart class fact");
     for name in ["first", "second", "left", "right"] {
         assert!(
             data.attribute_declarations
@@ -346,9 +350,11 @@ fn enum_fields_are_not_enum_values() {
             _ => None,
         })
         .unwrap();
-    let SymbolFact::Class(data) = &symbols[0].data else {
-        unreachable!()
-    };
+    let data = match &symbols[0].data {
+        SymbolFact::Class(data) => Some(data),
+        _ => None,
+    }
+    .expect("expected a Dart class fact");
     assert_eq!(data.enum_members.as_ref().unwrap(), &["first", "second"]);
     assert!(data
         .attribute_declarations

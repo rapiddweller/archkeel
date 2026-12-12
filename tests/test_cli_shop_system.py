@@ -74,8 +74,7 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
     result = _plant(release_core)
     frame = result["frame"]
     held = _held(_rows(frame))
-    # Per rule: four construct rows hold with their cause; `REQUIRES-COMPLETE` holds one import
-    # that only type checking reads (control below). The three other construct rows are PASS.
+    # Four construct rows and the unresolved uses hold. The guarded import has a grant.
     assert held == {
         **dict.fromkeys(CONSTRUCTS, "UNKNOWN"),
         "REQUIRES-COMPLETE": "UNKNOWN",
@@ -85,7 +84,7 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
     for rule_id, cause in CONSTRUCTS.items():
         assert cause in frame["explained"][rule_id], frame["explained"][rule_id]
     assert "not measured" not in json.dumps(frame["explained"])
-    assert frame["unknown_kinds"]["REQUIRES-COMPLETE"] == "undecided"
+    assert frame["unknown_kinds"]["REQUIRES-COMPLETE"] == "no_receipt"
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)  # the window FAILs
     assert {frame["rules"][r][1] for r in _construct_rules(frame)} == {"PASS", "UNKNOWN"}
 
@@ -121,19 +120,22 @@ def test_a_construct_in_either_part_fails_its_own_rule_with_its_file(
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
-def test_without_the_type_only_import_the_requires_row_is_decided(release_core: Path) -> None:
-    """Control: removing TYPE_ONLY clears its import hold while grant.uses hold stays."""
-    baseline = _plant(release_core)["frame"]["rule_holds"]["REQUIRES-COMPLETE"]
-    baseline_reasons = [h["reason"] for h in baseline]
-    assert any("left 1 imports undecided" in r for r in baseline_reasons), baseline_reasons
+def test_type_only_import_is_covered_while_unresolved_accesses_hold(release_core: Path) -> None:
+    baseline = _plant(release_core)["frame"]
+    assert any(
+        item["verdict"] == "covered"
+        and item["granted_operation"] == "shop.store.sqlite:Connection"
+        and any(
+            baseline["locations"][ev]["path"] == "shop/app/orders.py" for ev in item["evidence"]
+        )
+        for item in baseline["verification"]["access_conformance"]["items"]
+    )
     edit = {"path": "shop/app/orders.py", "old": TYPE_ONLY, "new": "    pass\n"}
     frame = _plant(release_core, edit)["frame"]
     rows = _rows(frame)
     reasons = [h["reason"] for h in frame["rule_holds"]["REQUIRES-COMPLETE"]]
     assert not any("left 1 imports undecided" in r for r in reasons), reasons
-    # Multi-part Python now carries joined symbol and member-access evidence: removing TYPE_ONLY
-    # clears the import hold and stale no-evidence hold, leaving honest UNKNOWN because
-    # `describe_connection(connection: Connection)` and cross-part calls have unproven receivers.
+    assert frame["rule_holds"]["REQUIRES-COMPLETE"] == baseline["rule_holds"]["REQUIRES-COMPLETE"]
     assert not any("collector states no member-access evidence" in r for r in reasons), reasons
     hold = "unresolved member reference cannot verify grant.uses"
     assert any(hold in r for r in reasons), reasons

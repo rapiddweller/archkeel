@@ -128,12 +128,12 @@ fn contract_returns_declared_architecture_for_a_folder_without_code_or_configura
     let root = folder("target");
     let mut shop = node("shop");
     shop["requires"] = json!([{"component": "payments", "rationale": "Charge the order.",
-        "through": [], "modules": ["shop.payments"]}]);
+        "through": ["api.charge"],"lifecycle":"planned"}]);
     shop["rules"] = json!([{"kind": "layer_order", "id": "layers", "rationale": "Keep direction.",
         "decided_by": "architect", "provenance": ["design.md"], "layers": ["outer", "inner"]}]);
     put(&root.0, &shop);
     let mut payments = node("payments");
-    payments["modules"] = json!(["shop.payments"]);
+    payments["provides"] = json!([{"id":"api","operations":[{"name":"charge","binding":"shop.payments:charge","lifecycle":"planned"}]}]);
     payments["lifecycle"] = json!("planned");
     put(&root.0.join("gap").join("payment-folder"), &payments);
     let result = read(&root.0);
@@ -146,8 +146,15 @@ fn contract_returns_declared_architecture_for_a_folder_without_code_or_configura
     assert_eq!(result["components"][1]["parent"], "shop");
     assert_eq!(result["components"][1]["name"], "payments");
     assert_eq!(result["components"][1]["is_planned"], true);
-    assert_eq!(result["components"][1]["planned"], json!(["shop.payments"]));
-    assert_eq!(result["requires"][0]["target"], "payments");
+    assert_eq!(
+        result["components"][1]["planned"],
+        json!(["shop.payments:charge"])
+    );
+    assert_eq!(
+        result["documents"][".archkeel.json"]["requires"],
+        shop["requires"]
+    );
+    assert_eq!(result["requires"], json!([]));
     assert_eq!(result["layers"][0]["layers"], json!(["outer", "inner"]));
     assert_eq!(result["revision"]["files"].as_object().unwrap().len(), 2);
 }

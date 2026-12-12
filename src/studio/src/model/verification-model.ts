@@ -37,6 +37,8 @@ export interface VerificationFinding {
 
 // A coverage or contract gap: never a violation, never a dependency.
 export interface VerificationGap {
+  affected_rules?: readonly string[];
+  evidence?: readonly string[];
   locations?: readonly Located[];
   source_references?: readonly (string | null)[];
   id: string;
@@ -76,7 +78,21 @@ export interface VerificationRule {
   rationale: string | null;
 }
 
+type StreamState = "complete" | "partial" | "unsupported" | "not_requested";
+
 export interface Verification {
+  coverage?: readonly { part: string | null; states: Record<"source" | "windows" | "source_calls", StreamState> | null }[];
+  undecided_accesses?: number;
+  undecided_evidence_ids?: number;
+  applied_premises?: number;
+  shared_window_gap_ids?: number;
+  access_causes?: readonly {
+    count: number;
+    example: { rule: string; reason: string | null; evidence: readonly string[];
+      source_component: string; target_component: string };
+    locations: readonly Located[];
+    source_references?: readonly (string | null)[];
+  }[];
   kind: SnapshotKind;
   mode: "verification";
   status: VerdictWord;

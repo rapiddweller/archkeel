@@ -399,3 +399,39 @@ fn python_record_enum_constant_and_opaque_pass_fail_and_unknown() {
     });
     assert_eq!(verdict(&unknown, "SIG").0, "UNKNOWN");
 }
+
+#[test]
+fn a_missing_declared_method_fails_only_with_a_complete_inventory() {
+    let mut provider = node("provider");
+    provider["types"] = json!([{
+        "kind":"opaque","name":"Page","binding":"pyapp.provider:Page",
+        "methods":[{"name":"read","binding":"pyapp.provider.Page:read",
+                    "signature":{"parameters":[],"returns":"bool"}}]
+    }]);
+    for (complete, want) in [(true, "FAIL"), (false, "UNKNOWN")] {
+        let out = python_eval(provider.clone(), |symbols| {
+            let mut page = py_class(
+                "DEF-Page",
+                "Page",
+                ClassKind::Class,
+                vec![],
+                None,
+                InventoryStatus::Complete,
+            );
+            let SymbolFact::Class(data) = &mut page.data else {
+                return;
+            };
+            if complete {
+                let methods = data
+                    .member_inventories
+                    .iter_mut()
+                    .find(|row| row.kind == archkeel_facts::vocab::MemberKind::Method)
+                    .expect("method inventory");
+                methods.status = InventoryStatus::Complete;
+                methods.reason = None;
+            }
+            symbols.push(page);
+        });
+        assert_eq!(verdict(&out, "SIG").0, want);
+    }
+}

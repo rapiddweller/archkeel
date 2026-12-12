@@ -31,7 +31,8 @@ use super::binders::Binders;
 use super::bound::Bound;
 use super::imports::Collected;
 use super::module_scopes::{Kind, Scope};
-use super::uses_scan::{Origin, Scan};
+use super::uses_scan::Scan;
+use proof::Origin;
 pub(crate) use state::Escapes;
 use state::{Binding, Site, Uses, NAMESPACE};
 
@@ -50,21 +51,38 @@ pub(super) fn escaped(
     (modules, binders, imports): Sources<'_>,
     (outside, outside_binders, outside_imports): Sources<'_>,
     bounds: &[Bound],
+    complete: bool,
 ) -> (Escapes, Vec<Escapes>) {
     let import_origins = origins(imports);
     let stars = (imports.records.iter().chain(&outside_imports.records))
         .filter(|record| record.data.data().binding.as_deref() == Some("*"))
         .map(|record| record.data.data().target_module.as_str().to_owned())
         .collect();
-    let imported_edges = import_origins.iter().flat_map(|((importer, _), targets)| {
-        targets.iter().map(|(target, _)| (*importer, *target))
-    });
+    // An outside importer has no checked binding in the proof table.
+    let module_routes = [imports, outside_imports]
+        .into_iter()
+        .flat_map(|source| {
+            source
+                .records
+                .iter()
+                .filter(|record| record.data.data().symbol.is_none())
+                .flat_map(|record| source.bound_modules(record))
+        })
+        .chain(
+            outside_imports
+                .records
+                .iter()
+                .map(|record| record.data.data().target_module.as_str()),
+        )
+        .collect();
     let unproven = proof::unproven(
         modules
             .iter()
             .zip(binders)
             .chain(outside.iter().zip(outside_binders)),
-        imported_edges,
+        &import_origins,
+        complete,
+        &module_routes,
         &stars,
     );
     let scan = Scan {

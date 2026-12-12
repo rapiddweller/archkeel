@@ -1,13 +1,20 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A live Contract read cannot fill a snapshot from an incomplete Core reply."""
+"""Keep declared intent and native results bound to the reviewed contract revision."""
 
 import json
 from pathlib import Path
 
 import pytest
-from test_explorer_review_query import make_repo, provider_ops, req, resolve_core_bin, scan_repo
+from test_explorer_review_query import (
+    make_repo,
+    node,
+    provider_ops,
+    req,
+    resolve_core_bin,
+    scan_repo,
+)
 from test_explorer_review_query import studio_assets as studio_assets
 
 from archkeel.cli import core_contract
@@ -85,3 +92,57 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
         assert not any(p["operation"] == "future" for p in held["planned_declarations"])
         assert held["findings"] == baseline["findings"]
         assert query(snap, root, "verdict", {}) == verdict
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("from app.provider.io import read\n", "FAIL"),
+        ("from app.provider.api import port\nport()\n", "PASS"),
+        ("def render(facts: str) -> str:\n    return facts\n", "PASS"),
+    ],
+)
+def test_review_separates_intent_from_import_evidence(
+    tmp_path: Path, core_bin: Path, monkeypatch: pytest.MonkeyPatch, source: str, expected: str
+) -> None:
+    root = tmp_path / "scope"
+    make_repo(
+        root,
+        source,
+        "from app.provider.io import read\ndef port():\n    return read()\n",
+        provider_ops(("port", None)),
+        (req(["api.port"]) if "port()" in source else node("consumer"))
+        | {"forbidden_responsibilities": ["Read files."]},
+        extra={"io.py": "def read():\n    return open('data').read()\n"},
+    )
+    path = root / ".archkeel.json"
+    contract = json.loads(path.read_text())
+    contract["rules"].append(
+        dict(
+            id="NO-IO",
+            include_type_checking=True,
+            kind="forbidden_dependency",
+            source="app.consumer",
+            target="app.provider.io",
+            rationale="Keep imports local.",
+            provenance=["AD-1.md"],
+            decided_by="architect",
+        )
+    )
+    path.write_text(json.dumps(contract))
+    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    current, digests = fp() or (None, None)
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider"},
+        current=current,
+        digests=digests,
+    )
+    assert review["design_intent"][0]["forbidden_responsibilities"] == ["Read files."]
+    rule = next(row for row in review["dependency_rules"] if row["id"] == "NO-IO")
+    assert rule["target"] == "app.provider.io" and rule["status"] == expected
+    assert rule["provenance"] == ["AD-1.md"] and rule["decided_by"] == "architect"
+    assert rule["rationale"] == "Keep imports local."
+    assert "effects" in review["enforcement_scope"]

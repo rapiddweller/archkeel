@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use archkeel_contract::Component;
+use archkeel_contract::{Component, RelationshipKind};
 use archkeel_model::{owner_of, Graph, Model, SymbolEntity, Symbols};
 
 use crate::crossing::port_matches;
@@ -144,7 +144,7 @@ impl UsesAudit {
         model: &Model,
         symbols: &Symbols,
         aliases: &ReexportAliases,
-        (source, target_id, ev, fact_id): (&Component, &str, &[String], Option<&str>),
+        (source, target_id, edge): (&Component, &str, &archkeel_model::SymbolEdge),
     ) {
         let Some(target) = entity_owner(model, symbols, target_id) else {
             return;
@@ -159,23 +159,37 @@ impl UsesAudit {
             return;
         };
         let sym = short_name_of(&target_entity.name);
+        let binding_operation = match edge.kind {
+            RelationshipKind::References => Some(false),
+            RelationshipKind::Calls | RelationshipKind::Creates => Some(true),
+            _ => None,
+        };
         let direct = covers_port(model, target, target_mod, sym) == Ok(true);
         let matched = if direct {
-            crate::crossing::find_req_match(model, source, target, |port| {
+            crate::crossing::find_req_match(model, source, target, binding_operation, |port| {
                 port_matches(port, target_mod, Some(sym), true)
             })
         } else {
             None
         }
-        .or_else(|| find_alias_req_match(source, target, model, aliases, &target_entity.name));
+        .or_else(|| {
+            find_alias_req_match(
+                source,
+                target,
+                model,
+                aliases,
+                &target_entity.name,
+                binding_operation,
+            )
+        });
         let Some((granted_op, uses_constrained)) = matched else {
             return;
         };
         self.push_covered(AccessDecision {
             rule: rule_id.to_owned(),
             verdict: AccessVerdict::Covered,
-            fact_id: fact_id.map(str::to_owned),
-            evidence: ev.to_vec(),
+            fact_id: edge.fact_id.clone(),
+            evidence: edge.evidence.clone(),
             source_component: source.label().as_text().to_owned(),
             target_component: target.label().as_text().to_owned(),
             observed_binding: Some(format!("{target_mod}:{sym}")),
@@ -206,8 +220,9 @@ fn find_alias_req_match(
     model: &Model,
     aliases: &ReexportAliases,
     target_qualified: &str,
+    binding_operation: Option<bool>,
 ) -> Option<(Option<String>, bool)> {
-    crate::crossing::find_req_match(model, source, target, |port| {
+    crate::crossing::find_req_match(model, source, target, binding_operation, |port| {
         let (p_mod, p_sym) = port.split_once(':')?;
         if owner_of(model, p_mod).and_then(|c| model.component_by_id(c)) != Some(target)
             || covers_port(model, target, p_mod, p_sym) != Ok(true)

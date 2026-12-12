@@ -103,9 +103,8 @@ fn unretired_capabilities(contract: &Contract, holds: &[Hold]) -> BTreeSet<&'sta
             sig_covered
                 && types.iter().any(|t| {
                     t.component == hold.component
-                        && t.name == hold.item
                         && t.lifecycle.is_none()
-                        && !t.methods.is_empty()
+                        && t.methods.iter().any(|method| method.operation == hold.item)
                 })
         }
         "Constant.type" => {
@@ -136,6 +135,7 @@ pub fn contract_hygiene(
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
     rows.add(hygiene_refs::namespace(contract, namespaces, sdk));
+    rows.add(hygiene_refs::external_types(contract, namespaces, model));
     public_rows(&mut rows, (contract, model), owners);
     rows.add(hygiene_refs::responsibility(contract));
     if contract

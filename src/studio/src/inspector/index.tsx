@@ -152,6 +152,8 @@ export function Inspector({
         </> : <Relations item={item} kind="call" direction="in" title="Observed callers" {...relationProps} />}
       </section> : null}
       {!callable && !typeDefinition ? <section aria-label="Purpose"><h3>Purpose</h3>
+        {item.kind === "component" && <p className="inspector-muted">Responsibilities describe design intent.
+          Check the rule scope and granted operations separately. An import check cannot prove the absence of file reads.</p>}
         {item.responsibilities === undefined ? <p className="inspector-muted">Unknown: Responsibilities are not published.</p> :
           item.responsibilities.length ? <ul>{item.responsibilities.map(text => <li key={text}>{text}</li>)}</ul> : <p>None (confirmed)</p>}
         <details><summary>Forbidden responsibilities</summary>

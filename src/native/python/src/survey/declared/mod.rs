@@ -126,7 +126,7 @@ impl<'m> Writer<'m, '_> {
                         self.binders,
                         (&local, self.project),
                     );
-                    let found = values::records(&mut self.scan, statement, bound, &reading);
+                    let found = values::records(&mut self.scan, statement, &reading, &self.out);
                     self.out.extend(found);
                 }
                 _ => {}

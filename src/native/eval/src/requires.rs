@@ -30,6 +30,21 @@ pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
     })
 }
 
+/// A guarded import can prove its written name without proving its runtime origin.
+pub(super) fn known_port_name(import: &Import) -> bool {
+    use archkeel_facts::vocab::RouteWithheld;
+    import.symbols_known()
+        && import.symbol() != Some("*")
+        && (!import.under_type_checking()
+            || import.symbol().is_none()
+            || import.written_binding() == Some(true)
+                && (import.route_complete()
+                    || matches!(
+                        import.route_withheld().0,
+                        Some((RouteWithheld::TypeCheckingReexport, _))
+                    )))
+}
+
 fn symbol_port(source: &Component, target: &Component) -> bool {
     source.requires().iter().flatten().any(|entry| {
         entry.component() == target.label()
@@ -67,7 +82,7 @@ fn reexported(source: &Component, model: &Model, reexports: &[(&str, &str)], mod
         owner.map_or_else(
             || has_grants(source),
             |provider| {
-                grant_covers(model, source, provider, |port| {
+                grant_covers(model, source, provider, None, |port| {
                     let module = port.split_once(':').map_or(port, |(module, _)| module);
                     Some(in_scope(facade, module))
                 }) == Some(true)
@@ -138,11 +153,10 @@ fn profile_crossings<'m>(
         if !symbols && symbol_port(source, target) {
             continue;
         }
-        let named = import.symbols_known()
-            && (!import.under_type_checking() || import.symbol().is_none())
-            && import.symbol() != Some("*");
+        let named = known_port_name(import);
         let (module, symbol) = (import.target_module(), import.symbol());
-        let mut grant = grant_covers(model, source, target, |port| {
+        let operation = import.binding_operation();
+        let mut grant = grant_covers(model, source, target, operation, |port| {
             port_matches(port, module, symbol, named)
         });
         if grant != Some(true) && named && import.route_complete() {
@@ -167,7 +181,7 @@ fn profile_crossings<'m>(
         let mut permission = both(grant, public);
         let assess = |publisher, module, symbol| {
             let publisher = model.component_by_id(publisher)?;
-            let grant = grant_covers(model, source, publisher, |port| {
+            let grant = grant_covers(model, source, publisher, operation, |port| {
                 port_matches(port, module, Some(symbol), symbols)
             });
             let public = covers_port(model, publisher, module, symbol).ok();
@@ -209,7 +223,7 @@ fn reexport_hop_granted<'a>(
             owner(module).and_then(|id| model.component_by_id(id)) == Some(target)
         });
     any_covered(routes.map(|(module, name)| {
-        grant_covers(model, source, target, |port| {
+        grant_covers(model, source, target, import.binding_operation(), |port| {
             port_matches(port, module, Some(name), true)
         })
     }))
@@ -273,7 +287,7 @@ pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
         && (source == target
             || (gap.no_name_route
                 && published_path(target, &gap.target, None, false, false)
-                && grant_covers(model, source, target, |port| {
+                && grant_covers(model, source, target, None, |port| {
                     port_matches(port, &gap.target, None, false)
                 }) == Some(true)))
 }
@@ -307,7 +321,7 @@ pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
             .component_by_id(from)
             .zip(model.component_by_id(to))
             .is_some_and(|(source, target)| {
-                grant_covers(model, source, target, |_| Some(false)) == Some(true)
+                grant_covers(model, source, target, None, |_| Some(false)) == Some(true)
             })
 }
 
