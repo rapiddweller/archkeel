@@ -111,7 +111,7 @@ fn push_crossings_holds<'m>(
     holds: &mut Vec<Reason>,
 ) {
     let unresolved = crossings
-        .filter(|site| site.from_written_doors && site.permission.is_none())
+        .filter(|site| site.from_written_doors && site.permission.verdict().is_none())
         .map(|site| (site.import, site.written_cause));
     if let Some(reason) = binding_reason(unresolved) {
         push_once(holds, reason);

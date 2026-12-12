@@ -140,9 +140,8 @@ pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
         .into_iter()
         .flat_map(|graph| graph.observed().effects());
     scoped_iter(
-        effects,
-        |id| !model.graph().windows().contains_key(id),
-        |module| reads(model, rule, module),
+        effects.filter(|(id, _)| !model.graph().windows().contains_key(*id)),
+        Scope::Rule(model, rule),
     )
 }
 
@@ -150,12 +149,12 @@ pub(crate) fn window_ids<'m, 'r>(
     model: &'m Model,
     rule: &'r Rule,
 ) -> impl Iterator<Item = &'m str> + use<'m, 'r> {
-    let reads = move |module: Option<&str>| reads(model, rule, module);
     crate::limits::rule_evidence(model, rule)
         .into_iter()
         .flat_map(|graph| graph.observed().effects())
         .filter(move |(id, effect)| {
-            model.graph().windows().contains_key(*id) && !met(effect, &reads).is_empty()
+            model.graph().windows().contains_key(*id)
+                && !met(effect, Scope::Rule(model, rule)).is_empty()
         })
         .map(|(id, _)| id)
 }
@@ -163,7 +162,6 @@ pub(crate) fn window_ids<'m, 'r>(
 /// The applied trojan horse declarations whose stated effect meets what `rule` reads (AD-664): a PASS of
 /// the rule holds only under their premise.
 pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
-    let reads = |module: Option<&str>| reads(model, rule, module);
     let applied = model.graph().trojan_horses().applied().iter();
     // The identity of `typing.Any` rests on every declared site, wherever it is (AD-1640).
     if matches!(rule, Rule::ForbiddenConstruct(rule)
@@ -172,7 +170,9 @@ pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
         return applied.collect();
     }
     applied
-        .filter(|trojan_horse| !met(trojan_horse.stated_effect(), &reads).is_empty())
+        .filter(|trojan_horse| {
+            !met(trojan_horse.stated_effect(), Scope::Rule(model, rule)).is_empty()
+        })
         .collect()
 }
 
@@ -204,19 +204,18 @@ pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
 
 /// Each gap with an effect: with one, the scope of the whole run is not complete.
 pub(crate) fn every(model: &Model) -> Option<Scoped> {
-    scoped_iter(model.effects(), |_| true, |_| ReadSet::ALL)
+    scoped_iter(model.effects(), Scope::All)
 }
 
 fn scoped_iter<'a>(
     effects: impl Iterator<Item = (&'a str, &'a GapEffect)>,
-    include: impl Fn(&str) -> bool,
-    reads: impl Fn(Option<&str>) -> ReadSet,
+    scope: Scope<'_>,
 ) -> Option<Scoped> {
     let mut ids = Vec::new();
     let mut seen = BTreeSet::new();
     let mut doubts = BTreeSet::new();
-    for (id, effect) in effects.filter(|(id, _)| include(id)) {
-        let met = met(effect, &reads);
+    for (id, effect) in effects {
+        let met = met(effect, scope);
         if !met.is_empty() {
             if seen.insert(id) {
                 ids.push(id.to_owned());
@@ -227,29 +226,39 @@ fn scoped_iter<'a>(
     Scoped::of(ids, doubts.into_iter().collect())
 }
 
-/// The facts that `effect` leaves unknown and that `reads` reads.
-fn met(effect: &GapEffect, reads: &impl Fn(Option<&str>) -> ReadSet) -> Vec<Doubt> {
+#[derive(Clone, Copy)]
+enum Scope<'a> {
+    All,
+    Rule(&'a Model, &'a Rule),
+}
+
+/// Intersect the effect with the facts needed by the rule or the whole scan.
+fn met(effect: &GapEffect, scope: Scope<'_>) -> Vec<Doubt> {
+    let selected = |module| match scope {
+        Scope::All => ReadSet::ALL,
+        Scope::Rule(model, rule) => reads(model, rule, module),
+    };
     match effect {
         GapEffect::Edges { sources } => sources
             .iter()
             .map(|name| name.as_str())
-            .filter(|module| reads(Some(module)).edges)
+            .filter(|module| selected(Some(module)).edges)
             .map(|module| Doubt::Edges(module.to_owned()))
             .collect(),
         GapEffect::Modules { modules } => modules
             .iter()
             .map(|name| name.as_str())
-            .filter(|module| reads(Some(module)).any())
+            .filter(|module| selected(Some(module)).any())
             .map(|module| Doubt::Code(module.to_owned()))
             .collect(),
         GapEffect::Symbols { modules } => modules
             .iter()
             .map(|name| name.as_str())
-            .filter(|module| reads(Some(module)).code)
+            .filter(|module| selected(Some(module)).code)
             .map(|module| Doubt::Symbols(module.to_owned()))
             .collect(),
         GapEffect::GlobalRead | GapEffect::EveryModule => {
-            let read = reads(None);
+            let read = selected(None);
             if !read.any() {
                 Vec::new()
             } else if matches!(effect, GapEffect::EveryModule) {
@@ -263,7 +272,7 @@ fn met(effect: &GapEffect, reads: &impl Fn(Option<&str>) -> ReadSet) -> Vec<Doub
         GapEffect::Layout { modules } => modules
             .iter()
             .map(|name| name.as_str())
-            .filter(|module| reads(Some(module)).layout)
+            .filter(|module| selected(Some(module)).layout)
             .map(|module| Doubt::Layout(module.to_owned()))
             .collect(),
     }

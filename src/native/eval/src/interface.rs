@@ -25,7 +25,7 @@ pub(crate) fn check(
     let written_holds = crate::written_coverage::holds_with_crossings(model, full_rule, &crossings);
     let mut violations: Vec<Violation> = crossings
         .into_iter()
-        .filter(|c| c.permission == Some(false))
+        .filter(|c| c.permission.verdict() == Some(false))
         .map(|c| {
             let (vid, rule_id, cited) = Cited::of(id, c.import);
             Violation::PrivateImport {

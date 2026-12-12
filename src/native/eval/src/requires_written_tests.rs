@@ -20,16 +20,25 @@ fn eval_facade_written_op() -> Vec<crate::Outcome> {
         "id": "api",
         "operations": [{"name": "ping", "binding": "native.facade:ping"}]
     }]);
+    let mut provider = node("provider");
+    provider["provides"] = json!([{
+        "id": "other",
+        "operations": [{"name": "unrelated", "binding": "native.provider:unrelated"}]
+    }]);
     let mut consumer = node("consumer");
     consumer["requires"] = json!([{
         "component": "facade",
         "rationale": "Call facade ping.",
         "through": ["api.ping"]
+    }, {
+        "component": "provider",
+        "rationale": "A different operation cannot explain the facade call.",
+        "through": ["other.unrelated"]
     }]);
     let root_bytes = root.to_string().into_bytes();
     let built = tree(&[
         ("", root),
-        ("crates/provider", node("provider")),
+        ("crates/provider", provider),
         ("crates/facade", facade),
         ("crates/consumer", consumer),
     ])

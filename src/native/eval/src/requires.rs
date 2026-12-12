@@ -12,9 +12,9 @@ use archkeel_model::{
 };
 
 use crate::crossing::{
-    any_covered, grant_covers, has_grants, port_matches, published_path, Crossing,
+    any_covered, covers_port, grant_covers, has_grants, published_path, Crossing, PortQuery,
 };
-use crate::provider_door::{covers_port, import_publication};
+use crate::provider_door::import_publication;
 use crate::violation::Violation;
 
 #[path = "requires_aliases.rs"]
@@ -80,10 +80,7 @@ fn reexported(source: &Component, model: &Model, reexports: &[(&str, &str)], mod
         owner.map_or_else(
             || has_grants(source),
             |provider| {
-                grant_covers(model, source, provider, None, |port| {
-                    let module = port.split_once(':').map_or(port, |(module, _)| module);
-                    Some(in_scope(facade, module))
-                }) == Some(true)
+                grant_covers(model, source, provider, None, PortQuery::Facade(facade)) == Some(true)
             },
         )
     };
@@ -148,9 +145,13 @@ fn profile_crossings<'m>(
         let named = known_port_name(import);
         let (module, symbol) = (import.target_module(), import.symbol());
         let operation = import.binding_operation();
-        let mut grant = grant_covers(model, source, target, operation, |port| {
-            port_matches(port, module, symbol, named)
-        });
+        let mut grant = grant_covers(
+            model,
+            source,
+            target,
+            operation,
+            PortQuery::Import(module, symbol, named),
+        );
         if grant != Some(true) && named && import.route_complete() {
             grant = any_covered([grant, reexport_hop_granted(import, source, target, model)]);
         }
@@ -181,7 +182,7 @@ fn profile_crossings<'m>(
             import,
             source,
             target,
-            permission,
+            permission: crate::crossing::Permission::Checked(permission),
             written_cause: None,
             from_written_doors: false,
         });
@@ -203,9 +204,13 @@ fn reexport_hop_granted(
             owner_of(model, module).and_then(|id| model.component_by_id(id)) == Some(target)
         });
     any_covered(routes.map(|(module, name)| {
-        grant_covers(model, source, target, import.binding_operation(), |port| {
-            port_matches(port, module, Some(name), true)
-        })
+        grant_covers(
+            model,
+            source,
+            target,
+            import.binding_operation(),
+            PortQuery::Import(module, Some(name), true),
+        )
     }))
 }
 
@@ -254,7 +259,7 @@ fn operand_port(
                 source,
                 publisher,
                 import.binding_operation(),
-                |port| port_matches(port, module, Some(symbol), symbols),
+                PortQuery::Import(module, Some(symbol), symbols),
             );
             let public = covers_port(model, publisher, module, symbol).ok();
             return Some(both(grant, public));
@@ -275,9 +280,13 @@ pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
         && (source == target
             || (gap.no_name_route
                 && published_path(target, &gap.target, None, false, false)
-                && grant_covers(model, source, target, None, |port| {
-                    port_matches(port, &gap.target, None, false)
-                }) == Some(true)))
+                && grant_covers(
+                    model,
+                    source,
+                    target,
+                    None,
+                    PortQuery::Import(&gap.target, None, false),
+                ) == Some(true)))
 }
 
 /// Keep the legacy coverage category. This does not discharge a rule's hold.
@@ -304,13 +313,8 @@ pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
     let [Some(from), Some(to)] = gap.owners else {
         return false;
     };
+    // A gap without a path cannot prove any cross-component grant.
     from == to
-        || model
-            .component_by_id(from)
-            .zip(model.component_by_id(to))
-            .is_some_and(|(source, target)| {
-                grant_covers(model, source, target, None, |_| Some(false)) == Some(true)
-            })
 }
 
 fn named(contract: &Contract, ends: [&String; 2]) -> bool {

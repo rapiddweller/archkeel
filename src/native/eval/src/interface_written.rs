@@ -17,7 +17,13 @@ pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<C
     doors
         .owned_sites(model)
         .filter_map(|site| interface_crossing(model, site))
-        .filter(|site| seen.insert((site.import.id(), site.permission, site.written_cause)))
+        .filter(|site| {
+            seen.insert((
+                site.import.id(),
+                site.permission.verdict(),
+                site.written_cause,
+            ))
+        })
         .collect()
 }
 
@@ -84,7 +90,7 @@ fn interface_crossing<'m>(model: &Model, site: WrittenCrossing<'m>) -> Option<Cr
         import,
         source,
         target,
-        permission,
+        permission: crate::crossing::Permission::Checked(permission),
         written_cause,
         from_written_doors: true,
     })

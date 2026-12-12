@@ -9,9 +9,8 @@ use std::collections::HashMap;
 use archkeel_contract::{Component, RelationshipKind};
 use archkeel_model::{owner_of, Graph, Model, SymbolEntity, Symbols};
 
-use crate::crossing::port_matches;
+use crate::crossing::{covers_port, PortQuery};
 use crate::decide::{AccessDecision, AccessVerdict};
-use crate::provider_door::covers_port;
 use crate::requires::requires_aliases::ReexportAliases;
 
 #[derive(Default)]
@@ -166,20 +165,23 @@ impl UsesAudit {
         };
         let direct = covers_port(model, target, target_mod, sym) == Ok(true);
         let matched = if direct {
-            crate::crossing::find_req_match(model, source, target, binding_operation, |port| {
-                port_matches(port, target_mod, Some(sym), true)
-            })
+            crate::crossing::find_req_match(
+                model,
+                source,
+                target,
+                binding_operation,
+                PortQuery::Import(target_mod, Some(sym), true),
+            )
         } else {
             None
         }
         .or_else(|| {
-            find_alias_req_match(
+            crate::crossing::find_req_match(
+                model,
                 source,
                 target,
-                model,
-                aliases,
-                &target_entity.name,
                 binding_operation,
+                PortQuery::Alias(aliases, &target_entity.name),
             )
         });
         let Some((granted_op, uses_constrained)) = matched else {
@@ -214,25 +216,6 @@ pub(crate) fn entity_module_of<'a>(symbols: &'a Symbols, entity_id: &str) -> Opt
         .or_else(|| symbols.get(entity_id)?.name.split('.').next())
 }
 
-fn find_alias_req_match(
-    source: &Component,
-    target: &Component,
-    model: &Model,
-    aliases: &ReexportAliases,
-    target_qualified: &str,
-    binding_operation: Option<bool>,
-) -> Option<(Option<String>, bool)> {
-    crate::crossing::find_req_match(model, source, target, binding_operation, |port| {
-        let (p_mod, p_sym) = port.split_once(':')?;
-        if owner_of(model, p_mod).and_then(|c| model.component_by_id(c)) != Some(target)
-            || covers_port(model, target, p_mod, p_sym) != Ok(true)
-        {
-            return Some(false);
-        }
-        aliases.equivalent(&port.replacen(':', ".", 1), target_qualified)
-    })
-}
-
 fn match_member_grant(
     source: &Component,
     target: &Component,
@@ -249,26 +232,30 @@ fn match_member_grant(
         .flatten()
         .filter(|entry| entry.component() == target.label())
     {
-        let Some(op) = crate::crossing::selector_match(
-            req.operation_and_module_ports(),
-            req.granted_operations(),
-            req.type_bindings(),
-            |port| {
-                let qual = port.replacen(':', ".", 1);
-                if qual == member.name || qual == owner_entity.name {
-                    return Some(true);
-                }
-                if aliases.equivalent(&qual, &owner_entity.name) == Some(true) {
-                    return Some(true);
-                }
-                if !port.contains(':') {
-                    return owner_mod.map(|m| archkeel_model::in_scope(m, port));
-                }
-                Some(false)
-            },
-        ) else {
-            continue;
+        let matches = |port: &str| {
+            let qual = port.replacen(':', ".", 1);
+            qual == member.name
+                || qual == owner_entity.name
+                || aliases.equivalent(&qual, &owner_entity.name) == Some(true)
+                || (!port.contains(':')
+                    && owner_mod.is_some_and(|m| archkeel_model::in_scope(m, port)))
         };
+        let op = req
+            .operation_and_module_ports()
+            .enumerate()
+            .find(|(_, selector)| matches(selector.as_text()))
+            .map(|(index, selector)| {
+                req.granted_operations()
+                    .get(index)
+                    .map_or(selector.as_text(), String::as_str)
+            })
+            .or_else(|| {
+                req.type_bindings()
+                    .iter()
+                    .find(|port| matches(port))
+                    .map(String::as_str)
+            });
+        let Some(op) = op else { continue };
         let alias_pub = req
             .operation_and_module_ports()
             .map(|port| port.as_text())
@@ -285,7 +272,7 @@ fn match_member_grant(
         let published_ok = owner_mod
             .is_some_and(|m| covers_port(model, target, m, owner_short) == Ok(true))
             || alias_pub;
-        return Some((op, !req.uses().is_empty(), published_ok));
+        return Some((Some(op.to_owned()), !req.uses().is_empty(), published_ok));
     }
     None
 }

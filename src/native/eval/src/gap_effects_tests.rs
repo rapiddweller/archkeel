@@ -480,3 +480,21 @@ fn check_neighbor_and_copies(approval: &crate::WindowApprovals, duplicate: bool)
         }
     }
 }
+
+#[test]
+fn global_reads_hold_the_scan_but_not_written_imports() -> Result<(), Box<dyn std::error::Error>> {
+    let contract = contract()?;
+    let model = model(&contract)?;
+    let complete = contract
+        .rules()
+        .iter()
+        .find(|r| head_of(r).id().as_text() == "EXTERNAL-COMPLETE")
+        .ok_or("missing rule")?;
+    let effect = archkeel_facts::data::GapEffect::GlobalRead;
+    assert!(super::met(&effect, super::Scope::Rule(&model, complete)).is_empty());
+    let sites = [("b", &effect), ("a", &effect), ("b", &effect)];
+    let all = super::scoped_iter(sites.into_iter(), super::Scope::All).ok_or("lost global read")?;
+    assert_eq!(all.ids(), &["b", "a"]);
+    assert_eq!(all.doubts(), &[archkeel_model::Doubt::GlobalRead]);
+    Ok(())
+}
