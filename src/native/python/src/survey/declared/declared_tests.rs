@@ -239,6 +239,8 @@ fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>
         (&mut evidence, &Project::empty()),
     );
     let none = std::collections::HashSet::new();
+    let mut writes = ClassWrites::default();
+    writes.add(&module.tree);
     let context = Context::collect(
         (
             std::slice::from_ref(&module),
@@ -248,6 +250,7 @@ fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>
         &[],
         (&none, &none),
         (&[], &none),
+        &writes,
     );
     let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
     (sites.calls, sites.references.len())
@@ -314,6 +317,8 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
         (&mut evidence, &Project::empty()),
     );
     let none = std::collections::HashSet::new();
+    let mut writes = ClassWrites::default();
+    writes.add(&module.tree);
     let context = Context::collect(
         (
             std::slice::from_ref(&module),
@@ -323,6 +328,7 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
         &[],
         (&none, &none),
         (&[], &none),
+        &writes,
     );
     let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
     let calls = sites

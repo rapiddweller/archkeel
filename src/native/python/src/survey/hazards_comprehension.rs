@@ -27,6 +27,7 @@ use ruff_python_ast::name::Name;
 
 use super::trojan_horse::Site;
 use crate::survey::binders::Binders;
+use crate::survey::class_writes::WRITERS;
 use crate::survey::hazards_names::{attribute_trojan_horse, module_hazard, DYNAMIC, RUNTIME};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
@@ -119,9 +120,6 @@ pub(in crate::survey) fn trojans(
     walk.found
 }
 
-/// The access forms that write or delete an attribute.
-const WRITING: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
-
 /// The builtins that read, write or list attributes by a name (`vars` lists them).
 const BUILTIN_ACCESS: [&str; 4] = ["getattr", "setattr", "delattr", "vars"];
 const STATIC_READ: &str = "getattr_static";
@@ -193,7 +191,7 @@ impl Trojans<'_> {
     fn record(&mut self, kind: &str, range: TextRange) {
         let statement = self.statement.unwrap_or(range);
         self.found.push(Site::plain(
-            if WRITING.contains(&kind) || kind == STATIC_READ {
+            if WRITERS.contains(&kind) || kind == STATIC_READ {
                 RUNTIME
             } else {
                 DYNAMIC
@@ -277,7 +275,7 @@ impl<'a> Trojans<'_> {
         // A write by a literal name still writes an attribute of a value that the scan cannot
         // read (a package, say): it is a window at its site (AD-2260 rules 6 and 10).
         let site = site.filter(|(kind, _, name)| {
-            !plain_literal(name) || WRITING.contains(kind) || self.named(name)
+            !plain_literal(name) || WRITERS.contains(kind) || self.named(name)
         });
         if let Some((kind, _, _)) = site {
             self.record(kind, call.range());

@@ -25,6 +25,7 @@ pub(super) struct MemberResolver<'a> {
     pub annotation_hidden: &'a HashSet<String>,
     pub bindings: &'a LocalBindings<'a>,
     pub attr_uses: &'a AttributeUses<'a>,
+    pub module_uses: &'a AttributeUses<'a>,
 }
 
 /// Target provenance of a deterministically resolved Python attribute access.
@@ -64,9 +65,33 @@ impl MemberResolver<'_> {
             .is_some_and(|names| names.contains(member))
     }
 
+    fn replaced(&self, attr: &ExprAttribute) -> bool {
+        let Expr::Name(receiver) = &*attr.value else {
+            return false;
+        };
+        let name = receiver.id.as_str();
+        let member = attr.attr.as_str();
+        if self.attr_uses.replaced(name, member) {
+            return true;
+        }
+        let annotation = self
+            .bindings
+            .param_annotations
+            .get(name)
+            .or_else(|| self.bindings.local_annotations.get(name));
+        let Some(Expr::Name(class)) = annotation else {
+            return false;
+        };
+        let class = class.id.as_str();
+        self.attr_uses.replaced(class, member) || self.module_uses.replaced(class, member)
+    }
+
     /// Resolve `attr` (`recv.member`) deterministically when `recv` is a proven module, class,
     /// constructor, typed binding, literal, or unshadowed `self` receiver.
     pub(super) fn resolve_attr(&self, attr: &ExprAttribute) -> Option<ResolvedAttr> {
+        if self.replaced(attr) {
+            return None;
+        }
         let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             return match module_ref {
@@ -190,9 +215,9 @@ impl MemberResolver<'_> {
             return None;
         }
         let found = if let Some(val) = value {
-            // An unannotated `x = C()` keeps `x.m()` without a constructor-inferred target
-            // (`python_tests.rs`); direct `C().m()`, `x: C = C()`, and typed returns still resolve.
-            if self.is_direct_class_constructor(val) {
+            // Keep imported constructors unbound. A sole plain class in this
+            // module can establish that its method stays inside the component.
+            if self.unproven_constructor(pos, val) {
                 None
             } else {
                 self.infer_expr_type(val, seen)
@@ -206,7 +231,7 @@ impl MemberResolver<'_> {
         found
     }
 
-    fn is_direct_class_constructor(&self, expr: &Expr) -> bool {
+    fn unproven_constructor(&self, pos: TextSize, expr: &Expr) -> bool {
         let Expr::Call(call) = expr else {
             return false;
         };
@@ -214,7 +239,13 @@ impl MemberResolver<'_> {
             Expr::Name(name) => self
                 .context
                 .resolve(name.id.as_str(), self.module, self.hidden)
-                .is_some_and(|(_, sym)| sym.class),
+                .is_some_and(|(target, sym)| {
+                    sym.class
+                        && (!sym.default_instance
+                            || self.bindings.immediate_receiver != Some(pos)
+                            || !call.arguments.is_empty()
+                            || target != format!("{}.{}", self.module, name.id))
+                }),
             Expr::Attribute(attr) => self
                 .resolve_module_expr(&attr.value)
                 .and_then(|m| {
@@ -269,6 +300,9 @@ impl MemberResolver<'_> {
     }
 
     fn infer_attr_call(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        if self.replaced(attr) {
+            return None;
+        }
         let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             return self.infer_module_attr_call(&module_ref, member);
@@ -292,6 +326,9 @@ impl MemberResolver<'_> {
     }
 
     fn infer_attr_type(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        if self.replaced(attr) {
+            return None;
+        }
         let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             let module_name = module_ref.local_name()?;

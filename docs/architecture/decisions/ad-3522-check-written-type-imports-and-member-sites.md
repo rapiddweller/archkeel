@@ -57,3 +57,37 @@ A quoted type has no proven binding here. A local assignment can hide a module n
 This is evidence about declarations. Runtime changes to mutable values remain outside
 the type proof. The re-export CLI tests check the allowed member, its forbidden sibling,
 shadowing, quoted types and variadic parameters.
+
+## Local instances and changed receivers
+
+For an untyped local variable, accept a sole construction of a plain class in the same
+module only if the class has no base, decorator or special method. Use the existing
+class write inventory to exclude changed allocation, class identity and methods.
+A computed write through an object namespace can change any method.
+Keep even unrelated local constructions open when this write is present.
+An imported constructor does not supply this proof.
+
+Limit the proof to a two-statement function. Assign the result of a no-argument
+construction and return a direct method call without arguments on that receiver.
+An argument could expose the class before the next invocation.
+A method can expose its class through its receiver on a previous call. Accept
+only methods with a literal return, a bare return, a string literal or a pass statement.
+The lookup must precede any other operation on the receiver. A closure or a prior
+method could pass it to unknown code. The class write inventory must see just one read of the class name.
+Include defaults, decorators and nested bodies. A second read, an attribute with
+the same spelling or a named import can veto the proof even in an unrelated module.
+A namespace lookup can expose a class without spelling its name. Withhold this
+proof on indirect reads, including read-only mappings and aliases of globals.
+Only the resolved local binding can establish identity. The decorator control places
+the decorator on a separate definition. AD-518 excludes the body of a function
+that a decorator can replace from this declaration index. The test makes no claim
+about coverage inside such a function.
+
+Record attribute writes and deletes in the body that already collects reads. A changed
+member, a changed class or an alias that can write the receiver can invalidate the target.
+Keep the access site undecided. A separate proven violation still takes precedence.
+This is a body-wide test. It can hold a read before a later write. It does not follow
+arbitrary value flow, containers or effects in called functions.
+
+The Orders matrix compares M-local-member with M-replaced-member. Both activate a type
+grant. Check REQUIRES-COMPLETE separately from the hygiene holds and the write window.

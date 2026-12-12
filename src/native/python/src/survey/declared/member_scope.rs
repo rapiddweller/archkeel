@@ -14,7 +14,7 @@ use archkeel_facts::vocab::{Area, EvidenceClass, MethodKind};
 use archkeel_facts::Record;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFor, StmtFunctionDef};
-use ruff_text_size::{Ranged, TextSize};
+use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::super::members::method_kind;
 use super::super::reader::Reader;
@@ -88,17 +88,63 @@ pub(super) fn record<D>(
 pub(super) struct AttributeUses<'a> {
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
     pub comp_iters: HashMap<TextSize, &'a Expr>,
-    callees: HashSet<usize>,
+    callees: HashSet<TextRange>,
+    writes: HashSet<(&'a str, Option<&'a str>)>,
+    writer_aliases: Option<&'a HashSet<String>>,
+    aliases: Vec<(&'a str, &'a str)>,
     comp_stack: Vec<(&'a str, Option<&'a Expr>)>,
     dead: bool,
 }
 
 impl<'a> AttributeUses<'a> {
     /// Collect all non-call `ExprAttribute` loads and comprehension bindings of `body`.
-    pub(super) fn of(body: &'a [Stmt]) -> Self {
-        let mut found = Self::default();
+    pub(super) fn of(body: &'a [Stmt], writer_aliases: Option<&'a HashSet<String>>) -> Self {
+        let mut found = Self {
+            writer_aliases,
+            ..Self::default()
+        };
         found.visit_body(body);
+        if found.writes.is_empty() || found.aliases.is_empty() {
+            return found;
+        }
+        let mut changed: HashSet<_> = found.writes.iter().map(|(name, _)| *name).collect();
+        for &(alias, original) in found.aliases.iter().rev() {
+            if changed.contains(alias) && changed.insert(original) {
+                found.writes.insert((original, None));
+            }
+        }
         found
+    }
+
+    // A computed name may replace any member on this receiver.
+    pub(super) fn replaced(&self, name: &str, member: &str) -> bool {
+        self.writes.contains(&(name, None)) || self.writes.contains(&(name, Some(member)))
+    }
+
+    fn alias(&mut self, targets: &'a [Expr], value: &'a Expr) {
+        let Expr::Name(original) = value else { return };
+        for target in targets {
+            if let Expr::Name(alias) = target {
+                self.aliases.push((alias.id.as_str(), original.id.as_str()));
+            }
+        }
+    }
+
+    fn record_writer_call(&mut self, call: &'a ruff_python_ast::ExprCall) {
+        if let Expr::Attribute(attr) = &*call.func {
+            self.record_write(&attr.value, None);
+        }
+        if let [receiver, key, ..] = call.arguments.args.as_ref() {
+            let member = key.as_string_literal_expr().map(|text| text.value.to_str());
+            self.record_write(receiver, member);
+        }
+    }
+
+    fn record_write(&mut self, receiver: &'a Expr, member: Option<&'a str>) {
+        if let Expr::Name(name) = receiver {
+            let exact = member.filter(|m| !matches!(*m, "__class__" | "__dict__"));
+            self.writes.insert((name.id.as_str(), exact));
+        }
     }
 
     fn within(&mut self, dead: bool, body: &'a [Stmt]) {
@@ -190,6 +236,15 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
+            Stmt::Assign(node) => self.alias(&node.targets, &node.value),
+            Stmt::AnnAssign(node) => {
+                if let Some(value) = &node.value {
+                    self.alias(std::slice::from_ref(&*node.target), value);
+                }
+            }
+            _ => {}
+        }
+        match stmt {
             Stmt::FunctionDef(_) | Stmt::ClassDef(_) => {}
             Stmt::If(node) => {
                 self.visit_expr(&node.test);
@@ -244,15 +299,21 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                 return;
             }
             Expr::Call(call) => {
-                if let Expr::Attribute(attr) = &*call.func {
-                    self.callees.insert(std::ptr::from_ref(attr).addr());
+                let aliased = matches!(&*call.func, Expr::Name(n)
+                    if self.writer_aliases.is_some_and(|aliases| aliases.contains(n.id.as_str())));
+                if aliased || crate::survey::class_writes::writer(&call.func) {
+                    self.record_writer_call(call);
+                }
+                if matches!(&*call.func, Expr::Attribute(_)) {
+                    self.callees.insert(call.func.range());
                 }
             }
-            Expr::Attribute(attr)
-                if attr.ctx == ExprContext::Load
-                    && !self.callees.contains(&std::ptr::from_ref(attr).addr()) =>
-            {
-                self.attributes.push((attr, self.dead));
+            Expr::Attribute(attr) => {
+                if attr.ctx != ExprContext::Load {
+                    self.record_write(&attr.value, Some(attr.attr.as_str()));
+                } else if !self.callees.remove(&attr.range()) {
+                    self.attributes.push((attr, self.dead));
+                }
             }
             Expr::Name(name) if name.ctx == ExprContext::Load => {
                 if let Some(iter) = self.comp_binding(name.id.as_str()) {
@@ -265,8 +326,28 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
     }
 }
 
+/// Only the immediate lookup in a two-statement body is independent of
+/// intervening effects, including callbacks, closures and escaped aliases.
+/// The caller separately proves the sole binding and default construction.
+fn immediate_receiver(body: &[Stmt]) -> Option<TextSize> {
+    let [Stmt::Assign(_), Stmt::Return(result)] = body else {
+        return None;
+    };
+    let Expr::Call(call) = result.value.as_deref()? else {
+        return None;
+    };
+    let Expr::Attribute(attr) = &*call.func else {
+        return None;
+    };
+    if !call.arguments.is_empty() {
+        return None;
+    }
+    Some(attr.value.as_name_expr()?.start())
+}
+
 /// Parameter annotations and sole local bindings of one body.
 pub(super) struct LocalBindings<'a> {
+    pub(super) immediate_receiver: Option<TextSize>,
     pub param_annotations: HashMap<&'a str, &'a Expr>,
     pub first_param: Option<&'a str>,
     pub local_annotations: HashMap<&'a str, &'a Expr>,
@@ -326,6 +407,7 @@ impl<'a> LocalBindings<'a> {
             );
         }
         Self {
+            immediate_receiver: immediate_receiver(body),
             param_annotations: HashMap::new(),
             first_param: None,
             local_annotations,

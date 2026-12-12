@@ -11,19 +11,26 @@
 //! its value is a class, so each attribute store counts. A store with a computed name, and a use
 //! of `setattr` or `__setattr__` as a value, can write any name.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+use archkeel_facts::{ImportFact, Record};
 
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
 
 /// The functions that write an attribute by a name in an argument.
-const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
+pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
 
 /// The attribute names that the files store, or every name.
 #[derive(Default)]
 pub(crate) struct ClassWrites {
     names: HashSet<String>,
+    // A second read may expose a class to opaque code. Counts only veto a
+    // resolved construction. Matching names never establish identity.
+    reads: HashMap<Name, usize>,
+    // Extracting a value can expose a class even when the mapping is unchanged.
+    indirect_read: bool,
     any: bool,
     /// A store through a namespace (`vars(x)[k]`, `x.__dict__[k]`, `sys.modules[k]`,
     /// `globals()[k]`) or code run from a text: it can change any name of any module (AD-782).
@@ -53,6 +60,42 @@ impl ClassWrites {
         self.namespace |= imports_from(tree, "sys", "modules");
     }
 
+    /// A local construction is usable only if the class has no executable
+    /// hooks and a write through another name cannot change the result.
+    pub(super) fn preserves_instance(&self, node: &ruff_python_ast::StmtClassDef) -> bool {
+        !self.namespace
+            && !self.indirect_read
+            && self.reads.get(&node.name.id) == Some(&1)
+            && ![
+                "__new__",
+                "__class__",
+                "__getattribute__",
+                "__bases__",
+                "__init__",
+            ]
+            .iter()
+            .any(|name| self.can_write(name))
+            && node.arguments.is_none()
+            && node.decorator_list.is_empty()
+            && node.body.iter().all(|stmt| match stmt {
+                Stmt::FunctionDef(f) => {
+                    f.decorator_list.is_empty()
+                        && !f.name.as_str().starts_with("__")
+                        && !self.can_write(f.name.as_str())
+                        // An earlier invocation could expose the class through self.
+                        && f.body.iter().all(|stmt| match stmt {
+                            Stmt::Pass(_) => true,
+                            Stmt::Return(ret) => ret.value.as_deref().is_none_or(Expr::is_literal_expr),
+                            Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
+                            _ => false,
+                        })
+                }
+                Stmt::Pass(_) => true,
+                Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
+                _ => false,
+            })
+    }
+
     /// True when a class namespace can get `name` after the class statement.
     pub(crate) fn can_write(&self, name: &str) -> bool {
         self.any || self.names.contains(name)
@@ -76,23 +119,37 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
 struct Walk<'w>(&'w mut ClassWrites);
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        if let Stmt::ImportFrom(import) = stmt {
+            for alias in &import.names {
+                self.record_read(&alias.name.id);
+            }
+        }
+        visitor::walk_stmt(self, stmt);
+    }
+
     fn visit_expr(&mut self, expr: &'a Expr) {
+        // This walk includes parameters, decorators, annotations and nested bodies.
+        let read = match expr {
+            Expr::Name(name) if name.ctx == ExprContext::Load => Some(&name.id),
+            Expr::Attribute(attr) if attr.ctx == ExprContext::Load => Some(&attr.attr.id),
+            _ => None,
+        };
+        if let Some(name) = read {
+            self.record_read(name);
+        }
         if self.namespace_form(expr) {
             return;
         }
         match expr {
             // A read of a namespace: an item load, or a method that does not change it.
             Expr::Subscript(node) if node.ctx == ExprContext::Load && namespace(&node.value) => {
-                self.visit_expr(&node.slice);
+                self.read(expr);
                 return;
             }
             Expr::Call(node) if read_of_namespace(&node.func) => {
-                for argument in &node.arguments.args {
-                    self.visit_expr(argument);
-                }
-                for keyword in &node.arguments.keywords {
-                    self.visit_expr(&keyword.value);
-                }
+                self.read(&node.func);
+                self.visit_arguments(node);
                 return;
             }
             // Any other use of a namespace can change it, and so can code run from a text.
@@ -103,12 +160,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             Expr::Call(node) if writer(&node.func) => {
                 self.call(node);
                 // The callee is read here; its arguments can hold more stores.
-                for argument in &node.arguments.args {
-                    self.visit_expr(argument);
-                }
-                for keyword in &node.arguments.keywords {
-                    self.visit_expr(&keyword.value);
-                }
+                self.visit_arguments(node);
                 return;
             }
             // A writer used as a value can be called with any name.
@@ -197,11 +249,22 @@ impl Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn record_read(&mut self, name: &Name) {
+        let id = name.as_str();
+        self.0.indirect_read |= super::hazards_names::BUILTIN_TROJAN_HORSES.contains(&id)
+            || (id.starts_with("__") && id.ends_with("__"))
+            || matches!(id, "vars" | "getattr" | "f_globals" | "f_locals");
+        if !self.0.indirect_read {
+            *self.0.reads.entry(name.clone()).or_default() += 1;
+        }
+    }
+
     /// A namespace that a statement reads: its receiver and arguments can still hold a store.
     fn read(&mut self, expr: &Expr) {
+        self.0.indirect_read = true;
         match expr {
-            Expr::Attribute(node) => self.read(&node.value),
-            Expr::Subscript(node) => {
+            Expr::Attribute(node) if namespace(expr) => self.read(&node.value),
+            Expr::Subscript(node) if namespace(expr) => {
                 self.read(&node.value);
                 self.visit_expr(&node.slice);
             }
@@ -239,11 +302,40 @@ impl Walk<'_> {
     }
 }
 
+/// A possible write matters even through ambiguous or function-local imports.
+/// Follow each import edge at most once, including cycles and renamed re-exports.
+pub(super) fn writer_aliases(records: &[Record<ImportFact>]) -> HashMap<String, HashSet<String>> {
+    let mut consumers = HashMap::new();
+    for record in records {
+        let data = record.data.data();
+        if let (Some(symbol), Some(binding)) = (data.symbol.as_deref(), data.binding.as_deref()) {
+            consumers
+                .entry((data.target_module.as_str(), symbol))
+                .or_insert_with(Vec::new)
+                .push((data.source_module.as_str(), binding));
+        }
+    }
+    let mut aliases: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut pending: Vec<_> = WRITERS.iter().map(|name| ("builtins", *name)).collect();
+    while let Some(writer) = pending.pop() {
+        if let Some(imports) = consumers.remove(&writer) {
+            for (module, binding) in imports {
+                aliases
+                    .entry(module.to_owned())
+                    .or_default()
+                    .insert(binding.to_owned());
+                pending.push((module, binding));
+            }
+        }
+    }
+    aliases
+}
+
 /// True for `setattr`, `delattr` or an attribute `__setattr__` or `__delattr__`.
-fn writer(expr: &Expr) -> bool {
+pub(super) fn writer(expr: &Expr) -> bool {
     match expr {
         Expr::Name(name) => WRITERS[..2].contains(&Name::as_str(&name.id)),
-        Expr::Attribute(node) => WRITERS[2..].contains(&Identifier::as_str(&node.attr)),
+        Expr::Attribute(node) => WRITERS.contains(&Identifier::as_str(&node.attr)),
         _ => false,
     }
 }

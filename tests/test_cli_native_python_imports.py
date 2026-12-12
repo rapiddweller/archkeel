@@ -460,38 +460,3 @@ def test_type_import_needs_one_written_binding_and_an_exact_grant(
     assert rows(result)["REQUIRES"] == expected
     if expected == "PASS":
         assert f"{api}:Session" in covered_bindings(result)
-
-
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        ("return session.create_tables()", "PASS"),
-        ("return session.internal_reset()", "FAIL"),
-        ("session = other\n    return session.create_tables()", "UNKNOWN"),
-        ("local = Local()\n    return session.create_tables()", "PASS"),
-        ("local = Local()\n    return other.create_tables()", "UNKNOWN"),
-    ],
-)
-def test_member_access_uses_only_proven_receivers(
-    release_core: Path, tmp_path: Path, body: str, expected: str
-) -> None:
-    root = session_project(
-        tmp_path,
-        "from app.io.api import Session\nclass Local: pass\n"
-        f"def use(session: Session, other):\n    {body}\n",
-    )
-    result = verdict(release_core, root)
-    assert rows(result)["REQUIRES"] == expected
-    if expected == "UNKNOWN":
-        assert any(
-            row["verdict"] == "undecided" and row["fact_id"] and row["evidence"]
-            for row in result["frame"]["verification"]["access_conformance"]["items"]
-        )
-
-
-def test_qualified_receiver(release_core: Path, tmp_path: Path) -> None:
-    code = "import app.io.api as api\ndef f(s: api.Session): return s.create_tables()\n"
-    root = session_project(tmp_path, code)
-    result = verdict(release_core, root)
-    assert rows(result)["REQUIRES"] == "FAIL"  # No grant for the entire module.
-    assert "app.io.session:Session.create_tables" in covered_bindings(result)

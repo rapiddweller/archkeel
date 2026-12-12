@@ -431,6 +431,7 @@ fn declarations(
         imports,
         sets,
         (targets, written),
+        writes,
     );
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
