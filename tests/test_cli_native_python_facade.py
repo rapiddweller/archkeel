@@ -1,0 +1,91 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""An exact grant cannot supply a missing Python facade binding (#2630)."""
+
+from pathlib import Path
+
+import pytest
+from test_cli_native_python_imports import rows, verdict
+from v6_projects import project, rule
+from v6_tree import node, provides
+
+
+@pytest.mark.parametrize("guarded", [False, True])
+@pytest.mark.parametrize(
+    ("origin", "name", "expected", "decision"),
+    [
+        ("class Page:\n    skip: int\n", "Page", "PASS", "covered"),
+        ("def read(): pass\n", "read", "PASS", "covered"),
+        ("class Other: pass\n", "Page", "UNKNOWN", "undecided"),
+        ("class Page: pass\ndel Page\n", "Page", "UNKNOWN", "undecided"),
+        ("", "read", "UNKNOWN", "undecided"),
+        ("class Other: pass\n", "Other", "FAIL", None),
+        ("class Other: pass\n", "Page, Other", "FAIL", "undecided"),
+    ],
+)
+def test_facade_binding(
+    release_core: Path,
+    tmp_path: Path,
+    guarded: bool,
+    origin: str,
+    name: str,
+    expected: str,
+    decision: str | None,
+) -> None:
+    use = f"from app.lib.api import {name}\n"
+    if guarded:
+        use = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    " + use
+    lib = node(
+        "lib",
+        provides=provides({"read": "app.lib.api:read"}),
+        types=[
+            {
+                "kind": "record",
+                "name": "Page",
+                "binding": "app.lib.api:Page",
+                "fields": [{"name": "skip", "type": "integer"}],
+            }
+        ],
+    )
+    client = node(
+        "cli",
+        requires=[
+            {
+                "component": "lib",
+                "through": ["api.read"],
+                "rationale": "Read one page.",
+                "uses": [{"type": "Page", "members": []}],
+            }
+        ],
+    )
+    root = project(
+        tmp_path,
+        "python",
+        {
+            "src/app/__init__.py": "",
+            "src/app/lib/__init__.py": "",
+            "src/app/lib/data.py": origin,
+            "src/app/lib/api.py": f"from app.lib.data import {name}\n",
+            "src/app/cli/__init__.py": "",
+            "src/app/cli/use.py": use,
+        },
+        rules=[rule("DEP", "complete_requires")],
+        nodes={"src/app/lib": lib, "src/app/cli": client},
+    )
+    result = verdict(release_core, root)
+    selected = name.split(", ")[0]
+    accesses = result["frame"]["verification"]["access_conformance"]["items"]
+    matching = [
+        row["verdict"]
+        for row in accesses
+        if row["source_component"] == "cli" and row["observed_binding"] == f"app.lib.api:{selected}"
+    ]
+    assert rows(result)["DEP"] == expected
+    if expected == "FAIL":
+        assert any(
+            row["source_component"] == "cli" and row["target"] == "app.lib.api:Other"
+            for row in result["frame"]["details"]["DEP"]
+        )
+    if decision is not None:
+        assert matching == [decision], accesses

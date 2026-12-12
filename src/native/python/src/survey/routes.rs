@@ -121,6 +121,11 @@ pub(crate) fn resolve(
         let cause = if skipped {
             Some((RouteWithheld::AmbiguousReexport, None))
         } else if let Some(hop) = chain.iter().find(|hop| uncertain.contains(*hop)) {
+            // A sole import in a facade cannot establish a name that its source does
+            // not bind. Keep the written site and the reason for the missing proof.
+            if data.written_binding == Some(true) {
+                data.written_binding = Some(false);
+            }
             Some((RouteWithheld::UncertainHop, Some(hop.clone())))
         } else if let Some(module) = chain
             .iter()
