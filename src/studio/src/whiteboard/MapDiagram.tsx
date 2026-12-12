@@ -9,7 +9,7 @@ import { ViolationContext } from "../workspace/violation-context.js";
 import { itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
-import { buildLayoutGraph, connectionAnchors, denseRelationLimit, focusMap, isWithin, packMap, packedRoute, pageItems } from "./layout.js";
+import { buildLayoutGraph, connectionAnchors, denseRelationLimit, focusMap, isWithin, pageItems } from "./layout.js";
 import type { Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
@@ -78,7 +78,7 @@ function InitialView({
 
 function Diagram({
   layout, response, facet, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
-  positions, onMove, edge, bundle, relationshipContext, neighborFocus = "all", onFitGroup, viewport, viewportRestoreKey, onViewportChange, focusId,
+  positions, onMove, edge, bundle, relationshipContext, neighborFocus = "all", onFitGroup, getViewport, viewportRestoreKey, onViewportChange, focusId,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
@@ -89,7 +89,6 @@ function Diagram({
   const key = `${response.snapshot}:${response.parent}`;
   const layoutKey = `explore:${response.parent}`;
   const items = useMemo(() => pageItems(response), [response]);
-  const packed = packMap(response, relations.length);
   const reading = neighborFocus !== "all";
   const initial = useMemo(() => {
     const groups = new Set(response.groups.map((group) => group.id));
@@ -179,29 +178,25 @@ function Diagram({
   }, [focusId, items, neighborFocus, response.groups, stubIds]);
   const edges = useMemo(() => {
     const moved = new Set<string>();
-    const placed = new Map(layout.nodes.map(node => [node.id, node]));
     for (const { id, position, parentId } of layout.nodes) {
       const current = byId.get(id)?.position;
       if (current?.x !== position.x || current?.y !== position.y || (parentId && moved.has(parentId))) moved.add(id);
     }
     const active = selectedId ?? hovered;
-    return relations.map((bundle, index) => {
+    return relations.map(bundle => {
       const { source, target } = bundle;
       const id = bundleId(bundle);
       const matchesContext = Boolean(relationshipContext && bundleMatchesContext(bundle, relationshipContext, items));
       const focused = id === selectedEdge || matchesContext || source.id === active || target.id === active;
-      const start = placed.get(source.id);
-      const end = placed.get(target.id);
       let route = layout.routes.get(id);
       if (moved.has(source.id) || moved.has(target.id)) route = undefined;
-      else if (packed && start && end) route = packedRoute(start, end, index);
       const muted = !focused && (highlighted !== null || (!layers && relations.length > denseRelationLimit));
       return mapEdge(
         bundle, route, focused, muted, inspect,
         violations.has(`${source.id}\u0000${target.id}`), directionFor(bundle),
       );
     });
-  }, [byId, directionFor, highlighted, hovered, inspect, items, layers, layout, packed, relationshipContext, selectedEdge, selectedId, violations, relations]);
+  }, [byId, directionFor, highlighted, hovered, inspect, items, layers, layout, relationshipContext, selectedEdge, selectedId, violations, relations]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
   const focusSelected = () => {
     if (!selected || !fitView) return;
@@ -258,7 +253,7 @@ function Diagram({
           </button>}
         </section>
       </Panel>}
-      <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${layout.nodes.length}`} viewport={neighborFocus === "all" ? viewport : null}
+      <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${layout.nodes.length}`} viewport={neighborFocus === "all" ? getViewport?.() : null}
         viewportRestoreKey={viewportRestoreKey} onViewportChange={neighborFocus === "all" ? onViewportChange : undefined} />
       <Background gap={20} color="var(--wb-dot, #344557)" />
       <Controls showInteractive={false}>
@@ -297,7 +292,7 @@ export function MapDiagram(props: PageProps) {
   const focusMode = facet === "structure" ? "all" : props.neighborFocus ?? "all";
   const focusId = props.neighborAnchor?.id ?? null;
   const activeFocusId = focusMode === "all" ? null : focusId;
-  const dense = facet === "imports" && lines.length > denseRelationLimit && !layers && internal.size === 0;
+  const dense = lines.length > denseRelationLimit && !layers && internal.size === 0;
   const [wholeMap, setWholeMap] = useState(false);
   const [chosenAnchor, setChosenAnchor] = useState<string | null>(null);
   const anchors = useMemo(() => dense ? connectionAnchors(lines) : [], [dense, lines]);
@@ -314,7 +309,8 @@ export function MapDiagram(props: PageProps) {
     [anchor, anchored, chunkSize, internal, mode, offset, page, reading]);
   const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow, reading), [collapsed, focused, narrow, reading]);
   const empty = !input.children?.length;
-  const layout = usePlacement(empty ? null : input);
+  const evidenceOnly = facet !== "structure" && !drawn.length;
+  const layout = usePlacement(empty || evidenceOnly ? null : input);
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
   const grouped = layers !== null || lines.length !== drawn.length;
   const showFitGroup = page.groups.length > 1 && (facet === "structure" || layers || lines.length > denseRelationLimit);
@@ -336,6 +332,28 @@ export function MapDiagram(props: PageProps) {
   const omittedByFilter = lines.length - anchored.lines.length;
   const internalCount = [...internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   const shownInternal = [...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0);
+  const [limit, setLimit] = useState({ facet, count: 25 });
+  if (evidenceOnly && activeFacet) {
+    const records = response.edges.filter(edge => activeFacet.kinds.includes(edge.kind));
+    const count = limit.facet === facet ? limit.count : 25;
+    return <section className="ak-inventory ak-evidence-list" aria-label="Relationship evidence">
+      <section className="ak-inventory-section">
+        <h3>{facetLabel} · {records.length} records</h3>
+        <div className="ak-wb-page-count">{zeroHint}
+          {emptyInfo?.actionTarget && emptyInfo.actionLabel && <button type="button" className="ak-wb-facet-link"
+            onClick={() => props.onOpen(emptyInfo.actionTarget!)}>{emptyInfo.actionLabel}</button>}
+        </div>
+        <ul>{records.slice(0, count).map(record =>
+          <li key={record.id}><button type="button" className="ak-inventory-item" data-relation-id={record.id}
+            onClick={() => props.onSelectEdge(record)}>
+            <span>{record.source_display_name ?? record.source_name ?? record.source} → {record.target_display_name ?? record.target_name ?? record.target ?? "Unresolved"}</span>
+            <small>{record.scope_class} · {record.reason ?? record.resolution}</small>
+          </button></li>)}</ul>
+        {records.length > count && <button type="button" onClick={() => setLimit({ facet, count: count + 25 })}>
+          Show more ({records.length - count} remaining)</button>}
+      </section>
+    </section>;
+  }
   return <>
     {dense && <div className="ak-connection-toolbar" role="group" aria-label="Connection view">
       {reading && <>

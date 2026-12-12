@@ -66,28 +66,27 @@ def _groups(
             for group in _layer_groups(db, orders, [*groups.values(), *items], groups)
         }
     )
-    for group in groups.values():
-        members = []
-        for item in items:
-            owner = item.get("layer_group", item["parent"])
-            while owner in groups and owner != group["id"]:
-                owner = groups[owner].get("layer_group", groups[owner]["parent"])
-            if owner == group["id"]:
-                members.append(item)
-        langs = sorted(
-            {
-                lang
-                for item in members
-                for lang in item.get(
-                    "languages", [item["language"]] if item.get("language") else []
-                )
-                if lang
-            }
-        )
+    languages: dict[str, set[str]] = defaultdict(set)
+    unknown: set[str] = set()
+    for item in items:
+        owner = item.get("layer_group", item["parent"])
+        seen: set[str] = set()
+        while owner in groups:
+            if owner in seen:
+                raise ValueError(f"Cycle in map containment at {owner}")
+            seen.add(owner)
+            if "languages" in item:
+                languages[owner].update(item["languages"])
+            elif language := item.get("language"):
+                languages[owner].add(language)
+            if item.get("language_unknown", not item.get("language")):
+                unknown.add(owner)
+            group = groups[owner]
+            owner = group.get("layer_group", group["parent"])
+    for key, group in groups.items():
+        langs = sorted(languages[key])
         group["languages"] = langs
-        group["language_unknown"] = not members or any(
-            item.get("language_unknown", not item.get("language")) for item in members
-        )
+        group["language_unknown"] = key in unknown or not langs
         group["language"] = langs[0] if len(langs) == 1 and not group["language_unknown"] else None
     return list(groups.values())
 
@@ -120,7 +119,7 @@ def _hierarchy_branch(
             collapsed = bool(underneath) and (
                 kind == "component"
                 or (collapse_packages and kind == "directory")
-                or max(len(underneath), count) > threshold
+                or len(underneath) > threshold
                 or (forced is not None and node["id"] in forced)
             )
             if kind in {"layer", "directory", "component"}:

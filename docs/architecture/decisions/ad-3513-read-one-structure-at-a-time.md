@@ -1,0 +1,32 @@
+# AD-3513: Read one structure at a time
+
+**Status.** Proposed.
+
+Explore used a second map request to make the inventory. This could put
+directories, components and files from different projections on one board.
+The workspace now supplies one complete map response to the board. A component
+with children and files has separate choices for each. The board shows either
+the diagram or the inventory. It keeps the selected route and zoom when the
+person returns. A relationship with no drawable endpoints opens its evidence.
+
+The snapshot producer collects the recorded languages of a component and
+its descendants. It does not derive a language from a name or extension.
+A missing language stays unknown. Format 22 refreshes the derived cache.
+Existing snapshots of formats 18 through 21 remain readable.
+
+The map uses the same directory groups for small and large module sets.
+A layer identifies components. A directory groups files. A published Python
+initializer identifies a regular package. No folder creates a layer.
+ELK places connected items and unlinked siblings. React Flow keeps zoom
+and pan. CSS lays out rows inside explicit frames. No synthetic relation
+orders two components. Only the contract can give a layer a rank.
+
+The Studio model names the classifier from the published kind and language.
+The inventory and the inspector use that name. A public binding does not
+prove a declared interface. Explore shows interface names only for a matching
+evaluated contract. The source view reads the cited snapshot and line.
+Missing evidence and incomplete coverage remain visible.
+
+This change covers Explore. It does not change the Design editor, the
+language collectors or the verification rules. Existing snapshots retain
+the language summary that their producer wrote.

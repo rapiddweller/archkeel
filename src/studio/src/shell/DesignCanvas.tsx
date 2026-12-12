@@ -6,7 +6,7 @@ import { UmlBoard } from "../uml/UmlBoard.js";
 
 type CanvasTool = "select" | "pan" | "connect";
 
-export interface ExistingGrantInfo {
+interface ExistingGrantInfo {
   readonly through: readonly string[];
   readonly rationale: string;
 }

@@ -1,4 +1,6 @@
-import type { StudioItem } from "../model/studio-model.js";
+import { classifierLabel, type StudioItem } from "../model/studio-model.js";
+
+export { classifierLabel };
 
 export function publicCount(item: StudioItem) {
   return item.public_names?.length ?? item.public?.length;
@@ -46,7 +48,7 @@ export function isOperation(item: StudioItem) {
 }
 
 export function cardKind(item: StudioItem, observed: boolean) {
-  if (item.kind === "class" && item.class_kind) return `«${item.class_kind}»`;
+  if (item.module || item.class_kind) return `«${classifierLabel(item)}»`;
   if (item.kind === "file_group") return "Inventory range";
   if (item.kind !== "directory" && !(observed && item.kind === "component")) return `«${item.kind}»`;
   const languages = item.languages?.length ? item.languages : item.language ? [item.language] : [];

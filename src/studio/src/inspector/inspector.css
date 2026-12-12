@@ -47,3 +47,30 @@
 .inspector-source-trigger:hover { border-color: var(--focus); }
 .inspector-call-split { padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); margin-bottom: 6px; }
 
+
+.inspector[data-code=true] > header { padding-block: 4px 10px; background: var(--studio-panel); }
+.inspector[data-code=true] > header strong { color: var(--studio-accent); font-weight: 500; }
+.inspector-evidence { margin-block: 10px; }
+.inspector-evidence .source { margin-block: 6px; }
+.inspector-evidence .source h2 { font: 12px/1.5 monospace; color: var(--studio-muted); }
+.inspector-evidence .source:has(.inspector-source-trigger) h2 { display: none; }
+.inspector-evidence .source pre, .studio-leaf-source pre {
+  padding: 10px;
+  max-height: 54vh;
+  overflow: auto;
+  background: var(--studio-bg);
+  white-space: pre;
+  font: 13px/1.65 ui-monospace, monospace;
+  tab-size: 4;
+}
+.inspector-evidence pre > div, .studio-leaf-source pre > div { min-width: max-content; }
+.inspector-evidence pre .marked, .studio-leaf-source pre .marked {
+  background: var(--studio-active);
+  box-shadow: -4px 0 var(--studio-accent);
+  scroll-margin-block: 64px;
+}
+@media (min-width: 901px) {
+  .studio-shell[data-context-open=true][data-tree-open=false][data-relationship-workspace=false] .studio-work-area:has(.inspector[data-code=true]) {
+    grid-template-columns: minmax(0,1fr) clamp(390px,45vw,800px);
+  }
+}

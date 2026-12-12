@@ -2,7 +2,7 @@ import type { StudioItem } from "../model/studio-model.js";
 
 const languages = new Map([
   ["python", ["Py", "Python"]], ["typescript", ["TS", "TypeScript"]],
-  ["rust", ["Rs", "Rust"]], ["dart", ["Da", "Dart"]],
+  ["rust", ["Rust", "Rust"]], ["dart", ["Da", "Dart"]],
 ]);
 
 export function LanguageMarks({ item }: { item: StudioItem }) {
@@ -13,6 +13,6 @@ export function LanguageMarks({ item }: { item: StudioItem }) {
       return <span key={lang} data-language={lang.toLowerCase()} aria-label={known?.[1] ?? lang}
         title={known?.[1] ?? lang}>{known?.[0] ?? lang}</span>;
     })}
-    {item.language_unknown && <span title="Additional language unknown" aria-label="Additional language unknown">?</span>}
+    {item.language_unknown && <span title="Additional language unknown" aria-label="Additional language unknown">Unknown</span>}
   </span>;
 }

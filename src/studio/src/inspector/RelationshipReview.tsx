@@ -76,7 +76,7 @@ export function InterfaceAccesses({ scope, review }: { scope: InterfaceAccessSco
   </section>;
 }
 
-export function BoundarySummary({ data }: { data: ReviewResponse }) {
+function BoundarySummary({ data }: { data: ReviewResponse }) {
   const boundary = data.component_boundary;
   if (!boundary) return null;
   return <details open className="inspector-review-section" data-review-section="boundary">

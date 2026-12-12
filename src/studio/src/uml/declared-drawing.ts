@@ -5,6 +5,15 @@ import type { UmlCard, UmlDrawing, UmlLine } from "./uml-layout.js";
 export type DeclaredView = "interfaces" | "classes";
 type DrawnRelation = DeclaredRelationship & { target_id: string };
 
+const kindsByView: Record<DeclaredView, readonly string[]> = {
+  interfaces: ["interface"],
+  classes: ["class", "enum", "type_alias"],
+};
+
+export function hasDeclaredCards(uml: DeclaredUml, view: DeclaredView) {
+  return uml.entities?.some(item => kindsByView[view].includes(item.kind)) ?? false;
+}
+
 const cardWidth = 300;
 const drawnKinds = new Set(["imports", "calls", "references", "creates", "requires"]);
 
@@ -18,7 +27,7 @@ interface DeclaredDrawing {
 export function declaredDrawing(uml: DeclaredUml, view: DeclaredView): DeclaredDrawing {
   const declaredEntities = uml.entities ?? [];
   const declaredRelations = uml.relationships ?? [];
-  const kinds = view === "interfaces" ? ["interface"] : ["class", "enum", "type_alias"];
+  const kinds = kindsByView[view];
   const selected = new Set(declaredEntities.filter(item => kinds.includes(item.kind)).map(item => item.id));
   const implementers = new Set(view === "interfaces" ? declaredRelations.flatMap(item =>
     item.kind === "realizes" && item.target_id && selected.has(item.target_id) ? [item.source_id] : []) : []);

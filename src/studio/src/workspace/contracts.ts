@@ -124,6 +124,7 @@ export interface Workspace {
   status: "loading" | "ready" | "error";
   error: string | null;
   facet: FacetId;
+  relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;
   /** The selected interface, apart from `selection`. Only the Design mode sets it. */
   interfaceId: string | null;
@@ -194,7 +195,7 @@ export interface WhiteboardProps {
   onSelectBundle(bundle: EdgeBundle): void;
   positions: CardPositions;
   onMove(page: string, card: string, point: Point): void;
-  viewport?: { x: number; y: number; zoom: number } | null;
+  getViewport?(): { x: number; y: number; zoom: number } | null;
   viewportRestoreKey?: number;
   onViewportChange?(viewport: { x: number; y: number; zoom: number }): void;
 }

@@ -77,9 +77,7 @@ def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
         )
         page.wait("document.querySelectorAll('.studio-whiteboard .ak-wb-name').length >= 6")
         page.facet("structure")
-        page.wait(
-            "document.querySelector('#map-facets select').value === 'structure'"
-        )
+        page.wait("document.querySelector('#map-facets select').value === 'structure'")
         page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")
         zoom = (
             "new DOMMatrix(getComputedStyle("
@@ -103,10 +101,10 @@ def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
         items = "document.querySelector('.ak-scope-views button:last-child')"
         page.evaluate(f"{items}.click()")
         page.wait("document.querySelector('.ak-inventory') !== null")
-        assert page.evaluate(edges) == drawn
-        assert page.evaluate(zoom) == declared
-        page.evaluate(f"{items}.click()")
+        assert page.evaluate("document.querySelector('.ak-wb-stage') === null")
+        page.evaluate("document.querySelector('.ak-scope-views button:first-child').click()")
         page.wait("document.querySelector('.ak-inventory') === null")
+        page.wait(f"Math.abs({zoom} - {declared}) < 0.001")
         assert page.evaluate(edges) == drawn
         page.facet("structure")
         page.wait(f"Math.abs({zoom} - {structure}) < 0.001")

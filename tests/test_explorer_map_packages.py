@@ -223,3 +223,63 @@ def test_small_component_stays_flat_without_forced_collapse(tmp_path: Path) -> N
     page = query(snap, tmp_path, "map", {"parent": "component:io", "view": "contents"})
     assert page["view"] == "contents"
     assert [item["kind"] for item in page["items"]] == ["module", "module"]
+
+
+@pytest.mark.parametrize("extension", ["py", "ts", "rs"])
+def test_small_contents_group_direct_modules_without_moving_components(
+    tmp_path: Path, extension: str
+) -> None:
+    from studio_dataset import publish
+
+    modules = []
+    for folder in ("reader", "writer"):
+        path = f"src/{folder}/index.{extension}"
+        _write_py(tmp_path, path, "")
+        modules.append({"name": f"{folder}.index", "path": path, "component": "io"})
+    data = {
+        "version": 1,
+        "components": [
+            {"id": "io", "name": "IO", "parent": None},
+            {"id": "api", "name": "API", "parent": "io"},
+        ],
+        "modules": modules,
+        "edges": [],
+    }
+    snapshot = publish(tmp_path, data)
+    page = query(snapshot, tmp_path, "map", {"parent": "component:io", "view": "contents"})
+    folders = {node["id"]: node["path"] for node in page["groups"]}
+    assert set(folders.values()) == {"src/reader", "src/writer"}
+    for node in page["items"]:
+        if node["kind"] == "component":
+            assert node["parent"] == "component:io"
+            continue
+        assert node["path"] == f"{folders[node['parent']]}/index.{extension}"
+        child = query(snapshot, tmp_path, "map", {"parent": node["parent"], "view": "contents"})
+        assert [item["id"] for item in child["items"]] == [node["id"]]
+
+
+def test_component_language_summary_keeps_mixed_and_unknown_descendants(tmp_path: Path) -> None:
+    from studio_dataset import publish
+
+    data = {
+        "version": 1,
+        "components": [
+            {"id": "root", "name": "Root", "parent": None},
+            {"id": "child", "name": "Child", "parent": "root"},
+            {"id": "leaf", "name": "Leaf", "parent": "child"},
+        ],
+        "modules": [
+            {"name": "a", "path": "a", "component": "root", "language": "python"},
+            {"name": "b", "path": "b", "component": "child", "language": "typescript"},
+            {"name": "c", "path": "c", "component": "leaf", "language": "rust"},
+            {"name": "d", "path": "d.rs", "component": "leaf"},
+        ],
+        "edges": [],
+    }
+    page = query(
+        publish(tmp_path, data), tmp_path, "map", {"parent": "system", "view": "components"}
+    )
+    (root,) = page["items"]
+    assert root["module_count"] == 4
+    assert root["languages"] == ["python", "rust", "typescript"]
+    assert root["language_unknown"] and root["language"] is None

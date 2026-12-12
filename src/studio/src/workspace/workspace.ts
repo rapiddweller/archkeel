@@ -21,22 +21,26 @@ import {
 import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
 import {
-  applyReveal, beginScope, canOpenScope, choose, facets, failReveal, failScope, facetRefusal, finishLookup,
-  finishScope, initialScope, readyScopeState, startLookup, system, visibleFacet,
+  applyReveal, beginScope, canOpenScope, choose, facets, failReveal, failScope, finishLookup,
+  finishScope, initialScope, readyScopeState, startLookup, system, relationshipOptions,
 } from "./workspace-state.js";
 
 const searchLimit = 50;
 const definitionFailed = "Could not open the published type definition.";
-export function useWorkspace(
-  artifact: StudioArtifact,
-  active: boolean,
-  contractSnapshot: ContractDocumentSnapshot | null = null,
-  rescanning = false,
-  artifactVersion = 0,
-  onPersistLayout?: (positions: CardPositions, reset?: boolean) => void,
-  contractFailed = false,
-  interfaceAccess: InterfaceAccessScope | null = null,
-): Workspace {
+interface WorkspaceOptions {
+  artifact: StudioArtifact;
+  active: boolean;
+  contractSnapshot: ContractDocumentSnapshot | null;
+  rescanning: boolean;
+  artifactVersion: number;
+  onPersistLayout: (positions: CardPositions, reset?: boolean) => void;
+  contractFailed: boolean;
+  interfaceAccess: InterfaceAccessScope | null;
+}
+
+export function useWorkspace({
+  artifact, active, contractSnapshot, rescanning, artifactVersion, onPersistLayout, contractFailed, interfaceAccess,
+}: WorkspaceOptions): Workspace {
   const { kind, contract_revision: revision } = artifact;
   const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
   const layoutKey = useMemo(() => layoutStorageKey(artifact), [artifact]);
@@ -48,7 +52,7 @@ export function useWorkspace(
     const savedView = persisted.view;
     return savedView ? { ...base, view: savedView, requestedView: savedView } : base;
   });
-  const [chosenFacet, setChosenFacet] = useState<FacetId | null>(() => persisted.facet ?? "structure");
+  const [chosenFacet, setChosenFacet] = useState<FacetId>(() => persisted.facet ?? "structure");
   const [mode, setMode] = useState(() => {
     const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
@@ -208,7 +212,8 @@ export function useWorkspace(
   const design = useDesignData({
     artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
   });
-  const activeFacet = response ? visibleFacet(response, kind, chosenFacet) : "structure";
+  const relationships = useMemo(() => response ? relationshipOptions(response, kind) : [], [response, kind]);
+  const activeFacet = relationships.some(entry => entry.id === chosenFacet) ? chosenFacet : "structure";
   const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", response, activeFacet, selection, !!(edge || bundle));
   const review = useReviewState({
     active, snapshotId, artifactVersion, contractRevision: revision ?? null, interfaceAccess,
@@ -303,7 +308,7 @@ export function useWorkspace(
   useEffect(() => {
     if (!restoredRef.current || status === "loading") return;
     savePersistedContext(projectKey, {
-      mode, view, facet: chosenFacet ?? undefined, neighborFocus, targetId: target.id,
+      mode, view, facet: chosenFacet, neighborFocus, targetId: target.id,
       selectionId: selection?.id ?? null, interfaceId,
       edgeRef: edge ? { id: edge.id, source: edge.source, target: edge.target, kind: edge.kind } : null,
       relationshipContext,
@@ -317,7 +322,7 @@ export function useWorkspace(
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     reconciliationNotice,
     dismissReconciliationNotice() { setReconciliationNotice(null); },
-    facet: activeFacet,
+    facet: activeFacet, relationships,
     open(item) {
       if (mode === "design" && activeTree) {
         if (item.id === activeTree.root.id) setState(state => beginScope(state, item, "system"));
@@ -327,7 +332,7 @@ export function useWorkspace(
         else setState(state => choose(state, item));
         return;
       }
-      const target = designTree && item.id === designTree.root.id && !tree?.items.has(item.id) ? system : item;
+      const target = designTree && item.id === designTree.root.id && tree?.items.has(item.id) === false ? system : item;
       if (canOpenScope(target)) setState(state => beginScope(state, target));
       else setState(state => choose(state, item));
     },
@@ -359,7 +364,7 @@ export function useWorkspace(
         if (!ancestor) return state;
         if (mode === "explore") {
           // Unwrapped Design roots (e.g. component:archkeel) do not exist in Explore's map; route to system.
-          const safe = designTree && ancestor.id === designTree.root.id && !tree?.items.has(ancestor.id) ? system : ancestor;
+          const safe = designTree && ancestor.id === designTree.root.id && tree?.items.has(ancestor.id) === false ? system : ancestor;
           return beginScope(state, safe, undefined, state.scope[index + 1] ?? null);
         }
         const view = ancestor.id === activeTree?.root.id || ancestor.id === system.id ? "system" : "components";
@@ -367,7 +372,7 @@ export function useWorkspace(
       });
     },
     setFacet(facet) {
-      if (!facetRefusal(facet, kind, response?.coverage?.observed_only === true)) setChosenFacet(facet);
+      if (facet === "structure" || relationships.some(entry => entry.id === facet)) setChosenFacet(facet);
     },
     setNeighborFocus,
     setView(view) {
@@ -410,7 +415,7 @@ export function useWorkspace(
       positionsRef.current = next;
       setPositions(next);
       savePositionsStore(layoutKey, next);
-      onPersistLayout?.(next, false);
+      onPersistLayout(next, false);
     },
     resetPositions(page) {
       const previous = positionsRef.current;
@@ -419,7 +424,7 @@ export function useWorkspace(
       positionsRef.current = next;
       setPositions(next);
       savePositionsStore(layoutKey, next);
-      onPersistLayout?.(next, true);
+      onPersistLayout(next, true);
     },
     getViewport(scopeKey) {
       return viewportsRef.current[scopeKey] ?? null;

@@ -90,7 +90,10 @@ def test_whiteboard_relation_list_marks_not_drawn(
     monkeypatch.setattr(core_explorer_http, "query", boundary)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
+        page.facet("declared")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
+        page.show_line_counts()
+        page.evaluate("document.querySelector('.ak-structure-details summary').click()")
         page.evaluate("document.querySelector('.ak-wb-outside summary').click()")
         summary = page.evaluate("document.querySelector('.ak-wb-summary').innerText")
         assert "Outside scope · 1" in summary and "Boundary" in summary
@@ -138,6 +141,7 @@ def test_whiteboard_diagram_uses_published_components(tmp_path: Path) -> None:
         open_studio(page, url)
         page.wait("document.querySelectorAll('.ak-wb-card').length === 4")
         assert page.evaluate("document.querySelectorAll('.ak-wb-planned').length") == 4
+        page.facet("declared")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 2")
         assert page.evaluate("document.getElementById('mode-explore').ariaPressed") == "true"
 
@@ -207,6 +211,7 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             )
             page.wait("!!document.querySelector('[data-id=\"component:billing\"]')", timeout=10)
             page.wait("!!document.querySelector('[data-id=\"component:orders\"]')", timeout=10)
+            page.facet("declared")
             page.wait("document.querySelectorAll('.react-flow__edge').length > 0", timeout=10)
             dependency = page.evaluate(
                 """(() => {
@@ -221,6 +226,7 @@ def test_declared_uml_in_chrome(tmp_path: Path, release_core: Path) -> None:
             assert dependency and "arrowclosed" not in dependency["marker"]
             assert "arrow" in dependency["marker"] and dependency["dash"] != "none"
             page.screenshot(root / "test-artifacts" / "uml-components.png")
+            page.facet("structure")
             page.evaluate(
                 'document.querySelector(\'[aria-label="Declared UML views"] '
                 "button:nth-of-type(2)').click()"
@@ -389,13 +395,11 @@ def test_missing_uml_information_in_chrome(
                     .then(r => r.json()).then(r => r.declared_uml == null)"""
                 )
             else:
-                page.wait(
-                    "!!document.querySelector('[aria-label=\"Declared UML views\"]')", timeout=10
+                page.wait("!!document.querySelector('.ak-wb-card')", timeout=10)
+                assert page.evaluate(
+                    """!document.querySelector('[aria-label="Declared UML views"]')"""
                 )
-                page.evaluate(
-                    'document.querySelector(\'[aria-label="Declared UML views"] '
-                    "button:nth-of-type(2)').click()"
-                )
+                page.evaluate("document.querySelector('.ak-structure-details summary').click()")
                 expected = (
                     "entities not declared" if "entities" not in uml else "No declared interfaces"
                 )

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
-import { facetRefusal, facets } from "../workspace/workspace-state.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
 
 const NEIGHBOR_FILTERS: readonly { id: NeighborFocus; label: string; title: string }[] = [
@@ -52,39 +51,35 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
   </>;
 }
 
-export function openDependencies(workspace: Workspace, observedOnly: boolean) {
-  if (workspace.facet !== "structure") return;
-  const edges = workspace.response?.edges ?? [];
-  const available = facets.filter(entry => entry.kinds.length && !facetRefusal(entry.id, workspace.artifact, observedOnly));
-  const first = available.find(entry => edges.some(edge => edge.drawn && entry.kinds.includes(edge.kind)))
-    ?? available.find(entry => edges.some(edge => entry.kinds.includes(edge.kind))) ?? available[0];
-  if (first) workspace.setFacet(first.id);
-}
-
-export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap }: {
+export function ExploreControls({ workspace, observedOnly, interfaces, declared, onInterfaces, onMap }: {
+  declared?: NonNullable<Workspace["design"]["scope"]>["interfaces"];
   workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(): void; onMap(): void;
 }) {
-  const edges = workspace.response?.edges ?? [];
-  const relationships = facets.filter(entry => entry.kinds.length > 0);
+  const { relationships } = workspace;
+  const names = workspace.status === "ready" && declared && "items" in declared ? declared.items.map(item => item.proposal ? item.name + " (planned)" : item.name) : [];
   const dependencyView = !interfaces && workspace.facet !== "structure";
   const blocked = workspace.neighborRefusal;
   return <nav className="studio-workspace-nav" aria-label="Explore workspace">
     <div className="studio-workspace-tabs">
       <button type="button" id="explore-architecture" aria-pressed={!interfaces} onClick={onMap}>Architecture</button>
-      <button type="button" id="explore-declared-interfaces" aria-pressed={interfaces} onClick={onInterfaces}>Interfaces</button>
+      {workspace.artifact === "verification" && !observedOnly && (interfaces || declared?.state !== "empty") &&
+        <button type="button" id="explore-declared-interfaces" disabled={workspace.status !== "ready"} aria-pressed={interfaces} onClick={onInterfaces}
+          title={names.length ? names.join(", ") : "Check the evaluated contract for interfaces"}>
+          Interfaces{names.length > 0 && <span className="studio-interface-names"> · {names.slice(0, 2).join(", ")}{names.length > 2 && ` +${names.length - 2}`}</span>}
+        </button>}
     </div>
-    {!interfaces && <div className="studio-relationship-controls">
+    {!interfaces && relationships.length > 0 && <div className="studio-relationship-controls">
       <label id="map-facets">Relationship
         <select aria-label="Relationship type" value={workspace.facet}
           onChange={event => {
-            const entry = facets.find(choice => choice.id === event.currentTarget.value);
+            if (event.currentTarget.value === "structure") return workspace.setFacet("structure");
+            const entry = relationships.find(choice => choice.id === event.currentTarget.value);
             if (entry) workspace.setFacet(entry.id);
           }}>
           <option value="structure">None</option>
-          {relationships.map(({ id, kinds, label }) => {
-            const count = edges.filter(edge => edge.drawn && edge.target !== null && kinds.includes(edge.kind)).length;
-            return <option key={id} value={id} disabled={facetRefusal(id, workspace.artifact, observedOnly) !== null}>
-              {id === "interfaces" ? "Interface relations" : label} ({count}{id === "imports" ? " records" : ""})
+          {relationships.map(({ id, count, label }) => {
+            return <option key={id} value={id}>
+              {id === "interfaces" ? "Interface relations" : label} ({count || "evidence only"})
             </option>;
           })}
         </select>

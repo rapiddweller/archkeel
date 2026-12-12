@@ -52,7 +52,7 @@ export function ScopeBar({
       <nav id="scope-breadcrumbs" className="studio-crumb" aria-label="Current scope">
         {chain.map((item, index) => {
           const shown = index === 0 && item.id === "system" && tree?.root.id === "system" ? tree.root : item;
-          const name = itemLabel(shown, design, index === 0);
+          const name = itemLabel(shown, index === 0);
           const current = index === chain.length - 1 && !interfaceLabel;
           return <Fragment key={item.id}>
             {index ? <span aria-hidden="true">/</span> : null}
@@ -64,9 +64,10 @@ export function ScopeBar({
           </Fragment>;
         })}
         {interfaceLabel ? <><span aria-hidden="true">/</span>
-          <strong aria-current="page">{itemLabel(interfaceLabel, true)} interface</strong></> : null}
+          <strong aria-current="page">{itemLabel(interfaceLabel)} interface</strong></> : null}
       </nav>
-      <h1>{owner ? itemLabel(owner, design, false) : "Architecture"}</h1>
+      <h1 title={owner?.path ?? undefined}>{!design && owner?.kind === "module" && owner.path
+        ? owner.path.split("/").at(-1) : owner ? itemLabel(owner) : "Architecture"}</h1>
       </div>
       {design ? <div className="studio-seg" role="group" aria-label="UML diagrams">
         <span>UML diagrams</span>

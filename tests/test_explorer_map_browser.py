@@ -442,6 +442,9 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
                             clickCount=count,
                             **box,
                         )
+                page.wait("document.querySelectorAll('.ak-package-boundary').length === 2")
+                assert page.evaluate("document.querySelectorAll('.ak-inventory-item').length") == 15
+                page.evaluate("document.querySelector('.ak-scope-views button').click()")
                 module = (
                     """document.querySelector('[data-id="module:a.first.one"].react-flow__node')"""
                 )
@@ -449,7 +452,7 @@ def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path)
                 count = page.evaluate("document.querySelectorAll('.react-flow__node-card').length")
                 assert count == 15
                 assert page.evaluate(
-                    "document.querySelector('.react-flow__node-scopeGroup') === null"
+                    "document.querySelectorAll('.react-flow__node-scopeGroup').length === 2"
                 )
                 page.select_map_card(module)
                 page.wait(

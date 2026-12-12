@@ -101,12 +101,187 @@ def test_module_operation_data_type_and_source_are_reachable_from_a_component(
                 # Operation -> source evidence: the Inspector opens the source of the declaration.
                 page.evaluate((symbol % "function") + ".click()")
                 page.wait(
-                    "document.querySelector('#selection-details .source button')"
-                    "?.textContent === 'Open source'"
+                    "document.querySelector('#selection-details .source .marked')"
+                    "?.innerText.includes('def run')"
                 )
-                page.evaluate("document.querySelector('#selection-details .source button').click()")
+                assert (
+                    page.evaluate("document.querySelectorAll('#selection-details .source').length")
+                    == 1
+                )
                 excerpt = "document.querySelector('#selection-details .source')?.textContent"
                 page.wait(f"{excerpt}.includes('return Result(value)')")
         finally:
             server.shutdown()
             running.result(timeout=5)
+
+
+def test_module_groups_symbols_and_opens_members_at_their_source(tmp_path: Path) -> None:
+    from studio_dataset import open_studio, publish, studio
+
+    (tmp_path / "api.ts").write_text("interface Port {\n  send(): void\n}\nconst LIMIT = 7\n")
+    symbols = [
+        {"id": "Port", "kind": "class", "class_kind": "protocol"},
+        {"id": "Port.send", "kind": "method", "lexical_parent_id": "Port"},
+        {"id": "LIMIT", "kind": "constant"},
+    ]
+    data = {
+        "version": 1,
+        "components": [{"id": "api", "name": "API", "parent": None}],
+        "modules": [{"name": "api", "component": "api", "path": "api.ts"}],
+        "edges": [],
+        "locations": {
+            name: {"path": "api.ts", "line": line}
+            for name, line in [("Port", 1), ("Port.send", 2), ("LIMIT", 4)]
+        },
+        "explorer": [
+            {
+                "language": "typescript",
+                "symbols": [
+                    dict(
+                        row,
+                        module="api",
+                        qualified_name=f"api.{row['id']}",
+                        evidence_ids=[row["id"]],
+                    )
+                    for row in symbols
+                ],
+            }
+        ],
+    }
+    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+        open_studio(page, url)
+        for selector in (".ak-wb-card-button", ".ak-inventory-open"):
+            page.wait(f"!!document.querySelector('{selector}')")
+            page.evaluate(f"document.querySelector('{selector}').click()")
+        port = """document.querySelector('[data-id="definition:Port"] .ak-wb-card-button')"""
+        page.wait(f"!!{port}")
+        assert "«interface»" in page.evaluate(f"{port}.innerText")
+        assert "«constant»" in page.evaluate("document.querySelector('.ak-wb').innerText")
+        page.evaluate(f"{port}.focus()")
+        page.press("Enter")
+        method = """document.querySelector('[data-id="definition:Port.send"] .ak-wb-card-button')"""
+        page.wait(f"!!{method}")
+        page.evaluate(f"{method}.click()")
+        page.wait(
+            "document.querySelector('#selection-details .marked')?.innerText.includes('send')"
+        )
+        assert "LIMIT" not in page.evaluate(
+            "document.querySelector('.studio-whiteboard').innerText"
+        )
+        page.evaluate("document.querySelector('#scope-breadcrumbs button:last-of-type').click()")
+        page.wait(f"!!{port}")
+
+
+def test_mixed_owner_separates_layers_and_files_and_restores_the_route(tmp_path: Path) -> None:
+    from studio_dataset import open_studio, publish, studio
+
+    data = {
+        "version": 1,
+        "components": [
+            {"id": "shell", "name": "Shell", "parent": None},
+            {"id": "api", "name": "API", "parent": "shell", "layer": "presentation"},
+        ],
+        "modules": [
+            {"name": "pkg.read", "component": "shell", "path": "pkg/read.py"},
+            {"name": "pkg.cli.run", "component": "shell", "path": "pkg/cli/run.py"},
+            {"name": "api", "component": "api", "path": "api.py"},
+        ],
+        "edges": [],
+    }
+    for module in data["modules"]:
+        path = tmp_path / module["path"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("pass\n")
+    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+        open_studio(page, url)
+
+        def click(selector: str) -> None:
+            button = f"document.querySelector('{selector}')"
+            page.wait(f"!!{button}", timeout=10)
+            page.evaluate(f"{button}.click()")
+            page.wait(READY, timeout=10)
+
+        click(".ak-wb-card-button")
+        page.wait("!!document.querySelector('.ak-wb-group-name')", timeout=10)
+        assert not page.evaluate("document.querySelector('[data-kind=module]') !== null")
+        click(".ak-wb-group-name")
+        click(".ak-wb-card-button")
+        page.wait("!!document.querySelector('.ak-inventory')", timeout=10)
+        crumbs = "document.querySelector('#scope-breadcrumbs').innerText"
+        assert "presentation" in page.evaluate(crumbs)
+        click("#scope-breadcrumbs button:nth-of-type(2)")
+        click(".ak-levels button:last-child")
+        assert page.evaluate("document.querySelector('.ak-wb-stage') === null")
+        click(".ak-group-heading")
+        click(".ak-inventory-open")
+        page.wait("!!document.querySelector('.studio-leaf-source')", timeout=10)
+        assert "cli" in page.evaluate(crumbs)
+        click("#scope-breadcrumbs button:nth-of-type(2)")
+        page.wait("!!document.querySelector('.ak-group-heading')", timeout=10)
+        assert page.evaluate("document.querySelectorAll('.ak-inventory-item').length") == 2
+
+
+def test_language_marks_follow_all_descendants_and_system_reads_in_one_row(tmp_path: Path) -> None:
+    from studio_dataset import open_studio, publish, studio
+
+    languages = {"core": "rust", "shell": "python", "ui": "typescript"}
+    components, modules = [], []
+    for owner, language in languages.items():
+        child = f"{owner}-child"
+        components.extend(
+            [
+                {"id": child, "name": "Child", "parent": owner},
+                {"id": owner, "name": owner, "parent": None},
+            ]
+        )
+        modules.append({"name": owner, "component": child, "language": language, "path": owner})
+    data = {"version": 1, "components": components, "modules": modules, "edges": []}
+    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.ak-wb-card').length === 3", timeout=10)
+        for owner, language in languages.items():
+            card = f"""document.querySelector('[data-id="component:{owner}"]')"""
+            assert (
+                page.evaluate(f"{card}.querySelector('[data-language]')?.dataset.language")
+                == language
+            )
+            assert "?" not in page.evaluate(f"{card}.innerText")
+        page.wait(
+            """(() => {
+            const boxes = [...document.querySelectorAll('.ak-wb-card')]
+                .map(e => e.getBoundingClientRect()).sort((a,b) => a.x-b.x);
+            return boxes.every((r,i) => r.y === boxes[0].y && (!i || r.x - boxes[i-1].right >= 24))
+        })()""",
+            timeout=8,
+        )
+
+
+def test_relationship_without_a_drawable_target_shows_its_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from studio_dataset import open_studio, publish, studio, topology
+
+    from archkeel.cli import core_explorer_http
+
+    original = core_explorer_http.query
+
+    def boundary(*args, **kwargs):
+        response = original(*args, **kwargs)
+        if args[2] == "map" and response["edges"]:
+            for edge in response["edges"]:
+                edge.update(scope_class="boundary", drawn=False)
+            counts = response["scope_counts"]
+            counts["internal"] = {"drawn": 0, "underlying": 0, "not_drawn": 0}
+            counts["boundary"] = {"drawn": 0, "underlying": 1, "not_drawn": 1}
+        return response
+
+    monkeypatch.setattr(core_explorer_http, "query", boundary)
+    snapshot = publish(tmp_path, topology(["Edge", "Core"], 1, part=False))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.facet("declared")
+        record = "document.querySelector('.ak-evidence-list [data-relation-id]')"
+        page.wait(f"!!{record}", timeout=5)
+        assert "boundary" in page.evaluate(f"{record}.innerText")
+        page.evaluate(f"{record}.click()")
+        page.wait("document.querySelector('#selection-details h2') !== null", timeout=5)

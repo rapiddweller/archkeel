@@ -76,7 +76,14 @@ def test_verification_warns_when_coverage_is_incomplete(
         )
         notice = page.evaluate("document.getElementById('architecture-notice').innerText")
         expected = "Snapshot coverage incomplete or unknown; connections may be missing."
-        assert notice == (expected if not complete or truncated else "")
+        if not complete or truncated:
+            assert notice == "Incomplete snapshot"
+            page.evaluate("document.querySelector('.studio-coverage summary').click()")
+            assert expected in page.evaluate(
+                "document.getElementById('architecture-notice').innerText"
+            )
+        else:
+            assert not notice
 
 
 def test_story_releases_its_controls_on_return_to_architecture(
@@ -205,6 +212,8 @@ def test_the_architecture_tree_follows_the_keyboard_model(tmp_path: Path) -> Non
         open_studio(page, url)
         item = '[role=treeitem][data-component-id="component:%s"]'
         page.wait(f"document.querySelector('{item % 'a'}') !== null")
+        page.evaluate("document.getElementById('tree-toggle').click()")
+        page.wait("document.getElementById('architecture-tree').checkVisibility()")
         focused = "document.activeElement.dataset.componentId"
         expanded = f"document.querySelector('{item % 'a'}').ariaExpanded"
         page.evaluate(f"document.querySelector('{item % 'a'}').focus()")

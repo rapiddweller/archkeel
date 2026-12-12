@@ -2,7 +2,7 @@ import type { EdgeBundle, FacetId, RelationshipContext } from "../workspace/cont
 import { facets } from "../workspace/workspace-state.js";
 import type { MapEdge, MapResponse, StudioItem } from "../model/studio-model.js";
 
-export interface EmptyFacetInfo {
+interface EmptyFacetInfo {
   reason: "no local edges" | "grants cross this boundary" | "inter-part view" | "evidence missing or truncated";
   detail: string;
   actionTarget?: StudioItem;

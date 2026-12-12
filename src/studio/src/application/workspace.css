@@ -33,7 +33,7 @@
 .studio-relationship-controls small { max-width: 135px; color: var(--studio-muted); font-size: 10px; }
 .studio-context-toggle { padding: 5px 8px; }
 .studio-main { position: relative; }
-.studio-work-area { grid-template-columns: 196px minmax(0,1fr) clamp(285px,25vw,390px); }
+.studio-work-area { grid-template-columns: 196px minmax(0,1fr) clamp(285px,25vw,360px); }
 .studio-shell[data-context-open=false] .studio-work-area { grid-template-columns: 196px minmax(0,1fr); }
 .studio-shell[data-context-open=false] .studio-right { display: none; }
 .studio-shell[data-interface-workspace=true] .studio-whiteboard { display: none; }
@@ -101,15 +101,15 @@
 .ak-wb-card[data-component-card] .ak-wb-card-button { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 11px; }
 .ak-wb-card[data-component-card] .ak-wb-stereotype { padding: 0; font-size: 9px; letter-spacing: .07em; text-transform: uppercase; color: var(--studio-muted); }
 .ak-wb-card[data-component-card] .ak-wb-name { padding: 0 23px 0 0; font-size: 15px; font-weight: 650; letter-spacing: -.3px; }
-.ak-wb-purpose { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--studio-muted); font: 11px/1.35 system-ui,sans-serif; }
-.ak-wb-card[data-component-card] .ak-wb-compartment { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: auto; padding: 4px 0 0; font: 10px/1.2 system-ui,sans-serif; }
+.ak-wb-purpose { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--studio-muted); font: 12px/1.35 system-ui,sans-serif; }
+.ak-wb-card[data-component-card] .ak-wb-compartment { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: auto; padding: 4px 0 0; font: 11px/1.2 system-ui,sans-serif; }
 .di-access { min-width: 0; }
 .di-access > h2 { font-size: clamp(20px,3vw,30px); }
 .di-access .inspector-review-item { margin-block: 8px; padding: 12px; border: 1px solid var(--studio-line); border-radius: 6px; background: var(--studio-panel); }
 .di-access code { overflow-wrap: anywhere; }
 
 .studio-shell[data-tree-open=false] .studio-left { display: none; }
-.studio-shell[data-tree-open=false] .studio-work-area { grid-template-columns: minmax(0, 1fr) clamp(285px,25vw,390px); }
+.studio-shell[data-tree-open=false] .studio-work-area { grid-template-columns: minmax(0, 1fr) clamp(285px,25vw,360px); }
 .studio-shell[data-tree-open=false][data-context-open=false] .studio-work-area,
 .studio-shell[data-tree-open=false][data-interface-workspace=true] .studio-work-area { grid-template-columns: minmax(0,1fr); }
 .studio-shell[data-tree-open=false][data-interface-workspace=true] .studio-right { grid-column: 1; }
@@ -124,14 +124,13 @@
 .ak-wb .ak-relation-counts > summary { cursor: pointer; font-weight: 600; }
 .ak-wb-card[data-component-card]:not(.ak-wb-planned):not(.ak-wb-stub) .ak-wb-stereotype { display: none; }
 .ak-wb-card[data-component-card] .ak-wb-purpose { margin-top: 3px; -webkit-line-clamp: 3; }
-.ak-wb-card[data-component-card] .ak-wb-compartment { visibility: hidden; }
-.ak-wb-card[data-component-card]:is(:hover,:focus-within) .ak-wb-compartment,
-.react-flow__node.selected .ak-wb-card[data-component-card] .ak-wb-compartment { visibility: visible; }
-.ak-wb:has(> .ak-scope-views) { display: grid; grid-template-columns: auto minmax(0,1fr) auto; grid-template-rows: auto minmax(0,1fr); }
-.ak-wb:has(> .ak-scope-views) > .ak-scope-views { grid-column: 1; grid-row: 1; }
-.ak-wb:has(> .ak-scope-views) > .ak-structure-details { grid-column: 2; grid-row: 1; align-self: center; border: 0; }
-.ak-wb:has(> .ak-scope-views) > .ak-wb-page-count { grid-column: 3; grid-row: 1; border: 0; background: transparent; align-self: center; }
-.ak-wb:has(> .ak-scope-views) > :is(.ak-wb-stage,.ak-inventory) { grid-column: 1/-1; grid-row: 2; }
+.ak-symbol-grid .ak-wb-card[data-component-card] .ak-wb-purpose {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.ak-symbol-grid .ak-wb-card[data-component-card] .ak-wb-compartment { font-size: 12px; margin-top: 10px; }
+.ak-symbol-grid .ak-wb-card[data-component-card] .ak-wb-card-button { padding: 14px; }
 @media (max-width: 900px) {
   .studio-shell[data-tree-open=false] .studio-work-area { grid-template-columns: minmax(0,1fr); }
 }
@@ -160,10 +159,10 @@
 .ak-language-marks > span { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 2px; border-radius: 4px; background: var(--studio-active); color: var(--studio-text); font: 650 11px/1 system-ui,sans-serif; }
 .ak-language-marks [data-language=python] { background: #e7c967; color: #23364a; border-radius: 7px 3px; }
 .ak-language-marks [data-language=typescript] { background: #27669c; color: white; border-radius: 2px; }
-.ak-language-marks [data-language=rust] { background: #98533c; color: white; border-radius: 50%; }
+.ak-language-marks [data-language=rust] { background: #99472e; color: white; border-radius: 5px; padding: 0 5px; }
 .ak-language-marks [data-language=dart] { background: #176f78; color: white; border-radius: 2px 7px; }
 .ak-wb-card-button > .ak-language-marks { position: absolute; top: 5px; inset-inline-end: 7px; }
-.ak-wb-card-button:has(.ak-language-marks:not(:empty)) .ak-wb-name { padding-inline-end: 35px; }
+.ak-wb-card-button:has(.ak-language-marks:not(:empty)) .ak-wb-name { padding-inline-end: 52px; }
 .ak-inventory-item .ak-language-marks { justify-self: end; }
 .studio-shell .hljs-keyword, .studio-shell .hljs-literal { color: #a55292; }
 .studio-shell .hljs-string, .studio-shell .hljs-regexp { color: #207444; }
@@ -197,7 +196,5 @@
   .di-mobile-interface button { border-color: var(--studio-accent); }
   .di-mobile-interface button span { color: var(--studio-accent); font-size: 12px; }
 }
-
-.ak-wb:has(> .ak-wb-stage):has(> .ak-inventory) { grid-template-rows: auto minmax(0,1fr) auto; }
-.ak-wb:has(> .ak-inventory) > .ak-wb-stage { min-height: 0; }
-.ak-wb:has(> .ak-wb-stage) > .ak-inventory { grid-row: 3; max-height: min(22vh, 15rem); padding: 10px 14px; border-top: 1px solid var(--wb-divider); }
+.studio-interface-names { display: inline-block; vertical-align: bottom; max-width: 16em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--studio-accent); }
+.studio-whiteboard[aria-busy=true] .ak-wb { opacity: .58; pointer-events: none; }

@@ -50,7 +50,8 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
                 ".find(b => b.textContent.startsWith('Back to interfaces in')).click()"
             )
             page.wait(f"document.querySelector({provider}) !== null")
-            page.evaluate(f"document.querySelector({json.dumps(engine)}).click()")
+            page.evaluate("document.getElementById('explore-architecture').click()")
+            page.select_map_card(f"document.querySelector({json.dumps(engine)})")
             page.evaluate("document.getElementById('explore-declared-interfaces').click()")
             page.wait(
                 "document.querySelector('#selection-details').innerText.includes('jobs')",
@@ -78,15 +79,15 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
                 ".includes('Evaluated contract · declared interfaces')",
                 timeout=10,
             )
-            # Selecting even the same card must return to the normal Inspector.
+            # Return to the map and inspect the same card again.
             page.evaluate("document.getElementById('explore-declared-interfaces').click()")
             page.wait(
                 "document.querySelector('#selection-details').innerText"
                 ".includes('Evaluated contract · declared interfaces')",
                 timeout=10,
             )
-            page.facet("structure")
-            page.evaluate(f"document.querySelector({json.dumps(engine)}).click()")
+            page.evaluate("document.getElementById('explore-architecture').click()")
+            page.select_map_card(f"document.querySelector({json.dumps(engine)})")
             page.wait(
                 "document.getElementById('explore-declared-interfaces')"
                 ".getAttribute('aria-pressed') === 'false'",
@@ -103,16 +104,55 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
                 ".getAttribute('aria-pressed') === 'true'",
                 timeout=10,
             )
+            page.evaluate("document.getElementById('explore-architecture').click()")
             page.facet("declared")
             page.evaluate(
                 "document.querySelector('.ak-wb .react-flow__edge')"
                 ".dispatchEvent(new MouseEvent('click', {bubbles:true}))"
             )
+            page.inspect_line()
             page.wait(
                 "document.getElementById('explore-declared-interfaces')"
                 ".getAttribute('aria-pressed') === 'false'",
                 timeout=10,
             )
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def test_component_shows_its_declared_interface_before_drilldown(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    _write_project(root)
+    commit_tree(root)
+    proc, url = _start_studio(root, tmp_path / "cache")
+    try:
+        with browser(tmp_path / "chrome", width=1440, height=900) as page:
+            page.send("Page.navigate", url=url)
+            page.wait(READY, timeout=30)
+            core = """document.querySelector('[data-id="component:core"] button')"""
+            page.wait(f"!!{core}", timeout=15)
+            page.evaluate(f"{core}.click()")
+            page.wait(
+                """document.querySelector('[data-id="component:engine"]') !== null""", timeout=15
+            )
+            page.wait(
+                "document.querySelector('.studio-interface-names')?.innerText.includes('jobs')",
+                timeout=15,
+            )
+            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            provider = """document.querySelector('.di-provider[aria-label="engine"] button')"""
+            page.wait(f"!!{provider}", timeout=15)
+            page.evaluate(f"{provider}.click()")
+            page.wait(
+                "document.querySelector('#selection-details').innerText.includes('JobToken')",
+                timeout=15,
+            )
+            detail = page.evaluate("document.querySelector('#selection-details').innerText")
+            assert "submit" in detail and "JobResult" in detail
     finally:
         proc.terminate()
         proc.wait(timeout=10)

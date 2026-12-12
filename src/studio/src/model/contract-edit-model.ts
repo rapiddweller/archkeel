@@ -28,12 +28,13 @@ export type ContractEdit =
 
 // An operation as the Contract writes it. Every key is kept, also the ones that Studio does not edit
 // (`async`, `lifecycle`, an `omittable` flag of a parameter, a type that is not a plain name).
-export type WrittenOperation = { name: string } & { [key: string]: unknown };
+export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+export type WrittenOperation = { name: string } & { [key: string]: JsonValue };
 export type OperationInput = WrittenOperation;
 export type DataTypeInput =
   | { kind: "opaque"; name: string }
   | { kind: "record"; name: string; fields: readonly { name: string; type: string }[] };
-interface GrantPermissions { through?: readonly string[]; constants?: readonly string[] }
+type GrantPermissions = { through?: readonly string[]; constants?: readonly string[] };
 export interface GrantInput extends GrantPermissions { component: string; rationale: string; through: readonly string[] }
 
 // The answer of the Writer, as the command line and MCP show it.
@@ -56,7 +57,7 @@ export interface ContractTree {
   // The revision of the tree without its layout part, as the Core publishes it: what a frame names as evaluated.
   architecture_revision: string | null;
 }
-export interface NodeDocument {
+export type NodeDocument = {
   id: string;
   responsibilities?: readonly string[];
   forbidden_responsibilities?: readonly string[];
@@ -65,7 +66,7 @@ export interface NodeDocument {
   provides?: readonly { id: string; operations: readonly WrittenOperation[] }[];
   requires?: readonly (GrantPermissions & { component: string; rationale?: string })[];
   types?: readonly { name: string; kind: string }[];
-}
+};
 
 // "name: Type" per line. A line without a colon is kept whole as a name with no type, which the Writer refuses.
 export function parseNamedTypes(text: string): { name: string; type: string }[] {
@@ -236,7 +237,7 @@ export function mergeOperation(
   base: WrittenOperation,
   form: { binding: string; parameters: string; returns: string; errors: string },
 ): WrittenOperation {
-  const next: Record<string, unknown> = { ...base };
+  const next = { ...base };
   if (form.binding.trim()) next.binding = form.binding.trim(); else delete next.binding;
   const fields = operationFields(base);
   const signature = isRecord(base.signature) ? { ...base.signature } : null;
@@ -250,12 +251,13 @@ export function mergeOperation(
       : signature?.parameters;
     const returns = fields.editable.returns ? form.returns.trim() : signature?.returns;
     if (signature !== null || form.parameters.trim() || form.returns.trim()) {
-      next.signature = { ...(signature ?? {}), parameters, returns };
+      next.signature = { ...signature, ...(parameters === undefined ? {} : { parameters }),
+        ...(returns === undefined ? {} : { returns }) };
     }
   }
   if (fields.editable.errors) {
     const kinds = form.errors.split("\n").map(line => line.trim()).filter(Boolean);
     if (kinds.length) next.errors = kinds; else delete next.errors;
   }
-  return next as WrittenOperation;
+  return next;
 }

@@ -29,13 +29,16 @@ export function facetRefusal(id: FacetId, artifact: ArtifactKind, observedOnly: 
   return null;
 }
 
-export function visibleFacet(response: MapResponse, artifact: ArtifactKind, chosen: FacetId | null): FacetId {
-  const offered = (id: FacetId) => !facetRefusal(id, artifact, response.coverage?.observed_only === true);
-  if (chosen && offered(chosen)) return chosen;
-  const first = facets.find(({ id, kinds }) => kinds.length && offered(id) && response.edges.some(edge =>
-    edge.drawn && edge.scope_class === "internal" && edge.target !== null &&
-    edge.source !== edge.target && kinds.includes(edge.kind)));
-  return first?.id ?? "structure";
+export function relationshipOptions(response: MapResponse, artifact: ArtifactKind) {
+  const counts = new Map<RelationKind, number>();
+  for (const edge of response.edges) {
+    const current = counts.get(edge.kind) ?? 0;
+    counts.set(edge.kind, current + (edge.drawn && edge.target !== null ? 1 : 0));
+  }
+  return facets.flatMap(({ id, kinds, label }) => {
+    if (!kinds.some(kind => counts.has(kind)) || facetRefusal(id, artifact, response.coverage?.observed_only === true)) return [];
+    return [{ id, label, count: kinds.reduce((sum, kind) => sum + (counts.get(kind) ?? 0), 0) }];
+  });
 }
 
 export function canOpenScope(item: StudioItem): boolean {
@@ -120,8 +123,17 @@ export function finishScope(
     state.scope.some(item => item.id === target.id)
   );
   // The map publishes the owner chain for a layout group, without the group itself.
-  const scope = owner === target.id ? chain
+  let scope = owner === target.id ? chain
     : publishedGroup && target.parent === owner ? [...chain, target] : null;
+  // Keep the route through a visited layer, directory or page when the ownership chain omits it.
+  if (scope && previous?.snapshot === response.snapshot && state.scope.at(-1)?.id === previous.parent &&
+      state.scope.some(item => item.kind === "layer" || item.kind === "directory" || item.kind === "file_group")) {
+    const ancestor = state.scope.findIndex(item => item.id === target.id);
+    if (ancestor >= 0) scope = state.scope.slice(0, ancestor + 1);
+    else if (previous.items.some(item => item.id === target.id)) {
+      scope = [...state.scope, target];
+    }
+  }
   if (!scope) {
     return failScope(state, request, "The map does not publish the requested scope chain.");
   }

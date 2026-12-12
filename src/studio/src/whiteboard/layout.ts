@@ -3,19 +3,8 @@ import type { EdgeBundle, NeighborFocus } from "../workspace/contracts.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
 import { bundleId } from "./relations.js";
-import type { PlacedNode, Route } from "../uml/placement.js";
 
 type MapPage = Pick<MapResponse, "parent" | "groups" | "items" | "stubs">;
-
-const packingGap = 18;
-const packing = {
-  "elk.algorithm": "rectpacking",
-  "elk.rectpacking.trybox": "false",
-  "elk.rectpacking.widthApproximation.optimizationGoal": "ASPECT_RATIO",
-  "elk.rectpacking.orderBySize": "true",
-  "elk.aspectRatio": "1.85",
-  "elk.spacing.nodeNode": String(packingGap),
-};
 
 const layerWidth = 192;
 const layerHeight = 108;
@@ -26,15 +15,12 @@ const orthogonal = {
   "elk.edgeRouting": "ORTHOGONAL",
   "elk.layered.cycleBreaking.strategy": "GREEDY",
   "elk.layered.spacing.nodeNodeBetweenLayers": "56",
-  "elk.spacing.nodeNode": "16",
+  "elk.spacing.nodeNode": "32",
   "elk.spacing.edgeEdge": "4",
   "elk.layered.spacing.edgeEdgeBetweenLayers": "4",
 };
 
 export const denseRelationLimit = 32;
-const packedRelationLimit = 100;
-const packedCardMinimum = 24;
-const packedGap = 16;
 
 // Shared lanes leave more space for cards in dense scopes.
 const denseSpacing = {
@@ -110,21 +96,14 @@ export function focusMap<T extends MapPage>(page: T, lines: readonly EdgeBundle[
   lines: matching, internal: matchedInternal };
 }
 
-export function packMap({ groups, items }: MapPage, relationCount: number) {
-  return groups.length === 0 && items.length >= packedCardMinimum && relationCount > packedRelationLimit &&
-    items.every(item => item.kind === "component" || item.kind === "module");
-}
-
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
   collapsed: ReadonlySet<string> = new Set(), narrow = false, reading = false): { graph: ElkNode; vertical: boolean } {
   const groups = new Set(page.groups.map((group) => group.id));
   const byParent = new Map<string, StudioItem[]>();
   const entries = pageItems(page);
   const outside = new Set(page.stubs.map(item => item.id));
-  const packed = packMap(page, relations.length);
   const compact = collapsed.size > 0 || outside.size > 1;
-  const routed = packed ? [] : relations;
-  const dense = routed.length > denseRelationLimit ? denseSpacing : {};
+  const dense = relations.length > denseRelationLimit ? denseSpacing : {};
   function visualParent(item: StudioItem | undefined) {
     return item?.layer_group ?? item?.parent;
   }
@@ -160,6 +139,15 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       unrankedIndex++;
     }
   }
+  // With no links, ELK puts siblings on one rank. A small system reads across,
+  // larger scopes read down. No synthetic edges imply a dependency.
+  const unlinked = {
+    ...orthogonal,
+    "elk.direction": !narrow && rootItems.length <= 4 && !groups.size ? "DOWN" : "RIGHT",
+    "elk.separateConnectedComponents": "false",
+    "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+    "elk.spacing.nodeNode": "40",
+  };
   function branch(parent: string): ElkNode[] {
     return (byParent.get(parent) ?? []).map((item) => {
       const partition: Record<string, string> = vertical && parent === page.parent ? {
@@ -177,29 +165,28 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
         return {
           id: item.id, width, height, children,
           layoutOptions: {
-            ...(routed.length || vertical ? dense : packing),
+            ...(relations.length || vertical ? dense : unlinked),
             ...partition,
             "elk.nodeSize.constraints": "MINIMUM_SIZE",
             "elk.nodeSize.minimum": minimum,
-            "elk.padding": `[top=${top},left=16,bottom=${bottom},right=16]`,
+            "elk.padding": `[top=${top},left=26,bottom=${bottom + 10},right=26]`,
           },
         };
       }
       if (item.kind === "component" && !outside.has(item.id)) {
-        return { id: item.id, width: 232, height: item.responsibilities?.length ? 112 : 76, layoutOptions: partition };
+        return { id: item.id, width: narrow ? 232 : 280, height: item.responsibilities?.length ? 154 : 100, layoutOptions: partition };
       }
       const detail = cardDetails(item).join(" · ");
       const wide = isOperation(item) || item.annotation !== undefined;
       if (item.module && !outside.has(item.id)) return { id: item.id, width: narrow ? 190 : 234,
         height: item.kind === "class" ? 138 : wide || detail ? 90 : 68, layoutOptions: partition };
       if (reading && item.kind === "module") return { id: item.id, width: narrow ? 150 : 226, height: 74, layoutOptions: partition };
-      if (packed && !wide) return { id: item.id, width: 158, height: 58 };
       if (compact && !wide) return { id: item.id, width: outside.has(item.id) ? 128 : 158, height: 58, layoutOptions: partition };
       return { id: item.id, width: wide ? 388 : item.kind === "module" ? 196 : 180, height: wide ? 52 + 16 * Math.ceil(detail.length / 46) : 68,
         layoutOptions: partition };
     });
   }
-  const interfaceGap = Math.max(compact ? 31 : 56, ...routed.filter(({ kind }) => kind === "interface")
+  const interfaceGap = Math.max(compact ? 31 : 56, ...relations.filter(({ kind }) => kind === "interface")
     .map(({ relations }) => Math.min(290, 40 + (relations[0].title?.length ?? 18) * 7)));
   const graph: ElkNode = {
     id: page.parent,
@@ -209,29 +196,17 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.partitioning.activate": "true",
       "elk.separateConnectedComponents": "false",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "10",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "36",
       "elk.layered.spacing.edgeNodeBetweenLayers": "4",
       ...dense,
-    } : routed.length ? {
+    } : relations.length ? {
       ...orthogonal,
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.layered.spacing.nodeNodeBetweenLayers": String(interfaceGap),
       ...dense,
-    } : packed ? { ...packing, "elk.spacing.nodeNode": String(packedGap), "elk.aspectRatio": "2.25" } : narrow ? { ...packing, "elk.aspectRatio": "0.6" } : packing,
+    } : unlinked,
     children: branch(page.parent),
-    edges: routed.map(bundle => ({ id: bundleId(bundle), sources: [bundle.source.id], targets: [bundle.target.id] })),
+    edges: relations.map(bundle => ({ id: bundleId(bundle), sources: [bundle.source.id], targets: [bundle.target.id] })),
   };
   return { graph, vertical };
-}
-
-export function packedRoute(source: PlacedNode, target: PlacedNode, index: number): Route {
-  const start = { x: source.position.x + source.width, y: source.position.y + source.height / 2 };
-  const end = { x: target.position.x, y: target.position.y + target.height / 2 };
-  const lane = packedGap / 2 + (index % 3 - 1) * 3;
-  const exit = start.x + lane;
-  const entry = end.x - lane;
-  // The gutter above each row keeps long lines clear of the cards.
-  const row = source.position.y - lane;
-  return [[start, { x: exit, y: start.y }, { x: exit, y: row }, { x: entry, y: row },
-    { x: entry, y: end.y }, end]];
 }

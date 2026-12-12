@@ -3,7 +3,7 @@ import { createContext, useContext, useId, type KeyboardEvent } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
 import { inventoryStatus, memberInventory, type StudioItem } from "../model/studio-model.js";
-import { cardDetails, cardKind, isOperation, itemName } from "./card-details.js";
+import { cardDetails, cardKind, classifierLabel, isOperation, itemName } from "./card-details.js";
 import { relationStyle } from "./edges.js";
 import { bundleId } from "./relations.js";
 
@@ -74,31 +74,41 @@ function ClassMembers({ item, id }: { item: StudioItem; id: string }) {
 }
 
 function MapCard({ data: { item, observed, vertical, outside, internal, label }, selected }: NodeProps<CardNode>) {
+  return <ItemCard item={item} observed={observed} outside={outside} selected={selected}
+    vertical={vertical} internal={internal} label={label} />;
+}
+
+export function ItemCard({ item, observed, outside, selected, vertical, internal, label, onClick }:
+  CardNode["data"] & { selected?: boolean; onClick?: React.MouseEventHandler<HTMLButtonElement> }) {
   const onKeyDown = useItemKeys(item);
   const memberId = useId();
   const classCard = !!item.module && item.kind === "class" && !outside;
   const details = classCard ? [] : cardDetails(item, observed);
   const name = itemName(item);
   const component = !outside && item.kind === "component";
+  const names = component && !observed ? item.public_names?.slice(0, 2) : undefined;
   const compartmentTitle = item.kind === "component"
     ? (observed
       ? "Observed public symbols read from source (not a declared contract API)"
       : "Declared public bindings (operations and types in the contract); open Inspector for observed pub")
     : undefined;
-  return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? item.class_kind ?? item.kind : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
-    <CardHandles vertical={vertical} />
-    <button className="ak-wb-card-button" type="button" aria-label={`${name}, ${item.class_kind ?? item.kind}`} aria-describedby={classCard ? memberId : undefined}
+  return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? classifierLabel(item) : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
+    {!onClick && <CardHandles vertical={vertical} />}
+    <button onClick={onClick} className="ak-wb-card-button" type="button" aria-label={`${name}, ${classifierLabel(item)}`} aria-describedby={classCard ? memberId : undefined}
       aria-pressed={selected} title={`Open ${name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className="ak-wb-name">{label ?? name}</strong>
       {item.module && item.declaration_evidence?.[0] && <small className="ak-symbol-line">L{item.declaration_evidence[0].line}</small>}
-      {(component || item.kind === "module") && <LanguageMarks item={item} />}
+      {(component || item.kind === "part" || item.kind === "module") && <LanguageMarks item={item} />}
       {component && item.responsibilities?.[0] && <span className="ak-wb-purpose"
         title={item.responsibilities[0]}>{item.responsibilities[0]}</span>}
       {classCard && <ClassMembers item={item} id={memberId} />}
       {details.length > 0 && <span title={compartmentTitle}
         className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
         {details.join(" · ")}
+        {!!names?.length && <span className="ak-public-preview" title={names.map(name => name.display_name).join(" · ")}>
+          {names.map(name => <code key={name.identity}>{name.display_name}</code>)}
+        </span>}
       </span>}
     </button>
     {internal && <InternalRelations bundles={internal} />}

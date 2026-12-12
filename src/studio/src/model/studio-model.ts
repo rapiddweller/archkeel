@@ -60,6 +60,18 @@ export interface StudioItem {
   open_target?: "map" | "source";
 }
 
+// Use the label of the source language only when the collector published the classifier.
+export function classifierLabel(item: StudioItem): string {
+  if (item.kind === "static_constant") return "static constant";
+  if (item.class_kind === "protocol") {
+    if (item.language === "typescript") return "interface";
+    if (item.language === "rust") return "trait";
+  }
+  if (item.language === "rust" && item.class_kind === "class") return "struct";
+  const kind = item.class_kind ?? item.kind;
+  return kind === "type_alias" ? "type alias" : kind;
+}
+
 export function memberInventory(item: StudioItem, kind: "attribute" | "method") {
   const rows = item.member_inventories?.filter(row => row.kind === kind);
   return rows?.length === 1 ? rows[0] : undefined;

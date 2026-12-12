@@ -32,13 +32,18 @@ import {
   bundleRelations, selectRelations, relationSummary,
 } from "./src/archkeel/cli/assets/whiteboard/relations.js";
 import {
-  buildLayoutGraph, connectionAnchors, focusMap, packedRoute, pageItems,
+  buildLayoutGraph, connectionAnchors, focusMap, pageItems,
 } from "./src/archkeel/cli/assets/whiteboard/layout.js";
 import { readLayout } from "./src/archkeel/cli/assets/uml/placement.js";
 
 assert.equal(cardKind({kind:"class",class_kind:"enum"}, true), "«enum»");
 assert.equal(cardKind({kind:"class",class_kind:"protocol"}, true), "«protocol»");
 assert.equal(cardKind({kind:"class"}, true), "«class»");
+assert.equal(cardKind({kind:"class",class_kind:"protocol",language:"rust"}, true), "«trait»");
+assert.equal(cardKind({kind:"class",class_kind:"class",language:"rust"}, true), "«struct»");
+assert.equal(cardKind({kind:"class",class_kind:"protocol",language:"typescript"}, true),
+  "«interface»");
+assert.equal(cardKind({kind:"class",class_kind:"protocol",language:"python"}, true), "«protocol»");
 assert.equal(cardKind({kind:"function"}, true), "«function»");
 const group = { id: "layer", name: "Layer", kind: "layer" };
 const a = { id: "a", name: "A", kind: "component", parent: "layer",
@@ -195,11 +200,15 @@ const placed = readLayout({ id: "part", children: [{
 assert.equal(placed.nodes[1].parentId, "layer");
 assert.deepEqual(placed.nodes[1].position, { x: 10, y: 20 });
 assert.deepEqual(placed.routes.get("one"), [[{ x: 135, y: 280 }, { x: 135, y: 320 }]]);
-const [route] = packedRoute(placed.nodes[1], placed.nodes[2], 1);
-assert.deepEqual(route, [
-  { x: 60, y: 50 }, { x: 68, y: 50 }, { x: 68, y: 12 },
-  { x: 2, y: 12 }, { x: 2, y: 150 }, { x: 10, y: 150 },
-]);
+const many = Array.from({length: 25}, (_, i) => ({...a, id: "c" + i, parent: "system"}));
+const links = Array.from({length: 105}, (_, i) => ({
+  source: many[Math.floor(i/15)], target: many[10 + i%15],
+  kind: "requires", origin: "declared", relations: [{...edge, id: "edge" + i}],
+}));
+const dense = buildLayoutGraph({parent:"system", groups:[], items:many, stubs:[]}, links);
+assert.equal(dense.graph.layoutOptions["elk.algorithm"], "layered");
+assert.equal(dense.graph.layoutOptions["elk.direction"], "RIGHT");
+assert.deepEqual(dense.graph.edges.map(e => e.id), links.map(l => l.relations[0].id));
 """
     )
 
