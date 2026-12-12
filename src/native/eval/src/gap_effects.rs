@@ -190,7 +190,7 @@ pub(crate) fn reads_page_loads(model: &Model, rule: &Rule) -> bool {
 /// An excluded file can hold a rule only if it can change facts in its read set.
 pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
     let affected = |module| {
-        let read = read_set(model, rule, module, |_| true);
+        let read = reads(model, rule, module);
         read.layout || read.any()
     };
     let excluded = model.excluded_sources();
@@ -275,15 +275,6 @@ fn met(effect: &GapEffect, reads: &impl Fn(Option<&str>) -> ReadSet) -> Vec<Doub
 /// The gaps of a mount are the gaps of its domain (`Model::selects`), as for a dynamic import
 /// limit (`scope.rs` `dynamic_import`).
 fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
-    read_set(model, rule, module, |_| true)
-}
-
-fn read_set(
-    model: &Model,
-    rule: &Rule,
-    module: Option<&str>,
-    selects: impl Fn(&str) -> bool,
-) -> ReadSet {
     let read = ReadSet::of_kind(kind_of(rule));
     let claimed = |name: &str| {
         model
@@ -297,12 +288,12 @@ fn read_set(
     match rule {
         // The files and their module names below the root or the source (`layout::check`,
         // `assignment::check`): only a layout effect leaves them unknown.
-        Rule::RootLayout(rule) => read.in_scope(
-            module.is_none_or(|name| selects(name) && in_scope(name, rule.root().as_text())),
-        ),
-        Rule::CompleteAssignment(rule) => read.in_scope(
-            module.is_none_or(|name| selects(name) && in_scope(name, rule.source().as_text())),
-        ),
+        Rule::RootLayout(rule) => {
+            read.in_scope(module.is_none_or(|name| in_scope(name, rule.root().as_text())))
+        }
+        Rule::CompleteAssignment(rule) => {
+            read.in_scope(module.is_none_or(|name| in_scope(name, rule.source().as_text())))
+        }
         // The external imports of each module that the rule does not exempt.
         Rule::ExternalDependencyScope(rule) => read.in_scope(module.is_none_or(|name| {
             let exact = rule.exact_sources().iter().any(|e| e.as_text() == name);
@@ -310,35 +301,33 @@ fn read_set(
                 .allowed_sources()
                 .iter()
                 .any(|allowed| in_scope(name, allowed.as_text()));
-            selects(name) && !exact && !allowed
+            !exact && !allowed
         })),
-        Rule::CompleteExternalScope(rule) => read.in_scope(
-            module.is_none_or(|name| selects(name) && sourced(rule.source().as_text(), name)),
-        ),
+        Rule::CompleteExternalScope(rule) => {
+            read.in_scope(module.is_none_or(|name| sourced(rule.source().as_text(), name)))
+        }
         // The edges of the source side; a module without one owner can be on either side. A
         // `target_symbol` reads the members of the target and each binding on the way to it.
         // A chain can run through any module, so an `indirect` rule reads the edges of each one
         // (AD-1085). `allowed_sources` exempts only the first module of a chain.
         Rule::ForbiddenDependency(rule) if *rule.indirect() => ReadSet {
             code: false,
-            ..read.in_scope(module.is_none_or(selects))
+            ..read
         },
         Rule::ForbiddenDependency(rule) => {
             let [sources, _] = dependency_sides(rule);
             let unowned = |name: &str| owner_of(model, name).is_none();
             let exempt = |name: &str| rule.allowed_sources().iter().any(|a| a.as_text() == name);
             ReadSet {
-                edges: module.is_none_or(|name| {
-                    selects(name) && (sources.matches(name) || unowned(name)) && !exempt(name)
-                }),
+                edges: module
+                    .is_none_or(|name| (sources.matches(name) || unowned(name)) && !exempt(name)),
                 code: rule.target_symbol().is_some(),
                 ..read
             }
         }
-        Rule::SiblingIsolation(rule) => read.in_scope(module.is_none_or(|name| {
-            let member = rule.members().iter().any(|m| in_scope(name, m.as_text()));
-            selects(name) && member
-        })),
+        Rule::SiblingIsolation(rule) => read.in_scope(
+            module.is_none_or(|name| rule.members().iter().any(|m| in_scope(name, m.as_text()))),
+        ),
         // The `through` ports are members of the modules of each component.
         Rule::CompleteRequires(_) => read.in_scope(owned),
         // A publication route can go through any module.
@@ -354,8 +343,7 @@ fn read_set(
         // module. No proof yet that an effect on the edges leaves the constructs known.
         Rule::ForbiddenConstruct(rule) => {
             let selected = rule.selector().is_some()
-                || module
-                    .is_none_or(|name| selects(name) && sourced(rule.source().as_text(), name));
+                || module.is_none_or(|name| sourced(rule.source().as_text(), name));
             read.in_scope(selected)
         }
         Rule::LayerOrder(_)

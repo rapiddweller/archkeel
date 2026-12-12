@@ -59,8 +59,8 @@ pub(crate) fn modules(
     for (source, target) in pairs {
         if let (Some(&from), Some(&to)) = (at.get(source), at.get(target)) {
             if source != target {
-                bump(&mut measured.measures, from, |measure| measure.fan_out += 1);
-                bump(&mut measured.measures, to, |measure| measure.fan_in += 1);
+                measured.measures[from].fan_out += 1;
+                measured.measures[to].fan_in += 1;
             }
         }
     }
@@ -115,13 +115,6 @@ fn measure(names: &[&str], edges: &[Edge]) -> Measured {
         measures,
         condensation,
         nodes,
-    }
-}
-
-/// Add to the measure of one row.
-fn bump(measures: &mut [Measure], row: usize, change: impl Fn(&mut Measure)) {
-    if let Some(measure) = measures.get_mut(row) {
-        change(measure);
     }
 }
 

@@ -12,6 +12,7 @@ use super::{pair_cycles, part, profiles, DoorInventory, Graph, Origin};
 use crate::constructs::Constructs;
 use crate::cycles::Cycle;
 use crate::door_reach::{self, TrojanHorses};
+use crate::edges::StaticFacades;
 use crate::gap_class::{self, Class};
 use crate::ids::{ModuleId, PackageId, Table};
 use crate::imports::{self, Import};
@@ -37,10 +38,16 @@ fn cycles_for_inputs(
             &facts.files,
             settings,
             configurations.iter().map(|range| &imports[range.clone()]),
-            |_| static_facades,
+            StaticFacades::Uniform(static_facades),
         )
     } else {
-        cycles::from_imports(modules, packages, imports, settings, |_| static_facades)
+        cycles::from_imports(
+            modules,
+            packages,
+            imports,
+            settings,
+            StaticFacades::Uniform(static_facades),
+        )
     }
 }
 
@@ -112,7 +119,7 @@ impl Graph {
         // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
         let names: std::collections::HashSet<&str> =
             modules.iter().map(|(_, module)| module.name()).collect();
-        let classes = gap_class::classes(&facts.coverage, |name| names.contains(name));
+        let classes = gap_class::classes(&facts.coverage, &names);
         let whole = classes.iter().filter(|c| **c == Class::Whole).count();
         let live_target = match settings.producer() {
             Producer::Trusted if facts.profile_limits.is_some() => facts.runtime.target_source,
@@ -132,9 +139,7 @@ impl Graph {
         } else {
             std::collections::BTreeMap::new()
         };
-        observed.effect_gaps = door_reach::narrowed(&trojan_horses, observed.effect_gaps, |id| {
-            windows.contains_key(id)
-        });
+        observed.effect_gaps = door_reach::narrowed(&trojan_horses, observed.effect_gaps, &windows);
         let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes, split.covered);
         let constructs = Constructs::derive(facts, &names);
         let (import_parts, evidence_parts) = part::indexes(facts, &split.imports);

@@ -164,9 +164,25 @@ pub(crate) fn both(
     of_names(&names, imports, settings)
 }
 
-struct CycleContext<'a, F> {
+/// Static facade resolution can apply to a whole profile or only to selected modules of a join.
+#[derive(Clone, Copy)]
+pub(crate) enum StaticFacades<'a> {
+    Uniform(bool),
+    Selected(&'a HashSet<&'a str>),
+}
+
+impl StaticFacades<'_> {
+    fn applies(self, source: &str) -> bool {
+        match self {
+            Self::Uniform(applies) => applies,
+            Self::Selected(modules) => modules.contains(source),
+        }
+    }
+}
+
+struct CycleContext<'a> {
     packages: &'a HashMap<&'a str, &'a str>,
-    is_facade: F,
+    facades: StaticFacades<'a>,
 }
 
 /// The module edges and the package edges over the module names of a reply, or of a joined system.
@@ -176,8 +192,8 @@ pub(crate) fn of_names(
     settings: &crate::settings::Settings,
 ) -> (Vec<Edge>, Vec<Edge>) {
     (
-        edges::<fn(&str) -> bool>(imports, Level::Module, names, settings, None),
-        edges::<fn(&str) -> bool>(imports, Level::Package, names, settings, None),
+        edges(imports, Level::Module, names, settings, None),
+        edges(imports, Level::Package, names, settings, None),
     )
 }
 
@@ -187,7 +203,7 @@ pub(crate) fn for_cycles(
     module_packages: &HashMap<&str, &str>,
     imports: &[Import],
     settings: &crate::settings::Settings,
-    is_rust_module: impl Fn(&str) -> bool,
+    facades: StaticFacades<'_>,
 ) -> (Vec<Edge>, Vec<Edge>) {
     let names: HashSet<&str> = module_packages.keys().copied().collect();
     (
@@ -198,7 +214,7 @@ pub(crate) fn for_cycles(
             settings,
             Some(CycleContext {
                 packages: module_packages,
-                is_facade: &is_rust_module,
+                facades,
             }),
         ),
         edges(
@@ -208,19 +224,19 @@ pub(crate) fn for_cycles(
             settings,
             Some(CycleContext {
                 packages: module_packages,
-                is_facade: &is_rust_module,
+                facades,
             }),
         ),
     )
 }
 
 /// The edges of one level, in the order of their (source, target) pairs, with their ranks.
-fn edges<F: Fn(&str) -> bool>(
+fn edges(
     imports: &[Import],
     level: Level,
     modules: &HashSet<&str>,
     settings: &crate::settings::Settings,
-    cycle_context: Option<CycleContext<'_, F>>,
+    cycle_context: Option<CycleContext<'_>>,
 ) -> Vec<Edge> {
     let mut buckets: BTreeMap<(&str, &str), (Vec<&str>, usize)> = BTreeMap::new();
     for import in imports {
@@ -235,7 +251,7 @@ fn edges<F: Fn(&str) -> bool>(
             let Some(target_module) = semantic_target(
                 import,
                 |m| modules.contains(m),
-                (context.is_facade)(import.source_module()),
+                context.facades.applies(import.source_module()),
                 same_package,
             ) else {
                 continue;

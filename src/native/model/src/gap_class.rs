@@ -21,6 +21,7 @@
 //! gap with an effect that names no module, or a module that the reply does not have, or that
 //! also has the form of a gap between two modules, leaves the whole scope unknown.
 
+use std::collections::HashSet;
 use std::fmt;
 
 use archkeel_facts::data::GapEffect;
@@ -100,7 +101,7 @@ pub(crate) fn has_site(gap: &Record<GapFact>) -> bool {
 }
 
 /// The class of each gap of the coverage, in the order of the reply.
-pub(crate) fn classes(coverage: &Coverage, is_module: impl Fn(&str) -> bool) -> Vec<Class> {
+pub(crate) fn classes(coverage: &Coverage, modules: &HashSet<&str>) -> Vec<Class> {
     coverage
         .gaps
         .iter()
@@ -110,13 +111,13 @@ pub(crate) fn classes(coverage: &Coverage, is_module: impl Fn(&str) -> bool) -> 
             {
                 Class::Whole
             } else {
-                class(&gap.data, &is_module)
+                class(&gap.data, modules)
             }
         })
         .collect()
 }
 
-fn class(gap: &GapFact, is_module: &impl Fn(&str) -> bool) -> Class {
+fn class(gap: &GapFact, known_modules: &HashSet<&str>) -> Class {
     let data = data_of(gap);
     let pair = is_pair(data);
     let Some(effect) = effect_of(gap) else {
@@ -139,8 +140,12 @@ fn class(gap: &GapFact, is_module: &impl Fn(&str) -> bool) -> Class {
         }
         GapEffect::EveryModule => None,
     };
-    let named = modules
-        .is_none_or(|names| !names.is_empty() && names.iter().all(|name| is_module(name.as_str())));
+    let named = modules.is_none_or(|names| {
+        !names.is_empty()
+            && names
+                .iter()
+                .all(|name| known_modules.contains(name.as_str()))
+    });
     if named && !pair {
         Class::Effect
     } else {

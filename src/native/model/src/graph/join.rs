@@ -257,9 +257,8 @@ impl Graph {
             .filter(|group| group.observed().analysis().static_facade_reexports)
             .flat_map(|group| group.modules.iter().map(|(_, module)| module.name()))
             .collect();
-        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings, |module| {
-            facade_modules.contains(module)
-        });
+        let facades = edges::StaticFacades::Selected(&facade_modules);
+        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings, facades);
         let (named, builtins) = names_and_builtins(&groups);
         Ok(Graph {
             modules,
@@ -352,8 +351,8 @@ impl Graph {
         let package_measured = topology::packages(&packages, &package_edges);
         let mut observed = joined_observed(&parts);
         let static_facades = observed.analysis().static_facade_reexports;
-        let cycles =
-            cycles::from_imports(&modules, &packages, &imports, &settings, |_| static_facades);
+        let facades = edges::StaticFacades::Uniform(static_facades);
+        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings, facades);
         super::pair_cycles::measure_module_cycles(
             &mut observed.pair_gaps,
             &names,

@@ -226,7 +226,10 @@ fn gap(source_module: Option<&str>) -> Record<GapFact> {
 #[test]
 fn the_reply_proves_an_incomplete_scope_only_with_a_gap_that_no_contract_drops() {
     let found = |coverage: &Coverage| {
-        let classes = crate::gap_class::classes(coverage, |_| true);
+        let classes = crate::gap_class::classes(
+            coverage,
+            &std::collections::HashSet::from(["shop.a", "shop.b"]),
+        );
         let whole = classes
             .iter()
             .filter(|class| **class == crate::gap_class::Class::Whole)
