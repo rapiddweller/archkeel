@@ -30,14 +30,25 @@ pub(super) fn check_uses(
         if source.id() == target.id() {
             continue;
         }
-        let Some(req) = source
-            .requires()
-            .iter()
-            .flat_map(|list| list.iter())
-            .find(|r| r.component() == target.label() && !r.uses().is_empty())
-        else {
-            continue;
+        // A re-export can make the granting component different from the
+        // physical owner. Check the same requirement that authorized the path.
+        let (target, req) = match crossing(model, &site).map(|c| c.permission) {
+            Some(Permission::Granted(provider, _, grant)) => (provider, grant),
+            _ => {
+                let Some(req) = source
+                    .requires()
+                    .iter()
+                    .flatten()
+                    .find(|r| r.component() == target.label() && !r.uses().is_empty())
+                else {
+                    continue;
+                };
+                (target, req)
+            }
         };
+        if req.uses().is_empty() {
+            continue;
+        }
         match site.route {
             WrittenRoute::Operation { bindings, .. } => check_written_op(
                 rule_id,
@@ -165,7 +176,7 @@ pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<C
     let mut seen = BTreeSet::new();
     doors
         .owned_sites(model)
-        .filter_map(|site| crossing(model, site))
+        .filter_map(|site| crossing(model, &site))
         .filter(|site| {
             seen.insert((
                 site.import.id(),
@@ -176,7 +187,7 @@ pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<C
         .collect()
 }
 
-fn crossing<'m>(model: &'m Model, site: WrittenCrossing<'m>) -> Option<Crossing<'m>> {
+fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing<'m>> {
     let OwnedImport {
         import,
         source,

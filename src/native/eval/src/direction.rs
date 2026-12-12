@@ -319,10 +319,12 @@ fn crossing_grant<'m>(
         crossing.import.target_module(),
         crossing.import.symbol(),
     );
-    if let crate::crossing::Permission::Granted(provider, operation, constrained) =
-        crossing.permission
-    {
-        return Some((provider, Some(operation.to_owned()), constrained));
+    if let crate::crossing::Permission::Granted(provider, operation, grant) = crossing.permission {
+        return Some((
+            provider,
+            Some(operation.to_owned()),
+            !grant.uses().is_empty(),
+        ));
     }
     let named = crate::requires::known_port_name(import);
     if let Some((op, u)) = crate::crossing::find_req_match(

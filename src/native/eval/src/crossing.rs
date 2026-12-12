@@ -4,7 +4,7 @@
 
 //! The observed sites and contract relations used by direction and interface rules.
 
-use archkeel_contract::{Component, DeclaredTypeKind, EntityKind};
+use archkeel_contract::{Component, DeclaredTypeKind, EntityKind, Requirement};
 use archkeel_facts::door::UnresolvedCause;
 
 use crate::requires::requires_aliases::ReexportAliases;
@@ -13,7 +13,7 @@ use archkeel_model::{in_scope, owner_of, Import, InterfaceGap, Model, SignatureR
 /// Keep the grant that proved a written crossing. A later search can pick an unrelated port.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Permission<'a> {
-    Granted(&'a Component, &'a str, bool),
+    Granted(&'a Component, &'a str, &'a Requirement),
     Checked(Option<bool>),
 }
 
@@ -182,14 +182,13 @@ fn grant_checks<'a, 'q>(
     target: &'a Component,
     binding_operation: Option<bool>,
     query: PortQuery<'q>,
-) -> impl Iterator<Item = (Option<bool>, &'a str, bool)> + use<'a, 'q> {
+) -> impl Iterator<Item = (Option<bool>, &'a str, &'a Requirement)> + use<'a, 'q> {
     source
         .requires()
         .iter()
         .flatten()
         .filter(move |entry| entry.component() == target.label())
         .flat_map(move |req| {
-            let constrained = !req.uses().is_empty();
             let through = req
                 .through()
                 .iter()
@@ -201,14 +200,14 @@ fn grant_checks<'a, 'q>(
                         .granted_operations()
                         .get(index)
                         .map_or(port, String::as_str);
-                    (match_kind(model, req, port, path), operation, constrained)
+                    (match_kind(model, req, port, path), operation, req)
                 });
             through.chain(req.type_bindings().iter().map(move |port| {
                 let path = query.matches(model, target, port);
                 (
                     type_match(model, target, port, path, binding_operation),
                     port.as_str(),
-                    constrained,
+                    req,
                 )
             }))
         })
@@ -236,19 +235,14 @@ pub(crate) fn find_req_match(
 ) -> Option<(Option<String>, bool)> {
     grant_checks(model, source, target, binding_operation, query)
         .find(|(permission, _, _)| *permission == Some(true))
-        .map(|(_, operation, constrained)| (Some(operation.to_owned()), constrained))
+        .map(|(_, operation, req)| (Some(operation.to_owned()), !req.uses().is_empty()))
 }
 
 pub(crate) fn any_covered(permissions: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
     Permission::first(permissions.into_iter().map(Permission::Checked)).verdict()
 }
 
-fn match_kind(
-    model: &Model,
-    grant: &archkeel_contract::Requirement,
-    port: &str,
-    path: Option<bool>,
-) -> Option<bool> {
+fn match_kind(model: &Model, grant: &Requirement, port: &str, path: Option<bool>) -> Option<bool> {
     if path != Some(true)
         || !grant
             .constant_bindings()
@@ -330,8 +324,8 @@ pub(crate) fn permits_written<'a>(
 ) -> Permission<'a> {
     let check = |query| {
         Permission::first(grant_checks(model, caller, provider, None, query).map(
-            |(permission, operation, constrained)| match permission {
-                Some(true) => Permission::Granted(provider, operation, constrained),
+            |(permission, operation, req)| match permission {
+                Some(true) => Permission::Granted(provider, operation, req),
                 _ => Permission::Checked(permission),
             },
         ))
