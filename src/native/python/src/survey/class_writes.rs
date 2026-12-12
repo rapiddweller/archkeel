@@ -250,12 +250,10 @@ impl Walk<'_> {
 
 impl Walk<'_> {
     fn record_read(&mut self, name: &Name) {
-        self.0.indirect_read |= super::hazards_names::BUILTIN_TROJAN_HORSES
-            .contains(&name.as_str())
-            || matches!(
-                name.as_str(),
-                "vars" | "getattr" | "__getattribute__" | "__dict__"
-            );
+        let id = name.as_str();
+        self.0.indirect_read |= super::hazards_names::BUILTIN_TROJAN_HORSES.contains(&id)
+            || (id.starts_with("__") && id.ends_with("__"))
+            || matches!(id, "vars" | "getattr" | "f_globals" | "f_locals");
         if !self.0.indirect_read {
             *self.0.reads.entry(name.clone()).or_default() += 1;
         }

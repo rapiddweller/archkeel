@@ -206,6 +206,17 @@ def test_class_escape_outside_function_prevents_local_proof(
     assert_last_call_undecided(result, source)
 
 
+def test_function_namespace_can_expose_class(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "from external import mutate\n"
+        "class Local:\n    def internal_reset(self): pass\n"
+        "def use():\n    local = Local()\n    return local.internal_reset()\n"
+    )
+    module = source + "mutate(use.__globals__['Local'])\n"
+    result = verdict(release_core, session_project(tmp_path, module))
+    assert_last_call_undecided(result, source)
+
+
 def test_previous_call_can_expose_class(release_core: Path, tmp_path: Path) -> None:
     source = (
         "class Local:\n    def method(self, callback): callback(type(self))\n"
