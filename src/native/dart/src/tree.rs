@@ -11,7 +11,7 @@ use std::cell::Cell;
 use tree_sitter::{Node, TreeCursor};
 
 use crate::pytext::first_chars;
-use crate::syntax::Span;
+use crate::syntax::{Declaration, Span};
 
 /// The excerpt of a span holds at most 400 characters. A character uses at most 4 bytes; 4 more
 /// bytes let the decoder see the whole last character.
@@ -226,4 +226,83 @@ pub(crate) fn text_children(node: Node<'_>, source: &Source<'_>) -> String {
         .map(|item| source.text(item))
         .collect::<Vec<_>>()
         .join(".")
+}
+
+pub(crate) fn declarations(root: Node<'_>, source: &Source<'_>) -> Vec<Declaration> {
+    named_children(root)
+        .into_iter()
+        .filter_map(|node| declaration(node, source))
+        .collect()
+}
+
+fn declaration(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
+    let is_enum = match node.kind() {
+        "class_definition" => false,
+        "enum_declaration" => true,
+        _ => return None,
+    };
+    let name_node = node.child_by_field_name("name")?;
+    let name = source.text(name_node);
+    let body = node.child_by_field_name("body")?;
+    let mut fields = Vec::new();
+    let mut enum_members = Vec::new();
+    for member in named_children(body) {
+        if member.kind() == "enum_constant" {
+            if let Some(name) = member.child_by_field_name("name") {
+                enum_members.push(source.text(name));
+                fields.push((source.text(name), source.span(name)));
+            }
+        } else if member.kind() == "declaration" {
+            collect_fields(member, source, &mut fields);
+        }
+    }
+    Some(Declaration {
+        name,
+        site: source.span(name_node),
+        is_enum,
+        enum_members,
+        fields,
+    })
+}
+
+pub(crate) fn unsupported(root: Node<'_>, source: &Source<'_>) -> Vec<Span> {
+    named_children(root)
+        .into_iter()
+        .filter(|node| match node.kind() {
+            "mixin_declaration"
+            | "extension_declaration"
+            | "extension_type_declaration"
+            | "type_alias" => true,
+            "class_definition" | "enum_declaration" => {
+                node.child_by_field_name("name").is_none()
+                    || node.child_by_field_name("body").is_none()
+            }
+            _ => false,
+        })
+        .map(|node| source.span(node))
+        .collect()
+}
+
+fn collect_fields(member: Node<'_>, source: &Source<'_>, fields: &mut Vec<(String, Span)>) {
+    for list in named_children(member) {
+        match list.kind() {
+            "initialized_identifier_list" | "static_final_declaration_list" => {
+                let names = named_children(list).into_iter().filter_map(|entry| {
+                    named_children(entry)
+                        .into_iter()
+                        .find(|n| n.kind() == "identifier")
+                });
+                fields.extend(names.map(|name| (source.text(name), source.span(name))));
+            }
+            "identifier_list" => {
+                for name in named_children(list)
+                    .into_iter()
+                    .filter(|n| n.kind() == "identifier")
+                {
+                    fields.push((source.text(name), source.span(name)));
+                }
+            }
+            _ => {}
+        }
+    }
 }

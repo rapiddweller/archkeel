@@ -89,7 +89,7 @@ fn positive_control_idiomatic_facade_and_sibling_reexport_use_has_no_cycle() {
 
 #[test]
 fn positive_control_parent_reexporting_child_while_child_uses_parent_type_has_no_cycle() {
-    // Mirrors `graph.rs` (`pub use profiles::Authority;`) and `graph/profiles.rs` (`use super::Graph;`).
+    // The parent exposes the child type as part of its public API.
     let files = [
         file("native.pkg.graph", "native.pkg"),
         file("native.pkg.graph.profiles", "native.pkg"),

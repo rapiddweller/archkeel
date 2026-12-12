@@ -5,6 +5,7 @@
 //! Resolve authenticated GitHub PR decisions for exact window entries. Eval still decides whether
 //! each reviewed entry matches the observed operation.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
@@ -17,8 +18,8 @@ use serde::Deserialize;
 mod lineage;
 
 use lineage::{
-    digest, grants, name, select_pull_request, unique_integrating_pr, Actor, ActorKind,
-    CommitComparison, Governance, PullRequest, ASSOCIATED_PR_PAGE_SIZE,
+    digest, name, review_scope, select_pull_request, unique_integrating_pr, Actor, ActorKind,
+    CommitComparison, Governance, PullRequest, ReviewState, ASSOCIATED_PR_PAGE_SIZE,
 };
 
 const QUERY: &str = "
@@ -143,6 +144,66 @@ fn is_owner(
             .is_some_and(|m| m.role == MembershipRole::Admin && m.state == MembershipState::Active),
         _ => false,
     }
+}
+
+fn grants(
+    pr: &PullRequest,
+    scanned: &str,
+    governance: Governance,
+    authorized: impl Fn(&str) -> bool,
+    descends_from: impl FnOnce(&str, &str) -> bool,
+) -> WindowReviews {
+    if (governance == Governance::Independent && pr.review_decision != Some(ReviewState::Approved))
+        || pr.reviews.page_info.has_previous_page
+    {
+        return WindowReviews::new();
+    }
+    let Some(scope) = review_scope(pr, scanned, governance, descends_from) else {
+        return WindowReviews::new();
+    };
+    let mut latest = BTreeMap::new();
+    for review in &pr.reviews.nodes {
+        if let Some(actor) = review.author.as_ref().filter(|actor| {
+            actor.kind == Some(ActorKind::User)
+                && name(&actor.login)
+                && (governance == Governance::Owner
+                    || !actor.login.eq_ignore_ascii_case(&pr.author.login))
+        }) {
+            if review.state != ReviewState::Pending
+                && (governance == Governance::Owner || review.state != ReviewState::Commented)
+            {
+                latest.insert(actor.login.to_ascii_lowercase(), review);
+            }
+        }
+    }
+    let mut entries = WindowReviews::new();
+    let required_state = match governance {
+        Governance::Independent => ReviewState::Approved,
+        Governance::Owner => ReviewState::Commented,
+    };
+    for (actor, review) in latest {
+        if review.state != required_state
+            || review.last_edited_at.is_some()
+            || !scope.matches(review)
+        {
+            continue;
+        }
+        let digests: Vec<_> = review
+            .body
+            .lines()
+            .filter_map(|line| line.strip_prefix("ArchKeel-Window: "))
+            .filter(|value| digest(value, 64))
+            .collect();
+        if !digests.is_empty() && authorized(&actor) {
+            for digest in digests {
+                entries
+                    .entry(digest.to_owned())
+                    .or_default()
+                    .insert(actor.clone());
+            }
+        }
+    }
+    entries
 }
 
 fn github_repo(remote: &str) -> Option<(&str, &str)> {
