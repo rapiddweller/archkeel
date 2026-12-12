@@ -22,7 +22,7 @@ use crate::observed::Observed;
 use crate::settings::Settings;
 use crate::topology::{self, Measure};
 
-mod derive;
+mod construction;
 pub(crate) mod join;
 pub(crate) mod pair_cycles;
 mod part;
