@@ -29,6 +29,9 @@ from test_cli_native_python_imports import (
     session_project,
     verdict,
 )
+from v6_projects import project as v6_project
+from v6_projects import rule
+from v6_tree import node, provides
 
 FORBID = [
     {
@@ -391,3 +394,96 @@ def test_receiver_binding_precedes_builtin_spelling(
             and row["evidence"]
             for row in result["frame"]["verification"]["access_conformance"]["items"]
         )
+
+
+OVERLOAD_DECLARATIONS = (
+    "@overload\ndef select(value: str) -> str: ...\n"
+    "@overload\ndef select(value: None) -> None: ...\n"
+)
+OVERLOAD_IMPLEMENTATION = "def select(value: str | None) -> str | None:\n    return value\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "facade", "grant", "status"),
+    [
+        (OVERLOAD_IMPLEMENTATION, False, True, "PASS"),
+        (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, False, True, "PASS"),
+        (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, True, True, "PASS"),
+        (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, False, False, "FAIL"),
+        (OVERLOAD_DECLARATIONS, False, True, "UNKNOWN"),
+        (OVERLOAD_DECLARATIONS, True, True, "UNKNOWN"),
+        ("@overload\n@staticmethod\ndef select(value: str) -> str: ...\n", False, True, "UNKNOWN"),
+        (
+            "import typing as t\n"
+            + OVERLOAD_DECLARATIONS.replace("@overload", "@t.overload")
+            + OVERLOAD_IMPLEMENTATION,
+            False,
+            True,
+            "PASS",
+        ),
+        (
+            "overload = other\n" + OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION,
+            False,
+            True,
+            "UNKNOWN",
+        ),
+        (
+            OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n",
+            False,
+            True,
+            "UNKNOWN",
+        ),
+        (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION * 2, False, True, "UNKNOWN"),
+        (
+            OVERLOAD_DECLARATIONS + "marker = 0\n" + OVERLOAD_IMPLEMENTATION,
+            False,
+            True,
+            "UNKNOWN",
+        ),
+    ],
+)
+def test_overloaded_operation_import_uses_written_binding(
+    release_core: Path,
+    tmp_path: Path,
+    source: str,
+    facade: bool,
+    grant: bool,
+    status: str,
+) -> None:
+    target = "app.lib.api" if facade else "app.lib.data"
+    files = {
+        "src/app/__init__.py": "",
+        "src/app/lib/__init__.py": "",
+        "src/app/lib/data.py": "from typing import overload\n" + source,
+        "src/app/cli/use.py": f"from {target} import select\n",
+    }
+    if facade:
+        files["src/app/lib/api.py"] = "from app.lib.data import select\n__all__ = ['select']\n"
+    lib = node("lib", provides=provides({"select": f"{target}:select"}))
+    requirements = (
+        [{"component": "lib", "through": ["api.select"], "rationale": "Read the selection."}]
+        if grant
+        else []
+    )
+    cli = node("cli", requires=requirements)
+    result = verdict(
+        release_core,
+        v6_project(
+            tmp_path,
+            "python",
+            files,
+            rules=[rule("DEP", "complete_requires")],
+            nodes={"src/app/lib": lib, "src/app/cli": cli},
+        ),
+    )
+    assert rows(result)["DEP"] == status
+    if status == "FAIL":
+        return
+    [entry] = [
+        item
+        for item in result["frame"]["verification"]["access_conformance"]["items"]
+        if item["rule"] == "DEP" and item["source_component"] == "cli"
+    ]
+    assert entry["verdict"] == ("covered" if status == "PASS" else "undecided")
+    assert entry["observed_binding"] == f"{target}:select"
+    assert entry["evidence"]

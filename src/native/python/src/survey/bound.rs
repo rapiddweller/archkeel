@@ -15,7 +15,9 @@
 use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{ExceptHandler, Expr, ExprContext, Parameter, Pattern, Stmt, StmtImportFrom};
+use ruff_python_ast::{
+    ExceptHandler, Expr, ExprContext, Parameter, Pattern, Stmt, StmtFunctionDef, StmtImportFrom,
+};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::binders::{
@@ -96,6 +98,83 @@ impl Bound {
             [only] if only.plain => Some(only.kind),
             _ => None,
         }
+    }
+
+    /// The written binding of each standard overload group, without a signature proof.
+    pub(super) fn overloads<'a>(&self, body: &'a [Stmt]) -> HashMap<&'a str, bool> {
+        let decorators = self.overload_imports(body);
+        if decorators.is_empty() {
+            return HashMap::new();
+        }
+
+        let signature = |node: &StmtFunctionDef| {
+            let Some(decorator) = node.decorator_list.first() else {
+                return false;
+            };
+            let name = match &decorator.expression {
+                Expr::Name(name) => Some((name.id.as_str(), false)),
+                Expr::Attribute(attr) if attr.attr.as_str() == "overload" => match &*attr.value {
+                    Expr::Name(base) => Some((base.id.as_str(), true)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            name.and_then(|key| decorators.get(&key))
+                .is_some_and(|start| *start < decorator.range().start())
+        };
+
+        body.chunk_by(|left, right| {
+            matches!((left, right), (Stmt::FunctionDef(left), Stmt::FunctionDef(right))
+                if left.name.as_str() == right.name.as_str())
+        })
+        .filter_map(|group| {
+            let (Stmt::FunctionDef(last), declarations) = group.split_last()? else {
+                return None;
+            };
+            let name = last.name.as_str();
+            if signature(last) {
+                return Some((name, false));
+            }
+            let complete = !declarations.is_empty()
+                && last.decorator_list.is_empty()
+                && !self.globals.contains(name)
+                && self
+                    .sites
+                    .get(name)
+                    .is_some_and(|sites| sites.len() == group.len())
+                && declarations
+                    .iter()
+                    .all(|stmt| matches!(stmt, Stmt::FunctionDef(node) if node.decorator_list.len() == 1 && signature(node)));
+            complete.then_some((name, true))
+        })
+        .collect()
+    }
+
+    /// The sole direct imports that identify the standard decorator before its use.
+    fn overload_imports<'a>(&self, body: &'a [Stmt]) -> HashMap<(&'a str, bool), TextSize> {
+        let mut found = HashMap::new();
+        for stmt in body {
+            let (aliases, imported, qualified) = match stmt {
+                Stmt::Import(node) => (&node.names, "typing", true),
+                Stmt::ImportFrom(node)
+                    if node.level == 0
+                        && node
+                            .module
+                            .as_ref()
+                            .is_some_and(|name| name.as_str() == "typing") =>
+                {
+                    (&node.names, "overload", false)
+                }
+                _ => continue,
+            };
+            let start = stmt.range().start();
+            found.extend(aliases.iter().filter_map(|alias| {
+                let name = alias.asname.as_ref().unwrap_or(&alias.name).as_str();
+                (alias.name.as_str() == imported && self.sole(name, start))
+                    .then_some(((name, qualified), start))
+            }));
+        }
+        found
     }
 
     /// Each name that a statement of the module scope, or a `global` declaration, binds.
