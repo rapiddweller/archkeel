@@ -3,8 +3,10 @@
 **Status.** Proposed for #2630.
 
 A single import statement can name a missing or deleted binding. The Python
-route resolver already marks an uncertain hop. Withdraw its positive binding
-evidence at that point. Keep the written name, source location and cause.
+route resolver withdraws positive evidence only if the module binding
+depends on the uncertain import. A function or class can import the same
+name locally without replacing the module definition. Keep the written
+name, source location and cause when the origin route is uncertain.
 
 Use the same evidence for ordinary and guarded imports. A grant cannot prove
 that a name exists. An independent violation must still fail the rule.

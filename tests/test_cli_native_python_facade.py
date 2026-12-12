@@ -33,6 +33,28 @@ def test_facade_binding(
     expected: str,
     decision: str | None,
 ) -> None:
+    check_facade(release_core, tmp_path, guarded, origin, name, expected, decision)
+
+
+@pytest.mark.parametrize("scope", ["def helper():", "class Helper:"])
+def test_local_import_preserves_package_definition(
+    release_core: Path, tmp_path: Path, scope: str
+) -> None:
+    check_facade(
+        release_core, tmp_path, False, "def read(): pass\n", "read", "PASS", "covered", scope
+    )
+
+
+def check_facade(
+    release_core: Path,
+    tmp_path: Path,
+    guarded: bool,
+    origin: str,
+    name: str,
+    expected: str,
+    decision: str | None,
+    scope: str | None = None,
+) -> None:
     use = f"from app.lib.api import {name}\n"
     if guarded:
         use = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    " + use
@@ -59,6 +81,9 @@ def test_facade_binding(
             }
         ],
     )
+    api = f"from app.lib.data import {name}\n"
+    if scope:
+        api = f"def read(): pass\n{scope}\n    {api}"
     root = project(
         tmp_path,
         "python",
@@ -66,7 +91,7 @@ def test_facade_binding(
             "src/app/__init__.py": "",
             "src/app/lib/__init__.py": "",
             "src/app/lib/data.py": origin,
-            "src/app/lib/api.py": f"from app.lib.data import {name}\n",
+            "src/app/lib/api/__init__.py" if scope else "src/app/lib/api.py": api,
             "src/app/cli/__init__.py": "",
             "src/app/cli/use.py": use,
         },
