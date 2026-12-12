@@ -35,10 +35,20 @@ pub(crate) fn scoped(
     roots: &[String],
     minor: PyMinor,
 ) -> Option<String> {
+    let file_root = roots.iter().any(|root| root == rel);
     if !namespace.is_empty() {
-        return module_for(rel, namespace, minor);
+        if let Some(name) = module_for(rel, namespace, minor) {
+            return Some(name);
+        }
+        if !file_root {
+            return None;
+        }
     }
-    let path = roots.iter().find_map(|root| below_root(rel, root))?;
+    let path = if file_root {
+        rel
+    } else {
+        roots.iter().find_map(|root| below_root(rel, root))?
+    };
     let (directory, leaf) = path.rsplit_once('/').unwrap_or(("", path));
     let stem = without_suffix(leaf, minor)?;
     if directory.is_empty() {

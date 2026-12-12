@@ -67,6 +67,7 @@ pub(crate) fn scope(
     roots: &[String],
     exclude_tests: bool,
     excluded_paths: &[String],
+    code_index: bool,
 ) -> Scope {
     let mut found = Vec::new();
     let mut unseen = Vec::new();
@@ -74,7 +75,14 @@ pub(crate) fn scope(
     let mut linked = Vec::new();
     for root in roots {
         let trimmed = root.trim_end_matches('/');
-        if !snapshot.is_dir(root) || is_excluded_path(trimmed, excluded_paths) {
+        if is_excluded_path(trimmed, excluded_paths) {
+            continue;
+        }
+        if code_index && trimmed.ends_with(".py") && !snapshot.is_dir(root) {
+            found.push(trimmed.to_owned());
+            continue;
+        }
+        if !snapshot.is_dir(root) {
             continue;
         }
         let mut pending = vec![trimmed.to_owned()];

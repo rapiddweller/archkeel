@@ -9,10 +9,30 @@ The shell does not read source to infer process or HTTP connections. A matching 
 or a process call does not prove a connection between system parts. Remove those
 hints rather than presenting a guess as a candidate connection.
 
-After 5.0, a core collector named `connectors` measures connections at system level.
-It covers process launch, HTTP routes, embedded assets and the core protocol. It binds
-both ends exactly. A connection that it cannot bind is a window or a gap, never a
-pattern candidate. This decision does not implement that collector.
+## Amendment (2026-12-12)
+
+The owner moved process and HTTP measurement to 5.0. Embedded assets and the core
+protocol remain after 5.0.
+
+A linked system Explorer scan joins the source facts from its parts. It reads optional
+deployment bindings from `.archkeel.connectors.json` in the repository root. Each connection
+keeps the call and target evidence and the declaration that selects the deployment target.
+The declaration grants no permissions. Eval continues to decide architecture rules.
+
+The first process form is a direct call to the standard-library Python `subprocess.run`
+import, with an absolute executable in a written argument list. A `processes` entry names
+`executable`, `part`, `manifest`, and `bin`. The selection requires a unique declared Cargo
+binary and its observed `main` definition.
+
+The first HTTP form is a direct TypeScript GET through `node:http` or `node:https` to a
+literal URL. An `http` entry names `origin`, `part`, `file`, and `app`. The selection requires
+a unique literal GET registration and observed handler in the named Python FastAPI
+application. Service origins and route paths are exact. The route reader admits a
+module that creates one app and registers routes directly on it.
+
+A runtime selection is a window. An unread or ambiguous target is a gap. Neither
+adds a path across the boundary. The two measured forms describe the written
+connection under the named deployment declaration.
 
 New Explorer snapshots contain no shell-derived connection hints. A previous snapshot
 that contains them is refused and must be scanned again. Previous snapshots without

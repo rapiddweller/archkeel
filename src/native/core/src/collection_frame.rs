@@ -233,41 +233,73 @@ pub(crate) struct Discovered {
     coverage: Vec<ScopedCoverage>,
     explorer: Vec<ExplorerPart>,
     collection_gaps: Vec<CollectionGap>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    connectors: Vec<crate::connectors::Connector>,
     locations: BTreeMap<String, Location>,
 }
 
 /// Publish validated collector records without creating a model or invoking eval.
-pub(crate) fn discovered(scanned: &Scanned) -> Result<Answered, String> {
-    let reply = &scanned.reply;
-    let frame = serde_json::to_value(Discovered {
+pub(crate) fn discovered(scans: &[(String, Scanned)], system: bool) -> Result<Answered, String> {
+    let mut frame = Discovered {
         protocol: "archkeel-core-frame-2",
         engine: ENGINE,
         mode: RunMode::Discovery,
         outcome: super::frame_parts::COMPLETED,
-        coverage: vec![ScopedCoverage::of(reply, &scanned.request.snapshot, None)],
-        explorer: explorer_parts(
-            Some((&reply.reply().facts, reply.linked())),
-            true,
-            scanned.entry_points(),
-        ),
-        collection_gaps: collection_gaps(Some(reply)),
-        locations: recorded_locations(Some(reply)),
-    })
-    .map_err(|error| error.to_string())?;
-    let Value::Object(frame) = frame else {
+        coverage: Vec::new(),
+        explorer: Vec::new(),
+        collection_gaps: Vec::new(),
+        locations: BTreeMap::new(),
+        connectors: Vec::new(),
+    };
+    let entries: Vec<_> = scans.iter().map(|(_, scan)| scan.entry_points()).collect();
+    if system {
+        let Some((_, primary)) = scans.first() else {
+            return Err("system Discovery requires a part".to_owned());
+        };
+        let bindings = crate::connectors::read_bindings(primary)?;
+        frame.connectors = crate::connectors::measure(
+            scans
+                .iter()
+                .zip(&entries)
+                .map(|((id, scan), entry)| (id.as_str(), &scan.reply, entry.as_ref())),
+            &bindings,
+        );
+    }
+    let mut phases = Phases::default();
+    for ((id, scanned), entry) in scans.iter().zip(entries) {
+        let part = system.then_some(id.as_str());
+        let reply = &scanned.reply;
+        frame
+            .coverage
+            .push(ScopedCoverage::of(reply, &scanned.request.snapshot, part));
+        let mut inventory =
+            explorer_parts(Some((&reply.reply().facts, reply.linked())), true, entry);
+        let mut gaps = collection_gaps(Some(reply));
+        if system {
+            for item in &mut inventory {
+                item.set_part(id.clone());
+            }
+            for gap in &mut gaps {
+                gap.part = Some(id.clone());
+            }
+        }
+        frame.explorer.extend(inventory);
+        frame.collection_gaps.extend(gaps);
+        frame.locations.extend(recorded_locations(Some(reply)));
+        phases.prepare += scanned.prepared;
+        phases.prepare_repo += scanned.prepared.saturating_sub(scanned.producer_prepared);
+        phases.prepare_producer += scanned.producer_prepared;
+        phases.collect += scanned.collected;
+        phases.validate += scanned.validated;
+    }
+    let Value::Object(frame) = serde_json::to_value(frame).map_err(|error| error.to_string())?
+    else {
         return Err("Discovery did not produce a frame object".to_owned());
     };
     Ok(Answered {
         frame,
         names_a_gap: false,
-        timings: Some(Phases {
-            prepare: scanned.prepared,
-            prepare_repo: scanned.prepared.saturating_sub(scanned.producer_prepared),
-            prepare_producer: scanned.producer_prepared,
-            collect: scanned.collected,
-            validate: scanned.validated,
-            ..Phases::default()
-        }),
+        timings: Some(phases),
         timings_asked: false,
     })
 }

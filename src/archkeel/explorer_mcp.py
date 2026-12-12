@@ -14,12 +14,14 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
-from .cli.core_binary import installed_version
+from .cli.core_binary import installed_version, locate_core
+from .cli.core_binding import ProjectRoot
 from .cli.core_catalog import rule_catalog
 from .cli.core_edit_schema import contract_edit_schema, edit_input_schema
 from .cli.core_help import contract_operations
 from .explorer.snapshot.store import open_snapshot
 from .explorer_activity import Connection
+from .explorer_code_tools import open_code_tools
 from .explorer_mcp_diagnostics import session_diagnostics
 from .explorer_mcp_session import (
     _contract_edit_call,
@@ -148,17 +150,18 @@ def _verdict_tools(
 ) -> None:
     active = _session_of(source)
 
-    def verdict() -> Row:
-        """Read the historical contract verdict and its freshness."""
+    def page(view: str, **args: object) -> Row:
         path, _, _ = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
-        return query(path, root, "verdict", {}, current=current, digests=digests)
+        return query(path, root, view, args, current=current, digests=digests)
+
+    def verdict() -> Row:
+        """Read the historical contract verdict and its freshness."""
+        return page("verdict")
 
     def verify() -> Row:
         """Inspect the saved verdict. See session_info for verification capabilities."""
-        path, _, _ = active.current()
-        current, digests = _unpack_fingerprint(fingerprint)
-        return query(path, root, "verify", {}, current=current, digests=digests)
+        return page("verify")
 
     def findings(
         rule: str = "",
@@ -171,51 +174,25 @@ def _verdict_tools(
         limit: int = 25,
     ) -> Row:
         """List one page of canonical violations or pair_cause groups (limit 1..100, default 25)."""
-        path, _, _ = active.current()
-        current, digests = _unpack_fingerprint(fingerprint)
-        return query(
-            path,
-            root,
+        return page(
             "findings",
-            {
-                "rule": rule,
-                "component": component,
-                "consumer": consumer,
-                "provider": provider,
-                "cause": cause,
-                "group_by": group_by,
-                "cursor": cursor,
-                "limit": limit,
-            },
-            current=current,
-            digests=digests,
+            rule=rule,
+            component=component,
+            consumer=consumer,
+            provider=provider,
+            cause=cause,
+            group_by=group_by,
+            cursor=cursor,
+            limit=limit,
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:
         """List undecided rules and coverage or contract gaps (limit 1..100, default 25)."""
-        path, _, _ = active.current()
-        current, digests = _unpack_fingerprint(fingerprint)
-        return query(
-            path,
-            root,
-            "unknowns",
-            {"kind": kind, "cursor": cursor, "limit": limit},
-            current=current,
-            digests=digests,
-        )
+        return page("unknowns", kind=kind, cursor=cursor, limit=limit)
 
     def windows(component: str = "", cursor: str = "", limit: int = 25) -> Row:
         """List published windows, optionally filtered by component (limit 1..200, default 25)."""
-        path, _, _ = active.current()
-        current, digests = _unpack_fingerprint(fingerprint)
-        return query(
-            path,
-            root,
-            "windows",
-            {"component": component, "cursor": cursor, "limit": limit},
-            current=current,
-            digests=digests,
-        )
+        return page("windows", component=component, cursor=cursor, limit=limit)
 
     def verification(cursor: str = "", limit: int = 25) -> Row:
         """Read rule verdicts, stream coverage, undecided accesses and premises (limit 1..200).
@@ -237,16 +214,7 @@ def _verdict_tools(
 
     def rules(cursor: str = "", limit: int = 25) -> Row:
         """List rule verdicts, premise IDs and open window counts (limit 1..100, default 25)."""
-        path, _, _ = active.current()
-        current, digests = _unpack_fingerprint(fingerprint)
-        return query(
-            path,
-            root,
-            "rules",
-            {"cursor": cursor, "limit": limit},
-            current=current,
-            digests=digests,
-        )
+        return page("rules", cursor=cursor, limit=limit)
 
     def proposals() -> Row:
         """Read the proposals of `archkeel init` (grants, operations, gaps): read-only, the same
@@ -400,10 +368,17 @@ def main() -> None:
     source.add_argument("--snapshot", type=Path)
     source.add_argument("--target", action="store_true")
     source.add_argument("--discovery", action="store_true")
+    source.add_argument("--code", action="store_true", help="Scan on demand for code queries only.")
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--config")
     parser.add_argument("--system", action="store_true")
+    parser.add_argument("--dependency-root", type=Path)
     session = parser.parse_args()
+    dependency = session.dependency_root
+    if dependency is not None:
+        if session.target or session.snapshot is not None:
+            parser.error("--dependency-root requires a live source session")
+        dependency = dependency.resolve(strict=True)
     if session.target and (session.config is not None or session.system):
         parser.error("--target reads the contract tree; omit --config and --system")
     if session.discovery and session.system:
@@ -423,7 +398,10 @@ def main() -> None:
     root = session.root.resolve(strict=True)
     with ExitStack() as lease:
         fingerprint: Callable[[], _FingerprintResult] | None
-        if session.target:
+        active: _Session | None
+        if session.code:
+            active = fingerprint = None
+        elif session.target:
             from .cli.core_target import TargetRefused
 
             try:
@@ -445,8 +423,9 @@ def main() -> None:
             except (CoreError, OSError, ValueError) as error:
                 print(json.dumps({"error": str(error)}), file=sys.stderr)
                 raise SystemExit(2) from error
-        lease.enter_context(open_snapshot(active.current()[0]))
-        query(active.current()[0], root, "overview", {"limit": 1})
+        if active is not None:
+            lease.enter_context(open_snapshot(active.current()[0]))
+            query(active.current()[0], root, "overview", {"limit": 1})
         server = FastMCP("ArchKeel Explorer", version=installed_version())
         from typing import TypeVar
 
@@ -468,6 +447,8 @@ def main() -> None:
                 fingerprint=fingerprint,
                 registered_tools=names,
                 expected_root=expected_root,
+                core_binary_path=binary,
+                system=session.system,
             )
 
         Message = TypeVar("Message")
@@ -487,10 +468,23 @@ def main() -> None:
                 return await call_next(context)
 
         server.add_middleware(Presence())
-        _query_tools(server, active, root)
-        _verdict_tools(server, active, root, fingerprint)
-        _story_tools(server, active, root)
-        _contract_tools(server, root, mode=active.mode, on_applied=record)
+        binary = active.binary if active is not None else locate_core()
+        if binary is not None and not session.target and session.snapshot is None:
+            code = open_code_tools(
+                ProjectRoot.of(root, session.config), binary, session.system, dependency, lease
+            )
+            for operation in (
+                code.code_search,
+                code.code_source,
+                code.call_paths,
+                code.change_impact,
+            ):
+                server.tool(operation)
+        if active is not None:
+            _query_tools(server, active, root)
+            _verdict_tools(server, active, root, fingerprint)
+            _story_tools(server, active, root)
+            _contract_tools(server, root, mode=active.mode, on_applied=record)
         server.tool(session_info)
         server.run(transport="stdio", show_banner=False)
 

@@ -13,6 +13,101 @@
     "Using the store, the decision components or the collector runner (AD-406).",
     "Resolving which scanned code reads which global (TypeScript is supported at import level in 5.0)."
   ],
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "reply",
+          "binding": "native.archkeel_typescript_collector:reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.TypeScriptRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              },
+              {
+                "name": "out",
+                "type": "bytes"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_typescript_collector:typed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.TypeScriptRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              }
+            ],
+            "returns": {
+              "result": [
+                "native-facts.Reply",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_typescript_collector:provenance",
+          "signature": {
+            "parameters": [],
+            "returns": "native-facts.Provenance"
+          }
+        },
+        {
+          "name": "is_test_source",
+          "binding": "native.archkeel_typescript_collector:is_test_source",
+          "signature": {
+            "parameters": [
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "type": {
+        "list": "text"
+      },
+      "binding": "native.archkeel_typescript_collector:TEST_FEATURES"
+    }
+  ],
+  "decided_by": "architect",
   "requires": [
     {
       "component": "native-build-support",
@@ -23,7 +118,8 @@
     },
     {
       "component": "native-facts",
-      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features.",
+      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features. The architect approved access to HttpGet to publish connector evidence in 5.0 (AD-2415).",
+      "decided_by": "agent",
       "through": [
         "public.inside",
         "public.module_identity",
@@ -33,7 +129,6 @@
         "public.stable_id",
         "public.test_features"
       ],
-      "decided_by": "agent",
       "uses": [
         {
           "type": "AttributeDeclaration",
@@ -182,12 +277,17 @@
         {
           "type": "VisibilityDetail",
           "members": []
+        },
+        {
+          "type": "HttpGet",
+          "members": []
         }
       ]
     },
     {
       "component": "native-snapshot",
       "rationale": "typescript reads the scanned snapshot only through the snapshot reader: basename, depth_limit, dirname, is_outside, join, normpath, refuse_depth, within.",
+      "decided_by": "agent",
       "through": [
         "public.basename",
         "public.depth_limit",
@@ -198,7 +298,6 @@
         "public.refuse_depth",
         "public.within"
       ],
-      "decided_by": "agent",
       "uses": [
         {
           "type": "Hidden",
@@ -227,11 +326,11 @@
     {
       "component": "native-wire",
       "rationale": "typescript speaks the collector wire only through the wire crate: assemble, encode_stream.",
+      "decided_by": "agent",
       "through": [
         "public.assemble",
         "public.encode_stream"
       ],
-      "decided_by": "agent",
       "uses": [
         {
           "type": "Head",
@@ -250,88 +349,6 @@
           "members": []
         }
       ]
-    }
-  ],
-  "decided_by": "architect",
-  "layer": "collector",
-  "provides": [
-    {
-      "id": "public",
-      "operations": [
-        {
-          "name": "reply",
-          "binding": "native.archkeel_typescript_collector:reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.TypeScriptRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "native-facts.Provenance"
-              },
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              },
-              {
-                "name": "out",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "typed_reply",
-          "binding": "native.archkeel_typescript_collector:typed_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.TypeScriptRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "native-facts.Provenance"
-              },
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.Reply",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "provenance",
-          "binding": "native.archkeel_typescript_collector:provenance",
-          "signature": {
-            "parameters": [],
-            "returns": "native-facts.Provenance"
-          }
-        }
-      ]
-    }
-  ],
-  "constants": [
-    {
-      "name": "TEST_FEATURES",
-      "binding": "native.archkeel_typescript_collector:TEST_FEATURES",
-      "type": {
-        "list": "text"
-      }
     }
   ]
 }

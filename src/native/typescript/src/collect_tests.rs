@@ -26,6 +26,7 @@ pub(crate) fn request(tree: &Tree, exclude_test_sources: bool) -> TypeScriptRequ
             exclude_test_sources: Some(exclude_test_sources),
         },
         resolver: TypeScriptSettings {
+            test_sources: None,
             tsconfig: "tsconfig.json".to_owned(),
             bundler: false,
             assembly: None,

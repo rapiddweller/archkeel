@@ -29,7 +29,7 @@ type EvidenceIndex<'a> = HashMap<&'a EvidenceId, &'a Evidence>;
 type Files<'a> = HashMap<&'a str, HashSet<&'a str>>;
 
 /// Check the Rust producer's signature claims and direct-call witnesses.
-pub fn check(facts: &Facts, snapshot: Option<(&str, bool)>) -> Result<(), String> {
+pub fn check(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> Result<(), String> {
     let evidence: EvidenceIndex<'_> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
     let mut files = Files::new();
     for file in &facts.files {
@@ -83,7 +83,7 @@ fn direct_calls(
     evidence: &EvidenceIndex<'_>,
     files: &Files<'_>,
     symbols: &Symbols<'_>,
-    snapshot: Option<(&str, bool)>,
+    snapshot: Option<(&str, bool, bool)>,
 ) -> Result<(), String> {
     if facts
         .direct_calls
@@ -130,7 +130,7 @@ fn direct_calls(
 
 fn check_source_lines(
     facts: &Facts,
-    (root, exclude_tests): (&str, bool),
+    (root, exclude_tests, code_index): (&str, bool, bool),
     citations: &HashMap<&str, Vec<CallCitations<'_>>>,
 ) -> Result<(), String> {
     let mut snapshot = Snapshot::open_root(root)?;
@@ -148,7 +148,7 @@ fn check_source_lines(
             return Err(format!("Rust call source digest changed: {path}"));
         }
         let lines: Vec<_> = text.split('\n').collect();
-        let calls = crate::scan::written_calls(&text, &lines, exclude_tests)?;
+        let calls = crate::scan::written_calls(&text, &lines, exclude_tests, code_index)?;
         let positions: HashMap<_, _> = calls
             .iter()
             .filter(|call| call.reason.is_none())

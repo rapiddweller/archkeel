@@ -78,6 +78,8 @@ pub(crate) struct Definition {
     /// A function with a `self` parameter.
     pub receiver: bool,
     pub is_async: bool,
+    pub is_test: bool,
+    pub body_end_line: Option<i64>,
     pub signature: Option<Signature>,
 }
 

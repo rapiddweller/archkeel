@@ -31,6 +31,7 @@ pub(crate) struct Facts {
     /// Coverage gaps. The collection is complete only when there is none.
     pub gaps: Vec<Record<GapFact>>,
     pub page_loads: Vec<archkeel_facts::page_load::PageLoad>,
+    pub http_gets: Vec<archkeel_facts::envelope::HttpGet>,
     pub evidence: Vec<Evidence>,
 }
 

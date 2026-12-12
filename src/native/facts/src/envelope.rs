@@ -19,6 +19,49 @@ pub use no_entries::NoEntries;
 
 pub use crate::nested::{DirectCall, SourceCallCandidate};
 
+/// A request measured by the linked TypeScript collector.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HttpGet {
+    /// The enclosing definition observed by the same collector.
+    pub source: FactId,
+    /// The call site.
+    pub call: EvidenceId,
+    /// The import that binds the HTTP client.
+    pub import: EvidenceId,
+    /// The literal URL, if it is written directly in the call.
+    pub url: Option<String>,
+}
+
+/// A route in a bounded Python application registration.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HttpGetRoute {
+    /// The application name as written.
+    pub app: String,
+    /// The path in the registration.
+    pub route: String,
+    /// The handler declaration.
+    pub handler: FactId,
+    /// The decorator that binds this handler to the path.
+    pub decorator: EvidenceId,
+    /// The handler definition.
+    pub definition: EvidenceId,
+    /// The framework import and the application constructor.
+    pub registration: [EvidenceId; 2],
+}
+
+/// A process operation observed by the linked language resolver.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProcessLaunch {
+    /// The enclosing definition, when a function holds the site.
+    pub source: Option<FactId>,
+    /// The written call.
+    pub call: EvidenceId,
+    /// The import that binds the launch operation.
+    pub import: EvidenceId,
+    /// The literal absolute path when the call selects it without a shell or override.
+    pub executable: Option<String>,
+}
+
 /// A closed object of the envelope: an unknown key is a decode error.
 macro_rules! object {
     ($(#[$doc:meta])* pub struct $name:ident { $($(#[$attr:meta])* pub $field:ident: $ty:ty,)* }) => {
@@ -60,6 +103,15 @@ object! {
         /// The linked collector's scope statements. Wire replies carry no live authority.
         #[serde(skip)]
         pub profile_limits: Option<ProfileLimits>,
+        /// Live process observations. An archive cannot supply these facts.
+        #[serde(skip)]
+        pub process_launches: Vec<ProcessLaunch>,
+        /// Live HTTP GET observations.
+        #[serde(skip)]
+        pub http_gets: Vec<HttpGet>,
+        /// Live HTTP GET route observations.
+        #[serde(skip)]
+        pub http_get_routes: Vec<HttpGetRoute>,
         /// Exact call witnesses, checked against the records on both linked and saved replies.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub direct_calls: Option<Vec<DirectCall>>,

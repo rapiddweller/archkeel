@@ -4,7 +4,7 @@
 
 //! The reply of the collector: the import records, expanded to one record for each bound name
 //! (`_named_imports`), and the gaps. TypeScript is supported at import level only in 5.0, so the
-//! reply carries no symbols, calls, references, bindings or constructs (AD-2390).
+//! typed code index also carries bounded call witnesses.
 
 use std::io::{self, Write};
 
@@ -39,11 +39,11 @@ fn premise(pending: &Pending) -> &'static str {
 /// four native import features, and optionally `bundler-mode-v1`. An interface statement needs
 /// no feature; the standard library is empty.
 pub(crate) fn validation() -> Validation {
-    use SectionName::{Imports, Symbols, Unknowns};
+    use SectionName::{Calls, Imports, Symbols, Unknowns};
     Validation {
         // AD-3420: the declarations of the project compiler are an optional section of the reply.
         registered: vec![Registered::of(&[Imports, Unknowns], &NATIVE_IMPORTS)
-            .with_optional_sections(&[Symbols])
+            .with_optional_sections(&[Symbols, Calls])
             .with_optional_features(&["bundler-mode-v1"])],
         interface: InterfaceNeed::Nothing,
         standard_library: Profile::TypeScript.as_str().to_owned(),
@@ -149,10 +149,27 @@ pub(crate) fn typed_reply(
     use archkeel_facts::envelope::{LimitSupport, ProfileLimits};
     let excluded_sources = std::mem::take(&mut facts.excluded_sources);
     let page_loads = std::mem::take(&mut facts.page_loads);
-    let (head, plan) = plan(facts, pending);
+    let http_gets = std::mem::take(&mut facts.http_gets);
+    let (head, mut plan) = plan(facts, pending);
+    let calls = pending.code_index.then(|| {
+        crate::direct_calls::finish(
+            &head.files,
+            &plan.symbols,
+            |path| pending.kept.get(path)?.direct_calls.as_ref(),
+            &head.imports,
+            &plan.expanded.imports,
+            &mut plan.evidence,
+        )
+    });
     let mut reply = archkeel_wire::typed::assemble(version, head, |sink| plan.write(sink))?;
+    if let Some((records, witnesses)) = calls {
+        reply.facts.sections.push(Section::Calls(records));
+        reply.facts.capabilities.sections.push(SectionName::Calls);
+        reply.facts.direct_calls = Some(witnesses);
+    }
     reply.facts.excluded_sources = excluded_sources;
     reply.facts.page_loads = Some(page_loads);
+    reply.facts.http_gets = http_gets;
     reply.facts.scope_premise = Some(premise(pending).to_owned());
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,

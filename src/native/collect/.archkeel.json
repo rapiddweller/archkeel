@@ -12,6 +12,429 @@
     "Accepting reply bytes, a digest or a profile from a caller as the result of a collection (AD-406).",
     "Parsing a contract, or using the model, the evaluator, the report or the core."
   ],
+  "layer": "collection",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_collect:check",
+          "signature": {
+            "parameters": [
+              {
+                "name": "facts",
+                "type": "native-facts.Facts"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "prepare_rustc_facts",
+          "binding": "native.archkeel_collect:prepare_rustc_facts",
+          "signature": {
+            "parameters": [],
+            "returns": {
+              "result": [
+                "text",
+                "Refusal"
+              ]
+            }
+          }
+        },
+        {
+          "name": "steps",
+          "binding": "native.archkeel_collect:steps",
+          "signature": {
+            "parameters": [],
+            "returns": "integer"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "ContractDirectories",
+      "binding": "native.archkeel_collect:ContractDirectories",
+      "methods": [
+        {
+          "name": "open",
+          "signature": {
+            "parameters": [
+              {
+                "name": "root",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "ContractDirectories",
+                "Refusal"
+              ]
+            }
+          }
+        },
+        {
+          "name": "directory",
+          "signature": {
+            "parameters": [
+              {
+                "name": "identity",
+                "type": "Identity"
+              },
+              {
+                "name": "budget",
+                "type": "integer"
+              }
+            ],
+            "returns": {
+              "result": [
+                "ContractDirectories",
+                "Refusal"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "ContractFiles",
+      "binding": "native.archkeel_collect:ContractFiles",
+      "methods": [
+        {
+          "name": "prepare_repository",
+          "signature": {
+            "parameters": [
+              {
+                "name": "directories",
+                "type": "ContractDirectories"
+              },
+              {
+                "name": "identity",
+                "type": "Identity"
+              },
+              {
+                "name": "root_contract",
+                "type": {
+                  "tuple": [
+                    "text",
+                    "bytes"
+                  ]
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "ContractFiles",
+                "Refusal"
+              ]
+            }
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "file",
+          "type": {
+            "tuple": [
+              "text",
+              "bytes"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "DirectoryReadError",
+      "binding": "native.archkeel_collect:DirectoryReadError",
+      "values": [
+        "Unreadable",
+        "Escape",
+        "TooMany",
+        "Changed",
+        "Residue",
+        "Misplaced",
+        "Leftover"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Identity",
+      "binding": "native.archkeel_collect:Identity",
+      "fields": [
+        {
+          "name": "root",
+          "type": "text"
+        },
+        {
+          "name": "config",
+          "type": "text"
+        },
+        {
+          "name": "discover_root",
+          "type": "bool"
+        },
+        {
+          "name": "git_head",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "dirty",
+          "type": {
+            "optional": "bool"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "LanguagePrepared",
+      "binding": "native.archkeel_collect:LanguagePrepared",
+      "methods": [
+        {
+          "name": "prepare",
+          "signature": {
+            "parameters": [
+              {
+                "name": "directories",
+                "type": "ContractDirectories"
+              },
+              {
+                "name": "config",
+                "type": "text"
+              },
+              {
+                "name": "root_contract",
+                "type": {
+                  "tuple": [
+                    "text",
+                    "bytes"
+                  ]
+                }
+              }
+            ],
+            "returns": {
+              "result": [
+                "LanguagePrepared",
+                "PrepareError"
+              ]
+            }
+          }
+        },
+        {
+          "name": "collect",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "LanguagePrepared"
+              }
+            ],
+            "returns": {
+              "result": [
+                "Scanned",
+                "Refusal"
+              ]
+            }
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "contract",
+          "type": {
+            "optional": "ContractFiles"
+          }
+        },
+        {
+          "name": "language",
+          "type": "native-facts.Language"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Over",
+      "binding": "native.archkeel_collect:Over"
+    },
+    {
+      "kind": "enumeration",
+      "name": "PrepareError",
+      "binding": "native.archkeel_collect:PrepareError",
+      "values": [
+        {
+          "name": "Input",
+          "fields": [
+            {
+              "name": "value",
+              "type": "Refusal"
+            }
+          ]
+        },
+        {
+          "name": "Configuration",
+          "fields": [
+            {
+              "name": "refusal",
+              "type": "Refusal"
+            },
+            {
+              "name": "contract",
+              "type": {
+                "optional": "ContractFiles"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Refusal",
+      "binding": "native.archkeel_collect:Refusal",
+      "fields": [
+        {
+          "name": "part",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "RefusalKind"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RefusalKind",
+      "binding": "native.archkeel_collect:RefusalKind",
+      "values": [
+        "Unsupported",
+        "Contract",
+        "ParseWork"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Scanned",
+      "binding": "native.archkeel_collect:Scanned",
+      "methods": [
+        {
+          "name": "collector",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Scanned"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "file_sizes",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Scanned"
+              }
+            ],
+            "returns": {
+              "optional": "native-facts.FileSizes"
+            }
+          }
+        },
+        {
+          "name": "entry_points",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Scanned"
+              }
+            ],
+            "returns": {
+              "optional": "native-facts.EntryPoints"
+            }
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "roots",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "namespace",
+          "type": "text"
+        },
+        {
+          "name": "contract",
+          "type": {
+            "optional": {
+              "tuple": [
+                "text",
+                "bytes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "request",
+          "type": "native-facts.Request"
+        },
+        {
+          "name": "reply",
+          "type": "native-store.Ingested"
+        },
+        {
+          "name": "prepared",
+          "type": "text"
+        },
+        {
+          "name": "producer_prepared",
+          "type": "text"
+        },
+        {
+          "name": "collected",
+          "type": "text"
+        },
+        {
+          "name": "validated",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "System",
+      "binding": "native.archkeel_collect:System"
+    },
+    {
+      "kind": "opaque",
+      "name": "SystemPart",
+      "binding": "native.archkeel_collect:SystemPart"
+    }
+  ],
+  "decided_by": "architect",
   "requires": [
     {
       "component": "native-dart",
@@ -26,6 +449,7 @@
     {
       "component": "native-facts",
       "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides.",
+      "decided_by": "agent",
       "through": [
         "public.sha256_hex",
         "public.source_digest",
@@ -288,8 +712,7 @@
           "type": "VisibilityDetail",
           "members": []
         }
-      ],
-      "decided_by": "agent"
+      ]
     },
     {
       "component": "native-pytext",
@@ -301,11 +724,13 @@
     },
     {
       "component": "native-python",
-      "rationale": "Run the Python survey of a scan with its navigation, read the build scripts of the project and check the claims (AD-450). DRAFT by intent; the architect decides.",
+      "rationale": "Run the Python survey of a scan with its navigation, read the build scripts of the project and check the claims (AD-450). DRAFT by intent; the architect decides. The architect approved is_test_source for the 5.0 code index (AD-3626).",
+      "decided_by": "architect",
       "through": [
         "public.typed_reply_with_navigation",
         "public.check",
-        "public.scripts"
+        "public.scripts",
+        "public.is_test_source"
       ],
       "uses": [
         {
@@ -365,435 +790,13 @@
     },
     {
       "component": "native-typescript",
-      "rationale": "Run the TypeScript collector of a scan: its typed reply and its provenance (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "Run the TypeScript collector of a scan: its typed reply and its provenance (AD-406). DRAFT by intent; the architect decides. The architect approved is_test_source for the 5.0 code index (AD-3626).",
       "decided_by": "architect",
       "through": [
         "public.typed_reply",
-        "public.provenance"
+        "public.provenance",
+        "public.is_test_source"
       ]
-    }
-  ],
-  "decided_by": "architect",
-  "layer": "collection",
-  "provides": [
-    {
-      "id": "public",
-      "operations": [
-        {
-          "name": "check",
-          "binding": "native.archkeel_collect:check",
-          "signature": {
-            "parameters": [
-              {
-                "name": "facts",
-                "type": "native-facts.Facts"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
-        },
-        {
-          "name": "prepare_rustc_facts",
-          "binding": "native.archkeel_collect:prepare_rustc_facts",
-          "signature": {
-            "parameters": [],
-            "returns": {
-              "result": [
-                "text",
-                "Refusal"
-              ]
-            }
-          }
-        },
-        {
-          "name": "steps",
-          "binding": "native.archkeel_collect:steps",
-          "signature": {
-            "parameters": [],
-            "returns": "integer"
-          }
-        }
-      ]
-    }
-  ],
-  "types": [
-    {
-      "kind": "opaque",
-      "name": "ContractDirectories",
-      "binding": "native.archkeel_collect:ContractDirectories",
-      "methods": [
-        {
-          "name": "open",
-          "signature": {
-            "parameters": [
-              {
-                "name": "root",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                "ContractDirectories",
-                "Refusal"
-              ]
-            }
-          }
-        },
-        {
-          "name": "directory",
-          "signature": {
-            "parameters": [
-              {
-                "name": "identity",
-                "type": "Identity"
-              },
-              {
-                "name": "budget",
-                "type": "integer"
-              }
-            ],
-            "returns": {
-              "result": [
-                "ContractDirectories",
-                "Refusal"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "ContractFiles",
-      "binding": "native.archkeel_collect:ContractFiles",
-      "fields": [
-        {
-          "name": "file",
-          "type": {
-            "tuple": [
-              "text",
-              "bytes"
-            ]
-          }
-        }
-      ],
-      "methods": [
-        {
-          "name": "prepare_repository",
-          "signature": {
-            "parameters": [
-              {
-                "name": "directories",
-                "type": "ContractDirectories"
-              },
-              {
-                "name": "identity",
-                "type": "Identity"
-              },
-              {
-                "name": "root_contract",
-                "type": {
-                  "tuple": [
-                    "text",
-                    "bytes"
-                  ]
-                }
-              }
-            ],
-            "returns": {
-              "result": [
-                "ContractFiles",
-                "Refusal"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "kind": "enumeration",
-      "name": "DirectoryReadError",
-      "binding": "native.archkeel_collect:DirectoryReadError",
-      "values": [
-        "Unreadable",
-        "Escape",
-        "TooMany",
-        "Changed",
-        "Residue",
-        "Misplaced",
-        "Leftover"
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "Identity",
-      "binding": "native.archkeel_collect:Identity",
-      "fields": [
-        {
-          "name": "root",
-          "type": "text"
-        },
-        {
-          "name": "config",
-          "type": "text"
-        },
-        {
-          "name": "discover_root",
-          "type": "bool"
-        },
-        {
-          "name": "git_head",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "dirty",
-          "type": {
-            "optional": "bool"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "LanguagePrepared",
-      "binding": "native.archkeel_collect:LanguagePrepared",
-      "fields": [
-        {
-          "name": "contract",
-          "type": {
-            "optional": "ContractFiles"
-          }
-        },
-        {
-          "name": "language",
-          "type": "native-facts.Language"
-        }
-      ],
-      "methods": [
-        {
-          "name": "prepare",
-          "signature": {
-            "parameters": [
-              {
-                "name": "directories",
-                "type": "ContractDirectories"
-              },
-              {
-                "name": "config",
-                "type": "text"
-              },
-              {
-                "name": "root_contract",
-                "type": {
-                  "tuple": [
-                    "text",
-                    "bytes"
-                  ]
-                }
-              }
-            ],
-            "returns": {
-              "result": [
-                "LanguagePrepared",
-                "PrepareError"
-              ]
-            }
-          }
-        },
-        {
-          "name": "collect",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "LanguagePrepared"
-              }
-            ],
-            "returns": {
-              "result": [
-                "Scanned",
-                "Refusal"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "kind": "opaque",
-      "name": "Over",
-      "binding": "native.archkeel_collect:Over"
-    },
-    {
-      "kind": "enumeration",
-      "name": "PrepareError",
-      "binding": "native.archkeel_collect:PrepareError",
-      "values": [
-        {
-          "name": "Input",
-          "fields": [
-            {
-              "name": "value",
-              "type": "Refusal"
-            }
-          ]
-        },
-        {
-          "name": "Configuration",
-          "fields": [
-            {
-              "name": "refusal",
-              "type": "Refusal"
-            },
-            {
-              "name": "contract",
-              "type": {
-                "optional": "ContractFiles"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "Refusal",
-      "binding": "native.archkeel_collect:Refusal",
-      "fields": [
-        {
-          "name": "part",
-          "type": "text"
-        },
-        {
-          "name": "reason",
-          "type": "text"
-        },
-        {
-          "name": "kind",
-          "type": "RefusalKind"
-        }
-      ]
-    },
-    {
-      "kind": "enumeration",
-      "name": "RefusalKind",
-      "binding": "native.archkeel_collect:RefusalKind",
-      "values": [
-        "Unsupported",
-        "Contract",
-        "ParseWork"
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "Scanned",
-      "binding": "native.archkeel_collect:Scanned",
-      "fields": [
-        {
-          "name": "roots",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "namespace",
-          "type": "text"
-        },
-        {
-          "name": "contract",
-          "type": {
-            "optional": {
-              "tuple": [
-                "text",
-                "bytes"
-              ]
-            }
-          }
-        },
-        {
-          "name": "request",
-          "type": "native-facts.Request"
-        },
-        {
-          "name": "reply",
-          "type": "native-store.Ingested"
-        },
-        {
-          "name": "prepared",
-          "type": "text"
-        },
-        {
-          "name": "producer_prepared",
-          "type": "text"
-        },
-        {
-          "name": "collected",
-          "type": "text"
-        },
-        {
-          "name": "validated",
-          "type": "text"
-        }
-      ],
-      "methods": [
-        {
-          "name": "collector",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Scanned"
-              }
-            ],
-            "returns": "text"
-          }
-        },
-        {
-          "name": "file_sizes",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Scanned"
-              }
-            ],
-            "returns": {
-              "optional": "native-facts.FileSizes"
-            }
-          }
-        },
-        {
-          "name": "entry_points",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Scanned"
-              }
-            ],
-            "returns": {
-              "optional": "native-facts.EntryPoints"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "kind": "opaque",
-      "name": "System",
-      "binding": "native.archkeel_collect:System"
-    },
-    {
-      "kind": "opaque",
-      "name": "SystemPart",
-      "binding": "native.archkeel_collect:SystemPart"
     }
   ]
 }

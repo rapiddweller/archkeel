@@ -7835,6 +7835,21 @@
           "type": "text"
         }
       ]
+    },
+    {
+      "kind": "opaque",
+      "name": "ProcessLaunch",
+      "binding": "native.archkeel_facts.envelope:ProcessLaunch"
+    },
+    {
+      "kind": "opaque",
+      "name": "HttpGetRoute",
+      "binding": "native.archkeel_facts.envelope:HttpGetRoute"
+    },
+    {
+      "name": "HttpGet",
+      "kind": "opaque",
+      "binding": "native.archkeel_facts.envelope:HttpGet"
     }
   ],
   "constants": [

@@ -43,6 +43,8 @@ pub(crate) struct Collection<'a> {
     pub(crate) snapshot: Snapshot,
     pub(crate) resolver: Resolver,
     pub(crate) parsers: Parsers,
+    pub(crate) test_sources: HashSet<&'a str>,
+    pub(crate) code_index: bool,
     pub(crate) assembly: BTreeMap<String, crate::assembly::File>,
     pub(crate) assembly_page: Option<(String, Vec<u8>)>,
     pub(crate) assembly_complete: bool,
@@ -54,6 +56,7 @@ pub(crate) struct Collection<'a> {
     pub(crate) excluded: BTreeSet<String>,
     pub(crate) gaps: BTreeMap<String, Record<GapFact>>,
     pub(crate) page_loads: Vec<archkeel_facts::page_load::PageLoad>,
+    pub(crate) http_gets: Vec<crate::http_get::Observed>,
     pub(crate) page_scripts: BTreeMap<(String, bool), Option<Script>>,
     /// What reaches an installed-package directory other than a `node_modules` search (AD-488).
     pub(crate) reach: BTreeSet<String>,
@@ -134,6 +137,7 @@ impl Collection<'_> {
                 self.resolver.options.reach(),
                 archkeel_snapshot::work::depth_limit(),
                 true,
+                None,
             );
             if parsed.depth_limited {
                 archkeel_snapshot::work::refuse_depth(&name);

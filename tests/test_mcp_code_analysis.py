@@ -1,0 +1,247 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Observe the public code tools against the actual Core and a Git worktree."""
+
+import asyncio
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+
+import pytest
+from mcp_support import client_for
+
+from archkeel.cli.core_binding import ProjectRoot
+from archkeel.cli.native_scan import prepare_disposable_git
+from archkeel.explorer_code_tools import open_code_tools
+
+_PYTHON = """def calculate():
+    return 1
+
+
+def helper():
+    return calculate()
+"""
+_TESTS = """from app.logic import calculate, helper
+
+
+def test_direct():
+    assert calculate() == 1
+
+
+def test_indirect():
+    assert helper() == 1
+
+
+def test_unrelated():
+    assert True
+"""
+
+
+def _python(root: Path) -> Path:
+    (root / "src/app").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage="python"\nroots=["src"]\nnamespace="app"\nexclude_test_sources=true\n'
+    )
+    (root / "src/app/__init__.py").write_text("")
+    logic = root / "src/app/logic.py"
+    logic.write_text(_PYTHON)
+    (root / "tests/test_logic.py").write_text(_TESTS)
+    prepare_disposable_git(root)
+    return logic
+
+
+def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
+    root = tmp_path / "repo"
+    logic = _python(root)
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache", "--discovery") as client:
+            info = (
+                await client.call_tool("session_info", {"expected_root": str(root)})
+            ).structured_content
+            assert info["worktree_match"] is True
+            assert {"code_search", "code_source", "call_paths", "change_impact"} <= set(
+                info["available_tools"]
+            )
+            args = {"text": "calculate"}
+            found = (await client.call_tool("code_search", args)).structured_content
+            (seed,) = found["items"]
+            snapshot = found["snapshot"]
+            source = {"snapshot": snapshot, "reference": seed["reference"]}
+            excerpt = (await client.call_tool("code_source", source)).structured_content
+            assert excerpt["path"] == "src/app/logic.py" and excerpt["line"] == 1
+            query = {"symbol": seed["id"], "snapshot": snapshot}
+            traced = (await client.call_tool("call_paths", query)).structured_content
+            tests = {
+                row["symbol"]["name"].split(".")[-1]: row
+                for row in traced["items"]
+                if row["symbol"]["is_test"]
+            }
+            assert set(tests) == {"test_direct", "test_indirect"}, traced
+            assert [step["locations"][0]["line"] for step in tests["test_indirect"]["calls"]] == [
+                9,
+                6,
+            ]
+            limited = (
+                await client.call_tool("call_paths", query | {"depth": 1})
+            ).structured_content
+            assert "depth_limit" in limited["gaps"]
+            outbound = {
+                "symbol": tests["test_indirect"]["symbol"]["id"],
+                "snapshot": snapshot,
+                "direction": "out",
+            }
+            result = (await client.call_tool("call_paths", outbound)).structured_content
+            assert any(r["symbol"]["id"] == seed["id"] for r in result["items"])
+            first = (
+                await client.call_tool("code_search", {"text": "", "limit": 1})
+            ).structured_content
+            assert first["snapshot"] == snapshot and first["next_cursor"]
+            logic.write_text(_PYTHON.replace("return 1", "return 2"))
+            page = {"text": "", "cursor": first["next_cursor"]}
+            assert (await client.call_tool("code_search", page)).structured_content[
+                "snapshot"
+            ] == snapshot
+            assert (await client.call_tool("code_source", source, raise_on_error=False)).is_error
+            fresh = (await client.call_tool("code_search", args)).structured_content
+            assert fresh["snapshot"] != snapshot
+            assert (await client.call_tool("code_search", page, raise_on_error=False)).is_error
+            impact = (await client.call_tool("change_impact", {})).structured_content
+            assert impact["after"]["snapshot"] == fresh["snapshot"]
+            assert impact["files"] == 1
+            for side in ("before", "after"):
+                assert {
+                    r["symbol"]["name"].split(".")[-1]
+                    for r in impact["items"]
+                    if r.get("side") == side and r["symbol"]["is_test"]
+                } == set(tests), impact
+            assert (await client.call_tool("verdict", {})).structured_content.get("status") is None
+
+    asyncio.run(drive())
+
+
+def test_untracked_rename_and_removed_body(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    logic = _python(root)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            initial, second = pool.map(api.code_search, ("calculate", "helper"))
+        assert initial["snapshot"] == second["snapshot"]
+        extra = root / "src/app/extra.py"
+        extra.write_text("def calculate():\n    return 22\n")
+        both = api.code_search("calculate")
+        assert len(both["items"]) == 2 and initial["snapshot"] != both["snapshot"]
+        for item in both["items"]:
+            calls = api.call_paths(item["id"], both["snapshot"])
+            if calls["items"][0]["symbol"]["location"]["path"] == "src/app/extra.py":
+                assert len(calls["items"]) == 1
+        extra.rename(root / "src/app/moved.py")
+        assert api.code_search("calculate")["snapshot"] != both["snapshot"]
+        logic.write_text("")
+        delta = api.change_impact(changed_file="src/app/logic.py")
+        assert delta["files"] == 1
+        assert any(
+            row.get("side") == "before" and row["symbol"]["is_test"] for row in delta["items"]
+        )
+        assert not any(
+            row.get("side") == "after" and row["symbol"]["is_test"] for row in delta["items"]
+        )
+
+
+def test_system_index(tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = tmp_path / "repo"
+    shutil.copytree(Path(__file__).parents[1] / "fixtures/U-mixed", root)
+    prepare_disposable_git(root)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, True, None, lease)
+        hits = api.code_search("")
+        assert len({item["part"] for item in hits["items"]}) == 2, hits
+
+
+def test_literal_import_uses_the_same_package_as_static_imports(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    (root / "pkg").mkdir(parents=True)
+    (root / "archkeel.toml").write_text('[scan]\nlanguage="python"\nnamespace=""\nroots=["."]\n')
+    (root / "pkg/__init__.py").write_text("")
+    (root / "pkg/sub.py").write_text("def calculate():\n    return 3\n")
+    (root / "caller.py").write_text(
+        "import importlib\nmodule = importlib.import_module('pkg.sub')\n"
+    )
+    prepare_disposable_git(root)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        result = api.code_search("calculate")
+        assert result["items"][0]["name"] == "pkg.sub.calculate"
+
+
+@pytest.mark.parametrize("language", ["rust", "typescript"])
+def test_changed_body_reaches_only_direct_and_indirect_tests(
+    language: str, tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    if language == "rust":
+        name = "src/lib.rs"
+        (root / "Cargo.toml").write_text('[package]\nname="app"\nversion="0.1.0"\nedition="2021"\n')
+        (root / "Cargo.lock").write_text(
+            'version = 3\n\n[[package]]\nname="app"\nversion="0.1.0"\n'
+        )
+        scan = 'language="rust"\nroots=["."]\nnamespace="app"\n'
+        source = """pub fn calculate() -> i32 {
+    42
+}
+
+#[cfg(test)]
+mod tests {
+    fn helper() { super::calculate(); }
+    #[test]
+    fn direct() { super::calculate(); }
+    #[test]
+    fn indirect() { helper(); }
+    #[test]
+    fn unrelated() {}
+}
+"""
+    else:
+        name = "src/logic.ts"
+        scan = 'language="typescript"\nroots=["src"]\nnamespace="app"\ntsconfig="tsconfig.json"\n'
+        (root / "tsconfig.json").write_text(
+            '{"include":["src/**/*.ts"], "exclude":["**/*.test.ts"]}'
+        )
+        source = """export function calculate() {
+    return 42;
+}
+"""
+        (root / "src/logic.test.ts").write_text("""import { test } from 'node:test';
+import { calculate } from './logic';
+function helper() { return calculate(); }
+test('direct', () => calculate());
+test('indirect', () => helper());
+test('unrelated', () => 1);
+""")
+    (root / "archkeel.toml").write_text("[scan]\n" + scan)
+    (root / name).write_text(source)
+    prepare_disposable_git(root)
+    (root / name).write_text(source.replace("42", "43"))
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        result = api.change_impact()
+        for side in ("before", "after"):
+            cases = {
+                row["symbol"]["name"].split(".")[-1]: len(row["calls"])
+                for row in result["items"]
+                if row.get("side") == side and row["symbol"]["is_test"]
+            }
+            assert cases == {"direct": 1, "indirect": 2}, result

@@ -11,14 +11,17 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallableData, ClassData, ValueData};
-use archkeel_facts::envelope::FileFact;
+use archkeel_facts::envelope::{FileFact, Target};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{ClassKind, InventoryStatus, MemberKind, MethodKind, SymbolCategory};
 use archkeel_facts::{Record, SymbolFact};
 
+use crate::collected::ImportRecord;
 use crate::collection::Collection;
+use crate::kept::Kept;
+use crate::source::FileSite;
 use crate::symbols_emit::{declared_header, member_vis, private_vis, public_vis, EmitSink};
 use crate::symbols_reexports::{
     emit_local_and_default_exports, emit_sourced_reexports, imported_bindings, update_uniqueness,
@@ -79,6 +82,7 @@ pub(crate) fn build(collection: &mut Collection<'_>) -> Vec<Record<SymbolFact>> 
             emit_decl(file, decl, is_exported, merged, &mut ns_parents, &mut sink);
         }
 
+        emit_test_callbacks(file, kept, imports, targets, sites, &mut sink);
         let imported = imported_bindings(&file.rel_path, kept, imports, targets, sites);
         emit_local_and_default_exports(
             file,
@@ -368,3 +372,82 @@ mod tests;
 #[cfg(test)]
 #[path = "symbols_edge_tests.rs"]
 mod edge_tests;
+
+fn emit_test_callbacks(
+    file: &FileFact,
+    kept: &Kept,
+    imports: &[ImportRecord],
+    targets: &[Target],
+    sites: &HashMap<String, FileSite>,
+    sink: &mut EmitSink<'_>,
+) {
+    if kept.declarations.test_callbacks.is_empty() {
+        return;
+    }
+    let mut registered = HashSet::new();
+    for (record, target) in imports.iter().zip(targets) {
+        let known_framework = match target {
+            Target::Builtin { name, .. } => name == "node:test",
+            Target::External { package, .. } => {
+                matches!(package.as_str(), "vitest" | "@jest/globals")
+            }
+            _ => false,
+        };
+        if !known_framework {
+            continue;
+        }
+        let Some(site) = sites
+            .get(record.id.as_str())
+            .filter(|site| site.rel == file.rel_path)
+        else {
+            continue;
+        };
+        let Some(bindings) = kept.bindings.get(&(site.line, site.column)) else {
+            continue;
+        };
+        registered.extend(bindings.iter().filter_map(|binding| {
+            (!binding.type_only && matches!(binding.imported.as_str(), "test" | "it"))
+                .then_some(binding.local.as_str())
+        }));
+    }
+    let mut occurrences = HashMap::<&str, usize>::new();
+    for binding in kept.bindings.values().flatten() {
+        *occurrences.entry(binding.local.as_str()).or_default() += 1;
+    }
+    for declaration in kept
+        .declarations
+        .items
+        .iter()
+        .filter(|item| item.scope.is_empty())
+    {
+        *occurrences.entry(declaration.name.as_str()).or_default() += 1;
+    }
+    for callback in &kept.declarations.test_callbacks {
+        if callback.title.is_empty()
+            || !registered.contains(callback.callee.as_str())
+            || occurrences.get(callback.callee.as_str()) != Some(&1)
+        {
+            continue;
+        }
+        let module = file.module.as_str();
+        let qualified = format!("{module}.{}", callback.title);
+        let id = sink.unique_id(
+            "TSDEF",
+            module,
+            &qualified,
+            callback.span.line,
+            callback.span.column,
+        );
+        let evidence = sink.cite(&file.rel_path, &callback.span);
+        let header = declared_header(
+            file,
+            &callback.title,
+            qualified.clone(),
+            None,
+            private_vis(&callback.title),
+        );
+        let mut data = CallableData::declared(header, None);
+        data.is_test = Some(true);
+        sink.push_symbol(id, qualified, evidence, SymbolFact::Function(data));
+    }
+}

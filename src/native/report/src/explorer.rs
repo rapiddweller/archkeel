@@ -86,6 +86,10 @@ struct Symbol {
     attributes: Option<Vec<Attribute>>,
     method_kind: Option<MethodKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    is_test: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    body_end_line: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     parameters: Option<Vec<Parameter>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     signature_complete: Option<bool>,
@@ -223,6 +227,8 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
         class_kind: class.and_then(|c| c.class_kind),
         enum_members: class.and_then(|c| c.enum_members.clone()),
         method_kind: method.and_then(|m| m.method_kind),
+        is_test: method.and_then(|m| m.is_test),
+        body_end_line: method.and_then(|m| m.body_end_line),
         parameters: method.map(|m| m.parameters.clone()),
         signature_complete: method.and_then(|m| m.signature_complete),
         type_resolution: method.map(type_resolution),

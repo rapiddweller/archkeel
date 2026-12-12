@@ -39,8 +39,8 @@ pub(in crate::survey) fn literal_records(
     namespace: &str,
     evidence: &mut EvidenceMap,
     sites: &[(usize, Load)],
+    lookup: &Lookup<'_>,
 ) -> Vec<Record<ImportFact>> {
-    let lookup = Lookup::default();
     let mut submodule_parents = Vec::new();
     let (mut records, mut aliases, mut ambiguous) = (Vec::new(), Aliases::new(), HashSet::new());
     let (bound, mut sole) = (Bound::default(), HashSet::new());
@@ -55,7 +55,7 @@ pub(in crate::survey) fn literal_records(
             sole: &mut sole,
             unique: HashSet::new(),
             guard: &guard,
-            lookup: &lookup,
+            lookup,
             namespace,
             evidence: &mut *evidence,
             records: &mut records,

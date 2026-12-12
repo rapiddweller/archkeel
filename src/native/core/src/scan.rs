@@ -60,6 +60,11 @@ pub(crate) fn operation(
     now: &impl Fn() -> Duration,
 ) -> Result<ScanResult, crate::refusal::Error> {
     let request: ScanRequest = crate::decode::decode(input, PROTOCOL)?;
+    if request.code_index && !matches!(request.mode, ScanMode::Run(dual_run::RunMode::Discovery)) {
+        return Err(crate::refusal::Error::Request(
+            "code_index requires Discovery".to_owned(),
+        ));
+    }
     let identity = Identity {
         root: &request.root,
         config: request.config_path(),
@@ -128,7 +133,7 @@ fn of_request(
     mode: dual_run::RunMode,
     clock: Option<&impl Fn() -> Duration>,
 ) -> Result<Answered, crate::refusal::Error> {
-    if let dual_run::RunMode::Discovery = mode {
+    if matches!(mode, dual_run::RunMode::Discovery) && !(request.system && request.code_index) {
         return discover(request, identity, clock);
     }
     if request.system {
@@ -145,7 +150,7 @@ fn discover(
     let prepared = archkeel_collect::LanguagePrepared::prepare_discovery(
         identity,
         request.is_config_optional(),
-        None,
+        request.code_index,
         clock,
     )
     .map_err(|error| {
@@ -158,9 +163,9 @@ fn discover(
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
     let scanned = prepared
-        .collect(clock, request.explorer)
+        .collect(clock, request.explorer || request.code_index)
         .map_err(crate::refusal::Error::Refused)?;
-    dual_run::discovered(&scanned).map_err(Into::into)
+    dual_run::discovered(&[(String::new(), scanned)], false).map_err(Into::into)
 }
 
 /// The frame of the scan of one configuration.

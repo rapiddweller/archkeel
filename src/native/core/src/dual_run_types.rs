@@ -67,6 +67,7 @@ pub(crate) struct ExtraPart {
 pub(crate) struct Run<B, T> {
     pub(crate) window_reviews: Option<archkeel_eval::WindowReviews>,
     pub(crate) explorer: bool,
+    pub(crate) deployment: crate::connectors::Deployment,
     pub(crate) topology: bool,
     pub(crate) case: String,
     pub(crate) path: String,

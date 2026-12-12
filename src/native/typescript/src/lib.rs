@@ -16,9 +16,11 @@ mod collected;
 mod collection;
 mod concerns;
 mod config;
+mod direct_calls;
 mod discover;
 mod export_names;
 mod glob;
+mod http_get;
 mod import_bindings;
 mod installed;
 mod jsdoc;
@@ -51,6 +53,7 @@ mod symbols_reexports;
 mod symbols_signature;
 mod symbols_types;
 mod syntax;
+mod test_callbacks;
 mod test_sources;
 mod tree;
 mod unselected;
@@ -67,6 +70,15 @@ pub const TEST_FEATURES: &[&str] = test_features(false);
 /// The provenance of this build: the collector of its profile with the code digest of the workspace.
 pub fn provenance() -> Provenance {
     archkeel_facts::native_provenance!(TypeScript)
+}
+
+/// Whether this path identifies a TypeScript test source candidate.
+pub fn is_test_source(path: &str) -> bool {
+    use source_input::{classify_file, SourceKind};
+    matches!(
+        classify_file(path).and_then(|suffix| suffix.source_kind()),
+        Some(SourceKind::TypeScript)
+    ) && test_sources::is_test_source(path)
 }
 
 /// The typed reply of one request: the same facts that `reply` writes as compressed bytes.

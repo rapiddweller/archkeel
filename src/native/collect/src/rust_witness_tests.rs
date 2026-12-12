@@ -218,7 +218,7 @@ fn rejects_coherent_call_evidence_from_different_file_bytes() {
     fs::write(&path, actual).unwrap();
     let observed = collected(&root);
     let root_path = root.to_str().unwrap();
-    let check = |facts: &Facts| crate::producer::check_at(facts, Some((root_path, false)));
+    let check = |facts: &Facts| crate::producer::check_at(facts, Some((root_path, false, false)));
     check(&observed.facts).unwrap();
 
     // Generate every position, digest and ID from the alternate text.
@@ -288,7 +288,8 @@ fn rejects_a_rehashed_callee_at_text_inside_a_comment_or_string() {
         let facts = &stored.reply().facts;
         crate::run::check(facts).unwrap();
         assert_eq!(
-            crate::producer::check_at(facts, Some((root.to_str().unwrap(), false))).unwrap_err(),
+            crate::producer::check_at(facts, Some((root.to_str().unwrap(), false, false)))
+                .unwrap_err(),
             "Rust call has no matching syntax at src/lib.rs:2"
         );
     }

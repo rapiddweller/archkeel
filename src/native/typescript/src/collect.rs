@@ -71,6 +71,7 @@ pub(crate) fn gather(
     provenance: Provenance,
     live: bool,
 ) -> (Facts, Pending) {
+    let test_sources = request.resolver.test_sources.as_deref().unwrap_or_default();
     let roots: Vec<String> = request
         .scope
         .roots
@@ -90,7 +91,7 @@ pub(crate) fn gather(
         && resolver.options.resolution() == Resolution::Bundler;
     let partial = config.partial;
     let reach = config.reach;
-    let listed = config.files;
+    let listed = select_tests(config.files, test_sources, &mut snapshot);
     let mut collection = Collection {
         request,
         namespace: &request.scope.namespace,
@@ -98,6 +99,8 @@ pub(crate) fn gather(
         snapshot,
         resolver,
         parsers: Parsers::new(),
+        test_sources: test_sources.iter().map(String::as_str).collect(),
+        code_index: request.resolver.test_sources.is_some(),
         assembly: BTreeMap::new(),
         assembly_page: None,
         assembly_complete: false,
@@ -107,6 +110,7 @@ pub(crate) fn gather(
         excluded: Default::default(),
         gaps: BTreeMap::new(),
         page_loads: Vec::new(),
+        http_gets: Vec::new(),
         page_scripts: BTreeMap::new(),
         reach: reach.into_iter().collect(),
         evidence: BTreeMap::new(),
@@ -168,6 +172,7 @@ pub(crate) fn gather(
         })
         .collect();
     let symbols = crate::symbols::build(&mut collection);
+    let http_gets = crate::http_get::finish(std::mem::take(&mut collection.http_gets), &symbols);
     let mut files = collection.files;
     files.sort_by(|left, right| left.rel_path.cmp(&right.rel_path));
     let mut selected_files = collection.queue;
@@ -180,6 +185,7 @@ pub(crate) fn gather(
         features.push("bundler-mode-v1");
     }
     let pending = Pending {
+        code_index: collection.code_index,
         kept: collection.kept,
         sites: collection.sites,
         bundler: collection.bundler,
@@ -218,9 +224,28 @@ pub(crate) fn gather(
         files_read: collection.read,
         gaps,
         page_loads: collection.page_loads,
+        http_gets,
         evidence: collection.evidence.into_values().collect(),
     };
     (facts, pending)
+}
+
+fn select_tests(
+    mut files: Vec<String>,
+    test_sources: &[String],
+    snapshot: &mut Snapshot,
+) -> Vec<String> {
+    if !test_sources.is_empty() {
+        files.extend(
+            test_sources
+                .iter()
+                .filter(|rel| !crate::installed::installed(snapshot, rel))
+                .cloned(),
+        );
+        files.sort();
+        files.dedup();
+    }
+    files
 }
 
 impl Collection<'_> {

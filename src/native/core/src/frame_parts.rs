@@ -28,6 +28,8 @@ pub(super) const ENGINE: &str = concat!("archkeel-core ", env!("ARCHKEEL_CODE_DI
 pub(crate) struct Parts {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) explorer: Vec<archkeel_report::ExplorerPart>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) connectors: Vec<crate::connectors::Connector>,
     pub(super) measures: Option<archkeel_model::Measures>,
     /// `NOT_MEASURED` when the run joins several parts: the measures of one part do not state the system.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -83,18 +83,7 @@ use crate::rustc_facts_preparation::facts_cache;
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
 pub use crate::scanned::Scanned;
 
-/// The test features of the linked collectors. A build with one cannot give an accepted reply.
-pub(crate) fn test_features() -> &'static [&'static str] {
-    [
-        archkeel_python_collector::TEST_FEATURES,
-        archkeel_dart_collector::TEST_FEATURES,
-        archkeel_rust_collector::TEST_FEATURES,
-        archkeel_typescript_collector::TEST_FEATURES,
-    ]
-    .into_iter()
-    .find(|features| !features.is_empty())
-    .unwrap_or_default()
-}
+use crate::producer::{built, test_features};
 
 /// Build the embedded compiler driver before a scan and return its source digest.
 pub fn prepare_rustc_facts() -> Result<String, Refusal> {
@@ -294,29 +283,40 @@ impl LanguagePrepared {
     pub fn prepare_discovery(
         identity: &Identity<'_>,
         config_optional: bool,
-        contract_scan: Option<(&str, &[String], &str, Option<&str>)>,
+        code_index: bool,
         clock: Option<&impl Fn() -> Duration>,
     ) -> Result<LanguagePrepared, PrepareError> {
         let started = clock.map(|now| now());
         built(test_features())?;
         let root = repository::root_of(identity)?;
-        let declared = DeclaredScan::from_tuple(contract_scan);
         let source = if config_optional {
             TomlSource::Optional(identity.config)
         } else {
             TomlSource::Explicit(identity.config)
         };
-        let config = config_resolve::resolve(&root, "", source, declared.as_ref(), false, None)?;
+        let config = config_resolve::resolve(&root, "", source, None, false, None)?;
         let snapshot = repository::verify_snapshot(&root, identity)?;
-        Ok(finish_prepared(
-            root,
-            snapshot,
-            config,
-            None,
-            elapsed(clock, started),
-        ))
+        let mut prepared = finish_prepared(root, snapshot, config, None, elapsed(clock, started));
+        if code_index {
+            prepared.include_tests(".")?;
+        }
+        Ok(prepared)
     }
 
+    /// Expand the prepared scope for Discovery code indexing within the part directory.
+    pub fn include_tests(&mut self, part_dir: &str) -> Result<(), Refusal> {
+        let sources = config_resolve::code_index_sources(&self.root, &mut self.config, part_dir)?;
+        self.config.exclude_test_sources = false;
+        let mut ask = request(self.request.request.snapshot.clone(), &self.config);
+        match &mut ask.resolver {
+            Resolver::Rust(settings) => settings.code_index = true,
+            Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
+            Resolver::Python(settings) => settings.code_index = true,
+            Resolver::Dart(_) => {}
+        }
+        self.request = Prepared::new(ask);
+        Ok(())
+    }
     /// Prepare one part (or a single-part verification) against an already-verified repository
     /// snapshot and root contract buffer without re-running `root_of`, `git`, or `survey`.
     pub fn prepare_part(
@@ -373,13 +373,19 @@ impl LanguagePrepared {
         let prepared = prepared + producer_prepared;
         let receipt = request.request.clone();
         let profile = config.profile;
+        let code_index = matches!(&receipt.resolver, archkeel_facts::request::Resolver::Rust(settings)
+            if settings.code_index);
         let collected_reply = request.collect(
             clock,
             move |request| producer.language(profile, request, explorer),
             |facts| {
                 crate::producer::check_at(
                     facts,
-                    Some((&receipt.snapshot.root, config.exclude_test_sources)),
+                    Some((
+                        &receipt.snapshot.root,
+                        config.exclude_test_sources,
+                        code_index,
+                    )),
                 )
             },
         );
@@ -474,18 +480,6 @@ fn elapsed(clock: Option<&impl Fn() -> Duration>, start: Option<Duration>) -> Du
     clock
         .zip(start)
         .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start))
-}
-
-/// A build of a collector with a test feature reads planted faults from the environment
-/// (`plant.rs`), so it gives no reply that the core accepts (AD-406, #1099).
-fn built(features: &[&str]) -> Result<(), Refusal> {
-    match features.first() {
-        None => Ok(()),
-        Some(feature) => Err(refused(
-            "build",
-            format!("the linked collector has the test feature {feature}"),
-        )),
-    }
 }
 
 #[cfg(test)]

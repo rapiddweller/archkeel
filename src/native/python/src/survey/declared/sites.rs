@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallData, ReferenceData};
-use archkeel_facts::envelope::DirectCall;
+use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
 use archkeel_facts::{
     ids::{FactId, ModuleName},
     nested::Construction,
@@ -30,6 +30,8 @@ mod member_index;
 mod member_scope;
 #[path = "member_sites.rs"]
 mod member_sites;
+#[path = "process_launch.rs"]
+mod process_launch;
 
 use super::found::{Found, Source};
 use super::reader::Reader;
@@ -48,6 +50,7 @@ pub(crate) struct Sites {
     pub references: Vec<Record<ReferenceFact>>,
     pub dead: HashSet<String>,
     pub direct: Vec<DirectCall>,
+    pub launches: Vec<ProcessLaunch>,
 }
 
 /// The sites of the sources of one module.
@@ -66,6 +69,7 @@ pub(crate) fn site_records(
     };
     let (mut calls, mut references, mut dead_sites) = (Vec::new(), Vec::new(), HashSet::new());
     let mut direct = Vec::new();
+    let mut launches = Vec::new();
     let stable = stable_namespace && !binders.accesses_namespace;
     // At module scope keep local members and uncertain accesses through module bindings. The inventory counts
     // other top-level calls. A module has no enclosing function or hidden module imports.
@@ -102,6 +106,7 @@ pub(crate) fn site_records(
             .map(|s| scope::stored(s.node, &reader, &params))
             .unwrap_or_default();
         for (call, dead) in &uses.calls {
+            launches.extend(observe_launch(&reading, &mut reader, (call, *dead), stable));
             let target = match &*call.func {
                 Expr::Attribute(attr) if !dead => match reading.resolve_member(attr, stable) {
                     Some(ResolvedAttr::Local(target)) => Some(target),
@@ -143,6 +148,7 @@ pub(crate) fn site_records(
         references,
         dead: dead_sites,
         direct,
+        launches,
     }
 }
 
@@ -454,4 +460,38 @@ fn annotations(
         found.push(site(reader, reading, name, context, target));
     }
     found
+}
+
+fn observe_launch(
+    reading: &Reading<'_>,
+    reader: &mut Reader<'_, '_>,
+    (call, dead): (&ExprCall, bool),
+    stable: bool,
+) -> Option<ProcessLaunch> {
+    if dead || !stable {
+        return None;
+    }
+    let Expr::Name(name) = &*call.func else {
+        return None;
+    };
+    let name = name.id.as_str();
+    if reading.hidden.contains(name) {
+        return None;
+    }
+    let import = reading
+        .context
+        .process_runs
+        .get(reading.module)?
+        .get(name)?;
+    Some(ProcessLaunch {
+        source: match reading.definition() {
+            Nullable::Value(id) => Some(id),
+            Nullable::Null | Nullable::Absent => None,
+        },
+        call: archkeel_facts::ids::EvidenceId::new(
+            reader.module.evidence(reader.evidence_map, call),
+        ),
+        import: import.clone(),
+        executable: process_launch::absolute_program(call),
+    })
 }

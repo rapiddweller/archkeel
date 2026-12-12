@@ -387,6 +387,7 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 fixed_runtime_load: None,
                 topology: false,
                 explorer: false,
+                deployment: crate::connectors::Deployment::default(),
                 base: None::<fn(Option<&archkeel_store::Ingested>, Shared) -> Option<String>>,
                 trust: crate::scan::in_process(collector, file_sizes),
                 collect: None,

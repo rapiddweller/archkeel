@@ -41,6 +41,7 @@ mod guard;
 mod hazards;
 mod hazards_names;
 mod hazards_split;
+mod http_routes;
 mod imports;
 mod layout;
 mod literal;
@@ -88,6 +89,8 @@ pub(crate) struct Survey {
     pub direct_calls: Vec<archkeel_facts::envelope::DirectCall>,
     pub source_call_candidates: Vec<archkeel_facts::envelope::SourceCallCandidate>,
     pub source_call_coverage: CollectionState,
+    pub process_launches: Vec<archkeel_facts::envelope::ProcessLaunch>,
+    pub http_get_routes: Vec<archkeel_facts::envelope::HttpGetRoute>,
     pub constructs: Vec<Record<ConstructFact>>,
     pub signals: Vec<Record<SignalFact>>,
     pub construct_capabilities: Vec<(&'static str, &'static str)>,
@@ -106,7 +109,13 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let roots = &request.scope.roots;
     let exclude = request.excludes_test_sources();
     let excluded_paths = &prepared.excluded;
-    let scope = discover::scope(&mut snapshot, roots, exclude, excluded_paths);
+    let scope = discover::scope(
+        &mut snapshot,
+        roots,
+        exclude,
+        excluded_paths,
+        request.resolver.code_index,
+    );
     let naming = (namespace.as_str(), roots.as_slice());
     let mut parsed = parse_unshadowed(&mut snapshot, &scope, naming, minor);
     let project = layout::project_names(&scope.selected, namespace, roots, minor);
@@ -189,7 +198,14 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         ambiguous,
         ..
     } = collected;
-    let calls = imports::literal_records(modules, &binders, namespace, &mut evidence, &literals);
+    let calls = imports::literal_records(
+        modules,
+        &binders,
+        namespace,
+        &mut evidence,
+        &literals,
+        &lookup,
+    );
     imports.extend(calls);
     imports.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
     routes::written(&mut imports, input);
@@ -347,6 +363,17 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     } else {
         (Vec::new(), false)
     };
+    let http_get_routes = if prepared.navigation && read {
+        http_routes::collect(
+            modules,
+            (&imports, &resolved.targets),
+            &symbols.records,
+            &written,
+            &mut evidence,
+        )
+    } else {
+        Vec::new()
+    };
     let source_call_coverage = if !prepared.navigation {
         CollectionState::NotRequested
     } else if read && !uncertain && selected.len() == modules.len() && navigation_complete {
@@ -392,6 +419,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             .collect(),
         symbols: symbols.records,
         calls: symbols.sites.calls,
+        process_launches: symbols.sites.launches,
+        http_get_routes,
         references: symbols.sites.references,
         direct_calls: symbols.sites.direct,
         signals: constructs.signals,
@@ -440,6 +469,7 @@ fn declarations(
         references: Vec::new(),
         dead: HashSet::new(),
         direct: Vec::new(),
+        launches: Vec::new(),
     };
     for item in &found {
         let more = declared::site_records(
@@ -453,6 +483,7 @@ fn declarations(
         sites.references.extend(more.references);
         sites.dead.extend(more.dead);
         sites.direct.extend(more.direct);
+        sites.launches.extend(more.launches);
     }
     let records = found.into_iter().flat_map(|item| item.records).collect();
     Symbols { records, sites }

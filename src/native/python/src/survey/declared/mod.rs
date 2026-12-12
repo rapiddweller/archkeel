@@ -218,6 +218,10 @@ impl<'m> Writer<'m, '_> {
             _ => None,
         };
         data.is_async = node.is_async.then_some(true);
+        data.is_test = (method.is_none()
+            && node.name.as_str().starts_with("test_")
+            && crate::discover::is_test_source(&self.scan.module.rel))
+        .then_some(true);
         data.signature_complete = Some(complete);
         // The first positional parameter of an instance method, a class method or a constructor is its receiver.
         // The collector states it, so that no later step reads a parameter name as a receiver.

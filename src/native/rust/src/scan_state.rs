@@ -250,6 +250,7 @@ pub(super) struct Walker<'a> {
     pub(super) lines: Vec<&'a str>,
     pub(super) features: &'a BTreeSet<String>,
     pub(super) exclude_tests: bool,
+    pub(super) code_index: bool,
     pub(super) inline: Vec<String>,
     /// The `use` item that the walk is in starts with `::`.
     pub(super) absolute_use: bool,

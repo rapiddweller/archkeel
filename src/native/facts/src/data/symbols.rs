@@ -131,6 +131,10 @@ facts_data! {
         /// The id of the symbol that holds it in the source text.
         #[schemars(with = "crate::nullable::Nullable<FactId>")]
         [read required] lexical_parent_id: Option<FactId>,
+        /// Whether the producer recognizes a test definition in source.
+        [wire never] is_test: Option<bool>,
+        /// The last line of the complete callable, when it differs from its declaration evidence.
+        [wire never] body_end_line: Option<i64>,
         /// The kind of the method.
         [read skip] method_kind: Option<MethodKind>,
         /// The modifiers as written.
@@ -354,6 +358,8 @@ impl CallableData {
             decorators: Vec::new(),
             definition_contexts: None,
             lexical_parent_id: header.lexical_parent_id,
+            is_test: None,
+            body_end_line: None,
             method_kind,
             modifiers: None,
             module: header.module,

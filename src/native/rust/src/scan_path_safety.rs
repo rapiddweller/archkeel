@@ -26,9 +26,10 @@ pub(super) struct Safety {
     pub placed_macros: bool,
 }
 
-pub(super) fn read(file: &syn::File, exclude_tests: bool) -> Safety {
+pub(super) fn read(file: &syn::File, exclude_tests: bool, code_index: bool) -> Safety {
     let mut found = Names {
         exclude_tests,
+        code_index,
         ..Names::default()
     };
     found.visit_file(file);
@@ -68,6 +69,7 @@ struct Names {
     restricted_bindings: BTreeSet<String>,
     gated: bool,
     exclude_tests: bool,
+    code_index: bool,
 }
 
 impl Names {
@@ -115,7 +117,11 @@ impl Names {
 
 impl<'ast> Visit<'ast> for Names {
     fn visit_item(&mut self, node: &'ast syn::Item) {
-        if crate::attrs::is_test_attributes(crate::attrs::item_attributes(node), self.exclude_tests)
+        if !self.code_index
+            && crate::attrs::is_test_attributes(
+                crate::attrs::item_attributes(node),
+                self.exclude_tests,
+            )
         {
             return;
         }
@@ -135,8 +141,9 @@ impl<'ast> Visit<'ast> for Names {
     fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
         let was_gated = self.gated;
         if node.content.is_some() {
-            self.conditional_use |= !super::gates::module_inert(&node.attrs);
-            self.gated |= !super::gates::module_inert(&node.attrs);
+            let gated = !super::gates::module_inert(&node.attrs, self.code_index);
+            self.conditional_use |= gated;
+            self.gated |= gated;
         }
         visit::visit_item_mod(self, node);
         self.gated = was_gated;
@@ -198,7 +205,7 @@ mod tests {
              #[cfg(any())] pub use a::Conditional;",
         )
         .unwrap();
-        let facts = super::read(&file, false);
+        let facts = super::read(&file, false, false);
         assert_eq!(
             facts.restricted_bindings.into_iter().collect::<Vec<_>>(),
             ["Alias", "Hidden"]

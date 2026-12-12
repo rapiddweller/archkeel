@@ -183,6 +183,12 @@
             "$ref": "#/$defs/ExplorerPart"
           }
         },
+        "connectors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Connector"
+          }
+        },
         "measures": {
           "anyOf": [
             {
@@ -1999,6 +2005,19 @@
             }
           ]
         },
+        "is_test": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "body_end_line": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
         "parameters": {
           "type": [
             "array",
@@ -3429,6 +3448,483 @@
         }
       ],
       "description": "Whether the producer accompanies this source navigation observation."
+    },
+    "Connector": {
+      "type": "object",
+      "oneOf": [
+        {
+          "type": "object",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "source_part": {
+                  "type": "string"
+                },
+                "source_definition_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/FactId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "call_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "import_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "process"
+                },
+                "executable": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "const": "measured"
+                },
+                "binding": {
+                  "$ref": "#/$defs/ProcessBinding"
+                },
+                "target": {
+                  "$ref": "#/$defs/ProcessTarget"
+                }
+              },
+              "required": [
+                "source_part",
+                "source_definition_id",
+                "call_evidence",
+                "import_evidence",
+                "kind",
+                "executable",
+                "state",
+                "binding",
+                "target"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source_part": {
+                  "type": "string"
+                },
+                "source_definition_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/FactId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "call_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "import_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "process"
+                },
+                "executable": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "const": "window"
+                }
+              },
+              "required": [
+                "source_part",
+                "source_definition_id",
+                "call_evidence",
+                "import_evidence",
+                "kind",
+                "executable",
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source_part": {
+                  "type": "string"
+                },
+                "source_definition_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/FactId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "call_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "import_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "process"
+                },
+                "executable": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "const": "gap"
+                },
+                "reason": {
+                  "$ref": "#/$defs/Gap"
+                }
+              },
+              "required": [
+                "source_part",
+                "source_definition_id",
+                "call_evidence",
+                "import_evidence",
+                "kind",
+                "executable",
+                "state",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "source_part": {
+                  "type": "string"
+                },
+                "source_definition_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/FactId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "call_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "import_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "http"
+                },
+                "method": {
+                  "$ref": "#/$defs/Method"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "const": "measured"
+                },
+                "binding": {
+                  "$ref": "#/$defs/HttpBinding"
+                },
+                "target": {
+                  "$ref": "#/$defs/HttpTarget"
+                }
+              },
+              "required": [
+                "source_part",
+                "source_definition_id",
+                "call_evidence",
+                "import_evidence",
+                "kind",
+                "method",
+                "url",
+                "state",
+                "binding",
+                "target"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source_part": {
+                  "type": "string"
+                },
+                "source_definition_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/FactId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "call_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "import_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "http"
+                },
+                "method": {
+                  "$ref": "#/$defs/Method"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "const": "window"
+                }
+              },
+              "required": [
+                "source_part",
+                "source_definition_id",
+                "call_evidence",
+                "import_evidence",
+                "kind",
+                "method",
+                "url",
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source_part": {
+                  "type": "string"
+                },
+                "source_definition_id": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/FactId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "call_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "import_evidence": {
+                  "$ref": "#/$defs/EvidenceId"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "http"
+                },
+                "method": {
+                  "$ref": "#/$defs/Method"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "const": "gap"
+                },
+                "reason": {
+                  "$ref": "#/$defs/Gap"
+                }
+              },
+              "required": [
+                "source_part",
+                "source_definition_id",
+                "call_evidence",
+                "import_evidence",
+                "kind",
+                "method",
+                "url",
+                "state",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    },
+    "ProcessBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "executable": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string"
+        },
+        "manifest": {
+          "type": "string"
+        },
+        "bin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "executable",
+        "part",
+        "manifest",
+        "bin"
+      ]
+    },
+    "ProcessTarget": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string"
+        },
+        "definition_id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "file_id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "file_evidence": {
+          "$ref": "#/$defs/EvidenceId"
+        },
+        "definition_evidence": {
+          "$ref": "#/$defs/EvidenceId"
+        },
+        "manifest_evidence": {
+          "$ref": "#/$defs/EntryEvidence"
+        }
+      },
+      "required": [
+        "part",
+        "definition_id",
+        "file_id",
+        "file_evidence",
+        "definition_evidence",
+        "manifest_evidence"
+      ],
+      "additionalProperties": false
+    },
+    "Gap": {
+      "type": "string",
+      "enum": [
+        "missing_deployment_binding",
+        "ambiguous_deployment_binding",
+        "unverified_entry_point",
+        "unsupported_request_url",
+        "unverified_route",
+        "ambiguous_route"
+      ]
+    },
+    "Method": {
+      "type": "string",
+      "enum": [
+        "GET"
+      ]
+    },
+    "HttpBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "app": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin",
+        "part",
+        "file",
+        "app"
+      ]
+    },
+    "HttpTarget": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string"
+        },
+        "definition_id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "file_id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "file_evidence": {
+          "$ref": "#/$defs/EvidenceId"
+        },
+        "definition_evidence": {
+          "$ref": "#/$defs/EvidenceId"
+        },
+        "route_evidence": {
+          "$ref": "#/$defs/EvidenceId"
+        },
+        "registration_evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvidenceId"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "part",
+        "definition_id",
+        "file_id",
+        "file_evidence",
+        "definition_evidence",
+        "route_evidence",
+        "registration_evidence"
+      ],
+      "additionalProperties": false
     },
     "Measures": {
       "type": "object",
@@ -7973,6 +8469,12 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/CollectionGap"
+          }
+        },
+        "connectors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Connector"
           }
         },
         "locations": {
@@ -16673,7 +17175,7 @@
         "gaps": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Gap"
+            "$ref": "#/$defs/Gap2"
           }
         },
         "unknown": {
@@ -17222,7 +17724,7 @@
       "description": "One possible import that a declaration supplies to a step of a cycle.",
       "additionalProperties": false
     },
-    "Gap": {
+    "Gap2": {
       "type": "object",
       "properties": {
         "affected_rules": {

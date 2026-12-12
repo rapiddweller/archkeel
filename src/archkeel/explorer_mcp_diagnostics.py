@@ -49,6 +49,8 @@ def _tax(code: str, summary: str, symptoms: str, detection: str, recovery: str) 
     }
 
 
+_CODE_TOOLS = frozenset({"code_search", "code_source", "call_paths", "change_impact"})
+
 _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
     _tax(
         "missing_registration",
@@ -306,17 +308,51 @@ def diagnose_host_setup(
 
 
 def session_diagnostics(
-    source: Path | _Session,
+    source: Path | _Session | None,
     root: Path,
     *,
     fingerprint: Callable[[], _FingerprintResult] | None = None,
     registered_tools: Sequence[str] = (),
     expected_root: str = "",
     core_binary_path: Path | None = None,
+    system: bool = False,
 ) -> Row:
     """Collect authoritative MCP session identity, capabilities, schema, and diagnostics."""
-    active = _session_of(source)
     resolved_root = root.resolve()
+    worktree_match: bool | None = None
+    worktree_diagnostic: Row | None = None
+    if expected_root:
+        candidate = Path(expected_root).expanduser().resolve()
+        worktree_match = candidate == resolved_root
+        if not worktree_match:
+            worktree_diagnostic = diagnostic_entry(
+                "wrong_worktree",
+                detail=f"Session bound_worktree is {resolved_root}, expected {candidate}.",
+            )
+
+    common: Row = {
+        "server_version": installed_version(),
+        "bound_worktree": str(resolved_root),
+        "worktree_match": worktree_match,
+        "worktree_diagnostic": worktree_diagnostic,
+        "available_tools": list(registered_tools),
+        "diagnostic_taxonomy": diagnostic_taxonomy(),
+    }
+    if source is None:
+        return common | {
+            "session_mode": "code",
+            "snapshot_id": None,
+            "native_core": _core_identity(core_binary_path),
+            "fresh_measurement_supported": False,
+            "capabilities": {
+                "code_analysis": _CODE_TOOLS.issubset(registered_tools),
+                "system_scope": system,
+                "verification_queries": False,
+                "contract_read": False,
+                "contract_edit": False,
+            },
+        }
+    active = _session_of(source)
     snapshot_path, _, _ = active.current()
     overview_row = query(snapshot_path, resolved_root, "overview", {"limit": 1})
     raw_artifact, raw_ident = overview_row.get("artifact"), overview_row.get("identity")
@@ -337,22 +373,9 @@ def session_diagnostics(
     live_rev_row = _contract_revision_call(resolved_root)
     live_revision = live_rev_row.get("revision")
 
-    worktree_match: bool | None = None
-    worktree_diagnostic: Row | None = None
-    if expected_root:
-        candidate = Path(expected_root).expanduser().resolve()
-        worktree_match = candidate == resolved_root
-        if not worktree_match:
-            worktree_diagnostic = diagnostic_entry(
-                "wrong_worktree",
-                detail=f"Session bound_worktree is {resolved_root}, expected {candidate}.",
-            )
-
     core_ok = bool(core_info["available"])
-    return {
-        "server_version": installed_version(),
+    return common | {
         "native_core": core_info,
-        "bound_worktree": str(resolved_root),
         "config": active.config,
         "session_mode": session_mode,
         "snapshot_kind": snapshot_kind,
@@ -366,10 +389,8 @@ def session_diagnostics(
         "evaluated_contract_revision": identity.get("contract_revision"),
         "verdict_freshness": verdict_freshness,
         "verdict_kind": verdict_kind,
-        "worktree_match": worktree_match,
-        "worktree_diagnostic": worktree_diagnostic,
-        "available_tools": list(registered_tools),
         "capabilities": {
+            "code_analysis": _CODE_TOOLS.issubset(registered_tools),
             "contract_read": core_ok,
             "contract_edit": core_ok and "contract_edit" in registered_tools,
             "contract_edit_authorizes": False,
@@ -381,5 +402,4 @@ def session_diagnostics(
             "story_save": "story_save" in registered_tools,
         },
         "contract_edit_schema": contract_edit_schema_summary(),
-        "diagnostic_taxonomy": diagnostic_taxonomy(),
     }

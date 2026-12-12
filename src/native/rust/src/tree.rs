@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use crate::crates::{Crate, Problem, Root, Workspace};
 use crate::nesting::{too_deep, MAX_NESTING};
 use crate::paths::normalize;
-use crate::scan::{scan, Child, Scan};
+use crate::scan::{Child, Scan};
 use crate::site::Site;
 use crate::source::read_text;
 use crate::test_scope::in_test_directory;
@@ -73,6 +73,7 @@ pub(crate) struct Walked {
     /// The module ids that the walk gave out.
     names: BTreeSet<String>,
     exclude_tests: bool,
+    code_index: bool,
 }
 
 impl Walked {
@@ -101,7 +102,17 @@ struct Pending {
 /// the square of the depth; the deepest module of the `uv` corpus has depth 4.
 const MAX_MODULE_DEPTH: usize = 64;
 
+#[cfg(test)]
 pub(crate) fn walk(source: &mut Snapshot, workspace: &Workspace, exclude_tests: bool) -> Walked {
+    walk_sources(source, workspace, exclude_tests, false)
+}
+
+pub(crate) fn walk_sources(
+    source: &mut Snapshot,
+    workspace: &Workspace,
+    exclude_tests: bool,
+    code_index: bool,
+) -> Walked {
     let mut walked = Walked {
         modules: Vec::new(),
         problems: Vec::new(),
@@ -110,6 +121,7 @@ pub(crate) fn walk(source: &mut Snapshot, workspace: &Workspace, exclude_tests: 
         tests: BTreeSet::new(),
         names: BTreeSet::new(),
         exclude_tests,
+        code_index,
     };
     // A crate walks the files of its own directory first. A file that another crate names, such
     // as a shared build script, then belongs to the crate that holds it and is walked once.
@@ -278,7 +290,12 @@ impl Walked {
             ))
         } else {
             let production = self.exclude_tests && !file.test;
-            match scan(text, &krate.manifest.features, production) {
+            match crate::scan::scan_sources(
+                text,
+                &krate.manifest.features,
+                production,
+                self.code_index,
+            ) {
                 Ok(scanned) => return scanned,
                 Err(error) => Some(format!("Syntax error in {}: {error}", file.rel)),
             }
@@ -305,7 +322,7 @@ impl Walked {
         let (rel, path_loaded) = match found {
             Ok(found) => found,
             Err(reason) => {
-                let out_of_scope = parent.test || child.test;
+                let out_of_scope = !self.code_index && (parent.test || child.test);
                 if !out_of_scope {
                     let file = parent.rel.clone();
                     self.missing_modules

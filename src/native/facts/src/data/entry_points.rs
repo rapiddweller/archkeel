@@ -68,4 +68,7 @@ pub struct EntryPoints {
     pub entries: Vec<EntryPoint>,
     /// What the scan could not read, each with its path. A part of the list is then unknown.
     pub unread: Vec<String>,
+    /// Manifest bytes read for the linked entry-point observations.
+    #[serde(skip)]
+    pub manifest_digests: std::collections::BTreeMap<String, String>,
 }

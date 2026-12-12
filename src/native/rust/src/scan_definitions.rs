@@ -99,6 +99,8 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
         Item::Static(s) => found.annotation = const_type(&s.attrs, &s.ty),
         Item::Fn(f) => {
             found.is_async = f.sig.asyncness.is_some();
+            found.is_test = crate::attrs::test_entry(&f.attrs);
+            found.body_end_line = i64::try_from(f.block.span().end().line).ok();
             found.signature = super::signature::read(&f.sig);
             // An attribute that is not inert can rewrite the signature (#1571).
             if inert(&f.attrs) {}
@@ -230,6 +232,8 @@ pub(super) fn definition(
         annotation: None,
         receiver: false,
         is_async: false,
+        is_test: false,
+        body_end_line: None,
         signature: None,
     }
 }

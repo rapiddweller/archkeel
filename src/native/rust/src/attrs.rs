@@ -135,6 +135,19 @@ pub(crate) fn is_test_attributes(attrs: &[Attribute], exclude_test_functions: bo
     })
 }
 
+/// True for the plain test configuration; other conditions still need their own evidence.
+pub(crate) fn plain_test_cfg(attr: &Attribute) -> bool {
+    attr.path().is_ident("cfg")
+        && attr
+            .parse_args::<syn::Ident>()
+            .is_ok_and(|condition| condition == "test")
+}
+
+/// A built-in test function attribute makes this function a harness entry point.
+pub(crate) fn test_entry(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| attr.path().is_ident("test"))
+}
+
 /// `test` and `krate::test` (`tokio::test`, `sqlx::test`), also with arguments, and `rstest`.
 fn test_function(path: &syn::Path) -> bool {
     path.segments.last().is_some_and(|last| {

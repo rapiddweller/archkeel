@@ -115,6 +115,19 @@
               ]
             }
           }
+        },
+        {
+          "name": "is_test_source",
+          "binding": "native.archkeel_python_collector:is_test_source",
+          "signature": {
+            "parameters": [
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
         }
       ]
     }
@@ -174,7 +187,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "python builds or reads typed evidence with the shared kernel: evidence_id, gaps_are_unknowns, is_identifier, printable, reply_version, sha256_hex, stable_id, string, string_with, versioned_owner. Read an exact pinned standard-library list through pinned_names.",
+      "rationale": "python builds or reads typed evidence with the shared kernel: evidence_id, gaps_are_unknowns, is_identifier, printable, reply_version, sha256_hex, stable_id, string, string_with, versioned_owner. Read an exact pinned standard-library list through pinned_names. The architect approved access to ProcessLaunch, HttpGetRoute to publish connector evidence in 5.0 (AD-2415).",
       "decided_by": "agent",
       "through": [
         "public.evidence_id",
@@ -441,6 +454,14 @@
         },
         {
           "type": "VisibilityDetail",
+          "members": []
+        },
+        {
+          "type": "ProcessLaunch",
+          "members": []
+        },
+        {
+          "type": "HttpGetRoute",
           "members": []
         }
       ]

@@ -135,6 +135,8 @@ fn fact(
         Form::Function if def.owner == Owner::Module => {
             let mut data = CallableData::declared(header, None);
             data.is_async = def.is_async.then_some(true);
+            data.is_test = def.is_test.then_some(true);
+            data.body_end_line = def.body_end_line;
             SymbolFact::Function(data)
         }
         Form::Function => {
@@ -429,6 +431,8 @@ impl Builder {
                 annotation: None,
                 receiver: false,
                 is_async: false,
+                is_test: false,
+                body_end_line: None,
                 signature: None,
             };
             let qualified = item_name(&module.module, &def);

@@ -146,6 +146,8 @@ pub(crate) fn typed(
     let namespace_packages = std::mem::take(&mut survey.namespace_packages);
     let candidates = std::mem::take(&mut survey.source_call_candidates);
     let direct_calls = std::mem::take(&mut survey.direct_calls);
+    let process_launches = std::mem::take(&mut survey.process_launches);
+    let http_get_routes = std::mem::take(&mut survey.http_get_routes);
     let (head, records) = parts(prepared, survey, build)?;
     let mut reply = assemble(reply_version(request.protocol_version), head, |writer| {
         records.produce(writer)
@@ -153,6 +155,8 @@ pub(crate) fn typed(
     reply.facts.excluded_sources = excluded_sources;
     reply.facts.namespace_packages = namespace_packages;
     reply.facts.direct_calls = Some(direct_calls);
+    reply.facts.process_launches = process_launches;
+    reply.facts.http_get_routes = http_get_routes;
     reply.facts.source_call_candidates = candidates;
     let features = &mut reply.facts.capabilities.resolution_features;
     features.push(ROUTES_FEATURE.to_owned());

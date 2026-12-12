@@ -11,18 +11,24 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
 
-use super::gates::{exact_path, inert, kind_of, module_inert};
+use super::gates::{exact_path, inert, kind_of, module_inert, test_call_inert};
 use crate::attrs::{is_test_attributes, item_attributes, statement_attributes};
 use crate::definitions::{Call, Calls, SelfKind, SelfMethod};
 use crate::site::{Site, MAX_CALL_LINE_BYTES};
 use crate::tokens::plain;
 
-pub(super) fn read(lines: &[&str], exclude_tests: bool, file: &syn::File) -> Calls {
+pub(super) fn read(
+    lines: &[&str],
+    exclude_tests: bool,
+    code_index: bool,
+    file: &syn::File,
+) -> Calls {
     let mut reader = Reader {
         lines,
         exclude_tests,
+        code_index,
         scope: Vec::new(),
-        gated: !module_inert(&file.attrs),
+        gated: !module_inert(&file.attrs, code_index),
         out: Calls::default(),
     };
     reader.items(&file.items);
@@ -32,6 +38,7 @@ pub(super) fn read(lines: &[&str], exclude_tests: bool, file: &syn::File) -> Cal
 struct Reader<'a, 'text> {
     lines: &'a [&'text str],
     exclude_tests: bool,
+    code_index: bool,
     scope: Vec<String>,
     gated: bool,
     out: Calls,
@@ -46,7 +53,7 @@ impl Reader<'_, '_> {
 
     fn item(&mut self, item: &Item) {
         let attrs = item_attributes(item);
-        if is_test_attributes(attrs, self.exclude_tests) {
+        if !self.code_index && is_test_attributes(attrs, self.exclude_tests) {
             return;
         }
         if let Item::Mod(module) = item {
@@ -57,7 +64,8 @@ impl Reader<'_, '_> {
         }
         let mut body = Body {
             exclude_tests: self.exclude_tests,
-            gated: self.gated || !inert(attrs),
+            code_index: self.code_index,
+            gated: self.gated || !test_call_inert(attrs, self.code_index),
             ..Body::default()
         };
         let owner = match item {
@@ -100,6 +108,7 @@ impl Reader<'_, '_> {
         for member in &item.items {
             let mut body = Body {
                 exclude_tests: self.exclude_tests,
+                code_index: self.code_index,
                 impl_member: true,
                 ..Body::default()
             };
@@ -161,7 +170,7 @@ impl Reader<'_, '_> {
             return;
         };
         let outer = self.gated;
-        self.gated |= !module_inert(&module.attrs);
+        self.gated |= !module_inert(&module.attrs, self.code_index);
         self.scope.push(plain(&module.ident));
         self.items(items);
         self.scope.pop();
@@ -241,6 +250,7 @@ struct Body {
     gated: bool,
     deferred: bool,
     exclude_tests: bool,
+    code_index: bool,
 }
 
 impl Body {
@@ -284,7 +294,7 @@ impl Body {
 
 impl<'ast> Visit<'ast> for Body {
     fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
-        self.gated |= !inert(std::slice::from_ref(attr));
+        self.gated |= !test_call_inert(std::slice::from_ref(attr), self.code_index);
     }
 
     fn visit_pat_ident(&mut self, pat: &'ast syn::PatIdent) {
@@ -303,7 +313,7 @@ impl<'ast> Visit<'ast> for Body {
     }
 
     fn visit_item(&mut self, item: &'ast Item) {
-        if is_test_attributes(item_attributes(item), self.exclude_tests) {
+        if !self.code_index && is_test_attributes(item_attributes(item), self.exclude_tests) {
             return;
         }
         self.local_items = true;
@@ -313,7 +323,7 @@ impl<'ast> Visit<'ast> for Body {
     }
 
     fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
-        if is_test_attributes(statement_attributes(stmt), self.exclude_tests) {
+        if !self.code_index && is_test_attributes(statement_attributes(stmt), self.exclude_tests) {
             return;
         }
         self.local_items |= matches!(stmt, syn::Stmt::Macro(_));

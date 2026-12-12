@@ -72,6 +72,8 @@ def _fingerprint(
     if state is None:
         raise CoreError("the Explorer needs a Git work tree with a commit")
     files = tracked_and_unignored(project.path, pathspec=inputs) | {Path(project.config)}
+    if system:
+        files.add(Path(".archkeel.connectors.json"))
     digests: dict[str, str] = {}
     total = 0
     for name in sorted(files):

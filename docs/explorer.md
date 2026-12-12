@@ -396,3 +396,77 @@ and some inherent calls on `self`. Trait dispatch, callbacks, and macro
 expansions remain unresolved.
 
 ![A checked Rust core story in Studio](assets/explorer-rust-core-story.png)
+
+### Find callers and tests for a change
+
+Start a live session on the Git worktree root. Use `--discovery` for one
+profile without a contract, or `--system` for the declared parts of a system.
+Check `session_info(expected_root=...)` and `capabilities.code_analysis`.
+Target and pinned sessions do not expose these tools.
+
+1. Call `code_search(text="calculate")`. Keep the snapshot and definition ID.
+2. Call `call_paths(symbol=id, snapshot=snapshot, direction="in")` for callers.
+   Use `direction="out"` for callees. A row with `symbol.is_test=true` identifies
+   a test. Read the ordered call sites and their source references.
+3. Call `code_source(snapshot=snapshot, reference=reference)` for a checked
+   excerpt. Repeat the search if the worktree changed.
+4. Call `change_impact()` to compare HEAD with the working tree. Inspect
+   `before` for removed definitions and `after` for new ones. Check both for
+   modified code. Each side gives its source digest and coverage gaps.
+   Use `changed_file` with an exact comparison path to narrow a large diff.
+
+| Mode | Base | Compared source |
+| --- | --- | --- |
+| `local` | HEAD | Working tree, including untracked files that Git accepts |
+| `branch` | Unique merge base of `target` and HEAD | Working tree |
+| `mr` | Unique merge base of `target` and `head` | Submitted `head` commit |
+| `version` | Pinned commit ID in `commit` | Working tree |
+| `dependency` | Pinned Python producer | Local producer with the same consumer |
+
+Use `--code` to start only the four code tools and `session_info`. The server
+then scans on the first query. It does not open a verification snapshot or
+offer contract edits. A full source query still has the Core work limits.
+
+For `dependency`, use `--root /abs/path/to/consumer --code --dependency-root
+/abs/path/to/producer`. This scans the consumer sources and tests with each
+producer package. It does not require a separate full scan at startup.
+The consumer needs one exact dependency version, a matching lock if present,
+a `[tool.<distribution>-contract]` producer commit in `producer-commit` and
+an explicit `src` import root. The producer must declare the package layout.
+The comparison reads local Git objects and stages temporary copies. It does
+not install a package or update the lock.
+
+These queries use a session-local Discovery index that includes test sources.
+The index uses the snapshot store with a 1 GiB limit. It closes with the
+session and keeps temporary comparisons out of the Studio history.
+They check the input identity before each new analysis. They leave the
+verification result and its rescan history intact. Follow `next_cursor` with
+the same arguments before starting another paged query. A search returns at
+most 1,000 definitions. Each traversal examines at most 10,000 relations and
+returns at most 1,000 paths, with a default depth of 12 and a maximum of 32.
+Inspect `truncated`, `gaps` and `coverage`. An empty result cannot prove that
+a test is unaffected. No tests run during the comparison.
+
+### Follow a call across system parts
+
+For a system session, supply the known deployment in
+`.archkeel.connectors.json` at the worktree root. Use the actual part IDs,
+the Cargo manifest path and the Python application module path.
+
+```json
+{
+  "processes": [
+    {"executable": "/opt/worker", "part": "worker", "manifest": "worker/Cargo.toml", "bin": "worker"}
+  ],
+  "http": [
+    {"origin": "http://service.test", "part": "py", "file": "py/src/p/x.py", "app": "app"}
+  ]
+}
+```
+
+The Core checks direct Python process launches and literal Node HTTP GET
+calls to a direct FastAPI registration. The binding selects a deployment.
+It cannot grant an architecture permission. See the
+[measured forms and limits](architecture/decisions/ad-2415-measure-system-connectors-in-the-core.md).
+TypeScript test paths support a subset of direct calls in ES modules.
+Dynamic calls and unsupported test registrations can leave paths open.

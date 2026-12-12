@@ -35,9 +35,12 @@ const MODULE: [&str; 2] = ["path", "macro_use"];
 /// items; a derived inherent member `m` beside a read one would be two members `m` (E0592).
 const TYPE: [&str; 3] = ["derive", "repr", "non_exhaustive"];
 
-fn only(attrs: &[Attribute], extra: &[&str]) -> bool {
+fn only(attrs: &[Attribute], extra: &[&str], code_index: bool) -> bool {
     attrs.iter().all(|attr| {
         let path = attr.path();
+        if code_index && crate::attrs::plain_test_cfg(attr) {
+            return true;
+        }
         if path.is_ident("cfg_attr") {
             return conditional_lints(attr);
         }
@@ -69,12 +72,16 @@ fn conditional_lints(attr: &Attribute) -> bool {
 
 /// Whether each attribute is inert or a tool attribute such as `rustfmt::skip`.
 pub(super) fn inert(attrs: &[Attribute]) -> bool {
-    only(attrs, &[])
+    only(attrs, &[], false)
 }
 
-/// Whether a `mod` item, or the inner attributes of a file, keep the module in every configuration.
-pub(super) fn module_inert(attrs: &[Attribute]) -> bool {
-    only(attrs, &MODULE)
+/// Whether these attributes preserve the module in the selected code scope.
+pub(super) fn module_inert(attrs: &[Attribute], code_index: bool) -> bool {
+    only(attrs, &MODULE, code_index)
+}
+
+pub(super) fn test_call_inert(attrs: &[Attribute], code_index: bool) -> bool {
+    only(attrs, if code_index { &["test"] } else { &[] }, code_index)
 }
 
 /// The exact `cfg` chain of a file module, or no proof for another module attribute.
@@ -98,7 +105,7 @@ pub(super) fn module_cfg(attrs: &[Attribute]) -> Option<Vec<String>> {
 
 /// Whether a struct or an enum keeps its type as written in every configuration.
 pub(super) fn type_inert(attrs: &[Attribute]) -> bool {
-    only(attrs, &TYPE)
+    only(attrs, &TYPE, false)
 }
 
 /// The kind of the `self` parameter as written, or `None` for a typed `self: X` or no `self`.
@@ -124,8 +131,8 @@ impl Gates {
         self.gated.iter().any(|gated| *gated)
     }
 
-    pub(super) fn enter_module(&mut self, attrs: &[Attribute]) {
-        self.gated.push(!module_inert(attrs));
+    pub(super) fn enter_module(&mut self, attrs: &[Attribute], code_index: bool) {
+        self.gated.push(!module_inert(attrs, code_index));
     }
 
     pub(super) fn leave_module(&mut self) {

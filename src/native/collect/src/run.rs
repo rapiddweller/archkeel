@@ -157,7 +157,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
         .collect(
             None::<&fn() -> Duration>,
             move |request| crate::producer::Ready::default().language(profile, request, false),
-            |facts| crate::producer::check_at(facts, Some((&root, exclude_tests))),
+            |facts| crate::producer::check_at(facts, Some((&root, exclude_tests, false))),
         )
         .map(|(ingested, _, _)| ingested)
 }

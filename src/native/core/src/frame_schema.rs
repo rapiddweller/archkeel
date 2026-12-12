@@ -58,7 +58,6 @@ fn merged_branch(
 fn merge_flattened(value: &mut Value) {
     match value {
         Value::Object(map) => {
-            map.values_mut().for_each(merge_flattened);
             let own = map.get("properties").and_then(Value::as_object).cloned();
             let branches = map.get("oneOf").and_then(Value::as_array).cloned();
             if let (Some(own), Some(branches)) = (own, branches) {
@@ -79,6 +78,8 @@ fn merge_flattened(value: &mut Value) {
                 }
                 map.insert("oneOf".to_owned(), Value::Array(merged));
             }
+            // Propagate the envelope before closing nested tagged variants.
+            map.values_mut().for_each(merge_flattened);
         }
         Value::Array(items) => items.iter_mut().for_each(merge_flattened),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}

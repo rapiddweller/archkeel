@@ -109,6 +109,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             window_reviews: None,
             topology: false,
             explorer: false,
+            deployment: crate::connectors::Deployment::default(),
             case: request.case,
             path,
             contract,
@@ -180,6 +181,23 @@ pub(crate) fn evaluate(
     let explorer_enabled = run.explorer && trust.gap.is_none();
     let tag = run.part_id.clone();
     engine.set_part(tag.clone());
+    let connectors = if explorer_enabled && tag.is_some() {
+        crate::connectors::measure(
+            tag.as_deref()
+                .zip(engine.reply())
+                .into_iter()
+                .map(|(id, reply)| (id, reply, run.entry_points.as_ref()))
+                .chain(
+                    run.others
+                        .iter()
+                        .filter(|part| part.trust.gap.is_none())
+                        .map(|part| (part.id.as_str(), &part.reply, part.entry_points.as_ref())),
+                ),
+            &run.deployment,
+        )
+    } else {
+        Vec::new()
+    };
     let mut explorer = archkeel_report::explorer_parts(
         engine
             .reply()
@@ -299,6 +317,7 @@ pub(crate) fn evaluate(
         .filter(|walk| !walk.excluded.is_empty());
     let parts = Parts {
         explorer,
+        connectors,
         measures,
         measures_state: (!joined.ids.is_empty()).then_some("NOT_MEASURED"),
         file_sizes,

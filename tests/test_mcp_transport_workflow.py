@@ -196,6 +196,8 @@ def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
         async with client_for(root, tmp_path / "cache", "--target") as client:
             overview = (await client.call_tool("overview", {"limit": 10})).structured_content
             assert overview["artifact"]["kind"] == "target"
+            tools = {tool.name for tool in await client.list_tools()}
+            assert tools.isdisjoint({"code_search", "code_source", "call_paths", "change_impact"})
             assert overview["identity"]["git_head"] is None
 
             # Target mode must NOT report a verification verdict.
@@ -252,6 +254,8 @@ def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
             tools = {tool.name for tool in await client.list_tools()}
             info = (await client.call_tool("session_info", {})).structured_content
             assert info["session_mode"] == "pinned_snapshot"
+            assert info["capabilities"]["code_analysis"] is False
+            assert tools.isdisjoint({"code_search", "code_source", "call_paths", "change_impact"})
             assert tools == set(info["available_tools"])
             assert {"story_read", "stories", "contract_read", "contract_revision", "map"} <= tools
             revision = (await client.call_tool("contract_revision", {})).structured_content

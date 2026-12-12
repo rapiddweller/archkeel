@@ -23,6 +23,7 @@ pub(crate) struct Kept {
     pub bindings: HashMap<(i64, i64), Vec<ImportBinding>>,
     /// Syntactic symbol declarations and local export specifiers of the file.
     pub declarations: FileDeclarations,
+    pub(crate) direct_calls: Option<crate::direct_calls::Module>,
 }
 
 impl Kept {
@@ -38,6 +39,7 @@ impl Kept {
             equals: parsed.syntax.exports.equals,
             bindings,
             declarations: std::mem::take(&mut parsed.declarations),
+            direct_calls: parsed.direct_calls.take(),
         }
     }
 }
@@ -45,6 +47,7 @@ impl Kept {
 /// The cross-file input of the named import records.
 #[derive(Default)]
 pub(crate) struct Pending {
+    pub(crate) code_index: bool,
     pub kept: BTreeMap<String, Kept>,
     /// Where each import record was written: the file, the line and the column of its statement.
     pub(crate) sites: HashMap<String, FileSite>,

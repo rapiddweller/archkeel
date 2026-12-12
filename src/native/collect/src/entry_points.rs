@@ -136,8 +136,16 @@ fn each_manifest(
             break;
         }
         match root.read(&path, MAX_MANIFEST_BYTES) {
-            Ok(Some((_, bytes))) => match String::from_utf8(bytes) {
-                Ok(text) => read(&path, &text, files, found),
+            Ok(Some((identity, bytes))) => match String::from_utf8(bytes) {
+                Ok(text) => {
+                    if identity == path {
+                        found.manifest_digests.insert(
+                            path.clone(),
+                            archkeel_facts::identity::sha256_hex(text.as_bytes()),
+                        );
+                    }
+                    read(&path, &text, files, found);
+                }
                 Err(_) => found.unread.push(format!("{path}: not UTF-8")),
             },
             Ok(None) => found.unread.push(format!("{path}: cannot be read")),

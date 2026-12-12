@@ -304,6 +304,7 @@
     {
       "component": "native-eval",
       "rationale": "core delegates verification, hygiene, premise decisions, and rule window metadata to eval.",
+      "decided_by": "agent",
       "through": [
         "verification.decide_run",
         "verification.evaluate_verification",
@@ -312,7 +313,6 @@
         "premises.static_serving",
         "metadata.rule_window_kinds"
       ],
-      "decided_by": "agent",
       "uses": [
         {
           "type": "Owners",
@@ -338,7 +338,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex.",
+      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex. The architect approved access to ProcessLaunch, HttpGetRoute, HttpGet to read connector evidence in 5.0 (AD-2415).",
       "decided_by": "agent",
       "through": [
         "public.evidence_id",
@@ -436,6 +436,18 @@
         },
         {
           "type": "Validation",
+          "members": []
+        },
+        {
+          "type": "ProcessLaunch",
+          "members": []
+        },
+        {
+          "type": "HttpGetRoute",
+          "members": []
+        },
+        {
+          "type": "HttpGet",
           "members": []
         }
       ]

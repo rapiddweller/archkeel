@@ -35,10 +35,20 @@ use macros::{macro_call, macro_rules};
 use use_items::{bind, extern_crate, use_item};
 
 /// Scan one file. The tree claims files under test-only cfg so they are not reported as orphans.
+#[cfg(test)]
 pub(crate) fn scan(
     text: &str,
     features: &BTreeSet<String>,
     exclude_tests: bool,
+) -> Result<Scan, String> {
+    scan_sources(text, features, exclude_tests, false)
+}
+
+pub(crate) fn scan_sources(
+    text: &str,
+    features: &BTreeSet<String>,
+    exclude_tests: bool,
+    code_index: bool,
 ) -> Result<Scan, String> {
     let file = parse(text)?;
     let mut visitor = Visitor {
@@ -46,6 +56,7 @@ pub(crate) fn scan(
             lines: text.split('\n').collect(),
             features,
             exclude_tests,
+            code_index,
             inline: Vec::new(),
             absolute_use: false,
             public_use: false,
@@ -62,10 +73,10 @@ pub(crate) fn scan(
             },
         },
     };
-    visitor.walker.out.test_only = is_test_attributes(&file.attrs, false);
-    visitor.walker.out.gated_file = !gates::module_inert(&file.attrs);
-    visitor.walker.out.calls = calls::read(&visitor.walker.lines, exclude_tests, &file);
-    let safety = path_safety::read(&file, exclude_tests);
+    visitor.walker.out.test_only = !code_index && is_test_attributes(&file.attrs, false);
+    visitor.walker.out.gated_file = !gates::module_inert(&file.attrs, code_index);
+    visitor.walker.out.calls = calls::read(&visitor.walker.lines, exclude_tests, code_index, &file);
+    let safety = path_safety::read(&file, exclude_tests, code_index);
     visitor.walker.out.generic_paths = safety.generic_paths;
     visitor.walker.out.conditional_use = safety.conditional_use;
     visitor.walker.out.conditional_bindings = safety.conditional_bindings;
@@ -93,11 +104,12 @@ pub(crate) fn written_calls(
     text: &str,
     lines: &[&str],
     exclude_tests: bool,
+    code_index: bool,
 ) -> Result<Vec<crate::definitions::Call>, String> {
     if crate::nesting::too_deep(text) {
         return Err("Rust call source exceeds the syntax nesting limit".to_owned());
     }
-    Ok(calls::read(lines, exclude_tests, &parse(text)?).sites)
+    Ok(calls::read(lines, exclude_tests, code_index, &parse(text)?).sites)
 }
 
 #[path = "scan_path_safety.rs"]
@@ -109,6 +121,10 @@ struct Visitor<'a> {
 }
 
 impl Visitor<'_> {
+    fn excludes(&self, attributes: &[Attribute]) -> bool {
+        !self.walker.code_index && is_test_attributes(attributes, self.walker.exclude_tests)
+    }
+
     /// An attribute holds paths in its name, its tokens and its strings.
     pub(super) fn attribute(&mut self, attr: &Attribute) {
         expansion(&mut self.walker, &attr.meta, 0);
@@ -183,7 +199,7 @@ impl Visitor<'_> {
 
 impl<'ast> Visit<'ast> for Visitor<'_> {
     fn visit_item(&mut self, item: &'ast Item) {
-        if is_test_attributes(item_attributes(item), self.walker.exclude_tests) {
+        if self.excludes(item_attributes(item)) {
             // Keep only the files of `mod x;` below: the tree must claim them as test scope.
             let kept = std::mem::take(&mut self.walker.out);
             let derives = self.walker.derives.len();
@@ -225,21 +241,21 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
-        if !(is_test_attributes(impl_item_attributes(item), self.walker.exclude_tests)) {
+        if !(self.excludes(impl_item_attributes(item))) {
             define_impl_item(&mut self.walker, item);
             visit::visit_impl_item(self, item);
         }
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
-        if !(is_test_attributes(trait_item_attributes(item), self.walker.exclude_tests)) {
+        if !(self.excludes(trait_item_attributes(item))) {
             define_trait_item(&mut self.walker, item);
             visit::visit_trait_item(self, item);
         }
     }
 
     fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
-        if !(is_test_attributes(statement_attributes(stmt), self.walker.exclude_tests)) {
+        if !(self.excludes(statement_attributes(stmt))) {
             visit::visit_stmt(self, stmt);
         }
     }
@@ -329,8 +345,9 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                         name,
                         path,
                         inline,
-                        test: is_test_attributes(&node.attrs, self.walker.exclude_tests),
-                        gated: !gates::module_inert(&node.attrs) || self.walker.gates.gated(),
+                        test: self.excludes(&node.attrs),
+                        gated: !gates::module_inert(&node.attrs, self.walker.code_index)
+                            || self.walker.gates.gated(),
                         gates: (!self.walker.gates.gated())
                             .then(|| gates::module_cfg(&node.attrs))
                             .flatten(),
@@ -350,7 +367,9 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         }
         self.walker.inline.push(name);
         self.walker.out.inlines.push(self.walker.inline.clone());
-        self.walker.gates.enter_module(&node.attrs);
+        self.walker
+            .gates
+            .enter_module(&node.attrs, self.walker.code_index);
         if let Some((_, items)) = &node.content {
             for item in items {
                 self.visit_item(item);

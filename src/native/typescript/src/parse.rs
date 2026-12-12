@@ -49,10 +49,32 @@ pub(crate) struct Parsed {
     pub global_accesses: Vec<crate::source::Span>,
     pub dynamic_operations: Vec<crate::source::Span>,
     pub declarations: crate::symbols_types::FileDeclarations,
+    pub http_gets: Vec<crate::http_get::Site>,
+    pub(crate) direct_calls: Option<crate::direct_calls::Module>,
     runtime_sites: BTreeMap<(usize, usize), RuntimeSite>,
 }
 
 impl Parsed {
+    fn unavailable(depth_limited: bool) -> Self {
+        Self {
+            depth_limited,
+            references: Vec::new(),
+            directives: Vec::new(),
+            places: 0,
+            concerns: Vec::new(),
+            shadows_require: false,
+            first_error: Some(1),
+            syntax: Syntax::default(),
+            global_writes: Vec::new(),
+            global_accesses: Vec::new(),
+            dynamic_operations: Vec::new(),
+            declarations: crate::symbols_types::FileDeclarations::default(),
+            runtime_sites: BTreeMap::new(),
+            http_gets: Vec::new(),
+            direct_calls: None,
+        }
+    }
+
     pub(crate) fn runtime_site(
         &self,
         span: &crate::source::Span,
@@ -71,7 +93,7 @@ impl Parsed {
 #[cfg(test)]
 pub(crate) fn parse(parsers: &mut Parsers, rel: &str, data: &[u8]) -> Parsed {
     let reach = Reach::default();
-    parse_for(parsers, rel, data, reach, None, true)
+    parse_for(parsers, rel, data, reach, None, true, None)
 }
 
 /// Parse one file of a project; `reach` says which options can map a name to a project file.
@@ -82,6 +104,7 @@ pub(crate) fn parse_for(
     reach: Reach,
     max_bracket_depth: Option<usize>,
     measure_runtime: bool,
+    code_index_test_file: Option<bool>,
 ) -> Parsed {
     // The filename test of the Python collector ignores one final newline.
     let suffix = classify_file(rel.strip_suffix('\n').unwrap_or(rel));
@@ -93,21 +116,7 @@ pub(crate) fn parse_for(
     });
     let parsed = parsed.filter(|_| !depth_limited);
     let Some((tree, grammar)) = parsed else {
-        return Parsed {
-            depth_limited,
-            references: Vec::new(),
-            directives: Vec::new(),
-            places: 0,
-            concerns: Vec::new(),
-            shadows_require: false,
-            first_error: Some(1),
-            syntax: Syntax::default(),
-            global_writes: Vec::new(),
-            global_accesses: Vec::new(),
-            dynamic_operations: Vec::new(),
-            declarations: crate::symbols_types::FileDeclarations::default(),
-            runtime_sites: BTreeMap::new(),
-        };
+        return Parsed::unavailable(depth_limited);
     };
     let source = Source::new(data);
     let root = tree.root_node();
@@ -119,7 +128,7 @@ pub(crate) fn parse_for(
     };
     let found_nodes = scan(&grammar.kinds, &source, root);
     let top = named_children(root);
-    let syntax = Syntax {
+    let mut syntax = Syntax {
         import_bindings: found_nodes
             .imports
             .iter()
@@ -160,14 +169,29 @@ pub(crate) fn parse_for(
         suffix,
         (syntax.module_syntax, reach),
     );
-    let declarations = crate::symbols_ast::extract(root, &source);
+    let mut declarations = crate::symbols_ast::extract(root, &source);
+    if code_index_test_file == Some(true) && !root.has_error() {
+        declarations.test_callbacks = crate::test_callbacks::read(root, &source);
+    }
     let first_error = found_nodes
         .errors
         .iter()
         .min_by_key(|node| node.start_byte())
         .map(|node| source.span(*node, None).line);
+    let http_gets = if measure_runtime && first_error.is_none() {
+        crate::http_get::sites(&top, &syntax.import_bindings, &source)
+    } else {
+        Vec::new()
+    };
+    let direct_calls = code_index_test_file
+        .filter(|_| !root.has_error())
+        .and_then(|test_file| {
+            crate::direct_calls::read(root, &source, test_file, &mut syntax.import_bindings)
+        });
     Parsed {
         depth_limited: false,
+        direct_calls,
+        http_gets,
         references,
         directives,
         places: grammar.places.count(&source, root),

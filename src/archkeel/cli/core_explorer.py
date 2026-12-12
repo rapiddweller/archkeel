@@ -48,6 +48,7 @@ def _publish(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    code_index: bool = False,
     system: bool = False,
 ) -> None:
     _, frame = scan(project)
@@ -62,15 +63,18 @@ def _publish(
             "edges": [],
             "explorer": document["explorer"],
             "locations": document["locations"],
+            "connectors": document.get("connectors", []),
             "coverage": document.get("coverage"),
             "observed_only": True,
+            "code_index": code_index,
             "verdict": None,
         }
 
         def build_discovery(connection: sqlite3.Connection) -> None:
             populate(connection, topology, project.path, file_digests=digests)
-            connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-            connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
+            if not code_index:
+                connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+                connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
             if _fingerprint(project, binary, discovery=True, system=system)[0] != snapshot:
                 raise CoreError("the project changed during Discovery")
 
@@ -79,7 +83,7 @@ def _publish(
             snapshot,
             build_discovery,
             "UNKNOWN",
-            system_edges=system_map_edges,
+            system_edges=None if code_index else system_map_edges,
             config=project.config,
             discovery=True,
             system=system,
@@ -93,6 +97,7 @@ def _publish(
     topology = dict(as_object(document["topology"], "frame.topology"))
     topology["explorer"] = document.get("explorer", [])
     topology["locations"] = document.get("locations", {})
+    topology["connectors"] = document.get("connectors", [])
     topology["file_sizes"] = document.get("file_sizes")
     topology["coverage"] = document.get("coverage")
     topology["contract_revision"] = document.get("contract_revision")
@@ -169,10 +174,16 @@ def _ensure_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    code_cache: Path | None = None,
     system: bool = False,
     lease: ExitStack | None = None,
 ) -> Path:
-    base = _cache_location(project.path, snapshot)
+    if code_cache is None:
+        base = _cache_location(project.path, snapshot)
+    else:
+        if code_cache.resolve().is_relative_to(project.path):
+            raise CoreError("the code index must be outside the project root")
+        base = cache_path(code_cache, project.path, snapshot)
     path = base.with_name(f"{base.stem}-{uuid.uuid4().hex}.sqlite3")
     path.parent.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     if lease is not None:
@@ -186,6 +197,7 @@ def _ensure_snapshot(
             digests,
             scan,
             observed=observed,
+            code_index=code_cache is not None,
             system=system,
         )
     return path
@@ -197,12 +209,21 @@ def _prepare_snapshot(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     *,
     observed: bool,
+    code_cache: Path | None = None,
     system: bool = False,
     lease: ExitStack | None = None,
 ) -> tuple[Path, SnapshotIdentity]:
     snapshot, digests = _fingerprint(project, binary, discovery=observed, system=system)
     path = _ensure_snapshot(
-        project, binary, snapshot, digests, scan, observed=observed, system=system, lease=lease
+        project,
+        binary,
+        snapshot,
+        digests,
+        scan,
+        observed=observed,
+        system=system,
+        lease=lease,
+        code_cache=code_cache,
     )
     return path, snapshot
 

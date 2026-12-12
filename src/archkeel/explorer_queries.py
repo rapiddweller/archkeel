@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
+from .explorer_call_paths import code_projection, connector_calls
 from .explorer_elements import _elements, _measure, _Reference, _symbols
 from .explorer_finding import _is_sha256_text
 from .explorer_hierarchy import _element_status
@@ -131,6 +132,8 @@ def populate(
             "INSERT INTO element VALUES (?,?,?,?,?)", (key, name, kind, parent, json.dumps(body))
         )
 
+    if topology.get("code_index"):
+        topology = code_projection(topology)
     _elements(topology, element, reference)
     _relations(connection, topology, _symbols(connection, topology, element, reference), reference)
 
@@ -141,6 +144,7 @@ def _relations(
     calls: list[Iterator[Row]],
     reference: _Reference,
 ) -> None:
+    calls.append(connector_calls(topology))
     interfaces = _records(topology.get("interfaces"))
     locations = _object(topology.get("locations", {}))
     parts = topology.get("system_part_ids")
@@ -226,7 +230,7 @@ def _relations(
             ]
             if part is not None:
                 for ref in refs:
-                    ref["part"] = part
+                    ref.setdefault("part", part)
             refs, incomplete = _origin_locations(row, refs, locations, parts, reference)
             body = dict(
                 row,

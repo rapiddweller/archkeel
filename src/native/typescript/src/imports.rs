@@ -7,7 +7,10 @@
 //! A reference that cannot be proven is an UNKNOWN gap, never a PASS: a computed specifier, a
 //! setting that is not observed, a target that no rule covers.
 
+use crate::http_get::{Observed, Site};
 use archkeel_facts::data::RuntimeSite;
+use archkeel_facts::envelope::Target;
+use archkeel_facts::ids::EvidenceId;
 
 use crate::collection::{Collection, GapKind};
 use crate::installed::in_node_modules;
@@ -48,6 +51,7 @@ impl Collection<'_> {
                 self.request.resolver.assembly.is_none() || self.assembly_complete,
                 |file| file.standalone,
             ),
+            self.code_index.then(|| self.test_sources.contains(rel)),
         );
         if parsed.depth_limited {
             archkeel_snapshot::work::refuse_depth(rel);
@@ -111,6 +115,7 @@ impl Collection<'_> {
         }
         self.check_extracted(&parsed, handled, (rel, module, file_evidence));
         self.type_directives(&parsed, (rel, module), &format);
+        record_http_gets(self, rel, module, parsed.http_gets);
     }
 
     fn assembly_effects(&mut self, rel: &str, module: &str) {
@@ -247,5 +252,33 @@ impl Collection<'_> {
             );
             self.gap(&reason, Some(evidence), module, GapKind::Collection);
         }
+    }
+}
+
+fn record_http_gets(collection: &mut Collection<'_>, rel: &str, module: &str, sites: Vec<Site>) {
+    for site in sites {
+        let import = EvidenceId::new(collection.cite(rel, &site.import));
+        let Some(record) = collection
+            .imports
+            .iter()
+            .rev()
+            .find(|row| row.evidence_ids.first() == Some(&import))
+        else {
+            continue;
+        };
+        if !collection.targets.iter().rev().any(|target| {
+            matches!(target, Target::Builtin { import_id, name }
+                if import_id == &record.id && name == &site.builtin)
+        }) {
+            continue;
+        }
+        let call = EvidenceId::new(collection.cite(rel, &site.call));
+        collection.http_gets.push(Observed {
+            module: module.to_owned(),
+            caller: site.caller,
+            call,
+            import,
+            url: site.url,
+        });
     }
 }

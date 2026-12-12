@@ -197,8 +197,9 @@ pub(crate) fn request(snapshot: Snapshot, config: &Config) -> Request {
         (_, false) => Version::V8,
     };
     let resolver = match config.profile {
-        Profile::Rust => Resolver::Rust(RustSettings {}),
+        Profile::Rust => Resolver::Rust(RustSettings::default()),
         Profile::Python => Resolver::Python(PythonSettings {
+            code_index: false,
             phase: PythonPhase::Imports,
             import_roots_ambiguous: config.import_roots_ambiguous,
             python: config.python.clone(),
@@ -206,6 +207,7 @@ pub(crate) fn request(snapshot: Snapshot, config: &Config) -> Request {
         }),
         Profile::Dart => Resolver::Dart(DartSettings {}),
         Profile::TypeScript => Resolver::TypeScript(TypeScriptSettings {
+            test_sources: None,
             tsconfig: config.tsconfig.clone(),
             bundler: config.bundler,
             assembly: config
@@ -232,4 +234,43 @@ pub(crate) fn request(snapshot: Snapshot, config: &Config) -> Request {
         },
         resolver,
     }
+}
+
+/// Add only files that Git and the language profile identify as test sources.
+pub(crate) fn code_index_sources(
+    root: &Root,
+    config: &mut Config,
+    part_dir: &str,
+) -> Result<Vec<String>, Refusal> {
+    let candidate = match config.profile {
+        Profile::Python => archkeel_python_collector::is_test_source,
+        Profile::TypeScript => archkeel_typescript_collector::is_test_source,
+        // Cargo's targets and the Rust module tree own Rust's source set.
+        Profile::Rust | Profile::Dart => return Ok(Vec::new()),
+    };
+    let listing = crate::git::files(root.path(), &[], &[])
+        .map_err(|why| refused("collector", format!("cannot list test sources: {why}")))?;
+    if !listing.status.success() {
+        return Err(refused("collector", "cannot list test sources with Git"));
+    }
+    let listing = String::from_utf8(listing.stdout)
+        .map_err(|_| refused("collector", "a Git source path is not UTF-8"))?;
+    let sources: Vec<String> = listing
+        .split('\0')
+        .filter(|file| archkeel_snapshot::paths::within(part_dir, file))
+        .filter(|file| candidate(file) && !root.absent(file))
+        .map(str::to_owned)
+        .collect();
+    let roots = &mut config.roots;
+    let additional: Vec<String> = sources
+        .iter()
+        .filter(|file| {
+            !roots.iter().any(|root| {
+                archkeel_snapshot::paths::within(&archkeel_snapshot::paths::normpath(root), file)
+            })
+        })
+        .cloned()
+        .collect();
+    roots.extend(additional);
+    Ok(sources)
 }

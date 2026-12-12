@@ -320,6 +320,7 @@ fn bound_record(item: &ImportRecord, binding: &ImportBinding) -> ImportRecord {
     data.symbol = (!binding.namespace).then(|| binding.imported.clone());
     data.binding = Some(binding.local.clone());
     data.symbols_known = false;
+    data.source_binding_unique = binding.source_unique.then_some(true);
     data.reexport_chain = Some(Vec::new());
     data.type_only = Some(binding.type_only);
     data.under_type_checking = binding.type_only;

@@ -22,7 +22,7 @@ pub(super) fn source_facts(dir: &std::path::Path) -> Facts {
             namespace: "probe".to_owned(),
             exclude_test_sources: Some(false),
         },
-        resolver: RustSettings {},
+        resolver: RustSettings::default(),
     };
     archkeel_rust_collector::typed_reply(
         &request,

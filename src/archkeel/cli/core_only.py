@@ -7,8 +7,7 @@ The shell parses the arguments, finds the core binary, sends the scan identity, 
 with `read_frame`, prints it as text or JSON, and maps the status to the exit code. It holds no
 rule, fact or contract logic. `init` drafts the files of a new project (`init_draft`, AD-626) and
 starts no core. A command that the core does not serve stays registered and gives a typed refusal
-with exit 2; it never falls back and never reports success. Each exit code comes from `exit_for`
-(AD-731).
+with exit 2. Each exit code comes from `exit_for` (AD-731).
 """
 
 from __future__ import annotations
@@ -286,7 +285,7 @@ def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot
 
 
 def explorer_scan(
-    options: Options, target: ProjectRoot, binary: Path
+    options: Options, target: ProjectRoot, binary: Path, *, code_index: bool = False
 ) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
     """Run the same Explorer scan for CLI and MCP."""
     report = Options(
@@ -300,6 +299,8 @@ def explorer_scan(
     if options.discovery:
         request = _request(report, target)
         request["mode"] = "discovery"
+        if code_index:
+            request["code_index"] = True
         confirm(binary)
         with scan_progress(target.path):
             stdout, status_code = exchange(

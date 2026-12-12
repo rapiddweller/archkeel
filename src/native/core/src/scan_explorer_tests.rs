@@ -294,3 +294,192 @@ fn assert_window_evidence(verification: &Value, origin: &Value, inventory: &Valu
         verification["gaps"].as_array().unwrap().len()
     );
 }
+
+fn code_index_frame(root: &Path) -> Value {
+    let mut discovery = request(root);
+    discovery["mode"] = json!("discovery");
+    discovery["code_index"] = json!(true);
+    let (observed, _) = frame(&discovery);
+    assert_eq!(observed["outcome"], "completed", "{observed}");
+    assert!(observed.get("status").is_none());
+    observed
+}
+
+#[test]
+fn code_index_reads_python_tests_outside_the_verification_roots() {
+    let root = fixture_repository("code-index-python", "S-python-open-contract");
+    fs::create_dir(root.join("tests")).unwrap();
+    fs::write(
+        root.join("src/app/subject.py"),
+        "def changed():\n    return 1\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("tests/test_subject.py"),
+        "from app.subject import changed\n\ndef helper():\n    return changed()\n\ndef test_direct():\n    return changed()\n\ndef test_indirect():\n    return helper()\n\ndef test_unrelated():\n    return 0\n",
+    )
+    .unwrap();
+    let verification = request(&root);
+    let (before, _) = frame(&verification);
+    let observed = code_index_frame(&root);
+    let (after, _) = frame(&verification);
+    for field in ["status", "details", "gaps", "collection_gaps", "coverage"] {
+        assert_eq!(before[field], after[field], "{field}");
+    }
+    let symbols = observed["explorer"][0]["symbols"].as_array().unwrap();
+    let definition = |name| {
+        symbols
+            .iter()
+            .find(|row| row["qualified_name"] == name)
+            .expect("Python declaration")
+    };
+    let direct = definition("tests.test_subject.test_direct");
+    let indirect = definition("tests.test_subject.test_indirect");
+    let unrelated = definition("tests.test_subject.test_unrelated");
+    let helper = definition("tests.test_subject.helper");
+    let changed = definition("app.subject.changed");
+    for test in [direct, indirect, unrelated] {
+        assert_eq!(test["is_test"], true);
+        let receipt = test["evidence_ids"][0].as_str().unwrap();
+        assert_eq!(
+            observed["locations"][receipt]["path"],
+            "tests/test_subject.py"
+        );
+    }
+    assert!(helper.get("is_test").is_none());
+    let calls = observed["explorer"][0]["calls"].as_array().unwrap();
+    for (from, to) in [(direct, changed), (indirect, helper), (helper, changed)] {
+        assert!(
+            calls.iter().any(|call| {
+                call["source_definition_id"] == from["id"]
+                    && call["target_definition_id"] == to["id"]
+            }),
+            "{from} -> {to}: {calls:?}"
+        );
+    }
+    assert!(!calls
+        .iter()
+        .any(|call| call["source_definition_id"] == unrelated["id"]));
+}
+
+#[test]
+fn code_index_reads_rust_cfg_test_and_cargo_test_targets() {
+    let root = fixture_repository("code-index-rust", "P-rust-story");
+    fs::create_dir(root.join("tests")).unwrap();
+    fs::write(
+        root.join("tests/integration.rs"),
+        "#[test]\nfn integration_case() {}\n",
+    )
+    .unwrap();
+    let source = root.join("src/lib.rs");
+    let text = fs::read_to_string(&source).unwrap();
+    fs::write(
+        source,
+        format!("{text}\npub fn changed() {{}}\n#[cfg(test)]\nmod local_tests {{\n    fn helper() {{ super::changed(); }}\n    #[test]\n    fn colocated() {{ helper(); }}\n    #[test]\n    fn direct() {{ super::changed(); }}\n    #[test]\n    fn unrelated() {{}}\n}}\n"),
+    )
+    .unwrap();
+    let observed = code_index_frame(&root);
+    let symbols = observed["explorer"][0]["symbols"].as_array().unwrap();
+    for name in [".integration_case", ".local_tests.colocated"] {
+        assert!(
+            symbols.iter().any(|row| {
+                row["is_test"] == true
+                    && row["qualified_name"]
+                        .as_str()
+                        .is_some_and(|qualified| qualified.ends_with(name))
+            }),
+            "{name}: {observed}"
+        );
+    }
+    let named = |suffix: &str| {
+        symbols
+            .iter()
+            .find(|row| {
+                row["qualified_name"]
+                    .as_str()
+                    .is_some_and(|name| name.ends_with(suffix))
+            })
+            .expect("Rust declaration")
+    };
+    let helper = named(".local_tests.helper");
+    assert!(helper.get("is_test").is_none());
+    let direct = named(".local_tests.direct");
+    let indirect = named(".local_tests.colocated");
+    let changed = named(".changed");
+    let unrelated = named(".local_tests.unrelated");
+    let calls = observed["explorer"][0]["calls"].as_array().unwrap();
+    for (from, to) in [(direct, changed), (indirect, helper), (helper, changed)] {
+        assert!(
+            calls.iter().any(|call| {
+                call["source_definition_id"] == from["id"]
+                    && call["target_definition_id"] == to["id"]
+            }),
+            "{from} -> {to}: {calls:?}"
+        );
+    }
+    assert!(!calls
+        .iter()
+        .any(|call| call["source_definition_id"] == unrelated["id"]));
+}
+
+#[test]
+fn code_index_reads_colocated_typescript_tests_excluded_by_tsconfig() {
+    let root = repository("code-index-typescript");
+    fs::write(
+        root.join("src/calculation.test.ts"),
+        "import { test as check } from 'node:test';\nimport { changed as run } from './provider';\nfunction helper() { return run(); }\ncheck('keeps totals', () => helper());\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/unrelated.test.ts"),
+        "function test(_title: string, callback: () => void) { callback(); }\ntest('not registered', () => {});\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/provider.ts"),
+        "export function changed() { return 1; }",
+    )
+    .unwrap();
+    let observed = code_index_frame(&root);
+    let symbols = observed["explorer"][0]["symbols"].as_array().unwrap();
+    let marked: Vec<_> = symbols
+        .iter()
+        .filter(|row| row["is_test"] == true)
+        .collect();
+    assert_eq!(marked.len(), 1, "{observed}");
+    let evidence = marked[0]["evidence_ids"][0].as_str().unwrap();
+    assert_eq!(
+        observed["locations"][evidence]["path"],
+        "src/calculation.test.ts"
+    );
+    assert_eq!(observed["locations"][evidence]["line"], 4);
+    let named = |suffix: &str| {
+        symbols
+            .iter()
+            .find(|row| {
+                row["qualified_name"]
+                    .as_str()
+                    .is_some_and(|name| name.ends_with(suffix))
+            })
+            .unwrap()
+    };
+    let calls = observed["explorer"][0]["calls"].as_array().unwrap();
+    for (from, to, through_import) in [
+        (marked[0], named(".helper"), false),
+        (named(".helper"), named(".changed"), true),
+    ] {
+        let edge = calls
+            .iter()
+            .find(|call| {
+                call["source_definition_id"] == from["id"]
+                    && call["target_definition_id"] == to["id"]
+            })
+            .expect("TypeScript call site");
+        assert_eq!(edge["binding_import_id"].is_string(), through_import);
+        let receipt = edge["evidence_ids"][0].as_str().unwrap();
+        assert_eq!(
+            observed["locations"][receipt]["path"],
+            "src/calculation.test.ts"
+        );
+    }
+}

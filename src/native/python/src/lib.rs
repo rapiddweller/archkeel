@@ -65,6 +65,11 @@ const PREMISE: &str = "Code outside the scan roots, including test code, hands i
 /// file, a name built at run time, the interpreter itself) leaves that module unchanged.
 const TYPING_PREMISE: &str = "Code outside the scan roots, including test code, hands in no module object of the scan and writes no binding of a module or class of the scan. The Python module typing is the one of the standard library, and code outside the scan roots leaves typing.Any unchanged.";
 
+/// Whether this path identifies a Python test source candidate.
+pub fn is_test_source(path: &str) -> bool {
+    path.ends_with(".py") && discover::is_test_source(path)
+}
+
 /// The compressed reply of the subprocess path.
 pub fn compressed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Vec<u8>, String> {
     let prepared = Prepared::of(request)?;

@@ -18,6 +18,7 @@
 //! status has no explaining row (no frame is written), 1 for an I/O error.
 
 mod capability;
+mod connectors;
 mod contract;
 mod contract_edit;
 mod contract_operation;

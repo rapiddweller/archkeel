@@ -15,6 +15,7 @@ pub(crate) struct FileDeclarations {
     pub local_exports: Vec<LocalExport>,
     pub default_export: Option<DefaultExport>,
     pub has_module_augmentation: bool,
+    pub test_callbacks: Vec<crate::test_callbacks::Callback>,
 }
 
 /// How visible a declaration or member is in source syntax.

@@ -1,0 +1,204 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Bind code queries to immutable, test-inclusive Explorer snapshots."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .cli.core_binding import ProjectRoot
+from .cli.core_explorer_identity import current_identity
+from .cli.impact_dependency import DependencyImpact, SourcePath, dependency_impact
+from .cli.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
+from .cli.impact_scope import prepare_code_index
+from .explorer.snapshot.store import SnapshotIdentity, open_snapshot
+from .explorer_call_paths import ChangedLines, paths
+from .explorer_records import _object, _records
+from .explorer_source import _text
+
+Row = dict[str, object]
+_RENAMED = "renamed"
+_BEFORE = "before"
+
+
+def _changed(changes: tuple[FileChange, ...], before: bool) -> Iterator[ChangedLines]:
+    for change in changes:
+        name = change.before_path if before else change.after_path
+        ranges = change.before_ranges if before else change.after_ranges
+        if name is not None and (ranges or change.status == _RENAMED):
+            yield ChangedLines(name, ranges or ((1, 2**31 - 1),))
+
+
+def _origin(origins: Mapping[str, SourcePath], location: Row) -> Row:
+    source = origins.get(_text(location, "path"))
+    if source is None:
+        raise ValueError("the combined scan has no source provenance")
+    return location | {"repository": str(source.repository), "path": source.path}
+
+
+def _qualified(origins: Mapping[str, SourcePath], item: Row) -> Row:
+    symbol = _object(item["symbol"])
+    symbol["location"] = _origin(origins, _object(symbol["location"]))
+    calls = list(_records(item["calls"]))
+    for step in calls:
+        step["locations"] = [_origin(origins, place) for place in _records(step["locations"])]
+    return item | {"symbol": symbol, "calls": calls}
+
+
+def _snapshot(path: Path) -> SnapshotIdentity:
+    with open_snapshot(path) as db:
+        return SnapshotIdentity(
+            *db.execute("SELECT revision,contract,source FROM snapshot").fetchone()
+        )
+
+
+def open_code_index(
+    project: ProjectRoot, binary: Path, system: bool, dependency: Path | None, lease: ExitStack
+) -> _CodeAnalysis:
+    """Bind the index and its temporary directory to the connection lifetime."""
+    cache = Path(lease.enter_context(TemporaryDirectory(prefix="archkeel-code-")))
+    index = _CodeAnalysis(project, binary, system, dependency, cache)
+    lease.callback(index.close)
+    return index
+
+
+class _CodeAnalysis:
+    """Hold only the current code index, separately from the contract verification history."""
+
+    def __init__(
+        self,
+        project: ProjectRoot,
+        binary: Path,
+        system: bool,
+        dependency: Path | None,
+        cache: Path,
+    ) -> None:
+        self.project = project
+        self.binary = binary
+        self.system = system
+        self.dependency = dependency
+        # Ephemeral worktree copies must not compete with pinned Studio history.
+        self._cache = cache
+        self._active: tuple[SnapshotIdentity, Path] | None = None
+        self._lease = ExitStack()
+
+    def close(self) -> None:
+        """Release the active code index with the MCP connection."""
+        self._lease.close()
+
+    def _identity(self) -> SnapshotIdentity:
+        identity = current_identity(self.project, self.binary, discovery=True, system=self.system)
+        if identity is None:
+            raise ValueError("cannot establish the current source identity")
+        return identity
+
+    def _build(self, project: ProjectRoot, lease: ExitStack, system: bool) -> Path:
+        path, _ = prepare_code_index(project, self.binary, lease, cache=self._cache, system=system)
+        return path
+
+    def current(self) -> Path:
+        """Reuse only an index whose inputs still match the selected worktree."""
+        identity = self._identity()
+        if self._active and self._active[0] == identity:
+            return self._active[1]
+        with ExitStack() as lease:
+            path = self._build(self.project, lease, self.system)
+            if identity != self._identity():
+                raise ValueError("sources changed while preparing the code index")
+            previous = self._lease
+            self._lease = lease.pop_all()
+            self._active = identity, path
+            previous.close()
+            return path
+
+    @contextmanager
+    def _diff(
+        self, mode: str, target: str | None, head: str | None, commit: str | None
+    ) -> Iterator[ImpactSnapshot]:
+        if mode == ImpactMode.DEPENDENCY:
+            if self.dependency is None or any(v is not None for v in (target, head, commit)):
+                raise ValueError("dependency mode requires --dependency-root and no Git overrides")
+            with dependency_impact(self.project.path, self.dependency) as delta:
+                yield delta
+        else:
+            with prepare_impact(
+                self.project.path, mode=mode, target=target, head=head, commit=commit
+            ) as changes:
+                yield changes
+
+    def impact(
+        self,
+        mode: str,
+        target: str | None,
+        head: str | None,
+        commit: str | None,
+        depth: int,
+        changed_file: str = "",
+    ) -> Row:
+        """Compare both scopes. A removed declaration can have callers only on the old side."""
+        start = self._identity() if mode != ImpactMode.MR else None
+        with self._diff(mode, target, head, commit) as diff, ExitStack() as lease:
+            sides: Row = {}
+            changes = tuple(
+                change
+                for change in diff.changes
+                if not changed_file or changed_file in (change.before_path, change.after_path)
+            )
+            if changed_file and not changes:
+                raise ValueError("the file is not in this comparison")
+            files: list[Row] = [
+                {
+                    "role": "file",
+                    "status": change.status,
+                    "before": change.before_path,
+                    "after": change.after_path,
+                }
+                for change in changes
+            ]
+            rows: list[Row] = []
+            if isinstance(diff, DependencyImpact):
+                sides.update(
+                    consumer=diff.consumer_id,
+                    distribution=diff.distribution,
+                    pinned_version=diff.version,
+                )
+            for side, root, revision in (
+                (_BEFORE, diff.before_root, diff.before_id),
+                ("after", diff.after_root, diff.after_id),
+            ):
+                if root == self.project.path:
+                    path = self.current()
+                else:
+                    combined = isinstance(diff, DependencyImpact)
+                    config = (
+                        diff.config if isinstance(diff, DependencyImpact) else self.project.config
+                    )
+                    path = self._build(
+                        ProjectRoot.of(root, config), lease, self.system and not combined
+                    )
+                identity = _snapshot(path)
+                with open_snapshot(path) as db:
+                    result = paths(db, changes=_changed(changes, side == _BEFORE), depth=depth)
+                lease.close()
+                sides[side] = {
+                    "revision": revision,
+                    "source_digest": identity.source,
+                    "snapshot": path.stem,
+                    "coverage": result["coverage"],
+                    "gaps": result["gaps"],
+                }
+                for item in _records(result["items"]):
+                    if isinstance(diff, DependencyImpact):
+                        origins = (
+                            diff.before_provenance if side == _BEFORE else diff.after_provenance
+                        )
+                        item = _qualified(origins, item)
+                    rows.append({"side": side, **item})
+            if start is not None and start != self._identity():
+                raise ValueError("worktree changed during the comparison")
+            rows.sort(key=lambda item: _object(item["symbol"]).get("is_test") is not True)
+            return {"mode": mode, "files": len(files), "items": rows + files, **sides}

@@ -24,7 +24,7 @@ use crate::reply::Collected;
 use crate::source::{read_text, walk as list_files};
 use crate::test_scope::NO_PRODUCTION_SOURCE;
 use crate::toml;
-use crate::tree::{walk, Module, Walked};
+use crate::tree::{walk_sources, Module, Walked};
 use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_facts::Record;
@@ -71,7 +71,12 @@ pub(crate) fn collect_with(
         .crates
         .iter()
         .any(|krate| krate.registry.has_packages());
-    let mut walked = walk(&mut source, &workspace, request.excludes_test_sources());
+    let mut walked = walk_sources(
+        &mut source,
+        &workspace,
+        request.excludes_test_sources(),
+        request.resolver.code_index,
+    );
     hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
     let proven: Vec<Vec<String>> = {
         let index = index(&workspace, &walked.modules);

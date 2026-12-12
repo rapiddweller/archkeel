@@ -43,7 +43,7 @@ pub(crate) fn run(files: &[(&str, &str)], exclude_tests: bool) -> Collected {
             namespace: "ns".to_owned(),
             exclude_test_sources: Some(exclude_tests),
         },
-        resolver: RustSettings {},
+        resolver: RustSettings::default(),
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
     collect(&request, provenance, None, None, &[])

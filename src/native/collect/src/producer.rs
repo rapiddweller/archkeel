@@ -5,6 +5,7 @@
 //! Select a linked language producer and set its measured scope states.
 
 use crate::config::Config;
+use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
 use crate::typescript_declarations::Ask;
@@ -14,6 +15,31 @@ use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::Request;
 use archkeel_facts::{CallFact, CommonData, GapFact, IntoSection, Section};
+
+/// The test features of the linked collectors. A build with one cannot give an accepted reply.
+pub(crate) fn test_features() -> &'static [&'static str] {
+    [
+        archkeel_python_collector::TEST_FEATURES,
+        archkeel_dart_collector::TEST_FEATURES,
+        archkeel_rust_collector::TEST_FEATURES,
+        archkeel_typescript_collector::TEST_FEATURES,
+    ]
+    .into_iter()
+    .find(|features| !features.is_empty())
+    .unwrap_or_default()
+}
+
+/// A build of a collector with a test feature reads planted faults from the environment
+/// (`plant.rs`), so it gives no reply that the core accepts (AD-406, #1099).
+pub(crate) fn built(features: &[&str]) -> Result<(), Refusal> {
+    match features.first() {
+        None => Ok(()),
+        Some(feature) => Err(refused(
+            "build",
+            format!("the linked collector has the test feature {feature}"),
+        )),
+    }
+}
 
 /// Producer-owned preparation, before a collector starts.
 pub(crate) struct Plan {
@@ -125,17 +151,35 @@ impl Ready {
                 .unwrap_or_default()
                 .collect(&request.rust()?, version)
                 .map(|(reply, state)| (reply, Some(state), no_navigation)),
-            Profile::TypeScript => archkeel_typescript_collector::typed_reply(
-                &request.typescript()?,
-                archkeel_typescript_collector::provenance(),
-                version,
-            )
-            .map(|mut reply| {
+            Profile::TypeScript => {
+                let request = request.typescript()?;
+                let navigation =
+                    if request.resolver.test_sources.is_some() && self.typescript.is_none() {
+                        CollectionState::Partial
+                    } else {
+                        no_navigation
+                    };
+                let mut reply = archkeel_typescript_collector::typed_reply(
+                    &request,
+                    archkeel_typescript_collector::provenance(),
+                    version,
+                )?;
                 if let Some(ask) = &self.typescript {
+                    // This compiler provider replaces the syntactic declarations.
+                    reply
+                        .facts
+                        .sections
+                        .retain(|section| !matches!(section, Section::Calls(_)));
+                    reply
+                        .facts
+                        .capabilities
+                        .sections
+                        .retain(|section| *section != archkeel_facts::envelope::SectionName::Calls);
+                    reply.facts.direct_calls = None;
                     crate::typescript_declarations::augment(&mut reply, &root, ask);
                 }
-                (reply, Some(CollectionState::Complete), no_navigation)
-            }),
+                Ok((reply, Some(CollectionState::Complete), navigation))
+            }
         }
     }
 }
@@ -165,7 +209,13 @@ pub fn check(facts: &Facts) -> Result<(), String> {
     check_at(facts, None)
 }
 
-pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool)>) -> Result<(), String> {
+pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> Result<(), String> {
+    if (facts.profile != Profile::Python
+        && (!facts.http_get_routes.is_empty() || !facts.process_launches.is_empty()))
+        || (facts.profile != Profile::TypeScript && !facts.http_gets.is_empty())
+    {
+        return Err("unregistered connector facts".to_owned());
+    }
     if facts.profile != Profile::Rust
         && facts
             .sections

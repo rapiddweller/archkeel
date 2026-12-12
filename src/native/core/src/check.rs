@@ -94,6 +94,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
         Run {
             window_reviews: None,
             explorer: false,
+            deployment: crate::connectors::Deployment::default(),
             topology: false,
             case: "check".to_owned(),
             path: archkeel_contract::policy::NODE_FILE.to_owned(),

@@ -114,6 +114,9 @@ pub enum Resolver {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TypeScriptSettings {
+    /// A native Discovery request also reads these test files.
+    #[serde(skip)]
+    pub test_sources: Option<Vec<String>>,
     /// A relative path that stays inside the snapshot.
     pub tsconfig: String,
     /// The host writes `bundler` only when it is true, so false has one form: absent.
@@ -139,10 +142,14 @@ pub struct TypeScriptAssembly {
     pub page: String,
 }
 
-/// The Rust collector has no settings: its resolver is `{"language": "rust"}`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// The Rust collector has no wire settings: its resolver is `{"language": "rust"}`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct RustSettings {}
+pub struct RustSettings {
+    /// A native Discovery request also reads test-only source definitions.
+    #[serde(skip)]
+    pub code_index: bool,
+}
 
 /// The Dart collector has no settings: its resolver is `{"language": "dart"}`, as
 /// `ir/protocol.DartSettings` writes it. Protocol 10.0.0 stays Python only (AD-334, AD-368).
@@ -154,6 +161,9 @@ pub struct DartSettings {}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PythonSettings {
+    /// A native Discovery request also reads explicit test file roots.
+    #[serde(skip)]
+    pub code_index: bool,
     /// The phase of the Python collection.
     pub phase: PythonPhase,
     /// Conflicting build metadata leaves the runtime import roots unknown.

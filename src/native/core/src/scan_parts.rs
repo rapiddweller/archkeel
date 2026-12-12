@@ -83,6 +83,11 @@ fn prepare_system_parts(
             };
             format!("part {}: {reason}", part.id)
         })?;
+        if request.code_index {
+            collector
+                .include_tests(&part.dir)
+                .map_err(|why| format!("part {}: {why}", part.id))?;
+        }
         scan_contracts::bind_part_capabilities(&mut collector, &usable)
             .map_err(|error| format!("part {}: {}", part.id, error.reason()))?;
         prepared.push((part.id.clone(), collector));
@@ -92,7 +97,6 @@ fn prepare_system_parts(
             return Err(format!("part {id}: {error}"));
         }
     }
-    let _ = request;
     Ok((usable, prepared))
 }
 
@@ -131,6 +135,9 @@ pub(super) fn parts_run(
             }
             Err(refusal) => return stopped(request, &format!("system: part {id}: {refusal}")),
         }
+    }
+    if request.code_index {
+        return crate::dual_run::discovered(&scans, true).map_err(Into::into);
     }
     let mut scans = scans.into_iter();
     let Some((primary_id, primary)) = scans.next() else {

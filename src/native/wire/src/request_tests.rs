@@ -208,7 +208,10 @@ fn a_rust_request_has_a_resolver_with_one_field() {
     let mut value = request("8.0.0");
     value["resolver"] = json!({"language": "rust"});
     let rust = decode_rust(&serde_json::to_vec(&value).unwrap()).unwrap();
-    assert_eq!(rust.resolver, archkeel_facts::request::RustSettings {});
+    assert_eq!(
+        rust.resolver,
+        archkeel_facts::request::RustSettings::default()
+    );
     value["resolver"] = json!({"language": "rust", "tsconfig": "tsconfig.json"});
     let refused = decode_rust(&serde_json::to_vec(&value).unwrap());
     assert!(refused.unwrap_err().contains("unknown field `tsconfig`"));

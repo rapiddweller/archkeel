@@ -10,7 +10,7 @@ use crate::module::builtin_roles::{self, Role};
 use crate::survey::class_writes::ClassWrites;
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::Target;
-use archkeel_facts::ids::FactId;
+use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
 
@@ -147,6 +147,7 @@ pub(crate) struct Context<'a> {
     /// For each importing module: the name that a plain import binds to the qualified name.
     pub(super) imports: HashMap<String, HashMap<String, (String, Option<FactId>)>>,
     pub(super) module_bindings: HashMap<String, HashMap<String, ModuleBinding>>,
+    pub(super) process_runs: HashMap<String, HashMap<String, EvidenceId>>,
     pub(super) returns: HashMap<String, TypeRef>,
     pub(super) names: HashMap<String, HashSet<String>>,
     pub(super) fields: HashMap<String, HashMap<String, TypeRef>>,
@@ -310,6 +311,7 @@ impl<'a> Context<'a> {
             let Some(binding) = module_binding_from_import(data, binding_name, target) else {
                 continue;
             };
+            super::process_launch::remember(&mut self.process_runs, record, target);
             self.module_bindings
                 .entry(data.source_module.as_str().to_owned())
                 .or_default()

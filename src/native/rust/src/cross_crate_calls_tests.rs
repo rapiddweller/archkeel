@@ -172,7 +172,7 @@ fn measure_calls_of_a_real_tree() {
             namespace: "ns".to_owned(),
             exclude_test_sources: Some(true),
         },
-        resolver: RustSettings {},
+        resolver: RustSettings::default(),
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
     let result = crate::collect::collect(&request, provenance, None, None, &[]);

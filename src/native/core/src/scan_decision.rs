@@ -59,6 +59,8 @@ pub(super) struct ScanRequest {
     pub(super) topology: bool,
     #[serde(default)]
     pub(super) explorer: bool,
+    #[serde(default)]
+    pub(super) code_index: bool,
     /// Give the seconds of the phases on standard error (#659). The frame does not change.
     #[serde(default)]
     pub(super) timings: bool,
@@ -141,6 +143,11 @@ pub(super) fn decide(
         .unwrap_or_else(|| Arc::new(scan_contracts::file_sizes(&scanned, &tree, MAX_BYTES)));
     let scope_hold = scanned.test_scope_hold();
     let entry_points = options.explorer.then(|| scanned.entry_points()).flatten();
+    let deployment = if options.explorer && part_id.is_some() {
+        crate::connectors::read_bindings(&scanned).map_err(crate::refusal::Error::contract)?
+    } else {
+        crate::connectors::Deployment::default()
+    };
     let window_reviews = if others.is_empty() {
         crate::github_window_reviews::fetch(&scanned)
     } else {
@@ -182,6 +189,7 @@ pub(super) fn decide(
             fixed_runtime_load: Some(FixedRuntimeLoadRule::Standalone),
             topology: options.topology,
             explorer: options.explorer,
+            deployment,
             base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
             trust: in_process_shared(collector, file_sizes),
             collect: Some(crate::dual_run::Collect::Derived {

@@ -14,6 +14,7 @@ from .explorer_origin import _origin_locations as _origin_locations
 from .explorer_source import Row, _text
 
 _OPEN_MODULE = "open_module"
+_COMPLETE = "complete"
 
 
 class ArtifactKind(StrEnum):
@@ -356,7 +357,7 @@ def _part_coverage(part: Row) -> Row:
 def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None:
     coverage = {
         k: topology.get(k)
-        for k in ("complete", "truncated", "total", "gaps", "verdict", "observed_only")
+        for k in (_COMPLETE, "truncated", "total", "gaps", "verdict", "observed_only")
     }
     if isinstance(sys_ident := topology.get("system_identity"), dict):
         sid, sname = sys_ident.get("id"), sys_ident.get("name")
@@ -364,6 +365,11 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
             connection.execute("CREATE TABLE system_identity(id TEXT NOT NULL,name TEXT NOT NULL)")
             connection.execute("INSERT INTO system_identity VALUES (?,?)", (sid, sname))
     coverage["parts"] = [_part_coverage(part) for part in _records(topology.get("explorer"))]
+    if topology.get("observed_only") and any(
+        not isinstance(states := row.get("states"), dict) or states.get("source_calls") != _COMPLETE
+        for row in _records(topology.get("coverage"))
+    ):
+        coverage["call_coverage_partial"] = True
     packages = {
         _text(row, "target_module")
         for row in _rows(topology, "imports")

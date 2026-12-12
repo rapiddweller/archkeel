@@ -58,6 +58,17 @@ fail, report the concrete cause and exact recovery step from the diagnostic taxo
   or `read_revision_before_retry: true`, call `contract_revision()` before retrying; check
   `session_info()['contract_edit_schema']` for valid operations.
 
+## Trace a code change
+
+Start with `--code` for on-demand analysis without a verification snapshot.
+Check the expected root and `capabilities.code_analysis` in `session_info`.
+Use `code_search` to get a definition ID and snapshot. Pass both to
+`call_paths` and inspect the cited lines with `code_source`. Use
+`change_impact` for a Git comparison. Check both sides, the test markers,
+the limits and unresolved calls. Follow `next_cursor` before a new analysis.
+A static path cannot prove that a test ran. These queries refresh Discovery
+independently of the architecture verdict. Use `rescan` for a new verdict.
+
 ## 10-step MCP authoring & verification workflow
 
 1. Bootstrap with `archkeel init` if the repository lacks `.archkeel.json` and `archkeel.toml`.

@@ -115,6 +115,52 @@ def tracked_at(root: Path, revision: str) -> set[Path]:
     return _names(root, ["ls-tree", "-r", "--name-only", "-z", revision])
 
 
+def read_git(
+    root: Path,
+    arguments: Sequence[str],
+    *,
+    input_bytes: bytes | None = None,
+    output: BinaryIO | None = None,
+    diff: bool = False,
+) -> bytes:
+    """Read Git objects or compare files without external Git drivers."""
+    env = {key: os.environ[key] for key in _GIT_ENVIRONMENT if key in os.environ}
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_NO_LAZY_FETCH="1",
+        GIT_CEILING_DIRECTORIES=str(root.parent),
+    )
+    args = [
+        _GIT,
+        "--no-optional-locks",
+        "--no-replace-objects",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "protocol.allow=never",
+        "-C",
+        str(root),
+        *arguments,
+    ]
+    try:
+        done = subprocess.run(
+            args,
+            env=env,
+            input=input_bytes,
+            stdout=subprocess.PIPE if output is None else output,
+            stderr=subprocess.PIPE,
+            check=False,
+            timeout=_GIT_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise CoreError(f"Git could not run {arguments[0]}: {error}") from error
+    if done.returncode not in ((0, 1) if diff else (0,)):
+        detail = done.stderr.decode(errors="replace").strip()
+        raise CoreError(f"Git could not run {arguments[0]}: {detail}")
+    return done.stdout or b""
+
+
 def prepare_disposable_git(root: Path) -> None:
     """Commit the files of a disposable scan copy without system config or Git hooks."""
     if (root / ".git").exists():
@@ -133,6 +179,7 @@ def prepare_disposable_git(root: Path) -> None:
             "commit.gpgSign=false",
             "commit",
             "--no-verify",
+            "--allow-empty",
             "--quiet",
             "-m",
             "Explorer copy",

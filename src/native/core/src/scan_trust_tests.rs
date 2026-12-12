@@ -167,7 +167,7 @@ fn real_compiler_inventory_is_complete_for_a_linked_reply() -> Result<(), &'stat
             namespace: "app".to_owned(),
             exclude_test_sources: Some(true),
         },
-        resolver: RustSettings {},
+        resolver: RustSettings::default(),
     };
     check_linked_compiler_inventory(&request, &receipts)
 }
