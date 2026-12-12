@@ -264,7 +264,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
 
   function open(item: StudioItem) {
     setExploreInterfaces(false);
-    if (!target && item.module && !item.has_children) {
+    if (!target && ((item.module && !item.has_children) || item.id === response?.parent)) {
       workspace.select(item); onTab("inspector"); setShowInspector(true); return;
     }
     workspace.open(item);
@@ -422,7 +422,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               },
             }} />
             : response ? ((facet === "structure" ? sourceForLeaf(response, dependency && (() => workspace.setFacet(dependency.id))) : null) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
-              artifact={artifact.kind} facet={facet} selectedId={selection?.id ?? null}
+              artifact={artifact.kind} levels={workspace.levels} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
               neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={selectEntity}
               onSelect={item => { setExploreInterfaces(false); workspace.select(item); onTab("inspector"); setShowInspector(Boolean(item)); }}

@@ -13,7 +13,7 @@ export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey
 export { useExploreInterfaceScope } from "./design-data.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
-import { loadMapScope, useNeighborFocus } from "./map-scope.js";
+import { loadMapScope, useMapContents, useNeighborFocus } from "./map-scope.js";
 import {
   designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
   relationshipContextFromBundle, relationshipContextFromEdge,
@@ -52,7 +52,8 @@ export function useWorkspace({
     const savedView = persisted.view;
     return savedView ? { ...base, view: savedView, requestedView: savedView } : base;
   });
-  const [chosenFacet, setChosenFacet] = useState<FacetId>(() => persisted.facet ?? "structure");
+  const [choice, setChoice] = useState<{ parent: string; facet: FacetId; files: boolean } | null>(() =>
+    persisted.facet && persisted.targetId ? { parent: persisted.targetId, facet: persisted.facet, files: false } : null);
   const [mode, setMode] = useState(() => {
     const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
@@ -212,11 +213,19 @@ export function useWorkspace({
   const design = useDesignData({
     artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
   });
-  const relationships = useMemo(() => response ? relationshipOptions(response, kind) : [], [response, kind]);
-  const activeFacet = relationships.some(entry => entry.id === chosenFacet) ? chosenFacet : "structure";
-  const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", response, activeFacet, selection, !!(edge || bundle));
+  const { contents, levels } = useMapContents(response, selection);
+  const relationships = useMemo(() => contents ? relationshipOptions(contents, kind) : [], [contents, kind]);
+  const files = levels?.files ?? false;
+  const chosenFacet = choice && choice.parent === response?.parent && choice.files === files ? choice.facet : undefined;
+  const automatic = contents?.items.some(item => item.kind === "component")
+    ? relationships.find(entry => entry.count && (entry.id === "declared" || entry.id === "imports"))?.id : undefined;
+  const activeFacet = chosenFacet === "structure" || (chosenFacet && relationships.some(entry => entry.id === chosenFacet))
+    ? chosenFacet : automatic ?? "structure";
+  const { neighborAnchor, neighborFocus, neighborRefusal, setNeighborFocus } = useNeighborFocus(persisted.neighborFocus ?? "all", contents, activeFacet, selection, !!(edge || bundle));
   const review = useReviewState({
-    active, snapshotId, artifactVersion, contractRevision: revision ?? null, interfaceAccess,
+    active: active && (mode === "design" || !!interfaceAccess || !!relationshipContext || !!edge || !!bundle ||
+      selection?.kind === "component" || selection?.kind === "part"),
+    snapshotId, artifactVersion, contractRevision: revision ?? null, interfaceAccess,
     relationshipContext, selection, scope, neighborFocus, contracts: design.scope?.contracts,
   });
 
@@ -316,13 +325,13 @@ export function useWorkspace({
   }, [chosenFacet, edge, interfaceId, mode, neighborFocus, projectKey, relationshipContext, selection, status, target.id, view]);
 
   return {
-    artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response, status, error,
+    artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,
     selection, interfaceId, edge, bundle, relationshipContext, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     reconciliationNotice,
     dismissReconciliationNotice() { setReconciliationNotice(null); },
-    facet: activeFacet, relationships,
+    facet: activeFacet, relationships, levels,
     open(item) {
       if (mode === "design" && activeTree) {
         if (item.id === activeTree.root.id) setState(state => beginScope(state, item, "system"));
@@ -372,7 +381,7 @@ export function useWorkspace({
       });
     },
     setFacet(facet) {
-      if (facet === "structure" || relationships.some(entry => entry.id === facet)) setChosenFacet(facet);
+      if (response && (facet === "structure" || relationships.some(entry => entry.id === facet))) setChoice({ parent: response.parent, facet, files });
     },
     setNeighborFocus,
     setView(view) {

@@ -124,13 +124,6 @@
 .ak-wb .ak-relation-counts > summary { cursor: pointer; font-weight: 600; }
 .ak-wb-card[data-component-card]:not(.ak-wb-planned):not(.ak-wb-stub) .ak-wb-stereotype { display: none; }
 .ak-wb-card[data-component-card] .ak-wb-purpose { margin-top: 3px; -webkit-line-clamp: 3; }
-.ak-symbol-grid .ak-wb-card[data-component-card] .ak-wb-purpose {
-  font-size: 13px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-.ak-symbol-grid .ak-wb-card[data-component-card] .ak-wb-compartment { font-size: 12px; margin-top: 10px; }
-.ak-symbol-grid .ak-wb-card[data-component-card] .ak-wb-card-button { padding: 14px; }
 @media (max-width: 900px) {
   .studio-shell[data-tree-open=false] .studio-work-area { grid-template-columns: minmax(0,1fr); }
 }

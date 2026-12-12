@@ -132,10 +132,10 @@ assert.deepEqual(groupFocus.lines.map(line => line.relations[0].id), ["one", "fo
 assert.deepEqual(groupFocus.page.items.map(item => item.id), ["a", "b"]);
 const internalBundle = { source: outside, target: outside, kind: "requires", origin: "declared",
   relations: [edge] };
-assert.deepEqual(connectionAnchors([internalBundle])
-  .map(({ item, count }) => [item.id, count]), [["stub", 1]]);
+assert.deepEqual(connectionAnchors([internalBundle], [{ id: "solo", kind: "component" }])
+  .map(({ item, count }) => [item.id, count]), [["stub", 1], ["solo", 0]]);
 const sameLabel = { ...outside, id: "distinct", name: outside.name };
-assert.equal(connectionAnchors([{ ...internalBundle, target: sameLabel }]).length, 2);
+assert.equal(connectionAnchors([{ ...internalBundle, target: sameLabel }], []).length, 2);
 const qualified = moduleLabels([{ id: "main", name: "left.main.reader", kind: "module" },
   { id: "other", name: "right.other.reader", kind: "module" }], true);
 assert.equal(qualified.get("main"), "main.reader");
@@ -289,6 +289,7 @@ assert.equal(small.lines[0].source.id, "a");
 assert.equal(small.lines[0].target.id, "b");
 assert.deepEqual(small.lines[1].relations.map(edge => edge.id), ["first", "parallel"]);
 assert.equal(small.internal.size, 0);
+assert.deepEqual(small.stubs.map(item => item.id), ["u", "v", "w"]);
 """
     )
 

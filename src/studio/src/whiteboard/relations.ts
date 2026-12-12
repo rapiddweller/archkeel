@@ -174,7 +174,8 @@ export function bundleRelations(
   for (const stub of page.stubs) {
     const owner = stub.context?.filter(item =>
       item.kind === "layer" || item.kind === "directory" || item.kind === "file_group").at(-1);
-    const published = owner && owner.id !== page.parent && !inside.has(owner.id) ? owner : stub;
+    const groupOutside = collapsed.size > 0 || owner?.kind !== "layer" || stub.kind !== "component";
+    const published = groupOutside && owner && owner.id !== page.parent && !inside.has(owner.id) ? owner : stub;
     const endpoint = outside.get(published.id) ?? published;
     endpoints.set(stub.id, endpoint);
     outside.set(endpoint.id, endpoint);

@@ -10,7 +10,7 @@ coverage remain visible; they do not become a PASS.
 
 Use `uv run archkeel studio --system` in a checkout with a connected system.
 Open **Explore** and choose a component. If a scope contains both components and
-files, use **Components** or **Modules** to switch between them. The breadcrumb
+files, use **Subcomponents** or **Modules** to switch between them. The breadcrumb
 returns to the enclosing scope. **Browse** opens the keyboard-accessible tree.
 
 A layer frame follows the contract. A directory frame follows the recorded path.
@@ -23,8 +23,8 @@ address.
 
 ## Follow a dependency to source
 
-1. Open a module to see the symbols it defines. Select a symbol to read its source when published. Use **Inspect** for a type with members.
-2. Choose a **Relationship** to show edges. On a dense diagram, select an endpoint and page through its connections. **Full diagram** shows the complete set of links for this scope.
+1. Open a module to see the symbols it defines. Select a symbol to read its source when published. Use **Members** to open the methods of a type. In a long file, select a symbol kind to filter the cards.
+2. Component diagrams start with declared links when available, then imports if available. Choose **None** to hide links. On a dense diagram, choose a component under **Focus** and page through its connections. **Full diagram** shows the complete set of links for this scope.
 3. Read the arrow toward its tip. `A → B` labelled **Import** means A imports B. **Call** means A calls B.
 4. Select an edge between two groups. The inspector lists the underlying relations. Select a source reference to open its file and line.
 

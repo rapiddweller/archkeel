@@ -82,6 +82,7 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
   CardNode["data"] & { selected?: boolean; onClick?: React.MouseEventHandler<HTMLButtonElement> }) {
   const onKeyDown = useItemKeys(item);
   const memberId = useId();
+  const fileCard = onClick && !item.module;
   const classCard = !!item.module && item.kind === "class" && !outside;
   const details = classCard ? [] : cardDetails(item, observed);
   const name = itemName(item);
@@ -94,12 +95,12 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
     : undefined;
   return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? classifierLabel(item) : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     {!onClick && <CardHandles vertical={vertical} />}
-    <button onClick={onClick} className="ak-wb-card-button" type="button" aria-label={`${name}, ${classifierLabel(item)}`} aria-describedby={classCard ? memberId : undefined}
+    <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button" aria-label={`${name}, ${classifierLabel(item)}`} aria-describedby={classCard ? memberId : undefined}
       aria-pressed={selected} title={`Open ${name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
-      <strong className="ak-wb-name">{label ?? name}</strong>
+      <strong className={fileCard ? "ak-wb-name ak-inventory-name" : "ak-wb-name"}>{label ?? name}</strong>
       {item.module && item.declaration_evidence?.[0] && <small className="ak-symbol-line">L{item.declaration_evidence[0].line}</small>}
-      {(component || item.kind === "part" || item.kind === "module") && <LanguageMarks item={item} />}
+      {(item.kind === "component" || item.kind === "part" || item.kind === "module") && <LanguageMarks item={item} />}
       {component && item.responsibilities?.[0] && <span className="ak-wb-purpose"
         title={item.responsibilities[0]}>{item.responsibilities[0]}</span>}
       {classCard && <ClassMembers item={item} id={memberId} />}

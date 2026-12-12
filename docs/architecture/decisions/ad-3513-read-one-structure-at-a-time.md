@@ -7,7 +7,11 @@ directories, components and files from different projections on one board.
 The workspace now supplies one complete map response to the board. A component
 with children and files has separate choices for each. The board shows either
 the diagram or the inventory. It keeps the selected route and zoom when the
-person returns. A relationship with no drawable endpoints opens its evidence.
+person returns. The workspace chooses a relationship for each level. It gives precedence to
+drawable grants and then imports for components. The opened component can
+be an endpoint of a grant to a child or an outside component. Its identity
+comes from the scope chain. If no pair can be drawn, the evidence is available
+beside the cards. The focus control includes components without links.
 
 The snapshot producer collects the recorded languages of a component and
 its descendants. It does not derive a language from a name or extension.
@@ -18,13 +22,14 @@ The map uses the same directory groups for small and large module sets.
 A layer identifies components. A directory groups files. A published Python
 initializer identifies a regular package. No folder creates a layer.
 ELK places connected items and unlinked siblings. React Flow keeps zoom
-and pan. CSS lays out rows inside explicit frames. No synthetic relation
+and pan. CSS stacks module and symbol cards inside explicit frames. No synthetic relation
 orders two components. Only the contract can give a layer a rank.
 
 The Studio model names the classifier from the published kind and language.
 The inventory and the inspector use that name. A public binding does not
 prove a declared interface. Explore shows interface names only for a matching
 evaluated contract. The source view reads the cited snapshot and line.
+A click opens the declaration. The Members action opens the next scope.
 Missing evidence and incomplete coverage remain visible.
 
 This change covers Explore. It does not change the Design editor, the

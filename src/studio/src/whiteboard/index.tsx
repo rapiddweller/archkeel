@@ -18,18 +18,9 @@ const views: { id: View; text: string }[] = [
 ];
 
 export function Whiteboard(props: WhiteboardProps) {
-  const { response: page, artifact } = props;
+  const { response, artifact, levels } = props;
   const structure = props.facet === "structure";
-  const [files, setFiles] = useState(() => [...page.items, ...page.groups].some(item =>
-    item.id === props.selectedId && (item.kind === "module" || item.kind === "directory")));
-  const owner = page.scope_chain.find(item => item.id === page.parent);
-  const isFile = (item: typeof page.items[number]) => ["module", "directory", "file_group"].includes(item.kind);
-  const fileCount = page.items.filter(isFile).length;
-  const mixed = structure && fileCount > 0 && fileCount < page.items.length;
-  const response = useMemo(() => mixed ? {
-    ...page, items: page.items.filter(item => isFile(item) === files),
-    groups: page.groups.filter(group => (group.kind === "directory") === files),
-  } : page, [page, mixed, files]);
+  const owner = response.scope_chain.find(item => item.id === response.parent);
   const [view, setView] = useState<View>("map");
   const [choice, setChoice] = useState<{ facet: WhiteboardProps["facet"]; list: boolean } | null>(null);
   const { scope_counts: counts, declared_uml: uml } = response;
@@ -38,17 +29,19 @@ export function Whiteboard(props: WhiteboardProps) {
     id === "map" || hasDeclaredCards(uml, id)) : [], [uml]);
   const active = structure && available.some(entry => entry.id === view) ? view : "map";
   const symbols = structure && response.items.length > 0 && response.items.every(item => !!item.module);
-  const inventory = response.items.length > 0 && response.items.every(isFile);
-  const layerCount = response.groups.filter(group => group.kind === "layer").length;
-  const layerCards = structure && owner?.kind === "component" && layerCount > 1;
-  const componentCards = layerCards || (structure && owner?.kind === "component" &&
-    response.items.length > 4 && response.items.every(item => item.kind === "component"));
+  const inventory = structure && response.items.length > 0 && response.items.every(item =>
+    item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   const switchable = response.items.length > 0 && !response.items.every(item => item.kind === "file_group");
-  const contentsList = choice?.facet === props.facet ? choice.list : structure && (inventory || componentCards);
+  const contentsList = choice?.facet === props.facet ? choice.list : inventory;
   const setContentsList = (list: boolean) => setChoice({ facet: props.facet, list });
   const diagram = !contentsList && !symbols;
-  const empty = structure && !page.items.length && !page.groups.length;
-  const back = page.scope_chain.at(-2);
+  const empty = structure && !response.items.length && !response.groups.length;
+  const back = response.scope_chain.at(-2);
+  function showFiles(value: boolean) {
+    props.onSelect(null);
+    levels?.showFiles(value);
+    setChoice(null);
+  }
   const truncated = !response.scope_complete || response.scope_truncated === true || response.coverage?.truncated === true;
   const observed = artifact === "discovery" || response.coverage?.observed_only === true;
   const format = (count: number) => count.toLocaleString();
@@ -59,16 +52,16 @@ export function Whiteboard(props: WhiteboardProps) {
       <span>Declared UML · whole contract</span>
     </nav>}
     {active === "map" || !uml ? <>
-      {mixed && <nav className="ak-levels" aria-label="Component contents">
-        <button type="button" aria-pressed={!files} onClick={() => { props.onSelect(null); setFiles(false); setChoice(null); }}>
-          Components ({page.items.length - fileCount})</button>
-        <button type="button" aria-pressed={files} onClick={() => { props.onSelect(null); setFiles(true); setChoice(null); }}>
-          Modules ({fileCount})</button>
+      {levels && <nav className="ak-levels" aria-label="Component contents">
+        <button type="button" aria-pressed={!levels.files} onClick={() => showFiles(false)}>
+          Subcomponents ({levels.components})</button>
+        <button type="button" aria-pressed={levels.files} onClick={() => showFiles(true)}>
+          Modules ({levels.modules})</button>
       </nav>}
       <div className="ak-scope-toolbar">
       {switchable && <div className="ak-scope-views" role="group" aria-label="Architecture presentation">
         <button type="button" aria-pressed={!contentsList} onClick={() => setContentsList(false)}>{symbols ? "UML" : "Diagram"}</button>
-        <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(true)}>{layerCards ? `Layers (${layerCount})` : `${componentCards ? "Cards" : "List"} (${response.items.length})`}</button>
+        <button type="button" aria-pressed={contentsList} onClick={() => setContentsList(true)}>{inventory ? "Cards" : `List (${response.items.length})`}</button>
       </div>}
       {owner && <div className="ak-owner">
         <span>{classifierLabel(owner)}</span>
@@ -126,9 +119,10 @@ export function Whiteboard(props: WhiteboardProps) {
         {owner && <button onClick={() => props.onSelect(owner)}>Inspect {itemName(owner)}</button>}
         {back && <button onClick={() => props.onOpen(back)}>Back to {itemName(back)}</button>}
       </article></div> : <>
-        {diagram && <MapDiagram {...props} response={response} observed={observed}
+        {diagram && <MapDiagram {...props} onOpen={item => item.module ? props.onSelect(item) :
+          item.id === response.parent && levels ? showFiles(true) : props.onOpen(item)} observed={observed}
           hasScan={artifact !== "target"} />}
-        {(contentsList || symbols) && <StructureInventory {...props} response={response} observed={observed} cards={componentCards || (symbols && !contentsList)} />}
+        {(contentsList || symbols) && <StructureInventory key={contentsList ? "list" : "symbols"} {...props} response={response} observed={observed} cards={inventory || (symbols && !contentsList)} />}
       </>}
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}
       page={`declared:${response.snapshot}:${active}`} positions={props.positions} onMove={props.onMove}

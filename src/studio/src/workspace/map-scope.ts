@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { FacetId, NeighborFocus } from "./contracts.js";
 import { fetchMapPage } from "../api/studio-api.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
@@ -35,6 +35,32 @@ export async function loadMapScope(current: StudioItem, active: () => boolean, t
     throw new Error("The map repeats a record.");
   }
   return { ...scope, next_cursor: null, scope_complete: true };
+}
+
+// Resolve the level before offering relationships. A file edge cannot bring files
+// back into a component diagram when the current scope owns both.
+function isFile(item: StudioItem) {
+  return item.kind === "module" || item.kind === "directory" || item.kind === "file_group";
+}
+
+export function useMapContents(page: MapResponse | null, selection: StudioItem | null) {
+  const [choice, setChoice] = useState<{ page: MapResponse; files: boolean } | null>(null);
+  const files = selection && isFile(selection) ? true : choice?.page === page && choice.files;
+  return useMemo(() => {
+    if (!page) return { contents: null, levels: null };
+    const modules = page.items.filter(isFile).length;
+    const components = page.items.length - modules;
+    if (!modules || !components) return { contents: page, levels: null };
+    const excluded = new Set([...page.items, ...page.groups].filter(item => isFile(item) !== files).map(item => item.id));
+    const contents = {
+      ...page,
+      items: page.items.filter(item => !excluded.has(item.id)),
+      groups: page.groups.filter(item => !excluded.has(item.id)),
+      edges: page.edges.filter(edge => !excluded.has(edge.source) && !(edge.target && excluded.has(edge.target)) &&
+        !(files && edge.kind === "requires")),
+    };
+    return { contents, levels: { files, modules, components, showFiles: (files: boolean) => setChoice({ page, files }) } };
+  }, [page, files]);
 }
 
 export function useNeighborFocus(

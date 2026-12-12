@@ -123,6 +123,7 @@ export interface Workspace {
   response: MapResponse | null;
   status: "loading" | "ready" | "error";
   error: string | null;
+  levels: { modules: number; components: number; files: boolean; showFiles(value: boolean): void } | null;
   facet: FacetId;
   relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;
@@ -177,6 +178,7 @@ export interface Workspace {
 
 // The Whiteboard draws one published map page. It never fetches and never decides a verdict.
 export interface WhiteboardProps {
+  levels: Workspace["levels"];
   response: MapResponse;
   artifact: ArtifactKind;
   facet: FacetId;

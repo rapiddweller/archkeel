@@ -48,9 +48,12 @@ export function isWithin(entries: ReadonlyMap<string, StudioItem>, groups: Reado
   return false;
 }
 
-// Rank only published endpoints. The default focus is a navigation choice, never an ownership claim.
-export function connectionAnchors(lines: readonly EdgeBundle[]) {
+// Keep even unconnected components reachable while paging a dense set of links.
+export function connectionAnchors(lines: readonly EdgeBundle[], items: readonly StudioItem[]) {
   const anchors = new Map<string, { item: StudioItem; count: number }>();
+  for (const item of items) {
+    if (item.kind === "component") anchors.set(item.id, { item, count: 0 });
+  }
   for (const { source, target } of lines) {
     for (const item of source.id === target.id ? [source] : [source, target]) {
       const existing = anchors.get(item.id);
@@ -173,7 +176,8 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
           },
         };
       }
-      if (item.kind === "component" && !outside.has(item.id)) {
+      if (item.kind === "component" && outside.has(item.id)) return { id: item.id, width: 210, height: 82, layoutOptions: partition };
+      if (item.kind === "component") {
         return { id: item.id, width: narrow ? 232 : 280, height: item.responsibilities?.length ? 154 : 100, layoutOptions: partition };
       }
       const detail = cardDetails(item).join(" · ");
@@ -189,7 +193,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
   const interfaceGap = Math.max(compact ? 31 : 56, ...relations.filter(({ kind }) => kind === "interface")
     .map(({ relations }) => Math.min(290, 40 + (relations[0].title?.length ?? 18) * 7)));
   const graph: ElkNode = {
-    id: page.parent,
+    id: entries.has(page.parent) ? JSON.stringify(["canvas", page.parent]) : page.parent,
     layoutOptions: vertical ? {
       ...orthogonal,
       "elk.direction": "DOWN",

@@ -273,7 +273,13 @@ function Diagram({
 }
 
 export function MapDiagram(props: PageProps) {
-  const { response, facet } = props;
+  const { response: scope, facet } = props;
+  const response = useMemo(() => {
+    const owner = scope.scope_chain.find(item => item.id === scope.parent);
+    if (!owner || facet !== "declared" || !scope.edges.some(edge => edge.drawn && edge.kind === "requires" &&
+      (edge.source === owner.id || edge.target === owner.id))) return scope;
+    return { ...scope, items: [owner, ...scope.items] };
+  }, [scope, facet]);
   const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 600px)").matches);
   useEffect(() => {
     const media = matchMedia("(max-width: 600px)");
@@ -295,7 +301,7 @@ export function MapDiagram(props: PageProps) {
   const dense = lines.length > denseRelationLimit && !layers && internal.size === 0;
   const [wholeMap, setWholeMap] = useState(false);
   const [chosenAnchor, setChosenAnchor] = useState<string | null>(null);
-  const anchors = useMemo(() => dense ? connectionAnchors(lines) : [], [dense, lines]);
+  const anchors = useMemo(() => dense ? connectionAnchors(lines, page.items) : [], [dense, lines, page.items]);
   const anchor = activeFocusId ?? [props.selectedId, chosenAnchor].find(id => anchors.some(({ item }) => item.id === id))
     ?? anchors.find(({ item }) => !item.stub)?.item.id ?? anchors[0]?.item.id ?? null;
   const reading = dense && !wholeMap && !!anchor;
@@ -310,7 +316,7 @@ export function MapDiagram(props: PageProps) {
   const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow, reading), [collapsed, focused, narrow, reading]);
   const empty = !input.children?.length;
   const evidenceOnly = facet !== "structure" && !drawn.length;
-  const layout = usePlacement(empty || evidenceOnly ? null : input);
+  const layout = usePlacement(empty ? null : input);
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
   const grouped = layers !== null || lines.length !== drawn.length;
   const showFitGroup = page.groups.length > 1 && (facet === "structure" || layers || lines.length > denseRelationLimit);
@@ -333,10 +339,13 @@ export function MapDiagram(props: PageProps) {
   const internalCount = [...internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   const shownInternal = [...focused.internal.values()].reduce((total, bundles) => total + bundles.length, 0);
   const [limit, setLimit] = useState({ facet, count: 25 });
+  let evidence = null;
   if (evidenceOnly && activeFacet) {
     const records = response.edges.filter(edge => activeFacet.kinds.includes(edge.kind));
     const count = limit.facet === facet ? limit.count : 25;
-    return <section className="ak-inventory ak-evidence-list" aria-label="Relationship evidence">
+    evidence = <details className="ak-evidence-list" open={empty}>
+      <summary>{facetLabel} · {records.length} records without a drawable connection</summary>
+      <section className="ak-inventory" aria-label="Relationship evidence">
       <section className="ak-inventory-section">
         <h3>{facetLabel} · {records.length} records</h3>
         <div className="ak-wb-page-count">{zeroHint}
@@ -352,14 +361,15 @@ export function MapDiagram(props: PageProps) {
         {records.length > count && <button type="button" onClick={() => setLimit({ facet, count: count + 25 })}>
           Show more ({records.length - count} remaining)</button>}
       </section>
-    </section>;
+    </section></details>;
   }
   return <>
+    {evidence}
     {dense && <div className="ak-connection-toolbar" role="group" aria-label="Connection view">
       {reading && <>
-        <label>Connections of <select aria-label="Connection anchor" value={anchor ?? ""} onChange={event => {
+        <label>Focus <select aria-label="Connection anchor" value={anchor ?? ""} onChange={event => {
           const item = anchors.find(({ item }) => item.id === event.currentTarget.value)?.item;
-          if (item) { setChosenAnchor(item.id); setChunk({ anchor: item.id, offset: 0 }); props.onSelect(item); }
+          if (item) { setChosenAnchor(item.id); setChunk({ anchor: item.id, offset: 0 }); props.onSelect(null); }
         }}>{anchors.map(({ item, count }) => <option key={item.id} value={item.id}>{itemName(item)} ({count})</option>)}</select></label>
         <span aria-live="polite">{anchored.lines.length ? `${offset + 1}–${offset + focused.lines.length}` : "0"} of {anchored.lines.length} connections</span>
         {anchored.lines.length > chunkSize && <>
@@ -369,7 +379,7 @@ export function MapDiagram(props: PageProps) {
       </>}
       <button type="button" onClick={() => setWholeMap(value => !value)}>{wholeMap ? "Focus connections" : focusMode === "all" ? `Full diagram (${lines.length})` : `All filtered connections (${anchored.lines.length})`}</button>
     </div>}
-    {(facet !== "structure" || showFitGroup) && <div className="ak-wb-page-count">
+    {!evidenceOnly && (facet !== "structure" || showFitGroup) && <div className="ak-wb-page-count">
       {facet !== "structure" && <details className="ak-relation-counts">
         <summary>{focused.lines.length} {focusMode === "all" && !reading ? "lines" : `of ${lines.length} lines`}
           {truncatedScope ? " · incomplete scope" : ""}</summary><span>

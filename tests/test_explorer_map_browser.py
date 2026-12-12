@@ -251,7 +251,7 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
                     == "Entry"
                 )
                 page.evaluate(row + ".querySelector('.ak-inventory-open').focus()")
-                page.press(" ")
+                page.press("Enter")
                 page.wait("document.querySelector('.ak-wb-card [aria-label$=function]') !== null")
                 assert "run" in page.evaluate(
                     "document.querySelector('.studio-whiteboard').innerText"

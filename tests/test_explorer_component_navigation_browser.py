@@ -94,7 +94,7 @@ def test_module_operation_data_type_and_source_are_reachable_from_a_component(
                 )
                 # Module -> operation and data type: the scope view of the module draws both.
                 page.evaluate(module + ".querySelector('.ak-inventory-open').focus()")
-                page.press(" ")
+                page.press("Enter")
                 symbol = "document.querySelector('.ak-wb-card [aria-label$=\"%s\"]')"
                 page.wait((symbol % "function") + " !== null")
                 assert page.evaluate((symbol % "class") + " !== null"), "the data type is drawn"
@@ -159,6 +159,13 @@ def test_module_groups_symbols_and_opens_members_at_their_source(tmp_path: Path)
         assert "«constant»" in page.evaluate("document.querySelector('.ak-wb').innerText")
         page.evaluate(f"{port}.focus()")
         page.press("Enter")
+        page.wait(
+            "document.querySelector('#selection-details .marked')"
+            "?.innerText.includes('interface Port')"
+        )
+        page.evaluate(
+            """document.querySelector('[data-id="definition:Port"] .ak-member-source').click()"""
+        )
         method = """document.querySelector('[data-id="definition:Port.send"] .ak-wb-card-button')"""
         page.wait(f"!!{method}")
         page.evaluate(f"{method}.click()")
@@ -280,8 +287,91 @@ def test_relationship_without_a_drawable_target_shows_its_evidence(
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.facet("declared")
+        page.wait("document.querySelectorAll('.ak-wb-card-button').length === 2")
+        page.evaluate("document.querySelector('.ak-evidence-list summary').click()")
         record = "document.querySelector('.ak-evidence-list [data-relation-id]')"
         page.wait(f"!!{record}", timeout=5)
         assert "boundary" in page.evaluate(f"{record}.innerText")
         page.evaluate(f"{record}.click()")
         page.wait("document.querySelector('#selection-details h2') !== null", timeout=5)
+
+
+def test_component_uses_its_own_card_to_reach_files_and_declarations(tmp_path: Path) -> None:
+    from studio_dataset import open_studio, publish, studio
+
+    code = "from enum import Enum\nclass Status(Enum):\n    OPEN = 1\nLIMIT = 3\n"
+    (tmp_path / "order.py").write_text(code)
+    data = {
+        "version": 1,
+        "components": [
+            {"id": "shop", "name": "Shop", "parent": None},
+            {"id": "catalog", "name": "Catalog", "parent": "shop"},
+            {"id": "web", "name": "Web", "parent": None, "layer": "view"},
+        ],
+        "requires": [
+            {"source": "web", "target": "shop", "through": []},
+            {"source": "shop", "target": "catalog", "through": []},
+        ],
+        "modules": [{"name": "order", "component": "shop", "path": "order.py"}],
+        "edges": [],
+        "locations": {
+            "Status": {"path": "order.py", "line": 2},
+            "LIMIT": {"path": "order.py", "line": 4},
+        },
+        "explorer": [
+            {
+                "language": "python",
+                "symbols": [
+                    {
+                        "id": "Status",
+                        "module": "order",
+                        "qualified_name": "order.Status",
+                        "kind": "class",
+                        "class_kind": "enum",
+                        "evidence_ids": ["Status"],
+                    },
+                    {
+                        "id": "LIMIT",
+                        "module": "order",
+                        "qualified_name": "order.LIMIT",
+                        "kind": "constant",
+                        "evidence_ids": ["LIMIT"],
+                    },
+                ],
+            }
+        ],
+    }
+    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""{
+              const request = window.fetch;
+              window.reviews = 0;
+              window.fetch = (input, ...args) => {
+                if (String(input).includes("/review?")) window.reviews++;
+                return request(input, ...args);
+              };
+            }""",
+        )
+        open_studio(page, url)
+        owner = """document.querySelector('[data-id="component:shop"] .ak-wb-card-button')"""
+        page.wait(f"!!{owner}")
+        page.evaluate(f"{owner}.click()")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=8)
+        assert page.evaluate(
+            "[...document.querySelectorAll('.react-flow__node')].map(n => n.dataset.id).sort()"
+        ) == ["component:catalog", "component:shop", "component:web"]
+        page.evaluate(f"{owner}.click()")
+        module = "document.querySelector('[data-kind=module] .ak-wb-card-button')"
+        page.wait(f"!!{module}")
+        assert "order.py" in page.evaluate(f"{module}.innerText")
+        page.evaluate(f"{module}.click()")
+        for kind, declaration in [("enum", "class Status(Enum):"), ("constant", "LIMIT = 3")]:
+            card = f"document.querySelector('[data-symbol={kind}] .ak-wb-card-button')"
+            page.wait(f"!!{card}", timeout=5)
+            page.evaluate(f"{card}.click()")
+            page.wait(
+                "document.querySelector('#selection-details .source .marked')"
+                f"?.innerText.includes('{declaration}')"
+            )
+        assert page.evaluate("window.reviews") == 0

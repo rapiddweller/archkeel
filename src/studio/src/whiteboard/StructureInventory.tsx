@@ -31,14 +31,24 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
   const filter = query.trim().toLowerCase();
   const groups = new Map(response.groups.map(group => [group.id, group]));
   const children = new Map<string, StudioItem[]>();
-  const matches = response.items.filter(item => !filter ||
-    [itemName(item), item.path, classifierLabel(item), item.name].some(value => value?.toLowerCase().includes(filter)));
+  const [selectedKind, setKind] = useState<string | null>(null);
+  const kinds = new Map<string, number>();
+  const matches = response.items.filter(item => {
+    const kind = classifierLabel(item);
+    if (cards && item.module) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+    return (!selectedKind || kind === selectedKind) && (!filter ||
+      [itemName(item), item.path, kind, item.name].some(value => value?.toLowerCase().includes(filter)));
+  });
   for (const item of [...response.groups, ...matches]) {
     const parent = item.layer_group ?? item.parent;
     const key = parent && groups.has(parent) ? parent : response.parent;
     const list = children.get(key) ?? [];
     list.push(item);
     children.set(key, list);
+  }
+  function openCard(item: StudioItem) {
+    if (item.module) onSelect(item);
+    else onOpen(item);
   }
   function row(item: StudioItem, index: number) {
     const name = (item.kind === "module" && item.path?.split("/").at(-1)) || itemName(item);
@@ -108,25 +118,34 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
         return <section key={kind} aria-label={title} className="ak-inventory-section">
           <h3>{title} <span>{entries.length.toLocaleString()}</span>
             {initializer && id === response.parent && <span>Python package · {initializer.name}</span>}</h3>
-          {cards ? <div className="ak-symbol-grid">{entries.map(item =>
-            <div key={item.id} data-id={item.id}>
+          {cards && kind !== "file_group" ? <ul className="ak-card-stack">{entries.map(item =>
+            <li key={item.id} data-id={item.id}>
               <ItemCard item={item} selected={selectedId === item.id} observed={observed} outside={false} vertical={false}
-                onClick={event => event.shiftKey ? onSelect(item) : onOpen(item)} />
-              {item.module && item.has_children && <button type="button" className="ak-member-source"
-                onClick={() => onSelect(item)}>Inspect {itemName(item)}</button>}
-            </div>)}</div> : <ul>{entries.map(row)}</ul>}
+                label={item.kind === "module" ? item.path?.split("/").at(-1) : undefined}
+                onClick={event => event.shiftKey ? onSelect(item) : openCard(item)} />
+              {item.module ? item.has_children && <button type="button" className="ak-member-source"
+                onClick={() => onOpen(item)}>Members ›</button> :
+                <button type="button" className="ak-inventory-item" aria-pressed={selectedId === item.id}
+                  aria-label={`Inspect ${itemName(item)}`} onClick={() => onSelect(item)}>Inspect</button>}
+            </li>)}</ul> : <ul>{entries.map(row)}</ul>}
         </section>;
       })}
     </>;
   }
-  return <NodeActions.Provider value={{ onOpen, onSelect, onSelectBundle }}>
+  return <NodeActions.Provider value={{ onOpen: openCard, onSelect, onSelectBundle }}>
     <section className="ak-inventory" aria-label="Scope contents">
       {response.items.length > 10 && <header>
+        {kinds.size > 1 && <nav aria-label="Symbol kinds">
+          <button type="button" aria-pressed={!selectedKind} onClick={() => setKind(null)}>All</button>
+          {Array.from(kinds, ([kind, count]) => <button key={kind} type="button"
+            aria-pressed={kind === selectedKind} onClick={() => setKind(kind)}>
+            {headings.get(kind) ?? kind} ({count})</button>)}
+        </nav>}
         <input type="search" aria-label="Filter this scope" placeholder="Filter by name, kind or path"
           value={query} onChange={event => setQuery(event.currentTarget.value)} />
         <span aria-live="polite">{matches.length} of {response.items.length}</span>
       </header>}
-      {filter && !matches.length ? <p>No matches in this scope. <button onClick={() => setQuery("")}>Clear filter</button></p>
+      {filter && !matches.length ? <p>No matches in this scope. <button onClick={() => { setKind(null); setQuery(""); }}>Clear filter</button></p>
         : branch(response.parent)}
     </section>
   </NodeActions.Provider>;
