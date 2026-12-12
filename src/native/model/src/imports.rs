@@ -372,8 +372,7 @@ fn record_unresolved(
     });
 }
 
-/// Split the imports of a reply. An unresolved import leaves first, then a macro body, as
-/// `split_imports` checks them.
+/// Classify unresolved imports before macro bodies. Only applied declarations exclude gaps.
 pub(crate) fn split<'a>(
     facts: &Facts,
     marks: TargetMarks,
@@ -462,10 +461,7 @@ pub(crate) fn importers(
         facts
             .sections
             .iter()
-            .flat_map(|section| match section {
-                archkeel_facts::Section::Imports(records) => records.as_slice(),
-                _ => &[],
-            })
+            .flat_map(records)
             .map(|record| record.data.data())
             .filter(|data| {
                 data.source_module.as_str() != module
