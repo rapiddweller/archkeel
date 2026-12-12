@@ -43,5 +43,8 @@ fn the_reader_verifies_the_facts_of_the_native_workspace() {
     let receipts: CompilerReceipts =
         serde_json::from_slice(&std::fs::read(out("native.json")).unwrap()).unwrap();
     let facts = read_receipts(&receipts, &[], &scanned, false).unwrap().0;
-    assert_eq!(facts.len(), 9);
+    assert_eq!(facts.len(), receipts.runs.len());
+    for (fact, run) in facts.iter().zip(&receipts.runs) {
+        assert!(fact.configuration == run.config);
+    }
 }

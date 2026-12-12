@@ -99,15 +99,35 @@ fn the_producer_gives_facts_for_the_native_workspace() {
         .produce(&root, &root.join("src/native/Cargo.toml"), &cache)
         .map_err(|e| e.describe())
         .unwrap();
-    // The three fixed configurations, and each feature of a member alone (the native workspace has seven;
-    // `test-parse-count` and `test-rule-count` came with 9a509e077 and 32c5b943a, after the count of 9).
-    let names: Vec<String> = made.runs.iter().map(|run| run.config.cfg_name()).collect();
+    // Cargo lists only workspace packages with --no-deps. Their features change with the manifests.
+    let output = Command::new("cargo")
+        .current_dir(root.join("src/native"))
+        .args(["metadata", "--locked", "--no-deps", "--format-version=1"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let metadata: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut features = Vec::new();
+    for package in metadata["packages"].as_array().unwrap() {
+        let name = package["name"].as_str().unwrap();
+        for feature in package["features"].as_object().unwrap().keys() {
+            if feature != "default" {
+                features.push((name, feature));
+            }
+        }
+    }
+    features.sort_unstable();
+    let names: Vec<_> = made.runs.iter().map(|run| run.config.cfg_name()).collect();
     assert_eq!(
         names[..3],
         ["default", "no-default-features", "all-features"]
     );
-    assert_eq!(names.len(), 10, "{names:?}");
-    assert!(names[3..].iter().all(|n| n.starts_with("feature:")));
+    let expected: Vec<_> = features
+        .into_iter()
+        .map(|(name, feature)| format!("feature:{name}/{feature}"))
+        .collect();
+    assert_eq!(names[3..], expected);
     write("native.json", made);
 }
 
