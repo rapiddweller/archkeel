@@ -18,7 +18,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
 
 /// The functions that write an attribute by a name in an argument.
-const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
+pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
 
 /// The attribute names that the files store, or every name.
 #[derive(Default)]
@@ -51,6 +51,32 @@ impl ClassWrites {
         Walk(self).visit_body(&tree.body);
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
         self.namespace |= imports_from(tree, "sys", "modules");
+    }
+
+    /// A local construction is usable only if the class has no executable
+    /// hooks and a write through another name cannot change the result.
+    pub(super) fn preserves_instance(&self, node: &ruff_python_ast::StmtClassDef) -> bool {
+        ![
+            "__new__",
+            "__class__",
+            "__getattribute__",
+            "__bases__",
+            "__init__",
+        ]
+        .iter()
+        .any(|name| self.can_write(name))
+            && node.arguments.is_none()
+            && node.decorator_list.is_empty()
+            && node.body.iter().all(|stmt| match stmt {
+                Stmt::FunctionDef(f) => {
+                    f.decorator_list.is_empty()
+                        && !f.name.as_str().starts_with("__")
+                        && !self.can_write(f.name.as_str())
+                }
+                Stmt::Pass(_) => true,
+                Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
+                _ => false,
+            })
     }
 
     /// True when a class namespace can get `name` after the class statement.
@@ -239,11 +265,16 @@ impl Walk<'_> {
     }
 }
 
+pub(super) fn imported_writer(data: &archkeel_facts::data::ImportData) -> bool {
+    data.target_module.as_str() == "builtins"
+        && data.symbol.as_deref().is_some_and(|s| WRITERS.contains(&s))
+}
+
 /// True for `setattr`, `delattr` or an attribute `__setattr__` or `__delattr__`.
-fn writer(expr: &Expr) -> bool {
+pub(super) fn writer(expr: &Expr) -> bool {
     match expr {
         Expr::Name(name) => WRITERS[..2].contains(&Name::as_str(&name.id)),
-        Expr::Attribute(node) => WRITERS[2..].contains(&Identifier::as_str(&node.attr)),
+        Expr::Attribute(node) => WRITERS.contains(&Identifier::as_str(&node.attr)),
         _ => false,
     }
 }

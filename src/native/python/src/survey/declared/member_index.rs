@@ -7,11 +7,12 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::module::builtin_roles::{self, Role};
+use crate::survey::class_writes::ClassWrites;
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::ids::FactId;
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
-use ruff_python_ast::Expr;
+use ruff_python_ast::{Expr, Stmt};
 
 use super::super::found::Found;
 use crate::module::Module;
@@ -56,6 +57,7 @@ pub(super) fn is_unshadowed_non_local_call(
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
     pub class: bool,
+    pub(super) default_instance: bool,
     pub function: bool,
     pub(super) direct_function: Option<FactId>,
 }
@@ -148,6 +150,7 @@ pub(crate) struct Context<'a> {
     pub(super) returns: HashMap<String, TypeRef>,
     pub(super) names: HashMap<String, HashSet<String>>,
     pub(super) fields: HashMap<String, HashMap<String, TypeRef>>,
+    pub(super) writer_aliases: HashMap<String, HashSet<String>>,
     pub(super) unconstructible: HashSet<String>,
 }
 
@@ -160,6 +163,7 @@ impl<'a> Context<'a> {
         records: &[Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
         (targets, written): (&[Target], &HashSet<String>),
+        writes: &ClassWrites,
     ) -> Self {
         let mut index = Self {
             binders: modules
@@ -177,9 +181,25 @@ impl<'a> Context<'a> {
         index.collect_imports(records, (sole, ambiguous), (targets, written));
         resolve_reexports(&mut index.imports);
         for item in found {
-            index.index_annotations(&modules[item.index], item);
+            let module = &modules[item.index];
+            index.index_annotations(module, item);
+            index.index_constructors(module, writes);
         }
         index
+    }
+
+    fn index_constructors(&mut self, module: &Module, writes: &ClassWrites) {
+        // An imported writer can change the allocator or class through an alias.
+        if self.writer_aliases.contains_key(&module.name) {
+            return;
+        }
+        for stmt in &module.tree.body {
+            let Stmt::ClassDef(node) = stmt else { continue };
+            let target = format!("{}.{}", module.name, node.name);
+            if let Some(sym) = self.symbols.get_mut(&target) {
+                sym.default_instance = sym.class && writes.preserves_instance(node);
+            }
+        }
     }
 
     fn index_record(&mut self, record: &Record<SymbolFact>, written: &HashSet<String>) {
@@ -199,6 +219,7 @@ impl<'a> Context<'a> {
                 _ => (false, false, None),
             };
             let sym = Sym {
+                default_instance: false,
                 class,
                 function,
                 direct_function,
@@ -254,13 +275,19 @@ impl<'a> Context<'a> {
             .collect();
         for record in records {
             let data = record.data.data();
+            let Some(binding_name) = &data.binding else {
+                continue;
+            };
+            if crate::survey::class_writes::imported_writer(data) {
+                self.writer_aliases
+                    .entry(data.source_module.as_str().to_owned())
+                    .or_default()
+                    .insert(binding_name.clone());
+            }
             let id = record.id.as_str();
             if !sole.contains(id) || ambiguous.contains(id) || data.under_type_checking {
                 continue;
             }
-            let Some(binding_name) = &data.binding else {
-                continue;
-            };
             let target = target_map.get(&record.id).copied();
             if let Some(symbol) = data
                 .symbol

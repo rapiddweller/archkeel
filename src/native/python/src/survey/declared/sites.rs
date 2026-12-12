@@ -69,6 +69,8 @@ pub(crate) fn site_records(
     let stable = stable_namespace && !binders.accesses_namespace;
     // At module scope keep local members and uncertain accesses through module bindings. The inventory counts
     // other top-level calls. A module has no enclosing function or hidden module imports.
+    let writers = context.writer_aliases.get(&module.name);
+    let module_uses = AttributeUses::of(&module.tree.body, writers);
     for source in found.sources.iter().map(Some).chain([None]) {
         let body = source.map_or(&module.tree.body, |source| &source.node.body);
         let params = source
@@ -83,7 +85,8 @@ pub(crate) fn site_records(
             local_bindings.bind_parameters(source.node, &hidden, source.is_method, binders);
             hidden.extend(params.iter().cloned());
         }
-        let attr_uses = AttributeUses::of(body);
+        let local_uses = source.map(|_| AttributeUses::of(body, writers));
+        let attr_uses = local_uses.as_ref().unwrap_or(&module_uses);
         let reading = Reading {
             context,
             module: &module.name,
@@ -91,7 +94,8 @@ pub(crate) fn site_records(
             hidden: &hidden,
             annotation_hidden: source.map_or(&empty, |s| &s.annotation_hidden),
             local_bindings: &local_bindings,
-            attr_uses: &attr_uses,
+            attr_uses,
+            module_uses: &module_uses,
         };
         let uses = Uses::in_body(body);
         let stored = source
@@ -201,6 +205,7 @@ struct Reading<'a> {
     annotation_hidden: &'a HashSet<String>,
     local_bindings: &'a LocalBindings<'a>,
     attr_uses: &'a AttributeUses<'a>,
+    module_uses: &'a AttributeUses<'a>,
 }
 
 impl Reading<'_> {
@@ -247,6 +252,7 @@ impl Reading<'_> {
             annotation_hidden: self.annotation_hidden,
             bindings: self.local_bindings,
             attr_uses: self.attr_uses,
+            module_uses: self.module_uses,
         }
         .resolve_attr(attr)
     }

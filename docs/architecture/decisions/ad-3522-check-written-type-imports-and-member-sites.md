@@ -57,3 +57,20 @@ A quoted type has no proven binding here. A local assignment can hide a module n
 This is evidence about declarations. Runtime changes to mutable values remain outside
 the type proof. The re-export CLI tests check the allowed member, its forbidden sibling,
 shadowing, quoted types and variadic parameters.
+
+## Local instances and changed receivers
+
+For an untyped local variable, accept a sole construction of a plain class in the same
+module only if the class has no base, decorator or special method. Use the existing
+class write inventory to exclude changed allocation, class identity and methods.
+A possible write through an unknown name can keep unrelated local constructions open.
+An imported constructor does not supply this proof.
+
+Record attribute writes and deletes in the body that already collects reads. A changed
+member, a changed class or an alias that can write the receiver can invalidate the target.
+Keep the access site undecided. A separate proven violation still takes precedence.
+This is a body-wide test. It can hold a read before a later write. It does not follow
+arbitrary value flow, containers or effects in called functions.
+
+The Orders matrix compares M-local-member with M-replaced-member. Both activate a type
+grant. Check REQUIRES-COMPLETE separately from the hygiene holds and the write window.
