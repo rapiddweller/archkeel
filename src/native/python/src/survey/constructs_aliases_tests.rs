@@ -175,3 +175,54 @@ fn unrelated_shadowed_or_scoped_assignments_do_not_expose_constructs() {
         );
     }
 }
+
+#[test]
+fn calls_keep_the_written_alias_owner_and_site() {
+    use archkeel_facts::vocab::Signal;
+    use archkeel_facts::{CommonData, FactData};
+
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        (
+            "src/app/m.py",
+            concat!(
+                "from typing import cast as narrow\n",
+                "from importlib import import_module as load\n",
+                "def f(x):\n",
+                "    narrow(int, x)\n",
+                "    load(x)\n",
+                "    setattr(x, '__dict__', {})\n",
+            ),
+        ),
+    ]);
+    assert_eq!(found.signals.len(), 2);
+    for (name, signal, line) in [
+        ("narrow", Signal::CastCall, 4),
+        ("load", Signal::DynamicImport, 5),
+    ] {
+        let row = found
+            .signals
+            .iter()
+            .find(|r| r.data.wire_kind() == signal.as_str())
+            .unwrap();
+        let data = row.data.data();
+        assert_eq!(data.signal, signal);
+        assert_eq!(data.expression.as_deref(), Some(name));
+        assert_eq!(data.owner, "app.m.f");
+        assert!(found
+            .evidence
+            .iter()
+            .any(|e| e.id == row.evidence_ids[0] && e.line == line && e.column == 4));
+    }
+    for (tag, col) in [("dunder_dict", 15), ("setattr", 4)] {
+        let row = found
+            .constructs
+            .iter()
+            .find(|row| row.title == format!("app.m.f uses {tag}"))
+            .unwrap();
+        assert!(found
+            .evidence
+            .iter()
+            .any(|e| e.id == row.evidence_ids[0] && e.line == 6 && e.column == col));
+    }
+}

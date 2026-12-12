@@ -90,11 +90,8 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if matches!(stmt, Stmt::Assert(_)) {
-            let place = self.rows.module.location(stmt);
-            let evidence = self.rows.module.evidence(self.rows.evidence, stmt);
             self.rows.record(
-                place,
-                evidence,
+                stmt,
                 "assert_statement",
                 "assert",
                 ConstructFact::AssertStatement(PlainConstructData {
@@ -132,11 +129,12 @@ impl<'a> Visitor<'a> for Walk<'_> {
         let ExceptHandler::ExceptHandler(node) = handler;
         let broad = node.type_.as_deref().is_none_or(|expr| self.broad(expr));
         if broad {
-            self.rows.construct(
+            let name = Construct::BroadExcept.word();
+            self.rows.record(
                 handler,
-                "broad_except",
-                "broad_except",
-                ConstructFact::BroadExcept,
+                name,
+                name,
+                ConstructFact::BroadExcept(self.rows.data(name)),
             );
         } else {
             self.rows.hide(Construct::BroadExcept, handler);
@@ -161,18 +159,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.rows.hide(Construct::StringLiteralCompare, expr);
             }
             if node.attr.as_str() == "__dict__" {
-                let place = self.rows.module.location(&node.attr);
-                let evidence = self.rows.module.evidence(self.rows.evidence, &node.attr);
-                self.rows.record(
-                    place,
-                    evidence,
-                    "dunder_dict",
-                    "dunder_dict",
-                    ConstructFact::DunderDict(PlainConstructData {
-                        construct: "dunder_dict".to_owned(),
-                        owner: self.rows.owner.clone(),
-                    }),
-                );
+                self.rows.dunder_dict(&node.attr);
             }
         }
         if let Expr::Lambda(lambda) = expr {
@@ -276,24 +263,20 @@ impl Walk<'_> {
         let imported = self.imported_callable(expr, call);
         if self.is_loader(call, imported) {
             self.consumed.insert(span(&*call.func));
-            self.rows.call_signal(
+            self.rows.signal(
                 expr,
-                &call.func,
                 "dynamic_import",
                 "dynamic_import",
-                Signal::DynamicImport,
-                SignalFact::DynamicImport,
+                SignalFact::DynamicImport(self.rows.call_data(&call.func, Signal::DynamicImport)),
             );
         }
         if self.is_cast(call, imported) {
             self.consumed.insert(span(&*call.func));
-            self.rows.call_signal(
+            self.rows.signal(
                 expr,
-                &call.func,
                 "cast_call",
                 "cast",
-                Signal::CastCall,
-                SignalFact::CastCall,
+                SignalFact::CastCall(self.rows.call_data(&call.func, Signal::CastCall)),
             );
         }
         let Some(builtin) = self
@@ -314,18 +297,28 @@ impl Walk<'_> {
 
     fn builtin_site(&mut self, expr: &Expr, builtin: Construct) {
         match builtin {
-            Construct::Vars => {
-                self.rows
-                    .construct(expr, "vars_call", "vars", ConstructFact::VarsCall)
-            }
+            Construct::Vars => self.rows.record(
+                expr,
+                "vars_call",
+                builtin.word(),
+                ConstructFact::VarsCall(self.rows.data(builtin.word())),
+            ),
             Construct::Getattr => self.rows.getattr(expr),
             Construct::Setattr => {
-                self.rows
-                    .construct(expr, "setattr_call", "setattr", ConstructFact::SetattrCall);
+                self.rows.record(
+                    expr,
+                    "setattr_call",
+                    builtin.word(),
+                    ConstructFact::SetattrCall(self.rows.data(builtin.word())),
+                );
             }
             Construct::Delattr => {
-                self.rows
-                    .construct(expr, "delattr_call", "delattr", ConstructFact::DelattrCall);
+                self.rows.record(
+                    expr,
+                    "delattr_call",
+                    builtin.word(),
+                    ConstructFact::DelattrCall(self.rows.data(builtin.word())),
+                );
             }
             Construct::Hasattr => self.rows.signal(
                 expr,
