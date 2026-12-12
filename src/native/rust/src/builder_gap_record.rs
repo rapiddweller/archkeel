@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 
 use archkeel_facts::data::GapData;
-use archkeel_facts::identity::{stable_key, Part};
 use archkeel_facts::ids::{EvidenceId, ModuleName};
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
@@ -26,14 +25,18 @@ pub(super) struct CompactPairGap {
 
 impl CompactPairGap {
     pub(super) fn to_record(&self, strings: &[String]) -> Record<GapFact> {
-        let dimension = self
+        let source = pool_str(strings, self.source);
+        let reason = pool_str(strings, self.reason);
+        let evidence = pool_str(strings, self.evidence);
+        let mut data = GapData::at(reason, pool_str(strings, self.target));
+        data.source_module = Some(ModuleName::new(source));
+        data.dispatch = self.dispatch;
+        data.no_name_route = self.no_name_route;
+        data.resolution_dimension = self
             .runtime_effects
             .then_some(ResolutionDimension::RuntimeEffects);
-        let mut record = compact_gap_record(
-            strings,
-            (self.source, self.target, self.reason, self.evidence),
-            (self.dispatch, dimension, self.no_name_route, false),
-        );
+        let mut record =
+            Record::unknown_gap(reason, Some(evidence), source, GapFact::CollectionGap(data)).1;
         record.evidence_ids.extend(
             self.other_calls
                 .iter()
@@ -43,63 +46,7 @@ impl CompactPairGap {
     }
 }
 
-/// Compact named-site gap streamed into the reply without bulk `Record` allocation (#1942).
-pub(super) struct CompactNamedSite {
-    pub(super) source: u32,
-    pub(super) target: u32,
-    pub(super) reason: u32,
-    pub(super) evidence: u32,
-    pub(super) no_name_route: bool,
-}
-
-impl CompactNamedSite {
-    pub(super) fn to_record(&self, strings: &[String]) -> Record<GapFact> {
-        compact_gap_record(
-            strings,
-            (self.source, self.target, self.reason, self.evidence),
-            (
-                false,
-                Some(ResolutionDimension::Imports),
-                self.no_name_route,
-                true,
-            ),
-        )
-    }
-}
-
-/// Sort key matching `UNKNOWN-<16 hex>` lexicographical order without holding all `Record`s.
-pub(super) fn unknown_id_key(reason: &str, evidence: &str, source: &str) -> u64 {
-    stable_key(&[Part::Text(reason), Part::Text(evidence), Part::Text(source)])
-}
-
-fn compact_gap_record(
-    strings: &[String],
-    (source, target, reason, evidence): (u32, u32, u32, u32),
-    (dispatch, resolution_dimension, no_name_route, source_resolution): (
-        bool,
-        Option<ResolutionDimension>,
-        bool,
-        bool,
-    ),
-) -> Record<GapFact> {
-    let source = pool_str(strings, source);
-    let target = pool_str(strings, target);
-    let reason = pool_str(strings, reason);
-    let evidence = pool_str(strings, evidence);
-    let mut data = GapData::at(reason, target);
-    data.source_module = Some(ModuleName::new(source));
-    data.dispatch = dispatch;
-    data.no_name_route = no_name_route;
-    data.resolution_dimension = resolution_dimension;
-    let fact = if source_resolution {
-        GapFact::SourceResolutionGap(data)
-    } else {
-        GapFact::CollectionGap(data)
-    };
-    Record::unknown_gap(reason, Some(evidence), source, fact).1
-}
-
-pub(super) fn pool_str(strings: &[String], id: u32) -> &str {
+fn pool_str(strings: &[String], id: u32) -> &str {
     usize::try_from(id)
         .ok()
         .and_then(|s| strings.get(s))

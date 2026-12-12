@@ -282,21 +282,6 @@
           }
         },
         {
-          "name": "stable_key",
-          "binding": "native.archkeel_facts.identity:stable_key",
-          "signature": {
-            "parameters": [
-              {
-                "name": "parts",
-                "type": {
-                  "list": "Part"
-                }
-              }
-            ],
-            "returns": "integer"
-          }
-        },
-        {
           "name": "string",
           "binding": "native.archkeel_facts.pyrepr:string",
           "signature": {

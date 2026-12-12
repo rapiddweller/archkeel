@@ -57,7 +57,6 @@ pub(crate) struct Collected {
     pub imports: Vec<Record<ImportFact>>,
     pub symbols: Vec<Record<SymbolFact>>,
     pub gaps: Vec<Record<GapFact>>,
-    named_sites: Builder,
     pub selected_files: Vec<String>,
     pub files_read: usize,
     pub evidence: Vec<Evidence>,
@@ -119,7 +118,6 @@ impl Collected {
             imports,
             symbols,
             gaps,
-            named_sites,
             selected_files,
             files_read,
             evidence,
@@ -133,7 +131,6 @@ impl Collected {
                 calls,
                 imports,
                 symbols,
-                named_sites,
                 tail: Tail {
                     measures: None,
                     selected_files,
@@ -150,7 +147,6 @@ struct Records {
     calls: Vec<Record<CallFact>>,
     imports: Vec<Record<ImportFact>>,
     symbols: Vec<Record<SymbolFact>>,
-    named_sites: Builder,
     tail: Tail,
 }
 
@@ -160,15 +156,11 @@ impl Records {
             calls,
             imports,
             symbols,
-            named_sites,
             tail,
         } = self;
         writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
         writer.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
-        writer.write_typed_section::<GapFact>(|out| {
-            out.write_all(&tail.gaps);
-            named_sites.stream_named_sites(&mut |record| out.write(record));
-        })?;
+        writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
         writer.write_typed_section::<CallFact>(|out| out.write_all(&calls))?;
         Ok(tail)
     }
@@ -187,7 +179,7 @@ impl Builder {
         let files_read = walked.modules.len() + self.manifests.len();
         // Drop parsed module trees before materializing gap records (#1942).
         drop(walked);
-        let (gaps, named_sites) = self.take_gaps_and_named_sites();
+        let gaps = self.take_gaps();
         let Self {
             evidence,
             mut files,
@@ -225,7 +217,6 @@ impl Builder {
             imports,
             symbols,
             gaps,
-            named_sites,
             selected_files: selected,
             files_read,
             evidence: evidence.into_values().collect(),

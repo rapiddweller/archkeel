@@ -52,19 +52,10 @@ fn stable_digest(parts: &[Part<'_>]) -> [u8; 32] {
 
 /// `archkeel.ir.facts.stable_id`: the prefix and 16 hex digits of SHA-256 over the parts.
 pub fn stable_id(prefix: &str, parts: &[Part<'_>]) -> String {
-    let digest = stable_digest(parts);
-    let mut out = String::with_capacity(prefix.len() + 1 + 16);
-    out.push_str(prefix);
-    out.push('-');
-    for byte in &digest[..8] {
-        use std::fmt::Write;
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+    format!("{prefix}-{:016x}", stable_key(parts))
 }
 
-/// The 64-bit big-endian prefix of `stable_id`, giving identical sort order without string formatting.
-pub fn stable_key(parts: &[Part<'_>]) -> u64 {
+fn stable_key(parts: &[Part<'_>]) -> u64 {
     let digest = stable_digest(parts);
     u64::from_be_bytes([
         digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
