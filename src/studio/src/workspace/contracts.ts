@@ -74,6 +74,8 @@ export interface EdgeBundle {
 // The published Target scope for the UML views, with the contract nodes and `requires` relations that the
 // Workspace requested for it.
 export interface DesignData {
+  /** Eligible providers in the current Explore scope. Null means the revision could not be matched. */
+  providers: readonly { item: StudioItem; names: readonly string[] }[] | null;
   scope: DesignScope | null;
   /** Dependencies with an end that the published tree lacks. */
   dropped: number;

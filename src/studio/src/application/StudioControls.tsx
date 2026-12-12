@@ -51,23 +51,32 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
   </>;
 }
 
-export function ExploreControls({ workspace, observedOnly, interfaces, declared, onInterfaces, onMap }: {
-  declared?: NonNullable<Workspace["design"]["scope"]>["interfaces"];
-  workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(): void; onMap(): void;
+export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap }: {
+  workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(id: string): void; onMap(): void;
 }) {
-  const { relationships } = workspace;
-  const names = workspace.status === "ready" && declared && "items" in declared ? declared.items.map(item => item.proposal ? item.name + " (planned)" : item.name) : [];
+  const { relationships, design: { providers, scope } } = workspace;
+  const first = providers?.[0];
+  const names = providers?.flatMap(provider => provider.names) ?? [];
   const dependencyView = !interfaces && workspace.facet !== "structure";
   const blocked = workspace.neighborRefusal;
   return <nav className="studio-workspace-nav" aria-label="Explore workspace">
     <div className="studio-workspace-tabs">
       <button type="button" id="explore-architecture" aria-pressed={!interfaces} onClick={onMap}>Architecture</button>
-      {workspace.artifact === "verification" && !observedOnly && (interfaces || declared?.state !== "empty") &&
-        <button type="button" id="explore-declared-interfaces" disabled={workspace.status !== "ready"} aria-pressed={interfaces} onClick={onInterfaces}
-          title={names.length ? names.join(", ") : "Check the evaluated contract for interfaces"}>
-          Interfaces{names.length > 0 && <span className="studio-interface-names"> · {names.slice(0, 2).join(", ")}{names.length > 2 && ` +${names.length - 2}`}</span>}
+      {workspace.artifact === "verification" && !observedOnly && (interfaces || first || providers === null) &&
+        <button type="button" id="explore-declared-interfaces" disabled={!first || workspace.status !== "ready"}
+          aria-pressed={interfaces} onClick={() => first && onInterfaces(first.item.id)}
+          title={first ? "Show declared interfaces from the evaluated contract" : "No matching evaluated contract is available"}>
+          Interfaces{first && <span className="studio-interface-names"> · {names.length === 1 ? names[0] : names.length}</span>}
         </button>}
     </div>
+    {interfaces && providers && providers.length > 1 && <label className="studio-provider">
+      Provider <select aria-label="Interface provider" value={scope?.owner.id ?? ""}
+        onChange={event => onInterfaces(event.currentTarget.value)}>
+        {providers.map(({ item, names }) => <option key={item.id} value={item.id}>
+          {item.display_name ?? item.name} · {names.length === 1 ? names[0] : `${names.length} interfaces`}
+        </option>)}
+      </select>
+    </label>}
     {!interfaces && relationships.length > 0 && <div className="studio-relationship-controls">
       <label id="map-facets">Relationship
         <select aria-label="Relationship type" value={workspace.facet}

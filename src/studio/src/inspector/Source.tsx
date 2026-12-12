@@ -118,7 +118,7 @@ export function OperationEvidence({ snapshot, revision, provider, interfaceName,
   if (!requested) return <button type="button" onClick={() => setRequested(true)}>Check implementation</button>;
   if (status === "loading" || status === "idle") return <p role="status">Loading implementation evidence…</p>;
   if (status !== "ready" || !result) return <p role="status">Implementation evidence: UNKNOWN.</p>;
-  return <div>
+  return <div className="inspector-evidence">
     <p>Implementation: {result.definition_evidence === "observed" && result.definition_id ? "observed definition" : "UNKNOWN"}.</p>
     {result.definition_evidence === "observed" && result.definition_id && result.source_evidence === "reference_published" && result.source_reference
       ? <Source key={result.source_reference} reference={result.source_reference} snapshot={snapshot} /> : <p>Source evidence: UNKNOWN.</p>}

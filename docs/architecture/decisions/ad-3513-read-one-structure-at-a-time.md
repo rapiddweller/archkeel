@@ -40,11 +40,18 @@ evaluated contract. The source view reads the cited snapshot and line.
 A click opens the declaration. The Members action opens the next scope.
 Missing evidence and incomplete coverage remain visible.
 
+Design and Explore use the same provider scope, UML board and inspector.
+The workspace resolves the interfaces once per set of contract documents.
+Explore offers providers in the current component and its direct children.
+A consumer can be outside this scope. The board shows one interface at a time.
+Only Explore links to measured implementation evidence for the evaluated revision.
+
 The shell owns the widths of Browse and Inspector. Each panel keeps its
 width while it is closed. A narrower screen limits the width. The shared
 theme tokens supply the colors for controls, diagrams and focused items.
 The ship in the header follows the project artwork.
 
-This change covers Explore and the shared Studio shell. It does not change the Design editor, the
+This change covers Explore, the UML board and the shared Studio shell.
+It does not change the contract writer, the
 language collectors or the verification rules. Existing snapshots retain
 the language summary that their producer wrote.

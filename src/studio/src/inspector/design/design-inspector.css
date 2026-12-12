@@ -57,8 +57,3 @@
 .di-disclosures { display: grid; gap: 6px; margin-top: 8px; }
 .di-disclosure { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-0); }
 .di-disclosure > summary { cursor: pointer; font-weight: 600; color: var(--ink); }
-
-.di-provider { padding: 8px 0; border-top: 1px solid var(--line); }
-.di-provider h3 { margin: 0 0 3px; font-size: 13px; }
-.di-provider .di-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 0; }
-.di-provider .di-note { margin: 0; flex-shrink: 0; }

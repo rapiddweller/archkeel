@@ -10,7 +10,6 @@ import {
   type ViewportState,
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
-export { useExploreInterfaceScope } from "./design-data.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useMapContents, useNeighborFocus } from "./map-scope.js";
@@ -35,11 +34,12 @@ interface WorkspaceOptions {
   artifactVersion: number;
   onPersistLayout: (positions: CardPositions, reset?: boolean) => void;
   contractFailed: boolean;
+  contractIssues: readonly unknown[]; interfaceProvider: string | null;
   interfaceAccess: InterfaceAccessScope | null;
 }
 
 export function useWorkspace({
-  artifact, active, contractSnapshot, rescanning, artifactVersion, onPersistLayout, contractFailed, interfaceAccess,
+  artifact, active, contractSnapshot, rescanning, artifactVersion, onPersistLayout, contractFailed, contractIssues, interfaceProvider, interfaceAccess,
 }: WorkspaceOptions): Workspace {
   const { kind, contract_revision: revision } = artifact;
   const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
@@ -85,10 +85,7 @@ export function useWorkspace({
     setState(previous => beginScope(previous, previous.target, previous.view, null, true));
   }, [artifactVersion]);
 
-  const designTree = useMemo(
-    () => (contractSnapshot ? treeFromContract(contractSnapshot, tree) : null),
-    [contractSnapshot, tree],
-  );
+  const designTree = useMemo(() => contractSnapshot ? treeFromContract(contractSnapshot, tree) : null, [contractSnapshot, tree]);
   const designSourceTree = designTree ?? (contractFailed ? tree : null);
   const activeTree = mode === "design" ? (designSourceTree ?? tree) : tree;
 
@@ -211,7 +208,9 @@ export function useWorkspace({
     void run();
   }, [reveal]);
   const design = useDesignData({
-    artifact: kind, mode, response, scope, tree: activeTree, treeError, view, revision, contractSnapshot,
+    artifact: kind, mode, response, scope, tree: mode === "design" ? activeTree : designTree, treeError, view, revision, contractSnapshot,
+    exploreOwner: relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined),
+    evaluated: !observedOnly ? verificationSummary?.contractRevision ?? null : null, contractIssues, interfaceProvider,
   });
   const { contents, levels } = useMapContents(response, selection);
   const relationships = useMemo(() => contents ? relationshipOptions(contents, kind) : [], [contents, kind]);

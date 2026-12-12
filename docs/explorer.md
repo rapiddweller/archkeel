@@ -26,8 +26,19 @@ on the loaded page, including files with no connections.
 
 A layer frame follows the contract. A directory frame follows the recorded path.
 Language marks summarize the recorded modules, including those in child components.
-**Interfaces** shows published contract interfaces when the evaluated revision is
-available. Public bindings and observed public symbols have separate labels.
+
+Choose **Interfaces** to open the same UML diagram as **Design → Interface**.
+Choose a provider in the current component or its direct children. If a
+provider declares several interfaces, select one above the diagram. A consumer
+outside this scope can appear on the diagram. It does not become a local provider.
+Select the interface joint or the operation card to inspect the signatures
+and data types. **Check implementation** requests evidence from the scan.
+**Open source** is available when the scan supplies a source reference.
+
+Design reads the live contract. Explore uses those declarations only when
+the full architecture revision matches the evaluated snapshot and the reader
+reports no issues. A declared grant does not establish an observed call.
+Public bindings and observed public symbols have separate labels.
 
 Keep the terminal open while you use the browser. Use `--no-open` to print the local
 address.
