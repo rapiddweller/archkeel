@@ -335,8 +335,25 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
     }
 }
 
+/// Only the immediate lookup in a two-statement body is independent of
+/// intervening effects, including callbacks, closures and escaped aliases.
+/// The caller separately proves the sole binding and default construction.
+fn immediate_receiver(body: &[Stmt]) -> Option<TextSize> {
+    let [Stmt::Assign(_), Stmt::Return(result)] = body else {
+        return None;
+    };
+    let Expr::Call(call) = result.value.as_deref()? else {
+        return None;
+    };
+    let Expr::Attribute(attr) = &*call.func else {
+        return None;
+    };
+    Some(attr.value.as_name_expr()?.start())
+}
+
 /// Parameter annotations and sole local bindings of one body.
 pub(super) struct LocalBindings<'a> {
+    pub(super) immediate_receiver: Option<TextSize>,
     pub param_annotations: HashMap<&'a str, &'a Expr>,
     pub first_param: Option<&'a str>,
     pub local_annotations: HashMap<&'a str, &'a Expr>,
@@ -396,6 +413,7 @@ impl<'a> LocalBindings<'a> {
             );
         }
         Self {
+            immediate_receiver: immediate_receiver(body),
             param_annotations: HashMap::new(),
             first_param: None,
             local_annotations,

@@ -75,6 +75,16 @@ def assert_last_call_undecided(result: dict[str, Any], source: str) -> None:
         ("delattr(session, 'create_tables')\n    return session.create_tables()", "UNKNOWN"),
         ("local = Local()\n    other(local)\n    return local.create_tables()", "UNKNOWN"),
         (
+            "local = Local()\n    change = lambda: other(local)\n"
+            "    change()\n    return local.create_tables()",
+            "UNKNOWN",
+        ),
+        (
+            "local = Local()\n    def change(): other(local)\n"
+            "    change()\n    return local.create_tables()",
+            "UNKNOWN",
+        ),
+        (
             "local = Local()\n    alias = local\n"
             "    other(alias)\n    return local.create_tables()",
             "UNKNOWN",
@@ -166,6 +176,17 @@ def test_reexported_writer_invalidates_receiver(
     result = verdict(release_core, root)
     assert_last_call_undecided(result, source)
     assert rows(result)["REQUIRES"] == "UNKNOWN"
+
+
+def test_method_can_expose_receiver_before_next_call(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "class Local:\n    def internal_reset(self): pass\n"
+        "    def change(self, callback): callback(self)\n"
+        "def use(other):\n    local = Local()\n    local.change(other)\n"
+        "    return local.internal_reset()\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    assert_last_call_undecided(result, source)
 
 
 def test_qualified_receiver(release_core: Path, tmp_path: Path) -> None:
