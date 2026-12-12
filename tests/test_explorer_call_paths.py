@@ -73,16 +73,19 @@ def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing:
     }
     populate(db, topology, tmp_path)
     answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))])
+    focused = paths(db, changes=[ChangedLines("main.py", ((3, 3),))], tests_only=True)
     mixed = paths(db, changes=[ChangedLines("main.py", ((1, 1), (3, 3)))])
     assert "changes_outside_recorded_definitions" in mixed["gaps"]
     db.close()
     if missing:
         assert not any(row["symbol"]["is_test"] for row in answer["items"])
         assert "unlinked_calls" in answer["gaps"]
+        assert focused["items"] == [] and "unlinked_calls" in focused["gaps"]
     else:
         assert len(answer["items"]) == 4
         (test,) = [row for row in answer["items"] if row["symbol"]["is_test"]]
         assert test["symbol"]["part"] == "shell"
+        assert focused["items"] == [test | {"changed_definition": answer["items"][0]["symbol"]}]
         assert len(test["calls"]) == 2
         connector = test["calls"][1]
         assert connector["connector"]["kind"] == "process"
@@ -105,6 +108,21 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
     populate(db, topology, tmp_path)
     changes = [ChangedLines(f"{k}.py", ((2, 2),)) for k in names if k != "test"]
     answer = paths(db, changes=changes)
+    focused = paths(db, changes=changes, tests_only=True)
+    assert "path_budget" not in focused["gaps"]
+    (test,) = focused["items"]
+    assert test["symbol"]["is_test"]
+    assert test["changed_definition"]["id"] == test["seed"]
+    edited_test = paths(db, changes=[ChangedLines("test.py", ((2, 2),))], tests_only=True)
+    assert edited_test["items"][0]["role"] == "seed"
+    assert edited_test["items"][0]["calls"] == []
+    # The candidate set cannot fit even the test definitions. The reverse
+    # search must still find a caller outside the forward query's limit.
+    db.execute("UPDATE element SET body=json_set(body,'$.is_test',1) WHERE id!=?", (test["seed"],))
+    monkeypatch.setattr("archkeel.explorer_call_paths._MAX_EDGES", 1)
+    limited = paths(db, changes=[changes[-1]], tests_only=True)
+    assert limited["items"] == [test]
+    assert "path_budget" in limited["gaps"]
     db.close()
     assert "path_budget" in answer["gaps"]
     seed, caller = answer["items"]

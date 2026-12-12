@@ -15,7 +15,7 @@ import tempfile
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from io import BufferedReader
 from pathlib import Path
@@ -42,6 +42,7 @@ _PARENT = ".."
 _WIN32 = "win32"
 _DRIVE_SEPARATOR = ":"
 _FILES = (_REGULAR, _EXECUTABLE)
+_PATCH = re.compile(rb"^diff --git (?:before|after)/([0-9]+) (?:before|after)/\1$")
 _HUNK = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _OID = re.compile(rb"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _Ranges = tuple[tuple[int, int], ...]
@@ -266,9 +267,9 @@ def _working_tree(repo: Path, *, pathspec: Sequence[str] = ()) -> dict[Path, _En
     return entries
 
 
-def _patch_input(source: Path, entry: _Entry | None, target: Path) -> str:
+def _patch_input(source: Path, entry: _Entry | None, target: Path) -> None:
     if entry is None or entry.mode not in _FILES:
-        return os.devnull
+        return
     if source.parent.resolve() != source.parent:
         raise ImpactGitError(f"a diff input has a linked parent: {source}")
     info = source.lstat()
@@ -279,51 +280,53 @@ def _patch_input(source: Path, entry: _Entry | None, target: Path) -> str:
     with target.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").digest() != entry.digest:
             raise ImpactGitError(f"a diff input changed during analysis: {source}")
-    return target.name
 
 
-def _ranges(
-    scratch: Path,
-    before: Path,
-    old: _Entry | None,
-    after: Path,
-    new: _Entry | None,
-) -> tuple[_Ranges, _Ranges]:
-    if old is not None and new is not None and old.mode == new.mode and old.digest == new.digest:
-        return (), ()
-    left = _patch_input(before, old, scratch / "before")
-    right = _patch_input(after, new, scratch / "after")
-    if left == right:
-        return (), ()
-    patch = read_git(
-        scratch,
-        [
-            "diff",
-            "--no-index",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-color",
-            "--diff-algorithm=myers",
-            "--no-indent-heuristic",
-            "--unified=0",
-            "--",
-            left,
-            right,
-        ],
-        diff=True,
-    )
-    before_ranges: list[tuple[int, int]] = []
-    after_ranges: list[tuple[int, int]] = []
-    for line in patch.split(_LF):
-        match = _HUNK.match(line)
-        if match:
-            a, ac, b, bc = match.groups()
-            for start, count, ranges in ((a, ac, before_ranges), (b, bc, after_ranges)):
-                length = int(count) if count else 1
-                if length:
-                    first = int(start)
-                    ranges.append((first, first + length - 1))
-    return tuple(before_ranges), tuple(after_ranges)
+def _read_patches(scratch: Path, changes: list[FileChange], expected: set[int]) -> None:
+    if not expected:
+        return
+    # Numeric file names keep arbitrary Git paths out of the patch grammar.
+    # Git sorts these names lexically, so associate each hunk by its header.
+    args = [
+        "diff",
+        "--no-index",
+        "--no-prefix",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--diff-algorithm=myers",
+        "--no-indent-heuristic",
+        "--unified=0",
+        "--",
+        "before",
+        "after",
+    ]
+    ranges: dict[int, tuple[list[tuple[int, int]], list[tuple[int, int]]]] = {}
+    current = None
+    with tempfile.TemporaryFile() as patch:
+        read_git(scratch, args, diff=True, output=patch)
+        patch.seek(0)
+        for line in patch:
+            if line.startswith(b"diff --git "):
+                header = _PATCH.match(line)
+                if not header or (index := int(header[1])) not in expected:
+                    raise ImpactGitError("unexpected Git patch header")
+                expected.remove(index)
+                current = ranges[index] = ([], [])
+            elif match := _HUNK.match(line):
+                if current is None:
+                    raise ImpactGitError("Git hunk has no file header")
+                a, ac, b, bc = match.groups()
+                for start, count, spans in ((a, ac, current[0]), (b, bc, current[1])):
+                    length = int(count) if count else 1
+                    if length:
+                        first = int(start)
+                        spans.append((first, first + length - 1))
+    if expected:
+        raise ImpactGitError("Git did not compare all changed files")
+    for index, (old, new) in ranges.items():
+        changes[index] = replace(changes[index], before_ranges=tuple(old), after_ranges=tuple(new))
 
 
 def _renames(before: dict[Path, _Entry], after: dict[Path, _Entry]) -> dict[Path, Path]:
@@ -347,7 +350,10 @@ def _changes(
     before: dict[Path, _Entry],
     after: dict[Path, _Entry],
 ) -> tuple[FileChange, ...]:
-    scratch.mkdir()
+    left, right = scratch / "before", scratch / "after"
+    left.mkdir(parents=True)
+    right.mkdir()
+    expected: set[int] = set()
     renamed = _renames(before, after)
     destinations = set(renamed.values())
     changes = []
@@ -359,16 +365,23 @@ def _changes(
             continue
         if old == new:
             continue
-        old_ranges, new_ranges = _ranges(scratch, before_root / path, old, after_root / path, new)
+        old_blob = old.digest if old and old.mode in _FILES else None
+        new_blob = new.digest if new and new.mode in _FILES else None
+        if old_blob != new_blob:
+            index = len(changes)
+            _patch_input(before_root / path, old, left / str(index))
+            _patch_input(after_root / path, new, right / str(index))
+            expected.add(index)
         changes.append(
             FileChange(
                 path.as_posix() if old is not None else None,
                 path.as_posix() if new is not None else None,
-                old_ranges,
-                new_ranges,
+                (),
+                (),
                 "added" if old is None else "deleted" if new is None else "modified",
             )
         )
+    _read_patches(scratch, changes, expected)
     return tuple(changes)
 
 

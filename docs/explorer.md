@@ -415,6 +415,16 @@ Target and pinned sessions do not expose these tools.
    modified code. Each side gives its source digest and coverage gaps.
    Use `changed_file` with an exact comparison path to narrow a large diff.
 
+Use `change_impact(tests_only=true)` for the test list. Each side gives
+`affected_tests`, the number of distinct tests in the returned paths across
+all pages. One test can reach several changed definitions. Each caller row
+includes its `changed_definition`. A changed test itself is a seed with no
+calls. The file count stays visible. Omit the filter for the file rows.
+
+The test filter first follows resolved calls from tests. It can exclude a
+definition only if this forward search finishes. If the search reaches its
+limit, it only sets the search order. Each path still needs source evidence.
+
 | Mode | Base | Compared source |
 | --- | --- | --- |
 | `local` | HEAD | Working tree, including untracked files that Git accepts |
@@ -439,7 +449,10 @@ not install a package or update the lock.
 These queries use a session-local Discovery index that includes test sources.
 The index uses the snapshot store with a 1 GiB limit. It closes with the
 session and keeps temporary comparisons out of the Studio history.
-They check the input identity before each new analysis. They leave the
+They check the input identity before each new analysis. A comparison can
+reuse a staged index in the same connection if the selected revision, staged
+sources and collector settings match. Each new comparison checks the original
+source paths again. They leave the
 verification result and its rescan history intact. Follow `next_cursor` with
 the same arguments before starting another paged query. A search returns at
 most 1,000 definitions. Each traversal examines at most 10,000 relations and

@@ -208,6 +208,21 @@ def test_dependency_impact_follows_consumer_tests_to_both_source_states(
             ProjectRoot.of(consumer, None), release_core, False, dependency, lease
         )
         result = tools.change_impact("dependency", limit=100)
+        first = tools.change_impact("dependency", tests_only=True, limit=1)
+        (dependency / "src").mkdir()
+        (dependency / "test_pkg").rename(dependency / "src/test_pkg")
+        project = dependency / "pyproject.toml"
+        project.write_text(project.read_text() + 'python-source = "src"\n')
+        moved = tools.change_impact("dependency", tests_only=True)
+        assert moved["after"]["snapshot"] == first["after"]["snapshot"]
+        assert moved["analysis"] != first["analysis"]
+        assert any(
+            row["side"] == "after"
+            and row["changed_definition"]["location"]["path"] == "src/test_pkg/edited.py"
+            for row in moved["items"]
+        )
+        with pytest.raises(ValueError, match="arguments changed"):
+            tools.change_impact("dependency", tests_only=True, cursor=first["next_cursor"])
 
     assert result["before"]["revision"] == pinned
     assert result["after"]["revision"] == "working-tree"
@@ -292,6 +307,27 @@ def test_code_session_scans_only_the_requested_scope(
             assert any(
                 r.get("side") == "before" and r["symbol"]["is_test"] for r in result["items"]
             )
+            args = {"mode": "dependency", "tests_only": True}
+            focused = (await client.call_tool("change_impact", args)).structured_content
+            assert focused["files"] == 1
+            assert focused["before"]["affected_tests"] == 1
+            assert focused["after"]["affected_tests"] == 0
+            (test,) = focused["items"]
+            assert test["symbol"]["location"]["repository"] == str(consumer)
+            assert test["changed_definition"]["location"]["repository"] == str(dependency)
+            assert test["changed_definition"]["name"].endswith(".removed")
+            for side in ("before", "after"):
+                assert focused[side]["snapshot"] == result[side]["snapshot"]
+            _write(dependency, "test_pkg/old.py", "def removed():\n    return 2\n")
+            changed = (await client.call_tool("change_impact", args)).structured_content
+            assert changed["before"]["snapshot"] == result["before"]["snapshot"]
+            assert changed["after"]["snapshot"] != result["after"]["snapshot"]
+            assert changed["after"]["affected_tests"] == 1
+            _write(consumer, "tests/test_app.py", "def test_idle():\n    pass\n")
+            idle = (await client.call_tool("change_impact", args)).structured_content
+            assert idle["items"] == []
+            for side in ("before", "after"):
+                assert idle[side]["snapshot"] != changed[side]["snapshot"]
             refused = await client.call_tool("code_search", {"text": "run"}, raise_on_error=False)
             assert refused.is_error and "work budget" in refused.content[0].text
 

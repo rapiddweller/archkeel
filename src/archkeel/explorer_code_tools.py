@@ -47,6 +47,7 @@ class _CodeTools:
         self.index = open_code_index(project, binary, system, dependency, lease)
         self._lock = Lock()
         self._key = ""
+        self._args: tuple[object, ...] = ()
         self._result: Row = {}
         self._items: list[Row] = []
 
@@ -60,15 +61,20 @@ class _CodeTools:
             if not cursor:
                 answer = run()
                 rows = list(_records(answer.pop("items")))
-                self._key = hashlib.sha256(json.dumps([args, answer]).encode()).hexdigest()
+                # Staged sources can stay identical while their original paths change.
+                digest = hashlib.sha256(json.dumps([args, answer]).encode())
+                for row in rows:
+                    digest.update(json.dumps(row).encode())
+                self._key = digest.hexdigest()
+                self._args = args
                 self._result = answer
                 self._items = rows
             else:
                 token, sep, position = cursor.partition(":")
-                expected = hashlib.sha256(json.dumps([args, self._result]).encode()).hexdigest()
                 if not (
                     sep
-                    and token == self._key == expected
+                    and token == self._key
+                    and args == self._args
                     and position.isascii()
                     and position.isdecimal()
                     and len(position) <= 8
@@ -178,17 +184,19 @@ class _CodeTools:
         depth: int = 12,
         cursor: str = "",
         limit: int = 25,
+        tests_only: bool = False,
     ) -> Row:
         """Find changed definitions, callers and tests on both sides of a Git comparison.
 
         Use local (HEAD to disk), branch (target to disk from merge-base), mr (target,
         submitted head), version (pinned commit to disk) or dependency (operator-selected
         dependency). Use changed_file to select one exact comparison path.
+        Set tests_only for just the tests and their paths to changed definitions.
         Test paths are static. Check gaps on each side before relying on absence.
         """
         return self._page(
-            ("change_impact", mode, target, head, commit, depth, changed_file),
-            lambda: self.index.impact(mode, target, head, commit, depth, changed_file),
+            ("change_impact", mode, target, head, commit, depth, changed_file, tests_only),
+            lambda: self.index.impact(mode, target, head, commit, depth, changed_file, tests_only),
             cursor,
             limit,
         )

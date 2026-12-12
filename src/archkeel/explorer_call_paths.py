@@ -188,11 +188,11 @@ def _changed_symbols(
                 return
 
 
-def _prioritize_tests(db: sqlite3.Connection, starts: list[str]) -> None:
-    # A large diff can exhaust the answer budget on disconnected definitions.
-    # This ordering hint never replaces the evidence checks on each path.
-    if len(starts) <= _MAX_PATHS:
-        return
+def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -> list[str]:
+    # Only an exhausted forward search can exclude a seed. A partial set can
+    # order the reverse search, but cannot prove that a test has no path.
+    if not starts or (not focused and len(starts) <= _MAX_PATHS):
+        return starts
     reachable = db.execute(
         "WITH RECURSIVE reach(id) AS ("
         " SELECT id FROM element WHERE json_extract(body,'$.is_test')=1"
@@ -200,10 +200,12 @@ def _prioritize_tests(db: sqlite3.Connection, starts: list[str]) -> None:
         " WHERE r.kind='call' AND r.target IS NOT NULL"
         " AND json_extract(r.body,'$.resolution')='resolved' LIMIT ?"
         ") SELECT id FROM reach",
-        (_MAX_EDGES,),
+        (_MAX_EDGES + 1,),
     )
     candidates = {key for (key,) in reachable}
-    starts.sort(key=lambda key: key not in candidates)
+    if focused and len(candidates) <= _MAX_EDGES:
+        return [key for key in starts if key in candidates]
+    return sorted(starts, key=lambda key: key not in candidates)
 
 
 def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
@@ -255,6 +257,7 @@ def paths(
     changes: Iterable[ChangedLines] = (),
     inbound: bool = True,
     depth: int = 12,
+    tests_only: bool = False,
 ) -> Row:
     """Find one shortest measured path to each reachable symbol per starting definition."""
     if not 1 <= depth <= 32:
@@ -263,7 +266,7 @@ def paths(
     coverage = inventory(db, gaps)
     starts = [symbol] if symbol else list(_changed_symbols(db, changes, gaps))
     if inbound:
-        _prioritize_tests(db, starts)
+        starts = _test_candidates(db, starts, tests_only)
     items: list[Row] = []
     remaining = _MAX_EDGES
     for start in starts:
@@ -274,7 +277,8 @@ def paths(
         if len(items) >= _MAX_PATHS:
             gaps.add(_PATH_BUDGET)
             break
-        items.append({"role": "seed", "symbol": first, "calls": []})
+        if not tests_only or first["is_test"]:
+            items.append({"role": "seed", "symbol": first, "calls": []})
         pending: deque[tuple[str, list[Row]]] = deque([(start, [])])
         seen = {start}
         while pending:
@@ -310,14 +314,16 @@ def paths(
                     step[_CONNECTOR] = edge[_CONNECTOR]
                 chain = [step, *trail] if inbound else [*trail, step]
                 seen.add(key)
-                items.append(
-                    {
+                if not tests_only or node["is_test"]:
+                    item: Row = {
                         "role": "caller" if inbound else "callee",
                         "seed": start,
                         "symbol": node,
                         "calls": chain,
                     }
-                )
+                    if tests_only:
+                        item["changed_definition"] = first
+                    items.append(item)
                 pending.append((key, chain))
             if _PATH_BUDGET in gaps:
                 break

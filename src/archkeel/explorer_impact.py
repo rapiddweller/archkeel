@@ -41,12 +41,14 @@ def _origin(origins: Mapping[str, SourcePath], location: Row) -> Row:
 
 
 def _qualified(origins: Mapping[str, SourcePath], item: Row) -> Row:
-    symbol = _object(item["symbol"])
-    symbol["location"] = _origin(origins, _object(symbol["location"]))
+    for field in ("symbol", "changed_definition"):
+        if field in item:
+            symbol = _object(item[field])
+            item[field] = symbol | {"location": _origin(origins, _object(symbol["location"]))}
     calls = list(_records(item["calls"]))
     for step in calls:
         step["locations"] = [_origin(origins, place) for place in _records(step["locations"])]
-    return item | {"symbol": symbol, "calls": calls}
+    return item | {"calls": calls}
 
 
 def _snapshot(path: Path) -> SnapshotIdentity:
@@ -67,7 +69,7 @@ def open_code_index(
 
 
 class _CodeAnalysis:
-    """Hold only the current code index, separately from the contract verification history."""
+    """Keep code snapshots separate from contract verification history."""
 
     def __init__(
         self,
@@ -83,6 +85,7 @@ class _CodeAnalysis:
         self.dependency = dependency
         # Ephemeral worktree copies must not compete with pinned Studio history.
         self._cache = cache
+        self._comparison: dict[str, tuple[str, str, Path]] = {}
         self._active: tuple[SnapshotIdentity, Path] | None = None
         self._lease = ExitStack()
 
@@ -98,6 +101,29 @@ class _CodeAnalysis:
 
     def _build(self, project: ProjectRoot, lease: ExitStack, system: bool) -> Path:
         path, _ = prepare_code_index(project, self.binary, lease, cache=self._cache, system=system)
+        return path
+
+    def _staged_index(
+        self,
+        project: ProjectRoot,
+        lease: ExitStack,
+        system: bool,
+        side: str,
+        mode: str,
+        revision: str,
+    ) -> Path:
+        previous = self._comparison.get(side)
+        if previous is not None:
+            old_mode, old_revision, path = previous
+            if (old_mode, old_revision) == (mode, revision) and path.is_file():
+                # Disposable Git copies have a new commit date. The selected revision,
+                # staged file digests and collector policy identify their actual inputs.
+                saved = _snapshot(path)
+                now = current_identity(project, self.binary, discovery=True, system=system)
+                if now and (saved.contract, saved.source) == (now.contract, now.source):
+                    return path
+        path = self._build(project, lease, system)
+        self._comparison[side] = mode, revision, path
         return path
 
     def current(self) -> Path:
@@ -138,6 +164,7 @@ class _CodeAnalysis:
         commit: str | None,
         depth: int,
         changed_file: str = "",
+        tests_only: bool = False,
     ) -> Row:
         """Compare both scopes. A removed declaration can have callers only on the old side."""
         start = self._identity() if mode != ImpactMode.MR else None
@@ -150,15 +177,6 @@ class _CodeAnalysis:
             )
             if changed_file and not changes:
                 raise ValueError("the file is not in this comparison")
-            files: list[Row] = [
-                {
-                    "role": "file",
-                    "status": change.status,
-                    "before": change.before_path,
-                    "after": change.after_path,
-                }
-                for change in changes
-            ]
             rows: list[Row] = []
             if isinstance(diff, DependencyImpact):
                 sides.update(
@@ -177,28 +195,53 @@ class _CodeAnalysis:
                     config = (
                         diff.config if isinstance(diff, DependencyImpact) else self.project.config
                     )
-                    path = self._build(
-                        ProjectRoot.of(root, config), lease, self.system and not combined
+                    path = self._staged_index(
+                        ProjectRoot.of(root, config),
+                        lease,
+                        self.system and not combined,
+                        side,
+                        mode,
+                        revision,
                     )
                 identity = _snapshot(path)
                 with open_snapshot(path) as db:
-                    result = paths(db, changes=_changed(changes, side == _BEFORE), depth=depth)
+                    result = paths(
+                        db,
+                        changes=_changed(changes, side == _BEFORE),
+                        depth=depth,
+                        tests_only=tests_only,
+                    )
                 lease.close()
-                sides[side] = {
-                    "revision": revision,
-                    "source_digest": identity.source,
-                    "snapshot": path.stem,
-                    "coverage": result["coverage"],
-                    "gaps": result["gaps"],
-                }
+                tests: set[str] = set()
                 for item in _records(result["items"]):
                     if isinstance(diff, DependencyImpact):
                         origins = (
                             diff.before_provenance if side == _BEFORE else diff.after_provenance
                         )
                         item = _qualified(origins, item)
+                    symbol = _object(item["symbol"])
+                    if symbol.get("is_test") is True:
+                        tests.add(_text(symbol, "id"))
                     rows.append({"side": side, **item})
+                sides[side] = {
+                    "revision": revision,
+                    "source_digest": identity.source,
+                    "snapshot": path.stem,
+                    "coverage": result["coverage"],
+                    "gaps": result["gaps"],
+                    "affected_tests": len(tests),
+                }
             if start is not None and start != self._identity():
                 raise ValueError("worktree changed during the comparison")
-            rows.sort(key=lambda item: _object(item["symbol"]).get("is_test") is not True)
-            return {"mode": mode, "files": len(files), "items": rows + files, **sides}
+            if not tests_only:
+                rows.sort(key=lambda item: _object(item["symbol"]).get("is_test") is not True)
+                rows.extend(
+                    {
+                        "role": "file",
+                        "status": change.status,
+                        "before": change.before_path,
+                        "after": change.after_path,
+                    }
+                    for change in changes
+                )
+            return {"mode": mode, "files": len(changes), "items": rows, **sides}

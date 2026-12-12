@@ -19,6 +19,12 @@ A removed function still has callers on the old side. For one Python dependency,
 stage the same consumer with each package version. Require a pin, an explicit
 import layout and original source paths. An adjacent checkout proves no binding.
 
+Compare the changed blobs in one Git diff with numeric names. Check each
+header against the submitted pairs. Reject missing or duplicate pairs.
+Reuse a staged snapshot only within the connection for the same comparison
+mode, revision, content and collector policy. Bind page cursors to the actual
+rows because a package can move without changing its staged import paths.
+
 Use the indexed relation endpoints and a bounded queue. The search must stop
 on missing evidence and report partial results. A separate graph service or
 a second resolver would duplicate identities and would still need these

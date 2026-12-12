@@ -238,7 +238,13 @@ test('unrelated', () => 1);
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         result = api.change_impact()
+        focused = api.change_impact(tests_only=True, limit=1)
+        assert focused["total_returned_by_scan"] == 4
+        with pytest.raises(ValueError, match="arguments changed"):
+            api.change_impact(cursor=focused["next_cursor"])
         for side in ("before", "after"):
+            assert focused[side]["snapshot"] == result[side]["snapshot"]
+            assert focused[side]["affected_tests"] == 2
             cases = {
                 row["symbol"]["name"].split(".")[-1]: len(row["calls"])
                 for row in result["items"]

@@ -64,7 +64,8 @@ Start with `--code` for on-demand analysis without a verification snapshot.
 Check the expected root and `capabilities.code_analysis` in `session_info`.
 Use `code_search` to get a definition ID and snapshot. Pass both to
 `call_paths` and inspect the cited lines with `code_source`. Use
-`change_impact` for a Git comparison. Check both sides, the test markers,
+`change_impact` for a Git comparison. Use `tests_only=true` to see test paths
+and the distinct test count per side. Check both sides, the test markers,
 the limits and unresolved calls. Follow `next_cursor` before a new analysis.
 A static path cannot prove that a test ran. These queries refresh Discovery
 independently of the architecture verdict. Use `rescan` for a new verdict.

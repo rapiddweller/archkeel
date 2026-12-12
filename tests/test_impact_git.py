@@ -133,3 +133,25 @@ def test_uninitialized_submodule_uses_index_gitlink(repo: Path) -> None:
     _git(repo, "update-index", "--cacheinfo", f"160000,{changed},vendor")
     with prepare_impact(repo) as result:
         assert result.changes == (FileChange("vendor", "vendor", (), (), "modified"),)
+
+
+def test_multi_file_hunks_keep_the_right_source(repo: Path) -> None:
+    # Git sorts the generated 10 before 2. File contents can resemble headers.
+    for index in range(14):
+        (repo / f"case {index:02}.py").write_bytes(b"same\n" * index + b"old\n")
+    _commit(repo, "many inputs")
+    for index in range(14):
+        (repo / f"case {index:02}.py").write_bytes(
+            b"same\n" * index + b"diff --git before/1 after/1\n@@ -3 +8 @@"
+        )
+    (repo / "binary").write_bytes(b"\0bytes")
+    (repo / "empty").write_bytes(b"")
+    with prepare_impact(repo) as snapshot:
+        binary, *files, empty = snapshot.changes
+        assert binary == FileChange(None, "binary", (), (), "added")
+        assert empty == FileChange(None, "empty", (), (), "added")
+        assert len(files) == 14
+        for index, change in enumerate(files):
+            assert change.before_path == change.after_path == f"case {index:02}.py"
+            assert change.before_ranges == ((index + 1, index + 1),)
+            assert change.after_ranges == ((index + 1, index + 2),)

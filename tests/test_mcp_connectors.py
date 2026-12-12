@@ -72,6 +72,22 @@ def _assert_test_path(
     assert [step["locations"][0]["path"] for step in (first, connector)] == sites
 
 
+def _assert_changed_endpoint(root: Path, core: Path, endpoint: str, kind: str, test: str) -> None:
+    with ExitStack() as lease:
+        project = ProjectRoot.of(root, _PYTHON + "archkeel.toml")
+        tools = open_code_tools(project, core, True, None, lease)
+        answer = tools.change_impact(changed_file=endpoint, tests_only=True)
+        assert [row["side"] for row in answer["items"]] == ["before", "after"], answer
+        for row in answer["items"]:
+            assert answer[row["side"]]["affected_tests"] == 1
+            assert row["symbol"]["location"]["path"] == test
+            assert row["changed_definition"]["location"]["path"] == endpoint
+            first, connector = row["calls"]
+            assert first["callee"] == connector["caller"]
+            assert connector["callee"] == row["seed"]
+            assert connector["connector"]["kind"] == kind
+
+
 def test_http_needs_an_exact_service_and_route(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -121,6 +137,8 @@ def test_http_needs_an_exact_service_and_route(
     assert locations[connector["target"]["definition_evidence"]]["path"] == service
     _assert_test_path(root, release_core, "p.x.status", ".test_status", "http", [test, _TYPESCRIPT])
 
+    _write(root, {service: route.replace("True", "False")})
+    _assert_changed_endpoint(root, release_core, service, "http", test)
     _write(root, {_DEPLOYMENT: json.dumps({"http": [declaration, declaration | {"file": other}]})})
     ambiguous = _connector(_frame(root, release_core), "http")
     assert ambiguous["state"] == "gap"
@@ -192,6 +210,8 @@ def test_process_needs_one_declared_program_and_entry_point(
         root, release_core, ".main", ".test_worker", "process", [test, _PYTHON + "x.py"]
     )
 
+    _write(root, {_RUST: "fn main() { let _result = 1; }\n"})
+    _assert_changed_endpoint(root, release_core, _RUST, "process", test)
     duplicate = declaration | {"bin": "other"}
     _write(root, {_DEPLOYMENT: json.dumps({"processes": [declaration, duplicate]})})
     ambiguous = _connector(_frame(root, release_core), "process")
