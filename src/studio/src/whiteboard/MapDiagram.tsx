@@ -41,22 +41,26 @@ function InitialView({
   const { getNodes, getNodesBounds: boundsOf, setViewport, getViewport } = useReactFlow();
   const width = useStore(state => state.width);
   const height = useStore(state => state.height);
-  const [done, setDone] = useState(false);
+  const fittedSize = useRef<{ width: number; height: number } | null>(null);
   useEffect(() => {
     if (!initialized || !viewport || viewportRestoreKey === 0) return;
     void setViewport(viewport);
   }, [initialized, setViewport, viewport, viewportRestoreKey]);
   useEffect(() => {
-    if (!initialized || done || width === 0 || height === 0) return;
+    if (!initialized || width === 0 || height === 0) return;
+    // A focused diagram adapts to a moving divider. Preserve a saved free-pan view.
+    const previous = fittedSize.current;
+    if (previous && (!focusId || (previous.width === width && previous.height === height))) return;
     const top = getNodes().filter(node => !node.parentId);
     if (!top.length) return;
-    setDone(true);
+    fittedSize.current = { width, height };
     if (viewport) {
       void setViewport(viewport);
       return;
     }
     const bounds = getNodesBounds(top);
-    const fitted = getViewportForBounds(bounds, width, height, 0.06, fitViewOptions.maxZoom, fitViewOptions.padding);
+    const padding = focusId && Math.min(width / bounds.width, height / bounds.height) < 1 ? 0 : fitViewOptions.padding;
+    const fitted = getViewportForBounds(bounds, width, height, 0.06, fitViewOptions.maxZoom, padding);
     if (fitted.zoom >= READABLE_ZOOM) {
       void setViewport(fitted).then(() => onViewportChange?.(getViewport()));
       return;
@@ -73,7 +77,7 @@ function InitialView({
       : VIEW_MARGIN - bounds.x * READABLE_ZOOM;
     void setViewport({ x, y: VIEW_MARGIN - bounds.y * READABLE_ZOOM, zoom: READABLE_ZOOM })
       .then(() => onViewportChange?.(getViewport()));
-  }, [boundsOf, done, focusId, getNodes, getViewport, height, initialized, onViewportChange, setViewport, viewport, width]);
+  }, [boundsOf, focusId, getNodes, getViewport, height, initialized, onViewportChange, setViewport, viewport, width]);
   return null;
 }
 
@@ -256,7 +260,7 @@ function Diagram({
       </Panel>}
       <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${layout.nodes.length}`} viewport={neighborFocus === "all" ? getViewport?.() : null}
         viewportRestoreKey={viewportRestoreKey} onViewportChange={neighborFocus === "all" ? onViewportChange : undefined} />
-      <Background gap={20} color="var(--wb-dot, #344557)" />
+      <Background gap={20} color="var(--wb-dot)" />
       <Controls showInteractive={false} fitViewOptions={fitViewOptions}>
         {selected && <button className="react-flow__controls-button" type="button" onClick={focusSelected}
           aria-label="Fit selection and connected items" title="Fit selection and connected items">◎</button>}
@@ -267,8 +271,8 @@ function Diagram({
             title={showMiniMap ? "Hide minimap" : "Show minimap"}>🗺</button>}
       </Controls>
       {showMiniMap && (nodes.length > 40 || relations.length > denseRelationLimit) &&
-        <MiniMap pannable zoomable nodeColor="var(--wb-minimap-node, #52718b)"
-          maskColor="var(--wb-minimap-mask, #101923b3)" style={{ width: 150, height: 100 }} />}
+        <MiniMap pannable zoomable nodeColor="var(--wb-minimap-node)"
+          maskColor="var(--wb-minimap-mask)" style={{ width: 150, height: 100 }} />}
     </ReactFlow>
   </NodeActions.Provider>;
 }

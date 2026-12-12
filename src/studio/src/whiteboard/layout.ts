@@ -184,7 +184,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
           layoutOptions: {
             ...(relations.length || vertical ? dense : unlinked),
             ...(item.kind === "directory" && relations.length ? {
-              ...orthogonal, "elk.layered.spacing.nodeNodeBetweenLayers": "92",
+              ...orthogonal, "elk.layered.spacing.nodeNodeBetweenLayers": narrow ? "54" : "92",
             } : {}),
             ...partition,
             "elk.nodeSize.constraints": "MINIMUM_SIZE",
@@ -202,7 +202,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       if (item.module && !outside.has(item.id)) return { id: item.id, width: narrow ? 190 : 234,
         height: item.kind === "class" ? 138 : wide || detail ? 90 : 68, layoutOptions: partition };
       if (item.kind === "module" || item.kind === "directory") {
-        return { id: item.id, width: narrow ? 182 : 242, height: groups.has(parent) ? 70 : 82, layoutOptions: partition };
+        return { id: item.id, width: narrow ? 162 : 242, height: groups.has(parent) ? 70 : 82, layoutOptions: partition };
       }
       if (compact && !wide) return { id: item.id, width: outside.has(item.id) ? 128 : 158, height: 58, layoutOptions: partition };
       return { id: item.id, width: wide ? 388 : 180, height: wide ? 52 + 16 * Math.ceil(detail.length / 46) : 68,

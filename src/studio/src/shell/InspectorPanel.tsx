@@ -1,12 +1,13 @@
+import { Drawer } from "./Drawer.js";
 import { useRef, type ReactNode } from "react";
 
 type Panel = "inspector" | "contract" | "edit" | "changes";
 export type InspectorTab = Panel;
 
-export function InspectorPanel({ design, tab, onTab, inspector, contract, edit, changes, pending, hiddenOnSmallScreen }: {
+export function InspectorPanel({ treeOpen, design, tab, onTab, inspector, contract, edit, changes, pending, hiddenOnSmallScreen }: {
   tab: Panel; onTab(next: Panel): void;
   design: boolean; inspector: ReactNode; contract: ReactNode; edit: ReactNode; changes: ReactNode; pending: number;
-  hiddenOnSmallScreen: boolean;
+  treeOpen: boolean; hiddenOnSmallScreen: boolean;
 }) {
   const chosen = tab;
   const setChosen = onTab;
@@ -17,8 +18,7 @@ export function InspectorPanel({ design, tab, onTab, inspector, contract, edit, 
     edit: useRef<HTMLButtonElement>(null), changes: useRef<HTMLButtonElement>(null),
   };
   const labels = { inspector: "Inspector", contract: "Contract JSON", edit: "Edit", changes: `Changes (${pending})` };
-  return <aside id="selection-details" className={`studio-right${hiddenOnSmallScreen ? " studio-mobile-hidden" : ""}`}
-    aria-label="Inspector">
+  return <Drawer side="right" besideTree={treeOpen} hiddenOnSmallScreen={hiddenOnSmallScreen}>
     <div className="studio-panel-tabs" role="tablist" aria-label="Inspector tabs" onKeyDown={event => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
@@ -40,5 +40,5 @@ export function InspectorPanel({ design, tab, onTab, inspector, contract, edit, 
       <div hidden={panel !== "edit"}>{edit}</div>
       <div hidden={panel !== "changes"}>{changes}</div>
     </div>
-  </aside>;
+  </Drawer>;
 }

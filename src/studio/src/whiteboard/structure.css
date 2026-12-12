@@ -4,7 +4,7 @@
   border-bottom: 1px solid var(--wb-bar-border);
   color: var(--wb-muted);
 }
-.ak-structure-details span { margin-inline-start: 1em; color: var(--wb-warn); }
+.ak-structure-details > summary span { margin-inline-start: 1em; color: var(--wb-warn); }
 .ak-structure-details dl { display: grid; grid-template-columns: minmax(0, auto) max-content; gap: .3em 1em; width: fit-content; }
 .ak-structure-details dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .ak-inventory {
@@ -34,8 +34,7 @@
 .ak-inventory li > .ak-inventory-open { flex: none; color: var(--wb-focus); }
 li > .ak-inventory-open span { margin-left: 4px; }
 @media (max-width: 600px) {
-  .ak-inventory-item { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 9px; }
-  .ak-inventory-item small { grid-column: 2; margin-left: 0; }
+
   .ak-inventory li > button { min-height: 44px; }
 }
 
@@ -180,6 +179,7 @@ li > .ak-inventory-open span { margin-left: 4px; }
 @container (max-width: 930px) {
   .ak-file-nav { position: absolute; z-index: 4; width: 100%; flex-direction: row; align-items: center; gap: 6px; padding: 6px; box-sizing: border-box; }
   .ak-file-nav > input, .ak-file-nav > select { display: block; min-width: 0; width: 50%; margin: 0; padding: 6px; }
+  .ak-file-nav > select { display: flex; align-items: center; height: 34px; }
   .ak-file-nav > div { display: none; }
   .ak-file-nav + .ak-wb-stage { margin-top: 46px; }
 }
@@ -187,4 +187,26 @@ li > .ak-inventory-open span { margin-left: 4px; }
 @media (max-height: 680px) {
   .ak-wb:has(.ak-file-nav) .ak-owner strong { display: none; }
   .ak-wb:has(.ak-file-nav) :is(.ak-scope-toolbar, .ak-connection-toolbar, .ak-levels) { padding-block: 2px; min-height: 0; }
+}
+
+.ak-structure-details .ak-wb-summary {
+  display: grid;
+  gap: 12px;
+  width: min(460px, 94%);
+  color: var(--wb-muted);
+}
+.ak-scope-toolbar .ak-structure-details > :is(dl,div) { max-height: min(46vh, 420px); overflow: auto; }
+.ak-wb-summary .ak-wb-outside { border-block: 1px solid var(--wb-divider); padding-block: 10px; }
+.ak-wb-summary .ak-wb-outside summary { color: var(--wb-text); }
+.ak-wb-summary .ak-wb-outside dl { width: 100%; margin-bottom: 0; background: var(--wb-canvas); }
+.ak-wb-summary .ak-wb-outside dd { color: var(--wb-text); }
+.ak-inventory { container-type: inline-size; }
+.ak-inventory-item .ak-language-marks { flex-wrap: wrap; max-width: 100%; }
+@container (min-width: 640px) {
+  .ak-inventory-item:has(.ak-language-marks:not(:empty)) .ak-inventory-name { flex: 0 0 28%; }
+  .ak-inventory-item:has(.ak-language-marks:not(:empty)) small { flex: 1; }
+}
+@container (max-width: 639px) {
+  .ak-inventory-item { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px 8px; }
+  .ak-inventory-item small { grid-column: 2 / -1; margin: 0; }
 }

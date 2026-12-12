@@ -70,7 +70,5 @@
   scroll-margin-block: 64px;
 }
 @media (min-width: 901px) {
-  .studio-shell[data-context-open=true][data-tree-open=false][data-relationship-workspace=false] .studio-work-area:has(.inspector[data-code=true]) {
-    grid-template-columns: minmax(0,1fr) clamp(390px,45vw,800px);
-  }
+  .studio-right:has(.inspector[data-code=true]) { width: clamp(390px,45vw,800px); }
 }

@@ -12,6 +12,10 @@ Use `uv run archkeel studio --system` in a checkout with a connected system.
 Open **Explore** and choose a component. If a scope contains both components and
 files, use **Subcomponents** or **Modules** to switch between them. The breadcrumb
 returns to the enclosing scope. **Browse** opens the keyboard-accessible tree.
+Drag the inner edge of **Browse** or **Inspector** to change its width.
+You can also focus the divider and use the left and right arrow keys.
+Use Home and End for the limits. Double-click the divider or press Enter
+to restore the default width. The width lasts until you reload Studio.
 
 **Diagram** opens first for modules. The map shows imports when available,
 then calls. In large scopes, choose a file or directory in **Find file** to

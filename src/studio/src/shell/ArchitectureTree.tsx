@@ -1,3 +1,4 @@
+import { Drawer } from "./Drawer.js";
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { ArchitectureTree as PublishedTree } from "../workspace/architecture-tree.js";
 import type { Workspace } from "../workspace/contracts.js";
@@ -88,7 +89,7 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
     if (next) buttons.current.get(next)?.focus();
   }
 
-  return <aside className={`studio-left${hiddenOnSmallScreen ? " studio-mobile-hidden" : ""}`} id="architecture-tree">
+  return <Drawer side="left" hiddenOnSmallScreen={hiddenOnSmallScreen}>
     <div className="studio-left-head">
       <h2 className="studio-section-title" id="tree-title">Architecture tree</h2>
       <input type="search" aria-label="Find component" placeholder="Find component…" value={query}
@@ -137,5 +138,5 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
         <p>Stable IDs link the views. Directories define containment.</p>
       </div>
     </div>
-  </aside>;
+  </Drawer>;
 }

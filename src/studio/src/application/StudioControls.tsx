@@ -98,3 +98,18 @@ export function ExploreControls({ workspace, observedOnly, interfaces, declared,
     </div>}
   </nav>;
 }
+
+// Ship from docs/assets/archkeel-hero.svg, with the current theme's ink and keel.
+export function StudioBrand() {
+  return <strong className="studio-brand">
+    <svg aria-hidden="true" viewBox="82 294 410 120" width="70" height="22">
+      <g stroke="var(--accent)" strokeWidth="4" strokeLinecap="round"><path d="M114 346H186M88 369H162"/></g>
+      <path d="M186 382V352H212V330H270V300H336V330H394V346H482L440 382Z" fill="var(--surface-1)" stroke="currentColor" strokeWidth="4" strokeLinejoin="miter"/>
+      <path d="M270 330V382M336 330V382" stroke="currentColor" strokeWidth="4"/>
+      <g fill="var(--ink-muted)"><rect x="224" y="344" width="15" height="15"/><rect x="284" y="313" width="14" height="14"/><rect x="349" y="344" width="15" height="15"/></g>
+      <path d="M284 339h40M284 347h40M284 355h32" stroke="var(--ink-muted)" strokeWidth="3"/>
+      <path d="M116 399Q270 407 428 405L449 387H410V396H380V387H330V396H300V387H246V396H216V387H186V397Q150 399 116 399Z" fill="var(--accent)"/>
+    </svg>
+    ArchKeel<span>.</span> <b>Studio</b>
+  </strong>;
+}

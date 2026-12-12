@@ -17,7 +17,7 @@ import { useStory } from "../story/use-story.js";
 import type { InterfaceAccessScope, StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { ExploreControls, ExportButton, LiveRefreshButton } from "./StudioControls.js";
+import { ExploreControls, ExportButton, LiveRefreshButton, StudioBrand } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
@@ -291,7 +291,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
 
   return <ViolationContext.Provider value={violations}><div className="studio-shell" data-theme={theme} data-interface-workspace={!target && exploreInterfaces} data-relationship-workspace={!target && !exploreInterfaces && facet !== "structure"} data-tree-open={showTree} data-context-open={target || showInspector}>
     <header className="studio-top">
-      <strong className="studio-brand"><span aria-hidden="true">◈</span> ArchKeel <b>/</b> Studio</strong>
+      <StudioBrand />
       <div className="studio-mode" role="group" aria-label="Studio mode">
         {modes.map(({ id, label }) => {
           const refusal = modeRefusal(id, artifact.kind);
@@ -338,8 +338,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           setMoreOpen(!moreOpen);
         }}>More</summary>
         <div className="studio-more-items">
-
-          <button type="button" id="theme" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          <button type="button" id="theme" onClick={() => { setTheme(theme === "dark" ? "light" : "dark"); setMoreOpen(false); }}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
             {theme === "dark" ? "Light theme" : "Dark theme"}
           </button>
@@ -396,6 +395,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           if (event.key !== "Escape" || event.defaultPrevented) return;
           if (exploreInterfaces) setExploreInterfaces(false);
           else if (showInspector) setShowInspector(false);
+          else if (showTree) setShowTree(false);
           else if (scope.length > 1) workspace.up(scope.length - 2);
       }}>
         <ArchitectureTree workspace={workspace} context={designScope?.context ?? []} kind={kind}
@@ -434,7 +434,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               viewportRestoreKey={viewportRestoreKey}
               onViewportChange={vp => workspace.setViewport(exploreViewportKey, vp)} />) : null}
         </section>
-        <InspectorPanel design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
+        <InspectorPanel treeOpen={showTree} design={target} tab={tab} onTab={onTab} hiddenOnSmallScreen={!showInspector}
           inspector={target ? designScope ? <>
             <DesignInspector scope={designScope} selectedId={selectedId}
               selectedInterfaceId={workspace.interfaceId} onSelectInterface={workspace.selectInterface}

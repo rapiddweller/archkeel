@@ -40,6 +40,11 @@ evaluated contract. The source view reads the cited snapshot and line.
 A click opens the declaration. The Members action opens the next scope.
 Missing evidence and incomplete coverage remain visible.
 
-This change covers Explore. It does not change the Design editor, the
+The shell owns the widths of Browse and Inspector. Each panel keeps its
+width while it is closed. A narrower screen limits the width. The shared
+theme tokens supply the colors for controls, diagrams and focused items.
+The ship in the header follows the project artwork.
+
+This change covers Explore and the shared Studio shell. It does not change the Design editor, the
 language collectors or the verification rules. Existing snapshots retain
 the language summary that their producer wrote.
