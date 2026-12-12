@@ -624,7 +624,9 @@
         },
         {
           "type": "RulePremise",
-          "members": []
+          "members": [
+            "ExactSource"
+          ]
         },
         {
           "type": "RuleResult",
@@ -902,7 +904,9 @@
         },
         {
           "type": "Model",
-          "members": []
+          "members": [
+            "default_rules"
+          ]
         },
         {
           "type": "PairOrigin",

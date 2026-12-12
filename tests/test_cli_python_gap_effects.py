@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 import pytest
 from test_cli_native_python_imports import RULE, edit_json, project, rows, verdict
+from v6_projects import PYTHON_DEFAULTS
 from v6_projects import project as v6_project
 from v6_tree import node
 
@@ -254,6 +255,8 @@ def test_a_gap_holds_the_rules_that_read_its_effect_and_no_other_rule(
         if name == "no effect"
         else "PASS"
     )
+    code_held = name in {"star", "ambiguity", "no effect", "not found"}
+    expected.update(dict.fromkeys(PYTHON_DEFAULTS, "UNKNOWN" if code_held else "PASS"))
     assert rows(result) == expected, result
     statuses = set(expected.values())
     status = "FAIL" if "FAIL" in statuses else "UNKNOWN" if "UNKNOWN" in statuses else "PASS"
@@ -279,7 +282,7 @@ def test_the_report_names_for_each_held_rule_the_gaps_that_hold_it(
 ) -> None:
     frame = scanned(release_core, tmp_path, PLANTS["star"])["frame"]
     holds = frame["explain"]["holds"]
-    held = {"CLIENT-NO-SECRET", "CYCLES", "EXTERNAL", "REQUIRES"}
+    held = {*PYTHON_DEFAULTS, "CLIENT-NO-SECRET", "CYCLES", "EXTERNAL", "REQUIRES"}
     assert set(holds["rules"]) == held
     for rule in sorted(held):
         entry = holds["rules"][rule]

@@ -116,6 +116,25 @@ impl Graph {
         }
     }
 
+    /// Include observed module roots for parts scanned without a namespace.
+    pub(crate) fn construct_scopes(&self) -> std::collections::BTreeSet<&str> {
+        let namespaces = self.settings().namespaces();
+        let mut scopes: std::collections::BTreeSet<_> = namespaces
+            .iter()
+            .map(String::as_str)
+            .filter(|s| !s.is_empty())
+            .collect();
+        for (_, module) in self.module_rows() {
+            if !namespaces
+                .iter()
+                .any(|scope| in_scope(module.name(), scope))
+            {
+                scopes.extend(module.name().split('.').next());
+            }
+        }
+        scopes
+    }
+
     /// The graphs of the profiles of the modules under `prefix`: a rule over a source reads these profiles and no
     /// other. A prefix that holds no module reads every profile, since nothing says which profile it would hold.
     pub fn evidence_under(&self, prefix: &str) -> Vec<&Graph> {

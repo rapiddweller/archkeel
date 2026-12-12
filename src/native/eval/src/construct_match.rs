@@ -4,13 +4,13 @@
 
 //! Contract matching above the reply inventory. Both the evaluator and scope proof use it (AD-408).
 
-use archkeel_contract::ForbiddenConstruct;
+use archkeel_contract::{DecidedBy, ForbiddenConstruct, Rule};
 use archkeel_facts::data::SelectorData;
 use archkeel_facts::envelope::ConstructSupport;
 use archkeel_facts::vocab::Status;
 
 use crate::selection::{source_has_modules, unused_by_module, UnusedAllowance};
-use archkeel_model::{in_scope, Cause, ConstructSite, Constructs, Model, Reason};
+use archkeel_model::{in_scope, Cause, ConstructSite, Constructs, Graph, Model, Reason};
 
 pub(crate) struct ConstructMatch<'a> {
     pub(crate) site: &'a ConstructSite,
@@ -22,6 +22,7 @@ pub(crate) struct Assessment<'a> {
     pub(crate) matching_hold: Option<Reason>,
     pub(crate) holds: Vec<Reason>,
     pub(crate) unused: Vec<UnusedAllowance>,
+    pub(crate) exceptions: std::collections::BTreeSet<String>,
 }
 
 #[cfg(feature = "test-rule-count")]
@@ -115,6 +116,42 @@ pub(crate) fn record_rule_execution(id: &str) {
     guard.push((tid, (1, by_id)));
 }
 
+/// Only an equally strict rule in the same scope can replace a default. A selector,
+/// prefix or group waiver cannot grant a default permission.
+fn covers(model: &Model, written: &ForbiddenConstruct, default: &ForbiddenConstruct) -> bool {
+    if written.source() != default.source()
+        || written.selector().is_some()
+        || !written.allowed_sources().is_empty()
+        || !default
+            .constructs()
+            .iter()
+            .all(|kind| written.constructs().contains(kind))
+    {
+        return false;
+    }
+    written.exact_sources().is_empty()
+        || (written.constructs().len() == 1
+            && *written.head().decided_by() == DecidedBy::Architect
+            && written.exact_sources().iter().all(|owner| {
+                in_scope(owner.as_text(), written.source().as_text())
+                    && model.graph().constructs().unique_callable(owner.as_text())
+            }))
+}
+
+/// The same rule set must supply both the individual decisions and the run proof.
+pub(crate) fn rules(model: &Model) -> impl Iterator<Item = &Rule> {
+    let written = model.contract().rules();
+    let remaining = model.default_rules().iter().filter(|rule| {
+        let Rule::ForbiddenConstruct(default) = rule else {
+            return true;
+        };
+        !written
+            .iter()
+            .any(|r| matches!(r, Rule::ForbiddenConstruct(spec) if covers(model, spec, default)))
+    });
+    written.iter().chain(remaining)
+}
+
 struct Work(usize);
 
 impl Work {
@@ -127,31 +164,52 @@ impl Work {
     }
 }
 
+/// A generated rule reads only the profile that supplied it, even for nested namespaces.
+pub(crate) fn graph<'m>(model: &'m Model, rule: &ForbiddenConstruct) -> Option<&'m Graph> {
+    match rule.origin_profile() {
+        Some(profile) => model.graph().profile_graph(profile),
+        None => Some(model.graph()),
+    }
+}
+
 /// Matching forbidden sites and any work limit. A limit keeps all matches already observed.
 pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessment<'a> {
     #[cfg(feature = "test-rule-count")]
     count_assessment();
-    let inventory = model.graph().constructs();
+    let Some(graph) = graph(model, rule) else {
+        return Assessment {
+            holds: vec![Cause::Receipt("the construct profile is absent").into()],
+            matched: Vec::new(),
+            matching_hold: None,
+            unused: Vec::new(),
+            exceptions: Default::default(),
+        };
+    };
+    let inventory = graph.constructs();
     let mut work = Work(4_000_000);
     let cost = 1usize
-        .saturating_add(model.graph().module_count())
         .saturating_add(rule.allowed_sources().len())
         .saturating_add(rule.exact_sources().len())
         .saturating_add(rule.constructs().len())
         .saturating_add(rule.allowed_type_ignores().len());
     let mut found = Vec::new();
     let mut subjects = Vec::new();
+    let mut exceptions = std::collections::BTreeSet::new();
     let mut selected_subject = false;
     let mut matching_hold = None;
     let tracks_allowances = !rule.allowed_sources().is_empty()
         || !rule.exact_sources().is_empty()
         || !rule.allowed_type_ignores().is_empty();
+    let grants = !rule.exact_sources().is_empty()
+        && model.default_rules().iter().any(
+            |r| matches!(r, Rule::ForbiddenConstruct(default) if covers(model, rule, default)),
+        );
     for site in &inventory.sites {
-        if let Err(hold) = work.charge(cost) {
+        if let Err(hold) = work.charge(cost.saturating_add(site.owner.len())) {
             matching_hold = Some(hold);
             break;
         }
-        if !owner_in_source(model, rule, &site.owner) {
+        if !in_scope(owner(site), rule.source().as_text()) || !inventory.covers_owner(&site.owner) {
             continue;
         }
         let selected = !rule
@@ -162,9 +220,6 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
                 .exact_sources()
                 .iter()
                 .any(|a| a.as_text() == owner(site));
-        if !selected && !tracks_allowances {
-            continue;
-        }
         let (matched, subject) = match (rule.selector(), &site.selector) {
             (Some(selector), Some(data)) => selector_match(selector, data),
             (None, None) => (
@@ -180,6 +235,9 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
         let Some(known) = matched else {
             continue;
         };
+        if known && !selected && grants {
+            exceptions.insert(owner(site).to_owned());
+        }
         if tracks_allowances {
             subjects.push(site);
         }
@@ -189,14 +247,14 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
     }
     let mut holds = Vec::new();
     let receipt = receipt(
-        model,
+        graph,
         rule,
         (&found, matching_hold.as_ref(), selected_subject),
         &mut holds,
     );
     holds.extend(receipt.err());
     let unused = if holds.is_empty() && matching_hold.is_none() {
-        unused_construct_allowances(model, rule, &subjects)
+        unused_construct_allowances(graph, rule, &subjects)
     } else {
         Vec::new()
     };
@@ -205,34 +263,27 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
         matching_hold,
         holds,
         unused,
+        exceptions,
     }
 }
 
 /// The coverage of the selected construct inventory.
 fn receipt(
-    model: &Model,
+    graph: &Graph,
     rule: &ForbiddenConstruct,
     selected: (&[ConstructMatch<'_>], Option<&Reason>, bool),
     holds: &mut Vec<Reason>,
 ) -> Result<(), Reason> {
-    let inventory = model.graph().constructs_under(rule.source().as_text());
+    let inventory = graph.constructs_under(rule.source().as_text());
     holds.extend(inventory.limit.iter().cloned());
     let mut work = Work(4_000_000);
-    let modules = model.graph().module_count();
-    work.charge(
-        inventory
-            .symbols()
-            .len()
-            .saturating_mul(modules.saturating_add(1)),
-    )?;
-    work.charge(modules.saturating_mul(model.component_count().saturating_add(1)))?;
+    let modules = graph.module_count();
+    work.charge(inventory.symbols().len().saturating_add(modules))?;
     if inventory.limit.is_none()
-        && !source_has_modules(model, rule.source().as_text())
-        && !inventory.symbols().iter().any(|(module, name)| {
-            in_scope(name, module)
-                && model.graph().module_rows().any(|(_, m)| m.name() == module)
-                && in_scope(name, rule.source().as_text())
-        })
+        && !source_has_modules(graph, rule.source().as_text())
+        && !inventory
+            .symbols()
+            .any(|name| in_scope(name, rule.source().as_text()))
     {
         holds.push(Reason::NoSubjects);
     }
@@ -265,7 +316,7 @@ fn receipt(
         let mut hidden = inventory
             .unseen
             .iter()
-            .filter(|(owner, hidden)| *hidden == name && judges_unseen(model, rule, owner))
+            .filter(|(owner, hidden)| *hidden == name && judges_unseen(graph, rule, owner))
             .map(|(owner, _)| owner.as_str())
             .collect::<Vec<_>>();
         hidden.sort_unstable();
@@ -276,7 +327,7 @@ fn receipt(
         );
     }
     if rule.selector().is_some() {
-        selector_receipt(&inventory, model, rule, &mut work, selected, holds)?;
+        selector_receipt(&inventory, graph, rule, &mut work, selected, holds)?;
     }
     Ok(())
 }
@@ -313,14 +364,13 @@ pub(super) fn selector_match(
 
 fn selector_receipt(
     inventory: &Constructs,
-    model: &Model,
+    graph: &Graph,
     rule: &ForbiddenConstruct,
     work: &mut Work,
     (matches, hold, selected_subject): (&[ConstructMatch<'_>], Option<&Reason>, bool),
     holds: &mut Vec<Reason>,
 ) -> Result<(), Reason> {
-    let complete = model
-        .graph()
+    let complete = graph
         .evidence_under(rule.source().as_text())
         .iter()
         .all(|graph| {
@@ -337,8 +387,7 @@ fn selector_receipt(
     if !complete || hold.is_some() || unresolved || inventory.limit.is_some() {
         return Ok(());
     }
-    let cost = model
-        .graph()
+    let cost = graph
         .module_count()
         .saturating_add(rule.allowed_sources().len())
         .saturating_add(rule.exact_sources().len())
@@ -355,25 +404,13 @@ fn owner(site: &ConstructSite) -> &str {
     site.owner.split(':').next().unwrap_or_default()
 }
 
-fn owner_in_source(model: &Model, rule: &ForbiddenConstruct, full_owner: &str) -> bool {
-    let owner = full_owner.split(':').next().unwrap_or_default();
-    model
-        .graph()
-        .module_rows()
-        .any(|(_, module)| in_scope(full_owner, module.name()))
-        && in_scope(owner, rule.source().as_text())
-}
-
 /// Whether the rule judges a form that can hide a site in `module`. The uncertainty is module-wide, so
 /// a source that names a symbol of the module overlaps it; an exemption frees it only for the module.
-fn judges_unseen(model: &Model, rule: &ForbiddenConstruct, module: &str) -> bool {
+fn judges_unseen(graph: &Graph, rule: &ForbiddenConstruct, module: &str) -> bool {
     let source = rule.source().as_text();
     let overlaps = in_scope(module, source) || in_scope(source, module);
     overlaps
-        && model
-            .graph()
-            .module_rows()
-            .any(|(_, scanned)| in_scope(module, scanned.name()))
+        && graph.constructs().covers_owner(module)
         && !rule
             .allowed_sources()
             .iter()
@@ -411,7 +448,7 @@ fn ignores_at<'r>(
 /// The exception entries of a rule that name no site that it judges (AD-1070). A rule whose
 /// receipt is not complete, or that judges no site, reports none: an unread site can be the one.
 fn unused_construct_allowances(
-    model: &Model,
+    graph: &Graph,
     rule: &ForbiddenConstruct,
     sites: &[&ConstructSite],
 ) -> Vec<UnusedAllowance> {
@@ -427,7 +464,7 @@ fn unused_construct_allowances(
         .copied()
         .map(archkeel_contract::ConstructKind::word)
         .collect();
-    let unseen = &model.graph().constructs().unseen;
+    let unseen = &graph.constructs().unseen;
     let hidden = |entry: &str| {
         unseen.iter().any(|(module, hidden)| {
             words.contains(hidden) && (in_scope(module, entry) || in_scope(entry, module))

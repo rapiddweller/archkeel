@@ -21,10 +21,3 @@ pub(super) struct Walk<'a> {
     pub(super) consumed: HashSet<(usize, usize)>,
     pub(super) comments: ignores::Comments,
 }
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ComparisonOperand {
-    StringLiteral,
-    OtherWrittenForm,
-    Unread,
-}

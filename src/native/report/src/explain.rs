@@ -144,6 +144,7 @@ impl Collected {
             .contract()
             .rules()
             .iter()
+            .chain(model.default_rules())
             .find(|rule: &&Rule| head_of(rule).id().as_text() == id);
         if let Some(rule) = found {
             let Shape {

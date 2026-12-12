@@ -66,6 +66,8 @@ pub struct AnalysisCapabilities {
     pub written_sites_required: bool,
     /// Whether a linked scan can state any forbidden construct findings.
     pub construct_facts: bool,
+    /// Whether marker-6 enforces typed attribute access and literal comparisons by default.
+    pub construct_defaults: bool,
     /// Whether a use through a module binding gets a separate row.
     pub namespace_uses: bool,
     /// Whether a call-form import record names the module namespace.
@@ -103,6 +105,7 @@ impl Profile {
             live_call_facts: matches!(self, Self::Python),
             written_sites_required: matches!(self, Self::Rust),
             construct_facts: matches!(self, Self::Python | Self::TypeScript),
+            construct_defaults: self == Self::Python,
             namespace_uses: self.namespace_uses_recorded(),
             import_call_names_namespace: matches!(self, Self::TypeScript),
             explicit_item_route_end: self == Self::Rust,

@@ -43,11 +43,12 @@ fn construct_hygiene_and_the_ruling_share_each_assessment() {
     let frame = Value::Object(scan.frame);
     assert_eq!(
         archkeel_eval::testing::construct_assessment_count() - before,
-        2,
+        7, // Two declared checks. A prefix waiver cannot replace any of the five defaults.
         "{frame}"
     );
     assert_eq!(frame["rules"]["NO-ASSERT"][1], "FAIL");
     assert_eq!(frame["rules"]["NO-SETATTR"][1], "UNKNOWN");
+    assert_eq!(frame["rules"]["PYTHON-DEFAULT/app/setattr"][1], "UNKNOWN");
     let checks = frame["unsupported"]["rules"].as_object().unwrap();
     let unused: Vec<_> = checks
         .keys()

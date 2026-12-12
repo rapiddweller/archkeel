@@ -82,6 +82,8 @@ pub enum RulePremise {
     Declared(UsedPremise),
     /// A window approved in the contract.
     Approved(WindowDecision),
+    /// An exact lexical owner actually exempted by the architect for this construct.
+    ExactSource(String),
 }
 
 impl RuleResult {
@@ -334,6 +336,7 @@ impl Outcome {
 }
 
 pub(crate) struct RuleEvidence {
+    pub(crate) exceptions: std::collections::BTreeSet<String>,
     pub(crate) holds: Vec<Reason>,
     pub(crate) windows: Vec<String>,
     pub(crate) premises: Vec<UsedPremise>,
@@ -349,27 +352,29 @@ pub(crate) fn decide(
     evidence: RuleEvidence,
 ) -> Outcome {
     let id = head_of(rule).id().as_text();
+    let primary = found.holds.first().or(evidence.holds.first());
     let mut result = if !found.violations.is_empty() {
         RuleResult::new(Conformity::Fail)
-    } else if found.holds.first().or(evidence.holds.first()).is_some() {
+    } else if primary.is_some() {
         RuleResult::new(Conformity::Unknown)
     } else {
         RuleResult::pass(model, id)
     };
-    let mut gap = matches!(
-        found.holds.first().or(evidence.holds.first()),
-        Some(Reason::Unsupported(_))
-    ) && found.violations.is_empty();
-    if result.can_pass() && tree_hold.is_some() {
-        gap = true;
-    }
+    let gap = (matches!(primary, Some(Reason::Unsupported(_))) && found.violations.is_empty())
+        || (result.can_pass() && tree_hold.is_some());
     result.add_holds(found.holds);
     result.add_holds(evidence.holds);
     result.add_holds(tree_hold.cloned());
     result.add_holds(test_scope.cloned());
-    let result = result
+    let mut result = result
         .with_declared(|| evidence.premises)
         .linked(approvals, evidence.windows);
+    if result.can_pass() && !evidence.exceptions.is_empty() {
+        result.conformity = result.conformity.under_premise();
+        for owner in evidence.exceptions {
+            result.premises.push(RulePremise::ExactSource(owner));
+        }
+    }
     let declared_reach =
         crate::premises::declared_reach(&found.violations, model.graph().trojan_horses().applied());
     Outcome {
@@ -420,7 +425,7 @@ fn an_open_window_keeps_independent_verdicts_and_holds() {
 
 #[cfg(test)]
 #[test]
-fn only_an_approved_window_can_make_a_conditional_pass() {
+fn an_approved_window_can_make_a_conditional_pass() {
     use archkeel_contract::DecidedBy;
     use archkeel_model::PremiseKind;
 

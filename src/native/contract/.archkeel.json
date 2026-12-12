@@ -1006,6 +1006,20 @@
       "binding": "native.archkeel_contract:ForbiddenConstruct",
       "methods": [
         {
+          "name": "origin_profile",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "ForbiddenConstruct"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
+        },
+        {
           "name": "selector",
           "signature": {
             "parameters": [
@@ -1515,6 +1529,24 @@
               }
             ],
             "returns": "RuleHead"
+          }
+        },
+        {
+          "name": "construct_defaults",
+          "signature": {
+            "parameters": [
+              {
+                "name": "source",
+                "type": "text"
+              },
+              {
+                "name": "profile",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "Rule"
+            }
           }
         }
       ]

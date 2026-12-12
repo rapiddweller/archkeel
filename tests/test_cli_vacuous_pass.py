@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 from test_cli_native_python_imports import BASE, RULE, edit_json, project, rows, verdict
+from v6_projects import PYTHON_DEFAULTS
 
 REQUESTS = {**BASE, "src/app/client.py": "import requests\n"}
 YAML = {**BASE, "src/app/client.py": "import yaml\n"}
@@ -80,7 +81,12 @@ def test_an_external_package_that_no_import_names_is_not_pass(
     release_core: Path, tmp_path: Path, files: dict, dependency: str, word: str
 ) -> None:
     result = verdict(release_core, project(tmp_path, files, contract_rules=[external(dependency)]))
-    assert rows(result) == {"R": word, "FIXED-RUNTIME-LOAD": "PASS", "WINDOWS-ACCEPTED": "PASS"}
+    assert rows(result) == {
+        **PYTHON_DEFAULTS,
+        "R": word,
+        "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
+    }
     if word == "UNKNOWN":
         assert "the named package matches no import" in str(result), result["frame"]
 
@@ -90,7 +96,12 @@ def test_an_external_package_that_an_allowed_source_imports_keeps_pass(
 ) -> None:
     rule = external("requests", allowed="app.client")
     result = verdict(release_core, project(tmp_path, REQUESTS, contract_rules=[rule]))
-    assert rows(result) == {"R": "PASS", "FIXED-RUNTIME-LOAD": "PASS", "WINDOWS-ACCEPTED": "PASS"}
+    assert rows(result) == {
+        **PYTHON_DEFAULTS,
+        "R": "PASS",
+        "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
+    }
 
 
 @pytest.mark.parametrize(
@@ -103,7 +114,12 @@ def test_a_target_symbol_that_no_import_names_is_not_pass(
 ) -> None:
     root = project(tmp_path, SYMBOL, contract_rules=[symbol(name)])
     result = verdict(release_core, root)
-    assert rows(result) == {"R": word, "FIXED-RUNTIME-LOAD": "PASS", "WINDOWS-ACCEPTED": "PASS"}
+    assert rows(result) == {
+        **PYTHON_DEFAULTS,
+        "R": word,
+        "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
+    }
     if word == "UNKNOWN":
         assert "the target symbol is named by no import and declared in no target module" in str(
             result
@@ -116,7 +132,12 @@ def test_a_target_symbol_that_the_source_imports_still_fails(
     files = {**SYMBOL, "src/app/client.py": "from app.service import g\n"}
     root = project(tmp_path, files, contract_rules=[symbol("g")])
     result = verdict(release_core, root)
-    assert rows(result) == {"R": "FAIL", "FIXED-RUNTIME-LOAD": "PASS", "WINDOWS-ACCEPTED": "PASS"}
+    assert rows(result) == {
+        **PYTHON_DEFAULTS,
+        "R": "FAIL",
+        "FIXED-RUNTIME-LOAD": "PASS",
+        "WINDOWS-ACCEPTED": "PASS",
+    }
 
 
 def test_an_interface_boundary_without_a_public_entry_fails_on_a_crossing(
@@ -130,6 +151,7 @@ def test_an_interface_boundary_without_a_public_entry_fails_on_a_crossing(
     edit_json(root, "src/app/service/.archkeel.json", lambda node: node.pop("modules"))
     result = verdict(release_core, root)
     assert rows(result) == {
+        **PYTHON_DEFAULTS,
         "R": "FAIL",
         "FIXED-RUNTIME-LOAD": "PASS",
         "WINDOWS-ACCEPTED": "PASS",

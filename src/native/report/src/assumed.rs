@@ -35,6 +35,11 @@ impl Premise {
                 subject: premise.subject.clone(),
                 approval: None,
             },
+            RulePremise::ExactSource(owner) => Self {
+                kind: "exact_source".to_owned(),
+                subject: owner.clone(),
+                approval: None,
+            },
             RulePremise::Approved(approval) => Self {
                 kind: archkeel_model::kind_word(PremiseKind::ApprovedWindow).to_owned(),
                 subject: approval.premise_id.clone(),

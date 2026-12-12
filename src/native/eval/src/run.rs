@@ -258,7 +258,10 @@ pub fn decide_run<'m>(
     let complete = matches!(scope, RunScope::Complete);
     let no_rules = (model.is_ok()
         && !contract_gap
-        && rows.rules.iter().all(|(_, outcomes)| outcomes.is_empty())
+        && rows
+            .rules
+            .iter()
+            .all(|(model, _)| model.contract().rules().is_empty())
         && !rows.has_uml()
         && named_checks.is_empty())
     .then_some(Reason::Unsupported(Unsupported::NoRules));

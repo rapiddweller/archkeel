@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 from core_support import EMPTY_GRAPH
-from test_cli_native_python_imports import verdict
-from test_cli_python_outside_withheld import statuses, tree
+from test_cli_native_python_imports import rows, verdict
+from test_cli_python_outside_withheld import tree
 
 CLIENT = "from app.service import f\n\n\ndef run() -> str:\n    return f()\n"
 SERVICE = 'def f() -> str:\n    return "orig"\n'
@@ -199,7 +199,7 @@ def check(
         assert frame["rules"]["INTERFACE"][1] == "PASS", frame["explained"]
         assert "writes no binding" in frame["premise"]
         assert "No code outside the scan roots rewrites a scanned source file" in frame["premise"]
-    return statuses(result)
+    return rows(result)
 
 
 def test_a_read_only_outside_script_is_subject_to_the_premise(

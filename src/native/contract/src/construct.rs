@@ -32,6 +32,7 @@ pub(crate) fn forbidden_construct(raw: &Json, label: &str) -> Parsed<ForbiddenCo
     let source = nonempty_field(item, "source", label)?;
     Ok(ForbiddenConstruct {
         head,
+        origin_profile: None,
         source,
         constructs,
         allowed_sources,

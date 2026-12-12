@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use archkeel_contract::{Component, Contract};
+use archkeel_contract::{Component, Contract, Rule};
 use archkeel_facts::envelope::{ExcludedSource, Facts, Target};
 
 use crate::gaps::{CoverageGap, Window, WindowComponent, WindowOrigin};
@@ -46,6 +46,7 @@ impl ComponentRelationship<'_> {
 #[derive(Debug)]
 pub struct Model {
     contract: Contract,
+    defaults: Vec<Rule>,
     components: Table<ComponentId, Component>,
     owners: HashMap<ModuleId, ComponentId>,
     module_owners: HashMap<String, ComponentId>,
@@ -135,7 +136,19 @@ impl Model {
         // Eval reads the pairs in each rule's scope, even when the tree keeps them for run coverage.
         let pairs = pair_gaps::pairs(&components, &graph);
         let page_boundary = PageBoundary::read(&graph, static_serving);
+        let defaults = graph
+            .evidence_all()
+            .into_iter()
+            .filter(|part| part.observed().analysis().construct_defaults)
+            .flat_map(|part| {
+                let profile = part.settings().profile_name();
+                part.construct_scopes()
+                    .into_iter()
+                    .flat_map(move |source| Rule::construct_defaults(source, profile))
+            })
+            .collect();
         Model {
+            defaults,
             contract,
             components,
             owners,
@@ -169,6 +182,11 @@ impl Model {
     /// The contract of the model.
     pub fn contract(&self) -> &Contract {
         &self.contract
+    }
+
+    /// Profile defaults before Eval matches the contract's declared checks.
+    pub fn default_rules(&self) -> &[Rule] {
+        &self.defaults
     }
 
     /// The assigned pair gaps of the run.

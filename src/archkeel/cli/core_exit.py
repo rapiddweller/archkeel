@@ -119,7 +119,7 @@ def verdict_view(frame: CoreFrame) -> _VerdictView:
         )
     )
     other = frame.premises.assuming
-    if ids:
+    if ids or frame.status is Status.CONDITIONAL_PASS:
         names = {
             subject
             for rule in frame.premises.rules

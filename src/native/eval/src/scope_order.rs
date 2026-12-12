@@ -252,10 +252,10 @@ fn read(
 
 fn foreign(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     match subject {
-        Subject::Rule(rule) if !model.contract().rules().contains(rule) => {
-            Err(Part::ForeignRule.into())
-        }
-        Subject::Rule(_) | Subject::Run(..) => Ok(()),
+        Subject::Run(..) => Ok(()),
+        Subject::Rule(rule) if model.contract().rules().contains(rule) => Ok(()),
+        Subject::Rule(rule) if model.default_rules().contains(rule) => Ok(()),
+        Subject::Rule(_) => Err(Part::ForeignRule.into()),
     }
 }
 

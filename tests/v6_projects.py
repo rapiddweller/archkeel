@@ -20,6 +20,10 @@ from v6_tree import node, write_tree
 
 CONTRACT = ".archkeel.json"
 PROVENANCE = ["README.md"]
+PYTHON_DEFAULTS = {
+    f"PYTHON-DEFAULT/app/{kind}": "PASS"
+    for kind in ("getattr", "hasattr", "setattr", "delattr", "string_literal_compare")
+}
 SCANS = {
     "python": 'language = "python"\nroots = ["src"]\nnamespace = "app"\n',
     "dart": 'language = "dart"\nroots = ["lib"]\nnamespace = "shop"\n',

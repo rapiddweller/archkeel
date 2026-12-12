@@ -169,7 +169,7 @@ pub use window_approval::{
 pub use window_effects::rule_window_kinds;
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
-/// sibling rules come only from `model.contract()`: a caller cannot pass another contract, so a
+/// sibling rules come only from the model: a caller cannot pass another contract, so a
 /// rule of another contract cannot change a verdict (AD-381). A tree hold replaces a passing row
 /// with a named gap.
 #[cfg(test)]
@@ -191,10 +191,8 @@ fn evaluate_scanned(
     approvals: &WindowApprovals,
     scope: &proof::Scope,
 ) -> Vec<Outcome> {
-    let rules = model.contract().rules();
     let component_cycles = OnceCell::new();
-    rules
-        .iter()
+    construct_match::rules(model)
         .map(|rule| {
             outcome(
                 rule,
@@ -277,6 +275,7 @@ fn outcome(
         Rule::UnusedPublic(rule) => published::judge(model, rule),
         _ => published::PublicUse::default(),
     };
+    let mut exceptions = std::collections::BTreeSet::new();
     let mut assessed_holds = None;
     let mut written_holds = None;
     let mut unused_allowances = Vec::new();
@@ -320,6 +319,7 @@ fn outcome(
         Rule::NoComponentCycles(rule) => cycles::check(id, rule, model, component_cycles).into(),
         Rule::ForbiddenConstruct(rule) => {
             let assessment = construct_match::assess(model, rule);
+            exceptions = assessment.exceptions;
             assessed_holds = Some(assessment.holds);
             unused_allowances = assessment.unused;
             constructs::check(id, rule, assessment.matched, assessment.matching_hold)
@@ -331,6 +331,7 @@ fn outcome(
         },
     };
     let evidence = decide::RuleEvidence {
+        exceptions,
         holds: scope_order::read_rule(
             model,
             rule,

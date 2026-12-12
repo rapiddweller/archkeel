@@ -13,8 +13,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import verdict
-from test_cli_python_outside_withheld import statuses, tree
+from test_cli_native_python_imports import rows, verdict
+from test_cli_python_outside_withheld import tree
 
 HEAD = "import sys\n\n\n"
 
@@ -66,7 +66,7 @@ def probe(release_core: Path, root: Path, source: str) -> tuple[dict[str, str], 
         gap["reason"] == "import_system_change: sys.modules" and gap["evidence"]
         for gap in result["frame"]["collection_gaps"]
     )
-    return statuses(result), site
+    return rows(result), site
 
 
 @pytest.mark.parametrize("name", sorted(READ))

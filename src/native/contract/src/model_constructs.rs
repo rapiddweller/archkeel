@@ -132,6 +132,9 @@ record!(
         head: RuleHead,
         /// The selector of the modules that the rule judges.
         source: Selector,
+        /// The collecting profile for a generated check. Authored rules range over their full source.
+        #[serde(skip)]
+        origin_profile: Option<String>,
         /// The constructs that the rule names.
         constructs: Vec<ConstructKind>,
         /// The sources that the rule excepts by prefix.
