@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchSearch } from "../api/studio-api.js";
+import { fetchComparison, fetchSearch } from "../api/studio-api.js";
 import type { ReviewLocation } from "../model/review-model.js";
 import type { StudioItem } from "../model/studio-model.js";
-import { selectFindings, shownStatus, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
-import type { VerificationState } from "../workspace/contracts.js";
+import { selectFindings, shownStatus, type Verification, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
+import type { VerificationState, VerificationSummary } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { Source } from "../inspector/index.js";
 import { GroupedFindings } from "./GroupedFindings.js";
@@ -25,13 +25,57 @@ const SECTIONS = {
   findings: ["FAIL"], unknown: ["UNKNOWN"], gaps: ["UNKNOWN"], premises: ["PASS", "CONDITIONAL_PASS"],
 } as const;
 
+const CHANGES = [
+  ["newly_reported", "Newly reported"],
+  ["persisting", "Still reported"],
+  ["no_longer_reported", "No longer reported"],
+] as const;
+
+function Comparison({ snapshot, previous, before, after }: {
+  snapshot: string; previous: string; before: Verification; after: Verification;
+}) {
+  const [result, setResult] = useState<Awaited<ReturnType<typeof fetchComparison>> | null>(null);
+  useEffect(() => {
+    let active = true;
+    void fetchComparison(snapshot, previous).then(
+      value => { if (active) setResult(value); },
+      (error: unknown) => {
+        if (active) setResult({ status: "not_available", reason: error instanceof Error ? error.message : "Request failed." });
+      },
+    );
+    return () => { active = false; };
+  }, [snapshot, previous]);
+
+  if (!result) return <p role="status">Comparing saved runs…</p>;
+  if (result.status === "not_available") return <p role="status">Comparison unavailable. {result.reason}</p>;
+  return <section id="verification-comparison" aria-label="Changes since the previous run">
+    <div className="verification-comparison-groups">
+      {CHANGES.map(([key, name]) => {
+        const { count, examples, truncated } = result[key];
+        const title = <><strong>{count}</strong> {name}</>;
+        return examples.length ? <details data-change={key} key={key}>
+          <summary>{title}</summary>
+          {truncated && <p>Showing {examples.length} of {count} findings.</p>}
+          <ul>{examples.map(({ id, rule, source, target, location }) =>
+            <li key={id}><strong>{rule}</strong> · {source}{target && ` → ${target}`}
+              {location && <> · <code>{location.path}:{location.line}</code></>} · <code>{id}</code></li>)}</ul>
+        </details> : <span data-change={key} key={key}>{title}{truncated && " · examples omitted"}</span>;
+      })}
+    </div>
+    <p>{result.coverage_changed === null ? "Stream coverage unknown" :
+      result.coverage_changed ? "Scope or stream coverage changed" : "Same scope and stream states"}
+      {` · Gaps ${before.gaps_count} → ${after.gaps_count} · UNKNOWN rules ${before.counts.UNKNOWN} → ${after.counts.UNKNOWN}`}</p>
+    <p>{result.caution}</p>
+  </section>;
+}
+
 const MIN_DRAWER_HEIGHT = 96;
 const MAX_DRAWER_RATIO = 0.7;
 
 export function VerificationPanel({
   available,
   verification: state,
-  loadedRevision,
+  summary,
   rescanning,
   open,
   onOpenChange,
@@ -42,7 +86,7 @@ export function VerificationPanel({
   onDependency,
   onActivateRelationship,
 }: {
-  loadedRevision: string | null; rescanning: boolean;
+  summary: VerificationSummary | null; rescanning: boolean;
   available: boolean; verification: VerificationState;
   open: boolean; onOpenChange(open: boolean): void;
   verdict: VerdictWord | ""; onVerdictChange(verdict: VerdictWord | ""): void;
@@ -113,9 +157,9 @@ export function VerificationPanel({
   }, [open, nextCursor, error, rows.rules.length, expectedRules, requestedCursor, loadMore]);
 
   const evaluated = verification?.revision.contract_revision ?? null;
-  const outdated = rescanning || (loadedRevision !== null && evaluated !== null && loadedRevision !== evaluated);
   const unknownIdentity = head !== null && head.kind !== "discovery" && (!head.identity_known || !evaluated);
-  const shownKind = head && (outdated || unknownIdentity) && head.kind === "current" ? "historical" : head?.kind ?? "discovery";
+  const shownKind = summary?.kind ?? head?.kind ?? "discovery";
+  const freshness = summary?.freshness ?? head?.freshness;
   const status = head ? shownStatus(head) : null;
   const changedInputs = head?.changed_inputs ?? [];
   const inlineChanged = changedInputs.length > 0 && changedInputs.length <= 2
@@ -186,9 +230,12 @@ export function VerificationPanel({
     ) : null}
     <div ref={panelRef} className="verification-panel"
       style={panelHeight !== null ? { height: `${panelHeight}px` } : undefined}>
-      {head ? <p id="verification-kind" role="status" data-kind={shownKind} data-freshness={head.freshness}>
-        {KIND_TEXT[shownKind]}{head.freshness !== "fresh" ? ` · ${head.freshness}` : ""}{freshnessNote ? ` · ${freshnessNote}` : ""}
+      {head ? <p id="verification-kind" role="status" data-kind={shownKind} data-freshness={freshness}>
+        {KIND_TEXT[shownKind]}{freshness !== "fresh" ? ` · ${freshness}` : ""}{freshnessNote ? ` · ${freshnessNote}` : ""}
       </p> : null}
+      {open && !rescanning && head?.snapshot && verification && previous?.snapshot && previous.verification ?
+        <Comparison key={JSON.stringify([head.snapshot, previous.snapshot])} snapshot={head.snapshot}
+          previous={previous.snapshot} before={previous.verification} after={verification} /> : null}
       {changedInputs.length > 2 ? <details className="verification-changed">
         <summary>
           {changedInputs.length} changed {changedInputs.length === 1 ? "file" : "files"} since snapshot
@@ -208,9 +255,12 @@ export function VerificationPanel({
           {previous.verification.revision.git_head ? ` · commit ${previous.verification.revision.git_head.slice(0, 8)}` : ""}
           {previous.run_at ? ` · ${new Date(previous.run_at * 1000).toLocaleString()}` : ""}
           {` · ${previous.verification.findings_count} proven violations`}</p>
-        <ul id="verification-previous-findings">{previous.verification.findings.slice(0, 10).map((row, at) =>
+        {previous.verification.findings.length > 0 && <details>
+          <summary>First findings of the previous run</summary>
+          <ul id="verification-previous-findings">{previous.verification.findings.slice(0, 10).map((row, at) =>
           <li key={row.id ?? at}>{row.rule}: {row.source}{row.target ? ` → ${row.target}` : ""}{" "}
             {row.locations.map(place => `${place.path}:${place.line}`).join(", ")}</li>)}</ul>
+        </details>}
         <p>Current run: {status ? label(status) : "none"} · revision <code>{evaluated ?? "not established"}</code></p>
       </section> : null}
       {head && verification && status ? <>

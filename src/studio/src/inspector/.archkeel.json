@@ -9,20 +9,20 @@
   ],
   "layer": "presentation",
   "modules": [
-    "studio.studio.src.inspector.BrokenPath_x2e_tsx",
-    "studio.studio.src.inspector.Bundle_x2e_tsx",
-    "studio.studio.src.inspector.Edge_x2e_tsx",
-    "studio.studio.src.inspector.EvidenceSites_x2e_tsx",
-    "studio.studio.src.inspector.ObservedSurfaceModel_x2e_ts",
-    "studio.studio.src.inspector.ObservedSurface_x2e_tsx",
-    "studio.studio.src.inspector.Relations_x2e_tsx",
-    "studio.studio.src.inspector.RelationshipReview_x2e_tsx",
-    "studio.studio.src.inspector.SignatureType_x2e_tsx",
-    "studio.studio.src.inspector.SourceExcerpt_x2e_tsx",
-    "studio.studio.src.inspector.Source_x2e_tsx",
-    "studio.studio.src.inspector.Surface_x2e_tsx",
-    "studio.studio.src.inspector.index_x2e_tsx",
-    "studio.studio.src.inspector.view_x2d_model_x2e_ts"
+    "studio.src.studio.src.inspector.BrokenPath_x2e_tsx",
+    "studio.src.studio.src.inspector.Bundle_x2e_tsx",
+    "studio.src.studio.src.inspector.Edge_x2e_tsx",
+    "studio.src.studio.src.inspector.EvidenceSites_x2e_tsx",
+    "studio.src.studio.src.inspector.ObservedSurfaceModel_x2e_ts",
+    "studio.src.studio.src.inspector.ObservedSurface_x2e_tsx",
+    "studio.src.studio.src.inspector.Relations_x2e_tsx",
+    "studio.src.studio.src.inspector.RelationshipReview_x2e_tsx",
+    "studio.src.studio.src.inspector.SignatureType_x2e_tsx",
+    "studio.src.studio.src.inspector.SourceExcerpt_x2e_tsx",
+    "studio.src.studio.src.inspector.Source_x2e_tsx",
+    "studio.src.studio.src.inspector.Surface_x2e_tsx",
+    "studio.src.studio.src.inspector.index_x2e_tsx",
+    "studio.src.studio.src.inspector.view_x2d_model_x2e_ts"
   ],
   "requires": [
     {
@@ -30,7 +30,7 @@
       "rationale": "Request the relations, the evidence and the source of a selection.",
       "through": [],
       "modules": [
-        "studio.studio.src.api.studio_x2d_api_x2e_ts"
+        "studio.src.studio.src.api.studio_x2d_api_x2e_ts"
       ]
     },
     {
@@ -38,9 +38,9 @@
       "rationale": "Read the type shape of a signature, with its unproven and unsupported forms.",
       "through": [],
       "modules": [
-        "studio.studio.src.model.review_x2d_model_x2e_ts",
-        "studio.studio.src.model.studio_x2d_model_x2e_ts",
-        "studio.studio.src.model.type_x2d_shape_x2e_ts"
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.type_x2d_shape_x2e_ts"
       ]
     },
     {
@@ -48,7 +48,7 @@
       "rationale": "Name the selection and facet types of the Workspace.",
       "through": [],
       "modules": [
-        "studio.studio.src.workspace.contracts_x2e_ts"
+        "studio.src.studio.src.workspace.contracts_x2e_ts"
       ]
     }
   ]

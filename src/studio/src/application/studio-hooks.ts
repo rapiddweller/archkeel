@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DesignAuthoringProps } from "../shell/DesignCanvas.js";
 import type { InspectorTab } from "../shell/InspectorPanel.js";
 import type { VerdictWord } from "../model/verification-model.js";
 import type { Workspace } from "../workspace/contracts.js";
+import { NewComponent, PendingComponents } from "./ContractEditor.js";
 import type { ContractDraft } from "./useContractDraft.js";
 
 export function useDesignAuthoring(
@@ -10,8 +11,12 @@ export function useDesignAuthoring(
   onTab: (tab: InspectorTab) => void,
   setShowInspector: (open: boolean) => void,
 ): DesignAuthoringProps {
+  const documents = useMemo(() => Object.values(contractDraft.tree?.documents ?? {}), [contractDraft.tree]);
   return useMemo<DesignAuthoringProps>(() => {
-    const documents = Object.values(contractDraft.tree?.documents ?? {});
+    function showChanges() {
+      onTab("changes");
+      setShowInspector(true);
+    }
     return {
       available: contractDraft.tree !== null,
       providerOperations(providerContractId) {
@@ -25,10 +30,9 @@ export function useDesignAuthoring(
         if (!found) return null;
         return { through: found.through ?? [], rationale: found.rationale ?? "" };
       },
-      onAddComponent({ id, directory, responsibilities }) {
-        contractDraft.stage({ op: "add_component", directory, id, responsibilities });
-        onTab("changes");
-        setShowInspector(true);
+      pendingComponents: createElement(PendingComponents, { edits: contractDraft.draft, showChanges }),
+      renderComponentForm(parentId, close) {
+        return createElement(NewComponent, { draft: contractDraft, parentId, close, onStaged: showChanges });
       },
       onStageGrant({ consumerId, providerId, through, rationale, existing }) {
         const doc = documents.find(candidate => candidate.id === consumerId);
@@ -38,11 +42,10 @@ export function useDesignAuthoring(
           component: consumerId,
           grant: { ...saved, component: providerId, rationale, through },
         });
-        onTab("changes");
-        setShowInspector(true);
+        showChanges();
       },
     };
-  }, [contractDraft, onTab, setShowInspector]);
+  }, [contractDraft, documents, onTab, setShowInspector]);
 }
 
 export function useVerificationDrawerFocus(input: {

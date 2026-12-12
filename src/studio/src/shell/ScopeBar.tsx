@@ -42,9 +42,6 @@ export function ScopeBar({
 
   const verification = workspace.verificationSummary;
   const revShort = verification?.contractRevision?.replace(/^sha256:/, "").slice(0, 8) ?? null;
-  const shownFreshness = verification
-    ? (verification.contractChanged || verification.rescanning ? "stale" : verification.freshness)
-    : null;
 
   return <>
     <div className="studio-sub">
@@ -130,7 +127,7 @@ export function ScopeBar({
         Snapshot: <code>{verification.snapshot.slice(0, 8)}</code>
       </span>
       </div></details>
-      <span className="studio-freshness" data-freshness={shownFreshness ?? verification.freshness}
+      <span className="studio-freshness" data-freshness={verification.freshness}
         data-snapshot-kind={verification.kind}>
         {freshnessLabel(verification)}
       </span>

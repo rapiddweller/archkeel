@@ -307,7 +307,16 @@ def query(
             raise ValueError("snapshot belongs to another repository")
         artifact = _artifact(db)
         if operation == "relationship_review":
-            return _relationship_review(db, root, args, path.stem, current, digests)
+            return _relationship_review(
+                db,
+                root,
+                args,
+                path.stem,
+                current,
+                digests,
+                kind=str(artifact["kind"]),
+                coverage=json.loads(coverage) if coverage else None,
+            )
         if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows", "verification"}:
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
         if operation == "findings" and _text(args, "group_by", ""):

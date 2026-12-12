@@ -148,8 +148,3 @@ select = ["E", "F", "I", "UP", "B", "ARG", "RUF059", "D100", "D101", "D102", "D1
 [tool.mypy]
 python_version = "3.11"
 strict = true
-
-# The optional MCP distribution is installed only when the mcp extra is selected.
-[[tool.mypy.overrides]]
-module = "fastmcp"
-ignore_missing_imports = true

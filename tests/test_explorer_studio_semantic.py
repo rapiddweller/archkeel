@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Thread
 
 import pytest
+from explorer_authoring import Editor
 from explorer_support import browser
 from studio_dataset import READY
 
@@ -39,6 +40,7 @@ def _make_contract_tree(root: Path) -> None:
                 "schema": "archkeel-contract-6",
                 "id": "core",
                 "responsibilities": ["Execute core logic."],
+                "layer": "service",
                 "provides": [
                     {
                         "id": "core-api",
@@ -383,29 +385,53 @@ def test_browser_design_in_verification_visual_authoring_revision_sync_and_theme
                     "document.querySelector('a[aria-label=\"React Flow attribution\"]') === null"
                 )
 
-                # Stage `+ Component` from the Design toolbar.
-                page.evaluate("document.getElementById('design-tool-add-component').click()")
-                page.wait("document.getElementById('design-add-component-form') !== null", 10)
-                page.evaluate(
-                    """(() => {
-                      const set = (id, v) => {
-                        const el = document.getElementById(id);
-                        const proto = el.tagName === 'TEXTAREA'
-                          ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-                        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
-                        el.dispatchEvent(new Event('input', { bubbles: true }));
-                      };
-                      set('design-add-id', 'billing');
-                      set('design-add-dir', 'billing');
-                      set('design-add-resp', 'Manage billing.');
-                      document.getElementById('design-add-submit').click();
-                    })()"""
+                editor = Editor(page)
+                web = """document.querySelector('[data-id="component-card:component:web"]')"""
+                page.wait(f"{web} !== null", 15)
+                page.evaluate(f"{web}.click()")
+                editor.press("design-tool-add-component")
+                editor.fill("design-add-id", "billing")
+                assert page.evaluate("document.getElementById('design-add-dir').value") == (
+                    "web/billing"
                 )
+                editor.fill("design-add-dir", "src/billing")
+                editor.fill("design-add-resp", "Manage billing.")
+                editor.press("design-add-submit")
                 page.wait(
                     "document.getElementById('changes-pending')"
                     "?.textContent.includes('Add component billing')",
                     10,
                 )
+                assert "src/billing" in editor.text("design-pending-components")
+                assert not (worktree / "src/billing/.archkeel.json").exists()
+                editor.tab("edit")
+                card = "document.querySelector('#design-pending-components button')"
+                assert page.evaluate(f"getComputedStyle({card}).borderStyle") == "dashed"
+                page.evaluate(f"{card}.click()")
+                page.wait("document.getElementById('studio-tab-changes').ariaSelected === 'true'")
+
+                # Both the loaded Contract and unsaved edits can reserve an ID or a path.
+                editor.press("design-tool-add-component")
+                for field, names in (("id", ["core", "billing"]), ("dir", ["web", "src/billing"])):
+                    for name in names:
+                        editor.fill(f"design-add-{field}", name)
+                        assert page.evaluate(
+                            "document.getElementById('design-add-submit').disabled"
+                        )
+                        assert name in editor.text(f"design-add-{field}-error")
+                    editor.fill(f"design-add-{field}", "catalog")
+
+                editor.fill("design-add-layer", "service")
+                editor.press("design-add-planned")
+                editor.press("design-add-submit")
+                preview = editor.text("design-pending-components")
+                assert all(word in preview for word in ("catalog", "service", "planned"))
+                rows = "document.querySelectorAll('#changes-pending li')"
+                assert page.evaluate(f"{rows}.length") == 4
+                page.evaluate(f"{rows}[1].querySelector('button').click()")
+                assert page.evaluate(f"{rows}.length") == 1
+                assert "catalog" not in editor.text("design-pending-components")
+                assert "billing" in editor.text("design-pending-components")
 
                 # Stage `Connect` two-click (`web` -> `core`) from the Design toolbar.
                 page.wait(
@@ -453,6 +479,11 @@ def test_browser_design_in_verification_visual_authoring_revision_sync_and_theme
                 page.wait("document.getElementById('studio-revision-banner') !== null", 15)
                 assert page.evaluate("document.querySelectorAll('#changes-pending li').length") == 2
                 page.evaluate("document.getElementById('studio-reload-contract').click()")
+                page.wait("document.getElementById('review-accept') !== null", 15)
+                assert "Edited externally." in page.evaluate(
+                    "document.querySelector('.design-review').innerText"
+                )
+                page.evaluate("document.getElementById('review-accept').click()")
                 page.wait("document.getElementById('studio-revision-banner') === null", 15)
                 assert rescan_calls == 0
                 assert page.evaluate("document.querySelectorAll('#changes-pending li').length") == 2

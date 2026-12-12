@@ -7,12 +7,21 @@ import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 from .explorer_origin import _origin_locations as _origin_locations
 from .explorer_source import Row, _text
 
 _OPEN_MODULE = "open_module"
+
+
+class ArtifactKind(StrEnum):
+    """The snapshot projection, independent of how the session opened it."""
+
+    VERIFICATION = "verification"
+    DISCOVERY = "discovery"
+    TARGET = "target"
 
 
 @dataclass(frozen=True)
@@ -47,12 +56,12 @@ def _artifact(connection: sqlite3.Connection) -> Row:
     ).fetchone()
     if target:
         digest = connection.execute("SELECT digest FROM contract_revision").fetchone()[0]
-        return {"kind": "target", "contract_revision": digest}
+        return {"kind": ArtifactKind.TARGET, "contract_revision": digest}
     has_verdict = connection.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verdict'"
     ).fetchone()
     verified = has_verdict and connection.execute("SELECT 1 FROM verdict").fetchone()
-    return {"kind": "verification" if verified else "discovery"}
+    return {"kind": ArtifactKind.VERIFICATION if verified else ArtifactKind.DISCOVERY}
 
 
 def _system_identity(connection: sqlite3.Connection) -> tuple[str | None, str | None]:

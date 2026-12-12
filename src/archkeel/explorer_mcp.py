@@ -6,24 +6,29 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 from .cli.core_binary import installed_version
 from .cli.core_catalog import rule_catalog
-from .cli.core_help import CONTRACT_OPERATIONS
+from .cli.core_edit_schema import contract_edit_schema, edit_input_schema
+from .cli.core_help import contract_operations
 from .explorer.snapshot.store import open_snapshot
-from .explorer_mcp_diagnostics import EXISTING_MCP_TOOLS, register_session_diagnostics
+from .explorer_activity import Connection
+from .explorer_mcp_diagnostics import session_diagnostics
 from .explorer_mcp_session import (
     _contract_edit_call,
     _contract_read_call,
     _contract_revision_call,
     _FingerprintResult,
+    _freshness_reason,
     _live_session,
+    _Mode,
     _pinned_session,
     _rescan_call,
     _Session,
@@ -150,7 +155,7 @@ def _verdict_tools(
         return query(path, root, "verdict", {}, current=current, digests=digests)
 
     def verify() -> Row:
-        """Inspect the saved verdict. Run rescan or validate for a current verification."""
+        """Inspect the saved verdict. See session_info for verification capabilities."""
         path, _, _ = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(path, root, "verify", {}, current=current, digests=digests)
@@ -262,8 +267,14 @@ def _verdict_tools(
         cursor: str = "",
         limit: int = 50,
         interface_operation: str = "",
+        compact: bool = False,
     ) -> Row:
-        """Review scoped contract grants, observed accesses, findings, and gaps (limit 1..200)."""
+        """Review grants, accesses, findings and gaps. Start with compact=true to group rules
+        and source locations by access. Follow next_cursor with the same filters (limit 1..200).
+        For public modules, observed means an exact file-backed name under the provider.
+        False means not seen here. Null means no measured scope is available.
+        Check coverage and freshness before drawing conclusions about missing evidence.
+        """
         path, _, _ = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(
@@ -279,15 +290,16 @@ def _verdict_tools(
                 "cursor": cursor,
                 "limit": limit,
                 "interface_operation": interface_operation,
+                "compact": compact,
             },
             current=current,
             digests=digests,
         )
 
     def rescan() -> Row:
-        """Run a fresh verification scan and atomically swap the active MCP snapshot."""
         return _rescan_call(active, root, fingerprint)
 
+    rescan.__doc__ = _freshness_reason(active.mode, active.can_rescan())[1]
     for operation in (
         verdict,
         verify,
@@ -301,6 +313,8 @@ def _verdict_tools(
         rescan,
     ):
         server.tool(operation)
+    if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.can_rescan():
+        server.tool(active.comparison)
     server.tool(rule_catalog)
 
 
@@ -319,12 +333,28 @@ def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         """Save a story candidate and return its checked playback."""
         return save_story(root, active.current()[0], spec)
 
-    for operation in (stories, story_read, story_save):
-        server.tool(operation)
+    server.tool(stories)
+    server.tool(story_read)
+    if active.mode != _Mode.PINNED_SNAPSHOT:
+        server.tool(story_save)
 
 
-def _contract_tools(server: FastMCP, root: Path) -> None:
-    from .cli.core_contract import AUTHORIZATION, OUTCOME_TABLE
+class _EditInput:
+    """Describe the wire schema without intercepting the Writer's structured refusals."""
+
+    @classmethod
+    def __get_pydantic_json_schema__(cls, _schema: object, _handler: object) -> Row:
+        return edit_input_schema()
+
+
+def _contract_tools(
+    server: FastMCP,
+    root: Path,
+    *,
+    mode: _Mode,
+    on_applied: Callable[[str, str, Row], None] | None = None,
+) -> None:
+    from .cli.core_contract import APPLIED, AUTHORIZATION, INITIAL_REVISION, OUTCOME_TABLE
 
     def contract_revision() -> Row:
         """Read the revision of the marker-6 contract that the next edit must carry."""
@@ -334,26 +364,33 @@ def _contract_tools(server: FastMCP, root: Path) -> None:
         """Read the marker-6 contract tree and its current revision through the Core reader."""
         return _contract_read_call(root, component, include_documents)
 
-    def contract_edit(expected_revision: str, edit: Row) -> Row:
+    server.tool(contract_revision)
+    server.tool(contract_read)
+    if mode == _Mode.PINNED_SNAPSHOT:
+        return
+    hint = _freshness_reason(mode)[1]
+
+    def contract_edit(expected_revision: str, edit: Annotated[Row, _EditInput]) -> Row:
         """Send one typed edit to the one Contract Writer; the answer is always returned.
 
-        It writes DRAFT intent; authorization is the protected Git review of the revision.
-        An edit by an agent authorizes nothing: the answer always says authorized=false.
-        outcome applied: the edit succeeded. refused: no Contract content changed (see cause:
-        stale, invalid, unsafe, store, exists). could_not_run: the request was not executed.
-        failed_after_write and unknown_outcome: a write may or did happen, or the answer was
-        lost: read the current revision (contract_revision) before retrying.
-        A new Contract starts with op init_contract and expected_revision "none".
-        The active snapshot is not refreshed by an edit: call rescan() to verify against the
-        updated contract and refresh queries.
+        An edit by an agent always returns authorized=false. A refusal names the cause
+        (stale, invalid, unsafe, store or exists).
+        Call contract_edit_schema(op) for nested fields.
+        The active snapshot is not refreshed by an edit.
         """
-        return _contract_edit_call(root, expected_revision, edit)
+        answer = _contract_edit_call(root, expected_revision, edit, hint=hint)
+        after = answer.get("revision")
+        if on_applied and answer["outcome"] == APPLIED.value and isinstance(after, str):
+            on_applied(expected_revision, after, edit)
+        return answer
 
     contract_edit.__doc__ = (
-        contract_edit.__doc__ or ""
-    ) + f"\n({AUTHORIZATION}.) {OUTCOME_TABLE}.\n\n{CONTRACT_OPERATIONS}"
-    for operation in (contract_revision, contract_read, contract_edit):
-        server.tool(operation)
+        (contract_edit.__doc__ or "")
+        + f"\n{hint}\n({AUTHORIZATION}.) {OUTCOME_TABLE}.\n\n"
+        + contract_operations(INITIAL_REVISION)
+    )
+    server.tool(contract_edit_schema)
+    server.tool(contract_edit)
 
 
 def main() -> None:
@@ -411,18 +448,51 @@ def main() -> None:
         lease.enter_context(open_snapshot(active.current()[0]))
         query(active.current()[0], root, "overview", {"limit": 1})
         server = FastMCP("ArchKeel Explorer", version=installed_version())
+        from typing import TypeVar
+
+        from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+
+        connection: Connection | None = None
+
+        def record(before: str, after: str, edit: Row) -> None:
+            if connection:
+                connection.applied(before, after, edit)
+
+        async def session_info(expected_root: str = "") -> Row:
+            """Inspect MCP server version, Core binary identity, session mode, and diagnostics."""
+            names = [tool.name for tool in await server.list_tools()]
+            return await asyncio.to_thread(
+                session_diagnostics,
+                active,
+                root,
+                fingerprint=fingerprint,
+                registered_tools=names,
+                expected_root=expected_root,
+            )
+
+        Message = TypeVar("Message")
+        Result = TypeVar("Result")
+
+        class Presence(Middleware):
+            async def on_message(
+                self, context: MiddlewareContext[Message], call_next: CallNext[Message, Result]
+            ) -> Result:
+                # Both the initialize and the discover protocol populate the session.
+                ctx = context.fastmcp_context
+                params = ctx.session.client_params if ctx is not None else None
+                nonlocal connection
+                if connection is None and params is not None:
+                    client = " ".join(params.client_info.name.split())[:64] or "MCP client"
+                    connection = lease.enter_context(Connection(root, client).lease())
+                return await call_next(context)
+
+        server.add_middleware(Presence())
         _query_tools(server, active, root)
         _verdict_tools(server, active, root, fingerprint)
         _story_tools(server, active, root)
-        _contract_tools(server, root)
-        register_session_diagnostics(
-            server,
-            active,
-            root,
-            fingerprint,
-            registered_tools=(*EXISTING_MCP_TOOLS, "relationship_review"),
-        )
-        server.run(transport="stdio")
+        _contract_tools(server, root, mode=active.mode, on_applied=record)
+        server.tool(session_info)
+        server.run(transport="stdio", show_banner=False)
 
 
 if __name__ == "__main__":

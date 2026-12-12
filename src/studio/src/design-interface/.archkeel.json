@@ -9,8 +9,8 @@
   ],
   "layer": "foundation",
   "modules": [
-    "studio.studio.src.design_x2d_interface.declared_x2d_v6_x2e_ts",
-    "studio.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts"
+    "studio.src.studio.src.design_x2d_interface.declared_x2d_v6_x2e_ts",
+    "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts"
   ],
   "requires": [
     {
@@ -18,7 +18,7 @@
       "rationale": "Fill the typed interface model.",
       "through": [],
       "modules": [
-        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
+        "studio.src.studio.src.design_x2d_model.contracts_x2e_ts"
       ]
     },
     {
@@ -26,7 +26,7 @@
       "rationale": "Read the published items and the declared UML records.",
       "through": [],
       "modules": [
-        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
       ]
     }
   ]

@@ -87,10 +87,10 @@ interface Reveal {
   text?: string;
 }
 
-export function initialScope(): ScopeState {
+export function initialScope(view: ScopeState["view"] = "system"): ScopeState {
   return {
     request: 0, target: system, scope: [system], response: null,
-    view: "system", requestedView: "system",
+    view, requestedView: view,
     status: "loading", error: null, selection: null, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
     after: null, lookup: 0, reveal: null, back: null, revealError: null,
   };

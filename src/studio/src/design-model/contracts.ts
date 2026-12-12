@@ -198,7 +198,13 @@ export interface BoardViewport {
   zoom: number;
 }
 
+type ChangeMark = "added" | "changed" | "moved" | "removed";
 export interface DesignBoardProps {
+  changes?: {
+    cards: ReadonlyMap<string, ChangeMark>;
+    links: ReadonlyMap<string, ReadonlyMap<string, ChangeMark>>;
+  } | null;
+  focusChange?: { id: string };
   operationStatus?(name: string, operation: string): ReactNode;
   scope: DesignScope;
   selectedId: string | null;

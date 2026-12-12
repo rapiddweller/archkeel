@@ -30,6 +30,7 @@ interface WorkspaceOptions {
   artifact: StudioArtifact;
   active: boolean;
   contractSnapshot: ContractDocumentSnapshot | null;
+  checkedRevision: string | null | undefined;
   rescanning: boolean;
   artifactVersion: number;
   onPersistLayout: (positions: CardPositions, reset?: boolean) => void;
@@ -39,7 +40,7 @@ interface WorkspaceOptions {
 }
 
 export function useWorkspace({
-  artifact, active, contractSnapshot, rescanning, artifactVersion, onPersistLayout, contractFailed, contractIssues, interfaceProvider, interfaceAccess,
+  artifact, active, contractSnapshot, checkedRevision, rescanning, artifactVersion, onPersistLayout, contractFailed, contractIssues, interfaceProvider, interfaceAccess,
 }: WorkspaceOptions): Workspace {
   const { kind, contract_revision: revision } = artifact;
   const projectKey = useMemo(() => projectStorageKey(artifact), [artifact]);
@@ -47,11 +48,7 @@ export function useWorkspace({
   const [persisted] = useState(() => loadPersistedContext(projectKey));
   const restoredRef = useRef(false);
   const viewportsRef = useRef<Readonly<Record<string, ViewportState>>>(persisted.viewports ?? {});
-  const [state, setState] = useState(() => {
-    const base = initialScope();
-    const savedView = persisted.view;
-    return savedView ? { ...base, view: savedView, requestedView: savedView } : base;
-  });
+  const [state, setState] = useState(() => initialScope(persisted.view));
   const [choice, setChoice] = useState<{ parent: string; facet: FacetId; files: boolean } | null>(() =>
     persisted.facet && persisted.targetId ? { parent: persisted.targetId, facet: persisted.facet, files: false } : null);
   const [mode, setMode] = useState(() => {
@@ -74,7 +71,7 @@ export function useWorkspace({
   const snapshotId = response?.snapshot ?? null;
   const observedOnly = response?.coverage?.observed_only === true;
   const { verification, verificationSummary } = useVerificationState({
-    artifact, snapshotId, observedOnly, contractSnapshot, rescanning, artifactVersion,
+    artifact, snapshotId, observedOnly, checkedRevision, rescanning, artifactVersion,
   });
 
   // Reload the current scope in place when a rescan produces a new server snapshot without remounting Studio.

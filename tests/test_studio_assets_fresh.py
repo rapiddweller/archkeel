@@ -54,7 +54,14 @@ def test_the_assets_are_current_when_every_output_is_newer(
     assert studio_ui.assets_are_current()
 
 
-@pytest.mark.parametrize("index", range(4), ids=lambda index: f"input-{index}")
+def test_edit_catalogue_participates_in_studio_build() -> None:
+    assert studio_ui.ROOT / "src/archkeel/cli/core_edit_schema.py" in studio_ui.generator_inputs()
+    assert studio_ui.STUDIO / "src/model/writer-edit.ts" in studio_ui.generated_outputs()
+
+
+@pytest.mark.parametrize(
+    "index", range(len(studio_ui.generator_inputs())), ids=lambda index: f"input-{index}"
+)
 def test_a_changed_schema_or_generator_makes_the_assets_stale(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index: int
 ) -> None:

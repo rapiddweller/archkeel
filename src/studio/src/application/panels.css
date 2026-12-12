@@ -99,6 +99,27 @@
 }
 .verification-panel h3 { margin: 6px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--studio-muted); }
 .verification-panel p { margin: 0; }
+#verification-comparison {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+#verification-comparison p:last-child { color: var(--studio-muted); }
+.verification-comparison-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  align-items: start;
+  gap: 8px;
+}
+.verification-comparison-groups > * {
+  padding: 6px 10px;
+  background: var(--studio-sub);
+  border: 1px solid var(--studio-line);
+  border-radius: 6px;
+}
+.verification-comparison-groups summary { cursor: pointer; }
+.verification-comparison-groups summary strong { color: var(--studio-amber); }
+.verification-comparison-groups ul { margin: 6px 0 0; padding-inline-start: 16px; }
 .verification-changed {
   padding: 6px 10px;
   border: 1px solid var(--studio-line);
@@ -190,6 +211,8 @@
   inset: 14px auto auto 62px;
   z-index: 8;
   width: min(360px, calc(100% - 78px));
+  max-height: calc(100% - 28px);
+  overflow: auto;
   display: grid;
   gap: 8px;
   padding: 12px 14px;
@@ -237,3 +260,34 @@
   color: var(--studio-text);
   cursor: pointer;
 }
+
+.studio-author-actions button[type="submit"]:enabled {
+  background: var(--studio-active);
+  color: var(--studio-accent);
+  border-color: var(--studio-accent);
+}
+.studio-author-popover [role="alert"], .ce form [role="alert"] { color: var(--fail-text); overflow-wrap: anywhere; }
+#design-pending-components {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  max-height: 30%;
+  overflow: auto;
+  flex: none;
+  font-size: 12px;
+}
+#design-pending-components button {
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  flex: 0 0 auto;
+  max-width: min(320px, 85%);
+  overflow-wrap: anywhere;
+  border: 1px dashed var(--studio-accent);
+  background: var(--studio-panel);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+#design-pending-components button:hover { background: var(--studio-active); }
+#design-pending-components strong { color: var(--studio-accent); font-size: 14px; }
+#design-pending-components code { display: block; color: var(--studio-muted); }

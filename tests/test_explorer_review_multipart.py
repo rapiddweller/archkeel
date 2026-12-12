@@ -37,12 +37,12 @@ def test_qualified_sites_use_only_unique_owners() -> None:
     )
     names = {"component:a": "a", "component:b": "b"}
     ids = {"a": ["component:a"], "b": ["component:b"]}
-    sites, _ = _collect_sites(db, names, ids, "a", "b", "", "", False)
+    sites = _collect_sites(db, names, ids, "a", "b", "", "", False).accesses
     assert len(sites) == 1
     assert sites[0]["source_component"] == "a" and sites[0]["target_component"] == "b"
     assert db.execute("SELECT parent FROM element WHERE id='part:a'").fetchone()[0] == "system"
     element("part:a2", "a.mod", "module", "system", "a.rs", "other")
-    sites, _ = _collect_sites(db, names, ids, "a", "b", "", "", False)
+    sites = _collect_sites(db, names, ids, "a", "b", "", "", False).accesses
     assert sites == []
 
 
@@ -68,6 +68,6 @@ def test_unresolved_same_name_does_not_choose_an_arbitrary_owner(second_owner: s
         ("site", "source", None, "call", json.dumps(body)),
     )
     names = {"a": "a", "b": "b", "c": "c"}
-    sites, _ = _collect_sites(db, names, {"a": ["a"]}, "a", "", "", "", False)
+    sites = _collect_sites(db, names, {"a": ["a"]}, "a", "", "", "", False).accesses
     assert len(sites) == 1
     assert sites[0]["target_component"] is None

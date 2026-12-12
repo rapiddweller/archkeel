@@ -5,7 +5,7 @@
 
 Real Core, real Writer, real browser, no mock of a success. The steps:
 1 no contract: the repository is refused by name. 2 `archkeel init` drafts the v6 tree. 3 a person
-decides the rules (the Writer has no edit for rules; this is a manual edit of the root node).
+decides the rules and edits the root node by hand.
 4 Studio opens the repository. 5 Studio edits two components, a public operation and the allowed
 dependency. 6 save and reload. 7 the CLI and MCP read the same revision. 8 authorization is the
 protected Git review: Studio shows the procedure and never claims it. 9 verify: PASS; Studio removes
@@ -98,7 +98,7 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
     assert code == 0 and ROOT_NODE in drafted["files"] and APP in drafted["files"]
     assert _node(root, APP)["responsibilities"] == ["TODO"] and "requires" not in _node(root, APP)
 
-    # 3. A person decides the rules: the Writer has no edit for a rule.
+    # 3. Install the fixture rules in the root node before opening Studio.
     document = _node(root, ROOT_NODE)
     (root / ROOT_NODE).write_text(json.dumps(document | {"rules": RULES}), encoding="utf-8")
     commit_tree(root)
@@ -148,7 +148,7 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
         def tool(self, operation: object) -> None:
             registered[operation.__name__] = operation
 
-    explorer_mcp._contract_tools(Server(), root)
+    explorer_mcp._contract_tools(Server(), root, mode="live_part")
     assert registered["contract_revision"]()["revision"] == from_cli
     assert from_cli[:12] in shown
 

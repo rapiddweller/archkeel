@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Edit the marker-6 contract through the Core: `archkeel contract revision` and `... edit`.
 
-The shell holds no grammar and no edit logic. It sends the typed `edit` and the
+The shell describes request fields for clients. Only Core validates and applies edits.
+The shell sends the typed `edit` and the
 `expected_revision` that the caller read to the Core request `contract_edit` (the one Contract
 Writer, AD-3405), and it shows the answer of the Core. Studio, the command line and MCP use this
 one request. A new Contract starts with the edit `init_contract` and the revision `none`; the scan
@@ -37,7 +38,7 @@ from typing import Final
 
 from .core_arguments import ContractOptions, parse_contract
 from .core_binary import confirm, locate_core
-from .core_help import CONTRACT_OPERATIONS
+from .core_help import contract_operations
 from .core_json import CoreError, as_object, as_text, as_text_list, unique_fields
 from .core_schema import schema_file
 from .native_scan import SCAN_PROTOCOL, exchange
@@ -356,7 +357,7 @@ def run(argv: Sequence[str]) -> int:
         argv,
         authorization=AUTHORIZATION,
         outcome_table=OUTCOME_TABLE,
-        operations=CONTRACT_OPERATIONS,
+        operations=contract_operations(INITIAL_REVISION),
     )
     root = options.root.resolve()
     try:

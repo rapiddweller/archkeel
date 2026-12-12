@@ -6,9 +6,9 @@
 import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
+from mcp_recording import record_server
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_binary, core_explorer, core_only, core_target
@@ -42,26 +42,19 @@ def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) ->
         requests.append((command, json.loads(payload)))
         return json.dumps(response).encode(), 0
 
-    class Server:
-        def __init__(self, _name, *, version=None):
-            assert version == core_binary.installed_version()
-            self.tools = {}
-
-        def tool(self, function):
-            self.tools[function.__name__] = function
-
-        def run(self, transport):
-            assert transport == "stdio"
-            assert self.tools["overview"]()["artifact"]["kind"] == "target"
-            assert self.tools["verdict"]()["reason"] == "no verification"
+    def during_run() -> None:
+        assert registered["overview"]()["artifact"]["kind"] == "target"
+        assert registered["verdict"]()["reason"] == "no verification"
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setitem(sys.modules, "fastmcp", SimpleNamespace(FastMCP=Server))
+    seen = {}
+    registered = record_server(monkeypatch, seen=seen, during_run=during_run)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
     monkeypatch.setattr(core_explorer, "locate_core", lambda: binary)
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
     monkeypatch.setattr(core_target, "exchange", exchange)
     explorer_mcp.main()
+    assert seen["version"] == core_binary.installed_version()
     assert [request["mode"] for _, request in requests] == ["contract_v2"]
 
 

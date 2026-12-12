@@ -9,11 +9,11 @@
   ],
   "layer": "presentation",
   "modules": [
-    "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
-    "studio.studio.src.shell.DesignCanvas_x2e_tsx",
-    "studio.studio.src.shell.Drawer_x2e_tsx",
-    "studio.studio.src.shell.InspectorPanel_x2e_tsx",
-    "studio.studio.src.shell.ScopeBar_x2e_tsx"
+    "studio.src.studio.src.shell.ArchitectureTree_x2e_tsx",
+    "studio.src.studio.src.shell.DesignCanvas_x2e_tsx",
+    "studio.src.studio.src.shell.Drawer_x2e_tsx",
+    "studio.src.studio.src.shell.InspectorPanel_x2e_tsx",
+    "studio.src.studio.src.shell.ScopeBar_x2e_tsx"
   ],
   "requires": [
     {
@@ -21,7 +21,7 @@
       "rationale": "Name the design scope.",
       "through": [],
       "modules": [
-        "studio.studio.src.design_x2d_model.contracts_x2e_ts"
+        "studio.src.studio.src.design_x2d_model.contracts_x2e_ts"
       ]
     },
     {
@@ -29,7 +29,7 @@
       "rationale": "Name the item records.",
       "through": [],
       "modules": [
-        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
       ]
     },
     {
@@ -37,7 +37,7 @@
       "rationale": "Host the Design board.",
       "through": [],
       "modules": [
-        "studio.studio.src.uml.UmlBoard_x2e_tsx"
+        "studio.src.studio.src.uml.UmlBoard_x2e_tsx"
       ]
     },
     {
@@ -45,9 +45,9 @@
       "rationale": "Read the views and open the owner of a view.",
       "through": [],
       "modules": [
-        "studio.studio.src.workspace.architecture_x2d_tree_x2e_ts",
-        "studio.studio.src.workspace.contracts_x2e_ts",
-        "studio.studio.src.workspace.design_x2d_navigation_x2e_ts"
+        "studio.src.studio.src.workspace.architecture_x2d_tree_x2e_ts",
+        "studio.src.studio.src.workspace.contracts_x2e_ts",
+        "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts"
       ]
     }
   ]

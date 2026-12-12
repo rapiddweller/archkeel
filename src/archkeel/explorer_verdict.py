@@ -27,7 +27,6 @@ from .explorer_finding import (
     store_access_conformance,
     unknown_row_body,
 )
-from .explorer_map_relations import _scope_clauses
 from .explorer_records import _frame_revision
 from .explorer_source import Row, _number, _source_path, _text
 
@@ -332,25 +331,40 @@ def _page(
     total = _count(db, table, condition, params)
     freshness = _freshness(db, root, current, digests)
 
-    def page(shown: int) -> Row:
-        cut = shown < len(fetched)
-        return {
-            "snapshot": snapshot,
-            **freshness,
-            **shape([json.loads(body) for _, body in fetched[:shown]]),
-            "total": total,
-            "truncated": cut,
-            "next_cursor": fetched[shown - 1][0] if cut and shown else None,
-        }
+    page = shape([json.loads(body) for _, body in fetched[:limit]])
+    items = page.pop("items")
+    assert isinstance(items, list)
+    header = {"snapshot": snapshot, **freshness, **page, "total": total}
+    rationales = header.get("rationales")
+    if isinstance(rationales, dict):
+        header["rationales"] = {}
 
-    shown = min(limit, len(fetched))
-    result = page(shown)
-    while shown and len(json.dumps(result).encode()) > _ANSWER_BYTES:
-        shown -= 1
-        result = page(shown)
+    def continuation(n: int) -> Row:
+        cut = n < len(fetched)
+        return {"truncated": cut, "next_cursor": fetched[n - 1][0] if cut and n else None}
+
+    # Count each row and each distinct rationale once. json.dumps escapes non-ASCII.
+    # Joining two non-empty objects replaces their inner braces with a comma and space.
+    size = len(json.dumps(header | {"items": []}))
+    rules: set[str] = set()
+    shown = 0
+    for n, item in enumerate(items, 1):
+        size += len(json.dumps(item)) + (2 if n > 1 else 0)
+        if isinstance(rationales, dict):
+            rule = str(item["rule"])
+            if rule in rationales and rule not in rules:
+                size += len(json.dumps({rule: rationales[rule]})) - (0 if rules else 2)
+                rules.add(rule)
+        if size > _ANSWER_BYTES:
+            break
+        if size + len(json.dumps(continuation(n))) <= _ANSWER_BYTES:
+            shown = n
     if fetched and not shown:
         raise ValueError(_OVERSIZED)
-    return _bounded(result)
+    if isinstance(rationales, dict):
+        included = {str(item["rule"]) for item in items[:shown]}
+        header["rationales"] = {r: v for r, v in rationales.items() if r in included}
+    return _bounded(header | {"items": items[:shown]} | continuation(shown))
 
 
 def _finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
@@ -397,8 +411,8 @@ def _scan_premise(db: _Db) -> str | None:
     """The premise of the scan that made the snapshot; `None` for a snapshot that holds no frame."""
     if not _has_table(db, "frame"):
         return None
-    stored = db.execute("SELECT document FROM frame").fetchone()
-    return None if stored is None else str(json.loads(stored[0]).get("premise") or "")
+    stored = db.execute("SELECT json_extract(document,'$.premise') FROM frame").fetchone()
+    return None if stored is None else str(stored[0] or "")
 
 
 def _unknowns(
@@ -449,33 +463,6 @@ _ANSWERS: Mapping[str, _Answer] = {
     "unknowns": _unknowns,
     "rules": _rules,
 }
-
-
-def _scoped_findings(
-    db: sqlite3.Connection,
-    consumer: str,
-    provider: str,
-    component: str,
-    direction: str,
-    scope_only: bool,
-) -> list[Row]:
-    """Query indexed `violation` rows matching the requested review scope."""
-    if not _has_table(db, "violation"):
-        return []
-    clauses, params = _scope_clauses(
-        consumer,
-        provider,
-        component,
-        direction,
-        scope_only,
-        "json_extract(body,'$.source_component')",
-        "json_extract(body,'$.target_component')",
-        "EXISTS (SELECT 1 FROM json_each(body,'$.components') WHERE value=?)",
-    )
-    where = " AND ".join(clauses) if clauses else "1=1"
-    rows = db.execute(f"SELECT body FROM violation WHERE {where} ORDER BY id", params).fetchall()
-    element_cache: dict[tuple[str, str], str | None] = {}
-    return [present_finding(db, json.loads(raw), cache=element_cache) for (raw,) in rows]
 
 
 def _is_contract_path(rel: str) -> bool:

@@ -118,7 +118,7 @@ def test_mcp_typed_edits_and_contract_read_positive_and_negative_controls(
     (root / "eval" / ".archkeel.json").write_text(json.dumps(_node("eval")), encoding="utf-8")
 
     server = _ToolRegistry()
-    explorer_mcp._contract_tools(server, root)  # type: ignore[arg-type]
+    explorer_mcp._contract_tools(server, root, mode="live_part")  # type: ignore[arg-type]
 
     # Docstring must document new ops cleanly with zero CLI-flag leakage.
     doc = server.tools["contract_edit"].__doc__ or ""
@@ -244,7 +244,7 @@ def test_live_mcp_session_fail_to_pass_rescan_and_failure_preservation(
         explorer_mcp._query_tools(server, active, resolved_root)  # type: ignore[arg-type]
         explorer_mcp._verdict_tools(server, active, resolved_root, fingerprint)  # type: ignore[arg-type]
         explorer_mcp._story_tools(server, active, resolved_root)  # type: ignore[arg-type]
-        explorer_mcp._contract_tools(server, resolved_root)  # type: ignore[arg-type]
+        explorer_mcp._contract_tools(server, resolved_root, mode=active.mode)  # type: ignore[arg-type]
 
         assert {"contract_read", "contract_revision", "contract_edit", "rescan"} <= set(
             server.tools
@@ -345,7 +345,7 @@ def test_rescan_refusal_for_pinned_snapshot_and_busy_lock(tmp_path: Path) -> Non
     assert "--root" in refused["message"]
 
     # Busy lock returns explicit busy outcome.
-    active = _ActiveSession(snap, pinned=False)
+    active = _ActiveSession(snap)
     active.set_rescan(lambda: (snap, ()), ())
     busy_server = _ToolRegistry()
     explorer_mcp._verdict_tools(busy_server, active, tmp_path)  # type: ignore[arg-type]

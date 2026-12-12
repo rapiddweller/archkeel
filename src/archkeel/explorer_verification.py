@@ -492,7 +492,6 @@ def _scoped_gaps(
         clauses.append("1=1")
     if not clauses:
         return []
-    rows = db.execute(
-        f"SELECT id,body FROM gap WHERE {' OR '.join(clauses)} ORDER BY id LIMIT 100", params
-    ).fetchall()
+    # Every matching gap can affect a site. Limit the reply only after classification.
+    rows = db.execute(f"SELECT id,body FROM gap WHERE {' OR '.join(clauses)} ORDER BY id", params)
     return [json.loads(raw) | {"gap_row_id": str(gid)} for gid, raw in rows]

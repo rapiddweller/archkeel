@@ -166,6 +166,8 @@ export interface InterfaceImplementation {
 }
 
 export interface ReviewResponse {
+  readonly coverage?: { complete: boolean | null; truncated: boolean | null } | null;
+  readonly missing_topology_components?: readonly string[];
   readonly snapshot: string;
   readonly snapshot_id: string;
   readonly verification_mode: string;

@@ -45,6 +45,8 @@ def test_forbidden_responsibilities_layer_and_lifecycle_are_saved_and_cleared(
             assert node["forbidden_responsibilities"] == ["Read the network."]
             assert node["layer"] == "domain"
             assert git_diff_files(scan.root) == [B]
+            editor.fill("ce-new-id", "catalog")
+            editor.fill("ce-new-layer", "domain")
             editor.fill("ce-layer", "")
             editor.press("ce-layer-set")  # an empty layer field clears the layer
             editor.fill("ce-lifecycle", "planned")
@@ -53,6 +55,11 @@ def test_forbidden_responsibilities_layer_and_lifecycle_are_saved_and_cleared(
             node = _node(scan.root, B)
             assert "layer" not in node and node["lifecycle"] == "planned"
             assert editor.text("ce-fixed") == "Layer: none · Lifecycle: planned"
+            # A reload can remove the last use of a layer while the form is open.
+            assert "domain" in editor.text("ce-new-layer-error")
+            assert editor.page.evaluate("document.getElementById('ce-new-add').disabled")
+            editor.fill("ce-new-layer", "")
+            assert not editor.page.evaluate("document.getElementById('ce-new-add').disabled")
             editor.fill("ce-lifecycle", "built")
             editor.press("ce-lifecycle-set")
             editor.press("ce-forbid-add")
@@ -149,7 +156,7 @@ def test_a_new_component_with_an_interface_and_a_dependency_is_one_revision_for_
             def tool(self, operation: object) -> None:
                 registered[operation.__name__] = operation
 
-        explorer_mcp._contract_tools(Server(), scan.root)
+        explorer_mcp._contract_tools(Server(), scan.root, mode="live_part")
         assert registered["contract_revision"]()["revision"] == from_cli
         assert from_cli[:12] in shown
 
@@ -216,7 +223,7 @@ def _mcp_tools(root: Path) -> dict[str, object]:
         def tool(self, operation: object) -> None:
             registered[operation.__name__] = operation
 
-    explorer_mcp._contract_tools(Server(), root)
+    explorer_mcp._contract_tools(Server(), root, mode="live_part")
     return registered
 
 
@@ -370,3 +377,31 @@ def test_switching_component_or_starting_a_new_operation_clears_the_edited_opera
             "binding": "app.b:fetch_copy",
             "signature": {"parameters": [{"name": "id", "type": "integer"}], "returns": "text"},
         }
+
+
+def test_stage_a_planned_component_in_an_existing_layer_without_new_permissions(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = _clean_project(tmp_path / "p")
+    (root / B).write_text(json.dumps({**_node(root, B), "layer": "domain"}), encoding="utf-8")
+    with _explore_scan(release_core, tmp_path / "cache", root) as scan:
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            editor.fill("ce-component", "a")
+            editor.fill("ce-new-id", "billing")
+            editor.fill("ce-new-dir", "src/app/c")
+            editor.fill("ce-new-id", "c")
+            editor.fill("ce-new-resp", "Calculate fees.\nIssue invoices.")
+            editor.fill("ce-new-layer", "domain")
+            editor.press("ce-new-planned")
+            editor.press("ce-new-add")
+            assert editor.pending().startswith("3 pending")
+            assert not (root / C).exists()
+            editor.save()
+            assert _node(root, C) == {
+                "schema": "archkeel-contract-6",
+                "id": "c",
+                "responsibilities": ["Calculate fees.", "Issue invoices."],
+                "layer": "domain",
+                "lifecycle": "planned",
+            }
+            assert git_diff_files(root) == [B]

@@ -11,10 +11,13 @@ from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
+from archkeel.explorer.snapshot.runs import Run
+from archkeel.explorer_activity import activity
 from archkeel.explorer_agent import _create_story
+from archkeel.explorer_comparison import compare_verification
 from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
 from archkeel.explorer_stories import list_stories, read_story
@@ -23,6 +26,8 @@ from archkeel.explorer_verification import VerificationProjectionCache
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
 from .core_explorer_identity import _FingerprintResult, _unpack_fingerprint
 from .core_frame import CoreError
+
+_COMPARISON = "comparison"
 
 _ASSETS = Path(__file__).with_name("assets")
 _ROUTES = {
@@ -52,6 +57,7 @@ _OPERATIONS = frozenset(
         "windows",
         "proposals",
         "verification",
+        _COMPARISON,
     }
 )
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
@@ -74,16 +80,6 @@ _CSP = (
 )
 
 
-class _RunEntry(Protocol):
-    """Minimal read-only shape of a tracked server run."""
-
-    @property
-    def path(self) -> Path: ...
-
-    @property
-    def at(self) -> float: ...
-
-
 class _ExplorerState:
     """Mutable server state owned separately from ThreadingHTTPServer inheritance (Q01/SoC)."""
 
@@ -104,8 +100,8 @@ class _ExplorerState:
         self.confirm = confirm
         self.fingerprint = fingerprint
         self.core = core
-        self._publish: Callable[[], tuple[Path, Sequence[_RunEntry]]] | None = None
-        self.runs: list[_RunEntry] = []
+        self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
+        self.runs: list[Run] = []
         self.rescan_lock = Lock()
         self.write_lock = Lock()
         self.chat_lock = Lock()
@@ -122,8 +118,8 @@ class _ExplorerState:
 
     def set_rescan(
         self,
-        publish: Callable[[], tuple[Path, Sequence[_RunEntry]]],
-        initial_runs: Sequence[_RunEntry],
+        publish: Callable[[], tuple[Path, Sequence[Run]]],
+        initial_runs: Sequence[Run],
     ) -> None:
         """Install initial run history and the rescan publisher; state owns its updates."""
         self.runs = list(initial_runs)
@@ -177,7 +173,7 @@ class _ExplorerServer(ThreadingHTTPServer):
             return self._state.snapshot
 
     @property
-    def runs(self) -> list[_RunEntry]:
+    def runs(self) -> list[Run]:
         return self._state.runs
 
     @property
@@ -197,7 +193,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         return self._state.run_rescan if self._state.can_rescan() else None
 
     def set_rescan(
-        self, publish: Callable[[], tuple[Path, Sequence[_RunEntry]]], runs: Sequence[_RunEntry]
+        self, publish: Callable[[], tuple[Path, Sequence[Run]]], runs: Sequence[Run]
     ) -> None:
         self._state.set_rescan(publish, runs)
 
@@ -295,8 +291,12 @@ class _Browse(BaseHTTPRequestHandler):
                 raise CoreError("this Studio has no Contract Writer")
             tree = read_tree(state.root, state.core())
             if revision_only or "revision_only" in parse_qs(urlsplit(self.path).query):
-                # The check on focus or visibility poll: the revision alone, moving no tree.
-                tree = {"revision": tree["revision"]}
+                # Draft conflicts use the Writer token. Verification excludes layout changes.
+                tree = {
+                    "revision": tree["revision"],
+                    "architecture_revision": tree["architecture_revision"],
+                    "activity": activity(state.root),
+                }
             self._json(200, tree | {"authorized": False})
         except (CoreError, OSError) as error:
             self._json(200, shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None})
@@ -432,7 +432,17 @@ class _Browse(BaseHTTPRequestHandler):
             raise ValueError("repeated argument")
         state = self.server.state
         try:
-            if operation == "verification":
+            if operation == _COMPARISON:
+                if arguments:
+                    raise ValueError("comparison takes no arguments")
+                with state.rescan_lock:
+                    runs = state.runs
+                    result = compare_verification(
+                        state.snapshot,
+                        runs[-2].path if len(runs) >= 2 else None,
+                        cache=state.verification_cache,
+                    )
+            elif operation == "verification":
                 previous = arguments.pop("previous", None) is not None
                 runs = state.runs
                 if previous and len(runs) < 2:
@@ -467,13 +477,7 @@ class _Browse(BaseHTTPRequestHandler):
                 )
             elif operation == "map":
                 path, map_pages = state.map_current()
-                result = query(
-                    path,
-                    state.root,
-                    operation,
-                    arguments,
-                    map_pages=map_pages,
-                )
+                result = query(path, state.root, operation, arguments, map_pages=map_pages)
             else:
                 path = state.snapshot
                 if operation == "source" and "snapshot" in arguments:

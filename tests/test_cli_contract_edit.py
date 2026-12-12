@@ -325,7 +325,7 @@ def test_mcp_returns_the_typed_answer_for_every_outcome_and_never_authorizes(
 
     monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
     server = _Server()
-    explorer_mcp._contract_tools(server, repository)  # type: ignore[arg-type]
+    explorer_mcp._contract_tools(server, repository, mode="live_part")  # type: ignore[arg-type]
     description = " ".join((server.tools["contract_edit"].__doc__ or "").split())
     assert (
         "writes DRAFT intent; authorization is the protected Git review of the revision"
@@ -381,13 +381,13 @@ def test_mcp_revision_returns_the_typed_answer_for_a_failure(
     from archkeel.cli import core_binary as binary_module
 
     monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
-    explorer_mcp._contract_tools(server, tmp_path)  # type: ignore[arg-type]
+    explorer_mcp._contract_tools(server, tmp_path, mode="live_part")  # type: ignore[arg-type]
     shown = server.tools["contract_revision"]()
     assert (shown["outcome"], shown["exit_code"], shown["revision"]) == ("could_not_run", 2, None)
     monkeypatch.setattr(core_contract, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
     server = _Server()
-    explorer_mcp._contract_tools(server, tmp_path)  # type: ignore[arg-type]
+    explorer_mcp._contract_tools(server, tmp_path, mode="live_part")  # type: ignore[arg-type]
     monkeypatch.setattr(core_contract, "confirm", lambda _: None)
     monkeypatch.setattr(
         core_contract, "exchange", lambda *_a, **_k: (b'{"outcome": "refused", "issues": []}', 0)
@@ -410,7 +410,7 @@ def test_any_other_exception_from_the_exchange_is_a_typed_answer(
     result = core_contract.run_edit(tmp_path, Path("core"), "r", {"op": "x"})
     assert result.outcome is UNKNOWN_OUTCOME and result.exit_code() == 3
     server = _Server()
-    explorer_mcp._contract_tools(server, tmp_path)  # type: ignore[arg-type]
+    explorer_mcp._contract_tools(server, tmp_path, mode="live_part")  # type: ignore[arg-type]
     shown = server.tools["contract_revision"]()
     assert shown["outcome"] == "could_not_run" and shown["revision"] is None
 

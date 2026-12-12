@@ -70,6 +70,44 @@ Public bindings and observed public symbols have separate labels.
 Keep the terminal open while you use the browser. Use `--no-open` to print the local
 address.
 
+### Design with a local agent
+
+Start Studio and the MCP client on the same worktree and user cache. Select
+**Design** and turn on live refresh. Studio checks the revision every three
+seconds while visible and when you return to the window. **MCP** counts
+connected clients, including readers. A client reports its own name.
+An interrupted connection expires after 15 seconds.
+
+Studio compares the last two Contract reads. A plus marks an addition,
+a delta marks a change and an arrow marks a move with the same component
+ID. Open **Changes** to see removed components, compare the affected fields
+and choose **Show**. A grant change highlights the corresponding visible
+dependency. The board keeps its current viewport until you request focus.
+
+A client name beside a change requires a single matching Writer receipt
+for both revisions. Several writes between polls can appear together as
+**External change**. The local cache exposes the last 16 receipts for up
+to two minutes. It stores no edit text. Presence grants no permissions.
+
+Select the parent and choose **+**. Check the directory and ID. You can
+select a layer already in use and mark the component as planned. The
+Inspector uses the same form. **Stage component** adds a dashed preview.
+Choose it to see the pending Writer operations. Save applies them in
+sequence and stops at the first refusal. Earlier writes remain on disk.
+
+If someone writes while you have pending edits, choose **Review changes**.
+Compare the original values, the values on disk and your pending edits.
+**Use disk revision** changes the base after another revision check. It
+keeps your edits pending. **Keep original base** cancels the change.
+If the Writer answer was lost, check disk before discarding or recreating
+the uncertain edit. Only protected Git review authorizes the design.
+
+Under **Potential impact**, select a component for the measured grants,
+sites, rules with findings and gaps from the stored scan. Review partial
+pages and stale inputs before drawing conclusions. A new component needs
+a scan. After **Rescan source**, compare the two saved runs in Verification.
+A missing finding can also mean that the scan coverage or the rules changed.
+
 ## Follow a dependency to source
 
 1. Open a module to see the symbols it defines. Select a symbol to read its source when published. Use **Members** to open the methods of a type. In a long file, select a symbol kind to filter the cards.
@@ -279,7 +317,26 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 
 ### Tools and query limits
 
-The server exposes `session_info`, `overview`, `map`, `children`, `search`, `relations`, `evidence`, `source`, `story`, `stories`, `story_read`, `story_save`, `verdict`, `verify`, `findings`, `unknowns`, `windows`, `rules`, `proposals`, `verification`, `rescan`, `rule_catalog`, `contract_revision`, `contract_read`, and `contract_edit`.
+Call `session_info()` for the tools registered in this session. A pinned
+session has no `story_save`, `contract_edit` or `contract_edit_schema`.
+The read tools `contract_read` and `contract_revision` still read the live
+worktree. In writable sessions, inspect `contract_edit_schema(op="add_grant")`
+for the nested request fields. The Writer decides whether an edit is valid.
+
+Start a boundary review with
+`relationship_review(consumer="orders", provider="store", compact=True)`.
+An unknown component gives an error. Check `coverage`, `missing_topology_components`
+and `freshness` before interpreting an empty page. Compare the provider's
+public module names with the recorded target modules and paths. Keep each
+binding and its findings together by fact ID. Follow `next_cursor` with
+the same arguments. Follow the supplied drill-down requests for evidence
+outside the page. Omit `compact` for the full review.
+
+In a live verification session, call `comparison()` after `rescan()`.
+It compares finding IDs in the last two retained snapshots. Check
+`coverage_changed` and both summaries. The examples are bounded.
+`no_longer_reported` does not prove a fix.
+
 Use `verdict` for the contract status, the exit code, the counts and `freshness`. Use `findings`
 for one row for each violation, and `unknowns` for each part that ArchKeel did not decide.
 These tools copy the frame of the scan ([AD-1084](architecture/decisions/ad-1084-the-mcp-server-answers-verdict-findings-and-unknowns-from-the-frame-in-the-snapshot.md)).

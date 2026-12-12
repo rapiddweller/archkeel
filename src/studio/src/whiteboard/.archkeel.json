@@ -9,16 +9,16 @@
   ],
   "layer": "presentation",
   "modules": [
-    "studio.studio.src.whiteboard.DeclaredUml_x2e_tsx",
-    "studio.studio.src.whiteboard.MapDiagram_x2e_tsx",
-    "studio.studio.src.whiteboard.StructureInventory_x2e_tsx",
-    "studio.studio.src.whiteboard.card_x2d_details_x2e_ts",
-    "studio.studio.src.whiteboard.edges_x2e_tsx",
-    "studio.studio.src.whiteboard.index_x2e_tsx",
-    "studio.studio.src.whiteboard.layers_x2e_ts",
-    "studio.studio.src.whiteboard.layout_x2e_ts",
-    "studio.studio.src.whiteboard.nodes_x2e_tsx",
-    "studio.studio.src.whiteboard.relations_x2e_ts"
+    "studio.src.studio.src.whiteboard.DeclaredUml_x2e_tsx",
+    "studio.src.studio.src.whiteboard.MapDiagram_x2e_tsx",
+    "studio.src.studio.src.whiteboard.StructureInventory_x2e_tsx",
+    "studio.src.studio.src.whiteboard.card_x2d_details_x2e_ts",
+    "studio.src.studio.src.whiteboard.edges_x2e_tsx",
+    "studio.src.studio.src.whiteboard.index_x2e_tsx",
+    "studio.src.studio.src.whiteboard.layers_x2e_ts",
+    "studio.src.studio.src.whiteboard.layout_x2e_ts",
+    "studio.src.studio.src.whiteboard.nodes_x2e_tsx",
+    "studio.src.studio.src.whiteboard.relations_x2e_ts"
   ],
   "requires": [
     {
@@ -26,7 +26,7 @@
       "rationale": "Name the published map records.",
       "through": [],
       "modules": [
-        "studio.studio.src.model.studio_x2d_model_x2e_ts"
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
       ]
     },
     {
@@ -34,10 +34,10 @@
       "rationale": "Place the cards on the shared board and draw the declared UML.",
       "through": [],
       "modules": [
-        "studio.studio.src.uml.UmlBoard_x2e_tsx",
-        "studio.studio.src.uml.declared_x2d_drawing_x2e_ts",
-        "studio.studio.src.uml.placement_x2e_ts",
-        "studio.studio.src.uml.use_x2d_placement_x2e_ts"
+        "studio.src.studio.src.uml.UmlBoard_x2e_tsx",
+        "studio.src.studio.src.uml.declared_x2d_drawing_x2e_ts",
+        "studio.src.studio.src.uml.placement_x2e_ts",
+        "studio.src.studio.src.uml.use_x2d_placement_x2e_ts"
       ]
     },
     {
@@ -45,9 +45,9 @@
       "rationale": "Read the facets of the Workspace.",
       "through": [],
       "modules": [
-        "studio.studio.src.workspace.contracts_x2e_ts",
-        "studio.studio.src.workspace.violation_x2d_context_x2e_ts",
-        "studio.studio.src.workspace.workspace_x2d_state_x2e_ts"
+        "studio.src.studio.src.workspace.contracts_x2e_ts",
+        "studio.src.studio.src.workspace.violation_x2d_context_x2e_ts",
+        "studio.src.studio.src.workspace.workspace_x2d_state_x2e_ts"
       ]
     }
   ]

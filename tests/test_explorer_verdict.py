@@ -12,12 +12,12 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from types import SimpleNamespace
 from urllib.request import urlopen
 
 import pytest
 from core_support import run
 from corpus_support import REPOSITORY, Case, materialized
+from mcp_recording import record_server
 from shop_system import SHOP_PART, shop_alone
 
 from archkeel import explorer_mcp
@@ -327,20 +327,8 @@ def test_repository_text_is_marked_untrusted_and_cut(tmp_path: Path, size: int) 
     for answer in (findings, unknowns):
         assert (answer["total"], answer["truncated"], answer["next_cursor"]) == (1, False, None)
 
-    registered: dict[str, object] = {}
-
-    class Server:
-        def __init__(self, name: str, *, version: str | None = None) -> None:
-            pass
-
-        def tool(self, operation: object) -> None:
-            registered[operation.__name__] = operation
-
-        def run(self, transport: str) -> None:
-            pass
-
     with pytest.MonkeyPatch.context() as patch:
-        patch.setitem(sys.modules, "fastmcp", SimpleNamespace(FastMCP=Server))
+        registered = record_server(patch)
         patch.setattr(
             sys, "argv", ["archkeel-mcp", "--snapshot", str(scan.snapshot), "--root", str(tmp_path)]
         )

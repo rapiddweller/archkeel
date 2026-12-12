@@ -255,6 +255,12 @@ def _resolve_target_mod(
     return body.get("target_name")
 
 
+class _Sites(NamedTuple):
+    accesses: list[Row]
+    source_modules: set[str]
+    provider_modules: set[str] | None
+
+
 def _collect_sites(
     db: sqlite3.Connection,
     comp_names: Mapping[str, str],
@@ -264,12 +270,13 @@ def _collect_sites(
     component: str,
     direction: str,
     scope_only: bool,
-) -> tuple[list[Row], set[str]]:
+) -> _Sites:
     mod_rows = db.execute(
         "SELECT id,name,parent,json_extract(body,'$.path'),json_extract(body,'$.part') "
         "FROM element WHERE kind='module'"
     ).fetchall()
-    module_ids = {str(row[0]) for row in mod_rows}
+    module_paths = {str(mid): path for mid, _, _, path, _ in mod_rows}
+    module_ids = set(module_paths)
     module_owners = _element_owners(db, module_ids, comp_names)
     groups: dict[tuple[str, str], list[tuple[str, object, object]]] = {}
     for mid, name, parent, path, part in mod_rows:
@@ -298,12 +305,13 @@ def _collect_sites(
     for owned, name in ((c_owned, consumer), (p_owned, provider), (k_owned, component)):
         owned.update(_owned_elements(db, [key for key, owner in aliases.items() if owner == name]))
     if (consumer and not c_owned) or (provider and not p_owned) or (component and not k_owned):
-        return [], set()
+        return _Sites([], set(), None)
     rows = _site_rows(db, c_owned, p_owned, k_owned, direction, scope_only)
     elem_ids = {ep for _, s, t, _, _ in rows for ep in (s, t) if isinstance(ep, str)} | {
         str(row[0]) for row in mod_rows
     }
-    owners = _element_owners(db, elem_ids, comp_names)
+    owners = module_owners
+    owners.update(_element_owners(db, elem_ids - module_ids, comp_names))
     alias_rows = db.execute(
         "WITH RECURSIVE owned(id,owner) AS ("
         "SELECT key,value FROM json_each(?) UNION "
@@ -379,6 +387,7 @@ def _collect_sites(
                 target_component=dst_comp,
                 source_module=src_mod,
                 target_module=dst_mod,
+                target_path=module_paths.get(dst) if dst is not None else None,
                 symbol=symbol,
                 binding=binding,
                 origin=body.get("provenance") or "observed",
@@ -390,7 +399,13 @@ def _collect_sites(
             )
         )
     sites.sort(key=_site_sort_key)
-    return sites, owned_modules
+    # Include files without an incoming edge. Only exact names in the provider scope count.
+    observed = (
+        {str(name) for mid, name, _, path, _ in mod_rows if path and mid in p_owned}
+        if provider
+        else None
+    )
+    return _Sites(sites, owned_modules, observed)
 
 
 def _site_sort_key(site: Row) -> tuple[str, int, int, str, str]:

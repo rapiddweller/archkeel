@@ -312,7 +312,6 @@ def test_studio_ux_01_to_05_in_chrome(tmp_path: Path, release_core: Path) -> Non
             assert "Closed finite set of named variants" in inspector_text
             assert page.evaluate("document.querySelectorAll('.di-kind-tooltip').length") == 3
 
-            # Edit tab shows Opaque / Record help too.
             page.evaluate("document.getElementById('studio-tab-edit').click()")
             page.wait("document.getElementById('ce-type-kind-help') !== null", timeout=10)
             assert "hidden across component boundaries" in page.evaluate(
@@ -360,7 +359,11 @@ def test_studio_ux_01_to_05_in_chrome(tmp_path: Path, release_core: Path) -> Non
             assert page.evaluate(f"document.querySelector('{vp_sel}').style.transform") == vp_before
             assert "core" in page.evaluate("document.getElementById('scope-breadcrumbs').innerText")
 
-            # UX-01: Planned-only component/interface reload preserves context with no notice.
+            assert page.evaluate(f"document.querySelector('{worker_sel}.ak-change-added') !== null")
+            assert "External change" in page.evaluate(
+                "document.getElementById('design-activity').innerText"
+            )
+
             page.evaluate(f"document.querySelector({json.dumps(worker_sel)}).click()")
             page.wait(
                 "document.querySelector('#selection-details').innerText.includes('worker_jobs')",
