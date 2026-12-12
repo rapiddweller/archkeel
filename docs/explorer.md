@@ -8,20 +8,45 @@ Without a contract, the Explorer shows observed source and package groups. It do
 contract. A project-specific schema file or a gap-free scan is not required to open it. UNKNOWN and partial
 coverage remain visible; they do not become a PASS.
 
-The ArchKeel checkout defines three system parts. Select **Python shell**, **Rust core** or
-**Studio UI** to inspect its components and modules. To select this contract explicitly, run:
+Use `uv run archkeel studio --system` in a checkout with a connected system.
+Open **Explore** and choose a component. If a scope contains both components and
+files, use **Subcomponents** or **Modules** to switch between them. The breadcrumb
+returns to the enclosing scope. **Browse** opens the keyboard-accessible tree.
+Drag the inner edge of **Browse** or **Inspector** to change its width.
+You can also focus the divider and use the left and right arrow keys.
+Use Home and End for the limits. Double-click the divider or press Enter
+to restore the default width. The width lasts until you reload Studio.
 
-```sh
-uv run archkeel studio --config docs/architecture/architecture-system.json
-```
+**Diagram** opens first for modules. The map shows imports when available,
+then calls. In large scopes, choose a file or directory in **Find file** to
+focus its connections. Arrows beside the count page through those connections.
+Local links appear before links outside the scope. Choose **None** to see
+a section of the selected folder without links. **Cards** lists all files
+on the loaded page, including files with no connections.
+
+A layer frame follows the contract. A directory frame follows the recorded path.
+Language marks summarize the recorded modules, including those in child components.
+
+Choose **Interfaces** to open the same UML diagram as **Design → Interface**.
+Choose a provider in the current component or its direct children. If a
+provider declares several interfaces, select one above the diagram. A consumer
+outside this scope can appear on the diagram. It does not become a local provider.
+Select the interface joint or the operation card to inspect the signatures
+and data types. **Check implementation** requests evidence from the scan.
+**Open source** is available when the scan supplies a source reference.
+
+Design reads the live contract. Explore uses those declarations only when
+the full architecture revision matches the evaluated snapshot and the reader
+reports no issues. A declared grant does not establish an observed call.
+Public bindings and observed public symbols have separate labels.
 
 Keep the terminal open while you use the browser. Use `--no-open` to print the local
 address.
 
 ## Follow a dependency to source
 
-1. Choose **Groups** to see the module hierarchy. Open a large group to see its children. Small branches appear inside their parent.
-2. Select a module to highlight its incoming and outgoing edges. Choose **Flow →** or **Flow ↓** to change the layout.
+1. Open a module to see the symbols it defines. Select a symbol to read its source when published. Use **Members** to open the methods of a type. In a long file, select a symbol kind to filter the cards.
+2. Component diagrams start with declared links when available, then imports if available. Choose **None** to hide links. On a dense diagram, choose a component under **Focus** and page through its connections. **Full diagram** shows the complete set of links for this scope.
 3. Read the arrow toward its tip. `A → B` labelled **Import** means A imports B. **Call** means A calls B.
 4. Select an edge between two groups. The inspector lists the underlying relations. Select a source reference to open its file and line.
 
@@ -46,7 +71,7 @@ contain known members. The native report retains its own layout and rule verdict
 
 ## Play a story
 
-Open **Story**. The ArchKeel checkout includes six examples you can play immediately.
+Open **Scenarios**. The ArchKeel checkout includes six examples you can play immediately.
 They follow validation to its exit code, report generation to its HTML file, initialization to the
 contract files, skill installation to the agent instructions, Studio startup to the browser map,
 and an MCP client request to the returned map.

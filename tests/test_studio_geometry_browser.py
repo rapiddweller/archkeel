@@ -112,6 +112,8 @@ def test_studio_target_geometry_has_no_overflow_clipping_or_banner_obstruction(
             assert tab_tops and max(tab_tops) - min(tab_tops) <= 2, f"wrapped tabs: {tab_tops}"
 
             # 2. Native Components view is legible without extreme zoom-out.
+            page.evaluate("document.getElementById('tree-toggle').click()")
+            page.wait("document.getElementById('architecture-tree').checkVisibility()")
             _click_component(page, "component:native", enter=True)
             metrics = page.evaluate(
                 "(() => {"

@@ -5,7 +5,8 @@ import type { ArtifactKind, CardPositions, MapEdge, MapResponse, Point, StudioIt
 // The four UML diagrams of the owner mock. Each reads one DesignScope.
 export type UmlView = "system" | "components" | "internal" | "interface";
 
-export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+import type { JsonValue } from "../model/contract-edit-model.js";
+export type { JsonValue };
 
 export interface ProjectedGrant {
   readonly sourceId: string;

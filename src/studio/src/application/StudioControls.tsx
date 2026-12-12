@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
-import { facetRefusal, facets } from "../workspace/workspace-state.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
 
 const NEIGHBOR_FILTERS: readonly { id: NeighborFocus; label: string; title: string }[] = [
@@ -52,39 +51,44 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
   </>;
 }
 
-export function openDependencies(workspace: Workspace, observedOnly: boolean) {
-  if (workspace.facet !== "structure") return;
-  const edges = workspace.response?.edges ?? [];
-  const available = facets.filter(entry => entry.kinds.length && !facetRefusal(entry.id, workspace.artifact, observedOnly));
-  const first = available.find(entry => edges.some(edge => edge.drawn && entry.kinds.includes(edge.kind)))
-    ?? available.find(entry => edges.some(edge => entry.kinds.includes(edge.kind))) ?? available[0];
-  if (first) workspace.setFacet(first.id);
-}
-
 export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap }: {
-  workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(): void; onMap(): void;
+  workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(id: string): void; onMap(): void;
 }) {
-  const edges = workspace.response?.edges ?? [];
-  const relationships = facets.filter(entry => entry.kinds.length > 0);
+  const { relationships, design: { providers, scope } } = workspace;
+  const first = providers?.[0];
+  const names = providers?.flatMap(provider => provider.names) ?? [];
   const dependencyView = !interfaces && workspace.facet !== "structure";
   const blocked = workspace.neighborRefusal;
   return <nav className="studio-workspace-nav" aria-label="Explore workspace">
     <div className="studio-workspace-tabs">
       <button type="button" id="explore-architecture" aria-pressed={!interfaces} onClick={onMap}>Architecture</button>
-      <button type="button" id="explore-declared-interfaces" aria-pressed={interfaces} onClick={onInterfaces}>Interfaces</button>
+      {workspace.artifact === "verification" && !observedOnly && (interfaces || first || providers === null) &&
+        <button type="button" id="explore-declared-interfaces" disabled={!first || workspace.status !== "ready"}
+          aria-pressed={interfaces} onClick={() => first && onInterfaces(first.item.id)}
+          title={first ? "Show declared interfaces from the evaluated contract" : "No matching evaluated contract is available"}>
+          Interfaces{first && <span className="studio-interface-names"> · {names.length === 1 ? names[0] : names.length}</span>}
+        </button>}
     </div>
-    {!interfaces && <div className="studio-relationship-controls">
+    {interfaces && providers && providers.length > 1 && <label className="studio-provider">
+      Provider <select aria-label="Interface provider" value={scope?.owner.id ?? ""}
+        onChange={event => onInterfaces(event.currentTarget.value)}>
+        {providers.map(({ item, names }) => <option key={item.id} value={item.id}>
+          {item.display_name ?? item.name} · {names.length === 1 ? names[0] : `${names.length} interfaces`}
+        </option>)}
+      </select>
+    </label>}
+    {!interfaces && relationships.length > 0 && <div className="studio-relationship-controls">
       <label id="map-facets">Relationship
         <select aria-label="Relationship type" value={workspace.facet}
           onChange={event => {
-            const entry = facets.find(choice => choice.id === event.currentTarget.value);
+            if (event.currentTarget.value === "structure") return workspace.setFacet("structure");
+            const entry = relationships.find(choice => choice.id === event.currentTarget.value);
             if (entry) workspace.setFacet(entry.id);
           }}>
           <option value="structure">None</option>
-          {relationships.map(({ id, kinds, label }) => {
-            const count = edges.filter(edge => edge.drawn && edge.target !== null && kinds.includes(edge.kind)).length;
-            return <option key={id} value={id} disabled={facetRefusal(id, workspace.artifact, observedOnly) !== null}>
-              {id === "interfaces" ? "Interface relations" : label} ({count}{id === "imports" ? " records" : ""})
+          {relationships.map(({ id, count, label }) => {
+            return <option key={id} value={id}>
+              {id === "interfaces" ? "Interface relations" : label} ({count || "evidence only"})
             </option>;
           })}
         </select>
@@ -102,4 +106,19 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
       {dependencyView && <small>{blocked ?? workspace.neighborAnchor?.display_name ?? workspace.neighborAnchor?.name}</small>}
     </div>}
   </nav>;
+}
+
+// Ship from docs/assets/archkeel-hero.svg, with the current theme's ink and keel.
+export function StudioBrand() {
+  return <strong className="studio-brand">
+    <svg aria-hidden="true" viewBox="82 294 410 120" width="70" height="22">
+      <g stroke="var(--accent)" strokeWidth="4" strokeLinecap="round"><path d="M114 346H186M88 369H162"/></g>
+      <path d="M186 382V352H212V330H270V300H336V330H394V346H482L440 382Z" fill="var(--surface-1)" stroke="currentColor" strokeWidth="4" strokeLinejoin="miter"/>
+      <path d="M270 330V382M336 330V382" stroke="currentColor" strokeWidth="4"/>
+      <g fill="var(--ink-muted)"><rect x="224" y="344" width="15" height="15"/><rect x="284" y="313" width="14" height="14"/><rect x="349" y="344" width="15" height="15"/></g>
+      <path d="M284 339h40M284 347h40M284 355h32" stroke="var(--ink-muted)" strokeWidth="3"/>
+      <path d="M116 399Q270 407 428 405L449 387H410V396H380V387H330V396H300V387H246V396H216V387H186V397Q150 399 116 399Z" fill="var(--accent)"/>
+    </svg>
+    ArchKeel<span>.</span> <b>Studio</b>
+  </strong>;
 }

@@ -32,13 +32,18 @@ import {
   bundleRelations, selectRelations, relationSummary,
 } from "./src/archkeel/cli/assets/whiteboard/relations.js";
 import {
-  buildLayoutGraph, connectionAnchors, focusMap, packedRoute, pageItems,
+  buildLayoutGraph, connectionAnchors, focusMap, pageItems,
 } from "./src/archkeel/cli/assets/whiteboard/layout.js";
 import { readLayout } from "./src/archkeel/cli/assets/uml/placement.js";
 
 assert.equal(cardKind({kind:"class",class_kind:"enum"}, true), "«enum»");
 assert.equal(cardKind({kind:"class",class_kind:"protocol"}, true), "«protocol»");
 assert.equal(cardKind({kind:"class"}, true), "«class»");
+assert.equal(cardKind({kind:"class",class_kind:"protocol",language:"rust"}, true), "«trait»");
+assert.equal(cardKind({kind:"class",class_kind:"class",language:"rust"}, true), "«struct»");
+assert.equal(cardKind({kind:"class",class_kind:"protocol",language:"typescript"}, true),
+  "«interface»");
+assert.equal(cardKind({kind:"class",class_kind:"protocol",language:"python"}, true), "«protocol»");
 assert.equal(cardKind({kind:"function"}, true), "«function»");
 const group = { id: "layer", name: "Layer", kind: "layer" };
 const a = { id: "a", name: "A", kind: "component", parent: "layer",
@@ -127,10 +132,10 @@ assert.deepEqual(groupFocus.lines.map(line => line.relations[0].id), ["one", "fo
 assert.deepEqual(groupFocus.page.items.map(item => item.id), ["a", "b"]);
 const internalBundle = { source: outside, target: outside, kind: "requires", origin: "declared",
   relations: [edge] };
-assert.deepEqual(connectionAnchors([internalBundle])
-  .map(({ item, count }) => [item.id, count]), [["stub", 1]]);
+assert.deepEqual(connectionAnchors([internalBundle], [{ id: "solo", kind: "component" }])
+  .map(({ item, count }) => [item.id, count]), [["stub", 1], ["solo", 0]]);
 const sameLabel = { ...outside, id: "distinct", name: outside.name };
-assert.equal(connectionAnchors([{ ...internalBundle, target: sameLabel }]).length, 2);
+assert.equal(connectionAnchors([{ ...internalBundle, target: sameLabel }], []).length, 2);
 const qualified = moduleLabels([{ id: "main", name: "left.main.reader", kind: "module" },
   { id: "other", name: "right.other.reader", kind: "module" }], true);
 assert.equal(qualified.get("main"), "main.reader");
@@ -195,11 +200,15 @@ const placed = readLayout({ id: "part", children: [{
 assert.equal(placed.nodes[1].parentId, "layer");
 assert.deepEqual(placed.nodes[1].position, { x: 10, y: 20 });
 assert.deepEqual(placed.routes.get("one"), [[{ x: 135, y: 280 }, { x: 135, y: 320 }]]);
-const [route] = packedRoute(placed.nodes[1], placed.nodes[2], 1);
-assert.deepEqual(route, [
-  { x: 60, y: 50 }, { x: 68, y: 50 }, { x: 68, y: 12 },
-  { x: 2, y: 12 }, { x: 2, y: 150 }, { x: 10, y: 150 },
-]);
+const many = Array.from({length: 25}, (_, i) => ({...a, id: "c" + i, parent: "system"}));
+const links = Array.from({length: 105}, (_, i) => ({
+  source: many[Math.floor(i/15)], target: many[10 + i%15],
+  kind: "requires", origin: "declared", relations: [{...edge, id: "edge" + i}],
+}));
+const dense = buildLayoutGraph({parent:"system", groups:[], items:many, stubs:[]}, links);
+assert.equal(dense.graph.layoutOptions["elk.algorithm"], "layered");
+assert.equal(dense.graph.layoutOptions["elk.direction"], "RIGHT");
+assert.deepEqual(dense.graph.edges.map(e => e.id), links.map(l => l.relations[0].id));
 """
     )
 
@@ -280,11 +289,12 @@ assert.equal(small.lines[0].source.id, "a");
 assert.equal(small.lines[0].target.id, "b");
 assert.deepEqual(small.lines[1].relations.map(edge => edge.id), ["first", "parallel"]);
 assert.equal(small.internal.size, 0);
+assert.deepEqual(small.stubs.map(item => item.id), ["u", "v", "w"]);
 """
     )
 
 
-def test_component_import_pair_keeps_both_evidence_kinds() -> None:
+def test_local_import_pair_keeps_both_evidence_kinds() -> None:
     check_javascript(
         r"""
 import assert from "node:assert/strict";
@@ -292,9 +302,6 @@ import {
   bundleRelations, selectRelations,
 } from "./src/archkeel/cli/assets/whiteboard/relations.js";
 
-const items = ["a", "b", "c"].map(id => ({ id, kind: "component" }));
-const entries = new Map(items.map(item => [item.id, item]));
-const page = { parent: "part", items, groups: [], stubs: [] };
 const edge = (id, kind, fields = {}) => ({
   id, kind, source: "a", target: "b", origin: "observed_static",
   drawn: true, scope_class: "internal", aggregate_id: id, ...fields,
@@ -307,9 +314,15 @@ const lone = edge("lone", "import", { target: "c" });
 const declared = edge("declared", "requires", { origin: "declared" });
 const unknown = edge("unknown", "import_site", { drawn: false });
 const kinds = [module, bindings, reverse, outside, lone, declared, unknown];
-const imports = selectRelations(kinds, "imports", new Set(entries.keys())).drawn;
-assert.deepEqual(bundleRelations(entries, page, imports, new Set()).lines.map(x => x.relations), [
-  [module, bindings], [reverse], [outside], [lone],
-]);
+for (const [source, target] of [["component", "component"], ["module", "directory"]]) {
+  const items = [{ id: "a", kind: source }, { id: "b", kind: target }, { id: "c", kind: target }];
+  const entries = new Map(items.map(item => [item.id, item]));
+  const page = { parent: "part", items, groups: [], stubs: [] };
+  const imports = selectRelations(kinds, "imports", new Set(entries.keys())).drawn;
+  const { lines } = bundleRelations(entries, page, imports, new Set());
+  assert.deepEqual(lines.map(x => x.relations), [
+    [module, bindings], [reverse], [outside], [lone],
+  ]);
+}
 """
     )

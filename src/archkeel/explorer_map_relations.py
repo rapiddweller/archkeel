@@ -190,6 +190,11 @@ def _classify(
 ) -> tuple[list[_ScopedEdge], dict[_ScopeClass, _RelationCounts]]:
     inside = visible | {parent}
     endpoints = visible | outside
+    # In a component diagram, the owner itself can provide or require a contract.
+    # Its identity and card come from the scope chain, never from a guessed stub.
+    show_owner = parent.startswith("component:") and any(
+        key.startswith("component:") for key in visible
+    )
     classified: list[_ScopedEdge] = []
     counts: dict[_ScopeClass, _RelationCounts] = {
         kind: {"drawn": 0, "underlying": 0, "not_drawn": 0} for kind in _ScopeClass
@@ -212,8 +217,14 @@ def _classify(
         drawn = (
             kind in {_ScopeClass.INTERNAL, _ScopeClass.BOUNDARY}
             and source != target
-            and source in endpoints
-            and target in endpoints
+            and (
+                source in endpoints
+                or (show_owner and source == parent and edge["kind"] == "requires")
+            )
+            and (
+                target in endpoints
+                or (show_owner and target == parent and edge["kind"] == "requires")
+            )
         )
         classified.append({**edge, "scope_class": kind, "origin": _origin(edge), "drawn": drawn})
         weight = edge.get("count", 1)

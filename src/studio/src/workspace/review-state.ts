@@ -68,11 +68,11 @@ export function useReviewState(input: {
   const epochRef = useRef(0);
 
   useEffect(() => {
+    const epoch = ++epochRef.current;
     if (!active || !baseArgs || !queryKey) {
       setState({ key: null, status: "idle", data: null, error: null });
       return;
     }
-    const epoch = ++epochRef.current;
     setState(prev => ({
       key: queryKey,
       status: "loading",

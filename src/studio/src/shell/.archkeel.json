@@ -11,6 +11,7 @@
   "modules": [
     "studio.studio.src.shell.ArchitectureTree_x2e_tsx",
     "studio.studio.src.shell.DesignCanvas_x2e_tsx",
+    "studio.studio.src.shell.Drawer_x2e_tsx",
     "studio.studio.src.shell.InspectorPanel_x2e_tsx",
     "studio.studio.src.shell.ScopeBar_x2e_tsx"
   ],

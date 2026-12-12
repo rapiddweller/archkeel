@@ -209,14 +209,14 @@ def test_studio_partial_call_list_and_target_missing_verification_disclosure(
     with studio(tmp_path, snap) as (page, url):
         open_studio(page, url)
         caller_btn = '[data-id="component:caller"] .ak-wb-card-button'
-        mod_btn = '[data-id="module:app.caller"] .ak-inventory-item'
+        mod_btn = '[data-id="module:app.caller"] .ak-wb-card-button'
         page.wait(f"document.querySelector({json.dumps(caller_btn)}) !== null", timeout=15)
         page.evaluate(
             f"document.querySelector({json.dumps(caller_btn)})"
             ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"
         )
         page.wait(f"document.querySelector({json.dumps(mod_btn)}) !== null", timeout=10)
-        page.evaluate(f"document.querySelector({json.dumps(mod_btn)}).click()")
+        page.select_map_card(f"document.querySelector({json.dumps(mod_btn)})")
         page.wait("document.querySelector('#selection-details') !== null", timeout=10)
         page.evaluate(
             "[...document.querySelectorAll('#selection-details summary')]"

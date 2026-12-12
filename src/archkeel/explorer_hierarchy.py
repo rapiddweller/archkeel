@@ -66,28 +66,27 @@ def _groups(
             for group in _layer_groups(db, orders, [*groups.values(), *items], groups)
         }
     )
-    for group in groups.values():
-        members = []
-        for item in items:
-            owner = item.get("layer_group", item["parent"])
-            while owner in groups and owner != group["id"]:
-                owner = groups[owner].get("layer_group", groups[owner]["parent"])
-            if owner == group["id"]:
-                members.append(item)
-        langs = sorted(
-            {
-                lang
-                for item in members
-                for lang in item.get(
-                    "languages", [item["language"]] if item.get("language") else []
-                )
-                if lang
-            }
-        )
+    languages: dict[str, set[str]] = defaultdict(set)
+    unknown: set[str] = set()
+    for item in items:
+        owner = item.get("layer_group", item["parent"])
+        seen: set[str] = set()
+        while owner in groups:
+            if owner in seen:
+                raise ValueError(f"Cycle in map containment at {owner}")
+            seen.add(owner)
+            if "languages" in item:
+                languages[owner].update(item["languages"])
+            elif language := item.get("language"):
+                languages[owner].add(language)
+            if item.get("language_unknown", not item.get("language")):
+                unknown.add(owner)
+            group = groups[owner]
+            owner = group.get("layer_group", group["parent"])
+    for key, group in groups.items():
+        langs = sorted(languages[key])
         group["languages"] = langs
-        group["language_unknown"] = not members or any(
-            item.get("language_unknown", not item.get("language")) for item in members
-        )
+        group["language_unknown"] = key in unknown or not langs
         group["language"] = langs[0] if len(langs) == 1 and not group["language_unknown"] else None
     return list(groups.values())
 
@@ -120,7 +119,7 @@ def _hierarchy_branch(
             collapsed = bool(underneath) and (
                 kind == "component"
                 or (collapse_packages and kind == "directory")
-                or max(len(underneath), count) > threshold
+                or len(underneath) > threshold
                 or (forced is not None and node["id"] in forced)
             )
             if kind in {"layer", "directory", "component"}:
@@ -314,10 +313,10 @@ def _module_hierarchy(
     db: sqlite3.Connection,
     parent: str,
     *,
-    collapse_packages: bool = False,
     view: str = "hierarchy",
 ) -> tuple[_MapLayout, list[tuple[str, str]]]:
-    """Build the complete grouping before bounding the visible cards."""
+    """Contents uses cursor paging. Only the hierarchy needs synthetic range nodes."""
+    collapse_packages = view == "contents"
     narrowed = _range_scope(parent)
     root = narrowed[0] if narrowed else parent
     kind, owner, name = _scope_id(db, root)
@@ -353,9 +352,10 @@ def _module_hierarchy(
         if narrowed
         else sum(node["kind"] == "module" for node in scoped)
     )
-    items, aliases = _bound_branch(root, parent, items, aliases)
-    if items and items[0]["kind"] == "file_group":
-        groups = []
+    if view == "hierarchy":
+        items, aliases = _bound_branch(root, parent, items, aliases)
+        if items and items[0]["kind"] == "file_group":
+            groups = []
     return {
         "parent": parent,
         # Echo the requested view so AD-3419 validation accepts collapsed package responses.

@@ -22,10 +22,7 @@ from archkeel.cli import core_explorer_http
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 REVISION = "sha256:21c9d1b186e4bbff358e0742da65f83498d5aecf764f60cdb2977fe29a8a010f"
-FACETS = (
-    "[...document.querySelectorAll('#map-facets button')]"
-    ".map(b => [b.dataset.facet, b.disabled, b.title])"
-)
+FACETS = "[...document.querySelectorAll('#map-facets option')].map(option => option.value)"
 
 
 def test_target_shows_its_revision_and_no_source_checks(
@@ -143,11 +140,10 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
         assert page.evaluate("document.getElementById('studio-tab-contract') === null")
         assert page.evaluate("document.getElementById('verification').hidden") is True
         assert page.evaluate("document.getElementById('rule-verdicts')") is None
-        facets = {name: (disabled, title) for name, disabled, title in page.evaluate(FACETS)}
-        for name in ("declared", "interfaces"):
-            assert facets[name] == (True, "Not offered: Discovery reads no contract.")
-        assert "diff" not in facets
-        assert not any(facets[name][0] for name in ("imports", "calls", "structure"))
+        # No relationships were published for this discovery. Do not offer empty filters.
+        assert page.evaluate(FACETS) == []
+        assert page.evaluate("document.getElementById('map-facets') === null")
+        assert page.evaluate("document.getElementById('explore-declared-interfaces') === null")
 
 
 def test_search_opens_a_scope_and_details_toggle_changes_visibility(tmp_path: Path) -> None:
@@ -198,8 +194,8 @@ def test_a_snapshot_without_an_artifact_is_a_verification(
         assert page.evaluate("document.getElementById('verification').hidden") is False
         assert page.evaluate("document.getElementById('rule-verdicts')") is None
         open_scope(page, "part:main", "main")
-        facets = {name: disabled for name, disabled, _ in page.evaluate(FACETS)}
-        assert not facets["declared"] and "diff" not in facets
+        assert page.evaluate(FACETS) == ["structure", "declared"]
+        assert page.evaluate("document.querySelector('#map-facets select').value") == "declared"
 
 
 def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:

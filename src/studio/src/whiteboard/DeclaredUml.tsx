@@ -15,8 +15,7 @@ export function DeclaredUmlDiagram({ uml, view, page, positions, onMove, entity,
   entity: DeclaredEntity | null; onSelectEntity(entity: DeclaredEntity | null): void;
 }) {
   const { drawing, notDrawn } = useMemo(() => declaredDrawing(uml, view), [uml, view]);
-  const empty = drawing.cards.size === 0;
-  const layout = usePlacement(empty ? null : drawing.graph);
+  const layout = usePlacement(drawing.graph);
   const failed = layout === null;
   const undrawnEntities = failed ? uml.entities ?? [] : notDrawn.entities;
   const undrawnRelations = failed ? uml.relationships ?? [] : notDrawn.relations;
@@ -33,9 +32,7 @@ export function DeclaredUmlDiagram({ uml, view, page, positions, onMove, entity,
       </li>)}</ul>
     </details>
     <div className="ak-wb-stage ak-uml-board">
-      {!uml.entities ? <p className="ak-wb-state">UML entities not declared.</p>
-        : empty ? <p className="ak-wb-state">No declared {view} available.</p>
-        : failed ? <p className="ak-wb-state" role="alert">The declared UML layout failed.</p>
+      {failed ? <p className="ak-wb-state" role="alert">The declared UML layout failed.</p>
         : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
         : <PlacedBoard drawing={drawing} layout={layout} named={false} positions={positions.get(page) ?? noPositions}
           onMove={(card, point) => onMove(page, card, point)} behavior={{

@@ -28,6 +28,8 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
     parts = list(_records(topology.get("system_parts")))
     part_ids = {_text(part, "id") for part in parts}
     modules = list(_records(topology["modules"]))
+    components = list(_records(topology["components"]))
+    parents = {_text(row, "id"): row["parent"] for row in components}
     component_parts: dict[str, set[str]] = {}
     component_languages: dict[str, set[str]] = {}
     unknown_languages: set[str] = set()
@@ -40,10 +42,15 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
             component_parts.setdefault(owner, set()).add(part)
         else:
             unknown_parts.add(owner)
-        if isinstance(language, str) and language:
-            component_languages.setdefault(owner, set()).add(language)
-        else:
-            unknown_languages.add(owner)
+        # Include the languages of nested modules. Part ownership stays direct.
+        seen: set[str] = set()
+        while isinstance(owner, str) and owner not in seen:
+            seen.add(owner)
+            if isinstance(language, str) and language:
+                component_languages.setdefault(owner, set()).add(language)
+            else:
+                unknown_languages.add(owner)
+            owner = parents.get(owner)
     for part in parts:
         key = _text(part, "id")
         files = [module for module in modules if module.get("part") == key]
@@ -63,7 +70,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 language=langs[0] if len(langs) == 1 and not unknown else None,
             ),
         )
-    for row in _records(topology["components"]):
+    for row in components:
         key = _text(row, "id")
         owners = component_parts.get(key, set())
         part = row.get("part")

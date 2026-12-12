@@ -213,6 +213,8 @@ def test_the_architecture_tree_follows_the_keyboard_model(tmp_path: Path) -> Non
         open_studio(page, url)
         item = '[role=treeitem][data-component-id="component:%s"]'
         page.wait(f"document.querySelector('{item % 'a'}') !== null")
+        page.evaluate("document.getElementById('tree-toggle').click()")
+        page.wait("document.getElementById('architecture-tree').checkVisibility()")
         focused = "document.activeElement.dataset.componentId"
         expanded = f"document.querySelector('{item % 'a'}').ariaExpanded"
         page.evaluate(f"document.querySelector('{item % 'a'}').focus()")
@@ -307,3 +309,62 @@ def test_a_clean_source_shows_no_dirty_mark(
 ) -> None:
     _with_identity(monkeypatch, _identity(git_head="a" * 40, dirty=False))
     assert _header(tmp_path) == "source commit aaaaaaaa · contract digest not published"
+
+
+@pytest.mark.parametrize(
+    ("toggle", "panel", "delta"),
+    [("tree-toggle", "architecture-tree", 96), ("inspector-toggle", "selection-details", -96)],
+)
+def test_drawer_resizes_at_its_inside_edge_and_resets(
+    tmp_path: Path, toggle: str, panel: str, delta: int
+) -> None:
+    snapshot = publish(tmp_path, topology([], 2, part=False))
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        show = f"document.getElementById('{toggle}').click()"
+        page.evaluate(show)
+        drawer = f"document.getElementById('{panel}')"
+        handle = drawer + ".querySelector('[role=separator]')"
+        page.wait(handle + "?.checkVisibility()", timeout=5)
+        width = drawer + ".offsetWidth"
+        initial = page.evaluate(width)
+        x, y = page.evaluate(
+            f"(() => {{const r = {handle}.getBoundingClientRect(); "
+            "return [r.left + r.width / 2, r.top + r.height / 2]})()"
+        )
+        page.send("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+        page.send(
+            "Input.dispatchMouseEvent",
+            type="mousePressed",
+            x=x,
+            y=y,
+            button="left",
+            buttons=1,
+            clickCount=1,
+        )
+        page.send(
+            "Input.dispatchMouseEvent",
+            type="mouseMoved",
+            x=x + delta,
+            y=y,
+            button="left",
+            buttons=1,
+        )
+        page.send(
+            "Input.dispatchMouseEvent",
+            type="mouseReleased",
+            x=x + delta,
+            y=y,
+            button="left",
+            clickCount=1,
+        )
+        page.wait(f"{width} === {initial + abs(delta)}", timeout=5)
+        page.evaluate(show)
+        page.wait(f"!{drawer}.checkVisibility()", timeout=5)
+        page.evaluate(show)
+        page.wait(f"{handle}.ariaValueNow === String({initial + abs(delta)})", timeout=5)
+        page.evaluate(handle + ".focus()")
+        page.press("ArrowRight" if delta > 0 else "ArrowLeft")
+        page.wait(f"{width} === {initial + abs(delta) + 24}", timeout=5)
+        page.press("Enter")
+        page.wait(f"{width} === {initial}", timeout=5)

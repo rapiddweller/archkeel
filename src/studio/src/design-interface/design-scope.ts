@@ -273,13 +273,24 @@ function interfaceSetOf(
   return items.length ? { state: "complete", items } : { state: "empty" };
 }
 
-// The interfaces of one scope, projected solely from v6 contract documents.
-// The Interface view keeps the interfaces of its provider only.
-export function interfacesForScope(scope: DesignScope): InterfaceSet {
-  const drawn = new Map([scope.owner, ...scope.members, ...scope.context].map(item => [item.id, item]));
-  const hasDocuments = [...scope.contracts.values()].some(view => view.node !== null);
-  const v6 = interfacesFromDocuments(scope.contracts);
-  const items = v6.interfaces.filter(entry => entry.providerId !== null &&
-    (scope.view === "interface" ? entry.providerId === scope.owner.id : drawn.has(entry.providerId)));
-  return interfaceSetOf(items, hasDocuments ? v6.skipped : null);
+// A new contract revision supplies a new immutable document map. Cache only the
+// resolution of declarations and grants, never the choice of visible providers.
+const resolvedInterfaces = new WeakMap<DesignScope["contracts"], InterfaceSet>();
+
+export function interfacesForScope(
+  scope: Pick<DesignScope, "owner" | "members" | "context" | "view" | "contracts">,
+): InterfaceSet {
+  const { contracts } = scope;
+  let declarations = resolvedInterfaces.get(contracts);
+  if (!declarations) {
+    if (![...contracts.values()].some(view => view.node !== null)) return interfaceSetOf([], null);
+    const { interfaces, skipped } = interfacesFromDocuments(contracts);
+    declarations = interfaceSetOf(interfaces, skipped);
+    resolvedInterfaces.set(contracts, declarations);
+  }
+  if (!("items" in declarations)) return declarations;
+  const providers = new Set(scope.view === "interface" ? [scope.owner.id] :
+    [scope.owner, ...scope.members, ...scope.context].map(item => item.id));
+  const items = declarations.items.filter(entry => entry.providerId !== null && providers.has(entry.providerId));
+  return items.length || declarations.state === "partial" ? { ...declarations, items } : { state: "empty" };
 }

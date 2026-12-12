@@ -1,9 +1,10 @@
+import { Drawer } from "./Drawer.js";
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { ArchitectureTree as PublishedTree } from "../workspace/architecture-tree.js";
 import type { Workspace } from "../workspace/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 
-export function itemLabel(item: StudioItem, _design: boolean, root = false): string {
+export function itemLabel(item: StudioItem, root = false): string {
   const name = item.display_name ?? item.name;
   if (root && item.id === "system") return name || "System";
   return name;
@@ -16,12 +17,12 @@ interface TreeRow {
   open: boolean;
 }
 
-function visibleRows(tree: PublishedTree, open: ReadonlyMap<string, boolean>, text: string, design: boolean): TreeRow[] {
+function visibleRows(tree: PublishedTree, open: ReadonlyMap<string, boolean>, text: string): TreeRow[] {
   const visible = new Set<string>();
   const filter = text.trim().toLowerCase();
   if (filter) {
     for (const item of tree.items.values()) {
-      if (itemLabel(item, design, item.id === tree.root.id).toLowerCase().includes(filter) ||
+      if (itemLabel(item, item.id === tree.root.id).toLowerCase().includes(filter) ||
           item.id.toLowerCase().includes(filter)) {
         for (const ancestor of tree.chain(item.id)) visible.add(ancestor.id);
       }
@@ -50,7 +51,7 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
   const [focused, setFocused] = useState<string | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const current = selection?.id ?? scope.at(-1)?.id;
-  const rows = tree ? visibleRows(tree, expanded, query, design) : [];
+  const rows = tree ? visibleRows(tree, expanded, query) : [];
   const focusId = rows.some(row => row.item.id === focused) ? focused
     : rows.some(row => row.item.id === current) ? current : rows[0]?.item.id;
 
@@ -88,7 +89,7 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
     if (next) buttons.current.get(next)?.focus();
   }
 
-  return <aside className={`studio-left${hiddenOnSmallScreen ? " studio-mobile-hidden" : ""}`} id="architecture-tree">
+  return <Drawer side="left" hiddenOnSmallScreen={hiddenOnSmallScreen}>
     <div className="studio-left-head">
       <h2 className="studio-section-title" id="tree-title">Architecture tree</h2>
       <input type="search" aria-label="Find component" placeholder="Find component…" value={query}
@@ -101,7 +102,7 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
       <div role="tree" aria-labelledby="tree-title">
         {rows.map((row, index) => {
           const { item } = row;
-          const name = itemLabel(item, design, item.id === tree?.root.id);
+          const name = itemLabel(item, item.id === tree?.root.id);
           return <div key={item.id} className="studio-tree-row" data-current={current === item.id}
             style={{ paddingInlineStart: (row.level - 1) * 11 }}>
             {row.children.length && !query.trim() ? <button type="button" className="studio-tree-expand"
@@ -129,7 +130,7 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
           {context.length ? <details>
             <summary>{context.length} referenced {context.length === 1 ? "component" : "components"}</summary>
             {context.map(item => <button key={item.id} type="button" onClick={() => workspace.select(item)}
-              onDoubleClick={() => workspace.open(item)}>{itemLabel(item, true)}</button>)}
+              onDoubleClick={() => workspace.open(item)}>{itemLabel(item)}</button>)}
           </details> : <p>No outside components in this view.</p>}
         </> : null}
         <h2 className="studio-section-title">Workspace</h2>
@@ -137,5 +138,5 @@ export function ArchitectureTree({ workspace, context, kind, revision, hiddenOnS
         <p>Stable IDs link the views. Directories define containment.</p>
       </div>
     </div>
-  </aside>;
+  </Drawer>;
 }
