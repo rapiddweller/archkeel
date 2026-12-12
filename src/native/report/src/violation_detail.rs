@@ -13,7 +13,7 @@ mod refs;
 /// One violation row. `source` and `target` are the baseline key (AD-546):
 /// for a cycle the sorted members joined by ` -> ` and the first member, as before #1657. That
 /// text is no path; `members` and `path` (AD-786) name the set and the closed path of a cycle.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct ViolationDetail {
     /// Eval's ID. Some built-in and UML results carry observations without a violation record.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,7 +54,7 @@ pub(crate) struct ViolationDetail {
     contract_declaration: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum FindingOrigin {
     Observed,
@@ -65,7 +65,7 @@ enum FindingOrigin {
 
 /// One step of the closed path of a cycle: the importing member, the imported member, the number
 /// of imports that make the step and the evidence of the first of them (one import site).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct PathStep {
     from: String,
     to: String,

@@ -12,7 +12,9 @@ use crate::reason::ReasonCode;
 use crate::vocab::{ResolutionDimension, SiteNamespace};
 
 /// An UNKNOWN gap of the coverage or of the `unknowns` section.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema,
+)]
 #[serde(deny_unknown_fields)]
 pub struct GapData {
     /// The exact runtime site, when the collector can identify it.
@@ -101,9 +103,9 @@ pub struct GapData {
     Eq,
     PartialOrd,
     Ord,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
+    ::serde::Serialize,
+    ::serde::Deserialize,
+    ::schemars::JsonSchema,
 )]
 pub struct RuntimeSite {
     /// The repository-relative path.
@@ -210,9 +212,9 @@ impl OperationAnchor {
     Eq,
     PartialOrd,
     Ord,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
+    ::serde::Serialize,
+    ::serde::Deserialize,
+    ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimeWitness {
@@ -252,9 +254,9 @@ impl RuntimeWitness {
     Eq,
     PartialOrd,
     Ord,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
+    ::serde::Serialize,
+    ::serde::Deserialize,
+    ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimeSiteKind {

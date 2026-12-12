@@ -68,7 +68,7 @@ fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
 }
 
 /// The producer, snapshot and selected inputs of one collection.
-#[derive(Clone, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct ScopedCoverage {
     part: Option<String>,
     producer: Adapter,
@@ -86,7 +86,7 @@ pub(crate) struct ScopedCoverage {
 }
 
 /// Outputs of the source collectors, scoped by the enclosing collection.
-#[derive(Clone, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Serialize, ::schemars::JsonSchema)]
 struct SourceObservations {
     files: Vec<ObservedFile>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -221,7 +221,7 @@ impl Verification {
 }
 
 /// The frame of a completed Discovery. It has no contract or architecture verdict.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(crate) struct Discovered {
     #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,

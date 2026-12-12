@@ -25,7 +25,16 @@ pub fn inventory_written(text: &str) -> Option<bool> {
 
 /// What makes a compiler site a runtime window.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum IndirectKind {
@@ -39,7 +48,7 @@ pub enum IndirectKind {
 
 /// Compiler evidence at a runtime choice. These fields do not identify a runtime target.
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum CompilerOperation {
@@ -66,7 +75,7 @@ pub enum CompilerOperation {
 
 /// The caller and full source span that identify one indirect site.
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
 )]
 pub struct IndirectSite {
     /// Compiler caller module, including the target root when the target is a binary.
@@ -93,7 +102,7 @@ impl IndirectSite {
 }
 
 /// One runtime choice. No implementation target is implied.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 pub struct IndirectCall {
     /// The exact caller and span.
     pub site: IndirectSite,
@@ -112,7 +121,7 @@ pub struct IndirectCall {
 }
 
 /// Identity checked on the compiler receipt before the producer uses its records.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CompilerProvenance {
     /// The compiler version and host.
@@ -126,7 +135,7 @@ pub struct CompilerProvenance {
 }
 
 /// The receipt of the compiler analysis, separate from the live rule inventory.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 pub struct IndirectCalls {
     /// The verified producer and inputs, when any unit bound to the scan.
     #[serde(default, skip_serializing_if = "Option::is_none")]

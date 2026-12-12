@@ -17,7 +17,7 @@ use crate::ids::ModuleName;
 /// The facts that one gap leaves unknown. Each variant leaves the files of the scan and the
 /// names of their modules known.
 #[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum GapEffect {

@@ -24,7 +24,7 @@ pub(super) const ENGINE: &str = concat!("archkeel-core ", env!("ARCHKEEL_CODE_DI
 #[cfg(feature = "harness")]
 pub(super) const ENGINE: &str = concat!("archkeel-core ", env!("ARCHKEEL_CODE_DIGEST"), "+harness");
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(crate) struct Parts {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) explorer: Vec<archkeel_report::ExplorerPart>,
@@ -77,7 +77,7 @@ pub(crate) fn typed_rows(
 
 /// The `collect` part of the self-test of a scan (AD-406): the request that the core derived and
 /// the digest of each contract file, or the reason that the collector did not run.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum Collect {
     Derived {
@@ -88,7 +88,7 @@ pub(crate) enum Collect {
     },
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct CollectionGap {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) part: Option<String>,
@@ -130,7 +130,7 @@ pub(super) fn collection_metadata(
     (collection_gaps(reply), measures)
 }
 
-#[derive(Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Location {
     pub(super) path: String,
     pub(super) line: i64,
@@ -140,7 +140,7 @@ pub(super) struct Location {
     pub(super) column: Option<i64>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct UnsupportedParts {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
@@ -151,7 +151,7 @@ pub(super) struct UnsupportedParts {
     pub(super) report: Option<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct SelfTest {
     pub(super) contract: ContractCheck,
     /// The directories that the root `scan.exclude` took out of the node walk, and how many node files it skipped.
@@ -166,13 +166,13 @@ pub(super) struct SelfTest {
 }
 
 /// The request that the core derived for one part of a system run and the digest of each of its contract files.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(crate) struct PartCollect {
     pub(crate) part: String,
     pub(crate) collect: Collect,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum ContractCheck {
     Rules(#[schemars(with = "BTreeMap<String, String>")] BTreeMap<String, RuleKind>),
@@ -189,7 +189,7 @@ impl ContractCheck {
     }
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum ReplyCheck {
     Files(usize),
@@ -241,14 +241,14 @@ pub(crate) struct Answered {
 
 pub(crate) const COMPLETED: &str = "completed";
 
-#[derive(Clone, Copy, serde::Deserialize, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, ::serde::Deserialize, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RunMode {
     Verification,
     Discovery,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub(crate) enum RunStop {
     Refused {
@@ -260,7 +260,7 @@ pub(crate) enum RunStop {
     },
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "Kind")]
 pub(crate) enum StopKind {
@@ -278,7 +278,7 @@ impl From<archkeel_collect::RefusalKind> for StopKind {
     }
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(crate) struct StoppedScan {
     #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,

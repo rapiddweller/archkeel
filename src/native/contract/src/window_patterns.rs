@@ -14,7 +14,16 @@ use crate::paths::normal_relative_path;
 
 /// One kind of window. A kind without a live witness cannot be accepted.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum WindowKind {
@@ -39,7 +48,7 @@ pub enum WindowKind {
 }
 
 /// The written location and witness of one operation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReviewedSite {
     /// The repository path of the site.
@@ -52,7 +61,7 @@ pub struct ReviewedSite {
 
 /// A runtime operation measured at a site.
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum OperationWitness {
@@ -84,7 +93,7 @@ impl OperationWitness {
 }
 
 /// One reviewed decision for an individual operation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WindowPattern {
     /// The unique contract item ID.

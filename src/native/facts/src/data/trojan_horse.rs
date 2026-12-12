@@ -21,9 +21,9 @@
     Hash,
     PartialOrd,
     Ord,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
+    ::serde::Serialize,
+    ::serde::Deserialize,
+    ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum TrojanHorseForm {
@@ -78,7 +78,7 @@ impl TrojanHorseForm {
 
 /// The trojan horse of a gap: its form or its name, the line of the site and the scope that holds it.
 #[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema,
 )]
 #[serde(deny_unknown_fields)]
 pub struct TrojanHorseSite {

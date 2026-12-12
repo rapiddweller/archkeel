@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_model::{Cause, CoverageGap, Reason};
 use serde::Serialize;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, ::schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ScopeLink {
     Window { rule: String },
@@ -31,7 +31,7 @@ impl ScopeLink {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum HoldKind {
     PairGaps,
@@ -40,7 +40,7 @@ enum HoldKind {
     Other,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, ::schemars::JsonSchema)]
 struct ScopeHold {
     kind: HoldKind,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,7 +52,7 @@ struct ScopeHold {
     link: Option<ScopeLink>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct ScopeHolds {
     complete: bool,
     count: usize,
@@ -60,7 +60,7 @@ pub(crate) struct ScopeHolds {
 }
 
 /// One hold from an evaluated rule, independent of its verdict.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct RuleHold {
     kind: archkeel_facts::reason::GapKind,
     reason: String,

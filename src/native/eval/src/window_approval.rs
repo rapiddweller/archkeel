@@ -16,7 +16,7 @@ use serde::Serialize;
 pub type WindowReviews = BTreeMap<String, BTreeSet<String>>;
 
 /// The approved contract decision that a finding or a passing row uses.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub struct WindowDecision {
     /// The premise of the decision.
     pub premise_id: String,
@@ -33,7 +33,7 @@ pub struct WindowDecision {
 }
 
 /// Why an approval candidate does not apply to a window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalRejection {
     /// More than one operation shares the observed content key.
@@ -47,7 +47,7 @@ pub enum ApprovalRejection {
 }
 
 /// An approval candidate that eval did not apply.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub struct RejectedApproval {
     /// The approval declaration ID.
     pub approval_id: String,

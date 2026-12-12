@@ -20,7 +20,7 @@ use crate::read::{declared_items, nonempty_field, record};
 /// A premise that a contract can declare by name. A new premise is a new variant, with its word
 /// here and the place that reads it in the model.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, schemars::JsonSchema,
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum PremiseName {

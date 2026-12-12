@@ -14,14 +14,14 @@ use crate::rule_publication::{AccessConformanceRow, AccessConformanceVerdict, Ru
 use super::wire::{CollectionGap, Located, Parts, Place};
 
 /// The collection gaps of one kind, by cause. The cause is the reason up to its first colon.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct GapGroup {
     kind: String,
     count: usize,
     causes: Vec<GapCause>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 struct GapCause {
     cause: String,
     count: usize,
@@ -31,14 +31,14 @@ struct GapCause {
 }
 
 /// The imports of packages that the scan did not find installed, by package name.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct MissingPackages {
     count: usize,
     packages: Vec<PackageCount>,
     guidance: &'static str,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 struct PackageCount {
     name: String,
     count: usize,
@@ -137,7 +137,7 @@ pub(super) fn missing_packages(parts: &Parts) -> Option<MissingPackages> {
 }
 
 /// A window of one rule as the frame publishes it, with the approval that applies to it.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct WindowRow {
     rule: String,
     id: String,
@@ -149,7 +149,7 @@ pub(super) struct WindowRow {
     open: bool,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 struct Approval {
     premise_id: String,
     decided_by: Value,
@@ -159,7 +159,7 @@ struct Approval {
 }
 
 /// The windows of one rule and its approval patterns, counted.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct WindowRule {
     rule: String,
     windows: usize,
@@ -167,7 +167,7 @@ pub(super) struct WindowRule {
     patterns: Vec<PatternRow>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 struct PatternRow {
     pattern_id: String,
     accepted: usize,
@@ -307,7 +307,7 @@ pub(super) fn gap_links<'a>(
     (links, shared)
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct AccessCause {
     count: usize,
     example: AccessConformanceRow,

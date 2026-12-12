@@ -15,27 +15,27 @@ use serde::Serialize;
 
 pub(super) const MAX_EVIDENCE: usize = 5;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Location {
     pub(super) path: String,
     pub(super) line: i64,
     pub(super) evidence_id: String,
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+#[derive(PartialEq, Eq, PartialOrd, Ord, Serialize, ::schemars::JsonSchema)]
 pub(super) struct EdgeFact {
     pub(super) id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) part: Option<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum OriginProvenance {
     Compiler,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct OriginFact {
     pub(super) id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -44,7 +44,7 @@ pub(super) struct OriginFact {
     pub(super) evidence_ids: Vec<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Edge {
     pub(super) id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -80,7 +80,7 @@ pub(super) struct Bucket {
     pub(super) rules: BTreeSet<String>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Resolution {
     Builtin,

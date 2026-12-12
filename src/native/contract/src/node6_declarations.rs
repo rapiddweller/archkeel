@@ -16,7 +16,7 @@ closed_enum!(
 );
 
 /// One `grant.uses` entry projected onto a `Requirement`: the provider type and allowed members.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub struct MemberUse {
     /// The declared provider type name (`Use.type`).
     pub type_name: String,

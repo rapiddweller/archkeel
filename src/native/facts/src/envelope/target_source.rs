@@ -6,7 +6,7 @@
 
 /// The source of a collector's selected target version.
 #[derive(
-    Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+    Clone, Copy, Debug, PartialEq, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum TargetSource {

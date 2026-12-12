@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 pub type FileSizeInventory = BTreeMap<String, FileSizes>;
 
 /// A measured source selection. Failed reads never stand for zero lines.
-#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub struct FileSizes {
     /// The limit from the rule that selected these files.
     pub max_lines: u64,

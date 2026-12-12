@@ -106,7 +106,7 @@ pub(super) fn read_index_receipts(index_path: &Path) -> Option<BTreeMap<String, 
     Some(index.receipts)
 }
 
-#[derive(PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Index {
     operation: Operation,
@@ -118,7 +118,7 @@ struct Index {
     targets: Vec<(String, String, usize)>,
 }
 
-#[derive(PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CheckIndex {
     operation: Operation,
@@ -155,7 +155,7 @@ pub(super) struct ValidRun {
 
 /// The compiler operation that made the receipts. An index of another operation does not parse, so its
 /// receipts are never current (AD-3415).
-#[derive(PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
 enum Operation {
     CheckRelease,
     CheckDev,

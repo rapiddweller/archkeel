@@ -13,7 +13,7 @@ pub(crate) enum Error {
 }
 
 /// The protocol word of the refusal on stderr: the one version.
-#[derive(serde::Serialize, schemars::JsonSchema)]
+#[derive(::serde::Serialize, ::schemars::JsonSchema)]
 enum Protocol {
     #[serde(rename = "archkeel-core-refusal-1")]
     V1,
@@ -21,7 +21,7 @@ enum Protocol {
 
 /// The one typed refusal that the core writes on stderr; the shell reads it against the schema
 /// generated from this type (`frame_schema::refusal_schema`).
-#[derive(serde::Serialize, schemars::JsonSchema)]
+#[derive(::serde::Serialize, ::schemars::JsonSchema)]
 pub(crate) struct Refusal<'a> {
     protocol: Protocol,
     kind: StopKind,

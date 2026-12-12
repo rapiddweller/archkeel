@@ -91,7 +91,7 @@ use wire::{
 };
 
 /// The published result of one verification run (the key `verification` of the frame).
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub struct Verification {
     kind: &'static str,
     mode: String,

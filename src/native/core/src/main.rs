@@ -310,7 +310,7 @@ fn write_response<E: From<String>>(
     (if answered.names_a_gap { NAMES_A_GAP } else { 0 }, None)
 }
 
-#[derive(serde::Serialize)]
+#[derive(::serde::Serialize)]
 struct Response<'a> {
     frame: &'a serde_json::Map<String, serde_json::Value>,
 }

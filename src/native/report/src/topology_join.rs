@@ -10,7 +10,7 @@ use super::edge_rows::Edge;
 use crate::topology_declared::{LayerOrder, Require};
 
 /// The bounded topology projection and its coverage markers.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 #[schemars(description = "")]
 pub struct Topology {
     pub(super) version: u8,
@@ -30,14 +30,14 @@ pub struct Topology {
     pub(super) layers: Vec<LayerOrder>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct TargetEvidence {
     pub(super) id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) part: Option<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct TargetHold {
     pub(super) fact_id: String,
     pub(super) source: String,
@@ -48,14 +48,14 @@ pub(super) struct TargetHold {
     pub(super) evidence_truncated: bool,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct TargetHolds {
     pub(super) items: Vec<TargetHold>,
     pub(super) total: usize,
     pub(super) truncated: bool,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Counts {
     pub(super) components: usize,
     pub(super) modules: usize,
@@ -66,7 +66,7 @@ pub(super) struct Counts {
     pub(super) layers: usize,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Component {
     pub(super) id: String,
     pub(super) contract_digest: String,
@@ -87,7 +87,7 @@ pub(super) struct Component {
     pub(super) planned_public: Vec<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Module {
     pub(super) fact_id: String,
     pub(super) evidence_id: String,

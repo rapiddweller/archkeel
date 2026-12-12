@@ -51,7 +51,7 @@ pub struct Named {
 }
 
 /// The reasons of the rules without a decision: one for each rule, or one for the contract.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum RuleReasons {
     /// One reason for each rule, by rule id.
@@ -71,7 +71,7 @@ impl RuleReasons {
 }
 
 /// The decided head of the engine frame. The fields are private: only `render_ruling` makes one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub struct Ruling {
     #[schemars(extend("const" = "archkeel-core-frame-2"))]
     protocol: &'static str,
@@ -106,7 +106,7 @@ pub struct Ruling {
 }
 
 /// The compiler inventory shown in a scan frame or a system part.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct IndirectReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     provenance: Option<CompilerProvenance>,
@@ -115,7 +115,7 @@ pub(crate) struct IndirectReport {
     windows: Vec<IndirectWindow>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 struct IndirectWindow {
     #[serde(flatten)]
     call: IndirectCall,

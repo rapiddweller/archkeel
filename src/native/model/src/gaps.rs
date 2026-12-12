@@ -104,7 +104,7 @@ impl Window {
 }
 
 /// The source observation cited by a runtime window.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WindowOrigin {
     /// A record in the coverage gap inventory.
@@ -295,7 +295,7 @@ fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
 }
 
 /// The evidence behind an open window. It is not a rule input (AD-1900).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WindowDiagnosis {
     /// The evidence permits selection at run time without proving the target.
