@@ -30,7 +30,7 @@ export type ContractEdit =
 // (`async`, `lifecycle`, an `omittable` flag of a parameter, a type that is not a plain name).
 export type WrittenOperation = { name: string } & { [key: string]: unknown };
 export type OperationInput = WrittenOperation;
-export type DataTypeInput =
+type DataTypeInput =
   | { kind: "alias"; name: string; binding: string }
   | { kind: "external"; name: string; reference: string }
   | { kind: "opaque"; name: string }
@@ -88,18 +88,6 @@ export function dataTypeInput(kind: DataTypeInput["kind"], name: string, value: 
     case "record": return { kind, name: name.trim(), fields: parseNamedTypes(value) };
     case "opaque": return { kind, name: name.trim() };
   }
-}
-
-export function operationInput(
-  name: string, binding: string, parameters: string, returns: string, errors = "",
-): OperationInput {
-  const base: OperationInput = binding.trim() ? { name: name.trim(), binding: binding.trim() } : { name: name.trim() };
-  // A half signature cannot be written: both keys or none.
-  const signed = returns.trim() || parameters.trim()
-    ? { ...base, signature: { parameters: parseNamedTypes(parameters), returns: returns.trim() } }
-    : base;
-  const kinds = errors.split("\n").map(line => line.trim()).filter(Boolean);
-  return kinds.length ? { ...signed, errors: kinds } : signed;
 }
 
 // Edit only the alias entries. A grant can also contain members of other types.
@@ -203,7 +191,7 @@ export function editState(input: {
   return input.savedSinceLoad ? "saved" : "loaded";
 }
 
-// The fields of the operation form for a written operation: the inverse of operationInput.
+// The fields of the operation form for a written operation.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -234,7 +222,7 @@ export interface OperationForm {
   kept: string[];
 }
 
-// The inverse of operationInput, for a written operation: the editor starts from the full record.
+// The editor starts from the full record.
 export function operationFields(operation: WrittenOperation): OperationForm {
   const signature = isRecord(operation.signature) ? operation.signature : null;
   const parameters = parametersOf(operation);

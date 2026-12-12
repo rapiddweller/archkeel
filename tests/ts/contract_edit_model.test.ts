@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isEditAnswer } from "../../src/studio/src/api/studio-api-contract.js";
 import {
-  afterLostAnswer, dataTypeInput, describeEdit, setAliasBindings, mergeOperation, operationFields, operationInput, parseNamedTypes, refusalOf, type EditAnswer,
+  afterLostAnswer, dataTypeInput, describeEdit, setAliasBindings, mergeOperation, operationFields, parseNamedTypes, refusalOf, type EditAnswer,
 } from "../../src/studio/src/model/contract-edit-model.js";
 
 const answer = (fields: Partial<EditAnswer>): EditAnswer => ({
@@ -29,8 +29,8 @@ test("an answer that says authorized, or an unknown word, is not read", () => {
 });
 
 test("a half signature is never built: both keys or none", () => {
-  assert.deepEqual(operationInput("get", "", "", ""), { name: "get" });
-  assert.deepEqual(operationInput("get", "m:get", "key: Text", "Count"), {
+  assert.deepEqual(mergeOperation({ name: "get" }, { binding: "", parameters: "", returns: "", errors: "" }), { name: "get" });
+  assert.deepEqual(mergeOperation({ name: "get" }, { binding: "m:get", parameters: "key: Text", returns: "Count", errors: "" }), {
     name: "get", binding: "m:get", signature: { parameters: [{ name: "key", type: "Text" }], returns: "Count" },
   });
   assert.deepEqual(parseNamedTypes("a: T\n\n b : U "), [{ name: "a", type: "T" }, { name: "b", type: "U" }]);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  describeGrantPermissions, describeOperation, mergeOperation, operationFields, operationInput, dataTypeInput, setAliasBindings, type DataTypeInput, type ContractEdit, type NodeDocument,
+  describeGrantPermissions, describeOperation, mergeOperation, operationFields, dataTypeInput, setAliasBindings, type ContractEdit, type NodeDocument,
   type WrittenOperation,
 } from "../model/contract-edit-model.js";
 import { typeKindExplanation } from "../model/studio-model.js";
@@ -21,11 +21,11 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
   // The written operation that is being changed. The change starts from this complete record.
   const [base, setBase] = useState<WrittenOperation | null>(null);
   const form = base ? operationFields(base) : null;
-  const [typeKind, setTypeKind] = useState<DataTypeInput["kind"]>("opaque");
+  const [typeKind, setTypeKind] = useState<Parameters<typeof dataTypeInput>[0]>("opaque");
   const [typeName, setTypeName] = useState("");
   const [typeFields, setTypeFields] = useState("");
   const faces = document.provides ?? [];
-  const operation = () => operationInput(name, binding, parameters, returns, errors);
+  const operation = () => mergeOperation({ name: name.trim() }, { binding, parameters, returns, errors });
   // Switching component clears the edited operation so a prior component's base is never reused.
   useEffect(() => {
     setTypeName("");

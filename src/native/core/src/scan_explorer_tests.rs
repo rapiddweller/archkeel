@@ -203,11 +203,18 @@ fn explorer_projects_the_same_scan_without_changing_its_ruling() {
         .remove("explorer")
         .unwrap();
     // Explorer requests navigation, so only the navigation stream can change with that flag.
-    for frame in [&mut detailed, &mut expected] {
-        frame["coverage"][0]["states"]
-            .as_object_mut()
-            .unwrap()
-            .remove("source_calls");
+    for (frame, state) in [
+        (&mut detailed, "unsupported"),
+        (&mut expected, "not_requested"),
+    ] {
+        for pointer in ["/coverage/0/states", "/verification/coverage/0/states"] {
+            let states = frame.pointer_mut(pointer).unwrap().as_object_mut().unwrap();
+            assert_eq!(
+                states.remove("source_calls"),
+                Some(json!(state)),
+                "{pointer}"
+            );
+        }
     }
     assert_eq!((detailed.clone(), actual_gap), (expected, expected_gap));
     let part = &parts[0];
