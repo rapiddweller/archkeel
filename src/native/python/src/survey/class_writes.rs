@@ -11,7 +11,9 @@
 //! its value is a class, so each attribute store counts. A store with a computed name, and a use
 //! of `setattr` or `__setattr__` as a value, can write any name.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+use archkeel_facts::{ImportFact, Record};
 
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{self, Visitor};
@@ -266,9 +268,33 @@ impl Walk<'_> {
     }
 }
 
-pub(super) fn imported_writer(data: &archkeel_facts::data::ImportData) -> bool {
-    data.target_module.as_str() == "builtins"
-        && data.symbol.as_deref().is_some_and(|s| WRITERS.contains(&s))
+/// A possible write matters even through ambiguous or function-local imports.
+/// Follow each import edge at most once, including cycles and renamed re-exports.
+pub(super) fn writer_aliases(records: &[Record<ImportFact>]) -> HashMap<String, HashSet<String>> {
+    let mut consumers = HashMap::new();
+    for record in records {
+        let data = record.data.data();
+        if let (Some(symbol), Some(binding)) = (data.symbol.as_deref(), data.binding.as_deref()) {
+            consumers
+                .entry((data.target_module.as_str(), symbol))
+                .or_insert_with(Vec::new)
+                .push((data.source_module.as_str(), binding));
+        }
+    }
+    let mut aliases: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut pending: Vec<_> = WRITERS.iter().map(|name| ("builtins", *name)).collect();
+    while let Some(writer) = pending.pop() {
+        if let Some(imports) = consumers.remove(&writer) {
+            for (module, binding) in imports {
+                aliases
+                    .entry(module.to_owned())
+                    .or_default()
+                    .insert(binding.to_owned());
+                pending.push((module, binding));
+            }
+        }
+    }
+    aliases
 }
 
 /// True for `setattr`, `delattr` or an attribute `__setattr__` or `__delattr__`.

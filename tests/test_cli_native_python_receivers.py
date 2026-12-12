@@ -73,6 +73,8 @@ def assert_last_call_undecided(result: dict[str, Any], source: str) -> None:
         ("setattr(session, 'create_tables', other)\n    return session.create_tables()", "UNKNOWN"),
         ("session.create_tables = other\n    return session.create_tables()", "UNKNOWN"),
         ("delattr(session, 'create_tables')\n    return session.create_tables()", "UNKNOWN"),
+        ("local = Local()\n    other(local)\n    return local.create_tables()", "UNKNOWN"),
+        ("other(cls=Local)\n    local = Local()\n    return local.create_tables()", "UNKNOWN"),
         ("local = Local()\n    return other.create_tables()", "UNKNOWN"),
     ],
 )
@@ -127,6 +129,32 @@ def test_mutation_prevents_claiming_that_the_call_is_local(
     if expected == "FAIL":
         assert "Session.internal_reset" in str(result["frame"]["details"]["REQUIRES"])
     assert_last_call_undecided(result, source)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        (
+            "local = Local()\n"
+            "    replace(local, '__class__', Session)\n"
+            "    return local.internal_reset()"
+        ),
+        "replace(session, 'create_tables', other)\n    return session.create_tables()",
+    ],
+)
+def test_reexported_writer_invalidates_receiver(
+    release_core: Path, tmp_path: Path, body: str
+) -> None:
+    source = (
+        "from app.io.api import Session\nfrom app.runtime.helpers import alter as replace\n"
+        "class Local:\n    def internal_reset(self): pass\n"
+        f"def use(session: Session, other):\n    {body}\n"
+    )
+    root = session_project(tmp_path, source)
+    (root / "src/app/runtime/helpers.py").write_text("from builtins import setattr as alter\n")
+    result = verdict(release_core, root)
+    assert_last_call_undecided(result, source)
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
 
 
 def test_qualified_receiver(release_core: Path, tmp_path: Path) -> None:

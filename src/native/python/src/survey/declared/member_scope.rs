@@ -89,6 +89,7 @@ pub(super) struct AttributeUses<'a> {
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
     pub comp_iters: HashMap<TextSize, &'a Expr>,
     callees: HashSet<usize>,
+    pub(super) arguments: HashSet<&'a str>,
     writes: HashSet<(&'a str, Option<&'a str>)>,
     writer_aliases: Option<&'a HashSet<String>>,
     aliases: Vec<(&'a str, &'a str)>,
@@ -303,6 +304,16 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                     if self.writer_aliases.is_some_and(|aliases| aliases.contains(n.id.as_str())));
                 if aliased || crate::survey::class_writes::writer(&call.func) {
                     self.record_writer_call(call);
+                } else {
+                    // A callee can change a freshly constructed receiver or its class.
+                    let args = &call.arguments;
+                    self.arguments.extend(
+                        args.args
+                            .iter()
+                            .chain(args.keywords.iter().map(|kw| &kw.value))
+                            .filter_map(Expr::as_name_expr)
+                            .map(|name| name.id.as_str()),
+                    );
                 }
                 if let Expr::Attribute(attr) = &*call.func {
                     self.callees.insert(std::ptr::from_ref(attr).addr());

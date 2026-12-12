@@ -166,6 +166,7 @@ impl<'a> Context<'a> {
         writes: &ClassWrites,
     ) -> Self {
         let mut index = Self {
+            writer_aliases: crate::survey::class_writes::writer_aliases(records),
             binders: modules
                 .iter()
                 .map(|m| m.name.as_str())
@@ -278,12 +279,6 @@ impl<'a> Context<'a> {
             let Some(binding_name) = &data.binding else {
                 continue;
             };
-            if crate::survey::class_writes::imported_writer(data) {
-                self.writer_aliases
-                    .entry(data.source_module.as_str().to_owned())
-                    .or_default()
-                    .insert(binding_name.clone());
-            }
             let id = record.id.as_str();
             if !sole.contains(id) || ambiguous.contains(id) || data.under_type_checking {
                 continue;

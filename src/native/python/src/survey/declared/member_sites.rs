@@ -217,7 +217,7 @@ impl MemberResolver<'_> {
         let found = if let Some(val) = value {
             // Keep imported constructors unbound. A sole plain class in this
             // module can establish that its method stays inside the component.
-            if self.unproven_constructor(val) {
+            if self.unproven_constructor(name, val) {
                 None
             } else {
                 self.infer_expr_type(val, seen)
@@ -231,7 +231,7 @@ impl MemberResolver<'_> {
         found
     }
 
-    fn unproven_constructor(&self, expr: &Expr) -> bool {
+    fn unproven_constructor(&self, receiver: &str, expr: &Expr) -> bool {
         let Expr::Call(call) = expr else {
             return false;
         };
@@ -242,6 +242,9 @@ impl MemberResolver<'_> {
                 .is_some_and(|(target, sym)| {
                     sym.class
                         && (!sym.default_instance
+                            || self.attr_uses.arguments.contains(receiver)
+                            || self.attr_uses.arguments.contains(name.id.as_str())
+                            || self.module_uses.arguments.contains(name.id.as_str())
                             || target != format!("{}.{}", self.module, name.id))
                 }),
             Expr::Attribute(attr) => self
