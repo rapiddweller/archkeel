@@ -170,8 +170,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         modules,
         lookup.scope_names(),
         &collected.guards,
-        &collected.records,
-        |record| collected.bound_modules(record),
+        collected.whole_modules(),
     );
     collected.add_uses(
         input,

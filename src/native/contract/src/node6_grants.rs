@@ -255,23 +255,17 @@ fn transitive_type_bindings(
             }
         }
     }
-    collect_type_bindings(provider, |name, ty| {
-        visited.contains(name)
-            && (!ty.explicit_only || uses.iter().any(|entry| entry.type_name == name))
-    })
-}
-
-/// Active explicit bindings of provider data types matching `keep`, deduplicated in declaration order.
-fn collect_type_bindings(
-    provider: &Surface,
-    keep: impl Fn(&str, &TypeSurface) -> bool,
-) -> Vec<String> {
+    // Retain provider order even when the signature reaches a type more than once.
     let mut bindings = Vec::new();
     let mut seen = BTreeSet::new();
     let active = provider
         .types
         .iter()
-        .filter(|(name, ty)| !ty.planned && keep(name, ty))
+        .filter(|(name, ty)| {
+            !ty.planned
+                && visited.contains(name)
+                && (!ty.explicit_only || uses.iter().any(|entry| &entry.type_name == name))
+        })
         .filter_map(|(_, ty)| ty.binding.as_ref())
         .filter(|binding| binding.contains(':'));
     for binding in active {

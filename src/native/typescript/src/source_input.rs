@@ -6,6 +6,8 @@
 //!
 //! One table owns the file suffixes: discovery, resolution and parsing all read it.
 
+use std::collections::BTreeSet;
+
 /// `syntax.WALK_ROOTS`: roots that the file walk can publish through.
 pub(crate) const WALK_ROOTS: [&str; 4] = ["window", "globalThis", "self", "frames"];
 
@@ -186,14 +188,14 @@ pub(crate) fn split_file(name: &str) -> Option<(&str, Suffix)> {
 }
 
 /// `config._shadowed`: a sibling with the same stem and a higher-priority suffix wins.
-pub(crate) fn shadowed(path: &str, known: &impl Fn(&str) -> bool) -> bool {
+pub(crate) fn shadowed(path: &str, known: &BTreeSet<&str>) -> bool {
     let Some((stem, suffix)) = split_file(path) else {
         return false;
     };
     let group = suffix.priority();
     let position = group.iter().position(|item| *item == suffix).unwrap_or(0);
     group[..position].iter().any(|better| {
-        known(&format!("{stem}{}", better.text()))
+        known.contains(format!("{stem}{}", better.text()).as_str())
             && !(*better == Dts && matches!(suffix, Js | Jsx))
     })
 }

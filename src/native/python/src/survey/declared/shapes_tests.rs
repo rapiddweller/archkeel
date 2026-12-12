@@ -133,6 +133,23 @@ fn object_and_any_are_dynamic_and_only_by_binding() {
 }
 
 #[test]
+fn only_a_trailing_ellipsis_on_a_two_argument_tuple_is_open() {
+    let found = positions(
+        "def f(a: tuple[int, ...], b: tuple[..., int], c: list[int, ...]): ...\n",
+        "f",
+    );
+    assert_eq!(
+        found,
+        [
+            "tuple[prim:int, ...]",
+            "unreadable:not_a_type_form",
+            "unreadable:not_a_type_form",
+            "missing"
+        ]
+    );
+}
+
+#[test]
 fn collections_carry_their_arguments_and_a_bare_name_has_none() {
     let source = "from typing import Sequence, Mapping, List\n\n\ndef f(a: list[int], b: dict[str, int], c: tuple[int, ...], d: tuple[int, str], e: dict, g: Sequence[str], h: Mapping[str, int], i: List[int]): ...\n";
     assert_eq!(

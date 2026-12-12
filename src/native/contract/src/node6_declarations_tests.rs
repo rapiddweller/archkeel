@@ -270,6 +270,29 @@ fn f2_projects_declared_constants_and_keeps_holds_honest() {
 }
 
 #[test]
+fn sm1_checks_names_within_each_enum_and_within_each_variant() {
+    let build = |name: &str, second: &str| {
+        let mut provider = node("provider");
+        provider["types"] = json!([{
+            "kind":"enumeration", "name":"Result", "values":[
+                "Open", {"name":name, "fields":[
+                    {"name":"reason","type":"text"}, {"name":second,"type":"integer"}
+                ]}
+            ]
+        }]);
+        tree(&[("", node("root")), ("provider", provider)])
+    };
+    build("Failed", "code").expect("distinct names");
+    for (name, field, reason) in [
+        ("Open", "code", "SM1 value \"Open\" repeats"),
+        ("Failed", "reason", "SM1 variant field \"reason\" repeats"),
+    ] {
+        let error = build(name, field).unwrap_err().to_string();
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
 fn sm17_planned_components_cannot_publish_module_ports() {
     let mut provider = node("provider");
     provider["lifecycle"] = json!("planned");

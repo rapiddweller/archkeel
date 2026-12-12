@@ -105,14 +105,13 @@ impl Written {
         names: &[String],
         target_kind: Option<SourceTarget>,
     ) -> Option<()> {
-        let text = |value: &Value| names.get(usize::try_from(value.as_u64()?).ok()?).cloned();
-        let field = |key| text(record.get(key)?);
+        let field = |key| indexed_name(record.get(key)?, names);
         match kind {
             "door_bindings" => {
                 let binding = ModuleBindings {
                     module: field("m")?,
                     file: field("file")?,
-                    entries: read_bindings(record.get("bindings")?, text)?,
+                    entries: read_bindings(record.get("bindings")?, names)?,
                 };
                 let key = field("key")?;
                 if self
@@ -126,7 +125,7 @@ impl Written {
             }
             "door_site" => {
                 let read = |key| record.get(key)?.as_i64();
-                let used = read_use(record.get("site")?, record.get("cause"), text)?;
+                let used = read_use(record.get("site")?, record.get("cause"), names)?;
                 self.sites.insert(WrittenSite {
                     module: field("from")?,
                     file: field("file")?,
@@ -298,10 +297,11 @@ impl Written {
     }
 }
 
-fn read_bindings(
-    value: &Value,
-    text: impl Fn(&Value) -> Option<String>,
-) -> Option<Vec<(String, String, bool)>> {
+fn indexed_name(value: &Value, names: &[String]) -> Option<String> {
+    names.get(usize::try_from(value.as_u64()?).ok()?).cloned()
+}
+
+fn read_bindings(value: &Value, names: &[String]) -> Option<Vec<(String, String, bool)>> {
     value
         .as_array()?
         .iter()
@@ -309,7 +309,11 @@ fn read_bindings(
             let [name, identity, exposed] = entry.as_array()?.as_slice() else {
                 return None;
             };
-            Some((text(name)?, text(identity)?, exposed.as_bool()?))
+            Some((
+                indexed_name(name, names)?,
+                indexed_name(identity, names)?,
+                exposed.as_bool()?,
+            ))
         })
         .collect()
 }
@@ -323,69 +327,64 @@ fn callback_binding(used: Use, record: &Value) -> Use {
     }
 }
 
-fn read_unresolved(cause: Option<&Value>, text: &impl Fn(&Value) -> Option<String>) -> Option<Use> {
+fn read_unresolved(cause: Option<&Value>, names: &[String]) -> Option<Use> {
     let cause = match cause {
         Some(Value::String(cause)) => UnresolvedCause::parse(cause)?,
-        Some(cause) => UnresolvedCause::parse(&text(cause)?)?,
+        Some(cause) => UnresolvedCause::parse(&indexed_name(cause, names)?)?,
         None => UnresolvedCause::Unavailable,
     };
     Some(Use::Unresolved(cause))
 }
 
-fn read_optional(
-    value: &Value,
-    text: &impl Fn(&Value) -> Option<String>,
-) -> Option<Option<String>> {
+fn read_optional(value: &Value, names: &[String]) -> Option<Option<String>> {
     if value.is_null() {
         Some(None)
     } else {
-        Some(Some(text(value)?))
+        Some(Some(indexed_name(value, names)?))
     }
 }
 
-fn read_optional_pair(
-    value: &Value,
-    text: &impl Fn(&Value) -> Option<String>,
-) -> Option<Option<(String, String)>> {
+fn read_optional_pair(value: &Value, names: &[String]) -> Option<Option<(String, String)>> {
     if value.is_null() {
         return Some(None);
     }
     let [left, right] = value.as_array()?.as_slice() else {
         return None;
     };
-    Some(Some((text(left)?, text(right)?)))
+    Some(Some((
+        indexed_name(left, names)?,
+        indexed_name(right, names)?,
+    )))
 }
 
-fn read_use(
-    value: &Value,
-    cause: Option<&Value>,
-    text: impl Fn(&Value) -> Option<String>,
-) -> Option<Use> {
+fn read_use(value: &Value, cause: Option<&Value>, names: &[String]) -> Option<Use> {
     if value.is_null() {
-        return read_unresolved(cause, &text);
+        return read_unresolved(cause, names);
     }
     match value.as_array()?.as_slice() {
         [tag, _, module, name, identity, prefix, origin @ ..] if tag.as_u64() == Some(0) => {
             Some(Use::Entry {
-                module: text(module)?,
-                name: read_optional(name, &text)?,
-                identity: text(identity)?,
+                module: indexed_name(module, names)?,
+                name: read_optional(name, names)?,
+                identity: indexed_name(identity, names)?,
                 prefix: prefix.as_bool()?,
                 origin: match origin {
                     [] => None,
-                    [value] => read_optional_pair(value, &text)?,
+                    [value] => read_optional_pair(value, names)?,
                     _ => return None,
                 },
             })
         }
-        [tag, fields @ ..] if tag.as_u64() == Some(1) => read_operation(fields, &text),
-        [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication { name: text(name)? }),
+        [tag, fields @ ..] if tag.as_u64() == Some(1) => read_operation(fields, names),
+        [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication {
+            name: indexed_name(name, names)?,
+        }),
         [tag, krate, identity, path @ ..] if tag.as_u64() == Some(3) => Some(Use::External {
-            krate: text(krate)?,
-            identity: text(identity)?,
+            krate: indexed_name(krate, names)?,
+            identity: indexed_name(identity, names)?,
             macro_path: match path {
                 [] => None,
-                [path] => Some(text(path)?),
+                [path] => Some(indexed_name(path, names)?),
                 _ => return None,
             },
         }),
@@ -393,7 +392,7 @@ fn read_use(
     }
 }
 
-fn read_operation(fields: &[Value], text: &impl Fn(&Value) -> Option<String>) -> Option<Use> {
+fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
     let [_, module, name, owner, callable, external, nominal, facade, implementation] = fields
     else {
         return None;
@@ -407,21 +406,21 @@ fn read_operation(fields: &[Value], text: &impl Fn(&Value) -> Option<String>) ->
                 let [route] = values.as_slice() else {
                     return None;
                 };
-                Some(text(route)?)
+                Some(indexed_name(route, names)?)
             }
             None if facade.is_null() || facade.is_u64() => None,
             None => return None,
         };
-        (Some(text(module)?), facade)
+        (Some(indexed_name(module, names)?), facade)
     };
     Some(Use::Operation {
         module,
         facade,
-        name: text(name)?,
-        owner: read_optional(owner, text)?,
-        callable: text(callable)?,
+        name: indexed_name(name, names)?,
+        owner: read_optional(owner, names)?,
+        callable: indexed_name(callable, names)?,
         nominal: nominal.as_bool()?,
-        implementation: read_optional_pair(implementation, text)?.map(|(_, key)| key),
+        implementation: read_optional_pair(implementation, names)?.map(|(_, key)| key),
     })
 }
 

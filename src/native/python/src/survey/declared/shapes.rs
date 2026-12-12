@@ -280,7 +280,25 @@ impl Shaper<'_> {
             }
         }
         if let Some((family, name)) = target.and_then(|target| collection(target)) {
-            return collection_shape(text, (family, name), &args, &shapes);
+            let open_end = family == Family::Sequence
+                && name.eq_ignore_ascii_case("tuple")
+                && matches!(args.as_slice(), [_, Expr::EllipsisLiteral(_)]);
+            let counted = if open_end { &args[..1] } else { &args };
+            if counted.is_empty()
+                || counted
+                    .iter()
+                    .any(|item| matches!(item, Expr::EllipsisLiteral(_)))
+                    && !open_end
+            {
+                return unreadable(text, Unreadable::NotATypeForm);
+            }
+            return TypeShape::Collection {
+                text,
+                family,
+                name,
+                args: shapes(counted),
+                open_end,
+            };
         }
         let head_shape = self.shape(head, hidden, depth + 1);
         TypeShape::Applied {
@@ -288,34 +306,6 @@ impl Shaper<'_> {
             head: Box::new(head_shape),
             args: shapes(&args),
         }
-    }
-}
-
-fn collection_shape(
-    text: String,
-    (family, name): (Family, String),
-    args: &[&Expr],
-    shapes: &impl Fn(&[&Expr]) -> Vec<TypeShape>,
-) -> TypeShape {
-    let open_end = family == Family::Sequence
-        && name.eq_ignore_ascii_case("tuple")
-        && matches!(args, [_, Expr::EllipsisLiteral(_)]);
-    let counted = if open_end { &args[..1] } else { args };
-    let empty = args.is_empty();
-    if empty
-        || args
-            .iter()
-            .any(|item| matches!(item, Expr::EllipsisLiteral(_)))
-            && !open_end
-    {
-        return unreadable(text, Unreadable::NotATypeForm);
-    }
-    TypeShape::Collection {
-        text,
-        family,
-        name,
-        args: shapes(counted),
-        open_end,
     }
 }
 

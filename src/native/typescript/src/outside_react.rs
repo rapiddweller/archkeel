@@ -59,7 +59,7 @@ fn react_ref_imports<'s, 'tree>(
     let mut use_ref_names = Vec::new();
     let mut react_ns_names = Vec::new();
     let text = |n: Node| n.utf8_text(bytes).unwrap_or_default();
-    let unshadowed = |name: &'s str| {
+    let unshadowed = |&name: &&'s str| {
         declared.get(name).is_some_and(|b| b.len() == 1) && !reassigned.contains_key(name)
     };
     for top in named_children(root) {
@@ -75,41 +75,35 @@ fn react_ref_imports<'s, 'tree>(
         }
         for clause in named_children(top) {
             if clause.kind() == "import_clause" {
-                collect_react_clause(
-                    clause,
-                    bytes,
-                    &unshadowed,
-                    &mut use_ref_names,
-                    &mut react_ns_names,
-                );
+                collect_react_clause(clause, bytes, &mut use_ref_names, &mut react_ns_names);
             }
         }
     }
+    use_ref_names.retain(unshadowed);
+    react_ns_names.retain(unshadowed);
     (use_ref_names, react_ns_names)
 }
 
 fn collect_react_clause<'s>(
     clause: Node<'_>,
     bytes: &'s [u8],
-    unshadowed: &impl Fn(&'s str) -> bool,
     use_ref_names: &mut Vec<&'s str>,
     react_ns_names: &mut Vec<&'s str>,
 ) {
     let text = |n: Node| n.utf8_text(bytes).unwrap_or_default();
     for child in named_children(clause) {
         match child.kind() {
-            "identifier" if unshadowed(text(child)) => react_ns_names.push(text(child)),
+            "identifier" => react_ns_names.push(text(child)),
             "namespace_import" => {
                 react_ns_names.extend(
                     named_children(child)
                         .into_iter()
                         .filter(|id_node| id_node.kind() == "identifier")
-                        .map(text)
-                        .filter(|name| unshadowed(name)),
+                        .map(text),
                 );
             }
             "named_imports" => {
-                collect_named_use_ref(child, bytes, unshadowed, use_ref_names);
+                collect_named_use_ref(child, bytes, use_ref_names);
             }
             _ => {}
         }
@@ -119,7 +113,6 @@ fn collect_react_clause<'s>(
 fn collect_named_use_ref<'s>(
     named_imports: Node<'_>,
     bytes: &'s [u8],
-    unshadowed: &impl Fn(&'s str) -> bool,
     use_ref_names: &mut Vec<&'s str>,
 ) {
     let text = |n: Node| n.utf8_text(bytes).unwrap_or_default();
@@ -134,9 +127,7 @@ fn collect_named_use_ref<'s>(
             continue;
         }
         let local = text(spec.child_by_field_name("alias").unwrap_or(orig));
-        if unshadowed(local) {
-            use_ref_names.push(local);
-        }
+        use_ref_names.push(local);
     }
 }
 

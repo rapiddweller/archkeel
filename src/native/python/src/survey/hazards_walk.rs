@@ -111,8 +111,45 @@ impl Walk<'_> {
         }
     }
 
+    /// The qualified name of a call that evaluates string annotations only when asked (AD-1176):
+    /// `inspect.signature(f, eval_str=..)` with a keyword `eval_str` that is no literal `False`, or with
+    /// a `**` expansion that can hold it, and the private `_evaluate` method of a `ForwardRef`. The
+    /// other evaluators are hazard names (`hazards_names.rs`).
+    fn evaluation(&self, call: &ruff_python_ast::ExprCall) -> Option<String> {
+        let mut attributes = Vec::new();
+        let mut base = &*call.func;
+        while let Expr::Attribute(node) = base {
+            attributes.push(node.attr.as_str());
+            base = &node.value;
+        }
+        if attributes.first() == Some(&"_evaluate") {
+            return Some("typing.ForwardRef._evaluate".to_owned());
+        }
+        let Expr::Name(root) = base else {
+            return None;
+        };
+        let asked = call.arguments.keywords.iter().any(|k| match &k.arg {
+            Some(arg) => {
+                arg.as_str() == "eval_str"
+                    && !matches!(&k.value, Expr::BooleanLiteral(b) if !b.value)
+            }
+            None => true,
+        });
+        attributes.reverse();
+        let qualified = |origin: &String| {
+            let parts = std::iter::once(origin.as_str()).chain(attributes.iter().copied());
+            parts.collect::<Vec<_>>().join(".")
+        };
+        let found = self
+            .origins(root.id.as_str())
+            .iter()
+            .map(qualified)
+            .find(|n| n == "inspect.signature");
+        found.filter(|_| asked)
+    }
+
     fn call<'a>(&mut self, expr: &'a Expr, call: &'a ruff_python_ast::ExprCall) {
-        let evaluates = annotation::evaluation(call, &|id| self.origins(id));
+        let evaluates = self.evaluation(call);
         evaluates
             .iter()
             .for_each(|name| self.push(DYNAMIC, name, expr));

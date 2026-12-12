@@ -161,17 +161,95 @@ fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
 #[test]
 fn old_or_unknown_causes_do_not_become_a_proved_site() {
     assert_eq!(
-        read_use(&Value::Null, None, |_| None),
+        read_use(&Value::Null, None, &[]),
         Some(Use::Unresolved(UnresolvedCause::Unavailable))
     );
     assert_eq!(
-        read_use(&Value::Null, Some(&json!("not_a_cause")), |_| None),
+        read_use(&Value::Null, Some(&json!("not_a_cause")), &[]),
         None
     );
+    assert_eq!(read_use(&Value::Null, Some(&json!(0)), &[]), None);
     assert_eq!(
-        read_use(&Value::Null, Some(&json!(0)), |_| Some(
-            "generic_or_virtual".into()
-        )),
+        read_use(
+            &Value::Null,
+            Some(&json!(0)),
+            &["generic_or_virtual".into()]
+        ),
         Some(Use::Unresolved(UnresolvedCause::GenericOrVirtual))
     );
+}
+
+#[test]
+fn written_bindings_require_a_name_and_identity_from_the_table() {
+    let names = ["written".into(), "compiler-id".into()];
+    assert_eq!(
+        read_bindings(&json!([[0, 1, true]]), &names),
+        Some(vec![("written".into(), "compiler-id".into(), true)])
+    );
+    for malformed in [json!([[2, 1, true]]), json!([[0, 2, true]])] {
+        assert_eq!(read_bindings(&malformed, &names), None);
+    }
+}
+
+#[test]
+fn indexed_fields_keep_their_meaning_and_refuse_invalid_indices() {
+    let names = [
+        "written",
+        "compiler-id",
+        "provider",
+        "route",
+        "impl",
+        "owner",
+    ]
+    .map(str::to_owned);
+    let cases: [(Value, Use, &[&str]); 4] = [
+        (
+            json!([0, null, 2, 0, 1, false, [2, 0]]),
+            Use::Entry {
+                module: "provider".into(),
+                name: Some("written".into()),
+                identity: "compiler-id".into(),
+                prefix: false,
+                origin: Some(("provider".into(), "written".into())),
+            },
+            &["/2", "/3", "/4", "/6/0", "/6/1"],
+        ),
+        (
+            json!([1, null, 2, 0, 5, 1, false, true, [3], [2, 4]]),
+            Use::Operation {
+                module: Some("provider".into()),
+                facade: Some("route".into()),
+                name: "written".into(),
+                owner: Some("owner".into()),
+                callable: "compiler-id".into(),
+                nominal: true,
+                implementation: Some("impl".into()),
+            },
+            &["/2", "/3", "/4", "/5", "/8/0", "/9/0", "/9/1"],
+        ),
+        (
+            json!([2, 0]),
+            Use::Publication {
+                name: "written".into(),
+            },
+            &["/1"],
+        ),
+        (
+            json!([3, 0, 1, 3]),
+            Use::External {
+                krate: "written".into(),
+                identity: "compiler-id".into(),
+                macro_path: Some("route".into()),
+            },
+            &["/1", "/2", "/3"],
+        ),
+    ];
+    for (row, expected, indices) in cases {
+        assert_eq!(read_use(&row, None, &names), Some(expected));
+        for index in indices {
+            let mut malformed = row.clone();
+            *malformed.pointer_mut(index).unwrap() = json!(names.len());
+            assert_eq!(read_use(&malformed, None, &names), None, "{malformed}");
+        }
+    }
 }

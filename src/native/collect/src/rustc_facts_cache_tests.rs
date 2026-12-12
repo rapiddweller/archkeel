@@ -99,6 +99,18 @@ fn another_driver_reuses_dependencies_after_cleaning_the_workspace() {
     std::fs::write(work.join("default/raw/old.jsonl"), b"old receipt").unwrap();
     std::fs::rename(&work, &donor).unwrap();
 
+    // A donor with the same scope but a different workspace must stay untouched.
+    let foreign = work.with_file_name(format!("{}-1111111111111111-{scope}", channel().unwrap()));
+    std::fs::create_dir_all(foreign.join("target")).unwrap();
+    std::fs::write(foreign.join("identity.sha256"), b"foreign").unwrap();
+    std::fs::write(foreign.join("target/dependency"), b"wrong dependency").unwrap();
+
+    std::fs::rename(donor.join("last-used"), foreign.join("last-used")).unwrap();
+    assert_eq!(
+        cache::donors(&work, channel().unwrap(), scope).first(),
+        Some(&foreign)
+    );
+
     let after = tools
         .produce(&dir, &manifest, &cache)
         .map_err(|error| error.describe())
@@ -107,6 +119,7 @@ fn another_driver_reuses_dependencies_after_cleaning_the_workspace() {
         std::fs::read(target.join("dependency")).unwrap(),
         b"cached dependency"
     );
+    assert!(foreign.join("target/dependency").is_file());
     assert!(!target.join("workspace-unit").exists());
     assert!(!work.join("default/raw/old.jsonl").exists());
     assert!(after.runs[0].dir.join("t-abc.jsonl").is_file());

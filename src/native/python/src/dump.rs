@@ -21,47 +21,41 @@ use crate::parse::parse;
 use crate::source::{decode, Lines};
 
 /// The outcome of one file: `null` for a tree, else the exception, the line and the message.
-fn outcome(raw: Option<Vec<u8>>, minor: PyMinor) -> Value {
+fn outcome(raw: Option<&[u8]>, minor: PyMinor) -> (Value, Option<usize>) {
     let Some(raw) = raw else {
-        return json!({"exception": "OSError", "line": 1, "message": "unreadable"});
+        return (
+            json!({"exception": "OSError", "line": 1, "message": "unreadable"}),
+            None,
+        );
     };
-    let Some(text) = decode(&raw) else {
-        return json!({"exception": "UnicodeDecodeError", "line": 1, "message": "UnicodeDecodeError"});
+    let Some(text) = decode(raw) else {
+        return (
+            json!({"exception": "UnicodeDecodeError", "line": 1, "message": "UnicodeDecodeError"}),
+            None,
+        );
     };
-    match parse(text, minor) {
+    let stack = stack_bound(text, &Lines::new(text), minor);
+    let found = match parse(text, minor) {
         Ok(_) => Value::Null,
         Err(failure) => json!({
             "exception": failure.exception.as_str(),
             "line": failure.line,
             "message": failure.message,
         }),
-    }
+    };
+    (found, Some(stack))
 }
 
-/// Write one JSON line for each snapshot path on stdin; `row` gives the line, or `None` for none.
-fn each_file(
-    minor: &str,
-    root: &str,
-    mut row: impl FnMut(Option<Vec<u8>>, &str, PyMinor) -> Option<Value>,
-) -> Result<(), String> {
+/// Print the parse outcome and stack for each snapshot path on stdin.
+pub fn run(minor: &str, root: &str) -> Result<(), String> {
     let minor = PyMinor::decode(minor)?;
     let mut snapshot = Snapshot::new(root);
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let rel = line.map_err(|error| format!("cannot read stdin: {error}"))?;
-        if let Some(found) = row(snapshot.read(&rel), &rel, minor) {
-            writeln!(out, "{found}").map_err(|error| format!("cannot write: {error}"))?;
-        }
+        let (found, stack) = outcome(snapshot.read(&rel).as_deref(), minor);
+        let row = json!({"file": rel, "outcome": found, "stack": stack});
+        writeln!(out, "{row}").map_err(|error| format!("cannot write: {error}"))?;
     }
     Ok(())
-}
-
-/// Print the parse outcome and stack for each snapshot path on stdin.
-pub fn run(minor: &str, root: &str) -> Result<(), String> {
-    each_file(minor, root, |raw, rel, minor| {
-        let text = raw.as_deref().and_then(decode);
-        let stack = text.map(|text| stack_bound(text, &Lines::new(text), minor));
-        let found = outcome(raw, minor);
-        Some(json!({"file": rel, "outcome": found, "stack": stack}))
-    })
 }

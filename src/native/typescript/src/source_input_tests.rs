@@ -178,7 +178,8 @@ fn assets_classify_as_the_python_table() {
 
 #[test]
 fn a_higher_priority_sibling_shadows_a_file() {
-    let known = |path: &str| ["a.ts", "a.js", "a.d.ts", "b.d.ts", "b.js", "c.mts"].contains(&path);
+    let known =
+        std::collections::BTreeSet::from(["a.ts", "a.js", "a.d.ts", "b.d.ts", "b.js", "c.mts"]);
     assert!(shadowed("a.js", &known));
     assert!(shadowed("a.d.ts", &known));
     assert!(!shadowed("a.ts", &known));

@@ -19,45 +19,6 @@ mod forms;
 
 pub(in crate::survey::hazards) use forms::literal;
 
-/// The qualified name of a call that evaluates string annotations only when asked (AD-1176):
-/// `inspect.signature(f, eval_str=..)` with a keyword `eval_str` that is no literal `False`, or with
-/// a `**` expansion that can hold it, and the private `_evaluate` method of a `ForwardRef`. The
-/// other evaluators are hazard names (`hazards_names.rs`). `origins` are the import bindings of
-/// a plain name.
-pub(super) fn evaluation(
-    call: &ExprCall,
-    origins: &impl Fn(&str) -> Vec<String>,
-) -> Option<String> {
-    let mut attributes = Vec::new();
-    let mut base = &*call.func;
-    while let Expr::Attribute(node) = base {
-        attributes.push(Identifier::as_str(&node.attr));
-        base = &node.value;
-    }
-    if attributes.first() == Some(&"_evaluate") {
-        return Some("typing.ForwardRef._evaluate".to_owned());
-    }
-    let Expr::Name(root) = base else {
-        return None;
-    };
-    let asked = call.arguments.keywords.iter().any(|k| match &k.arg {
-        Some(arg) => {
-            arg.as_str() == "eval_str" && !matches!(&k.value, Expr::BooleanLiteral(b) if !b.value)
-        }
-        None => true,
-    });
-    attributes.reverse();
-    let qualified = |origin: &String| {
-        let parts = std::iter::once(origin.as_str()).chain(attributes.iter().copied());
-        parts.collect::<Vec<_>>().join(".")
-    };
-    let found = origins(root.id.as_str())
-        .iter()
-        .map(qualified)
-        .find(|n| n == "inspect.signature");
-    found.filter(|_| asked)
-}
-
 /// What `expr` evaluates as code: a string in an annotation, the first argument of `ForwardRef`,
 /// or a name in an annotation that the module assigns a string.
 pub(super) enum Text<'a> {
@@ -268,7 +229,19 @@ impl Strings {
 
 impl<'a> Visitor<'a> for Strings {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        forms::assigned(stmt, |target, value| self.bind(target, value));
+        match stmt {
+            Stmt::Assign(node) => {
+                for target in &node.targets {
+                    self.bind(target, &node.value);
+                }
+            }
+            Stmt::AnnAssign(node) => {
+                if let Some(value) = &node.value {
+                    self.bind(&node.target, value);
+                }
+            }
+            _ => {}
+        }
         visitor::walk_stmt(self, stmt);
     }
 }

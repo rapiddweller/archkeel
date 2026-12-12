@@ -10,6 +10,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::facts_lock;
+use crate::rustc_facts_command::sealed;
+use crate::rustc_facts_job::Job;
 use archkeel_facts::type_reach::{Field, Unavailable};
 
 const WORK_CACHE_LIMIT: usize = 3;
@@ -99,30 +101,27 @@ pub(super) fn donors(work: &Path, channel: &str, scope: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-pub(super) fn reuse_target(
-    donor: &Path,
-    relative_target: &Path,
-    target: &Path,
-    identity: &str,
-    clean: &mut Command,
-) -> io::Result<bool> {
+fn reuse_target(job: &Job<'_>, donor: &Path, target: &Path) -> io::Result<bool> {
     if target.try_exists()? {
         return Ok(true);
     }
     let Some(_guard) = facts_lock::try_acquire(&lock_path(donor))? else {
         return Ok(false);
     };
-    let old_target = donor.join(relative_target);
+    let old_target = donor.join("target");
     if std::fs::read_to_string(donor.join("identity.sha256"))
         .ok()
         .as_deref()
-        != Some(identity)
+        != Some(job.identity)
         || !old_target.is_dir()
     {
         return Ok(false);
     }
     // A previous driver can recur. Force Cargo to regenerate its workspace receipts.
-    if clean
+    if sealed(job.rustup, job.channel, "clean")
+        .args(["--workspace", "--locked", "--manifest-path"])
+        .arg(job.manifest)
+        .current_dir(job.manifest.parent().unwrap_or(job.manifest))
         .arg("--target-dir")
         .arg(&old_target)
         .output()?
@@ -136,16 +135,10 @@ pub(super) fn reuse_target(
 }
 
 /// Reuse the first matching donor's shared Cargo `target` directory into `work/target`.
-pub(super) fn reuse_shared_target(
-    donors: &[PathBuf],
-    work: &Path,
-    identity: &str,
-    mut clean: impl FnMut() -> Command,
-) -> io::Result<()> {
-    let target = work.join("target");
-    for donor in donors {
-        let mut cmd = clean();
-        if reuse_target(donor, Path::new("target"), &target, identity, &mut cmd)? {
+pub(super) fn reuse_shared_target(job: &Job<'_>) -> io::Result<()> {
+    let target = job.work.join("target");
+    for donor in &job.donors {
+        if reuse_target(job, donor, &target)? {
             break;
         }
     }

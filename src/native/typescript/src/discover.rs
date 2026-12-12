@@ -61,12 +61,7 @@ pub(crate) fn discover(
     let literal: Vec<String> = listed.cloned().unwrap_or_default();
     let known: BTreeSet<&str> = literal.iter().chain(&found).map(String::as_str).collect();
     let mut result = literal.clone();
-    result.extend(
-        found
-            .iter()
-            .filter(|rel| !shadowed(rel, &|path| known.contains(path)))
-            .cloned(),
-    );
+    result.extend(found.iter().filter(|rel| !shadowed(rel, &known)).cloned());
     result
 }
 
