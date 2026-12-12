@@ -52,6 +52,43 @@ impl Authority {
 }
 
 impl Graph {
+    /// Exact imported class identities. A library module or a declared edge alone proves none.
+    pub fn imported_standard_types(&self) -> Vec<&'static str> {
+        let mut found = std::collections::BTreeSet::new();
+        for part in self.evidence_all() {
+            if part.linked()
+                && part.settings.producer() == crate::settings::Producer::Trusted
+                && part.observed.inventory_complete()
+                && !part.observed.standard_types.is_empty()
+            {
+                found.extend(
+                    part.imports()
+                        .iter()
+                        .filter_map(|row| part.standard_type(row)),
+                );
+            }
+        }
+        found.into_iter().collect()
+    }
+
+    fn standard_type(&self, import: &Import) -> Option<&'static str> {
+        use archkeel_facts::envelope::Target;
+        if import.declared() || import.relative() || import.call_form() || !import.symbols_known() {
+            return None;
+        }
+        let symbol = import.symbol()?;
+        let Target::Builtin { name, .. } = self.observed_target(import)? else {
+            return None;
+        };
+        if name != import.target_module() {
+            return None;
+        }
+        self.observed
+            .standard_types
+            .get(format!("{name}:{symbol}").as_str())
+            .copied()
+    }
+
     /// True for a system of several profiles (the Rust, Python and TypeScript parts of one tree).
     pub fn is_mixed(&self) -> bool {
         !self.profile_graphs.is_empty()

@@ -1159,6 +1159,20 @@
           }
         },
         {
+          "name": "imported_standard_types",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Graph"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
+          }
+        },
+        {
           "name": "declared",
           "signature": {
             "parameters": [
@@ -3484,12 +3498,13 @@
     },
     {
       "component": "native-facts",
-      "rationale": "model builds or reads typed evidence with the shared kernel: evidence_id, sha256_hex, stable_id.",
+      "rationale": "Build typed evidence with shared identities and the class exports of the selected library version.",
       "decided_by": "agent",
       "through": [
         "public.evidence_id",
         "public.sha256_hex",
-        "public.stable_id"
+        "public.stable_id",
+        "standard-library.pinned_types"
       ],
       "uses": [
         {

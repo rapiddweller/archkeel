@@ -34,6 +34,22 @@ use archkeel_facts::{GapFact, Section};
 use crate::coverage::data_of;
 use crate::gap_class::{Class, EffectGap};
 impl Observed {
+    /// A join can use only the evidence capabilities shared by all contributing parts.
+    pub(crate) fn intersect_capabilities(&mut self, other: &Self) {
+        if self.profile_limits != other.profile_limits {
+            self.profile_limits = None;
+        }
+        self.git_unknown |= other.git_unknown;
+        self.standard_types
+            .retain(|name| other.standard_types.contains(name));
+        self.constructs
+            .retain(|kind| other.constructs.contains(kind));
+        self.construct_selectors &= other.construct_selectors;
+        self.symbol_feature &= other.symbol_feature;
+        self.inventory_complete &= other.inventory_complete;
+        self.scope_receipt &= other.scope_receipt;
+    }
+
     /// The analysis capabilities of the collector for these facts.
     pub fn analysis(&self) -> &AnalysisCapabilities {
         &self.analysis
@@ -173,6 +189,8 @@ pub struct Observed {
     pub(crate) dynamic_imports: Vec<Dynamic>,
     /// The loader sites that the scan could not decide, before declared reach.
     pub(crate) runtime_load_gaps: Vec<String>,
+    /// Class identities supported by this exact library version.
+    pub(crate) standard_types: BTreeSet<&'static str>,
     /// The construct kinds that the collector examines (any status but `unsupported`).
     pub(crate) constructs: Vec<String>,
     /// The collector explicitly supports a complete inventory of nominal construct selectors.
@@ -253,6 +271,9 @@ pub(crate) fn observed(
         })
         .collect();
     Observed {
+        standard_types: archkeel_facts::pinned_types(&facts.validation.standard_library)
+            .into_iter()
+            .collect(),
         profile_limits: facts.profile_limits,
         named_sites: named_sites(unknowns().map(|gap| &gap.data)),
         scope_premise: facts.scope_premise.clone(),

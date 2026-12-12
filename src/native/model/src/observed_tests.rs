@@ -155,3 +155,18 @@ fn an_execution_only_pair_needs_the_marker_and_live_dispatch(
     }
     Ok(())
 }
+
+#[test]
+fn library_exports_need_support_from_every_part_of_the_profile() {
+    let reply = golden().expect("golden reply");
+    let source = Graph::recorded(&reply.facts, Settings::default()).expect("fixture graph");
+    let mut left = source.observed().clone();
+    let mut right = left.clone();
+    left.standard_types = BTreeSet::from(["example:Shared", "example:Older"]);
+    right.standard_types = BTreeSet::from(["example:Shared", "example:Newer"]);
+    left.intersect_capabilities(&right);
+    assert_eq!(left.standard_types, BTreeSet::from(["example:Shared"]));
+    right.standard_types.clear();
+    left.intersect_capabilities(&right);
+    assert!(left.standard_types.is_empty());
+}

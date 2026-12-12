@@ -372,6 +372,21 @@
       "id": "standard-library",
       "operations": [
         {
+          "name": "pinned_types",
+          "binding": "native.archkeel_facts:pinned_types",
+          "signature": {
+            "parameters": [
+              {
+                "name": "owner_key",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
+          }
+        },
+        {
           "name": "pinned_names",
           "binding": "native.archkeel_facts:pinned_names",
           "signature": {
