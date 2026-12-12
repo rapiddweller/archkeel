@@ -5,7 +5,6 @@
 //! Resolve authenticated GitHub PR decisions for exact window entries. Eval still decides whether
 //! each reviewed entry matches the observed operation.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
@@ -18,8 +17,8 @@ use serde::Deserialize;
 mod lineage;
 
 use lineage::{
-    review_scope, select_pull_request, unique_integrating_pr, CommitComparison,
-    ASSOCIATED_PR_PAGE_SIZE,
+    digest, grants, name, select_pull_request, unique_integrating_pr, Actor, ActorKind,
+    CommitComparison, Governance, PullRequest, ASSOCIATED_PR_PAGE_SIZE,
 };
 
 const QUERY: &str = "
@@ -52,102 +51,6 @@ struct Data {
 struct Repository {
     owner: Actor,
     pull_request: PullRequest,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PullRequest {
-    head_ref_oid: String,
-    base_ref_name: String,
-    merged: bool,
-    merged_at: Option<String>,
-    merge_commit: Option<MergeCommit>,
-    review_decision: Option<ReviewState>,
-    author: Actor,
-    reviews: Reviews,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Reviews {
-    page_info: PageInfo,
-    nodes: Vec<Review>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PageInfo {
-    has_previous_page: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Review {
-    state: ReviewState,
-    body: String,
-    // Only an explicit null confirms that GitHub reports no edit.
-    #[serde(deserialize_with = "Option::deserialize")]
-    last_edited_at: Option<String>,
-    submitted_at: Option<String>,
-    commit: Option<ReviewCommit>,
-    author: Option<Actor>,
-}
-
-#[derive(Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-enum ReviewState {
-    Approved,
-    ChangesRequested,
-    Commented,
-    Dismissed,
-    Pending,
-    #[serde(other)]
-    Other,
-}
-
-#[derive(Deserialize)]
-struct Commit {
-    oid: String,
-}
-
-#[derive(Deserialize)]
-struct ReviewCommit {
-    oid: String,
-    tree: Option<Tree>,
-}
-
-#[derive(Deserialize)]
-struct Tree {
-    oid: String,
-}
-
-#[derive(Deserialize)]
-struct MergeCommit {
-    oid: String,
-    tree: Option<Tree>,
-    parents: CommitNodes,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CommitNodes {
-    total_count: usize,
-    nodes: Vec<Commit>,
-}
-
-#[derive(Deserialize)]
-struct Actor {
-    login: String,
-    #[serde(rename = "__typename")]
-    kind: Option<ActorKind>,
-}
-
-#[derive(Deserialize, PartialEq, Eq)]
-enum ActorKind {
-    User,
-    Organization,
-    #[serde(other)]
-    Other,
 }
 
 #[derive(Deserialize)]
@@ -185,19 +88,6 @@ enum RepositoryPermission {
     Other,
 }
 
-fn name(value: &str) -> bool {
-    !value.is_empty()
-        && value != "."
-        && value != ".."
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
-}
-
-fn digest(value: &str, len: usize) -> bool {
-    value.len() == len && value.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
 fn gh<T: serde::de::DeserializeOwned>(args: &[&str]) -> Option<T> {
     let binary = [
         "/usr/bin/gh",
@@ -218,12 +108,6 @@ fn gh<T: serde::de::DeserializeOwned>(args: &[&str]) -> Option<T> {
         .success()
         .then(|| serde_json::from_slice(&result.stdout).ok())
         .flatten()
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Governance {
-    Independent,
-    Owner,
 }
 
 #[derive(Deserialize)]
@@ -259,66 +143,6 @@ fn is_owner(
             .is_some_and(|m| m.role == MembershipRole::Admin && m.state == MembershipState::Active),
         _ => false,
     }
-}
-
-fn grants(
-    pr: &PullRequest,
-    scanned: &str,
-    governance: Governance,
-    authorized: impl Fn(&str) -> bool,
-    descends_from: impl FnOnce(&str, &str) -> bool,
-) -> WindowReviews {
-    if (governance == Governance::Independent && pr.review_decision != Some(ReviewState::Approved))
-        || pr.reviews.page_info.has_previous_page
-    {
-        return WindowReviews::new();
-    }
-    let Some(scope) = review_scope(pr, scanned, governance, descends_from) else {
-        return WindowReviews::new();
-    };
-    let mut latest = BTreeMap::new();
-    for review in &pr.reviews.nodes {
-        if let Some(actor) = review.author.as_ref().filter(|actor| {
-            actor.kind == Some(ActorKind::User)
-                && name(&actor.login)
-                && (governance == Governance::Owner
-                    || !actor.login.eq_ignore_ascii_case(&pr.author.login))
-        }) {
-            if review.state != ReviewState::Pending
-                && (governance == Governance::Owner || review.state != ReviewState::Commented)
-            {
-                latest.insert(actor.login.to_ascii_lowercase(), review);
-            }
-        }
-    }
-    let mut entries = WindowReviews::new();
-    let required_state = match governance {
-        Governance::Independent => ReviewState::Approved,
-        Governance::Owner => ReviewState::Commented,
-    };
-    for (actor, review) in latest {
-        if review.state != required_state
-            || review.last_edited_at.is_some()
-            || !scope.matches(review)
-        {
-            continue;
-        }
-        let digests: Vec<_> = review
-            .body
-            .lines()
-            .filter_map(|line| line.strip_prefix("ArchKeel-Window: "))
-            .filter(|value| digest(value, 64))
-            .collect();
-        if !digests.is_empty() && authorized(&actor) {
-            for digest in digests {
-                entries
-                    .entry(digest.to_owned())
-                    .or_default()
-                    .insert(actor.clone());
-            }
-        }
-    }
-    entries
 }
 
 fn github_repo(remote: &str) -> Option<(&str, &str)> {

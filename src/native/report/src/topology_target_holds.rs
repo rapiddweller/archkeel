@@ -4,8 +4,8 @@
 
 //! Bounded evidence for imports whose target is unknown.
 
-use super::system_join::TargetEvidence;
-use super::{add, finish, Bucket, Edge, EvidenceContext, Key, Resolution, TargetHold};
+use super::edge_rows::{add, finish, Bucket, Edge, EvidenceContext, Key, Resolution};
+use super::system_join::{TargetEvidence, TargetHold};
 use archkeel_facts::envelope::{Facts, Target};
 use archkeel_facts::Section;
 use archkeel_model::{ComponentRelationship, Graph};

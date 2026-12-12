@@ -4,9 +4,184 @@
 
 //! Bind owner reviews to GitHub-attested commits and source trees.
 
+use archkeel_eval::WindowReviews;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
-use super::{digest, Governance, PullRequest, Review};
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PullRequest {
+    head_ref_oid: String,
+    pub(super) base_ref_name: String,
+    pub(super) merged: bool,
+    merged_at: Option<String>,
+    pub(super) merge_commit: Option<MergeCommit>,
+    review_decision: Option<ReviewState>,
+    author: Actor,
+    reviews: Reviews,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Reviews {
+    page_info: PageInfo,
+    nodes: Vec<Review>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageInfo {
+    has_previous_page: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Review {
+    state: ReviewState,
+    body: String,
+    // Only an explicit null confirms that GitHub reports no edit.
+    #[serde(deserialize_with = "Option::deserialize")]
+    last_edited_at: Option<String>,
+    submitted_at: Option<String>,
+    commit: Option<ReviewCommit>,
+    author: Option<Actor>,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum ReviewState {
+    Approved,
+    ChangesRequested,
+    Commented,
+    Dismissed,
+    Pending,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Deserialize)]
+struct Commit {
+    oid: String,
+}
+
+#[derive(Deserialize)]
+struct ReviewCommit {
+    oid: String,
+    tree: Option<Tree>,
+}
+
+#[derive(Deserialize)]
+struct Tree {
+    oid: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct MergeCommit {
+    pub(super) oid: String,
+    tree: Option<Tree>,
+    parents: CommitNodes,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitNodes {
+    total_count: usize,
+    nodes: Vec<Commit>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Actor {
+    pub(super) login: String,
+    #[serde(rename = "__typename")]
+    pub(super) kind: Option<ActorKind>,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+pub(super) enum ActorKind {
+    User,
+    Organization,
+    #[serde(other)]
+    Other,
+}
+
+pub(super) fn name(value: &str) -> bool {
+    !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+}
+
+pub(super) fn digest(value: &str, len: usize) -> bool {
+    value.len() == len && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Governance {
+    Independent,
+    Owner,
+}
+
+pub(super) fn grants(
+    pr: &PullRequest,
+    scanned: &str,
+    governance: Governance,
+    authorized: impl Fn(&str) -> bool,
+    descends_from: impl FnOnce(&str, &str) -> bool,
+) -> WindowReviews {
+    if (governance == Governance::Independent && pr.review_decision != Some(ReviewState::Approved))
+        || pr.reviews.page_info.has_previous_page
+    {
+        return WindowReviews::new();
+    }
+    let Some(scope) = review_scope(pr, scanned, governance, descends_from) else {
+        return WindowReviews::new();
+    };
+    let mut latest = BTreeMap::new();
+    for review in &pr.reviews.nodes {
+        if let Some(actor) = review.author.as_ref().filter(|actor| {
+            actor.kind == Some(ActorKind::User)
+                && name(&actor.login)
+                && (governance == Governance::Owner
+                    || !actor.login.eq_ignore_ascii_case(&pr.author.login))
+        }) {
+            if review.state != ReviewState::Pending
+                && (governance == Governance::Owner || review.state != ReviewState::Commented)
+            {
+                latest.insert(actor.login.to_ascii_lowercase(), review);
+            }
+        }
+    }
+    let mut entries = WindowReviews::new();
+    let required_state = match governance {
+        Governance::Independent => ReviewState::Approved,
+        Governance::Owner => ReviewState::Commented,
+    };
+    for (actor, review) in latest {
+        if review.state != required_state
+            || review.last_edited_at.is_some()
+            || !scope.matches(review)
+        {
+            continue;
+        }
+        let digests: Vec<_> = review
+            .body
+            .lines()
+            .filter_map(|line| line.strip_prefix("ArchKeel-Window: "))
+            .filter(|value| digest(value, 64))
+            .collect();
+        if !digests.is_empty() && authorized(&actor) {
+            for digest in digests {
+                entries
+                    .entry(digest.to_owned())
+                    .or_default()
+                    .insert(actor.clone());
+            }
+        }
+    }
+    entries
+}
 
 pub(super) const ASSOCIATED_PR_PAGE_SIZE: usize = 100;
 
@@ -56,7 +231,7 @@ impl CommitComparison {
     }
 }
 
-pub(super) enum ReviewScope<'a> {
+enum ReviewScope<'a> {
     ExactCommit(&'a str),
     IntegratedTree {
         exact_commit: Option<&'a str>,
@@ -67,7 +242,7 @@ pub(super) enum ReviewScope<'a> {
 }
 
 impl ReviewScope<'_> {
-    pub(super) fn matches(&self, review: &Review) -> bool {
+    fn matches(&self, review: &Review) -> bool {
         let (Some(commit), Some(submitted)) = (
             &review.commit,
             review.submitted_at.as_deref().and_then(github_utc),
@@ -105,7 +280,7 @@ fn github_utc(value: &str) -> Option<&str> {
     .then_some(value)
 }
 
-pub(super) fn review_scope<'a>(
+fn review_scope<'a>(
     pr: &'a PullRequest,
     scanned: &str,
     governance: Governance,

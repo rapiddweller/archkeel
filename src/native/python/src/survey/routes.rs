@@ -42,25 +42,37 @@ pub(super) fn written(
     imports: &mut [Record<ImportFact>],
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
 ) {
+    let local_typing = modules
+        .iter()
+        .any(|module| module.name.as_str() == "typing");
     let bounds: HashMap<_, _> = modules
         .iter()
         .zip(binders)
         .zip(bounds)
-        .map(|((module, binders), bound)| (module.name.as_str(), (bound, binders)))
+        .map(|((module, binders), bound)| {
+            let overloads = if local_typing {
+                HashMap::new()
+            } else {
+                bound.overloads(&module.tree.body)
+            };
+            (module.name.as_str(), (bound, binders, overloads))
+        })
         .collect();
     for record in imports {
         let ImportFact::Import(data) = &mut record.data else {
             continue;
         };
-        let Some((bound, binders)) = bounds.get(data.target_module.as_str()) else {
+        let Some((bound, binders, overloads)) = bounds.get(data.target_module.as_str()) else {
             continue;
         };
         data.written_binding = Some(
             data.written_binding != Some(false)
-                && data
-                    .symbol
-                    .as_deref()
-                    .is_none_or(|name| bound.kind(name).is_some()),
+                && data.symbol.as_deref().is_none_or(|name| {
+                    overloads
+                        .get(name)
+                        .copied()
+                        .unwrap_or_else(|| bound.kind(name).is_some())
+                }),
         );
         data.written_exposure =
             data.symbol
@@ -121,6 +133,11 @@ pub(crate) fn resolve(
         let cause = if skipped {
             Some((RouteWithheld::AmbiguousReexport, None))
         } else if let Some(hop) = chain.iter().find(|hop| uncertain.contains(*hop)) {
+            // A sole import in a facade cannot establish a name that its source does
+            // not bind. Keep the written site and the reason for the missing proof.
+            if data.written_binding == Some(true) {
+                data.written_binding = Some(false);
+            }
             Some((RouteWithheld::UncertainHop, Some(hop.clone())))
         } else if let Some(module) = chain
             .iter()

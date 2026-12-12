@@ -180,3 +180,77 @@ pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
         })
         .collect()
 }
+
+pub(super) type EvidenceContext<'a> = (
+    &'a BTreeMap<&'a str, Location>,
+    &'a BTreeMap<String, BTreeSet<String>>,
+    Option<&'a archkeel_model::Graph>,
+);
+
+pub(super) fn add<'a>(
+    buckets: &mut BTreeMap<Key, Bucket>,
+    (source, target, resolution, target_file): (&str, &str, Resolution, Option<&str>),
+    import: &str,
+    evidence: impl Iterator<Item = &'a str>,
+    (locations, links, graph): EvidenceContext<'_>,
+    origins_complete: Option<bool>,
+) {
+    let bucket = buckets
+        .entry((
+            source.to_owned(),
+            target.to_owned(),
+            resolution,
+            target_file.map(str::to_owned),
+        ))
+        .or_default();
+    let evidence: Vec<_> = evidence.collect();
+    let part = graph.and_then(|graph| {
+        let part = graph.part_of_import(import)?;
+        (!evidence.is_empty()
+            && evidence
+                .iter()
+                .all(|id| graph.part_of_evidence(id) == Some(part)))
+        .then(|| part.to_owned())
+    });
+    match bucket.facts.entry(import.to_owned()) {
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            entry.insert(part.clone());
+            bucket.count += 1;
+        }
+        std::collections::btree_map::Entry::Occupied(mut entry) => {
+            if entry.get() != &part {
+                entry.insert(None);
+            }
+        }
+    }
+    bucket.parts_required |= graph.is_some();
+    bucket.origin_unknown |= graph.is_some() && part.is_none();
+    if let Some(complete) = origins_complete {
+        let complete = complete
+            && !evidence.is_empty()
+            && evidence.iter().all(|id| locations.contains_key(id))
+            && graph.is_none_or(|graph| {
+                evidence
+                    .iter()
+                    .all(|id| graph.part_of_evidence(id).is_some())
+            });
+        *bucket.origins_complete.get_or_insert(true) &= complete;
+        bucket
+            .origins
+            .get_or_insert_with(BTreeMap::new)
+            .entry(import.to_owned())
+            .or_default()
+            .extend(evidence.iter().map(|id| (*id).to_owned()));
+    }
+    for id in evidence {
+        if let Some(location) = locations.get(id) {
+            bucket.evidence_ids.insert(id.to_owned());
+            if graph.is_none_or(|graph| graph.part_of_evidence(id).is_some()) {
+                bucket.evidence.insert(location.clone());
+            }
+        }
+    }
+    if let Some(rules) = links.get(import) {
+        bucket.rules.extend(rules.iter().cloned());
+    }
+}
