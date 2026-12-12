@@ -124,7 +124,12 @@ pub(crate) fn unused_dependency_allowances(
             || imports.iter().any(|i| i.source_module() == entry)
             || chains.contains_key(entry)
     };
-    unused_entries("allowed_sources", rule.allowed_sources(), used)
+    let unused = rule
+        .allowed_sources()
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| !used(entry.as_text()));
+    unused_entries("allowed_sources", unused).collect()
 }
 
 /// The shortest chain of imports from each source module that reaches the target side only through
