@@ -88,8 +88,7 @@ pub(super) fn record<D>(
 pub(super) struct AttributeUses<'a> {
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
     pub comp_iters: HashMap<TextSize, &'a Expr>,
-    direct: HashSet<TextRange>,
-    pub(super) escapes: HashSet<&'a str>,
+    callees: HashSet<TextRange>,
     writes: HashSet<(&'a str, Option<&'a str>)>,
     writer_aliases: Option<&'a HashSet<String>>,
     aliases: Vec<(&'a str, &'a str)>,
@@ -305,26 +304,18 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                 if aliased || crate::survey::class_writes::writer(&call.func) {
                     self.record_writer_call(call);
                 }
-                if matches!(&*call.func, Expr::Attribute(_) | Expr::Name(_)) {
-                    self.direct.insert(call.func.range());
+                if matches!(&*call.func, Expr::Attribute(_)) {
+                    self.callees.insert(call.func.range());
                 }
             }
             Expr::Attribute(attr) => {
                 if attr.ctx != ExprContext::Load {
                     self.record_write(&attr.value, Some(attr.attr.as_str()));
-                } else if !self.direct.remove(&attr.range()) {
+                } else if !self.callees.remove(&attr.range()) {
                     self.attributes.push((attr, self.dead));
-                }
-                if matches!(&*attr.value, Expr::Name(_)) && !attr.attr.as_str().starts_with("__") {
-                    self.direct.insert(attr.value.range());
                 }
             }
             Expr::Name(name) if name.ctx == ExprContext::Load => {
-                // Only a direct call or ordinary member access keeps a construction local.
-                // A value read can expose the receiver or class via aliases and containers.
-                if !self.direct.remove(&name.range()) {
-                    self.escapes.insert(name.id.as_str());
-                }
                 if let Some(iter) = self.comp_binding(name.id.as_str()) {
                     self.comp_iters.insert(name.range().start(), iter);
                 }

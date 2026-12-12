@@ -26,6 +26,9 @@ pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__d
 #[derive(Default)]
 pub(crate) struct ClassWrites {
     names: HashSet<String>,
+    // A second read may expose a class to opaque code. Counts only veto a
+    // resolved construction. Matching names never establish identity.
+    reads: HashMap<Name, usize>,
     any: bool,
     /// A store through a namespace (`vars(x)[k]`, `x.__dict__[k]`, `sys.modules[k]`,
     /// `globals()[k]`) or code run from a text: it can change any name of any module (AD-782).
@@ -59,6 +62,7 @@ impl ClassWrites {
     /// hooks and a write through another name cannot change the result.
     pub(super) fn preserves_instance(&self, node: &ruff_python_ast::StmtClassDef) -> bool {
         !self.namespace
+            && self.reads.get(&node.name.id) == Some(&1)
             && ![
                 "__new__",
                 "__class__",
@@ -105,7 +109,25 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
 struct Walk<'w>(&'w mut ClassWrites);
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        if let Stmt::ImportFrom(import) = stmt {
+            for alias in &import.names {
+                *self.0.reads.entry(alias.name.id.clone()).or_default() += 1;
+            }
+        }
+        visitor::walk_stmt(self, stmt);
+    }
+
     fn visit_expr(&mut self, expr: &'a Expr) {
+        // This walk includes parameters, decorators, annotations and nested bodies.
+        let read = match expr {
+            Expr::Name(name) if name.ctx == ExprContext::Load => Some(&name.id),
+            Expr::Attribute(attr) if attr.ctx == ExprContext::Load => Some(&attr.attr.id),
+            _ => None,
+        };
+        if let Some(name) = read {
+            *self.0.reads.entry(name.clone()).or_default() += 1;
+        }
         if self.namespace_form(expr) {
             return;
         }

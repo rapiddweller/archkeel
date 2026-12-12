@@ -178,6 +178,27 @@ def test_reexported_writer_invalidates_receiver(
     assert rows(result)["REQUIRES"] == "UNKNOWN"
 
 
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "def use(unused=mutate(Local)):",
+        "@mutate(Local)\ndef configure(): pass\ndef use():",
+        "def configure(): mutate(Local)\ndef use():",
+        "class Config:\n    setting = mutate(Local)\ndef use():",
+    ],
+)
+def test_class_escape_outside_function_prevents_local_proof(
+    release_core: Path, tmp_path: Path, definition: str
+) -> None:
+    source = (
+        "from external import mutate\n"
+        "class Local:\n    def internal_reset(self): pass\n"
+        f"{definition}\n    local = Local()\n    return local.internal_reset()\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    assert_last_call_undecided(result, source)
+
+
 def test_method_can_expose_receiver_before_next_call(release_core: Path, tmp_path: Path) -> None:
     source = (
         "class Local:\n    def internal_reset(self): pass\n"

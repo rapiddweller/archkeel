@@ -244,7 +244,6 @@ impl MemberResolver<'_> {
                         && (!sym.default_instance
                             || self.bindings.immediate_receiver != Some(pos)
                             || !call.arguments.is_empty()
-                            || self.module_uses.escapes.contains(name.id.as_str())
                             || target != format!("{}.{}", self.module, name.id))
                 }),
             Expr::Attribute(attr) => self
