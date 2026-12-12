@@ -47,7 +47,7 @@ impl Writer<'_> {
     }
 
     /// The text of an expression in a field of an f-string, one level deeper than this writer.
-    fn field_text(&self, expr: &Expr) -> Result<String, Failure> {
+    pub(super) fn field_text(&self, expr: &Expr) -> Result<String, Failure> {
         let mut writer = self.inner();
         writer.expr(expr, Prec::Or)?;
         Ok(writer.out)
@@ -70,13 +70,11 @@ impl Writer<'_> {
             Expr::EllipsisLiteral(_) => self.write("..."),
             Expr::FString(node) => {
                 let pieces = crate::pyast::fstring::fstring(&node.value);
-                let field = self.inner();
-                self.ftext(&pieces, "f", &|expr| field.field_text(expr))?;
+                self.ftext(&pieces, "f")?;
             }
             Expr::TString(node) => {
                 let pieces = crate::pyast::fstring::tstring(&node.value);
-                let field = self.inner();
-                self.ftext(&pieces, "t", &|expr| field.field_text(expr))?;
+                self.ftext(&pieces, "t")?;
             }
             Expr::IpyEscapeCommand(_) => return Err(Failure::Invalid),
             _ => self.compound(expr, prec)?,

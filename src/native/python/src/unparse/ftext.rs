@@ -8,8 +8,6 @@
 //! each part with `_str_literal_helper`, and its fields avoid backslashes: a backslash in the text
 //! of a field raises `ValueError`.
 
-use ruff_python_ast::Expr;
-
 use crate::pyast::{fstring, Piece};
 
 use super::literal::{self, ALL_QUOTES, MULTI_QUOTES};
@@ -35,17 +33,12 @@ fn field_quotes(value: &str, mut quotes: Vec<&'static str>) -> Vec<&'static str>
 }
 
 impl Writer<'_> {
-    pub(super) fn ftext(
-        &mut self,
-        pieces: &[Piece<'_>],
-        prefix: &str,
-        render: &impl Fn(&Expr) -> Result<String, Failure>,
-    ) -> Result<(), Failure> {
+    pub(super) fn ftext(&mut self, pieces: &[Piece<'_>], prefix: &str) -> Result<(), Failure> {
         self.write(prefix);
         let mut parts: Vec<(String, bool)> = Vec::with_capacity(pieces.len());
         for piece in pieces {
             let mut buffer = String::new();
-            self.inner_piece(piece, (false, render), &mut buffer)?;
+            self.inner_piece(piece, false, &mut buffer)?;
             parts.push((buffer, matches!(piece, Piece::Text(_))));
         }
         if legacy(self.minor) && self.avoid_backslashes {
@@ -60,12 +53,7 @@ impl Writer<'_> {
     }
 
     /// `_write_fstring_inner` of one value.
-    fn inner_piece(
-        &self,
-        piece: &Piece<'_>,
-        (spec, render): (bool, &impl Fn(&Expr) -> Result<String, Failure>),
-        out: &mut String,
-    ) -> Result<(), Failure> {
+    fn inner_piece(&self, piece: &Piece<'_>, spec: bool, out: &mut String) -> Result<(), Failure> {
         match piece {
             Piece::Text(text) => {
                 out.push_str(&self.text_piece(text, spec));
@@ -79,7 +67,7 @@ impl Writer<'_> {
             } => {
                 let text = match template {
                     Some(field) => fstring::interpolation_text(field, self.source).to_owned(),
-                    None => render(expr)?,
+                    None => self.field_text(expr)?,
                 };
                 if legacy(self.minor) && text.contains('\\') {
                     return Err(Failure::Invalid);
@@ -99,7 +87,7 @@ impl Writer<'_> {
                 }
                 if let Some(format_spec) = format_spec {
                     out.push(':');
-                    self.spec_pieces(format_spec, render, out)?;
+                    self.spec_pieces(format_spec, out)?;
                 }
                 out.push('}');
                 Ok(())
@@ -107,14 +95,9 @@ impl Writer<'_> {
         }
     }
 
-    fn spec_pieces(
-        &self,
-        pieces: &[Piece<'_>],
-        render: &impl Fn(&Expr) -> Result<String, Failure>,
-        out: &mut String,
-    ) -> Result<(), Failure> {
+    fn spec_pieces(&self, pieces: &[Piece<'_>], out: &mut String) -> Result<(), Failure> {
         for piece in pieces {
-            self.inner_piece(piece, (true, render), out)?;
+            self.inner_piece(piece, true, out)?;
         }
         Ok(())
     }

@@ -92,6 +92,10 @@ fn a_deep_expression_stops_at_the_bound() {
 fn the_fstrings_follow_the_rules_of_each_version() {
     same("f'{x=}'\n", "f'x={x!r}'");
     same("f'a{x=:>4}'\n", "f'ax={x:>4}'");
+    same(
+        "f'{x:{width + 1}.{digits}f}'\n",
+        "f'{x:{width + 1}.{digits}f}'",
+    );
     same("f'{x:}'\n", "f'{x:}'");
     same("'a' f'b{x}' 'c'\n", "f'ab{x}c'");
     same("f'{x:a{{b}}c}'\n", "f'{x:a{ {b}}c}'");
