@@ -8,7 +8,6 @@ use crate::type_reach_written::Written;
 use archkeel_facts::door::SourceTarget;
 use archkeel_facts::type_reach::Config;
 use serde_json::Value;
-use std::path::Path;
 
 /// Written records for one configuration.
 #[derive(Default)]
@@ -19,19 +18,12 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    /// Read only the units of the verified configuration.
-    pub(crate) fn load_dir(dir: &Path, units: &[String]) -> Option<Facts> {
-        let mut facts = Facts::default();
-        for unit in units {
-            let path = dir.join(format!("{unit}.jsonl"));
-            facts.absorb(&std::fs::read_to_string(path).ok()?)?;
-        }
-        Some(facts)
-    }
-
-    pub(crate) fn absorb(&mut self, text: &str) -> Option<()> {
-        let mut lines = text.lines().peekable();
-        let build: Value = serde_json::from_str(lines.next()?).ok()?;
+    pub(crate) fn absorb<'a>(
+        &mut self,
+        build: &Value,
+        body: impl Iterator<Item = &'a str>,
+    ) -> Option<()> {
+        let mut lines = body.peekable();
         let target_kind = build
             .get("target_kind")
             .map(|kind| serde_json::from_value(kind.clone()))
@@ -40,16 +32,11 @@ impl Facts {
         if build.get("test")?.as_bool()? || target_kind == Some(SourceTarget::Test) {
             return Some(());
         }
-        let table: Value = serde_json::from_str(lines.next()?).ok()?;
+        let mut table: Value = serde_json::from_str(lines.next()?).ok()?;
         if table.get("k")?.as_str()? != "str" {
             return None;
         }
-        let names: Vec<String> = table
-            .get("v")?
-            .as_array()?
-            .iter()
-            .map(|name| name.as_str().map(str::to_owned))
-            .collect::<Option<_>>()?;
+        let names: Vec<String> = serde_json::from_value(table.get_mut("v")?.take()).ok()?;
         while let Some(line) = lines.next() {
             let record: Value = serde_json::from_str(line).ok()?;
             self.read_record(&record, &names, target_kind, lines.peek().is_none())?;

@@ -282,7 +282,7 @@ fn run_check(
     config: &Config,
     raw: &Path,
     force_clean: bool,
-    source_cache: &mut analysis_cache::SourceDigestCache,
+    verification: &mut analysis_cache::VerificationCache,
 ) -> Result<Option<BTreeSet<String>>, std::io::Error> {
     let Some(base) = raw.parent() else {
         return Ok(None);
@@ -298,6 +298,8 @@ fn run_check(
             .current_dir(job.manifest.parent().unwrap_or(job.manifest));
         cmd
     };
+    // Even a failed Cargo invocation can change inputs.
+    verification.clear_sources();
     let mut clean = cargo("clean");
     clean.args(["--profile", "dev"]);
     if !cache::clean_workspace(&target, clean)? {
@@ -334,8 +336,6 @@ fn run_check(
         return Ok(None);
     }
     let output = crate::progress::output(&mut cmd, Some(&log_path))?;
-    // Cargo ran: discard pre-check source digests so later configs or Pass 2 read live disk bytes.
-    source_cache.clear();
     let text = String::from_utf8_lossy(&output.stdout);
     let units = output
         .status
@@ -347,7 +347,7 @@ fn run_check(
             .iter()
             .any(|unit| !raw.join(format!("{unit}.jsonl")).is_file());
         if missing && !force_clean {
-            return run_check(job, config, raw, true, source_cache);
+            return run_check(job, config, raw, true, verification);
         }
     }
     Ok(units)
@@ -358,13 +358,13 @@ fn check(
     job: &Job<'_>,
     config: Config,
     manifests_sha: &str,
-    source_cache: &mut analysis_cache::SourceDigestCache,
+    verification: &mut analysis_cache::VerificationCache,
 ) -> Result<CompilerRun, Unavailable> {
     let base = job.work.join(config.dir_name());
     let raw = base.join("raw");
     let dir = job.published.join(config.dir_name());
     if let Some((units, files)) =
-        analysis_cache::valid_check_raw(&raw, job, &config.cfg_name(), manifests_sha, source_cache)
+        analysis_cache::valid_check_raw(&raw, job, &config.cfg_name(), manifests_sha, verification)
     {
         analysis_cache::publish_verified(&dir, &units, &files).ok_or_else(|| {
             Unavailable::Cache(std::io::Error::other(
@@ -375,7 +375,7 @@ fn check(
         let _ = std::fs::write(base.join("cargo.log"), b"");
         return Ok(CompilerRun { config, dir, units });
     }
-    let units = match run_check(job, &config, &raw, false, source_cache) {
+    let units = match run_check(job, &config, &raw, false, verification) {
         Ok(Some(units)) => units,
         Ok(None) => return Err(Unavailable::CargoCheckFailed(config)),
         Err(error) => {
@@ -465,18 +465,18 @@ pub(super) fn produce_for_scan(
         error,
     })?;
     let manifests_sha = analysis_cache::manifests_sha256(manifest, &members).unwrap_or_default();
-    let mut source_cache = analysis_cache::SourceDigestCache::default();
+    let mut verification = analysis_cache::VerificationCache::default();
     let checked = |_| {
         configs(&members)?
             .into_iter()
-            .map(|config| check(&job, config, &manifests_sha, &mut source_cache))
+            .map(|config| check(&job, config, &manifests_sha, &mut verification))
             .collect::<Result<Vec<_>, _>>()
     };
     let (runs, check_failure) = match written_excludes_tests.map(checked).transpose() {
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };
-    let analysis = indirect::build(&job, !runs.is_empty(), &manifests_sha, &mut source_cache);
+    let analysis = indirect::build(&job, !runs.is_empty(), &manifests_sha, &mut verification);
     drop(work_guard);
     cache::prune_work(&work);
     let receipts = CompilerReceipts {

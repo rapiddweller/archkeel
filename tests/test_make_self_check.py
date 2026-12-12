@@ -50,7 +50,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
     uv = tmp_path / "uv"
     runner = tmp_path / "fake_gate.py"
     fake_live_gate(runner)
-    write = "" if written is None else f"printf '%s' '{written}' > \"$out\"; "
+    write = "" if written is None else f"printf '%s' '{written}' | tee \"$out\"; "
     uv.write_text(
         '#!/bin/sh\ncase "$*" in\n'
         "  *tools/self_check_gate.py*) shift 4; "
@@ -92,4 +92,6 @@ def test_a_self_check_without_a_usable_core_result_fails(
     assert "tools/self_check_summary.py --status 1" in result.stdout
     log = (tmp_path / "test-artifacts/selfcheck/self-validate.log").read_text()
     assert "verification command failed with exit 2" in log
+    if written == REFUSED:
+        assert "core_error: x" in log
     assert "as pinned in" not in log and "GREEN" not in log

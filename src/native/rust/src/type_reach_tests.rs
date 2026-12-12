@@ -53,10 +53,26 @@ fn scan() -> BTreeMap<String, String> {
         .collect()
 }
 
-fn field(result: Result<(), Unavailable>) -> String {
+impl Expected<'_> {
+    fn verify(
+        &self,
+        files: &[(String, String)],
+        scanned: &BTreeMap<String, String>,
+    ) -> Result<Facts, FactsRefusal> {
+        let files: BTreeMap<_, _> = files
+            .iter()
+            .map(|(key, value)| (key.as_str(), value))
+            .collect();
+        self.read(scanned, |unit| files.get(unit).copied())
+    }
+}
+
+fn field(result: Result<Facts, FactsRefusal>) -> String {
     match result {
-        Err(Unavailable::BindingMismatch(field)) => field.describe(),
-        Err(other) => other.describe(),
+        Err(why) => {
+            assert_eq!(why.cause, RefusalCause::BindingMismatch);
+            why.site.unwrap()
+        }
         Ok(_) => "matched".to_string(),
     }
 }
@@ -74,7 +90,7 @@ fn a_matching_receipt_can_name_a_generated_file_and_omit_a_scanned_file() {
 #[test]
 fn a_scanned_file_with_another_hash_names_its_path() {
     let files = [file("a-1", |v| v["files"][0][1] = json!("h-old"))];
-    assert_eq!(check(&["a-1"], &files), "file a/src/lib.rs");
+    assert_eq!(check(&["a-1"], &files), "source_file:a/src/lib.rs");
 }
 
 #[test]
@@ -157,22 +173,22 @@ fn a_cut_off_file_and_a_file_without_an_end_record_are_refused() {
     let (unit, text) = file("a-1", |_| ());
     let lines: Vec<&str> = text.lines().collect();
     let cut = lines[..lines.len() - 2].join("\n");
-    assert_eq!(check(&["a-1"], &[(unit.clone(), cut)]), "end of unit a-1");
+    assert_eq!(check(&["a-1"], &[(unit.clone(), cut)]), "end:a-1");
     let no_end = lines[..lines.len() - 1].join("\n");
-    assert_eq!(
-        check(&["a-1"], &[(unit.clone(), no_end)]),
-        "end of unit a-1"
-    );
+    assert_eq!(check(&["a-1"], &[(unit.clone(), no_end)]), "end:a-1");
+    let overflow = text.replace("\"lines\":2", "\"lines\":18446744073709551615");
+    assert_eq!(check(&["a-1"], &[(unit.clone(), overflow)]), "end:a-1");
     let wrong = text.replace("\"lines\":2", "\"lines\":3");
-    assert_eq!(check(&["a-1"], &[(unit, wrong)]), "end of unit a-1");
+    assert_eq!(check(&["a-1"], &[(unit, wrong)]), "end:a-1");
 }
 
 #[test]
 fn an_expected_unit_without_a_file_is_refused_and_a_stale_file_is_ignored() {
     let stale = file("gone-9", |_| ());
+    assert_eq!(check(&["a-1", "a-1"], &[file("a-1", |_| ())]), "unit:a-1");
     assert_eq!(
         check(&["a-1", "b-2"], &[file("a-1", |_| ()), stale.clone()]),
-        "unit b-2"
+        "unit:b-2"
     );
     assert_eq!(check(&["a-1"], &[file("a-1", |_| ()), stale]), "matched");
 }
@@ -180,7 +196,7 @@ fn an_expected_unit_without_a_file_is_refused_and_a_stale_file_is_ignored() {
 #[test]
 fn a_file_that_names_another_unit_is_refused() {
     let (_, text) = file("other-3", |_| ());
-    assert_eq!(check(&["a-1"], &[("a-1".to_string(), text)]), "unit a-1");
+    assert_eq!(check(&["a-1"], &[("a-1".to_string(), text)]), "unit:a-1");
 }
 
 #[test]
@@ -208,11 +224,11 @@ fn a_directory_is_read_for_the_expected_units_only() {
     std::fs::write(dir.join("a-1.jsonl"), file("a-1", |_| ()).1).unwrap();
     std::fs::write(dir.join("old-7.jsonl"), "stale").unwrap();
     assert_eq!(
-        field(expected(&config, &wanted).verify_dir(&dir, &scan())),
-        "unit b-2"
+        field(expected(&config, &wanted).read_dir(&dir, &scan())),
+        "unit:b-2"
     );
     std::fs::write(dir.join("b-2.jsonl"), file("b-2", |_| ()).1).unwrap();
-    assert!(expected(&config, &wanted).verify_dir(&dir, &scan()).is_ok());
+    assert!(expected(&config, &wanted).read_dir(&dir, &scan()).is_ok());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -320,7 +336,7 @@ fn a_scanned_file_under_no_member_is_a_refusal() {
     scanned.insert("vendor/dep/src/lib.rs".to_string(), "h5".to_string());
     let (config, wanted) = (Config::Default, units(&["a-1"]));
     let got = field(expected(&config, &wanted).verify(&files, &scanned));
-    assert_eq!(got, "file vendor/dep/src/lib.rs is of no workspace member");
+    assert_eq!(got, "non_member:vendor/dep/src/lib.rs");
 }
 
 #[test]
@@ -345,4 +361,46 @@ fn a_unit_counts_as_written_only_when_its_inventory_row_says_so() {
     // A receipt of the old shape has no statement: it is not counted as written.
     assert!(inventory_written(&unit("")).is_none());
     assert!(inventory_written("{\"k\":\"build\"}\n").is_none());
+}
+
+#[test]
+fn only_the_expected_release_units_can_supply_written_bindings() {
+    use archkeel_facts::type_reach::{AnalysisRun, CompilerRun};
+    let config = Config::Default;
+    let wanted = units(&["app"]);
+    let binding = expected(&config, &wanted);
+    let mut analysis = receipts(Vec::new()).analysis;
+    analysis.runs.push(AnalysisRun {
+        run: CompilerRun {
+            config: config.clone(),
+            dir: Default::default(),
+            units: wanted.clone(),
+        },
+        complete: true,
+    });
+    let text = format!(
+        "{}\n{}\n{}\n{}\n{}\n",
+        build("app", |_| ()),
+        json!({"k":"str", "v":["app","a/src/lib.rs"]}),
+        json!({"k":"indirect_inventory","complete":true,"written":true}),
+        json!({"k":"door_bindings","m":0,"file":1,"key":0,"bindings":[]}),
+        json!({"k":"end","lines":4}),
+    );
+    let mut verified = [(
+        config.clone(),
+        BTreeMap::from([("app".to_owned(), text.clone())]),
+    )];
+    assert!(analysis_written(&analysis, &verified, &binding, &scan()).is_some());
+    verified[0].1.insert("extra".into(), text);
+    assert!(analysis_written(&analysis, &verified, &binding, &scan()).is_none());
+    verified[0].1.remove("app");
+    assert!(analysis_written(&analysis, &verified, &binding, &scan()).is_none());
+}
+
+#[test]
+fn written_evidence_requires_a_nonempty_list_of_source_pairs() {
+    for entries in [json!([]), json!([["a/src/lib.rs", "h1", "extra"]])] {
+        let files = [file("a-1", |v| v["files"] = entries)];
+        assert_eq!(check(&["a-1"], &files), "build");
+    }
 }

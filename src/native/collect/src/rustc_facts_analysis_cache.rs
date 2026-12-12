@@ -8,73 +8,60 @@ use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::indirect_calls::inventory_written;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Component, Path};
 
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{Members, TargetRole};
-use crate::rustc_facts_records::{load, source_digests, sources_match};
+use crate::rustc_facts_records::CheckedBodies;
 
-/// Cache SHA-256 digests of repository source files within one synchronous verification pass.
+/// Scoped to a synchronous verification pass. Never holds a verdict or a configuration binding.
 #[derive(Default)]
-pub(super) struct SourceDigestCache {
+pub(super) struct VerificationCache {
     digests: BTreeMap<String, String>,
+    pub(super) bodies: CheckedBodies,
 }
 
-impl SourceDigestCache {
-    /// Drop cached source digests after a compiler invocation that may race with disk writes.
-    pub(super) fn clear(&mut self) {
+fn source_digest(root: &Path, path: &str) -> Option<String> {
+    if !Path::new(path)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return None;
+    }
+    Some(sha256_hex(&std::fs::read(root.join(path)).ok()?))
+}
+
+impl VerificationCache {
+    /// Cargo may change files. Only decoding by exact body content remains reusable.
+    pub(super) fn clear_sources(&mut self) {
         self.digests.clear();
     }
 
-    fn ensure(&mut self, build: &Value, root: &Path) -> Option<Vec<(String, String)>> {
+    pub(super) fn matching_sources(
+        &mut self,
+        build: &Value,
+        root: &Path,
+    ) -> Option<Vec<(String, String)>> {
         let files = build.get("files")?.as_array()?;
         if files.is_empty() {
             return None;
         }
-        let mut entries = Vec::with_capacity(files.len());
-        let mut missing = Vec::new();
+        let mut sources = Vec::with_capacity(files.len());
         for file in files {
             let [path, digest] = file.as_array()?.as_slice() else {
                 return None;
             };
-            let (path, digest) = (path.as_str()?, digest.as_str()?);
+            let (path, expected) = (path.as_str()?, digest.as_str()?);
             if !self.digests.contains_key(path) {
-                missing.push(serde_json::json!([path, digest]));
+                self.digests
+                    .insert(path.to_owned(), source_digest(root, path)?);
             }
-            entries.push((path.to_owned(), digest.to_owned()));
+            if self.digests.get(path)? != expected {
+                return None;
+            }
+            sources.push((path.to_owned(), expected.to_owned()));
         }
-        if !missing.is_empty() {
-            let subset = serde_json::json!({ "files": missing });
-            let loaded = source_digests(&subset, root)?;
-            self.digests.extend(loaded);
-        }
-        Some(entries)
-    }
-
-    pub(super) fn source_digests(
-        &mut self,
-        build: &Value,
-        root: &Path,
-    ) -> Option<BTreeMap<String, String>> {
-        let entries = self.ensure(build, root)?;
-        entries
-            .into_iter()
-            .map(|(path, _)| {
-                let digest = self.digests.get(&path)?.clone();
-                Some((path, digest))
-            })
-            .collect()
-    }
-
-    pub(super) fn sources_match(&mut self, build: &Value, root: &Path) -> bool {
-        let Some(entries) = self.ensure(build, root) else {
-            return false;
-        };
-        entries.iter().all(|(path, expected)| {
-            self.digests
-                .get(path)
-                .is_some_and(|actual| actual == expected)
-        })
+        Some(sources)
     }
 }
 
@@ -198,19 +185,17 @@ struct UnitExpectation<'a> {
     analysis: bool,
 }
 
-fn validate_unit<'a>(
-    bytes: &'a [u8],
+fn validate_unit(
+    text: &str,
     stem: &str,
     expect: &UnitExpectation<'_>,
     job: &Job<'_>,
-    source_cache: &mut SourceDigestCache,
-) -> Option<(Value, &'a str, BTreeMap<String, String>)> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    let (header, _, decoded) = load(text)?;
+    verification: &mut VerificationCache,
+) -> Option<Value> {
+    let header = verification.bodies.header(text)?;
     let field = |key| header.get(key).and_then(Value::as_str).map(str::trim);
     let test_ok = !expect.analysis || header.get("test")?.as_bool() == Some(false);
-    let matches_job = decoded
-        && test_ok
+    let matches_job = test_ok
         && field("k") == Some("build")
         && header.get("schema").and_then(Value::as_u64) == Some(expect.schema)
         && field("unit") == Some(stem)
@@ -223,23 +208,14 @@ fn validate_unit<'a>(
         && field("target_triple") == Some(job.target_triple.trim())
         && field("driver_sha256") == Some(job.driver_sha256.trim())
         && field("cargo_lock_sha256") == Some(job.lock_sha256.trim());
-    if !matches_job {
-        return None;
-    }
-    let unit_sources = source_cache.source_digests(&header, Path::new(job.root))?;
-    let all_match = header.get("files")?.as_array()?.iter().all(|file| {
-        file.as_array()
-            .and_then(|pair| Some((pair.first()?.as_str()?, pair.get(1)?.as_str()?)))
-            .is_some_and(|(p, expected)| unit_sources.get(p).is_some_and(|a| a == expected))
-    });
-    all_match.then_some((header, text, unit_sources))
+    matches_job.then_some(header)
 }
 
 fn scan_raw_dir(
     raw: &Path,
     expect: &UnitExpectation<'_>,
     job: &Job<'_>,
-    source_cache: &mut SourceDigestCache,
+    verification: &mut VerificationCache,
 ) -> Option<ScannedRaw> {
     let mut hashes = BTreeMap::new();
     let mut files = BTreeMap::new();
@@ -256,7 +232,9 @@ fn scan_raw_dir(
         let stem = path.file_stem()?.to_str()?.to_owned();
         let name = entry.file_name().into_string().ok()?;
         let bytes = std::fs::read(&path).ok()?;
-        let (header, text, unit_sources) = validate_unit(&bytes, &stem, expect, job, source_cache)?;
+        let text = std::str::from_utf8(&bytes).ok()?;
+        let header = validate_unit(text, &stem, expect, job, verification)?;
+        sources.extend(verification.matching_sources(&header, Path::new(job.root))?);
         if expect.analysis {
             // All units of one run agree. A partial written set is never sealed or reused.
             let unit_written = inventory_written(text)?;
@@ -272,7 +250,6 @@ fn scan_raw_dir(
         hashes.insert(name.clone(), sha256_hex(&bytes));
         files.insert(name, bytes);
         units.push(stem);
-        sources.extend(unit_sources);
     }
     units.sort_unstable();
     let targets = targets_map
@@ -292,7 +269,7 @@ pub(super) fn receipt_hashes_with_bytes(
     raw: &Path,
     job: &Job<'_>,
     config: &str,
-    source_cache: &mut SourceDigestCache,
+    verification: &mut VerificationCache,
 ) -> Option<ScannedRaw> {
     let expect = UnitExpectation {
         config,
@@ -300,7 +277,7 @@ pub(super) fn receipt_hashes_with_bytes(
         excludes_tests: false,
         analysis: true,
     };
-    scan_raw_dir(raw, &expect, job, source_cache)
+    scan_raw_dir(raw, &expect, job, verification)
 }
 
 fn all_lib_targets_covered(job: &Job<'_>, targets: &[(String, String, usize)]) -> bool {
@@ -325,7 +302,7 @@ pub(super) fn valid(
     config: &str,
     wants_written: bool,
     manifests_sha: &str,
-    source_cache: &mut SourceDigestCache,
+    verification: &mut VerificationCache,
 ) -> Option<ValidRun> {
     if manifests_sha.is_empty() {
         return None;
@@ -342,7 +319,7 @@ pub(super) fn valid(
         return None;
     }
     let ScannedRaw { held, files, units } =
-        receipt_hashes_with_bytes(raw, job, config, source_cache)?;
+        receipt_hashes_with_bytes(raw, job, config, verification)?;
     if !all_lib_targets_covered(job, &held.targets) {
         return None;
     }
@@ -412,13 +389,10 @@ fn write_sealed_index<T: serde::Serialize>(
     if hashes != expected.hashes {
         return None;
     }
-    let files: Vec<[&str; 2]> = expected
-        .sources
-        .iter()
-        .map(|(path, digest)| [path.as_str(), digest.as_str()])
-        .collect();
-    if !sources_match(&serde_json::json!({ "files": files }), root) {
-        return None;
+    for (path, digest) in &expected.sources {
+        if source_digest(root, path)? != *digest {
+            return None;
+        }
     }
     let data = serde_json::to_vec(index).ok()?;
     if std::fs::write(raw.with_extension("index"), data).is_err() {
@@ -434,7 +408,7 @@ pub(super) fn valid_check_raw(
     job: &Job<'_>,
     config: &str,
     manifests_sha: &str,
-    source_cache: &mut SourceDigestCache,
+    verification: &mut VerificationCache,
 ) -> Option<ValidCheck> {
     if manifests_sha.is_empty() {
         return None;
@@ -454,7 +428,7 @@ pub(super) fn valid_check_raw(
         excludes_tests: job.excludes_tests,
         analysis: false,
     };
-    let ScannedRaw { held, files, units } = scan_raw_dir(raw, &expect, job, source_cache)?;
+    let ScannedRaw { held, files, units } = scan_raw_dir(raw, &expect, job, verification)?;
     (held.hashes == index.receipts && units == index.units).then_some((units, files))
 }
 
@@ -476,7 +450,7 @@ pub(super) fn seal_check_raw(
         analysis: false,
     };
     // Fresh cache after `cargo check` completes so concurrent source edits are never masked.
-    let mut post_cache = SourceDigestCache::default();
+    let mut post_cache = VerificationCache::default();
     let ScannedRaw {
         held,
         units: found_units,
@@ -495,4 +469,22 @@ pub(super) fn seal_check_raw(
         units: sorted_units,
     };
     write_sealed_index(raw, Path::new(job.root), &held, &index)
+}
+
+#[test]
+fn the_next_cargo_pass_checks_current_bytes_against_each_source_claim() {
+    let dir = std::env::temp_dir().join(format!("ak-sources-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("input");
+    let build = |bytes| serde_json::json!({"files": [["input", sha256_hex(bytes)]]});
+    let mut cache = VerificationCache::default();
+    std::fs::write(&path, "old").unwrap();
+    assert!(cache.matching_sources(&build(b"old"), &dir).is_some());
+    assert!(cache.matching_sources(&build(b"new"), &dir).is_none());
+    std::fs::write(&path, "new").unwrap();
+    cache.clear_sources();
+    assert!(cache.matching_sources(&build(b"old"), &dir).is_none());
+    assert!(cache.matching_sources(&build(b"new"), &dir).is_some());
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }

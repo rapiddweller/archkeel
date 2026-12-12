@@ -5,9 +5,8 @@
 //! Prepare compiler facts for a Rust scan.
 
 use crate::refusal::{refused, Refusal};
-use crate::rustc_facts_analysis_cache::{read_index_receipts, SourceDigestCache};
+use crate::rustc_facts_analysis_cache::{read_index_receipts, VerificationCache};
 use crate::rustc_facts_command::WorkspaceMetadata;
-use crate::rustc_facts_records::load;
 use crate::{repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Reply};
@@ -255,7 +254,7 @@ pub(crate) fn recheck_published(
     root: &Path,
 ) -> Vec<CheckedAnalysis> {
     let mut verified = Vec::new();
-    let mut source_cache = SourceDigestCache::default();
+    let mut verification = VerificationCache::default();
     for entry in &mut receipts.analysis.runs {
         let was_complete = entry.complete;
         let index = read_index_receipts(&entry.run.dir.with_extension("index"));
@@ -276,7 +275,7 @@ pub(crate) fn recheck_published(
                         unit,
                         index.as_ref()?,
                         root,
-                        &mut source_cache,
+                        &mut verification,
                     )?;
                     stamps.push(stamp);
                     Some((unit.clone(), text))
@@ -307,7 +306,7 @@ fn checked_unit(
     unit: &str,
     receipts: &BTreeMap<String, String>,
     root: &Path,
-    source_cache: &mut SourceDigestCache,
+    verification: &mut VerificationCache,
 ) -> Option<(String, (PathBuf, u64, SystemTime))> {
     let name = format!("{unit}.jsonl");
     let path = dir.join(&name);
@@ -321,9 +320,9 @@ fn checked_unit(
         return None;
     }
     let text = String::from_utf8(bytes).ok()?;
-    let (header, _, decoded) = load(&text)?;
-    (decoded && source_cache.sources_match(&header, root))
-        .then_some((text, (path, stamp.0, stamp.1)))
+    let header = verification.bodies.header(&text)?;
+    verification.matching_sources(&header, root)?;
+    Some((text, (path, stamp.0, stamp.1)))
 }
 
 pub(crate) fn accept_published(
