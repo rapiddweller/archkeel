@@ -32,8 +32,8 @@ pub(super) fn check_uses(
         }
         // A re-export can make the granting component different from the
         // physical owner. Check the same requirement that authorized the path.
-        let (target, req) = match crossing(model, &site).map(|c| c.permission) {
-            Some(Permission::Granted(provider, _, grant)) => (provider, grant),
+        let (target, req, port) = match crossing(model, &site).map(|c| c.permission) {
+            Some(Permission::Granted(provider, port, grant)) => (provider, grant, Some(port)),
             _ => {
                 let Some(req) = source
                     .requires()
@@ -43,22 +43,32 @@ pub(super) fn check_uses(
                 else {
                     continue;
                 };
-                (target, req)
+                (target, req, None)
             }
         };
         if req.uses().is_empty() {
             continue;
         }
         match site.route {
-            WrittenRoute::Operation { bindings, .. } => check_written_op(
-                rule_id,
-                site.owned.import,
-                (source, target, req),
-                bindings,
-                violations,
-                holds,
-                held_sites,
-            ),
+            WrittenRoute::Operation { bindings, .. } => {
+                let import = site.owned.import;
+                if !missing_member(
+                    rule_id,
+                    import,
+                    (source, target, req),
+                    port,
+                    bindings,
+                    violations,
+                ) {
+                    continue;
+                }
+                let reason = "written site does not identify accessed member for grant.uses";
+                holds.push(Cause::Receipt(reason).into());
+                // Other imports of the same type do not inherit this missing member.
+                for id in import.evidence() {
+                    held_sites.entry(id.clone()).or_insert(reason);
+                }
+            }
             WrittenRoute::Entry {
                 module,
                 name: Some(member),
@@ -75,15 +85,23 @@ pub(super) fn check_uses(
     }
 }
 
-fn check_written_op(
+fn missing_member(
     rule_id: &str,
     import: &Import,
     (source, target, grant): (&Component, &Component, &Requirement),
+    port: Option<&str>,
     bindings: &[Binding],
     violations: &mut Vec<Violation>,
-    holds: &mut Vec<Reason>,
-    held_sites: &mut HashMap<String, &'static str>,
-) {
+) -> bool {
+    // A type reached through another signature can be named without a
+    // grant for any of its members.
+    let mut missing = port.is_some_and(|port| {
+        grant.type_bindings().iter().any(|binding| binding == port)
+            && !grant
+                .uses()
+                .iter()
+                .any(|u| u.type_binding.as_deref() == Some(port))
+    });
     for used in grant.uses() {
         let Some(type_binding) = used.type_binding.as_deref() else {
             continue;
@@ -101,16 +119,7 @@ fn check_written_op(
             .filter(|b| b.module == type_qual)
             .map(|b| b.name.as_str())
             .collect();
-        if members.is_empty() {
-            let reason = "written site does not identify accessed member for grant.uses";
-            holds.push(Cause::Receipt(reason).into());
-            // Each compiler import carries its written site's evidence. Other
-            // imports of the same type do not inherit this missing member.
-            for id in import.evidence() {
-                held_sites.entry(id.clone()).or_insert(reason);
-            }
-            continue;
-        }
+        missing |= members.is_empty();
         for member in members {
             let allowed = used.members.iter().any(|u| u == member)
                 || grant
@@ -127,6 +136,7 @@ fn check_written_op(
             }
         }
     }
+    missing
 }
 
 fn check_written_entry(

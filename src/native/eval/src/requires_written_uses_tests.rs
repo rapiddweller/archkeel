@@ -21,7 +21,11 @@ fn order_entry(entry_evidence: &str, resolved: bool) -> Site {
     }
 }
 
-fn written_access(entry_evidence: &str, resolved: bool) -> Vec<crate::Outcome> {
+fn written_access(
+    entry_evidence: &str,
+    resolved: bool,
+    (grant_type, member): (&str, &str),
+) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
     let mut provider = node("provider");
@@ -30,13 +34,18 @@ fn written_access(entry_evidence: &str, resolved: bool) -> Vec<crate::Outcome> {
         "name": "Order",
         "binding": "native.provider:Order",
         "fields": [{"name": "total", "type": "integer"}]
+    }, {
+        "kind": "record",
+        "name": "Cart",
+        "binding": "native.provider:Cart",
+        "fields": [{"name": "order", "type": "Order"}]
     }]);
     let mut consumer = node("consumer");
     consumer["requires"] = json!([{
         "component": "provider",
-        "rationale": "Read Order.total only.",
+        "rationale": "Read one field.",
         "through": [],
-        "uses": [{"type": "Order", "members": ["total"]}]
+        "uses": [{"type": grant_type, "members": [member]}]
     }]);
     let root_bytes = root.to_string().into_bytes();
     let built = tree(&[
@@ -46,6 +55,30 @@ fn written_access(entry_evidence: &str, resolved: bool) -> Vec<crate::Outcome> {
     ])
     .expect("tree");
 
+    let reply = order_reply(entry_evidence, resolved);
+    let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
+    let settings = Settings::new(
+        "native".to_owned(),
+        Profile::Rust.as_str().to_owned(),
+        Vec::new(),
+    )
+    .with_roots(vec!["crates".to_owned()])
+    .with_producer(Producer::Trusted)
+    .with_contract_source(CONTRACT_PATH, &root_bytes);
+    let graph = Graph::derive_for(
+        &ingested,
+        settings,
+        &Needs::default(),
+        TrojanHorses::default(),
+    )
+    .expect("graph");
+    let model = Model::of_directories(built.comparison(), graph, None)
+        .map_err(|r| r.1)
+        .expect("model");
+    crate::evaluate(&model, None)
+}
+
+fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
     let mut reply = base_reply(
         Profile::Rust,
         "crates",
@@ -101,37 +134,19 @@ fn written_access(entry_evidence: &str, resolved: bool) -> Vec<crate::Outcome> {
     sites.configurations[0]
         .sites
         .push(order_entry(entry_evidence, resolved));
-    let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
-    let settings = Settings::new(
-        "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
-        Vec::new(),
-    )
-    .with_roots(vec!["crates".to_owned()])
-    .with_producer(Producer::Trusted)
-    .with_contract_source(CONTRACT_PATH, &root_bytes);
-    let graph = Graph::derive_for(
-        &ingested,
-        settings,
-        &Needs::default(),
-        TrojanHorses::default(),
-    )
-    .expect("graph");
-    let model = Model::of_directories(built.comparison(), graph, None)
-        .map_err(|r| r.1)
-        .expect("model");
-    crate::evaluate(&model, None)
+    reply
 }
 
 #[test]
 fn rust_written_doors_only_hold_the_unproven_member_and_shared_evidence() {
     use crate::AccessVerdict::{Covered, Undecided};
-    for (entry, resolved, expected) in [
-        ("EVD-entry", true, Covered),
-        ("EVD-field", true, Undecided),
-        ("EVD-entry", false, Undecided),
+    for (entry, resolved, grant_type, expected) in [
+        ("EVD-entry", true, ("Order", "total"), Covered),
+        ("EVD-entry", true, ("Cart", "order"), Covered),
+        ("EVD-field", true, ("Order", "total"), Undecided),
+        ("EVD-entry", false, ("Order", "total"), Undecided),
     ] {
-        let out = written_access(entry, resolved);
+        let out = written_access(entry, resolved, grant_type);
         assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
         let decisions = out
             .iter()
