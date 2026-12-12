@@ -14,7 +14,7 @@ use ruff_python_ast::{
     ExprSlice, Number, Operator, Parameters, UnaryOp,
 };
 
-use crate::pyast::{bool_op, cmp_op, operator, unary_op};
+use crate::pyast::{bool_op, cmp_op, fstring, operator, unary_op, Piece};
 
 use super::hazard::string_failure;
 use super::literal;
@@ -47,10 +47,57 @@ impl Writer<'_> {
     }
 
     /// The text of an expression in a field of an f-string, one level deeper than this writer.
-    pub(super) fn field_text(&self, expr: &Expr) -> Result<String, Failure> {
+    fn field_text(&self, expr: &Expr) -> Result<String, Failure> {
         let mut writer = self.inner();
         writer.expr(expr, Prec::Or)?;
         Ok(writer.out)
+    }
+
+    fn ftext(&mut self, pieces: &[Piece<'_>], prefix: &str) -> Result<(), Failure> {
+        self.write(prefix);
+        let mut parts: Vec<(String, bool)> = Vec::with_capacity(pieces.len());
+        for piece in pieces {
+            let mut buffer = String::new();
+            self.inner_piece(piece, false, &mut buffer)?;
+            parts.push((buffer, matches!(piece, Piece::Text(_))));
+        }
+        self.write_parts(parts);
+        Ok(())
+    }
+
+    /// `_write_fstring_inner` of one value.
+    fn inner_piece(&self, piece: &Piece<'_>, spec: bool, out: &mut String) -> Result<(), Failure> {
+        match piece {
+            Piece::Text(text) => {
+                out.push_str(&self.text_piece(text, spec));
+                Ok(())
+            }
+            Piece::Value {
+                expr,
+                conversion,
+                spec: format_spec,
+                template,
+            } => {
+                let text = match template {
+                    Some(field) => fstring::interpolation_text(field, self.source).to_owned(),
+                    None => self.field_text(expr)?,
+                };
+                self.start_field(&text, *conversion, out)?;
+                if let Some(format_spec) = format_spec {
+                    out.push(':');
+                    self.spec_pieces(format_spec, out)?;
+                }
+                out.push('}');
+                Ok(())
+            }
+        }
+    }
+
+    fn spec_pieces(&self, pieces: &[Piece<'_>], out: &mut String) -> Result<(), Failure> {
+        for piece in pieces {
+            self.inner_piece(piece, true, out)?;
+        }
+        Ok(())
     }
 
     pub(super) fn dispatch(&mut self, expr: &Expr, prec: Prec) -> Result<(), Failure> {
@@ -69,11 +116,11 @@ impl Writer<'_> {
             Expr::NoneLiteral(_) => self.write("None"),
             Expr::EllipsisLiteral(_) => self.write("..."),
             Expr::FString(node) => {
-                let pieces = crate::pyast::fstring::fstring(&node.value);
+                let pieces = fstring::fstring(&node.value);
                 self.ftext(&pieces, "f")?;
             }
             Expr::TString(node) => {
-                let pieces = crate::pyast::fstring::tstring(&node.value);
+                let pieces = fstring::tstring(&node.value);
                 self.ftext(&pieces, "t")?;
             }
             Expr::IpyEscapeCommand(_) => return Err(Failure::Invalid),
@@ -158,22 +205,6 @@ impl Writer<'_> {
             self.expr(annotation, Prec::Test)?;
         }
         Ok(())
-    }
-
-    /// `require_parens`: open a parenthesis when the precedence of the node is higher than the
-    /// precedence that its operator needs.
-    fn open(&mut self, prec: Prec, needed: Prec) -> bool {
-        let open = prec > needed;
-        if open {
-            self.write("(");
-        }
-        open
-    }
-
-    fn close(&mut self, open: bool) {
-        if open {
-            self.write(")");
-        }
     }
 
     pub(super) fn compound(&mut self, expr: &Expr, prec: Prec) -> Result<(), Failure> {
@@ -280,13 +311,6 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// A writer that shares the depth of this one and has its own text (`buffered`).
-    fn nested(&self) -> Self {
-        let mut writer = Writer::new(self.minor, self.source, self.avoid_backslashes);
-        writer.depth = self.depth;
-        writer
-    }
-
     fn unary(&mut self, op: UnaryOp, operand: &Expr, prec: Prec) -> Result<(), Failure> {
         let text = unary_op(op).1;
         let own = if op == UnaryOp::Not {
@@ -388,13 +412,6 @@ impl Writer<'_> {
             self.expr(step, Prec::Test)?;
         }
         Ok(())
-    }
-
-    fn comma(&mut self, comma: &mut bool) {
-        if *comma {
-            self.write(", ");
-        }
-        *comma = true;
     }
 
     /// The displays: list, tuple, set, dict and the comprehensions.

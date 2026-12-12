@@ -9,7 +9,7 @@ use archkeel_facts::pyminor::PyMinor;
 use ruff_python_ast::Number;
 
 use super::literal;
-use super::outcome::TextFailure as Failure;
+use super::outcome::{Prec, TextFailure as Failure};
 
 pub(super) struct Writer<'s> {
     pub(super) out: String,
@@ -38,8 +38,38 @@ impl<'s> Writer<'s> {
         writer
     }
 
+    /// A writer that shares the depth of this one and has its own text (`buffered`).
+    pub(super) fn nested(&self) -> Self {
+        let mut writer = Writer::new(self.minor, self.source, self.avoid_backslashes);
+        writer.depth = self.depth;
+        writer
+    }
+
     pub(super) fn write(&mut self, text: &str) {
         self.out.push_str(text);
+    }
+
+    /// `require_parens`: open a parenthesis when the precedence of the node is higher than the
+    /// precedence that its operator needs.
+    pub(super) fn open(&mut self, prec: Prec, needed: Prec) -> bool {
+        let open = prec > needed;
+        if open {
+            self.write("(");
+        }
+        open
+    }
+
+    pub(super) fn close(&mut self, open: bool) {
+        if open {
+            self.write(")");
+        }
+    }
+
+    pub(super) fn comma(&mut self, comma: &mut bool) {
+        if *comma {
+            self.write(", ");
+        }
+        *comma = true;
     }
 
     pub(super) fn string(
