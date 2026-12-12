@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { interfacesFromDocuments, typeText } from "../../src/studio/src/design-interface/declared-v6.js";
 import { verificationLabel } from "../../src/studio/src/design-model/contracts.js";
-import { memberLines, signatureLine } from "../../src/studio/src/design-model/contracts.js";
+import { typePresentation, signatureLine } from "../../src/studio/src/design-model/contracts.js";
 import { interfaceModel } from "../../src/studio/src/inspector/design/view-model.js";
 import { buildInterfaceLayout } from "../../src/studio/src/uml/uml-layout.js";
 
@@ -59,9 +59,9 @@ test("a marker-6 document gives its interface with signatures, errors, linked ty
   assert.equal(calls.dataTypes[0].qualifiedName, "component:model.Shared");
   assert.deepEqual(calls.dataTypes[1].fields, [
     { name: "rows", type: "list<text>", omittable: false }, { name: "next", type: "text", omittable: true }]);
-  assert.deepEqual(memberLines(calls.dataTypes[2]), ["Gone", "Slow(seconds: int, why?: optional<text>)"]);
+  assert.deepEqual(typePresentation(calls.dataTypes[2]).members, ["Gone", "Slow(seconds: int, why?: optional<text>)"]);
   // The methods of a data type reuse the operation model; planned shows.
-  assert.deepEqual(memberLines(calls.dataTypes[1]).slice(-1), ["+ size(): int «planned»"]);
+  assert.deepEqual(typePresentation(calls.dataTypes[1]).members.slice(-1), ["+ size(): int «planned»"]);
   // A grant whose reference resolves to one provider, interface and operation is a declared consumer.
   assert.deepEqual(calls.consumers, [
     { componentId: "component:app", basis: "declared", operationIds: ["component:api:calls.fetch"] },
@@ -168,4 +168,34 @@ test("the Inspector shows the same signature as the card: errors, async, omittab
   assert.match(lines[0], /limit\?: int/);
   assert.match(lines[0], /throws Failure «async»$/);
   assert.equal(lines[1], "+ ping · signature not declared");
+});
+
+test("an alias keeps the binding, an external type keeps its reference, and neither has members", () => {
+  const types = [
+    { kind: "alias", name: "XmlElement", binding: "pkg.xml:XmlElement" },
+    { kind: "external", name: "PythonRandom", reference: "random:Random" },
+  ];
+  const declared = { ...api, types, provides: [{ id: "calls", operations: [{
+    name: "read", signature: { parameters: [{ name: "node", type: "XmlElement" }], returns: "PythonRandom" },
+  }] }] };
+  const { interfaces, skipped } = interfacesFromDocuments(withModel(declared));
+  assert.deepEqual(skipped.refused, []);
+  const [alias, external] = interfaces[0].dataTypes;
+  assert.equal(alias.kind, "alias");
+  assert.equal(alias.binding, "pkg.xml:XmlElement");
+  assert.equal(external.kind, "external");
+  assert.equal(external.reference, "random:Random");
+  assert.equal(external.binding, undefined);
+  assert.equal(typePresentation(alias).caption, "XmlElement · pkg.xml:XmlElement");
+  assert.equal(typePresentation(external).caption, "PythonRandom · random:Random");
+  for (const type of [alias, external]) {
+    assert.equal(type.planned, undefined);
+    assert.deepEqual(typePresentation(type).members, []);
+  }
+  for (const extra of [{ lifecycle: "planned" }, { methods: [{ name: "read" }] }]) {
+    const invalid = { ...declared, types: types.map(type => ({ ...type, ...extra })) };
+    const rejected = interfacesFromDocuments(withModel(invalid));
+    assert.deepEqual(rejected.interfaces[0].dataTypes, []);
+    assert.deepEqual(rejected.skipped.refused, ["component:api: a type", "component:api: a type"]);
+  }
 });

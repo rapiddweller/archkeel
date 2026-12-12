@@ -300,8 +300,6 @@ fn a_public_entry_needs_its_own_owner_and_no_underscore_name() {
         [
             "reference.public_owner /components/1/public/0 app.b.m:Other",
             "reference.public_underscore /components/1/public/1 app.a.m:_hidden",
-            // The v6 projection lists a planned operation in `public` too, so the entry is found twice.
-            "reference.public_owner /components/2/public/0 app.a.n:Later",
             "reference.public_owner /components/2/planned/0 app.a.n:Later",
         ]
     );

@@ -42,9 +42,8 @@ def _require_cargo() -> None:
 
 def _copy(source: Path, destination: Path) -> Path:
     """Copy the frozen `native/` into `destination`: no build output, no file in change."""
-    copy = destination / "native"
-    shutil.copytree(source / "native", copy)
-    return copy
+    shutil.copytree(source, destination, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
+    return destination / "src" / "native"
 
 
 @pytest.fixture

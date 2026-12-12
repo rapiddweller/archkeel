@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  describeGrantPermissions, describeOperation, mergeOperation, operationFields, operationInput, parseNamedTypes, type ContractEdit, type NodeDocument,
+  describeGrantPermissions, describeOperation, mergeOperation, operationFields, dataTypeInput, setAliasBindings, type ContractEdit, type NodeDocument,
   type WrittenOperation,
 } from "../model/contract-edit-model.js";
 import { typeKindExplanation } from "../model/studio-model.js";
@@ -21,13 +21,15 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
   // The written operation that is being changed. The change starts from this complete record.
   const [base, setBase] = useState<WrittenOperation | null>(null);
   const form = base ? operationFields(base) : null;
-  const [typeKind, setTypeKind] = useState<"opaque" | "record">("opaque");
+  const [typeKind, setTypeKind] = useState<Parameters<typeof dataTypeInput>[0]>("opaque");
   const [typeName, setTypeName] = useState("");
   const [typeFields, setTypeFields] = useState("");
   const faces = document.provides ?? [];
-  const operation = () => operationInput(name, binding, parameters, returns, errors);
+  const operation = () => mergeOperation({ name: name.trim() }, { binding, parameters, returns, errors });
   // Switching component clears the edited operation so a prior component's base is never reused.
   useEffect(() => {
+    setTypeName("");
+    setTypeFields("");
     setFace("");
     setNewFace("");
     setName("");
@@ -88,19 +90,29 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
       const help = typeKindExplanation(type.kind);
       return <li key={type.name}>{type.name}{" "}
         <span title={help?.summary}>({help?.title ?? type.kind})</span>{" "}
+        <code>{type.reference ?? type.binding}</code>{" "}
         <button type="button" onClick={() => stage({ op: "remove_type", component, name: type.name })}>
           Remove {type.name}</button></li>;
     })}</ul>
-    <Choose id="ce-type-kind" label="Kind" value={typeKind} options={["opaque", "record"]}
-      onChange={next => setTypeKind(next === "record" ? "record" : "opaque")} />
+    <Choose id="ce-type-kind" label="Kind" value={typeKind} options={["opaque", "record", "alias", "external"]}
+      onChange={next => {
+        if (next === "opaque" || next === "record" || next === "alias" || next === "external") {
+          setTypeKind(next);
+          setTypeFields("");
+        }
+      }} />
     <p id="ce-type-kind-help" className="ce-note" title={typeKindExplanation(typeKind)?.summary}>
       <strong>{typeKindExplanation(typeKind)?.title ?? typeKind}:</strong> {typeKindExplanation(typeKind)?.summary}
     </p>
     <Field id="ce-type-name" label="Type name" value={typeName} onChange={setTypeName} />
     {typeKind === "record" ? <Field id="ce-type-fields" label="Fields (name: Type per line)" value={typeFields}
       onChange={setTypeFields} multiline /> : null}
-    <button type="button" id="ce-type-add" onClick={() => stage({ op: "add_type", component, data_type: typeKind === "record"
-      ? { kind: "record", name: typeName.trim(), fields: parseNamedTypes(typeFields) } : { kind: "opaque", name: typeName.trim() } })}>
+    {typeKind === "alias" || typeKind === "external" ? <Field id="ce-type-identity"
+      label={typeKind === "alias" ? "Alias binding (module:Name)" : "External reference (module:Name)"}
+      value={typeFields} onChange={setTypeFields} /> : null}
+    <button type="button" id="ce-type-add" onClick={() => stage({
+      op: "add_type", component, data_type: dataTypeInput(typeKind, typeName, typeFields),
+    })}>
       Add data type</button>
   </>;
 }
@@ -110,25 +122,39 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
   const [provider, setProvider] = useState("");
   const [rationale, setRationale] = useState("");
   const [through, setThrough] = useState<readonly string[]>([]);
-  const offered = all.find(candidate => candidate.id === provider)?.provides
+  const [selectedAliases, setSelectedAliases] = useState<readonly string[] | null>(null);
+  const target = all.find(candidate => candidate.id === provider);
+  const aliases = target?.types?.filter(type => type.kind === "alias").map(type => type.name) ?? [];
+  const offered = target?.provides
     ?.flatMap(face => face.operations.map(operation => `${face.id}.${operation.name}`)) ?? [];
   const declared = (document.requires ?? []).find(need => need.component === provider);
-  const grant = { ...declared, component: provider, rationale, through };
+  const original = { ...declared, component: provider, rationale, through };
+  const grant = selectedAliases === null ? original : setAliasBindings(original, aliases, selectedAliases);
   return <>
     <h3>Dependencies</h3>
     <p className="ce-note">Declared dependencies only. An observed dependency is not authorized by this list.</p>
     <ul id="ce-requires">{(document.requires ?? []).map(need => <li key={need.component}>
       {need.component} through {describeGrantPermissions(need)}: {need.rationale ?? "no reason"}{" "}
       <button type="button" onClick={() => { setProvider(need.component); setRationale(need.rationale ?? "");
-        setThrough(need.through ?? []); }}>Edit {need.component}</button>{" "}
+        setThrough(need.through ?? []); setSelectedAliases(null); }}>Edit {need.component}</button>{" "}
       <button type="button" onClick={() => stage({ op: "remove_grant", component, provider: need.component })}>
         Remove {need.component}</button></li>)}</ul>
     <Choose id="ce-grant-provider" label="Provider" value={provider} options={ids.filter(id => id !== component)}
-      onChange={next => { setProvider(next); setThrough([]); }} />
+      onChange={next => {
+        const existing = document.requires?.find(need => need.component === next);
+        setProvider(next);
+        setThrough(existing?.through ?? []);
+        setRationale(existing?.rationale ?? "");
+        setSelectedAliases(null);
+      }} />
     <label className="ce-field">Operations used
       <select id="ce-grant-through" multiple value={[...through]}
         onChange={event => setThrough([...event.currentTarget.selectedOptions].map(option => option.value))}>
         {offered.map(operation => <option key={operation} value={operation}>{operation}</option>)}</select></label>
+    {aliases.length > 0 && <label className="ce-field">Alias bindings
+      <select id="ce-grant-aliases" multiple value={grant.uses?.map(entry => entry.type) ?? []}
+        onChange={event => setSelectedAliases([...event.currentTarget.selectedOptions].map(option => option.value))}>
+        {aliases.map(alias => <option key={alias} value={alias}>{alias}</option>)}</select></label>}
     <Field id="ce-grant-rationale" label="Reason" value={rationale} onChange={setRationale} />
     <button type="button" id="ce-grant-add" disabled={declared !== undefined} onClick={() => stage({ op: "add_grant", component, grant })}>
       Add dependency</button>{" "}

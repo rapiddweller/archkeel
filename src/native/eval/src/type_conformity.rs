@@ -12,7 +12,9 @@ use archkeel_contract::{
 };
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
-use archkeel_model::{Graph, Hygiene, Model, Reason, SignatureRelation, SymbolEntity, Symbols};
+use archkeel_model::{
+    Cause, Graph, Hygiene, Model, Reason, SignatureRelation, SymbolEntity, Symbols,
+};
 
 #[path = "variant_conformity.rs"]
 mod variant_conformity;
@@ -144,6 +146,12 @@ pub(super) fn check_into(id: &str, model: &Model, check: &mut Check) {
         {
             continue;
         }
+        if spec.kind == DeclaredTypeKind::External {
+            check.holds.push(
+                Cause::Receipt("external type definition is outside the measured source").into(),
+            );
+            continue;
+        }
         let relation = model.related_declaration(spec.binding.as_deref());
         let found = check_type(model, spec, &relation);
         push_found(
@@ -227,6 +235,14 @@ fn check_relation_common<'a>(
 
 fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelation<'_>) -> Found {
     let mut found = Found::default();
+    if spec.kind == DeclaredTypeKind::Alias
+        && matches!(relation, SignatureRelation::NoObserved { .. })
+    {
+        found
+            .unmeasured
+            .push("the alias binding is unresolved".to_owned());
+        return found;
+    }
     let Some(entity) = check_relation_common(relation, &mut found) else {
         return found;
     };
@@ -248,6 +264,22 @@ fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelati
     };
 
     match spec.kind {
+        DeclaredTypeKind::External => found
+            .unmeasured
+            .push("external type has no local definition".to_owned()),
+        DeclaredTypeKind::Alias => {
+            match crate::crossing::binding_kind(relation, EntityKind::TypeAlias) {
+                Some(true) => {}
+                Some(false) => found.differ(
+                    "kind",
+                    "type_alias".to_owned(),
+                    entity_kind_label(entity.kind),
+                ),
+                None => found
+                    .unmeasured
+                    .push("the alias binding is unresolved".to_owned()),
+            }
+        }
         DeclaredTypeKind::Opaque => check_opaque(entity, symbols, &mut found),
         DeclaredTypeKind::Record => check_record(language, spec, entity, symbols, &mut found),
         DeclaredTypeKind::Enumeration => {

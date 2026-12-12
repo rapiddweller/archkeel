@@ -52,6 +52,14 @@ fn import() -> Record<ImportFact> {
 
 #[test]
 fn the_wire_of_an_import_is_byte_equal_to_the_native_reply() {
+    let mut live = import();
+    live.data.data_mut().binding_operation = Some(true);
+    assert_eq!(serde_json::to_string(&live).unwrap(), WIRE);
+    assert!(serde_json::from_str::<Record<ImportFact>>(&WIRE.replace(
+        "\"relative_level\":0",
+        "\"relative_level\":0,\"binding_operation\":false"
+    ))
+    .is_err());
     assert_eq!(
         serde_json::to_string(&import()).expect("JSON"),
         WIRE.to_owned()

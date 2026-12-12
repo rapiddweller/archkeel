@@ -6,17 +6,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::module::builtin_roles::{self, Role};
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::Target;
-use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
-use archkeel_facts::nested::ResultBinding;
+use archkeel_facts::ids::FactId;
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
-use ruff_python_ast::{Expr, Stmt, StmtClassDef};
+use ruff_python_ast::Expr;
 
 use super::super::found::Found;
-use super::super::reader::Reader;
-use super::super::scope::Stored;
 use crate::module::Module;
 use crate::survey::binders::Binders;
 
@@ -25,8 +22,7 @@ pub(super) fn is_unshadowed_non_local_call(
     (call, dead): (&ruff_python_ast::ExprCall, bool),
     (module, hidden): (&str, &HashSet<String>),
     binders: &Binders,
-    index: &MemberIndex,
-    imports: &HashMap<String, HashMap<String, (String, Option<FactId>)>>,
+    index: &Context<'_>,
     has_local_sym: bool,
 ) -> bool {
     if dead || has_local_sym {
@@ -41,7 +37,10 @@ pub(super) fn is_unshadowed_non_local_call(
     }
     if crate::survey::call_count::builtin(id)
         && binders.builtin_visible(id)
-        && imports.get(module).is_none_or(|map| !map.contains_key(id))
+        && index
+            .imports
+            .get(module)
+            .is_none_or(|map| !map.contains_key(id))
     {
         return true;
     }
@@ -62,7 +61,7 @@ pub(crate) struct Sym {
 }
 
 /// True for a record whose name is the module and one part: a class, function or value.
-pub(super) fn top_level(record: &Record<SymbolFact>) -> bool {
+fn top_level(record: &Record<SymbolFact>) -> bool {
     let fields = record.data.fields();
     let (Some(name), Some(Some(module))) = (fields.qualified_name, fields.module) else {
         return false;
@@ -72,24 +71,8 @@ pub(super) fn top_level(record: &Record<SymbolFact>) -> bool {
         .is_some_and(|rest| !rest.contains('.'))
 }
 
-pub(super) fn direct_import(
-    original: &Record<ImportFact>,
-    local: &HashMap<&FactId, &ModuleName>,
-) -> Option<FactId> {
-    let ImportFact::Import(data) = &original.data else {
-        return None;
-    };
-    (data.module_level_import
-        && data.symbols_known
-        && data.source_binding_unique == Some(true)
-        && local.get(&original.id) == Some(&&data.target_module))
-    .then(|| original.id.clone())
-}
-
 /// Follow intra-part re-export chains (`pkg.__init__` -> `pkg.sub:sym`) up to bounded depth.
-pub(super) fn resolve_reexports(
-    imports: &mut HashMap<String, HashMap<String, (String, Option<FactId>)>>,
-) {
+fn resolve_reexports(imports: &mut HashMap<String, HashMap<String, (String, Option<FactId>)>>) {
     let snapshot: HashMap<String, HashMap<String, String>> = imports
         .iter()
         .map(|(module, map)| {
@@ -133,34 +116,6 @@ fn follow_reexport_chain(
     current
 }
 
-/// The binding that `name = A()` stores.
-pub(super) fn result_binding(
-    reader: &mut Reader<'_, '_>,
-    source_id: &str,
-    item: &Stored<'_>,
-) -> ResultBinding {
-    let crate::module::Location { line, column, .. } = reader.module.location(item.statement);
-    let id = stable_id(
-        "BIND",
-        &[
-            Part::Text(source_id),
-            Part::Text(item.name),
-            Part::Number(line),
-            Part::Number(column),
-        ],
-    );
-    ResultBinding {
-        annotation: item.annotation.clone(),
-        inferred_type: None,
-        definition_contexts: Vec::new(),
-        evidence_ids: vec![EvidenceId::new(reader.evidence(item.statement))],
-        id: FactId::new(id),
-        initializer: item.initializer.clone(),
-        name: item.name.to_owned(),
-        target_kind: "name".to_owned(),
-    }
-}
-
 /// Resolved Python receiver or variable type for deterministic member lookups.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum TypeRef {
@@ -182,45 +137,75 @@ pub(super) enum ModuleBinding {
     ExternalSymbol(String),
 }
 
-/// Indexed member, return-type, and import-module facts across all scanned modules.
+/// The symbols of every module by qualified name, and the plain imports that bring one.
 #[derive(Default)]
-pub(super) struct MemberIndex {
-    pub module_bindings: HashMap<String, HashMap<String, ModuleBinding>>,
-    pub function_returns: HashMap<String, (String, String)>,
-    pub class_methods: HashMap<String, HashMap<String, Option<(String, String)>>>,
-    pub class_attributes: HashMap<String, HashSet<String>>,
-    pub class_field_types: HashMap<String, HashMap<String, (String, String)>>,
-    pub unconstructible: HashSet<String>,
+pub(crate) struct Context<'a> {
+    binders: HashMap<&'a str, &'a Binders>,
+    pub symbols: HashMap<String, Sym>,
+    /// For each importing module: the name that a plain import binds to the qualified name.
+    pub(super) imports: HashMap<String, HashMap<String, (String, Option<FactId>)>>,
+    pub(super) module_bindings: HashMap<String, HashMap<String, ModuleBinding>>,
+    pub(super) returns: HashMap<String, TypeRef>,
+    pub(super) names: HashMap<String, HashSet<String>>,
+    pub(super) fields: HashMap<String, HashMap<String, TypeRef>>,
+    pub(super) unconstructible: HashSet<String>,
 }
 
-impl MemberIndex {
-    /// Collect module bindings, class methods, declared attributes, and return annotations.
-    pub(super) fn collect(
+impl<'a> Context<'a> {
+    /// The module-level symbols of `found` and the sole plain imports of `records`
+    /// (`sole` and `ambiguous` are the sets of the survey).
+    pub(crate) fn collect(
+        (modules, binders): (&'a [Module], &'a [Binders]),
         found: &[Found<'_>],
         records: &[Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
         (targets, written): (&[Target], &HashSet<String>),
     ) -> Self {
-        let mut index = Self::default();
+        let mut index = Self {
+            binders: modules
+                .iter()
+                .map(|m| m.name.as_str())
+                .zip(binders)
+                .collect(),
+            ..Self::default()
+        };
         for module in found {
             for record in &module.records {
                 index.index_record(record, written);
             }
         }
-        index.collect_imports(records, (sole, ambiguous), targets);
+        index.collect_imports(records, (sole, ambiguous), (targets, written));
+        resolve_reexports(&mut index.imports);
+        for item in found {
+            index.index_annotations(&modules[item.index], item);
+        }
         index
     }
 
     fn index_record(&mut self, record: &Record<SymbolFact>, written: &HashSet<String>) {
+        if top_level(record) {
+            let Some(name) = record.data.fields().qualified_name else {
+                return;
+            };
+            let (class, function, direct_function) = match &record.data {
+                SymbolFact::Class(_) => (true, false, None),
+                SymbolFact::Function(data) => (
+                    false,
+                    true,
+                    (data.source_binding_unique == Some(true)
+                        && !written.contains(data.module.as_str()))
+                    .then(|| record.id.clone()),
+                ),
+                _ => (false, false, None),
+            };
+            let sym = Sym {
+                class,
+                function,
+                direct_function,
+            };
+            self.symbols.insert(name.to_owned(), sym);
+        }
         match &record.data {
-            SymbolFact::Function(data) => {
-                if let Some(ret) = &data.returns {
-                    self.function_returns.insert(
-                        data.qualified_name.clone(),
-                        (ret.clone(), data.module.as_str().to_owned()),
-                    );
-                }
-            }
             SymbolFact::Class(data) => self.index_class_symbol(data, written),
             SymbolFact::Method(data) => {
                 let Some(parent) = &data.parent else {
@@ -229,14 +214,10 @@ impl MemberIndex {
                 if data.name == "__new__" {
                     self.unconstructible.insert(parent.clone());
                 }
-                let ret = data
-                    .returns
-                    .as_ref()
-                    .map(|ret| (ret.clone(), data.module.as_str().to_owned()));
-                self.class_methods
+                self.names
                     .entry(parent.clone())
                     .or_default()
-                    .insert(data.name.clone(), ret);
+                    .insert(data.name.clone());
             }
             _ => {}
         }
@@ -250,21 +231,12 @@ impl MemberIndex {
         if written.contains(data.module.as_str()) {
             self.unconstructible.insert(data.qualified_name.clone());
         }
-        let attrs = self
-            .class_attributes
-            .entry(data.qualified_name.clone())
-            .or_default();
-        let fields = self
-            .class_field_types
-            .entry(data.qualified_name.clone())
-            .or_default();
-        let mod_name = data.module.as_str();
-        for attr in &data.attribute_declarations {
-            attrs.insert(attr.name.clone());
-            if let Some(ann) = &attr.annotation {
-                fields.insert(attr.name.clone(), (ann.clone(), mod_name.to_owned()));
-            }
-        }
+        let attrs = self.names.entry(data.qualified_name.clone()).or_default();
+        attrs.extend(
+            data.attribute_declarations
+                .iter()
+                .map(|attr| attr.name.clone()),
+        );
         if let Some(literals) = &data.enum_members {
             attrs.extend(literals.iter().cloned());
         }
@@ -274,7 +246,7 @@ impl MemberIndex {
         &mut self,
         records: &[Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
-        targets: &[Target],
+        (targets, written): (&[Target], &HashSet<String>),
     ) {
         let target_map: HashMap<&FactId, &Target> = targets
             .iter()
@@ -289,9 +261,30 @@ impl MemberIndex {
             let Some(binding_name) = &data.binding else {
                 continue;
             };
-            let Some(target) = target_map.get(&record.id).copied() else {
+            let target = target_map.get(&record.id).copied();
+            if let Some(symbol) = data
+                .symbol
+                .as_ref()
+                .filter(|_| !written.contains(data.target_module.as_str()))
+            {
+                let direct = (matches!(record.data, ImportFact::Import(_)) && data.module_level_import && data.symbols_known
+                    && data.source_binding_unique == Some(true)
+                    && matches!(target, Some(Target::Local { module, .. }) if module == &data.target_module))
+                    .then(|| record.id.clone());
+                self.imports
+                    .entry(data.source_module.as_str().to_owned())
+                    .or_default()
+                    .insert(
+                        binding_name.clone(),
+                        (format!("{}.{symbol}", data.target_module.as_str()), direct),
+                    );
+            }
+            let Some(target) = target else {
                 continue;
             };
+            if matches!(target, Target::Local { module, .. } if written.contains(module.as_str())) {
+                continue;
+            }
             let Some(binding) = module_binding_from_import(data, binding_name, target) else {
                 continue;
             };
@@ -302,141 +295,145 @@ impl MemberIndex {
         }
     }
 
-    /// Record type annotations of class-body fields (such as `tuple[Line, ...]`) from ASTs.
-    pub(super) fn attach_class_fields(
-        &mut self,
-        modules: &[Module],
-        known_classes: &HashSet<String>,
-    ) {
-        for module in modules {
-            self.attach_module_class_fields(module, known_classes);
+    /// The qualified name and the symbol that `name` means in `module`, unless `hidden` has it.
+    pub(super) fn resolve(
+        &self,
+        name: &str,
+        module: &str,
+        hidden: &HashSet<String>,
+    ) -> Option<(String, &Sym)> {
+        if hidden.contains(name) {
+            return None;
         }
+        // A sole import may also have an alias record on the public facade.
+        // Only the resolved import identifies the defining class.
+        if let Some((target, _)) = self.imports.get(module).and_then(|map| map.get(name)) {
+            return Some((target.clone(), self.symbols.get(target)?));
+        }
+        let own = format!("{module}.{name}");
+        self.symbols.get(&own).map(|sym| (own, sym))
     }
+}
 
-    fn attach_module_class_fields(&mut self, module: &Module, known_classes: &HashSet<String>) {
-        for stmt in &module.tree.body {
-            let Stmt::ClassDef(class_def) = stmt else {
+impl Context<'_> {
+    // Use the original expression in its declaring scope. Never reparse a rendered signature.
+    fn index_annotations(&mut self, module: &Module, found: &Found<'_>) {
+        for source in &found.sources {
+            let Some(expr) = source.node.returns.as_deref() else {
                 continue;
             };
-            let qualname = format!("{}.{}", module.name, class_def.name.as_str());
-            if !known_classes.contains(&qualname) {
-                continue;
+            if let Some(ty) = self.annotation(expr, &module.name, &source.annotation_hidden) {
+                self.returns.insert(source.qualname.clone(), ty);
             }
-            let fields = self.class_field_types.entry(qualname).or_default();
-            collect_class_body_fields(module, class_def, fields);
+        }
+        for class in &found.fields {
+            self.names
+                .entry(class.owner.clone())
+                .or_default()
+                .extend(class.annotations.iter().map(|(name, _)| (*name).to_owned()));
+            let fields = class
+                .annotations
+                .iter()
+                .filter_map(|&(name, expr)| {
+                    self.annotation(expr, &module.name, &class.hidden)
+                        .map(|ty| (name.to_owned(), ty))
+                })
+                .collect();
+            self.fields.insert(class.owner.clone(), fields);
         }
     }
 
-    /// Resolve a string-encoded annotation `text` inside `decl_mod` to a deterministic `TypeRef`.
-    pub(super) fn resolve_type_text(
+    pub(super) fn builtin(&self, module: &str, name: &str) -> Option<&'static str> {
+        let builtin = builtin_roles::named(Role::VALUE_CALL).find(|&n| n == name)?;
+        self.binders
+            .get(module)?
+            .builtin_visible(name)
+            .then_some(builtin)
+    }
+
+    pub(super) fn annotation(
         &self,
-        text: &str,
-        decl_mod: &str,
+        expr: &Expr,
+        module: &str,
         hidden: &HashSet<String>,
-        symbols: &HashMap<String, Sym>,
-        imports: &HashMap<String, HashMap<String, (String, Option<FactId>)>>,
     ) -> Option<TypeRef> {
-        let trimmed = text.trim();
-        if let Some((kind, elem_text)) = split_container_annotation(trimmed) {
-            let elem = self.resolve_type_text(elem_text, decl_mod, hidden, symbols, imports)?;
+        if let Expr::Subscript(sub) = expr {
+            let head = self.annotation(&sub.value, module, hidden)?;
+            let kind = match head {
+                TypeRef::Builtin(kind @ ("tuple" | "list" | "set" | "frozenset")) => kind,
+                TypeRef::External(name) => match name.as_str() {
+                    "typing.Sequence" | "collections.abc.Sequence" => "Sequence",
+                    "typing.Iterable" | "collections.abc.Iterable" => "Iterable",
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            let elem =
+                self.annotation(container_element_expr(kind, &sub.slice)?, module, hidden)?;
             return Some(TypeRef::Container {
                 kind,
                 elem: Box::new(elem),
             });
         }
-        if let Some((prefix, attr)) = trimmed.rsplit_once('.') {
-            let resolved_prefix = self.resolve_dotted_module(prefix, decl_mod, hidden)?;
-            let full = format!("{resolved_prefix}.{attr}");
-            if symbols.get(&full).is_some_and(|sym| sym.class) {
-                return Some(TypeRef::Named(full));
-            }
-            return Some(TypeRef::External(full));
-        }
-        self.resolve_type_name(trimmed, decl_mod, hidden, symbols, imports)
-    }
-
-    fn resolve_dotted_module(
-        &self,
-        prefix: &str,
-        decl_mod: &str,
-        hidden: &HashSet<String>,
-    ) -> Option<String> {
-        let mut parts = prefix.split('.');
-        let head = parts.next()?;
+        // A quoted forward reference is text, not a proven binding.
+        let name = qualified_name(expr)?;
+        let (head, tail) = name
+            .split_once('.')
+            .map_or((name.as_str(), None), |(h, t)| (h, Some(t)));
         if hidden.contains(head) {
             return None;
         }
-        let mut resolved = match self.module_bindings.get(decl_mod)?.get(head)? {
-            ModuleBinding::LocalModule(m) | ModuleBinding::ExternalModule(m) => m.clone(),
-            ModuleBinding::ExternalSymbol(_) => return None,
-        };
-        for seg in parts {
-            resolved.push('.');
-            resolved.push_str(seg);
+        if let Some(tail) = tail {
+            return match self.module_bindings.get(module)?.get(head)? {
+                ModuleBinding::LocalModule(owner) => {
+                    let full = format!("{owner}.{tail}");
+                    let (owner, key) = full.rsplit_once('.')?;
+                    let (target, sym) = self.resolve(key, owner, &HashSet::new())?;
+                    sym.class.then_some(TypeRef::Named(target))
+                }
+                ModuleBinding::ExternalModule(owner) => {
+                    Some(TypeRef::External(format!("{owner}.{tail}")))
+                }
+                ModuleBinding::ExternalSymbol(_) => None,
+            };
         }
-        Some(resolved)
-    }
-
-    pub(super) fn resolve_type_name(
-        &self,
-        name: &str,
-        decl_mod: &str,
-        hidden: &HashSet<String>,
-        symbols: &HashMap<String, Sym>,
-        imports: &HashMap<String, HashMap<String, (String, Option<FactId>)>>,
-    ) -> Option<TypeRef> {
-        if hidden.contains(name) {
-            return None;
+        if let Some((target, sym)) = self.resolve(head, module, hidden) {
+            return sym.class.then_some(TypeRef::Named(target));
         }
-        if let Some(builtin) = builtin_type_name(name) {
-            return Some(TypeRef::Builtin(builtin));
+        if let Some(kind) = self.builtin(module, head) {
+            return Some(TypeRef::Builtin(kind));
         }
-        let own = format!("{decl_mod}.{name}");
-        if symbols.get(&own).is_some_and(|sym| sym.class) {
-            return Some(TypeRef::Named(own));
+        match self.module_bindings.get(module)?.get(head)? {
+            ModuleBinding::ExternalSymbol(ext) => Some(TypeRef::External(ext.clone())),
+            _ => None,
         }
-        if let Some((target, _)) = imports.get(decl_mod).and_then(|map| map.get(name)) {
-            if symbols.get(target).is_some_and(|sym| sym.class) {
-                return Some(TypeRef::Named(target.clone()));
-            }
-        }
-        if let Some(ModuleBinding::ExternalSymbol(ext)) = self
-            .module_bindings
-            .get(decl_mod)
-            .and_then(|map| map.get(name))
-        {
-            return Some(TypeRef::External(ext.clone()));
-        }
-        None
     }
 }
 
-pub(super) fn builtin_type_name(name: &str) -> Option<&'static str> {
-    [
-        "str", "int", "float", "bool", "bytes", "list", "dict", "tuple", "set",
-    ]
-    .into_iter()
-    .find(|&kind| kind == name)
+fn qualified_name(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Name(name) => Some(name.id.to_string()),
+        Expr::Attribute(attr) => {
+            let mut prefix = qualified_name(&attr.value)?;
+            prefix.push('.');
+            prefix.push_str(attr.attr.as_str());
+            Some(prefix)
+        }
+        _ => None,
+    }
 }
 
-pub(super) fn container_kind(name: &str) -> Option<&'static str> {
-    ["list", "tuple", "set", "frozenset", "Sequence", "Iterable"]
-        .into_iter()
-        .find(|&kind| kind == name)
-}
-
-pub(super) fn split_container_annotation(text: &str) -> Option<(&'static str, &str)> {
-    let (head, inner) = text.trim().split_once('[')?;
-    let inner = inner.strip_suffix(']')?.trim();
-    let kind = container_kind(head.trim().rsplit('.').next()?)?;
-    let elem = if kind == "tuple" {
-        inner.strip_suffix(", ...")?.trim()
-    } else if inner.contains(',') {
+fn container_element_expr<'a>(kind: &'static str, slice: &'a Expr) -> Option<&'a Expr> {
+    if kind != "tuple" {
+        return Some(slice);
+    }
+    let Expr::Tuple(tuple) = slice else {
         return None;
-    } else {
-        inner
     };
-    Some((kind, elem))
+    match tuple.elts.as_slice() {
+        [elem, Expr::EllipsisLiteral(_)] => Some(elem),
+        _ => None,
+    }
 }
 
 fn module_binding_from_import(
@@ -470,26 +467,5 @@ fn module_binding_from_import(
             Some(ModuleBinding::ExternalSymbol(full))
         }
         (Some(_), Target::Local { .. }) | (_, Target::Unresolved { .. }) => None,
-    }
-}
-
-fn collect_class_body_fields(
-    module: &Module,
-    class_def: &StmtClassDef,
-    fields: &mut HashMap<String, (String, String)>,
-) {
-    for member in &class_def.body {
-        let Stmt::AnnAssign(assign) = member else {
-            continue;
-        };
-        let Expr::Name(name) = &*assign.target else {
-            continue;
-        };
-        if fields.contains_key(name.id.as_str()) {
-            continue;
-        }
-        if let Some(ann) = module.source_of(&*assign.annotation) {
-            fields.insert(name.id.to_string(), (ann.to_owned(), module.name.clone()));
-        }
     }
 }

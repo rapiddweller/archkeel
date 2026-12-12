@@ -74,16 +74,17 @@ def test_verification_warns_when_coverage_is_incomplete(
         assert page.evaluate("document.getElementById('overview').textContent") == (
             "Verification · snapshot snapshot"
         )
-        notice = page.evaluate("document.getElementById('architecture-notice').innerText")
-        expected = "Snapshot coverage incomplete or unknown; connections may be missing."
-        if not complete or truncated:
-            assert notice == "Incomplete snapshot"
-            page.evaluate("document.querySelector('.studio-coverage summary').click()")
-            assert expected in page.evaluate(
-                "document.getElementById('architecture-notice').innerText"
-            )
+        notice = "document.getElementById('architecture-notice')"
+        if complete and not truncated:
+            assert page.evaluate(f"{notice}.innerText") == ""
+            assert page.evaluate(f"{notice}.querySelector('details') === null")
         else:
-            assert not notice
+            assert page.evaluate(f"{notice}.innerText") == "Incomplete snapshot"
+            page.evaluate(f"{notice}.querySelector('summary').click()")
+            assert page.evaluate(f"{notice}.querySelector('details').open")
+            assert page.evaluate(f"{notice}.querySelector('details span').innerText") == (
+                "Snapshot coverage incomplete or unknown; connections may be missing."
+            )
 
 
 def test_story_releases_its_controls_on_return_to_architecture(

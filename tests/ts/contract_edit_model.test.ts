@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isEditAnswer } from "../../src/studio/src/api/studio-api-contract.js";
 import {
-  afterLostAnswer, describeEdit, mergeOperation, operationFields, operationInput, parseNamedTypes, refusalOf, type EditAnswer,
+  afterLostAnswer, dataTypeInput, describeEdit, setAliasBindings, mergeOperation, operationFields, parseNamedTypes, refusalOf, type EditAnswer,
 } from "../../src/studio/src/model/contract-edit-model.js";
 
 const answer = (fields: Partial<EditAnswer>): EditAnswer => ({
@@ -29,8 +29,8 @@ test("an answer that says authorized, or an unknown word, is not read", () => {
 });
 
 test("a half signature is never built: both keys or none", () => {
-  assert.deepEqual(operationInput("get", "", "", ""), { name: "get" });
-  assert.deepEqual(operationInput("get", "m:get", "key: Text", "Count"), {
+  assert.deepEqual(mergeOperation({ name: "get" }, { binding: "", parameters: "", returns: "", errors: "" }), { name: "get" });
+  assert.deepEqual(mergeOperation({ name: "get" }, { binding: "m:get", parameters: "key: Text", returns: "Count", errors: "" }), {
     name: "get", binding: "m:get", signature: { parameters: [{ name: "key", type: "Text" }], returns: "Count" },
   });
   assert.deepEqual(parseNamedTypes("a: T\n\n b : U "), [{ name: "a", type: "T" }, { name: "b", type: "U" }]);
@@ -85,4 +85,18 @@ test("an edit of a parameter type keeps its flag, and no key of the record can b
   assert.deepEqual(operationFields(complexParams).editable, { parameters: false, returns: true, errors: true });
   const mergedParams = mergeOperation(complexParams, { binding: "", parameters: "x: integer", returns: "integer", errors: "" });
   assert.deepEqual(mergedParams.signature, { parameters: [{ name: "x", type: { list: "text" } }], returns: "integer" });
+});
+
+test("the editor stages exact identities and edits only explicit alias uses", () => {
+  const alias = dataTypeInput("alias", " Element ", " pkg.xml:Element ");
+  const external = dataTypeInput("external", " Random ", " random:Random ");
+  assert.deepEqual(alias, { kind: "alias", name: "Element", binding: "pkg.xml:Element" });
+  assert.deepEqual(external, { kind: "external", name: "Random", reference: "random:Random" });
+  assert.match(describeEdit({ op: "add_type", component: "app", data_type: external }), /random:Random/);
+  const previous = { component: "api", rationale: "Use XML.", through: [], constants: ["VERSION"] };
+  const use = { type: "Document", members: ["read"] };
+  const changed = setAliasBindings({ ...previous, uses: [use] }, ["Element", "Other"], ["Element"]);
+  assert.deepEqual(changed.uses, [use, { type: "Element", members: [] }]);
+  assert.deepEqual(setAliasBindings(changed, ["Element"], []), { ...previous, uses: [use] });
+  assert.deepEqual(setAliasBindings({ ...previous, uses: [{ type: "Element", members: [] }] }, ["Element"], []), previous);
 });

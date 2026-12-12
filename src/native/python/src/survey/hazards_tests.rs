@@ -6,6 +6,7 @@
 // each plant of the proof review has a case, and each clean neighbour too.
 
 use super::*;
+use crate::survey::hazards_names::RUNTIME;
 
 fn kinds(source: &str) -> Vec<&'static str> {
     sites(source, 14, false)
@@ -47,7 +48,10 @@ fn runtime_attribute_loads_keep_their_extra_gap() {
         let found = sites(source, 14, false);
         assert!(found.iter().any(|site| site.detail == import), "{source}");
         assert_eq!(
-            found.iter().filter(|site| site.kind == DYNAMIC).count(),
+            found
+                .iter()
+                .filter(|site| matches!(site.kind, DYNAMIC | RUNTIME))
+                .count(),
             2,
             "{source}"
         );
@@ -86,10 +90,6 @@ fn the_other_ce_dynamic_import_forms_keep_their_named_gap() {
             "import_module",
         ),
         ("from importlib import metadata\n", "importlib.metadata"),
-        (
-            "from importlib.resources import files\n",
-            "importlib.resources.files",
-        ),
         (
             "from importlib.abc import Traversable\n",
             "importlib.abc.Traversable",
@@ -130,7 +130,7 @@ fn the_survey_keeps_the_pickle_import_gap_after_the_exception_read() {
         .any(|reason| reason == "dynamic_import: pickle"));
     assert!(reasons
         .iter()
-        .any(|reason| reason == "dynamic_import: pickle.UnpicklingError"));
+        .any(|reason| reason == "python_runtime: pickle.UnpicklingError"));
 }
 
 #[test]
@@ -432,7 +432,7 @@ fn importlib_metadata_reads_keep_their_sites() {
     assert!(has(inert, DYNAMIC), "{:?}", kinds(inert));
     assert!(has(
         "from importlib.metadata import version as v\nv('x')\n",
-        DYNAMIC
+        RUNTIME
     ));
     for source in [
         "from importlib.metadata import entry_points\n",

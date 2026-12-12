@@ -4,7 +4,7 @@
 
 //! The module values that one plain statement binds (AD-520, rule 8): a constant
 //! (`NAME = 1`) and a type alias (`NAME: TypeAlias = other`). Release 4.0.1 admits these two as
-//! `static_constant` and `type_alias`. Any other plain value is a binding of the module.
+//! `static_constant` and `type_alias`. AD-3523 adds closed frozen sets of enum literals.
 
 use archkeel_facts::data::ValueData;
 use archkeel_facts::identity::{stable_id, Part};
@@ -12,6 +12,7 @@ use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, SymbolCategory};
 use archkeel_facts::{Record, SymbolFact};
+use ruff_python_ast::helpers::any_over_expr;
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
@@ -19,8 +20,20 @@ use super::kind::{imported, Reading};
 use super::reader::{header, Reader};
 use crate::survey::bound::Bound;
 
-/// The value of an `ast.Constant`.
-fn constant(value: &Expr) -> bool {
+/// Accept a builtin frozen set only when its input names closed local enum literals.
+fn constant(value: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>]) -> bool {
+    if let Expr::Call(call) = value {
+        let [Expr::Set(items)] = &call.arguments.args[..] else {
+            return false;
+        };
+        return plain_name(&call.func) == Some("frozenset")
+            && reading.bound.unbound("frozenset")
+            && call.arguments.keywords.is_empty()
+            && items
+                .elts
+                .iter()
+                .all(|item| enum_literal(item, reading, stated));
+    }
     matches!(
         value,
         Expr::StringLiteral(_)
@@ -30,6 +43,35 @@ fn constant(value: &Expr) -> bool {
             | Expr::BytesLiteral(_)
             | Expr::EllipsisLiteral(_)
     )
+}
+
+fn enum_literal(item: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>]) -> bool {
+    let Expr::Attribute(access) = item else {
+        return false;
+    };
+    let Some(owner) = plain_name(&access.value) else {
+        return false;
+    };
+    // Each intervening statement can change the class or pass it to another function.
+    let before = reading
+        .body
+        .partition_point(|stmt| stmt.end() <= item.start());
+    let Some(Stmt::ClassDef(node)) = reading.body.get(..before).and_then(|body| body.last()) else {
+        return false;
+    };
+    let [base] = node.bases() else { return false };
+    let plain = node.name.as_str() == owner
+        && node.decorator_list.is_empty()
+        && imported(base, reading).is_some_and(|(module, _)| module == "enum")
+        && node.body.iter().all(|s| !matches!(s, Stmt::FunctionDef(_)));
+    plain
+        && reading.local.get(owner).is_some_and(|class| !class.foreign)
+        && stated.iter().any(|record| {
+            matches!(&record.data,
+                SymbolFact::Class(data) if data.name == owner && data.enum_members.as_ref()
+                    .is_some_and(|names| names.iter().any(|name| name == access.attr.as_str()))
+            )
+        })
 }
 
 /// The names of an admitted assignment, its category and its alias text.
@@ -53,40 +95,59 @@ fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
 pub(super) fn records(
     scan: &mut Reader<'_, '_>,
     statement: &Stmt,
-    bound: &Bound,
     reading: &Reading<'_>,
+    stated: &[Record<SymbolFact>],
 ) -> Vec<Record<SymbolFact>> {
     let start = statement.range().start();
-    let Some((names, category, alias, binding)) = admitted(scan, statement, reading) else {
+    let Some((names, category, alias, binding)) = admitted(scan, statement, reading, stated) else {
         return Vec::new();
     };
-    let sole = names.into_iter().filter(|name| bound.sole(name, start));
+    let sole = names
+        .into_iter()
+        .filter(|name| reading.bound.sole(name, start));
     sole.map(|name| record(scan, statement, name, (category, alias.clone(), binding)))
         .collect()
 }
 
-/// The names of an assignment that 4.0.1 admits, with the category and the alias text.
+/// The names of an admitted assignment, with the category and the alias text.
 fn admitted<'s>(
     scan: &Reader<'_, '_>,
     statement: &'s Stmt,
     reading: &Reading<'_>,
+    stated: &[Record<SymbolFact>],
 ) -> Option<Admitted<'s>> {
     match statement {
         Stmt::Assign(node) => {
             let names: Vec<&str> = node.targets.iter().filter_map(plain_name).collect();
-            let kind = !constant(&node.value);
+            let kind = !constant(&node.value, reading, stated);
             (names.len() == node.targets.len()).then_some((names, None, None, kind))
         }
         Stmt::AnnAssign(node) => {
             let name = plain_name(&node.target)?;
             let value = node.value.as_deref()?;
             if !type_alias(&node.annotation, reading) {
-                if constant(value) {
-                    return Some((vec![name], None, None, false));
-                }
+                return Some((vec![name], None, None, !constant(value, reading, stated)));
+            }
+            // The unparser also writes executable expressions nested inside type arguments.
+            if any_over_expr(value, |expr| {
+                !matches!(
+                    expr,
+                    Expr::Name(_)
+                        | Expr::Attribute(_)
+                        | Expr::Subscript(_)
+                        | Expr::Tuple(_)
+                        | Expr::List(_)
+                )
+            }) {
                 return Some((vec![name], None, None, true));
             }
-            let text = scan.text(Some(value)).ok().flatten()?;
+            let text = match value {
+                Expr::Name(_) | Expr::Attribute(_) => scan.text(Some(value)),
+                Expr::Subscript(_) => scan.written_text(Some(value)),
+                _ => return Some((vec![name], None, None, true)),
+            }
+            .ok()
+            .flatten()?;
             Some((
                 vec![name],
                 Some(SymbolCategory::TypeAlias),

@@ -30,6 +30,11 @@
 //! | `premises` | array of Premise | NEW flat list of `premises` |
 //! | `assumption` | string or null | copy of the frame key `premise`: the one assumption of the collector |
 //! | `excluded_sources` | array of string | copy of the frame key `excluded_sources` |
+//! | `coverage` | array | Measured streams per part. An empty array or null states give no coverage evidence. |
+//! | `undecided_accesses`, `undecided_evidence_ids` | integer | Undecided rows and their distinct evidence IDs. |
+//! | `access_causes` | array | One cited example per rule and reason. |
+//! | `shared_window_gap_ids` | integer | Distinct IDs common to collection gaps and windows. |
+//! | `applied_premises` | integer | Premise rows across all rules. |
 //! | `gap_groups` | array of `{kind, count, causes: [{cause, count, example_reason, example_locations, guidance}]}` | NEW: the collection gaps by kind, then by cause (the reason up to its first colon), largest first |
 //! | `missing_packages` | `{count, packages: [{name, count}], guidance}` or null | NEW: the unresolved imports of bare package names, by package |
 //! | `windows` | array of `{rule, id, cause, diagnosis, action, locations, approval, open}` | NEW grouping of the frame key `windows`; `approval` is `{premise_id, decided_by, authored_by, approved_by, pattern_id}` or null; `open` is true without an approval |
@@ -100,6 +105,12 @@ pub struct Verification {
     findings_count: usize,
     gaps_count: usize,
     gap_breakdown: GapBreakdown,
+    coverage: Vec<wire::Coverage>,
+    undecided_accesses: usize,
+    undecided_evidence_ids: usize,
+    access_causes: Vec<groups::AccessCause>,
+    applied_premises: usize,
+    shared_window_gap_ids: usize,
     access_conformance: AccessConformance,
     findings: Vec<Finding>,
     gaps: Vec<Gap>,
@@ -174,7 +185,11 @@ impl Verification {
                 )
             })
             .collect();
-        let gaps = gap_rows(&parts);
+        let (links, shared_window_gap_ids) = groups::gap_links(publication, &parts);
+        let gaps = gap_rows(&parts, &links);
+        let (access_causes, undecided_accesses, undecided_evidence_ids) =
+            groups::access_causes(publication, &parts.locations);
+        let premises = premises(publication.premises.by_rule());
         let unknown = unknown_rows(publication, &audit, &parts.rule_rationales);
         let snapshot = parts
             .coverage
@@ -211,7 +226,13 @@ impl Verification {
             findings,
             gaps,
             unknown,
-            premises: premises(publication.premises.by_rule()),
+            coverage: parts.coverage,
+            undecided_accesses,
+            undecided_evidence_ids,
+            access_causes,
+            applied_premises: premises.len(),
+            shared_window_gap_ids,
+            premises,
             assumption: assumption.map(str::to_owned),
             excluded_sources: excluded_sources.to_vec(),
             rules: rule_rows(publication, &parts.rule_rationales),
@@ -376,13 +397,15 @@ fn premises(by_rule: &BTreeMap<String, Vec<Premise>>) -> Vec<PremiseRow> {
         .collect()
 }
 
-fn gap_rows(parts: &Parts) -> Vec<Gap> {
+fn gap_rows(parts: &Parts, links: &groups::GapLinks) -> Vec<Gap> {
     let mut gaps: Vec<Gap> = parts
         .gaps
         .iter()
         .map(|gap| Gap {
             id: gap.subject.clone(),
             source: "contract",
+            affected_rules: Vec::new(),
+            evidence: Vec::new(),
             kind: gap.kind.clone(),
             rule: None,
             reason: gap.reason.clone(),
@@ -395,6 +418,13 @@ fn gap_rows(parts: &Parts) -> Vec<Gap> {
         Gap {
             id: gap.id.clone(),
             source: "collection",
+            affected_rules: links
+                .get(&gap.id)
+                .into_iter()
+                .flatten()
+                .map(|rule| (*rule).clone())
+                .collect(),
+            evidence: gap.evidence.clone(),
             kind: gap.kind.clone(),
             rule: None,
             reason: gap.reason.clone(),

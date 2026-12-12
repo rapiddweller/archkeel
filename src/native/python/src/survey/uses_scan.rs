@@ -10,8 +10,7 @@ use std::collections::{HashMap, HashSet};
 use super::bound::Bound;
 use super::bound_kind::Kind;
 
-/// The module and the symbol that an import names.
-pub(super) type Origin<'m> = (&'m str, Option<&'m str>);
+use super::uses::proof::{Origin, Unproven};
 
 /// The facts that the visitor reads about the scan.
 pub(super) struct Scan<'m> {
@@ -20,7 +19,7 @@ pub(super) struct Scan<'m> {
     /// The imports of each module by bound name: (target module, symbol).
     pub(super) imports: HashMap<(&'m str, &'m str), Vec<Origin<'m>>>,
     /// The classes whose own state the scan does not prove.
-    pub(super) unproven: super::uses::proof::Unproven,
+    pub(super) unproven: Unproven,
 }
 
 impl Scan<'_> {

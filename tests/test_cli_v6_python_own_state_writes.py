@@ -9,7 +9,7 @@ of the same module; no class keyword, no class decorator, no `__setattr__` or `_
 method has no decorator and never rebinds the receiver. Every other attribute write stays a
 window: another parameter, a module object, an alias, a deeper attribute, a closure, a computed
 name. Each case runs the real `archkeel validate` on a marker-6 Python tree and reads the windows
-of the module under test (cause `escaped_write`).
+of the module under test, including the cause for reflective calls and namespace writes.
 """
 
 from __future__ import annotations
@@ -66,9 +66,8 @@ def window_lines(binary: Path, root: Path, source: str) -> list[tuple[int, str]]
 
 
 def expected(name: str, source: str) -> list[tuple[int, str]]:
-    """Each line that ends in `# W` is a window. C4 and C5 are the writes through a name that the
-    survey cannot read: their own kind (`dynamic_import`), not an `escaped_write`."""
-    kind = "dynamic_import" if name[:2] in {"C4", "C5"} else "escaped_write"
+    """Keep the exact line and cause for each marked write (AD-3612)."""
+    kind = {"C4": "python_runtime", "C5": "dynamic_import"}.get(name[:2], "escaped_write")
     marked = [n for n, text in enumerate(source.splitlines(), 1) if text.rstrip().endswith("# W")]
     return [(n, kind) for n in marked]
 

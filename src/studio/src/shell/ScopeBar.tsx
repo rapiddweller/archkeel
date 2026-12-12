@@ -90,6 +90,10 @@ export function ScopeBar({
           {verdictLabel(word)} {verification.counts[word]}
         </button>)}
       </span>
+      <button type="button" className="studio-verif-btn" data-verif-action="coverage"
+        onClick={() => onSelectVerification?.("")}>
+        Gaps {verification.gapsCount} · Undecided accesses {workspace.verification.head?.verification?.undecided_accesses ?? "not published"}
+      </button>
       <details className="studio-measurements"><summary>Snapshot details</summary><div>
       <span className="studio-verif-group" role="group" aria-label="Rule counts">
         <span className="studio-verif-metric" data-metric="declared">
@@ -111,7 +115,7 @@ export function ScopeBar({
           Violations {verification.findingsCount}
         </button>
         <button type="button" className="studio-verif-btn" data-verif-action="gaps"
-          onClick={() => onSelectVerification?.("UNKNOWN")}>
+          onClick={() => onSelectVerification?.("")}>
           Gaps {verification.gapsCount}
         </button>
       </span>

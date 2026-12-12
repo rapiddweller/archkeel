@@ -91,6 +91,10 @@ impl Import {
         self.published.written_exposure
     }
 
+    /// Whether a unique binding is called, indexed or used as a receiver.
+    pub fn binding_operation(&self) -> Option<bool> {
+        self.published.binding_operation
+    }
     /// The original import and evidence for a held binding.
     pub fn held_binding(&self, gap: InterfaceGap, name: Option<&str>) -> HeldImport {
         HeldImport {

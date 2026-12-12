@@ -68,7 +68,10 @@ pub(super) enum ReviewScope<'a> {
 
 impl ReviewScope<'_> {
     pub(super) fn matches(&self, review: &Review) -> bool {
-        let Some(commit) = &review.commit else {
+        let (Some(commit), Some(submitted)) = (
+            &review.commit,
+            review.submitted_at.as_deref().and_then(github_utc),
+        ) else {
             return false;
         };
         match self {
@@ -83,11 +86,7 @@ impl ReviewScope<'_> {
                     || (digest(&commit.oid, 40)
                         && commit.oid != *integration
                         && commit.tree.as_ref().is_some_and(|found| found.oid == *tree)
-                        && review
-                            .submitted_at
-                            .as_deref()
-                            .and_then(github_utc)
-                            .is_some_and(|submitted| submitted < *merged_at))
+                        && submitted < *merged_at)
             }
         }
     }

@@ -175,18 +175,6 @@ fn name(violation: &Violation) -> String {
     }
 }
 
-/// The node of a component of the shop: the flat id of H-typescript names the directory that owns it.
-fn component(nodes: &mut [(&'static str, Value)], id: &str) -> Option<usize> {
-    let directory = match id {
-        "COMP-APP" => "",
-        "COMP-DOMAIN" => "src/domain",
-        "COMP-DATA" => "src/data",
-        "COMP-PRESENTATION" => "src/presentation",
-        _ => return None,
-    };
-    nodes.iter().position(|(path, _)| *path == directory)
-}
-
 /// A planned component `plan`: a directory with a node that claims nothing yet.
 pub(crate) fn add_planned(nodes: &mut Vec<(&'static str, Value)>) {
     let mut planned = archkeel_contract::testing::node("plan");
@@ -212,24 +200,14 @@ pub(crate) fn node_of<'a>(
         .map(|(_, node)| node)
 }
 
-/// Set a field of the node of a component. `planned` adds a planned component that publishes those modules
-/// (v6 has no claim by package or exact module: a module is owned by the directory that holds its file).
-pub(crate) fn set_component(
-    nodes: &mut Vec<(&'static str, Value)>,
-    id: &str,
-    key: &str,
-    field: Value,
-) {
-    if key == "planned" {
-        add_planned(nodes);
-        if let Some((_, node)) = nodes.last_mut() {
-            node["modules"] = field;
-        }
-        return;
-    }
-    if let Some(index) = component(nodes, id) {
-        nodes[index].1[key] = field;
-    }
+/// A planned operation makes its module a rule subject without publishing a module port (SM17).
+pub(crate) fn plan_subjects(nodes: &mut Vec<(&'static str, Value)>, modules: &[&str]) {
+    add_planned(nodes);
+    let operations: Vec<_> = modules.iter().enumerate().map(|(index, module)| {
+        json!({"name":format!("later{index}"),"binding":format!("{module}:Later"),"lifecycle":"planned"})
+    }).collect();
+    nodes.last_mut().expect("planned component").1["provides"] =
+        json!([{"id":"api","operations":operations}]);
 }
 
 pub(crate) fn set_rule(nodes: &mut [(&'static str, Value)], id: &str, key: &str, field: Value) {

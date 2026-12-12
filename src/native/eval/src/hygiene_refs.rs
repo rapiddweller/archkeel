@@ -8,7 +8,9 @@
 //! `reference.public_owner`, `reference.public_underscore`), `ir/model.py` `module_references`,
 //! `check/validation/rationale.py` and `_responsibility_diagnostics`.
 
-use archkeel_contract::{Component, Contract, DecidedBy, PresenceKind, Rule, TargetKind};
+use archkeel_contract::{
+    Component, Contract, DecidedBy, DeclaredTypeKind, PresenceKind, Rule, TargetKind,
+};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{claims, in_scope, Graph, Model};
 
@@ -136,6 +138,57 @@ fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) 
     }
 }
 
+fn type_path(contract: &Contract, data: &archkeel_contract::DeclaredTypeSpec) -> String {
+    let index = contract
+        .declared_types()
+        .iter()
+        .filter(|ty| ty.component == data.component)
+        .take_while(|ty| ty.name != data.name)
+        .count();
+    format!("/types/{index}")
+}
+
+/// A named external reference does not add a local public entry or a dependency grant.
+/// The external module name alone cannot establish that the exported symbol exists.
+pub(crate) fn external_types(
+    contract: &Contract,
+    namespaces: &[String],
+    model: Option<&Model>,
+) -> Vec<Finding> {
+    let mut found = Vec::new();
+    for ty in contract
+        .declared_types()
+        .iter()
+        .filter(|ty| ty.kind == DeclaredTypeKind::External)
+    {
+        let reference = ty.binding.as_deref().unwrap_or_default();
+        let module = reference
+            .split_once(':')
+            .map_or(reference, |(module, _)| module);
+        let local = namespaces
+            .iter()
+            .any(|ns| !ns.is_empty() && in_scope(module, ns))
+            || model.is_some_and(|m| m.graph().module_rows().any(|(_, row)| row.name() == module));
+        let (kind, message) = if local {
+            (
+                GapKind::ReferencePublicOwner,
+                "A local module needs a binding at its actual owner.",
+            )
+        } else {
+            // The producer has no external definition inventory. Even a written
+            // import of this name cannot certify that it denotes an exported type.
+            (GapKind::SignatureUnmeasured, "No resolved external symbol evidence. Check the reference and the producer's symbol coverage.")
+        };
+        found.push((
+            kind,
+            format!("{}/reference", type_path(contract, ty)),
+            reference.to_owned(),
+            format!("Component {}. {message}", ty.component),
+        ));
+    }
+    found
+}
+
 /// The held references outside the namespace of the configuration (`reference.namespace`).
 pub(crate) fn namespace(
     contract: &Contract,
@@ -159,7 +212,15 @@ pub(crate) fn namespace(
                 .any(|namespace| in_scope(module, namespace))
         })
         .map(|(pointer, value)| {
-            let claim = format!("The reference is outside {named}.");
+            let mut claim = format!("The reference is outside {named}.");
+            if let Some(data) = contract.declared_types().iter()
+                .find(|ty| ty.kind != DeclaredTypeKind::External && ty.binding.as_deref() == Some(value.as_str()))
+            {
+                claim = format!(
+                    "{claim} Check {} {}/binding ({}). A public binding must name an item owned by this component. For a foreign type, use kind external with reference instead of binding.",
+                    data.component, type_path(contract, data), data.name
+                );
+            }
             (GapKind::ReferenceNamespace, pointer, value, claim)
         })
         .collect()

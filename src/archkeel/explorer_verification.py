@@ -134,7 +134,7 @@ def _verification(
             assert holds is not None
             return [target_row(db, hold) for hold in holds.items[start : start + count]]
         found = _rows(published, slot)[start : start + count]
-        if slot == ("gaps", None):
+        if slot in {("gaps", None), ("access_causes", None)}:
             return [
                 _with_source_references(db, row) if isinstance(row, dict) else row for row in found
             ]

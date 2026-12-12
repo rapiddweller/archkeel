@@ -62,6 +62,14 @@ function isTargetHold(row: unknown): boolean {
   });
 }
 
+function strings(value: unknown): boolean {
+  return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
+function isStream(state: unknown): boolean {
+  return state === "complete" || state === "partial" || state === "not_requested" || state === "unsupported";
+}
+
 function isVerification(value: unknown): value is Verification {
   if (!isRecord(value) || !WORDS.some(word => word === value.status) || typeof value.scope !== "string") return false;
   const { counts, revision, gap_breakdown: gapBreakdown } = value;
@@ -69,6 +77,16 @@ function isVerification(value: unknown): value is Verification {
     (value.declared_rules_count === undefined || nonNegInt(value.declared_rules_count)) &&
     (value.builtin_checks_count === undefined || nonNegInt(value.builtin_checks_count)) &&
     (value.evaluated_rules_count === undefined || nonNegInt(value.evaluated_rules_count)) &&
+    (value.coverage === undefined || rows(value.coverage, ({part, states}) =>
+      nullableText(part) && (states === null || (isRecord(states) &&
+        isStream(states.source) && isStream(states.windows) && isStream(states.source_calls))))) &&
+    (value.access_causes === undefined || rows(value.access_causes, row =>
+      nonNegInt(row.count) && row.count > 0 && locatedRow(row) && isRecord(row.example) &&
+      typeof row.example.rule === "string" && nullableText(row.example.reason) &&
+      typeof row.example.source_component === "string" && typeof row.example.target_component === "string" &&
+      strings(row.example.evidence))) &&
+    [value.undecided_accesses, value.undecided_evidence_ids, value.applied_premises, value.shared_window_gap_ids]
+      .every(count => count === undefined || nonNegInt(count)) &&
     nonNegInt(value.findings_count) && nonNegInt(value.gaps_count) &&
     (gapBreakdown === undefined || (isRecord(gapBreakdown) &&
       nonNegInt(gapBreakdown.collection) && nonNegInt(gapBreakdown.contract) &&
@@ -81,6 +99,8 @@ function isVerification(value: unknown): value is Verification {
       typeof row.source === "string" && nullableText(row.target) && typeof row.cause === "string" &&
       Array.isArray(row.evidence) && locatedRow(row) && nullableText(row.guidance)) &&
     rows(value.gaps, row => typeof row.id === "string" && typeof row.reason === "string" &&
+      (row.affected_rules === undefined || strings(row.affected_rules)) &&
+      (row.evidence === undefined || strings(row.evidence)) &&
       ((row.locations === undefined && row.source_references === undefined) || locatedRow(row)) &&
       (row.source === "collection" || row.source === "contract") && nullableText(row.rule) && nullableText(row.action)) &&
     rows(value.unknown, row => typeof row.rule === "string" && nullableText(row.why) && nullableText(row.missing)) &&

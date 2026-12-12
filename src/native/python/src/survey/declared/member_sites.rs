@@ -13,12 +13,12 @@ use std::collections::HashSet;
 use ruff_python_ast::{Expr, ExprAttribute};
 use ruff_text_size::{Ranged, TextSize};
 
-use super::member_index::{builtin_type_name, container_kind, ModuleBinding, TypeRef};
-use super::member_scope::{AttributeUses, Context, LocalBindings};
+use super::member_index::{Context, ModuleBinding, TypeRef};
+use super::member_scope::{AttributeUses, LocalBindings};
 
-/// Resolve deterministic member accesses and method calls within one function source.
+/// Resolve deterministic member accesses and method calls within a module or function body.
 pub(super) struct MemberResolver<'a> {
-    pub context: &'a Context,
+    pub context: &'a Context<'a>,
     pub module: &'a str,
     pub enclosing_class: Option<&'a str>,
     pub hidden: &'a HashSet<String>,
@@ -59,22 +59,9 @@ impl MemberResolver<'_> {
     /// True when `cls` declares `member` as a method, attribute, enum literal, or typed field.
     fn has_declared_member(&self, cls: &str, member: &str) -> bool {
         self.context
-            .members
-            .class_methods
+            .names
             .get(cls)
-            .is_some_and(|map| map.contains_key(member))
-            || self
-                .context
-                .members
-                .class_attributes
-                .get(cls)
-                .is_some_and(|set| set.contains(member))
-            || self
-                .context
-                .members
-                .class_field_types
-                .get(cls)
-                .is_some_and(|map| map.contains_key(member))
+            .is_some_and(|names| names.contains(member))
     }
 
     /// Resolve `attr` (`recv.member`) deterministically when `recv` is a proven module, class,
@@ -123,7 +110,6 @@ impl MemberResolver<'_> {
             Expr::Name(name) if !self.hidden.contains(name.id.as_str()) => {
                 match self
                     .context
-                    .members
                     .module_bindings
                     .get(self.module)?
                     .get(name.id.as_str())?
@@ -180,20 +166,30 @@ impl MemberResolver<'_> {
             return self.unwrap_element_type(iter, seen);
         }
         if let Some(ann) = self.bindings.param_annotations.get(name) {
-            return self.resolve_type_expr(ann, self.module, self.annotation_hidden);
+            return self
+                .context
+                .annotation(ann, self.module, self.annotation_hidden);
         }
         if self.bindings.first_param == Some(name) {
             if let Some(cls) = self.enclosing_class {
                 return Some(TypeRef::Named(cls.to_owned()));
             }
         }
+        // A sole assignment cannot supply a receiver before its initializer finishes.
+        let value = self.bindings.local_values.get(name);
+        if value.is_some_and(|expr| expr.end() > pos) {
+            return None;
+        }
         if let Some(ann) = self.bindings.local_annotations.get(name) {
-            return self.resolve_type_expr(ann, self.module, self.annotation_hidden);
+            if ann.end() > pos {
+                return None;
+            }
+            return self.context.annotation(ann, self.module, self.hidden);
         }
         if !seen.insert(name.to_owned()) {
             return None;
         }
-        let found = if let Some(val) = self.bindings.local_values.get(name) {
+        let found = if let Some(val) = value {
             // An unannotated `x = C()` keeps `x.m()` without a constructor-inferred target
             // (`python_tests.rs`); direct `C().m()`, `x: C = C()`, and typed returns still resolve.
             if self.is_direct_class_constructor(val) {
@@ -247,28 +243,21 @@ impl MemberResolver<'_> {
 
     fn infer_named_call(&self, name: &str) -> Option<TypeRef> {
         if let Some((target, sym)) = self.context.resolve(name, self.module, self.hidden) {
-            if sym.class && !self.context.members.unconstructible.contains(&target) {
+            if sym.class && !self.context.unconstructible.contains(&target) {
                 return Some(TypeRef::Named(target));
             }
             if sym.function {
-                let (ret_ann, decl_mod) = self.context.members.function_returns.get(&target)?;
-                return self.resolve_type_text(ret_ann, decl_mod, &HashSet::new());
+                return self.context.returns.get(&target).cloned();
             }
             return None;
         }
         if self.hidden.contains(name) {
             return None;
         }
-        if let Some(builtin) = builtin_type_name(name) {
+        if let Some(builtin) = self.context.builtin(self.module, name) {
             return Some(TypeRef::Builtin(builtin));
         }
-        let ext = match self
-            .context
-            .members
-            .module_bindings
-            .get(self.module)?
-            .get(name)?
-        {
+        let ext = match self.context.module_bindings.get(self.module)?.get(name)? {
             ModuleBinding::ExternalSymbol(ext) => ext,
             _ => return None,
         };
@@ -290,16 +279,11 @@ impl MemberResolver<'_> {
             }
         }
         match self.infer_expr_type(&attr.value, seen)? {
-            TypeRef::Named(cls) => {
-                let (ret_ann, decl_mod) = self
-                    .context
-                    .members
-                    .class_methods
-                    .get(&cls)?
-                    .get(member)?
-                    .as_ref()?;
-                self.resolve_type_text(ret_ann, decl_mod, &HashSet::new())
-            }
+            TypeRef::Named(cls) => self
+                .context
+                .returns
+                .get(&format!("{cls}.{member}"))
+                .cloned(),
             TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
                 Some(TypeRef::ExternalResult(format!("{ext}.{member}")))
             }
@@ -313,119 +297,19 @@ impl MemberResolver<'_> {
             let module_name = module_ref.local_name()?;
             let fqn = format!("{module_name}.{member}");
             if self.context.symbols.get(&fqn).is_some_and(|sym| sym.class)
-                && !self.context.members.unconstructible.contains(&fqn)
+                && !self.context.unconstructible.contains(&fqn)
             {
                 return Some(TypeRef::Named(fqn));
             }
             return None;
         }
         match self.infer_expr_type(&attr.value, seen)? {
-            TypeRef::Named(cls) => {
-                let (ann, decl_mod) = self
-                    .context
-                    .members
-                    .class_field_types
-                    .get(&cls)?
-                    .get(member)?;
-                self.resolve_type_text(ann, decl_mod, &HashSet::new())
-            }
+            TypeRef::Named(cls) => self.context.fields.get(&cls)?.get(member).cloned(),
             TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
                 Some(TypeRef::ExternalResult(format!("{ext}.{member}")))
             }
             TypeRef::Builtin(_) | TypeRef::Container { .. } => None,
         }
-    }
-
-    fn resolve_type_expr(
-        &self,
-        expr: &Expr,
-        decl_mod: &str,
-        hidden: &HashSet<String>,
-    ) -> Option<TypeRef> {
-        match expr {
-            Expr::Name(name) => self.resolve_type_name(name.id.as_str(), decl_mod, hidden),
-            Expr::Attribute(attr) => {
-                let prefix = self.resolve_module_in(decl_mod, &attr.value, hidden)?;
-                let full = format!("{prefix}.{}", attr.attr.as_str());
-                if self.context.symbols.get(&full).is_some_and(|sym| sym.class) {
-                    Some(TypeRef::Named(full))
-                } else {
-                    Some(TypeRef::External(full))
-                }
-            }
-            Expr::Subscript(sub) => {
-                let Expr::Name(head) = &*sub.value else {
-                    return None;
-                };
-                let kind = container_kind(head.id.as_str())?;
-                let elem_expr = container_element_expr(kind, &sub.slice)?;
-                let elem = self.resolve_type_expr(elem_expr, decl_mod, hidden)?;
-                Some(TypeRef::Container {
-                    kind,
-                    elem: Box::new(elem),
-                })
-            }
-            _ => None,
-        }
-    }
-
-    fn resolve_module_in(
-        &self,
-        decl_mod: &str,
-        expr: &Expr,
-        hidden: &HashSet<String>,
-    ) -> Option<String> {
-        match expr {
-            Expr::Name(name) if !hidden.contains(name.id.as_str()) => {
-                match self
-                    .context
-                    .members
-                    .module_bindings
-                    .get(decl_mod)?
-                    .get(name.id.as_str())?
-                {
-                    ModuleBinding::LocalModule(m) | ModuleBinding::ExternalModule(m) => {
-                        Some(m.clone())
-                    }
-                    ModuleBinding::ExternalSymbol(_) => None,
-                }
-            }
-            Expr::Attribute(attr) => {
-                let prefix = self.resolve_module_in(decl_mod, &attr.value, hidden)?;
-                Some(format!("{prefix}.{}", attr.attr.as_str()))
-            }
-            _ => None,
-        }
-    }
-
-    fn resolve_type_text(
-        &self,
-        text: &str,
-        decl_mod: &str,
-        hidden: &HashSet<String>,
-    ) -> Option<TypeRef> {
-        self.context.members.resolve_type_text(
-            text,
-            decl_mod,
-            hidden,
-            &self.context.symbols,
-            &self.context.imports,
-        )
-    }
-
-    fn resolve_type_name(
-        &self,
-        name: &str,
-        decl_mod: &str,
-        hidden: &HashSet<String>,
-    ) -> Option<TypeRef> {
-        self.context.members.resolve_type_name(
-            name,
-            decl_mod,
-            hidden,
-            &self.context.symbols,
-            &self.context.imports,
-        )
     }
 
     fn resolve_named_attr_prefix(&self, name: &str, member: &str) -> Option<ResolvedAttr> {
@@ -439,12 +323,8 @@ impl MemberResolver<'_> {
                     .then(|| ResolvedAttr::Local(format!("{class_name}.{member}")));
             }
         }
-        let ModuleBinding::ExternalSymbol(ext) = self
-            .context
-            .members
-            .module_bindings
-            .get(self.module)?
-            .get(name)?
+        let ModuleBinding::ExternalSymbol(ext) =
+            self.context.module_bindings.get(self.module)?.get(name)?
         else {
             return None;
         };
@@ -457,14 +337,13 @@ impl MemberResolver<'_> {
         };
         let fqn = format!("{module_name}.{member}");
         let sym = self.context.symbols.get(&fqn)?;
-        if sym.class && !self.context.members.unconstructible.contains(&fqn) {
+        if sym.class && !self.context.unconstructible.contains(&fqn) {
             return Some(TypeRef::Named(fqn));
         }
         if !sym.function {
             return None;
         }
-        let (ret_ann, decl_mod) = self.context.members.function_returns.get(&fqn)?;
-        self.resolve_type_text(ret_ann, decl_mod, &HashSet::new())
+        self.context.returns.get(&fqn).cloned()
     }
 
     fn infer_class_method_call(&self, name: &str, member: &str) -> Option<TypeRef> {
@@ -475,26 +354,9 @@ impl MemberResolver<'_> {
         if !sym.class {
             return None;
         }
-        let (ret_ann, decl_mod) = self
-            .context
-            .members
-            .class_methods
-            .get(&cls)?
-            .get(member)?
-            .as_ref()?;
-        self.resolve_type_text(ret_ann, decl_mod, &HashSet::new())
-    }
-}
-
-fn container_element_expr<'a>(kind: &'static str, slice: &'a Expr) -> Option<&'a Expr> {
-    if kind != "tuple" {
-        return Some(slice);
-    }
-    let Expr::Tuple(tuple) = slice else {
-        return None;
-    };
-    match tuple.elts.as_slice() {
-        [elem, Expr::EllipsisLiteral(_)] => Some(elem),
-        _ => None,
+        self.context
+            .returns
+            .get(&format!("{cls}.{member}"))
+            .cloned()
     }
 }

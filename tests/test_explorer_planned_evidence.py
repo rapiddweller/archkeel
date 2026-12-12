@@ -96,12 +96,12 @@ def test_ambiguous_definitions_are_unknown(db):
     assert _has_observed_impl(db, "pkg.mod:run", "component:provider") is None
 
 
-@pytest.mark.parametrize("unauthorized", [False, True])
+@pytest.mark.parametrize("extra_import", [False, True])
 def test_real_scan_preserves_planned_import_and_core_verdict(
-    tmp_path, core_bin, monkeypatch, unauthorized
+    tmp_path, core_bin, monkeypatch, extra_import
 ):
     root = tmp_path / "repo"
-    source = "from app.provider.api import planned_op" + (", other" if unauthorized else "") + "\n"
+    source = "from app.provider.api import planned_op" + (", other" if extra_import else "") + "\n"
     make_repo(
         root,
         source,
@@ -126,7 +126,9 @@ def test_real_scan_preserves_planned_import_and_core_verdict(
         "verification"
     ]
     assert before == after
-    assert before["status"] == ("FAIL" if unauthorized else "UNKNOWN")
+    # The written dependency needs an active grant even if the implementation is missing.
+    assert before["status"] == "FAIL"
+    assert review["findings"]
     assert before["counts"][before["status"]] > 0
     assert review["condition_counts"]["planned_unobserved"] == 1
     assert review["planned_declarations"][0]["binding"] == "app.provider.api:planned_op"

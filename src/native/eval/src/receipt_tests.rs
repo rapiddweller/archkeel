@@ -9,7 +9,7 @@ use crate::{Decision, Verdict};
 use archkeel_model::{Part, Reason, Unsupported};
 use serde_json::json;
 
-use crate::tests::{contract, decision, reply, set_component, set_rule, shop_settings};
+use crate::tests::{contract, decision, plan_subjects, reply, set_rule, shop_settings};
 
 fn unchanged<T>(_: &mut T) {}
 
@@ -66,7 +66,7 @@ fn a_planned_module_passes_the_subject_check_but_gives_no_receipt() {
     // the reply lies below the source, so the rule has no receipt (`NoSubjects`).
     let outcomes = crate::tests::run(
         |c| {
-            set_component(c, "COMP-DATA", "planned", json!(["shop.absent.later"]));
+            plan_subjects(c, &["shop.absent.later"]);
             set_rule(c, "ASSIGNMENT", "source", json!("shop.absent"));
         },
         unchanged,
@@ -137,7 +137,7 @@ fn a_layout_root_that_only_a_planned_module_matches_gives_no_receipt() {
     // so the rule has no receipt (review of #1066, finding 4).
     let outcomes = crate::tests::run(
         |c| {
-            set_component(c, "COMP-DATA", "planned", json!(["shop.later.thing"]));
+            plan_subjects(c, &["shop.later.thing"]);
             set_rule(c, "LAYOUT", "root", json!("shop.later"));
             set_rule(c, "LAYOUT", "allowed_children", json!([]));
         },

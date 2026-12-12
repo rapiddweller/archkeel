@@ -467,12 +467,12 @@ fn written_hazards_distinguish_siblings_and_keep_identical_copies() {
             })
             .collect::<Vec<_>>()
     };
-    let statement = "from importlib.metadata import version, PackageNotFoundError\n";
-    let versions = identities(statement, "importlib.metadata.version");
+    let statement = "from importlib.metadata import distribution, PackageNotFoundError\n";
+    let distributions = identities(statement, "importlib.metadata.distribution");
     let errors = identities(statement, "importlib.metadata.PackageNotFoundError");
-    assert_eq!(versions.len(), 1);
+    assert_eq!(distributions.len(), 1);
     assert_eq!(errors.len(), 1);
-    assert_ne!(versions, errors);
+    assert_ne!(distributions, errors);
 
     let denylist = client(
         "blocked = {'__builtins__', '__globals__', '__code__', '__subclasses__', '__loader__', '__self__', '__import__'}\n",
@@ -486,7 +486,7 @@ fn written_hazards_distinguish_siblings_and_keep_identical_copies() {
         .collect();
     assert_eq!(literal_anchors.len(), 7);
 
-    let copies = identities(&statement.repeat(2), "importlib.metadata.version");
+    let copies = identities(&statement.repeat(2), "importlib.metadata.distribution");
     assert_eq!(copies.len(), 2);
     assert_eq!(copies[0], copies[1]);
 }

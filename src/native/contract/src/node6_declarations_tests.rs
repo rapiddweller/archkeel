@@ -268,3 +268,101 @@ fn f2_projects_declared_constants_and_keeps_holds_honest() {
     );
     assert!(capabilities.contains("X9 obligation"), "{capabilities:?}");
 }
+
+#[test]
+fn sm17_planned_components_cannot_publish_module_ports() {
+    let mut provider = node("provider");
+    provider["lifecycle"] = json!("planned");
+    provider["types"] = json!([{"name":"Future","kind":"opaque","lifecycle":"planned"}]);
+    let build = |item| tree(&[("", node("root")), ("provider", item)]);
+    build(provider.clone()).expect("planned component with planned type");
+    provider["modules"] = json!(["app.provider"]);
+    let failure = build(provider.clone()).expect_err("planned module port");
+    let reason = failure.to_string();
+    assert!(
+        reason.contains("SM17") && reason.contains("app.provider"),
+        "{reason}"
+    );
+    provider.as_object_mut().unwrap().remove("lifecycle");
+    build(provider).expect("implemented component may publish a module");
+}
+
+#[test]
+fn planned_items_do_not_become_active_signature_checks() {
+    let mut provider = node("provider");
+    let method = json!({"name":"read","binding":"app.Page:read","signature":{"parameters":[],"returns":"text"}});
+    provider["types"] =
+        json!([{"name":"Page","kind":"opaque","binding":"app:Page","methods":[method]}]);
+    provider["constants"] = json!([{"name":"LIMIT","binding":"app:LIMIT","type":"integer"}]);
+    let build = |item| tree(&[("", node("root")), ("provider", item)]).expect("tree");
+    assert_eq!(build(provider.clone()).signatures().len(), 1);
+    let mut planned_method = provider.clone();
+    planned_method["types"][0]["methods"][0]["lifecycle"] = json!("planned");
+    assert!(build(planned_method).signatures().is_empty());
+    let mut planned_type = provider.clone();
+    planned_type["types"][0]["lifecycle"] = json!("planned");
+    assert!(build(planned_type).signatures().is_empty());
+    provider["lifecycle"] = json!("planned");
+    let planned = build(provider);
+    assert!(planned.signatures().is_empty());
+    assert_eq!(
+        planned.declared_types()[0].lifecycle,
+        Some(Lifecycle::Planned)
+    );
+    assert_eq!(
+        planned.declared_constants()[0].lifecycle,
+        Some(Lifecycle::Planned)
+    );
+}
+
+#[test]
+fn planned_operations_and_methods_cannot_publish_or_grant_referenced_types() {
+    let mut provider = node("provider");
+    provider["provides"] = json!([{"id":"api","operations":[
+        {"name":"later","binding":"app:later","lifecycle":"planned","signature":{"parameters":[],"returns":"Hidden"}},
+        {"name":"now","binding":"app:now"}
+    ]}]);
+    provider["types"] = json!([
+        {"kind":"opaque","name":"Hidden","binding":"app:Hidden"},
+        {"kind":"opaque","name":"Page","binding":"app:Page","methods":[
+            {"name":"read","lifecycle":"planned","binding":"app.Page:read","signature":{"parameters":[],"returns":"Hidden"}},
+            {"name":"other","binding":"app.Page:other"}
+        ]}
+    ]);
+    let mut consumer = node("consumer");
+    consumer["requires"] = json!([{"component":"provider","rationale":"Use active entries.","through":["api.later","api.now"],
+        "uses":[{"type":"Page","members":["read","other"]}]}]);
+    let built = tree(&[("", consumer), ("provider", provider)]).expect("mixed tree");
+    let contract = built.comparison();
+    let grant = requirement_of(contract, "consumer", "provider");
+    assert_eq!(grant.granted_operations(), &["api.now"]);
+    assert_eq!(grant.type_bindings(), &["app:Page"]);
+    assert_eq!(grant.uses()[0].members, ["other"]);
+    let owner = &contract.components()[1];
+    assert!(owner
+        .public()
+        .iter()
+        .flatten()
+        .all(|entry| entry.as_text() != "app:later"));
+    assert!(owner
+        .planned()
+        .iter()
+        .flatten()
+        .any(|entry| entry.as_text() == "app:later"));
+}
+
+#[test]
+fn an_unbound_item_inherits_its_component_lifecycle_hold() {
+    let mut provider = node("provider");
+    provider["lifecycle"] = json!("planned");
+    provider["types"] = json!([{"kind":"opaque","name":"Row"}]);
+    let build = |item| tree(&[("", node("root")), ("provider", item)]).expect("planned component");
+    let inherited = build(provider.clone());
+    provider["types"][0]["lifecycle"] = json!("planned");
+    let explicit = build(provider);
+    assert_eq!(inherited.holds(), explicit.holds());
+    assert!(inherited
+        .holds()
+        .iter()
+        .any(|hold| hold.field == "DataType.lifecycle" && hold.item == "Row"));
+}

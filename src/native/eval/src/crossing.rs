@@ -4,7 +4,7 @@
 
 //! The observed sites and contract relations used by direction and interface rules.
 
-use archkeel_contract::{Component, EntityKind};
+use archkeel_contract::{Component, DeclaredTypeKind, EntityKind};
 use archkeel_facts::door::UnresolvedCause;
 
 use archkeel_model::{in_scope, Import, Model, SignatureRelation};
@@ -89,6 +89,7 @@ pub(crate) fn grant_covers(
     model: &Model,
     source: &Component,
     target: &Component,
+    binding_operation: Option<bool>,
     mut assess: impl FnMut(&str) -> Option<bool>,
 ) -> Option<bool> {
     let grants = source
@@ -106,8 +107,12 @@ pub(crate) fn grant_covers(
             return permission;
         }
         any_covered(
-            std::iter::once(permission)
-                .chain(grant.type_bindings().iter().map(|port| assess(port))),
+            std::iter::once(permission).chain(
+                grant
+                    .type_bindings()
+                    .iter()
+                    .map(|port| type_match(model, target, port, assess(port), binding_operation)),
+            ),
         )
     }))
 }
@@ -141,17 +146,49 @@ fn match_kind(
     constant_binding(model, port)
 }
 
+fn type_match(
+    model: &Model,
+    target: &Component,
+    port: &str,
+    path: Option<bool>,
+    binding_operation: Option<bool>,
+) -> Option<bool> {
+    if path == Some(true)
+        && model.declared_types().iter().any(|spec| {
+            spec.component == target.label().as_text()
+                && spec.kind == DeclaredTypeKind::Alias
+                && spec.binding.as_deref() == Some(port)
+        })
+    {
+        let proven = binding_kind(
+            &model.related_declaration(Some(port)),
+            EntityKind::TypeAlias,
+        )?;
+        return if proven {
+            binding_operation.map(|used| !used)
+        } else {
+            Some(false)
+        };
+    }
+    path
+}
+
 pub(crate) fn constant_binding(model: &Model, port: &str) -> Option<bool> {
-    match model.related_declaration(Some(port)) {
+    binding_kind(&model.related_declaration(Some(port)), EntityKind::Constant)
+}
+
+pub(crate) fn binding_kind(relation: &SignatureRelation<'_>, expected: EntityKind) -> Option<bool> {
+    match relation {
         SignatureRelation::Matched(entity) => match entity.kind {
-            EntityKind::Constant => Some(true),
+            kind if kind == expected => Some(true),
             EntityKind::Binding | EntityKind::Symbol => None,
             _ => Some(false),
         },
+        // The Python collector omits ambiguous assignments from the symbol table.
         SignatureRelation::NoObserved {
             complete_coverage: true,
             ..
-        } => Some(false),
+        } if expected == EntityKind::Constant => Some(false),
         _ => None,
     }
 }
@@ -183,7 +220,7 @@ pub(crate) fn permits_written(
     exposed: bool,
 ) -> Option<bool> {
     if published_path(provider, module, name, false, exposed) {
-        return grant_covers(model, caller, provider, |port| {
+        return grant_covers(model, caller, provider, None, |port| {
             if prefix && name.is_none() && port.contains(':') {
                 return Some(port.split_once(':').is_some_and(|(at, _)| at == module));
             }
@@ -196,7 +233,7 @@ pub(crate) fn permits_written(
     // At a prefix, the publication and the grant must name the same path.
     if prefix && name.is_none() {
         any_covered(published_names(provider, module).map(|published| {
-            grant_covers(model, caller, provider, |port| {
+            grant_covers(model, caller, provider, None, |port| {
                 port_matches(port, module, Some(published), true)
             })
         }))
@@ -233,6 +270,7 @@ pub(crate) fn find_req_match(
     model: &Model,
     source: &Component,
     target: &Component,
+    binding_operation: Option<bool>,
     mut assess: impl FnMut(&str) -> Option<bool>,
 ) -> Option<(Option<String>, bool)> {
     source
@@ -247,7 +285,10 @@ pub(crate) fn find_req_match(
             .or_else(|| {
                 req.type_bindings()
                     .iter()
-                    .find(|port| assess(port) == Some(true))
+                    .find(|port| {
+                        type_match(model, target, port, assess(port), binding_operation)
+                            == Some(true)
+                    })
                     .map(|port| Some(port.clone()))
             })
             .map(|op| (op, !req.uses().is_empty()))
@@ -320,7 +361,7 @@ mod tests {
             .expect("provider");
         assert!(!has_grants(caller));
         assert_eq!(
-            grant_covers(&model, caller, provider, |_| Some(true)),
+            grant_covers(&model, caller, provider, None, |_| Some(true)),
             Some(false)
         );
         assert_eq!(

@@ -209,7 +209,11 @@ def _verdict_tools(
         )
 
     def verification(cursor: str = "", limit: int = 25) -> Row:
-        """The published verification result: counts, findings, gaps, premises (limit 1..200)."""
+        """Read rule verdicts, stream coverage, undecided accesses and premises (limit 1..200).
+
+        A window and a collection gap with the same ID describe one observation.
+        Follow access_causes for cited examples and access_conformance.items for all rows.
+        """
         path, _, verification_cache = active.current()
         current, digests = _unpack_fingerprint(fingerprint)
         return query(

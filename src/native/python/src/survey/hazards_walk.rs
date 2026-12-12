@@ -352,6 +352,18 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 
     fn visit_annotation(&mut self, expr: &'a Expr) {
+        if let Expr::Name(name) = expr {
+            let id = name.id.as_str();
+            if !self.proof.shadowed_importlib
+                && super::super::module_scopes::imports(
+                    &self.loader_scopes,
+                    id,
+                    super::super::hazards_names::TRAVERSABLE,
+                )
+            {
+                return;
+            }
+        }
         let outer = std::mem::replace(&mut self.annotation, true);
         self.visit_expr(expr);
         self.annotation = outer;

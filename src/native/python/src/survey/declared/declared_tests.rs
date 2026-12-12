@@ -6,7 +6,7 @@
 // `tests/test_cli_python_symbols.py`; these tests pin the forms that need Python 3.12 and the
 // facts that the model reads.
 
-use archkeel_facts::vocab::{ClassKind, InventoryStatus, MethodKind};
+use archkeel_facts::vocab::{ClassKind, InventoryStatus, MethodKind, Status};
 use archkeel_facts::{FactData, SymbolFact};
 
 use super::*;
@@ -240,6 +240,10 @@ fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>
     );
     let none = std::collections::HashSet::new();
     let context = Context::collect(
+        (
+            std::slice::from_ref(&module),
+            std::slice::from_ref(&binders),
+        ),
         std::slice::from_ref(&found),
         &[],
         (&none, &none),
@@ -253,9 +257,7 @@ fn resolved(calls: &[archkeel_facts::Record<archkeel_facts::CallFact>]) -> usize
     calls
         .iter()
         .filter(|record| match &record.data {
-            archkeel_facts::CallFact::Calls(data) => {
-                data.status == archkeel_facts::vocab::Status::Resolved
-            }
+            archkeel_facts::CallFact::Calls(data) => data.status == Status::Resolved,
             _ => false,
         })
         .count()
@@ -283,7 +285,7 @@ fn a_nested_function_without_a_module_target_stays_unresolved() {
         return;
     };
 
-    assert_eq!(data.status, archkeel_facts::vocab::Status::Unresolved);
+    assert_eq!(data.status, Status::Unresolved);
 }
 
 #[test]
@@ -295,10 +297,10 @@ fn a_decorated_nested_function_stays_unresolved() {
         return;
     };
 
-    assert_eq!(data.status, archkeel_facts::vocab::Status::Unresolved);
+    assert_eq!(data.status, Status::Unresolved);
 }
 
-type SiteRows = Vec<(String, archkeel_facts::vocab::Status, Vec<String>)>;
+type SiteRows = Vec<(String, Status, Vec<String>)>;
 
 fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
     let module = crate::test_module(source, 12);
@@ -312,13 +314,16 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
         (&mut evidence, &Project::empty()),
     );
     let none = std::collections::HashSet::new();
-    let mut context = Context::collect(
+    let context = Context::collect(
+        (
+            std::slice::from_ref(&module),
+            std::slice::from_ref(&binders),
+        ),
         std::slice::from_ref(&found),
         &[],
         (&none, &none),
         (&[], &none),
     );
-    context.attach_class_fields(std::slice::from_ref(&module));
     let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
     let calls = sites
         .calls
@@ -369,29 +374,25 @@ def use_members(order: Order, untyped) -> int:
     let (calls, attrs) = collect_module_sites(source);
     assert!(calls.contains(&(
         "Order.from_dict".to_owned(),
-        archkeel_facts::vocab::Status::Resolved,
+        Status::Resolved,
         vec!["app.probe.Order.from_dict".to_owned()]
     )));
     assert!(calls.contains(&(
         "built.total".to_owned(),
-        archkeel_facts::vocab::Status::Resolved,
+        Status::Resolved,
         vec!["app.probe.Order.total".to_owned()]
     )));
     assert!(attrs.contains(&(
         "built.total().cents".to_owned(),
-        archkeel_facts::vocab::Status::Resolved,
+        Status::Resolved,
         vec!["app.probe.Money.cents".to_owned()]
     )));
     assert!(attrs.contains(&(
         "order.order_id".to_owned(),
-        archkeel_facts::vocab::Status::Resolved,
+        Status::Resolved,
         vec!["app.probe.Order.order_id".to_owned()]
     )));
-    assert!(attrs.contains(&(
-        "untyped.missing".to_owned(),
-        archkeel_facts::vocab::Status::Unresolved,
-        Vec::new()
-    )));
+    assert!(attrs.contains(&("untyped.missing".to_owned(), Status::Unresolved, Vec::new())));
 }
 
 #[test]
@@ -413,19 +414,81 @@ class Order:
     let (calls, attrs) = collect_module_sites(source);
     assert!(calls.contains(&(
         "order.total".to_owned(),
-        archkeel_facts::vocab::Status::Resolved,
+        Status::Resolved,
         vec!["app.probe.Order.total".to_owned()]
     )));
-    assert!(calls.contains(&(
-        "x.total".to_owned(),
-        archkeel_facts::vocab::Status::Unresolved,
-        Vec::new()
-    )));
+    assert!(calls.contains(&("x.total".to_owned(), Status::Unresolved, Vec::new())));
     for expr in ["self._secret", "order._secret", "Order._secret"] {
-        assert!(attrs.contains(&(
-            expr.to_owned(),
-            archkeel_facts::vocab::Status::Unresolved,
-            Vec::new()
-        )));
+        assert!(attrs.contains(&(expr.to_owned(), Status::Unresolved, Vec::new())));
     }
+}
+
+#[test]
+fn only_closed_enum_literals_can_prove_a_computed_frozen_set() {
+    let source = "from enum import StrEnum\nclass Mode(StrEnum):\n    A = 'a'\n";
+    for (provider, expression, expected) in [
+        (source, "frozenset({Mode.A})", true),
+        (source, "frozenset({Mode.MISSING})", false),
+        (source, "frozenset({unknown.A})", false),
+        (source, "frozenset({Mode.A, *extra})", false),
+        (source, "frozenset({Mode.A}, extra=True)", false),
+        ("class Mode:\n    A = 1\n", "frozenset({Mode.A})", false),
+        (
+            "from enum import Enum\n@wrap\nclass Mode(Enum):\n    A = 1\n",
+            "frozenset({Mode.A})",
+            false,
+        ),
+        (
+            "from enum import Enum\nclass Mode(Enum):\n    A = make()\n",
+            "frozenset({Mode.A})",
+            false,
+        ),
+    ] {
+        let found = declared(&format!("{provider}MODES = {expression}\n"), 11);
+        let modes = found.iter().find(|r| r.title == "MODES").unwrap();
+        assert_eq!(
+            matches!(modes.data, SymbolFact::StaticConstant(_)),
+            expected,
+            "{provider}{expression}"
+        );
+    }
+}
+
+#[test]
+fn an_enum_that_can_change_before_construction_is_not_constant_evidence() {
+    for effect in [
+        "type.__setattr__(Mode, 'A', object())",
+        "Mode.__hash__ = None",
+        "alias = Mode",
+        "replace(Mode)",
+    ] {
+        let source = format!("from enum import Enum\nclass Mode(Enum):\n    A = 'a'\n{effect}\nMODES = frozenset({{Mode.A}})\n");
+        let found = declared(&source, 11);
+        assert!(
+            found
+                .iter()
+                .any(|r| r.title == "MODES" && matches!(r.data, SymbolFact::Binding(_))),
+            "{effect}"
+        );
+    }
+}
+
+#[test]
+fn module_members_use_typed_returns_and_sole_bindings() {
+    use Status::{Resolved, Unresolved};
+    let (calls, attrs) = collect_module_sites(
+        "class Page:\n    label: str\n    def read(self): pass\ndef acquire() -> Page: ...\n\
+         p.read()\np = acquire()\np.read()\nacquire().read()\nlabel = p.label\n\
+         if False:\n    p.read()\nq = acquire()\nq = other\nq.read()\n",
+    );
+    let read = vec!["app.probe.Page.read".to_owned()];
+    let expected = [
+        ("p.read".into(), Unresolved, vec![]),
+        ("p.read".into(), Resolved, read.clone()),
+        ("acquire().read".into(), Resolved, read),
+        ("q.read".into(), Unresolved, vec![]),
+    ];
+    assert_eq!(calls, expected);
+    let label = vec!["app.probe.Page.label".into()];
+    assert_eq!(attrs, [("p.label".into(), Resolved, label)]);
 }

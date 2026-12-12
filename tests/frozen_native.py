@@ -42,6 +42,7 @@ LISTING = [
     "--exclude-standard",
     "--",
     "src/native",
+    "schema/archkeel-source-suffixes.txt",
     DRIVER,
 ]
 SKIPPED = frozenset({"target", ".digests"})

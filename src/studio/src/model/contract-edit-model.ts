@@ -31,10 +31,16 @@ export type ContractEdit =
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 export type WrittenOperation = { name: string } & { [key: string]: JsonValue };
 export type OperationInput = WrittenOperation;
-export type DataTypeInput =
+type DataTypeInput =
+  | { kind: "alias"; name: string; binding: string }
+  | { kind: "external"; name: string; reference: string }
   | { kind: "opaque"; name: string }
   | { kind: "record"; name: string; fields: readonly { name: string; type: string }[] };
-type GrantPermissions = { through?: readonly string[]; constants?: readonly string[] };
+type GrantPermissions = {
+  through?: readonly string[];
+  constants?: readonly string[];
+  uses?: readonly { type: string; members: readonly string[] }[];
+};
 export interface GrantInput extends GrantPermissions { component: string; rationale: string; through: readonly string[] }
 
 // The answer of the Writer, as the command line and MCP show it.
@@ -65,7 +71,7 @@ export type NodeDocument = {
   lifecycle?: string;
   provides?: readonly { id: string; operations: readonly WrittenOperation[] }[];
   requires?: readonly (GrantPermissions & { component: string; rationale?: string })[];
-  types?: readonly { name: string; kind: string }[];
+  types?: readonly { name: string; kind: string; binding?: string; reference?: string }[];
 };
 
 // "name: Type" per line. A line without a colon is kept whole as a name with no type, which the Writer refuses.
@@ -76,22 +82,28 @@ export function parseNamedTypes(text: string): { name: string; type: string }[] 
   });
 }
 
-export function operationInput(
-  name: string, binding: string, parameters: string, returns: string, errors = "",
-): OperationInput {
-  const base: OperationInput = binding.trim() ? { name: name.trim(), binding: binding.trim() } : { name: name.trim() };
-  // A half signature cannot be written: both keys or none.
-  const signed = returns.trim() || parameters.trim()
-    ? { ...base, signature: { parameters: parseNamedTypes(parameters), returns: returns.trim() } }
-    : base;
-  const kinds = errors.split("\n").map(line => line.trim()).filter(Boolean);
-  return kinds.length ? { ...signed, errors: kinds } : signed;
+export function dataTypeInput(kind: DataTypeInput["kind"], name: string, value: string): DataTypeInput {
+  switch (kind) {
+    case "alias": return { kind, name: name.trim(), binding: value.trim() };
+    case "external": return { kind, name: name.trim(), reference: value.trim() };
+    case "record": return { kind, name: name.trim(), fields: parseNamedTypes(value) };
+    case "opaque": return { kind, name: name.trim() };
+  }
+}
+
+// Edit only the alias entries. A grant can also contain members of other types.
+export function setAliasBindings(grant: GrantInput, offered: readonly string[], selected: readonly string[]): GrantInput {
+  const { uses = [], ...rest } = grant;
+  const kept = uses.filter(entry => !offered.includes(entry.type));
+  const next = [...kept, ...selected.map(type => ({ type, members: [] }))];
+  return next.length ? { ...rest, uses: next } : rest;
 }
 
 export function describeGrantPermissions(grant: GrantPermissions): string {
   const operations = grant.through?.join(", ");
   const constants = grant.constants?.join(", ");
-  return [operations, constants && `constants ${constants}`].filter(Boolean).join(" and ") || "no operations listed";
+  const uses = grant.uses?.map(entry => entry.members.length ? `${entry.type} (${entry.members.join(", ")})` : entry.type).join(", ");
+  return [operations, constants && `constants ${constants}`, uses && `types ${uses}`].filter(Boolean).join(" and ") || "no operations listed";
 }
 
 // One line for the Changes view. It restates the edit, it does not predict the Contract.
@@ -102,7 +114,11 @@ export function describeEdit(edit: ContractEdit): string {
     case "remove_responsibility": return `${edit.component}: remove responsibility “${edit.text}”`;
     case "add_interface": return `${edit.component}: add interface ${edit.id} with operation ${edit.operation.name}`;
     case "add_operation": return `${edit.component}: add operation ${edit.operation.name} to ${edit.interface}`;
-    case "add_type": return `${edit.component}: add ${edit.data_type.kind} type ${edit.data_type.name}`;
+    case "add_type": {
+      const type = edit.data_type;
+      const identity = type.kind === "alias" ? type.binding : type.kind === "external" ? type.reference : null;
+      return `${edit.component}: add ${type.kind} type ${type.name}${identity ? ` · ${identity}` : ""}`;
+    }
     case "add_grant": return `${edit.component}: require ${edit.grant.component} through ${describeGrantPermissions(edit.grant)}`;
     case "set_grant": return `${edit.component}: change the dependency on ${edit.grant.component} to ${describeGrantPermissions(edit.grant)}`;
     case "remove_grant": return `${edit.component}: remove the dependency on ${edit.provider}`;
@@ -176,7 +192,7 @@ export function editState(input: {
   return input.savedSinceLoad ? "saved" : "loaded";
 }
 
-// The fields of the operation form for a written operation: the inverse of operationInput.
+// The fields of the operation form for a written operation.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -207,7 +223,7 @@ export interface OperationForm {
   kept: string[];
 }
 
-// The inverse of operationInput, for a written operation: the editor starts from the full record.
+// The editor starts from the full record.
 export function operationFields(operation: WrittenOperation): OperationForm {
   const signature = isRecord(operation.signature) ? operation.signature : null;
   const parameters = parametersOf(operation);

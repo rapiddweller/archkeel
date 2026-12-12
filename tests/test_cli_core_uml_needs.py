@@ -7,7 +7,7 @@ Each case runs one marker-6 tree twice through the default CLI and the release c
 a UML target and once with a UML declaration in the root node. The two frames are equal in every
 key except these (the measured difference, asserted exactly):
 
-1. the UML rule row, its hold and its audit rows (they exist only with the target);
+1. the UML rule row, its hold, its linked gaps and its audit rows (they exist only with the target);
 2. the overall `status`;
 3. the identity of the edited node: its entry in `contract_files`, and `contract_digest` (which
    the windows repeat in `component`), because the edited node is the root;
@@ -125,6 +125,9 @@ def _flat(value: Any, path: str = "") -> dict[str, Any]:
             k: v for key, item in value.items() for k, v in _flat(item, f"{path}/{key}").items()
         }
     if isinstance(value, list):
+        if path.startswith("/verification/gaps[") and path.endswith("/affected_rules"):
+            assert value == sorted(set(value))
+            return {f"{path}[{rule}]": rule for rule in value}
         keyed = path.startswith("/verification") and _row_keys(value)
         return {
             k: v
@@ -207,6 +210,14 @@ def test_a_uml_target_changes_only_its_rows_and_the_identity_of_its_node(
     _declare(root)
     needed = _frame(root)
     [row] = [rule for rule in needed["rules"] if rule.startswith(UML)]
+    # The new rule can link existing collection gaps only through its own evidence.
+    referenced = set(needed.get("rule_windows", {}).get(row, {}).get("ids", []))
+    for hold in needed.get("rule_holds", {}).get(row, []):
+        referenced.update(hold["gap_ids"])
+    gaps = needed["verification"]["gaps"]
+    assert {g["id"] for g in gaps if row in g.get("affected_rules", [])} == referenced.intersection(
+        g["id"] for g in gaps if g["source"] == "collection"
+    )
     moved = _moved(plain, needed)
     assert _unexplained(moved, ".archkeel.json") == set(), name
     # The measured difference is present, so the test is no vacuous equality.

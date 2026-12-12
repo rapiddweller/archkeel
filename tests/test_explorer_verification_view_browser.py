@@ -332,7 +332,8 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
                 page.evaluate("document.getElementById('verification')?.setAttribute('open', '')")
                 page.wait("document.getElementById('verification-kind') !== null", 20)
                 kinds = page.evaluate(
-                    "[...document.querySelectorAll('[data-kind]')].map(node => node.dataset.kind)"
+                    "[...document.querySelectorAll('#verification-kind[data-kind]')]"
+                    ".map(node => node.dataset.kind)"
                 )
                 assert kinds == ["historical"]
                 text = page.evaluate("document.getElementById('verification-kind').textContent")

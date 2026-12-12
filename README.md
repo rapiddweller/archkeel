@@ -87,6 +87,14 @@ checkout's GitHub `origin`. Include one line
 - **Independent.** This is the default. GitHub must report approval for a protected PR, and an
   eligible reviewer other than its author must approve the exact head.
 
+For an open PR, check out its exact head SHA and set `ARCHKEEL_GITHUB_PR`.
+A synthetic merge such as `refs/pull/<number>/merge` cannot establish integration.
+Run `archkeel validate --json` on a clean, single-part checkout.
+Both modes require a GitHub submission time and an unedited review body.
+Submit a new review to change the decision. An issue comment does not count.
+After integration, verify the same premise ID on the integrated revision.
+A changed operation or contract entry needs a fresh decision.
+
 Contract edits through MCP are proposals. Review authorship comes from GitHub. Start the MCP
 server with the same environment as native validation and rescan after a review. Missing, stale,
 dismissed, or unauthorized reviews leave windows open. A verified approval never overrides a
