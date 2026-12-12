@@ -349,21 +349,36 @@ pub(crate) fn builtins(
         .collect()
 }
 
+fn record_unresolved(
+    found: &mut Split,
+    record: &archkeel_facts::Record<ImportFact>,
+    sites: &[resolution::Site<'_>],
+    named: &HashSet<(Option<&str>, Vec<&str>)>,
+) {
+    let data = record.data.data();
+    let source = data.source_module.as_str();
+    let site = (Some(source), evidence(record));
+    let covered = sites.iter().find(|gap| gap.covers(source, &site.1));
+    let imports = match covered {
+        Some(gap) => found.covered.entry(gap.id.to_owned()).or_default(),
+        None if named.contains(&site) => return,
+        None => &mut found.unknown,
+    };
+    imports.push(UnresolvedImport {
+        id: record.id.as_str().to_owned(),
+        source: source.to_owned(),
+        target: data.target_module.as_str().to_owned(),
+        evidence: site.1.into_iter().map(str::to_owned).collect(),
+    });
+}
+
 /// Split the imports of a reply. An unresolved import leaves first, then a macro body, as
 /// `split_imports` checks them.
 pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -> bool) -> Split {
-    let targets: HashMap<&str, &Target> = facts
-        .imports
-        .iter()
-        .map(|target| (target.import_id().as_str(), target))
-        .collect();
+    let targets = resolution::targets(facts);
     let mut sites = resolution_sites(facts);
     sites.retain(|site| !declared(site.id));
-    let named: HashSet<(Option<&str>, Vec<&str>)> = sites
-        .iter()
-        .filter(|site| site.effect.is_none())
-        .map(|site| (site.module, site.evidence.clone()))
-        .collect();
+    let named = resolution::named(&sites);
     // A profile without marks reads every resolved target by its module (AD-450).
     let typed = marks == TargetMarks::Typed;
     let analysis = facts.analysis_capabilities();
@@ -385,7 +400,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
         }
         let resolved = match targets.get(record.id.as_str()) {
             Some(Target::Unresolved { .. }) => {
-                resolution::record_unresolved(&mut found, record, &sites, &named);
+                record_unresolved(&mut found, record, &sites, &named);
                 continue;
             }
             _ if matches!(record.data, ImportFact::MacroBody(_)) => {

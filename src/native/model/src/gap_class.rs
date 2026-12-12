@@ -122,22 +122,25 @@ fn class(gap: &GapFact, is_module: &impl Fn(&str) -> bool) -> Class {
     let Some(effect) = effect_of(gap) else {
         return if pair { Class::Pair } else { Class::Whole };
     };
-    let named = match &effect {
+    let modules = match &effect {
         GapEffect::Edges { sources: names }
         | GapEffect::Modules { modules: names }
         | GapEffect::Symbols { modules: names }
-        | GapEffect::Layout { modules: names } => {
-            !names.is_empty() && names.iter().all(|name| is_module(name.as_str()))
-        }
+        | GapEffect::Layout { modules: names } => Some(names.as_slice()),
         GapEffect::GlobalRead => {
-            matches!(gap, GapFact::SourceResolutionGap(_))
-                && data.resolution_dimension == Some(ResolutionDimension::Imports)
-                && !data.runtime_hazard
-                && !data.window_inventory_incomplete
-                && data.module.as_ref().is_some_and(|m| is_module(m.as_str()))
+            if !matches!(gap, GapFact::SourceResolutionGap(_))
+                || data.resolution_dimension != Some(ResolutionDimension::Imports)
+                || data.runtime_hazard
+                || data.window_inventory_incomplete
+            {
+                return Class::Whole;
+            }
+            Some(data.module.as_slice())
         }
-        GapEffect::EveryModule => true,
+        GapEffect::EveryModule => None,
     };
+    let named = modules
+        .is_none_or(|names| !names.is_empty() && names.iter().all(|name| is_module(name.as_str())));
     if named && !pair {
         Class::Effect
     } else {

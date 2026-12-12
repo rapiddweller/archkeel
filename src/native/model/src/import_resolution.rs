@@ -64,27 +64,20 @@ pub(super) fn resolution_sites(facts: &Facts) -> Vec<Site<'_>> {
         .collect()
 }
 
-pub(super) fn record_unresolved(
-    found: &mut super::Split,
-    record: &Record<ImportFact>,
-    sites: &[Site<'_>],
-    named: &HashSet<(Option<&str>, Vec<&str>)>,
-) {
-    let data = record.data.data();
-    let source = data.source_module.as_str();
-    let site = (Some(source), evidence(record));
-    let covered = sites.iter().find(|gap| gap.covers(source, &site.1));
-    let imports = match covered {
-        Some(gap) => found.covered.entry(gap.id.to_owned()).or_default(),
-        None if named.contains(&site) => return,
-        None => &mut found.unknown,
-    };
-    imports.push(super::UnresolvedImport {
-        id: record.id.as_str().to_owned(),
-        source: source.to_owned(),
-        target: data.target_module.as_str().to_owned(),
-        evidence: site.1.into_iter().map(str::to_owned).collect(),
-    });
+pub(super) fn targets(facts: &Facts) -> HashMap<&str, &Target> {
+    facts
+        .imports
+        .iter()
+        .map(|target| (target.import_id().as_str(), target))
+        .collect()
+}
+
+pub(super) fn named<'a>(sites: &[Site<'a>]) -> HashSet<(Option<&'a str>, Vec<&'a str>)> {
+    sites
+        .iter()
+        .filter(|site| site.effect.is_none())
+        .map(|site| (site.module, site.evidence.clone()))
+        .collect()
 }
 
 /// The number of unresolved imports that each gap covers (AD-664): a declared reach cannot
