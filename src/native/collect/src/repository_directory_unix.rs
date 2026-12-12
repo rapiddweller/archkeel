@@ -129,16 +129,19 @@ impl UnixDirectories {
     /// Limit: between the last check and the rename another process, which does not take the lock, can
     /// still move a directory. The check narrows that window; it does not close it.
     pub(crate) fn write(&self, path: &str, bytes: &[u8]) -> Result<(), DirectoryReadError> {
-        self.write_with(path, bytes, (|| {}, || {}, false))
+        self.write_with(
+            path,
+            bytes,
+            #[cfg(test)]
+            None,
+        )
     }
 
-    /// The write with its injection points: one before the check of the chain, one before the rename, and a
-    /// failure of the data write itself (a full disk).
     fn write_with(
         &self,
         path: &str,
         bytes: &[u8],
-        hooks: (impl FnOnce(), impl FnOnce(), bool),
+        #[cfg(test)] fault: Option<Fault<'_>>,
     ) -> Result<(), DirectoryReadError> {
         if path.is_empty() || !relative(path) {
             return Err(Escape);
@@ -147,7 +150,14 @@ impl UnixDirectories {
         let root = openat(&self.handle, ".", DIR_FLAGS, Mode::empty()).map_err(directory_error)?;
         let mut chain: Vec<Step> = Vec::new();
         let mut temp: Option<String> = None;
-        let attempt = self.attempt(&root, (parent, name), bytes, (&mut chain, &mut temp), hooks);
+        let attempt = self.attempt(
+            &root,
+            (parent, name),
+            bytes,
+            (&mut chain, &mut temp),
+            #[cfg(test)]
+            fault,
+        );
         let id = match attempt {
             Ok(id) => id,
             Err(error) => {
@@ -172,7 +182,7 @@ impl UnixDirectories {
         (parent, name): (&str, &str),
         bytes: &[u8],
         (chain, temp): (&mut Vec<Step>, &mut Option<String>),
-        (before_check, before_rename, fail_write): (impl FnOnce(), impl FnOnce(), bool),
+        #[cfg(test)] fault: Option<Fault<'_>>,
     ) -> Result<(u64, u64), DirectoryReadError> {
         for part in parent.split('/').filter(|part| !part.is_empty()) {
             let above = chain.last().map_or(root, |step| &step.handle);
@@ -194,19 +204,26 @@ impl UnixDirectories {
             .map_err(|_| Unreadable)?;
         *temp = Some(name_of_temp.clone());
         let mut file = File::from(handle);
-        if fail_write {
+        #[cfg(test)]
+        if matches!(fault, Some(Fault::Write)) {
             return Err(Unreadable);
         }
         file.write_all(bytes)
             .and_then(|()| file.sync_all())
             .map_err(|_| Unreadable)?;
         let id = identity_of(&file)?;
-        before_check();
+        #[cfg(test)]
+        if let Some(Fault::BeforeCheck(action)) = fault {
+            action();
+        }
         self.chain_is_intact(root, chain)?;
         if target_state(dir, name)? != seen {
             return Err(Changed);
         }
-        before_rename();
+        #[cfg(test)]
+        if let Some(Fault::BeforeRename(action)) = fault {
+            action();
+        }
         renameat(dir, &name_of_temp, dir, name).map_err(|_| Unreadable)?;
         Ok(id)
     }
@@ -412,6 +429,13 @@ fn child_path(path: &str, name: &str) -> String {
     } else {
         format!("{path}/{name}")
     }
+}
+
+#[cfg(test)]
+enum Fault<'a> {
+    Write,
+    BeforeCheck(&'a dyn Fn()),
+    BeforeRename(&'a dyn Fn()),
 }
 
 #[cfg(test)]

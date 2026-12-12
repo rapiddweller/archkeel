@@ -29,8 +29,8 @@ pub(crate) fn read(root: &Root, profile: Profile, files: &[(&str, &str)]) -> Opt
     let mut found = EntryPoints::default();
     match profile {
         Profile::Python => python(root, files, &mut found),
-        Profile::Rust => each_manifest(root, files, "Cargo.toml", &mut found, cargo),
-        Profile::TypeScript => each_manifest(root, files, "package.json", &mut found, package),
+        Profile::Rust => each_manifest(root, files, Manifest::Cargo, &mut found),
+        Profile::TypeScript => each_manifest(root, files, Manifest::Package, &mut found),
         Profile::Dart => return None,
     }
     Some(found)
@@ -102,14 +102,17 @@ fn python(root: &Root, files: &[(&str, &str)], found: &mut EntryPoints) {
     }
 }
 
-/// Run `read` on the manifest `name` of each directory above a scanned file, the root included.
-fn each_manifest(
-    root: &Root,
-    files: &[(&str, &str)],
-    name: &str,
-    found: &mut EntryPoints,
-    read: impl Fn(&str, &str, &[(&str, &str)], &mut EntryPoints),
-) {
+enum Manifest {
+    Cargo,
+    Package,
+}
+
+/// Read each ancestor manifest once, including the root.
+fn each_manifest(root: &Root, files: &[(&str, &str)], manifest: Manifest, found: &mut EntryPoints) {
+    let name = match manifest {
+        Manifest::Cargo => "Cargo.toml",
+        Manifest::Package => "package.json",
+    };
     let mut dirs = BTreeSet::from([String::new()]);
     for (_, file) in files {
         let mut dir = *file;
@@ -137,7 +140,10 @@ fn each_manifest(
         }
         match root.read(&path, MAX_MANIFEST_BYTES) {
             Ok(Some((_, bytes))) => match String::from_utf8(bytes) {
-                Ok(text) => read(&path, &text, files, found),
+                Ok(text) => match manifest {
+                    Manifest::Cargo => cargo(&path, &text, files, found),
+                    Manifest::Package => package(&path, &text, found),
+                },
                 Err(_) => found.unread.push(format!("{path}: not UTF-8")),
             },
             Ok(None) => found.unread.push(format!("{path}: cannot be read")),
@@ -249,7 +255,7 @@ fn command(name: &str) -> &str {
 }
 
 /// The `bin` and `main` keys of a `package.json`.
-fn package(path: &str, text: &str, _files: &[(&str, &str)], found: &mut EntryPoints) {
+fn package(path: &str, text: &str, found: &mut EntryPoints) {
     let Ok(Value::Object(manifest)) = serde_json::from_str::<Value>(text) else {
         found.unread.push(format!("{path}: cannot be parsed"));
         return;

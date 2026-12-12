@@ -27,7 +27,7 @@ fn patch_needs_a_unique_resolved_scanned_member() {
         "resolve":{"nodes":[{"id":"app", "deps":[{"pkg":"base"}]},
                               {"id":"base", "deps":[]}]}
     });
-    let held = |metadata: &Value| by_graph(metadata, &app, &cx, &|_, _, _, _| None);
+    let held = |metadata: &Value| by_graph(metadata, &app, &cx);
     assert!(!held(&full).contains(&app_dir));
     let original = full.clone();
     full["packages"]
@@ -93,11 +93,8 @@ fn missing_workspace_member_holds_scanned_roots() {
         &ids,
         &dirs,
         &BTreeSet::new(),
-        Runs {
-            resolve: |_: &Path| Some(resolved.clone()),
-            check: |_: &Path, _: &[String], _: &Path, _: bool| None,
-            build: false,
-        },
+        Some((Path::new("."), resolved)),
+        false,
     );
     assert!(held.contains(&dir));
     resolved = metadata.clone();

@@ -12,7 +12,7 @@ use crate::repository::Root;
 /// Read each input of the reply again (`python::reread`). The source digest of a Dart reply is
 /// the digest of its input listing, so it must agree with the inputs that were read again.
 pub(crate) fn bound(root: &Root, reply: &Reply) -> Result<(), String> {
-    reread(root, reply, |_, _| {})?;
+    reread(root, reply, None)?;
     if reply.facts.source.source_digest != source_digest(&reply.facts.inputs) {
         return Err("the source digest differs from the inputs".to_owned());
     }
