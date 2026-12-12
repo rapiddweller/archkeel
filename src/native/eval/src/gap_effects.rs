@@ -36,6 +36,8 @@ pub(crate) fn page_load_hold(model: &Model) -> Option<Reason> {
 struct ReadSet {
     /// The import edges that leave the module.
     edges: bool,
+    /// The rule checks the written import inventory, including local and builtin targets.
+    written_imports_only: bool,
     /// The code of the module: its members, its positions and its constructs.
     code: bool,
     /// The file of the module and its place in the layout (`L`).
@@ -45,12 +47,14 @@ struct ReadSet {
 impl ReadSet {
     const BOTH: ReadSet = ReadSet {
         edges: true,
+        written_imports_only: false,
         code: true,
         layout: false,
     };
     /// Each fact of each module: the run reads all of them.
     const ALL: ReadSet = ReadSet {
         edges: true,
+        written_imports_only: false,
         code: true,
         layout: true,
     };
@@ -65,10 +69,12 @@ impl ReadSet {
             RuleKind::LayerOrder | RuleKind::FileSize | RuleKind::SignatureConformity => {
                 Self::default()
             }
-            RuleKind::ExternalDependencyScope
-            | RuleKind::CompleteExternalScope
-            | RuleKind::SiblingIsolation
-            | RuleKind::NoComponentCycles => Self {
+            RuleKind::ExternalDependencyScope | RuleKind::CompleteExternalScope => Self {
+                edges: true,
+                written_imports_only: true,
+                ..Self::default()
+            },
+            RuleKind::SiblingIsolation | RuleKind::NoComponentCycles => Self {
                 edges: true,
                 ..Self::default()
             },
@@ -242,6 +248,14 @@ fn met(effect: &GapEffect, reads: &impl Fn(Option<&str>) -> ReadSet) -> Vec<Doub
             .filter(|module| reads(Some(module)).code)
             .map(|module| Doubt::Symbols(module.to_owned()))
             .collect(),
+        GapEffect::GlobalRead => {
+            let read = reads(None);
+            if read.any() && !read.written_imports_only {
+                vec![Doubt::GlobalRead]
+            } else {
+                Vec::new()
+            }
+        }
         GapEffect::EveryModule if reads(None).any() => vec![Doubt::EveryModule],
         GapEffect::EveryModule => Vec::new(),
         GapEffect::Layout { modules } => modules

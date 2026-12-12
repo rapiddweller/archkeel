@@ -51,6 +51,7 @@ fn each_doubt_of_a_gap_goes_to_the_wider_class() {
         (gap(None, edges(&["shop.a"])), Class::Effect),
         (gap(None, modules(&["shop.a", "shop.b"])), Class::Effect),
         (gap(None, Some(GapEffect::EveryModule)), Class::Effect),
+        (gap(None, Some(GapEffect::GlobalRead)), Class::Whole),
         (gap(None, edges(&[])), Class::Whole),
         (gap(None, modules(&[])), Class::Whole),
         (gap(None, edges(&["shop.a", "shop.c"])), Class::Whole),
@@ -97,6 +98,21 @@ fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_not_the_layout
         modules: names(&["shop.a"]),
     });
     assert_eq!(effect_of(&resolution(gap(None, layout.clone()))), layout);
+}
+
+#[test]
+fn a_global_read_needs_an_observed_module_and_cannot_cover_a_hazard() {
+    let mut data = gap(None, Some(GapEffect::GlobalRead));
+    data.resolution_dimension = Some(ResolutionDimension::Imports);
+    let known = |name: &str| name == "shop.a";
+    let fact = GapFact::SourceResolutionGap(data.clone());
+    assert_eq!(class(&fact, &known), Class::Effect);
+    assert_eq!(class(&fact, &|_| false), Class::Whole);
+    data.runtime_hazard = true;
+    assert_eq!(
+        class(&GapFact::SourceResolutionGap(data), &known),
+        Class::Whole
+    );
 }
 
 #[test]

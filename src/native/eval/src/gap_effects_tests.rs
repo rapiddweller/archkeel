@@ -20,23 +20,31 @@ use archkeel_model::{Model, Producer, Settings};
 const NONE: ReadSet = ReadSet {
     edges: false,
     code: false,
+    written_imports_only: false,
     layout: false,
 };
 const BOTH: ReadSet = ReadSet::BOTH;
 const EDGES: ReadSet = ReadSet {
     edges: true,
     code: false,
+    written_imports_only: false,
     layout: false,
+};
+const EXTERNAL: ReadSet = ReadSet {
+    written_imports_only: true,
+    ..EDGES
 };
 const CODE: ReadSet = ReadSet {
     edges: false,
     code: true,
+    written_imports_only: false,
     layout: false,
 };
 /// The file and the place in the layout of the module: only a layout effect leaves it unknown.
 const LAYOUT: ReadSet = ReadSet {
     edges: false,
     code: false,
+    written_imports_only: false,
     layout: true,
 };
 
@@ -125,9 +133,9 @@ const ROWS: [(&str, [ReadSet; 4]); 16] = [
     ("DEP-APP-INDIRECT", [EDGES; 4]),
     // A `target_symbol` reads the code of each module.
     ("DEP-STORE-NO-MONEY", [BOTH, CODE, BOTH, CODE]),
-    ("EXTERNAL-COMPLETE", [EDGES; 4]),
+    ("EXTERNAL-COMPLETE", [EXTERNAL; 4]),
     // `shop.store` is an allowed source of `json`.
-    ("EXTERNAL-JSON-STORE", [EDGES, EDGES, NONE, EDGES]),
+    ("EXTERNAL-JSON-STORE", [EXTERNAL, EXTERNAL, NONE, EXTERNAL]),
     ("STORE-PEERS-ISOLATED", [EDGES, NONE, EDGES, NONE]),
     ("REQUIRES", [BOTH; 4]),
     ("INTERFACE-BOUNDARY", [BOTH; 4]),

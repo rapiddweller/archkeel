@@ -87,12 +87,18 @@ pub struct GapData {
     pub under_type_checking: Option<bool>,
     /// The facts that the gap leaves unknown (AD-564). A gap without an effect leaves the whole
     /// scope unknown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "omit_effect")]
     pub effect: Option<GapEffect>,
     /// The trojan horse of the site, when the gap is a trojan horse whose reach a contract can declare
     /// (AD-664). A stored facts 11 file spells the key `door`; it reads as an alias (AD-1054).
     #[serde(default, alias = "door", skip_serializing_if = "Option::is_none")]
     pub trojan_horse: Option<TrojanHorseSite>,
+}
+
+// Only the linked collector can narrow a global read. Facts 15 keeps the
+// resolution gap with its default, wider effect (AD-1560, AD-3429).
+fn omit_effect(effect: &Option<GapEffect>) -> bool {
+    matches!(effect, None | Some(GapEffect::GlobalRead))
 }
 
 /// Identity and source witness for a runtime site.

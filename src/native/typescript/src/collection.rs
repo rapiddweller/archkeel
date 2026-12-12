@@ -26,6 +26,7 @@ use archkeel_snapshot::Snapshot;
 pub(crate) enum GapKind {
     Collection,
     Resolution,
+    GlobalRead,
     ComputedImport(u32, Option<RuntimeSite>),
     RuntimeExport(Option<RuntimeSite>),
 }
@@ -97,13 +98,17 @@ impl Collection<'_> {
                 GapKind::RuntimeExport(site),
             );
         }
-        for span in &parsed.global_accesses {
-            let evidence = self.cite(rel, span);
+        for access in &parsed.global_accesses {
+            let evidence = self.cite(rel, &access.span);
             self.gap(
                 "global access not decided",
                 Some(&evidence),
                 module,
-                GapKind::Resolution,
+                if access.plain_member {
+                    GapKind::GlobalRead
+                } else {
+                    GapKind::Resolution
+                },
             );
         }
     }
@@ -187,6 +192,13 @@ impl Collection<'_> {
     ) {
         let mut fact = match kind {
             GapKind::Collection => GapFact::collection(reason, module),
+            GapKind::GlobalRead => {
+                let mut gap = GapFact::resolution(reason, module);
+                if let GapFact::SourceResolutionGap(data) = &mut gap {
+                    data.effect = Some(GapEffect::GlobalRead);
+                }
+                gap
+            }
             GapKind::Resolution | GapKind::ComputedImport(..) | GapKind::RuntimeExport(_) => {
                 GapFact::resolution(reason, module)
             }

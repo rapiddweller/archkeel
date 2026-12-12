@@ -21,7 +21,7 @@ mod react;
 #[path = "outside_sites.rs"]
 mod sites;
 pub(crate) use sites::{
-    global_accesses, global_accesses_with_source, runtime_site, runtime_sites, script_bindings,
+    global_accesses, global_accesses_with_source, runtime_site, runtime_sites, GlobalAccess,
 };
 
 /// A written operation and the span of its target.
@@ -114,7 +114,7 @@ pub(crate) fn writes_of_with_source(root: Node, source: &Source<'_>, module: boo
             .iter()
             .any(|top| matches!(Node::kind(top), "import_statement" | "export_statement"));
     if !module {
-        found.extend(script_bindings(root, source));
+        found.extend(sites::script_bindings(root, source));
     }
     for entry in &entries {
         reader.collect_entry_write(

@@ -54,7 +54,7 @@ impl Collection<'_> {
     }
 
     fn unresolved(&mut self, r: &Ref, reason: &str) -> Target {
-        self.gap(reason, None, r.module, GapKind::Resolution);
+        self.gap(reason, Some(r.evidence), r.module, GapKind::Resolution);
         Target::Unresolved {
             import_id: r.import_id(),
             specifier: r.specifier.to_owned(),

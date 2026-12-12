@@ -897,6 +897,7 @@
           ]
         },
         "EveryModule",
+        "GlobalRead",
         {
           "name": "Symbols",
           "fields": [

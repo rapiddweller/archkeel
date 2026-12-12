@@ -104,7 +104,15 @@ pub(crate) fn classes(coverage: &Coverage, is_module: impl Fn(&str) -> bool) -> 
     coverage
         .gaps
         .iter()
-        .map(|gap| class(&gap.data, &is_module))
+        .map(|gap| {
+            if matches!(data_of(&gap.data).effect, Some(GapEffect::GlobalRead))
+                && gap.evidence_ids.is_empty()
+            {
+                Class::Whole
+            } else {
+                class(&gap.data, &is_module)
+            }
+        })
         .collect()
 }
 
@@ -120,6 +128,13 @@ fn class(gap: &GapFact, is_module: &impl Fn(&str) -> bool) -> Class {
         | GapEffect::Symbols { modules: names }
         | GapEffect::Layout { modules: names } => {
             !names.is_empty() && names.iter().all(|name| is_module(name.as_str()))
+        }
+        GapEffect::GlobalRead => {
+            matches!(gap, GapFact::SourceResolutionGap(_))
+                && data.resolution_dimension == Some(ResolutionDimension::Imports)
+                && !data.runtime_hazard
+                && !data.window_inventory_incomplete
+                && data.module.as_ref().is_some_and(|m| is_module(m.as_str()))
         }
         GapEffect::EveryModule => true,
     };
@@ -172,6 +187,8 @@ pub enum Doubt {
     Code(String),
     /// The code of every module.
     EveryModule,
+    /// A global read whose runtime target is unknown.
+    GlobalRead,
     /// The symbol records of this module.
     Symbols(String),
     /// The file and the place in the layout of this module.
@@ -198,6 +215,7 @@ impl Doubt {
         match self {
             Doubt::Edges(module) => ("edges", "the import edges of", Some(module)),
             Doubt::Code(module) => ("modules", "the code of", Some(module)),
+            Doubt::GlobalRead => ("global_read", "the runtime target of a global read", None),
             Doubt::EveryModule => ("every_module", "the code of every module", None),
             Doubt::Symbols(module) => ("symbols", "the symbol records of", Some(module)),
             Doubt::Layout(module) => ("layout", "the file and the layout of", Some(module)),

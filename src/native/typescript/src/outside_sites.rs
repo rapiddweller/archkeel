@@ -11,7 +11,7 @@ use tree_sitter::{Node, TreeCursor};
 
 use crate::source::{Source, Span};
 
-pub(crate) fn script_bindings(root: Node, source: &Source<'_>) -> Vec<super::Found> {
+pub(super) fn script_bindings(root: Node, source: &Source<'_>) -> Vec<super::Found> {
     let mut found = Vec::new();
     for top in super::named_children(root) {
         match Node::kind(&top) {
@@ -46,6 +46,43 @@ pub(crate) fn global_accesses(
 ) -> Vec<Span> {
     let source = Source::new(bytes);
     global_accesses_with_source(root, &source, covered)
+        .into_iter()
+        .map(|access| access.span)
+        .collect()
+}
+
+#[derive(Debug)]
+pub(crate) struct GlobalAccess {
+    pub span: Span,
+    pub plain_member: bool,
+}
+
+// A bare object can escape. Computed keys, loader names and qualified chains
+// can conceal a module load, so they keep the full resolution gap.
+fn plain_member(node: Node, bytes: &[u8]) -> bool {
+    let Some(parent) = node.parent().filter(|n| n.kind() == "member_expression") else {
+        return false;
+    };
+    let Some(key) = parent
+        .child_by_field_name("property")
+        .filter(|n| n.kind() == "property_identifier")
+        .and_then(|n| bytes.get(n.byte_range()))
+    else {
+        return false;
+    };
+    !key.contains(&b'\\')
+        && !matches!(
+            key,
+            b"require"
+                | b"importScripts"
+                | b"eval"
+                | b"Function"
+                | b"define"
+                | b"import"
+                | b"constructor"
+        )
+        && !expression_parent(parent)
+            .is_some_and(|n| matches!(n.kind(), "member_expression" | "subscript_expression"))
 }
 
 /// Global-object references using an existing `Source`, streaming with one cursor.
@@ -55,7 +92,7 @@ pub(crate) fn global_accesses_with_source(
     root: Node,
     source: &Source,
     covered: impl Fn(&Node) -> bool,
-) -> Vec<Span> {
+) -> Vec<GlobalAccess> {
     let mut found = Vec::new();
     let identifier_id = root.language().id_for_node_kind("identifier", true);
     let mut cursor = root.walk();
@@ -70,7 +107,10 @@ pub(crate) fn global_accesses_with_source(
                 && !is_typeof_operand(node, source.data)
                 && !covered(&node)
             {
-                found.push(source.span(node, None));
+                found.push(GlobalAccess {
+                    span: source.span(node, None),
+                    plain_member: plain_member(node, source.data),
+                });
             }
             if cursor.goto_first_child() {
                 continue;
@@ -84,9 +124,7 @@ pub(crate) fn global_accesses_with_source(
     }
 }
 
-/// `typeof window` checks existence without reading properties or running code. Returning at the
-/// first non-wrapper parent keeps this O(1) even under deep member/call chains.
-fn is_typeof_operand(mut node: Node, bytes: &[u8]) -> bool {
+fn expression_parent(mut node: Node) -> Option<Node> {
     while let Some(parent) = node.parent() {
         match parent.kind() {
             "parenthesized_expression"
@@ -94,16 +132,19 @@ fn is_typeof_operand(mut node: Node, bytes: &[u8]) -> bool {
             | "non_null_expression"
             | "satisfies_expression"
             | "type_assertion" => node = parent,
-            "unary_expression" => {
-                return parent
-                    .child_by_field_name("operator")
-                    .and_then(|op| bytes.get(op.byte_range()))
-                    == Some(b"typeof");
-            }
-            _ => return false,
+            _ => return Some(parent),
         }
     }
-    false
+    None
+}
+
+/// `typeof window` checks existence without reading properties or running code.
+fn is_typeof_operand(node: Node, bytes: &[u8]) -> bool {
+    expression_parent(node)
+        .filter(|parent| parent.kind() == "unary_expression")
+        .and_then(|parent| parent.child_by_field_name("operator"))
+        .and_then(|op| bytes.get(op.byte_range()))
+        == Some(b"typeof")
 }
 
 pub(crate) fn runtime_site(

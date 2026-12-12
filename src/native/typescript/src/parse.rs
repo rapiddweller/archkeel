@@ -46,7 +46,7 @@ pub(crate) struct Parsed {
     pub first_error: Option<i64>,
     pub syntax: Syntax,
     pub global_writes: Vec<crate::source::Span>,
-    pub global_accesses: Vec<crate::source::Span>,
+    pub global_accesses: Vec<crate::outside_forms::GlobalAccess>,
     pub dynamic_operations: Vec<crate::source::Span>,
     pub declarations: crate::symbols_types::FileDeclarations,
     runtime_sites: BTreeMap<(usize, usize), RuntimeSite>,
@@ -189,7 +189,7 @@ fn runtime_effects(
     measure: bool,
 ) -> (
     Vec<crate::source::Span>,
-    Vec<crate::source::Span>,
+    Vec<crate::outside_forms::GlobalAccess>,
     Vec<crate::source::Span>,
 ) {
     if !measure {

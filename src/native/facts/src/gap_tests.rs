@@ -100,10 +100,19 @@ fn a_gap_without_an_effect_has_no_effect_key_and_reads_back_as_none() {
 }
 
 #[test]
+fn the_wire_keeps_the_gap_but_cannot_claim_a_live_global_read() {
+    let value = with_effect(crate::data::GapEffect::GlobalRead);
+    assert_eq!(value, json!({"reason":"why","module":"ns.mod"}));
+    let back: GapData = serde_json::from_value(value).unwrap();
+    assert_eq!(back.effect, None);
+}
+
+#[test]
 fn an_effect_that_the_core_does_not_know_is_refused() {
     // A new effect must not be read as a narrower one: the reply does not parse.
     for effect in [
         json!("no_module"),
+        json!("global_read"),
         json!({"edges": {"sources": ["m"], "targets": ["n"]}}),
         json!({"pair": {"source": "m", "target": "n"}}),
     ] {

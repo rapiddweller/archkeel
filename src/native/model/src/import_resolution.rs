@@ -37,7 +37,10 @@ impl Site<'_> {
             GapEffect::Modules { modules } => {
                 modules.iter().any(|module| module.as_str() == source)
             }
-            GapEffect::Edges { .. } | GapEffect::Symbols { .. } | GapEffect::Layout { .. } => false,
+            GapEffect::GlobalRead
+            | GapEffect::Edges { .. }
+            | GapEffect::Symbols { .. }
+            | GapEffect::Layout { .. } => false,
         };
         names && code
     }

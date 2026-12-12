@@ -206,6 +206,7 @@ fn reads_effect(target: &Target, effect: &GapEffect) -> Option<Doubt> {
             .iter()
             .find(|module| reads_definitions(target, module.as_str()))
             .map(|module| Doubt::Layout(module.as_str().to_owned())),
+        GapEffect::GlobalRead => Some(Doubt::GlobalRead),
         GapEffect::EveryModule => Some(Doubt::EveryModule),
     }
 }
