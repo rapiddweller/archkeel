@@ -72,24 +72,25 @@ impl Graph {
         !self.profile_graphs.is_empty()
     }
 
-    /// The profiles of the graph: one for a graph of one profile.
-    pub fn profile_names(&self) -> Vec<&str> {
-        if self.profile_graphs.is_empty() {
-            vec![self.settings.profile_name()]
+    fn profiles(&self) -> &[Graph] {
+        if self.is_mixed() {
+            &self.profile_graphs
         } else {
-            self.profile_graphs
-                .iter()
-                .map(|graph| graph.settings.profile_name())
-                .collect()
+            std::slice::from_ref(self)
         }
     }
 
-    /// The graph that holds the evidence of `profile`: this graph when it has one profile.
+    /// The profiles of the graph: one for a graph of one profile.
+    pub fn profile_names(&self) -> Vec<&str> {
+        self.profiles()
+            .iter()
+            .map(|graph| graph.settings.profile_name())
+            .collect()
+    }
+
+    /// The graph that holds the evidence of this profile.
     pub fn profile_graph(&self, profile: &str) -> Option<&Graph> {
-        if self.profile_graphs.is_empty() {
-            return (self.settings.profile_name() == profile).then_some(self);
-        }
-        self.profile_graphs
+        self.profiles()
             .iter()
             .find(|graph| graph.settings.profile_name() == profile)
     }
@@ -124,11 +125,7 @@ impl Graph {
 
     /// The graph of each profile: this graph when it has one profile.
     pub fn evidence_all(&self) -> Vec<&Graph> {
-        if self.profile_graphs.is_empty() {
-            vec![self]
-        } else {
-            self.profile_graphs.iter().collect()
-        }
+        self.profiles().iter().collect()
     }
 
     /// Include observed module roots for parts scanned without a namespace.
@@ -189,18 +186,12 @@ impl Graph {
 
     /// True when `holds` is true of the graph of EVERY profile (a capability that the rule needs from all of them).
     pub fn every_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
-        if self.profile_graphs.is_empty() {
-            return holds(self);
-        }
-        self.profile_graphs.iter().all(holds)
+        self.profiles().iter().all(holds)
     }
 
     /// True when `holds` is true of the graph of ANY profile (a requirement that one profile makes).
     pub fn any_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
-        if self.profile_graphs.is_empty() {
-            return holds(self);
-        }
-        self.profile_graphs.iter().any(holds)
+        self.profiles().iter().any(holds)
     }
 
     /// True for the join of several parts: each authority of `Authority` that a part held on its own is then absent.

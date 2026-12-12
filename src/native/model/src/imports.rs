@@ -316,13 +316,6 @@ impl Names {
     pub(crate) fn renamed(&self, symbol: &str) -> bool {
         self.renamed.contains(symbol)
     }
-
-    /// True when a module-level symbol of this name lies in a module that `of_target` accepts.
-    pub(crate) fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
-        self.declared
-            .iter()
-            .any(|(module, name)| name == symbol && of_target(module))
-    }
 }
 
 pub(crate) fn builtins(

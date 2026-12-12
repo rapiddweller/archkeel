@@ -39,6 +39,15 @@ fn at(component: &Component, directory: &str) -> Component {
 }
 
 #[test]
+fn selection_respects_segment_boundaries() {
+    use super::ModuleSelection::{Exact, Prefix};
+    assert!(Exact("shop.app").matches("shop.app"));
+    assert!(!Exact("shop.app").matches("shop.app.api"));
+    assert!(Prefix("shop.app").matches("shop.app.api"));
+    assert!(!Prefix("shop.app").matches("shop.apple"));
+}
+
+#[test]
 fn a_tie_between_two_components_on_one_directory_is_refused_not_resolved_by_order() {
     let rows = components();
     let graph = graph();

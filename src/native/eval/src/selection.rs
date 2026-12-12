@@ -22,24 +22,8 @@ pub(crate) fn source_has_modules(graph: &Graph, source: &str) -> bool {
         .any(|(_, module)| in_scope(module.name(), source))
 }
 
-/// The modules that one side of a dependency rule selects (`ModuleSelection`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Selection<'c> {
-    packages: Vec<&'c str>,
-    exact: Vec<&'c str>,
-}
+pub(crate) use archkeel_model::ModuleSelection as Selection;
 
-impl<'c> Selection<'c> {
-    /// True when the side selects `module` (`module_in_ownership`).
-    pub(crate) fn matches(&self, module: &str) -> bool {
-        self.exact.contains(&module) || self.packages.iter().any(|p| in_scope(module, p))
-    }
-}
-
-/// The source and the target side of a `forbidden_dependency` rule (`forbidden_dependency_scopes`,
-/// `DependencySelector.select`): a whole-package module ban whose source and target each name a
-/// package of exactly one component selects the whole ordered component pair; any other rule
-/// selects its own names. The subject check and the matcher read the same sides.
 /// The two sides of a forbidden dependency, by the selectors that the rule states.
 pub(crate) fn dependency_sides(rule: &ForbiddenDependency) -> [Selection<'_>; 2] {
     [
@@ -50,14 +34,8 @@ pub(crate) fn dependency_sides(rule: &ForbiddenDependency) -> [Selection<'_>; 2]
 
 fn literal(name: &str, mode: SelectorMatch) -> Selection<'_> {
     match mode {
-        SelectorMatch::Exact => Selection {
-            packages: Vec::new(),
-            exact: vec![name],
-        },
-        SelectorMatch::Prefix => Selection {
-            packages: vec![name],
-            exact: Vec::new(),
-        },
+        SelectorMatch::Exact => Selection::Exact(name),
+        SelectorMatch::Prefix => Selection::Prefix(name),
     }
 }
 

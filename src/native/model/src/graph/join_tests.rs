@@ -448,6 +448,9 @@ fn a_module_reads_the_capabilities_of_its_own_profile() {
 fn a_capability_that_a_rule_needs_from_every_profile_and_a_requirement_of_any_profile_are_read_per_profile(
 ) {
     let (graph, _) = mixed();
+    let single = first();
+    assert!(!single.every_profile(|_| false));
+    assert!(single.any_profile(|_| true));
     assert!(!graph.every_profile(|g| g.observed().analysis().public_symbols));
     assert!(graph.any_profile(|g| g.observed().analysis().public_symbols));
     assert!(graph.every_profile(|g| g.observed().analysis().cycle_scope

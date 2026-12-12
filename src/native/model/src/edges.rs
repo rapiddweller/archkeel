@@ -113,18 +113,42 @@ impl Edge {
     }
 }
 
+/// Cycle construction has an index. A witness can use the original rows.
+pub(crate) enum ModulePackages<'a> {
+    Indexed(&'a HashMap<&'a str, &'a str>),
+    Rows(&'a crate::ids::Table<crate::ids::ModuleId, crate::modules::Module>),
+}
+
+impl ModulePackages<'_> {
+    fn same_package(&self, a: &str, b: &str) -> bool {
+        match self {
+            Self::Indexed(index) => index
+                .get(a)
+                .zip(index.get(b))
+                .is_some_and(|(pa, pb)| pa == pb),
+            Self::Rows(rows) => {
+                let package = |name: &str| {
+                    rows.iter()
+                        .find(|(_, row)| row.name() == name)
+                        .map(|(_, row)| row.package())
+                };
+                package(a).zip(package(b)).is_some_and(|(pa, pb)| pa == pb)
+            }
+        }
+    }
+}
+
 /// Resolve the authoritative target module of an import for intra-crate Rust module-cycle analysis.
 ///
 /// Only Rust `pub use` facade re-exports within the same crate are pure compile-time namespace
 /// visibility without runtime module initialization. For Python, TypeScript, Dart, and all
 /// cross-package imports, this returns `Some(import.target_module())` unchanged so genuine runtime
 /// import cycles and cross-component/cross-crate dependencies are never omitted.
-pub(crate) fn semantic_target(
-    import: &Import,
-    known_modules: impl Fn(&str) -> bool,
+pub(crate) fn semantic_target<'a>(
+    import: &'a Import,
     is_rust_facade: bool,
-    same_package: impl Fn(&str, &str) -> bool,
-) -> Option<&str> {
+    packages: ModulePackages<'_>,
+) -> Option<&'a str> {
     if !is_rust_facade {
         return Some(import.target_module());
     }
@@ -135,9 +159,8 @@ pub(crate) fn semantic_target(
             .and_then(|hop| hop.rsplit_once('.'))
             .map(|(module, _)| module)
             .filter(|module| {
-                known_modules(module)
-                    && crate::ownership::in_scope(module, import.target_module())
-                    && same_package(module, import.target_module())
+                crate::ownership::in_scope(module, import.target_module())
+                    && packages.same_package(module, import.target_module())
             })
             .unwrap_or(import.target_module())
     } else {
@@ -147,7 +170,7 @@ pub(crate) fn semantic_target(
         && import.route_complete()
         && resolved_target != import.source_module()
         && crate::ownership::in_scope(resolved_target, import.source_module())
-        && same_package(import.source_module(), resolved_target)
+        && packages.same_package(import.source_module(), resolved_target)
     {
         return None;
     }
@@ -242,17 +265,10 @@ fn edges(
     for import in imports {
         let (source, target) = if let Some(ref context) = cycle_context {
             let module_packages = context.packages;
-            let same_package = |a: &str, b: &str| {
-                module_packages
-                    .get(a)
-                    .zip(module_packages.get(b))
-                    .is_some_and(|(pa, pb)| pa == pb)
-            };
             let Some(target_module) = semantic_target(
                 import,
-                |m| modules.contains(m),
                 context.facades.applies(import.source_module()),
-                same_package,
+                ModulePackages::Indexed(module_packages),
             ) else {
                 continue;
             };

@@ -272,10 +272,13 @@ impl Graph {
         self.names.renamed(symbol)
     }
 
-    /// Whether a module-level symbol of this name lies in a module that `of_target` accepts
+    /// Whether a module-level symbol of this name lies in a module that the target selects
     /// (AD-1048).
-    pub fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
-        self.names.declared(of_target, symbol)
+    pub fn declared(&self, target: crate::ownership::ModuleSelection<'_>, symbol: &str) -> bool {
+        self.names
+            .declared
+            .iter()
+            .any(|(module, name)| name == symbol && target.matches(module))
     }
 
     /// The edges of one level, in the order of their (source, target) pairs.

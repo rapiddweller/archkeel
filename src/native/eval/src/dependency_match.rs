@@ -138,9 +138,9 @@ pub(crate) fn forbidden_chains<'m>(
     let [sources, targets] = dependency_sides(rule);
     shortest_import_chains(
         model.graph(),
-        |import| !import.under_type_checking() || *rule.include_type_checking(),
-        |name, length| length >= 2 && sources.matches(name),
-        |name| targets.matches(name),
+        sources,
+        targets,
+        *rule.include_type_checking(),
     )
 }
 
@@ -155,10 +155,7 @@ pub(crate) fn target_symbol_observed(
         targets.matches(import.target_module())
             && names_symbol(import, symbol, renamed) != Some(false)
     });
-    imported
-        || model
-            .graph()
-            .declared(|module| targets.matches(module), symbol)
+    imported || model.graph().declared(*targets, symbol)
 }
 
 /// Whether an import names the item `symbol` (AD-668): by its own name, or by a re-export whose

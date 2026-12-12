@@ -2109,6 +2109,10 @@
           "members": []
         },
         {
+          "type": "ModuleSelection",
+          "members": []
+        },
+        {
           "type": "Need",
           "members": []
         },

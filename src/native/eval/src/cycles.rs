@@ -36,7 +36,7 @@ pub(crate) fn check(
             .iter()
             .filter(|cycle| cycle.members().iter().any(|label| in_scope(label)))
             .map(|cycle| {
-                let path = steps(model, cycle.links(), |label| model.component(label));
+                let path = steps(model, cycle.links(), Members::Components);
                 cyclic(id, cycle.members(), &cycle.imports(model), None, path)
             })
             .collect(),
@@ -49,11 +49,6 @@ pub(crate) fn check(
                 .collect();
             let imports = model.graph().imports();
             let owners = model.module_owners();
-            let known: BTreeSet<&str> = model
-                .graph()
-                .module_rows()
-                .map(|(_, module)| module.name())
-                .collect();
             model
                 .graph()
                 .cycles()
@@ -72,12 +67,11 @@ pub(crate) fn check(
                     let mut cited: BTreeSet<&str> = BTreeSet::new();
                     let proof: BTreeSet<&str> =
                         cycle.imports().iter().map(String::as_str).collect();
-                    let is_known = |name: &str| known.contains(name);
                     let inside: Vec<(usize, &Import, &str)> = imports
                         .iter()
                         .enumerate()
                         .filter_map(|(index, import)| {
-                            let target = model.semantic_target(import, is_known)?;
+                            let target = model.semantic_target(import)?;
                             let ends = [import.source_module(), target];
                             (ends.iter().all(|end| members.contains(end))
                                 && ends[0] != ends[1]
@@ -109,7 +103,7 @@ pub(crate) fn check(
                         cycle.members(),
                         &closing,
                         Some(edges.into_iter().collect()),
-                        steps(model, &links, |module| owners.get(module).copied()),
+                        steps(model, &links, Members::Modules(&owners)),
                     )
                 })
                 .collect()
@@ -157,13 +151,14 @@ fn cited<'a>(imports: impl Iterator<Item = &'a Import>) -> (Vec<String>, Vec<Str
     (facts, evidence, possible)
 }
 
+enum Members<'a> {
+    Components,
+    Modules(&'a std::collections::HashMap<&'a str, ComponentId>),
+}
+
 /// The ordered path through a cycle, from the links between its members (AD-484). The model finds
 /// the path; this function attaches the original import and component IDs.
-fn steps(
-    model: &Model,
-    links: &[Link],
-    assigned: impl Fn(&str) -> Option<ComponentId>,
-) -> Vec<CycleStep> {
+fn steps(model: &Model, links: &[Link], assigned: Members<'_>) -> Vec<CycleStep> {
     let mut members: Vec<String> = links
         .iter()
         .flat_map(|(_, from, to)| [from.clone(), to.clone()])
@@ -174,7 +169,10 @@ fn steps(
     let component_of = |name: &str| -> Option<String> {
         Some(
             model
-                .component_by_id(assigned(name)?)?
+                .component_by_id(match assigned {
+                    Members::Components => model.component(name),
+                    Members::Modules(owners) => owners.get(name).copied(),
+                }?)?
                 .id()
                 .as_text()
                 .to_owned(),

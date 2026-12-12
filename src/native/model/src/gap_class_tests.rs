@@ -128,6 +128,8 @@ fn only_a_cited_runtime_effect_with_observed_endpoints_is_a_window() {
     dispatch.dispatch = true;
     dispatch.resolution_dimension = Some(ResolutionDimension::RuntimeEffects);
     let internal = GapFact::CollectionGap(dispatch.clone());
+    let mut missing_target = dispatch.clone();
+    missing_target.module = Some(ModuleName::new("shop.unobserved"));
     dispatch.source_module = Some(ModuleName::new("shop.unobserved"));
     let unobserved = GapFact::CollectionGap(dispatch);
     for (fact, site, expected) in [
@@ -136,13 +138,15 @@ fn only_a_cited_runtime_effect_with_observed_endpoints_is_a_window() {
         (runtime, None, Nature::MissingInput),
         (internal, Some("E1"), Nature::Window),
         (unobserved, Some("E1"), Nature::MissingInput),
+        (
+            GapFact::CollectionGap(missing_target),
+            Some("E1"),
+            Nature::MissingInput,
+        ),
     ] {
         let class = class(&fact, &observed);
         let record = Record::unknown(FactId::new("G"), "ambiguous text", site, "shop.a", fact);
-        assert_eq!(
-            nature(&record, class, &|name| observed.contains(name)),
-            expected
-        );
+        assert_eq!(nature(&record, class, &observed), expected);
     }
 }
 

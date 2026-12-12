@@ -155,7 +155,7 @@ pub enum WindowComponent<'a> {
 pub(crate) fn windows(
     facts: &Facts,
     classes: &[Class],
-    observed: impl Fn(&str) -> bool,
+    observed: &std::collections::HashSet<&str>,
 ) -> BTreeMap<String, Window> {
     let coverage = facts
         .coverage
@@ -163,7 +163,7 @@ pub(crate) fn windows(
         .iter()
         .zip(classes)
         .filter_map(|(gap, class)| {
-            (crate::gap_class::nature(gap, *class, &observed) == Nature::Window).then_some(gap)
+            (crate::gap_class::nature(gap, *class, observed) == Nature::Window).then_some(gap)
         });
     let dynamic = facts
         .sections

@@ -142,26 +142,29 @@
           "signature": {
             "parameters": [
               {
-                "name": "model",
-                "type": "Model"
+                "name": "graph",
+                "type": "Graph"
               },
               {
                 "name": "source",
-                "type": "text"
+                "type": "ModuleSelection"
               },
               {
                 "name": "target",
-                "type": "text"
+                "type": "ModuleSelection"
               },
               {
-                "name": "limit",
-                "type": "integer"
+                "name": "include_type_checking",
+                "type": "bool"
               }
             ],
             "returns": {
-              "list": {
-                "list": "Import"
-              }
+              "map": [
+                "text",
+                {
+                  "list": "Import"
+                }
+              ]
             }
           }
         }
@@ -1186,11 +1189,17 @@
               {
                 "name": "self",
                 "type": "Graph"
+              },
+              {
+                "name": "target",
+                "type": "ModuleSelection"
+              },
+              {
+                "name": "symbol",
+                "type": "text"
               }
             ],
-            "returns": {
-              "optional": "UmlDeclared"
-            }
+            "returns": "bool"
           }
         },
         {
@@ -2024,10 +2033,14 @@
               {
                 "name": "self",
                 "type": "Model"
+              },
+              {
+                "name": "import",
+                "type": "Import"
               }
             ],
             "returns": {
-              "optional": "UmlTarget"
+              "optional": "text"
             }
           }
         }
@@ -2042,6 +2055,11 @@
       "kind": "opaque",
       "name": "ModuleId",
       "binding": "native.archkeel_model:ModuleId"
+    },
+    {
+      "kind": "opaque",
+      "name": "ModuleSelection",
+      "binding": "native.archkeel_model:ModuleSelection"
     },
     {
       "kind": "enumeration",

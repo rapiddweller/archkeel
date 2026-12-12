@@ -92,7 +92,7 @@ pub use ids::{ComponentId, ModuleId};
 pub use imports::{FixedRuntimeLoad, Import, OwnedImport, Resolved, UnresolvedImport};
 pub use model::{owner_of, ComponentRelationship, Model};
 pub use modules::Module;
-pub use ownership::{claims, in_scope};
+pub use ownership::{claims, in_scope, ModuleSelection};
 pub use reason::{AbsentSymbol, Hygiene, Input, Reason, UmlGap, Unsupported};
 pub use settings::{Producer, Settings};
 pub use signature_relation::{RelatedSignature, SignatureRelation};

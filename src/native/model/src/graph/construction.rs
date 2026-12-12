@@ -135,7 +135,7 @@ impl Graph {
             static_facades,
         );
         let windows = if settings.door_rules() {
-            crate::gaps::windows(facts, &classes, |name| names.contains(name))
+            crate::gaps::windows(facts, &classes, &names)
         } else {
             std::collections::BTreeMap::new()
         };

@@ -16,7 +16,6 @@ use crate::observed::ObservedPairGap;
 pub(crate) fn endpoints<'g>(
     gaps: &'g [ObservedPairGap],
     imports: &'g [Import],
-    modules: &'g HashSet<&'g str>,
     module_packages: &'g HashMap<&'g str, &'g str>,
     is_rust_facade: bool,
 ) -> impl Iterator<Item = (&'g str, &'g str)> {
@@ -25,14 +24,8 @@ pub(crate) fn endpoints<'g>(
         .filter_map(move |import| {
             let target = crate::edges::semantic_target(
                 import,
-                |name| modules.contains(name),
                 is_rust_facade,
-                |a, b| {
-                    module_packages
-                        .get(a)
-                        .zip(module_packages.get(b))
-                        .is_some_and(|(pa, pb)| pa == pb)
-                },
+                crate::edges::ModulePackages::Indexed(module_packages),
             )?;
             Some((import.source_module(), target))
         })
@@ -58,14 +51,7 @@ pub(crate) fn measure_module_cycles(
         .iter()
         .filter_map(|(_, module)| Some((module.name(), packages.get(module.package())?.name())))
         .collect();
-    let edges = endpoints(
-        gaps,
-        imports,
-        module_names,
-        &module_packages,
-        is_rust_facade,
-    )
-    .collect();
+    let edges = endpoints(gaps, imports, &module_packages, is_rust_facade).collect();
     let cycles = cycles(&edges, |name| {
         module_names.contains(name).then(|| name.to_owned())
     });

@@ -49,11 +49,7 @@ pub(crate) enum Nature {
     MissingInput,
 }
 
-pub(crate) fn nature(
-    gap: &Record<GapFact>,
-    class: Class,
-    observed: &impl Fn(&str) -> bool,
-) -> Nature {
+pub(crate) fn nature(gap: &Record<GapFact>, class: Class, observed: &HashSet<&str>) -> Nature {
     if !has_site(gap) {
         return Nature::MissingInput;
     }
@@ -69,11 +65,11 @@ pub(crate) fn nature(
                 && data
                     .source_module
                     .as_ref()
-                    .is_some_and(|name| observed(name.as_str()))
+                    .is_some_and(|name| observed.contains(name.as_str()))
                 && data
                     .module
                     .as_ref()
-                    .is_some_and(|name| observed(name.as_str()))
+                    .is_some_and(|name| observed.contains(name.as_str()))
         }
         (GapFact::SourceResolutionGap(_), Class::Effect) => {
             !matches!(data.effect, Some(GapEffect::Layout { .. }))

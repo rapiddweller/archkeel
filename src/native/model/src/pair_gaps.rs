@@ -71,7 +71,7 @@ pub(crate) fn pairs(components: &Table<ComponentId, Component>, graph: &Graph) -
             .or_insert_with(|| owner_of_table(components, name))
     };
     let empty_packages: HashMap<&str, &str> = HashMap::new();
-    let component_edges = endpoints(gaps, graph.imports(), &modules, &empty_packages, false)
+    let component_edges = endpoints(gaps, graph.imports(), &empty_packages, false)
         .filter_map(|(from, to)| Some((owner(from)?, owner(to)?)))
         .filter(|(from, to)| from != to)
         .collect();
