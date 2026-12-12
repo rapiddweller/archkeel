@@ -354,7 +354,9 @@ fn pair_gaps(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Result<(
                 .iter()
                 .filter(|gap| !crate::requires::pair_dropped(model, gap))
                 .map(identity);
-            holds(kept, Cause::PairGaps)
+            Held::with_ids(kept).map_or(Ok(()), |held| {
+                Err(Reason::NotComplete(Cause::PairGaps(held)))
+            })
         }
     }
 }
@@ -365,14 +367,6 @@ fn retain_reason(model: &Model, rule: &Rule, reason: Reason, holds: &mut Vec<Rea
         holds.push(primary);
     }
     holds.push(reason);
-}
-
-/// The pair gaps that hold, as the cause that `cause` makes of them; `Ok` for no gap.
-fn holds<'a>(
-    gaps: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
-    cause: impl Fn(Held) -> Cause,
-) -> Result<(), Reason> {
-    Held::with_ids(gaps).map_or(Ok(()), |held| Err(Reason::NotComplete(cause(held))))
 }
 
 // The gaps that the drop rule drops hold the run when they can change a rule of the contract; a
@@ -388,7 +382,9 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
                         .iter()
                         .any(|rule| dropped_gaps::holds(model, gap, rule, &reads(rule, model)))
             });
-            holds(dropped.map(identity), Cause::AllowedPairGaps)
+            Held::with_ids(dropped.map(identity)).map_or(Ok(()), |held| {
+                Err(Reason::NotComplete(Cause::AllowedPairGaps(held)))
+            })
         }
     }
 }

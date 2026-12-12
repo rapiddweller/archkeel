@@ -370,9 +370,14 @@ fn a_sibling_rule_comes_only_from_the_contract_of_the_model() {
     let complete = |outcomes: &[Outcome]| decision(outcomes, "EXTERNAL-COMPLETE").cloned();
     assert_eq!(complete(&evaluate(&model, None)), Some(Decision::fail()));
     let other = crate::tests::derive_model(&forged, &reply, shop_settings()).unwrap();
-    let pass = complete(&evaluate(&other, None)).unwrap();
+    let outcomes = evaluate(&other, None);
+    let pass = outcomes
+        .iter()
+        .find(|row| row.rule() == "EXTERNAL-COMPLETE")
+        .unwrap()
+        .result();
     assert!(pass.passes(&other, "EXTERNAL-COMPLETE"));
     assert!(!pass.passes(&model, "EXTERNAL-COMPLETE"));
-    let run = crate::run_proof::run_proof(&model, &[&pass]);
+    let run = crate::run_proof::run_proof(&model, [pass]);
     assert_eq!(run.err(), Some(RunGap::NotPass(0)));
 }

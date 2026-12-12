@@ -61,7 +61,7 @@ pub(crate) fn cycle(
             if !any {
                 holds.push(Reason::NoSubjects);
             }
-            holds.extend(check_scan(scan, |roots| {
+            if let Ok(roots) = &scan {
                 if model.component_rows().any(|component| {
                     let exact: Vec<&str> = component
                         .exact_modules()
@@ -70,10 +70,9 @@ pub(crate) fn cycle(
                         .collect();
                     !roots.covers(&exact) || !directory_scanned(roots, component)
                 }) {
-                    return Err(Cause::Receipt("a component lies outside the scan roots").into());
+                    holds.push(Cause::Receipt("a component lies outside the scan roots").into());
                 }
-                Ok(())
-            }));
+            }
         }
         CycleLevel::Module => {
             // The model's components carry the claims of a directory contract; the contract's own do not.
@@ -87,21 +86,23 @@ pub(crate) fn cycle(
             if !any {
                 holds.push(Reason::NoSubjects);
             }
-            holds.extend(check_scan(scan, |roots| {
+            if let Ok(roots) = &scan {
                 let settings = model.graph().settings();
                 if roots
                     .files()
                     .iter()
                     .any(|(name, file)| !settings.in_namespace(name) || !roots.under(file))
                 {
-                    return Err(Cause::Receipt(
-                        "a module lies outside the namespace or the scan roots",
-                    )
-                    .into());
+                    holds.push(
+                        Cause::Receipt("a module lies outside the namespace or the scan roots")
+                            .into(),
+                    );
                 }
-                Ok(())
-            }));
+            }
         }
+    }
+    if let Err(missing) = scan {
+        holds.extend(missing);
     }
     holds.extend(planned_hold(model));
     holds
@@ -144,7 +145,7 @@ pub(crate) fn requires(
 /// one component owns each module of the domain (`receipt_scope_complete` and
 /// `_inside_rule_scope_is_complete` of 4.0.1, which `complete_requires` shares, AD-480).
 pub(crate) fn interface(model: &Model, scan: Result<Roots<'_>, Vec<Reason>>) -> Vec<Reason> {
-    let mut holds = check_scan(scan, |roots| covered(model, roots, None));
+    let mut holds = coverage(model, scan, crate::needed::Needed::Whole);
     holds.extend(ownership(model));
     holds
 }
@@ -158,20 +159,15 @@ pub(crate) fn coverage(
     scan: Result<Roots<'_>, Vec<Reason>>,
     needed: crate::needed::Needed<'_>,
 ) -> Vec<Reason> {
-    check_scan(scan, |roots| match needed {
-        crate::needed::Needed::Whole => covered(model, roots, None),
-        crate::needed::Needed::Under(prefixes) => covered(model, roots, Some(&prefixes)),
-    })
-}
-
-fn check_scan(
-    scan: Result<Roots<'_>, Vec<Reason>>,
-    assess: impl FnOnce(&Roots<'_>) -> Result<(), Reason>,
-) -> Vec<Reason> {
-    match scan {
-        Ok(roots) => assess(&roots).err().into_iter().collect(),
-        Err(holds) => holds,
-    }
+    let roots = match scan {
+        Ok(roots) => roots,
+        Err(holds) => return holds,
+    };
+    let under = match needed {
+        crate::needed::Needed::Whole => None,
+        crate::needed::Needed::Under(ref prefixes) => Some(prefixes.as_slice()),
+    };
+    covered(model, &roots, under).err().into_iter().collect()
 }
 
 /// A component that owns a directory has scanned it: a directory outside the roots has no module in the
