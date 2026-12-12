@@ -72,3 +72,16 @@
 @media (min-width: 901px) {
   .studio-right:has(.inspector[data-code=true]) { width: clamp(390px,45vw,800px); }
 }
+
+.operation-status {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--ink-muted);
+  font: 600 12px/22px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.operation-status[data-defined="true"] span:first-child { color: var(--ink); }
+.operation-status span + span { color: var(--accent-text); }
+.operation-status strong, .operation-violation { color: var(--fail-text); }

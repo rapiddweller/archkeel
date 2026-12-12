@@ -32,8 +32,15 @@ Choose a provider in the current component or its direct children. If a
 provider declares several interfaces, select one above the diagram. A consumer
 outside this scope can appear on the diagram. It does not become a local provider.
 Select the interface joint or the operation card to inspect the signatures
-and data types. **Check implementation** requests evidence from the scan.
-**Open source** is available when the scan supplies a source reference.
+and data types. **Defined** means the scan found the definition. **Binding**
+locates a declaration without proof of a callable definition. **Sites**
+counts access sites that Eval linked to the granted operation.
+A count beside **!** shows sites with findings for the exact binding of a
+single operation. These counts include imports and exclude undecided sites.
+An absent count does not prove that an operation is unused or compliant.
+
+**Open source** opens the recorded definition or the identified binding. If the provider response omits an operation, **Check implementation**
+requests that operation separately.
 
 Design reads the live contract. Explore uses those declarations only when
 the full architecture revision matches the evaluated snapshot and the reader

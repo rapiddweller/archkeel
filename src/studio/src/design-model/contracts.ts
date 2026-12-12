@@ -199,6 +199,7 @@ export interface BoardViewport {
 }
 
 export interface DesignBoardProps {
+  operationStatus?(name: string, operation: string): ReactNode;
   scope: DesignScope;
   selectedId: string | null;
   /** The selected interface, apart from its provider component. */

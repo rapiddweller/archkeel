@@ -15,6 +15,7 @@ const classifierMetricsStyle = {
   "--uml-sig-pad-y": `${UML_CARD_METRICS.classifierSigPadY}px`,
   "--uml-sig-pad-x": `${UML_CARD_METRICS.classifierSigPadX}px`,
   "--uml-sig-row-height": `${UML_CARD_METRICS.classifierSigRowHeight}px`,
+  "--uml-status-width": `${UML_CARD_METRICS.operationStatusWidth}px`,
   "--uml-sig-gap": `${UML_CARD_METRICS.classifierSigGap}px`,
 } as CSSProperties;
 
@@ -95,8 +96,13 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
             <small className="ak-uml-verification">{verificationLabel(card.definition.origin ?? "declared")}</small>
           </span></span>
         <span className="ak-uml-signatures">
-          {card.operations.map((signature, index) =>
-            <code key={card.definition.operations[index].id}>{signature}</code>)}
+          {card.operations.map((signature, index) => {
+            const operation = card.definition.operations[index];
+            return <span className="ak-uml-operation" key={operation.id}>
+              <code>{signature}</code>
+              {actions?.operationStatus?.(name, operation.name)}
+            </span>;
+          })}
           {card.omittedTypeCount > 0 && (
             <small className="ak-uml-types-note">
               {card.omittedTypeCount} exchanged data types · select interface to inspect
@@ -143,7 +149,11 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
     {summary && <p title={responsibility}>{summary}</p>}
     {drill && <button className="ak-uml-drill nodrag nopan" type="button" aria-label={`Open ${name}`}
       onClick={event => { event.stopPropagation(); actions?.onOpenComponent?.(item); }}
-      onDoubleClick={event => event.stopPropagation()}>↗</button>}
+      onDoubleClick={event => event.stopPropagation()}>
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    </button>}
     {kind === "surface" && <div className="ak-uml-operations">
       {/* The UML views read a Target. Its public names are declared in the contract, never measured. */}
       <span className="ak-uml-meta ak-uml-meta-left">

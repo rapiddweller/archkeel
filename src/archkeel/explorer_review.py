@@ -323,6 +323,9 @@ def _review_scope_data(
     classified, unresolved_sites, known_targets, cond_counts = _classify_sites(
         sites, grants, findings, gaps, is_verified, len(planned), ac_index
     )
+    targets = {provider} if provider else {component} if component and direction != "out" else set()
+    if not targets:
+        targets = {str(g["provider"]) for g in grants if g.get("provider")}
     base: Row = (
         identity
         | freshness
@@ -340,13 +343,10 @@ def _review_scope_data(
                     db,
                     docs,
                     comp_bodies,
-                    consumer,
-                    provider,
-                    component,
-                    direction,
-                    grants,
-                    has_scan,
-                    interface_operation,
+                    targets=targets if targets or consumer or component else None,
+                    has_scan=has_scan,
+                    operation=interface_operation,
+                    sites=classified,
                 )
                 if docs
                 and (

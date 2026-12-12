@@ -45,7 +45,7 @@ def test_definition_and_source_are_independent(db):
 
     def evidence(operation=""):
         return _interface_evidence(
-            db, docs, components, "", "provider", "", "", [], True, operation
+            db, docs, components, targets={"provider"}, has_scan=True, operation=operation, sites=[]
         )
 
     rows = evidence()
@@ -59,10 +59,82 @@ def test_definition_and_source_are_independent(db):
     assert evidence("api.run")[0]["source_evidence"] == "reference_published"
     assert evidence("api.missing")[0]["definition_id"] is None
     assert _definition_evidence(db, "pkg.mod:run", "component:wrong") == (None, None, None)
+    db.execute("UPDATE element SET kind='binding' WHERE id='definition:DEF-1'")
+    bound = evidence("api.run")[0]
+    assert bound["definition_evidence"] == "unknown" and bound["definition_id"] is None
+    assert bound["source_evidence"] == "binding_reference" and bound["source_reference"] == "ref-1"
+    assert _definition_evidence(db, "pkg.mod:run", "component:wrong") == (None, None, None)
     components["component:other"] = {"name": "provider"}
     docs["other"] = docs["provider"]
     assert {row["provider"] for row in evidence()} == {"provider"}
-    assert not _interface_evidence(db, docs, components, "", "absent", "", "", [], True, "api.run")
+    assert not _interface_evidence(
+        db, docs, components, targets={"absent"}, has_scan=True, operation="api.run", sites=[]
+    )
+
+
+def test_access_evidence_is_scoped_before_paging_and_preserves_ambiguity():
+    with sqlite3.connect(":memory:") as db:
+        docs = {
+            "p": {
+                "provides": [
+                    {"id": "api", "operations": [{"name": "run", "binding": "m:run"}]},
+                    {"id": "other", "operations": [{"name": "run", "binding": "m:run"}]},
+                ]
+            }
+        }
+        site = {"source_component": "c", "target_component": "p", "binding": "m:run"}
+        allowed = site | {"condition": "covered", "granted_operation": "api.run"}
+        violation = site | {"condition": "uncovered", "finding_ids": ["f"]}
+        sites = [
+            allowed,
+            allowed | {"target_component": "q"},
+            violation,
+            site | {"condition": "undecided"},
+            site | {"condition": "covered"},
+        ]
+
+        def selected():
+            return _interface_evidence(
+                db,
+                docs,
+                {"component:p": {}},
+                targets={"p"},
+                has_scan=False,
+                operation="api.run",
+                sites=sites,
+            )[0]
+
+        assert selected()["covered_sites"] == 1
+        assert selected()["violation_sites"] == 0
+        docs["p"]["provides"].pop()
+        assert selected()["violation_sites"] == 1
+
+
+def test_operation_sites_include_ungranted_imports_beyond_first_page(tmp_path, monkeypatch):
+    core = resolve_core_bin()
+    root = tmp_path / "repo"
+    make_repo(
+        root,
+        "from app.provider.api import allowed_op, forbidden_op\n",
+        "def allowed_op(): return 1\ndef forbidden_op(): return 2\n",
+        provider_ops(("allowed_op", None), ("forbidden_op", None)),
+        req(["api.allowed_op"]),
+    )
+    snap, fingerprint = scan_repo(root, tmp_path / "cache", core, monkeypatch)
+    current, digests = fingerprint()
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"provider": "provider", "limit": 1},
+        current=current,
+        digests=digests,
+    )
+    assert len(review["observed_accesses"]) == 1 and review["next_cursor"]
+    assert [
+        (row["operation"], row["covered_sites"], row["violation_sites"])
+        for row in review["interface_implementations"]
+    ] == [("allowed_op", 1, 0), ("forbidden_op", 0, 1)]
 
 
 def test_real_review_preserves_verdict_and_selects_exact_operation(tmp_path: Path, monkeypatch):

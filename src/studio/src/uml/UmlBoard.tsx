@@ -316,7 +316,7 @@ function designBehavior(props: DesignBoardProps, named: boolean): BoardBehavior 
   const proposals = named ? items.filter(definition => definition.proposal) : [];
   return {
     title: boardTitle(scope),
-    actions: { onSelect, onSelectInterface, onOpenComponent, onSelectDependency },
+    actions: { onSelect, onSelectInterface, onOpenComponent, onSelectDependency, operationStatus: props.operationStatus },
     isSelected(card) {
       switch (card.kind) {
         case "classifier":

@@ -157,10 +157,12 @@ export interface InterfaceImplementation {
   readonly interface: string;
   readonly operation: string;
   readonly binding: string | null;
+  readonly covered_sites: number;
+  readonly violation_sites: number;
   readonly definition_id: string | null;
   readonly definition_evidence: "observed" | "unknown";
   readonly source_reference: string | null;
-  readonly source_evidence: "reference_published" | "unknown";
+  readonly source_evidence: "reference_published" | "binding_reference" | "unknown";
 }
 
 export interface ReviewResponse {
