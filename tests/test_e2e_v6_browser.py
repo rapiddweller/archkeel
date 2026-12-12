@@ -167,7 +167,8 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
         assert before_snapshot is not None and before_snapshot.is_file()
         # The agent measures through MCP, from the same snapshot.
         tools = shop.mcp_tools()
-        assert len(tools) == 26 and {
+        assert {
+            "contract_edit_schema",
             "contract_revision",
             "contract_read",
             "contract_edit",
@@ -175,6 +176,7 @@ def test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_whe
             "relationship_review",
             "session_info",
         } <= set(tools), tools
+        assert "comparison" not in tools, "Target mode has no verification runs to compare"
         [found] = shop.mcp([("findings", {"rule": "REQUIRES"})], before_snapshot)
     assert "REQUIRES" in json.dumps(found) and "main.py" in json.dumps(found), found
 

@@ -29,6 +29,10 @@ CONSTRUCTS = {
     "CONSTRUCT-NO-STRING-LITERAL-COMPARE": (
         "a written form can hide a site of string_literal_compare in shop.store.codec"
     ),
+    "PYTHON-DEFAULT/tests/string_literal_compare": (
+        "a written form can hide a site of string_literal_compare "
+        "in tests.integration.test_place_order"
+    ),
     "TESTS-CONSTRUCT-NO-ANY": (
         "a written form can hide a site of any_annotation in tests.integration.test_place_order"
     ),
@@ -74,7 +78,7 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
     result = _plant(release_core)
     frame = result["frame"]
     held = _held(_rows(frame))
-    # Four construct rows and the unresolved uses hold. The guarded import has a grant.
+    # The construct rows and the unresolved uses hold. The guarded import has a grant.
     assert held == {
         **dict.fromkeys(CONSTRUCTS, "UNKNOWN"),
         "REQUIRES-COMPLETE": "UNKNOWN",
