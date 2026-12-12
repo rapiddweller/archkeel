@@ -11,6 +11,7 @@ use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::indirect_calls::IndirectCalls;
 use crate::page_load::PageLoad;
 use crate::sections::Section;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -51,7 +52,7 @@ pub use source::{
 
 object! {
     /// The facts of a reply.
-    #[derive(schemars::JsonSchema)]
+    #[derive(JsonSchema)]
     pub struct Facts {
         /// The profile of the analyzer.
         pub profile: Profile,
@@ -143,7 +144,7 @@ pub struct OwnedFile {
 // Keep declaration order for serde to write the same sorted keys as the Python reply.
 object! {
     /// The adapter that wrote the reply.
-    #[derive(schemars::JsonSchema)]
+    #[derive(JsonSchema)]
     pub struct Adapter {
         /// The digest of the code of the adapter.
         pub code_digest: String,
@@ -155,7 +156,7 @@ object! {
 }
 
 /// The runtime that made the reply: its name, version and requirement.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Runtime {
     /// The name as written.
@@ -194,7 +195,7 @@ impl Runtime {
 }
 
 /// What the collector declares that it can read.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
     /// The construct kinds that the collector reads, with their support.
@@ -207,7 +208,7 @@ pub struct Capabilities {
 
 object! {
     /// The support of one construct kind.
-    #[derive(schemars::JsonSchema)]
+    #[derive(JsonSchema)]
     pub struct ConstructCapability {
         /// The name as written.
         pub name: String,
@@ -217,7 +218,7 @@ object! {
 }
 
 /// The facts of one source file.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileFact {
     /// The id of the record.
@@ -249,7 +250,7 @@ pub struct FileFact {
 }
 
 /// The typed resolution of one import. `import_id` is the id of its import record.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Target {
     /// An import of a module that the scan holds.
@@ -315,7 +316,7 @@ impl Target {
 }
 
 /// The state facts of the Python collector. Only an empty state is read yet.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct State {
     /// Reserved for classes that only the Python collector writes; always empty.

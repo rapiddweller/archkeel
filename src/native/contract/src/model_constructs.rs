@@ -4,7 +4,8 @@
 
 //! The typed `forbidden_construct` rule and the constructs and selectors that it names.
 
-use crate::model::{RuleHead, Selector};
+use crate::model::{RuleHead, Selector, SourceListsPresence};
+use crate::node::FieldPresence;
 
 closed_enum!(
     /// The constructs that `forbidden_construct` names (`ForbiddenConstructKind`).
@@ -117,10 +118,10 @@ record!(
         literal: Option<String>,
         /// The presence of the optional member field.
         #[serde(skip)]
-        member_presence: crate::node::FieldPresence,
+        member_presence: FieldPresence,
         /// The presence of the optional literal field.
         #[serde(skip)]
-        literal_presence: crate::node::FieldPresence,
+        literal_presence: FieldPresence,
     }
 );
 
@@ -149,7 +150,7 @@ record!(
         selector: Option<ConstructSelector>,
         /// Whether the optional source lists were written.
         #[serde(skip)]
-        sources_presence: crate::model::SourceListsPresence,
+        sources_presence: SourceListsPresence,
         /// Whether the allowed type ignore list was written.
         #[serde(skip)]
         type_ignores_present: bool,
