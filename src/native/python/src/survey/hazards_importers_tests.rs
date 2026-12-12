@@ -346,29 +346,37 @@ fn uncertain_resource_bindings_and_executable_annotations_stay_open() {
 #[test]
 fn an_unrelated_member_is_not_a_reexport_but_a_written_import_can_expose_the_lookup() {
     use crate::survey::targets::tests::surveyed;
-    for (consumer, held) in [
-        ("other.files('x')\n", false),
-        ("from app.provider import files as load\nload(name)\n", true),
-        ("import app.provider as p\np.files(name)\n", true),
-        ("from app.provider import *\nfiles(name)\n", true),
-    ] {
-        let found = surveyed(&[
-            ("src/app/__init__.py", ""),
+    for path in ["src/app/client.py", "scripts/run.py"] {
+        for (consumer, held) in [
+            ("from app.provider import other\nother.files('x')\n", false),
             (
-                "src/app/provider.py",
-                "from importlib.resources import files\n",
+                "from app.provider import files\nfiles(package_name)\n",
+                true,
             ),
-            ("src/app/client.py", consumer),
-        ]);
-        let windows: Vec<_> = found
-            .unknowns
-            .iter()
-            .filter(|r| r.data.data().runtime_hazard)
-            .collect();
-        assert_eq!(!windows.is_empty(), held, "{consumer}");
-        assert!(windows
-            .iter()
-            .all(|r| r.data.data().file.as_deref() == Some("src/app/provider.py")));
+            ("from app import provider\nprovider.files(name)\n", true),
+            ("other.files('x')\n", false),
+            ("from app.provider import files as load\nload(name)\n", true),
+            ("import app.provider as p\np.files(name)\n", true),
+            ("from app.provider import *\nfiles(name)\n", true),
+        ] {
+            let found = surveyed(&[
+                ("src/app/__init__.py", ""),
+                (
+                    "src/app/provider.py",
+                    "from importlib.resources import files\n",
+                ),
+                (path, consumer),
+            ]);
+            let windows: Vec<_> = found
+                .unknowns
+                .iter()
+                .filter(|r| r.data.data().runtime_hazard)
+                .collect();
+            assert_eq!(windows.len(), usize::from(held), "{path}: {consumer}");
+            assert!(windows
+                .iter()
+                .all(|r| r.data.data().file.as_deref() == Some("src/app/provider.py")));
+        }
     }
 }
 

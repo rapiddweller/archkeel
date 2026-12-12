@@ -39,3 +39,7 @@ The contract read returns the proposal in its documents. The projected requireme
 The native import test compares a built grant with a planned operation and a planned grant.
 The mixed declaration test keeps an active sibling. The Explorer test preserves the unobserved declaration
 and the native denial together. Receipt tests use planned items, because SM17 forbids a planned module port.
+
+A signature can return a type without granting its planned methods. Publish each explicit planned
+method binding on the existing planned surface. Eval checks that surface even when the grant has
+no member list. A bound planned method fails. Its active sibling remains available.

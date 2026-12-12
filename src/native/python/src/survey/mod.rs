@@ -237,18 +237,14 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut covered = HashMap::<_, Vec<_>>::new();
     let mut hashes = statement::Hashes::default();
     let mut witnesses = statement::Witnesses::default();
+    let local = (read && !outside.shadows.shadows("importlib") && !hazards.is_empty()).then(|| {
+        hazards_split::local_bindings(&imports, &resolved.targets, &outside_imports.records)
+    });
     for (index, site) in hazards {
         let module = &modules[index];
-        if read
-            && !outside.shadows.shadows("importlib")
-            && hazards_split::local_binding(
-                &site,
-                module,
-                &bounds[index],
-                &imports,
-                &resolved.targets,
-            )
-        {
+        if local.as_ref().is_some_and(|bindings| {
+            hazards_split::local_binding(&site, module, &bounds[index], bindings)
+        }) {
             continue;
         }
         let span = Module::span(

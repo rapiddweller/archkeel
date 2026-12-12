@@ -260,7 +260,7 @@ impl Collector<'_, '_> {
             binding_operation: b
                 .binding
                 .filter(|name| self.unique.contains(*name))
-                .map(|name| self.binders.operated.contains(name)),
+                .and_then(|name| self.binders.binding_operation(name)),
             relative_level: i64::from(b.level),
             under_type_checking: guarded,
             reexport: init || (exported && literal_unique),

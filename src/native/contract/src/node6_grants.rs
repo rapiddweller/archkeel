@@ -154,6 +154,11 @@ pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
         if planned {
             surface.planned.extend(binding.clone());
         }
+        for method in data.methods().iter().filter(|m| m.lifecycle.is_some()) {
+            if let Some(binding) = &method.binding {
+                surface.planned.push(binding.as_str().to_owned());
+            }
+        }
         surface.types.push((
             data.name().to_owned(),
             TypeSurface {

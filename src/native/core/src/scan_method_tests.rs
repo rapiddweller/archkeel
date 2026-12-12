@@ -149,3 +149,38 @@ fn a_planned_operation_or_grant_cannot_cover_a_real_import() {
         }
     }
 }
+
+#[test]
+fn returning_a_type_does_not_activate_a_planned_method() {
+    let rules = json!([rule("REQ", "complete_requires", "docs/architecture.md")]);
+    let mut lib = node("lib");
+    lib["provides"] = json!([{"id":"api","operations":[{"name":"decide","binding":"app.lib.impl:decide","signature":{"parameters":[],"returns":"Page"}}]}]);
+    lib["types"] = json!([{"kind":"opaque","name":"Page","binding":"app.lib.impl:Page","methods":[
+        {"name":"read","binding":"app.lib.impl.Page:read","lifecycle":"planned"},
+        {"name":"now","binding":"app.lib.impl.Page:now"}
+    ]}]);
+    let root = python_repo("planned-method", rules, lib, "");
+    fs::write(root.join("src/app/lib/impl.py"),"class Page:\n    def read(self): pass\n    def now(self): pass\ndef decide() -> Page: return Page()\n").unwrap();
+    for (body, expected) in [
+        ("def run(p: Page): return p.now()", "PASS"),
+        ("def run(p: Page): return p.read()", "FAIL"),
+        ("page = decide()\npage.now()", "PASS"),
+        ("page = decide()\npage.read()", "FAIL"),
+        ("decide().read()", "FAIL"),
+    ] {
+        fs::write(
+            root.join("src/app/cli/main.py"),
+            format!("from app.lib.impl import Page, decide\n{body}\n"),
+        )
+        .unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "REQ", expected);
+        if expected == "FAIL" {
+            assert!(
+                f["details"]["REQ"].to_string().contains("Page.read"),
+                "{}",
+                f["details"]
+            );
+        }
+    }
+}

@@ -143,4 +143,6 @@ def test_review_separates_intent_from_import_evidence(
     assert review["design_intent"][0]["forbidden_responsibilities"] == ["Read files."]
     rule = next(row for row in review["dependency_rules"] if row["id"] == "NO-IO")
     assert rule["target"] == "app.provider.io" and rule["status"] == expected
+    assert rule["provenance"] == ["AD-1.md"] and rule["decided_by"] == "architect"
+    assert rule["rationale"] == "Keep imports local."
     assert "effects" in review["enforcement_scope"]

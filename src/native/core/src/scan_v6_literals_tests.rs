@@ -212,36 +212,6 @@ fn alias_grants_cover_only_proven_local_bindings() {
             "Element",
             "UNKNOWN",
         ),
-        (
-            "alias-constructor",
-            "Element: TypeAlias = etree._Element",
-            "Element\nElement()",
-            "FAIL",
-        ),
-        (
-            "alias-member",
-            "Element: TypeAlias = etree._Element",
-            "Element as Local\nLocal.other()",
-            "FAIL",
-        ),
-        (
-            "alias-mixed",
-            "Element: TypeAlias = etree._Element",
-            "Element\nvalue: Element\nElement()",
-            "FAIL",
-        ),
-        (
-            "alias-annotation",
-            "Element: TypeAlias = etree._Element",
-            "Element\nvalue: Element",
-            "PASS",
-        ),
-        (
-            "alias-shadow",
-            "Element: TypeAlias = etree._Element",
-            "Element\ndef run(Element): return Element()",
-            "UNKNOWN",
-        ),
         ("unknown-alias", "Element = resolve()", "Element", "UNKNOWN"),
         (
             "replaced-alias",
@@ -252,6 +222,46 @@ fn alias_grants_cover_only_proven_local_bindings() {
         ("wrong-kind", "class Element: pass", "Element", "FAIL"),
     ] {
         check_alias(name, definition, imported, expected);
+    }
+}
+
+#[test]
+fn alias_use_distinguishes_annotation_operation_and_escape() {
+    for (name, imported, expected) in [
+        ("alias-constructor", "Element\nElement()", "FAIL"),
+        ("alias-member", "Element as Local\nLocal.other()", "FAIL"),
+        ("alias-mixed", "Element\nvalue: Element\nElement()", "FAIL"),
+        ("alias-annotation", "Element\nvalue: Element", "PASS"),
+        (
+            "alias-shadow",
+            "Element\ndef run(Element): return Element()",
+            "UNKNOWN",
+        ),
+        (
+            "alias-decorator",
+            "Element\n@Element\ndef run(): pass",
+            "UNKNOWN",
+        ),
+        (
+            "alias-base",
+            "Element\nclass Child(Element): pass",
+            "UNKNOWN",
+        ),
+        ("alias-escape", "Element\nctor = Element\nctor()", "UNKNOWN"),
+        ("alias-list", "Element\nvalue: list[Element]", "PASS"),
+        (
+            "alias-argument",
+            "Element\nvalue: factory(Element)",
+            "UNKNOWN",
+        ),
+        ("alias-index", "Element\nElement[0]", "FAIL"),
+    ] {
+        check_alias(
+            name,
+            "Element: TypeAlias = etree._Element",
+            imported,
+            expected,
+        );
     }
 }
 

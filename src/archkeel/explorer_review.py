@@ -259,16 +259,7 @@ def _enforcement_scope(
             continue
         for rule in rules:
             if isinstance(rule, dict) and rule.get("kind") == "forbidden_dependency":
-                selectors.append(
-                    {
-                        **{
-                            k: v
-                            for k, v in rule.items()
-                            if k not in ("rationale", "provenance", "decided_by")
-                        },
-                        "status": statuses.get(rule.get("id")),
-                    }
-                )
+                selectors.append({**rule, "status": statuses.get(rule.get("id"))})
     return {
         "design_intent": intent,
         "dependency_rules": selectors,

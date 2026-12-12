@@ -16,3 +16,7 @@ An effect change also changes the operation witness.
 Do not track a common name such as `files` globally. It would flag unrelated object members.
 The native collector tests in `hazards_importers_tests.rs` check the dependency records, alias, missing binding,
 unrelated member, re-export, annotation, resource lookup, metadata, write and loader controls.
+
+A written import outside the scan roots can expose a binding. Check the same repository
+snapshot for named, renamed, star and module imports before removing a window. An
+unrelated member keeps the local proof intact. The proof indexes written bindings once.

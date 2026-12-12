@@ -27,16 +27,19 @@ pub(super) fn check(
     holds: &mut Vec<Reason>,
 ) -> UsesAudit {
     let mut audit = UsesAudit::default();
-    let opaque_types: HashMap<(&str, &str), ()> = model
+    let mut opaque_types: HashMap<&str, Vec<String>> = HashMap::new();
+    for spec in model
         .declared_types()
         .iter()
         .filter(|t| t.lifecycle.is_none() && t.kind == DeclaredTypeKind::Opaque)
-        .filter_map(|t| {
-            t.binding
-                .as_deref()
-                .map(|b| ((t.component.as_str(), b), ()))
-        })
-        .collect();
+    {
+        if let Some(binding) = &spec.binding {
+            opaque_types
+                .entry(&spec.component)
+                .or_default()
+                .push(binding.replacen(':', ".", 1));
+        }
+    }
 
     for graph in model.graph().evidence_all() {
         let symbols = model.profile_symbols(graph);
@@ -107,7 +110,7 @@ fn check_symbol_edges(
     rule_id: &str,
     model: &Model,
     symbols: &Symbols,
-    opaque_types: &HashMap<(&str, &str), ()>,
+    opaque_types: &HashMap<&str, Vec<String>>,
     violations: &mut Vec<Violation>,
     holds: &mut Vec<Reason>,
     audit: &mut UsesAudit,
@@ -161,7 +164,7 @@ fn check_symbol_edges(
             req,
             member,
             owner_entity,
-            target_comp.label().as_text(),
+            target_comp,
             opaque_types,
             &aliases,
         ) {
@@ -242,12 +245,27 @@ fn check_member_permission(
     requirement: Option<&Requirement>,
     member: &SymbolEntity,
     owner_entity: &SymbolEntity,
-    target_label: &str,
-    opaque_types: &HashMap<(&str, &str), ()>,
+    target: &Component,
+    opaque_types: &HashMap<&str, Vec<String>>,
     aliases: &ReexportAliases,
 ) -> Permission {
     let member_short = short_name_of(&member.name);
     let owner_short = short_name_of(&owner_entity.name);
+    if member.kind == EntityKind::Method {
+        match method_matches(
+            target.planned().iter().flatten(),
+            member,
+            member_short,
+            owner_entity,
+            aliases,
+        ) {
+            Some(true) => {
+                return Permission::Denied(format!("planned:{owner_short}.{member_short}"))
+            }
+            None => return Permission::Ambiguous,
+            Some(false) => {}
+        }
+    }
     if let Some(requirement) = requirement.filter(|grant| !grant.uses().is_empty()) {
         let mut ambiguous = false;
         let mut matched: Option<&MemberUse> = None;
@@ -262,7 +280,7 @@ fn check_member_permission(
             }
         }
         let through_match = if member.kind == EntityKind::Method {
-            method_in_through(
+            method_matches(
                 requirement.operation_and_module_ports(),
                 member,
                 member_short,
@@ -284,9 +302,9 @@ fn check_member_permission(
     }
     if member.kind == EntityKind::Attribute {
         let opaque_bindings = opaque_types
-            .keys()
-            .filter(|&&(comp, _)| comp == target_label)
-            .map(|&(_, binding)| binding.replacen(':', ".", 1));
+            .get(target.label().as_text())
+            .into_iter()
+            .flatten();
         return match any_equivalent(aliases, opaque_bindings, &owner_entity.name) {
             Some(true) => Permission::Denied(format!("opaque:{owner_short}.{member_short}")),
             None => Permission::Ambiguous,
@@ -360,12 +378,12 @@ fn member_use_matches(
 
 fn any_equivalent(
     aliases: &ReexportAliases,
-    candidates: impl IntoIterator<Item = String>,
+    candidates: impl IntoIterator<Item = impl AsRef<str>>,
     target: &str,
 ) -> Option<bool> {
     let mut ambiguous = false;
     for candidate in candidates {
-        match aliases.equivalent(&candidate, target) {
+        match aliases.equivalent(candidate.as_ref(), target) {
             Some(true) => return Some(true),
             None => ambiguous = true,
             Some(false) => {}
@@ -374,7 +392,7 @@ fn any_equivalent(
     (!ambiguous).then_some(false)
 }
 
-fn method_in_through<'a>(
+fn method_matches<'a>(
     through: impl Iterator<Item = &'a Selector>,
     member: &SymbolEntity,
     member_short: &str,

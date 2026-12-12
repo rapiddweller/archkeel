@@ -16,7 +16,7 @@ use ruff_text_size::{Ranged, TextSize};
 use super::member_index::{builtin_type_name, container_kind, ModuleBinding, TypeRef};
 use super::member_scope::{AttributeUses, Context, LocalBindings};
 
-/// Resolve deterministic member accesses and method calls within one function source.
+/// Resolve deterministic member accesses and method calls within a module or function body.
 pub(super) struct MemberResolver<'a> {
     pub context: &'a Context,
     pub module: &'a str,
@@ -187,13 +187,21 @@ impl MemberResolver<'_> {
                 return Some(TypeRef::Named(cls.to_owned()));
             }
         }
+        // A sole assignment cannot supply a receiver before its initializer finishes.
+        let value = self.bindings.local_values.get(name);
+        if value.is_some_and(|expr| expr.end() > pos) {
+            return None;
+        }
         if let Some(ann) = self.bindings.local_annotations.get(name) {
+            if ann.end() > pos {
+                return None;
+            }
             return self.resolve_type_expr(ann, self.module, self.annotation_hidden);
         }
         if !seen.insert(name.to_owned()) {
             return None;
         }
-        let found = if let Some(val) = self.bindings.local_values.get(name) {
+        let found = if let Some(val) = value {
             // An unannotated `x = C()` keeps `x.m()` without a constructor-inferred target
             // (`python_tests.rs`); direct `C().m()`, `x: C = C()`, and typed returns still resolve.
             if self.is_direct_class_constructor(val) {

@@ -86,8 +86,12 @@ pub(in crate::survey) struct Uses<'a> {
 
 impl<'a> Uses<'a> {
     pub(in crate::survey) fn of(node: &'a StmtFunctionDef) -> Self {
+        Self::in_body(&node.body)
+    }
+
+    pub(super) fn in_body(body: &'a [Stmt]) -> Self {
         let mut found = Uses::default();
-        found.visit_body(&node.body);
+        found.visit_body(body);
         found
     }
 
@@ -102,7 +106,7 @@ impl<'a> Uses<'a> {
 
 /// True for a test that is false whenever it is evaluated: `False`, `0`, `None`, `""`,
 /// `TYPE_CHECKING` and `typing.TYPE_CHECKING`.
-fn never(test: &Expr) -> bool {
+pub(super) fn never(test: &Expr) -> bool {
     match test {
         Expr::BooleanLiteral(node) => !node.value,
         Expr::NoneLiteral(_) => true,

@@ -32,7 +32,8 @@ A computed prefix, argument or index keeps the binding undecided. An unread or r
 The linked Python collector tracks direct calls, member access and indexing on a uniquely imported name.
 Any such operation prevents an alias-only grant from covering that import, including mixed use.
 Ambiguous local bindings or missing collector evidence leave the grant undecided.
-This evidence stays off the wire and does not track indirect operations through assignments.
+A bare value used as a decorator, a class base or an assignment can escape. Keep it undecided.
+The binding evidence stays off the wire. The collector does not follow indirect operations.
 
 **Checks.** `alias_grants_cover_only_proven_local_bindings` exercises the collector, native grant and rule.
 `an_alias_needs_an_explicit_grant_and_exposes_no_members` checks signature-only access and forbidden members.

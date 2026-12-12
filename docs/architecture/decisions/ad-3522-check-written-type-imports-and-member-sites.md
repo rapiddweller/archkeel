@@ -36,3 +36,9 @@ A possible write to a local module invalidates the receiver evidence from its im
 Use the survey's existing set of escaped modules for both direct and module-qualified bindings.
 The set covers the whole module. A write to another name can thus hold a receiver.
 Tests compare direct assignment and `setattr` with an unchanged facade for both spellings.
+
+Module statements and function bodies use the same member resolver. A module is the source
+of a module-level access. It has no function definition ID. Keep bound but unresolved
+receivers open, including uses before assignment and after replacement. This inventory does
+not cover arbitrary expressions or unknown names without a module binding.
+The tests in declared_tests.rs and scan_method_tests.rs check both collection and enforcement.

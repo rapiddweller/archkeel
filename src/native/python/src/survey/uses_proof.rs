@@ -269,6 +269,19 @@ pub(super) fn unproven<'m>(
     let reads: Vec<(&str, Reads)> = modules
         .map(|(module, binders)| (module.name.as_str(), Reads::of(module, binders)))
         .collect();
+    let classes: HashSet<_> = reads.iter().flat_map(|(_, r)| &r.classes).collect();
+    let mut references: HashMap<&str, Vec<(&str, &Reads)>> = HashMap::new();
+    let mut reflective = HashSet::new();
+    for &(module, ref uses) in &reads {
+        if uses.dynamic {
+            reflective.insert(module);
+        }
+        for name in uses.names.union(&uses.qualified) {
+            if classes.contains(name) && uses.may_name_foreign_class(name) {
+                references.entry(name).or_default().push((module, uses));
+            }
+        }
+    }
     let mut found = Unproven::default();
     for module in stars {
         found
@@ -290,7 +303,7 @@ pub(super) fn unproven<'m>(
     for (name, own) in &reads {
         let dynamic = own.dynamic
             || (importers.get(name).into_iter().flatten())
-                .any(|importer| reads.iter().any(|(m, r)| m == importer && r.dynamic));
+                .any(|importer| reflective.contains(importer));
         if dynamic {
             let cause = "a module reads it by reflection (`getattr`, `vars`, `type`, `__class__`, `__dict__`)";
             found.modules.entry((*name).to_owned()).or_insert(cause);
@@ -316,9 +329,11 @@ pub(super) fn unproven<'m>(
                     && imports.get(&(m, class.as_str())).map(Vec::as_slice)
                         == Some([(*name, Some(class.as_str()))].as_slice())
             };
-            let named_elsewhere = reads
-                .iter()
-                .any(|(m, r)| m != name && r.may_name_foreign_class(class) && !construction(m, r));
+            let named_elsewhere = references
+                .get(class.as_str())
+                .into_iter()
+                .flatten()
+                .any(|(m, r)| m != name && !construction(m, r));
             let cause = if named_elsewhere {
                 "the class is named in another module"
             } else if own.exposed.contains(class) {

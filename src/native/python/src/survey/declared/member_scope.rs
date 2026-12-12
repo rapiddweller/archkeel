@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! AST extraction of non-call attribute reads, comprehension iterables, and sole local bindings
-//! inside a Python function body.
+//! inside a module or function body.
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,6 +19,7 @@ use ruff_text_size::{Ranged, TextSize};
 use super::super::found::Found;
 use super::super::members::method_kind;
 use super::super::reader::Reader;
+use super::super::scope::never;
 use super::member_index::{direct_import, resolve_reexports, top_level, MemberIndex, Sym};
 use crate::module::Module;
 use crate::survey::binders::Binders;
@@ -157,6 +158,7 @@ pub(super) fn record<D>(
     );
     let mut subjects = vec![qualname.to_owned(), module.name.clone()];
     subjects.sort();
+    subjects.dedup();
     Record {
         id: FactId::new(id),
         evidence_class: EvidenceClass::Fact,
@@ -169,7 +171,7 @@ pub(super) fn record<D>(
     }
 }
 
-/// Non-call `ExprAttribute` reads and comprehension variable sources inside one function body.
+/// Non-call `ExprAttribute` reads and comprehension variable sources inside one body.
 #[derive(Default)]
 pub(super) struct AttributeUses<'a> {
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
@@ -180,10 +182,10 @@ pub(super) struct AttributeUses<'a> {
 }
 
 impl<'a> AttributeUses<'a> {
-    /// Collect all non-call `ExprAttribute` loads and comprehension bindings of `node`.
-    pub(super) fn of(node: &'a StmtFunctionDef) -> Self {
+    /// Collect all non-call `ExprAttribute` loads and comprehension bindings of `body`.
+    pub(super) fn of(body: &'a [Stmt]) -> Self {
         let mut found = Self::default();
-        found.visit_body(&node.body);
+        found.visit_body(body);
         found
     }
 
@@ -351,23 +353,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
     }
 }
 
-fn never(test: &Expr) -> bool {
-    match test {
-        Expr::BooleanLiteral(node) => !node.value,
-        Expr::NoneLiteral(_) => true,
-        Expr::NumberLiteral(node) => match &node.value {
-            ruff_python_ast::Number::Int(value) => value.to_string() == "0",
-            ruff_python_ast::Number::Float(value) => *value == 0.0,
-            ruff_python_ast::Number::Complex { .. } => false,
-        },
-        Expr::StringLiteral(node) => node.value.to_str().is_empty(),
-        Expr::Name(node) => node.id.as_str() == "TYPE_CHECKING",
-        Expr::Attribute(node) => node.attr.as_str() == "TYPE_CHECKING",
-        _ => false,
-    }
-}
-
-/// Parameter annotations and sole local bindings of one function body.
+/// Parameter annotations and sole local bindings of one body.
 pub(super) struct LocalBindings<'a> {
     pub param_annotations: HashMap<&'a str, &'a Expr>,
     pub first_param: Option<&'a str>,
@@ -377,14 +363,13 @@ pub(super) struct LocalBindings<'a> {
 }
 
 impl<'a> LocalBindings<'a> {
-    /// Collect parameter annotations and sole top-level local/loop bindings in `node`.
-    pub(super) fn of(
+    pub(super) fn bind_parameters(
+        &mut self,
         node: &'a StmtFunctionDef,
-        params: &HashSet<String>,
+        bound_names: &HashSet<String>,
         is_method: bool,
         binders: &Binders,
-    ) -> Self {
-        let mut param_annotations = HashMap::new();
+    ) {
         let all_params = node
             .parameters
             .posonlyargs
@@ -396,15 +381,14 @@ impl<'a> LocalBindings<'a> {
             .chain(node.parameters.kwarg.as_deref());
         for param in all_params {
             if let Some(ann) = &param.annotation {
-                param_annotations.insert(param.name.as_str(), &**ann);
+                self.param_annotations.insert(param.name.as_str(), &**ann);
             }
         }
-        let bound = Bound::of(&node.body);
-        let bound_names = bound.names();
         // An assignment can replace a parameter before the access, even inside a branch.
-        param_annotations.retain(|name, _| !bound_names.contains(*name));
+        self.param_annotations
+            .retain(|name, _| !bound_names.contains(*name));
         let bind_receiver = is_method && !is_static_method(node, binders);
-        let first_param = if bind_receiver {
+        self.first_param = if bind_receiver {
             node.parameters
                 .posonlyargs
                 .first()
@@ -414,13 +398,16 @@ impl<'a> LocalBindings<'a> {
         } else {
             None
         };
+    }
+
+    pub(super) fn of(body: &'a [Stmt], bound: &Bound, params: &HashSet<String>) -> Self {
         let mut local_annotations = HashMap::new();
         let mut local_values = HashMap::new();
         let mut loop_iters = HashMap::new();
-        for stmt in &node.body {
+        for stmt in body {
             record_sole_stmt_binding(
                 stmt,
-                &bound,
+                bound,
                 params,
                 &mut local_annotations,
                 &mut local_values,
@@ -428,8 +415,8 @@ impl<'a> LocalBindings<'a> {
             );
         }
         Self {
-            param_annotations,
-            first_param,
+            param_annotations: HashMap::new(),
+            first_param: None,
             local_annotations,
             local_values,
             loop_iters,
