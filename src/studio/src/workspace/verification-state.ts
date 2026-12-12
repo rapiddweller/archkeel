@@ -91,7 +91,9 @@ export function useVerificationState(input: {
     if (verificationHead.kind === "discovery" || v === null) return null;
     const evaluated = v.revision.contract_revision ?? null;
     const contractChanged = checkedRevision != null && evaluated !== null && checkedRevision !== evaluated;
-    const outdated = rescanning || contractChanged || checkedRevision === null;
+    // A failed live read cannot erase an already proven mismatch in the measured inputs.
+    const stale = verificationHead.freshness === "stale" || rescanning || contractChanged;
+    const outdated = stale || checkedRevision === null;
     const unknownIdentity = !verificationHead.identity_known || !evaluated;
     const shownKind = (outdated || unknownIdentity) && verificationHead.kind === "current"
       ? "historical"
@@ -102,7 +104,7 @@ export function useVerificationState(input: {
     return {
       status: v.status,
       kind: shownKind,
-      freshness: checkedRevision === null ? "unknown" : outdated ? "stale" : verificationHead.freshness,
+      freshness: stale ? "stale" : checkedRevision === null ? "unknown" : verificationHead.freshness,
       scope: v.scope,
       parts,
       contractRevision: evaluated,
