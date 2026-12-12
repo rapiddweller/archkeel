@@ -224,11 +224,12 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
         "CYCLES".to_owned(),
         ("no_component_cycles".to_owned(), Conformity::Fail),
     );
+    let model = crate::run_tests::model(&crate::run_tests::contract(&[]), true);
     publication.details.insert(
         "CYCLES".to_owned(),
         vec![
-            ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), |_| None),
-            ViolationDetail::of(&Violation::Cycle(Box::new(empty_path_cycle)), |_| None),
+            ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), &model),
+            ViolationDetail::of(&Violation::Cycle(Box::new(empty_path_cycle)), &model),
         ],
     );
     let parts = Map::from_iter([("mode".into(), json!("verification"))]);

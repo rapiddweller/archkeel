@@ -18,7 +18,7 @@ fn private_import(symbol: Option<&str>) -> Violation {
             evidence: vec!["EVD-1".to_owned()],
         },
         symbol: symbol.map(str::to_owned),
-        source_component: "COMP-CLIENT".to_owned(),
+        source_component: "shop".to_owned(),
         target_component: "COMP-SERVICE".to_owned(),
         target_has_public: true,
     }
@@ -57,7 +57,8 @@ fn a_cycle_names_its_closed_path_in_import_order_and_its_sorted_members() {
             step("root", "argument_markers", &["E1"]),
         ],
     };
-    let detail = ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), |_| None);
+    let model = crate::run_tests::model(&crate::run_tests::contract(&[]), true);
+    let detail = ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), &model);
     assert_eq!(
         detail.source,
         "argument_markers -> build_tools -> root -> tools"
@@ -86,22 +87,22 @@ fn a_cycle_names_its_closed_path_in_import_order_and_its_sorted_members() {
             ("root", "argument_markers", Some("E1"), 1),
         ]
     );
-    assert!(ViolationDetail::of(&private_import(None), |_| None)
+    assert!(ViolationDetail::of(&private_import(None), &model)
         .path
         .is_none());
 }
 
 #[test]
 fn a_private_import_names_its_source_target_symbol_and_evidence() {
-    let named = ViolationDetail::of(&private_import(Some("Secret")), |label| {
-        Some(label.to_owned())
-    });
+    let model = crate::run_tests::model(&crate::run_tests::contract(&[]), true);
+    let named = ViolationDetail::of(&private_import(Some("Secret")), &model);
+    assert_eq!(named.components(), (Some("shop"), None));
     assert_eq!(named.id.as_deref(), Some("VIO-1"));
     assert_eq!(named.fact_ids, ["IMP-1"]);
     assert_eq!(named.source, "app.client");
     assert_eq!(named.target.as_deref(), Some("app.impl:Secret"));
     assert_eq!(named.cause, "missing provider publication");
     assert_eq!(named.evidence, ["EVD-1"]);
-    let module = ViolationDetail::of(&private_import(None), |_| None);
+    let module = ViolationDetail::of(&private_import(None), &model);
     assert_eq!(module.target.as_deref(), Some("app.impl"));
 }
