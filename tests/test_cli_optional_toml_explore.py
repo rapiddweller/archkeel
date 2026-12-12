@@ -256,24 +256,28 @@ def test_explore_discovery_without_toml_delegates_admission_to_core(
     overview = observed["overview"]
     assert isinstance(overview, dict) and overview["artifact"]["kind"] == "discovery"
 
-    # Negative control: ambiguous multi-language repo without archkeel.toml is refused by Core.
-    ambig = tmp_path / "ambig"
-    (ambig / "src" / "app").mkdir(parents=True)
-    (ambig / "pyproject.toml").write_text('[project]\nname = "app"\n', encoding="utf-8")
-    (ambig / "Cargo.toml").write_text(
-        '[package]\nname = "app"\nversion = "0.1.0"\n', encoding="utf-8"
-    )
-    (ambig / "src" / "app" / "__init__.py").write_text("", encoding="utf-8")
-    _commit(ambig)
-    ambig_code, ambig_doc, _, _ = _run_explore_once(
-        ["explore", "--discovery", "--root", str(ambig)],
-        release_core,
-        tmp_path,
-        monkeypatch,
-        capsys,
-    )
-    assert ambig_code == 2, ambig_doc
-    assert "ambiguous project layout" in str(ambig_doc["refusal"])
+    limit = 1 << 20
+    cargo = b'[package]\nname = "app"\nversion = "0.1.0"\n#'
+    for size, reason in [
+        (limit, "ambiguous project layout"),
+        (limit + 1, "Cargo.toml is too large"),
+    ]:
+        ambig = tmp_path / str(size)
+        (ambig / "src" / "app").mkdir(parents=True)
+        (ambig / "pyproject.toml").write_text('[project]\nname = "app"\n', encoding="utf-8")
+        (ambig / "Cargo.toml").write_bytes(cargo.ljust(size))
+        (ambig / "src" / "app" / "__init__.py").touch()
+        _commit(ambig)
+        code, doc, _, observed = _run_explore_once(
+            ["explore", "--discovery", "--root", str(ambig)],
+            release_core,
+            tmp_path,
+            monkeypatch,
+            capsys,
+        )
+        assert code == 2, doc
+        assert reason in str(doc["refusal"])
+        assert not observed
 
 
 def test_studio_dot_opens_target_mode_for_container_root_and_verification_for_root_scan(

@@ -33,8 +33,8 @@ pub(crate) fn reread(
     for input in inputs {
         // AD-538: the path of a listing input ends with `/`; its bytes are the sorted names.
         let bytes = if input.path.ends_with('/') {
-            let text = root.names_of(&input.path);
-            text.map(String::into_bytes)
+            root.names_of(&input.path, true)
+                .map(|names| names.join("\n").into_bytes())
                 .ok_or_else(|| format!("the input {} cannot be read again", input.path))?
         } else {
             match root.read(&input.path, MAX_INPUT_BYTES) {
