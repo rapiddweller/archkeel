@@ -10,22 +10,21 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::data::{CallableData, ClassData, Declared};
+use archkeel_facts::data::{ClassData, Declared};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_facts::nested::{BaseDeclaration, Parameter};
+use archkeel_facts::nested::BaseDeclaration;
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, MemberKind, MethodKind, RelationshipKind, Status,
 };
 use archkeel_facts::{Record, SymbolFact};
-use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
+use ruff_python_ast::{Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
-use serde_json::{Map, Value};
 
 use super::binders::Binders;
 use super::bound::Bound;
 use super::class_writes::ClassWrites;
-use crate::declare::{definition_id, signature};
+use crate::declare::definition_id;
 use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
 use kind::{keep, nested, BaseSite, Frame, Kind, Local, Reading};
@@ -36,6 +35,7 @@ use reader::{header, Reader, Unwritable};
 mod found;
 mod kind;
 mod members;
+mod parameters;
 pub(in crate::survey) mod placeholder;
 mod reader;
 pub(in crate::survey) mod scope;
@@ -169,7 +169,7 @@ impl<'m> Writer<'m, '_> {
         }
         let holder = &self.scan.module.name;
         let header = self.header(node.name.as_str(), holder, None);
-        let fact = self.callable(node, header, None)?;
+        let fact = self.scan.callable(node, header, None);
         let qualname = format!("{holder}.{}", node.name.as_str());
         let id = definition_id(self.scan.module, Def::Function(node), &qualname);
         self.sources.push(Source {
@@ -186,62 +186,6 @@ impl<'m> Writer<'m, '_> {
     /// The header of a declaration: where it is and how its name reads.
     fn header(&self, name: &str, holder: &str, parent: Option<(&str, &str)>) -> Declared {
         header(self.scan.module, (name, holder), parent)
-    }
-
-    /// A function or a method with the text of its signature.
-    fn callable(
-        &mut self,
-        node: &StmtFunctionDef,
-        header: Declared,
-        method: Option<archkeel_facts::vocab::MethodKind>,
-    ) -> Result<SymbolFact, Unwritable> {
-        let mut map = Map::new();
-        // A text that native cannot write leaves the signature unread, not the module: the names
-        // and kinds of the parameters stay, `signature_complete` is false (AD-550) and the written
-        // types ride in the shapes.
-        let text = |expr: Option<&Expr>| self.scan.written_text(expr);
-        let complete = signature(&text, node, &mut map).is_ok();
-        if !complete {
-            map.clear();
-            let lenient = |expr: Option<&Expr>| -> Result<Option<String>, Unwritable> {
-                Ok(self.scan.text(expr).ok().flatten())
-            };
-            signature(&lenient, node, &mut map)?;
-        }
-        let mut data = CallableData::declared(header, method);
-        data.parameters = serde_json::from_value::<Vec<Parameter>>(
-            map.remove("parameters").unwrap_or(Value::Null),
-        )
-        .map_err(|_| Unwritable)?;
-        data.returns = match map.remove("returns") {
-            Some(Value::String(text)) => Some(text),
-            _ => None,
-        };
-        data.is_async = node.is_async.then_some(true);
-        data.signature_complete = Some(complete);
-        // The first positional parameter of an instance method, a class method or a constructor is its receiver.
-        // The collector states it, so that no later step reads a parameter name as a receiver.
-        let has_receiver = matches!(
-            method,
-            Some(
-                archkeel_facts::vocab::MethodKind::Instance
-                    | archkeel_facts::vocab::MethodKind::Class
-                    | archkeel_facts::vocab::MethodKind::Constructor
-            )
-        );
-        if let (true, Some(Value::String(name))) = (has_receiver, map.remove("receiver_parameter"))
-        {
-            data.receiver_parameter = archkeel_facts::nullable::Nullable::Value(name);
-        }
-        if let Some(decorator) = node.decorator_list.first() {
-            if let Expr::Name(name) = &decorator.expression {
-                data.decorators = vec![name.id.to_string()];
-            }
-        }
-        Ok(match method {
-            Some(_) => SymbolFact::Method(data),
-            None => SymbolFact::Function(data),
-        })
     }
 
     /// The written class and its methods; an unproved kind stays absent from the record.
@@ -400,7 +344,7 @@ impl<'m> Writer<'m, '_> {
                 (_, kind) => kind,
             };
             let header = self.header(name, qualname, Some((qualname, id)));
-            let fact = self.callable(function, header, Some(method))?;
+            let fact = self.scan.callable(function, header, Some(method));
             let record = self.record(Def::Function(function), name, qualname, fact)?;
             let own = definition_id(
                 module,

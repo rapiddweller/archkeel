@@ -2,18 +2,23 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! What the definition table (AD-377) and the symbol declarations of the survey (AD-518) read in
-//! the same way: the parameters of a function as text, the visibility of a name and the id of a
-//! definition. Each caller brings its own writer of text.
+//! Python definition identities and name visibility (AD-518).
 
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::nested::VisibilityDetail;
 
 use crate::module::definition::Def;
 use crate::module::{Location, Module};
 
-mod parameters;
-
-pub(crate) use parameters::{signature, visibility};
+pub(crate) fn visibility(name: &str) -> VisibilityDetail {
+    let special = name.starts_with("__") && name.ends_with("__") && name.chars().count() > 4;
+    let private = name.starts_with('_') && !special;
+    VisibilityDetail {
+        kind: if private { "private" } else { "public" }.to_owned(),
+        basis: "convention".to_owned(),
+        spelling: name.to_owned(),
+    }
+}
 
 /// `definition_id`: the qualified name and the location of the `def` or `class` keyword.
 pub(crate) fn definition_id(module: &Module, def: Def<'_>, qualname: &str) -> String {
