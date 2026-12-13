@@ -151,6 +151,57 @@ def test_fit_review_answer_queries_boundary_once_across_shrink_iterations() -> N
     assert fitted["component_boundary"]["outside_view_relationships"] == 500 - shown  # type: ignore[index]
 
 
+def test_large_provider_metadata_does_not_consume_every_access_page() -> None:
+    accesses = [{"id": i, "payload": "x" * 300} for i in range(255)]
+    modules = [{"name": f"module_{i}", "detail": "y" * 160} for i in range(80)]
+    offset = 0
+    sizes: list[int] = []
+    seen: list[int] = []
+    while True:
+        answer = fit_review_answer(
+            {
+                "observed_accesses": accesses[offset : offset + 50],
+                "provider_public_modules": modules,
+                "interface_implementations": [{"name": "api"}],
+            },
+            has_scan=True,
+            grant_count=0,
+            total=len(accesses),
+            offset=offset,
+            scope="scope",
+            scope_desc="pair:consumer->provider",
+            unres_count=0,
+            boundary_for=lambda _: None,
+            scope_params={"consumer": "consumer", "provider": "provider"},
+        )
+        sizes.append(len(json.dumps(answer).encode()))
+        page = answer["observed_accesses"]
+        seen.extend(item["id"] for item in page)
+        assert answer["counts"]["underlying_sites"] == 255
+        assert answer["counts"]["returned_rows"] == len(page)
+        assert answer["counts"]["omitted_relationships"] == 255 - len(page)
+        assert sizes[-1] <= 16 * 1024
+        if offset:
+            assert answer["provider_public_modules"] == []
+            assert answer["drilldown"]["provider_public_modules"]["total"] == len(modules)
+            assert (
+                "does not include observed"
+                in answer["drilldown"]["provider_public_modules"]["note"]
+            )
+            assert answer["interface_implementations"] == []
+            assert answer["interface_implementations_total"] == 1
+            assert answer["drilldown"]["interface_implementations"]["total"] == 1
+        offset += len(page)
+        cursor = answer["next_cursor"]
+        assert cursor == (f"scope:{offset}" if offset < 255 else None)
+        assert answer["truncated"] == (offset < 255 or bool(answer.get("drilldown")))
+        if cursor is None:
+            break
+    assert seen == list(range(255))
+    assert len(sizes) <= 12
+    assert sum(sizes) < 250_000
+
+
 def test_match_indexed_findings_matches_evidence_location_pair_and_preserves_order() -> None:
     findings = [
         {

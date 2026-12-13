@@ -160,6 +160,8 @@ def _build_drilldown(
                     "Read the contract for operation names; query relationship_review with "
                     "provider and interface_operation for each exact definition evidence."
                 )
+            if key is _Bucket.PROVIDER_PUBLIC_MODULES:
+                entry["note"] = "The contract does not include observed module status."
             drilldown[key.value] = entry
     unres_init = initial_totals[_Bucket.UNRESOLVED_SITES]
     unres_cur = len(_bucket_items(answer, _Bucket.UNRESOLVED_SITES))
@@ -439,6 +441,11 @@ def fit_review_answer(
         if isinstance(gaps := answer.get("coverage_gap_count"), int):
             initial_totals[_Bucket.COVERAGE_GAPS] = gaps
     trimmed = False
+    if offset:
+        for key in _FALLBACK_BUCKETS:
+            if _bucket_items(answer, key):
+                answer[key.value] = []
+                trimmed = True
     _refresh_metadata(
         answer,
         has_scan=has_scan,
@@ -454,9 +461,7 @@ def fit_review_answer(
         scope_params=params,
     )
     while len(json.dumps(answer).encode()) > _ANSWER_BYTES:
-        candidates = [k for k in _PRIMARY_BUCKETS if _can_shrink(answer, k)]
-        if not candidates:
-            candidates = [k for k in _FALLBACK_BUCKETS if _can_shrink(answer, k)]
+        candidates = [k for k in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS) if _can_shrink(answer, k)]
         if not candidates:
             break
         heaviest = max(candidates, key=lambda k: _bucket_bytes(answer, k))
