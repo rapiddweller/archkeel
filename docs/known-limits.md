@@ -487,6 +487,8 @@ binding, a same-spelling name in another module, an unannotated position) never 
 FAIL for a wrong binding and the wanted PASS for a right binding are strict xfail: a check that lands
 flips them.
 
+## A facade type position is not always decidable
+
 Supported annotation and re-export forms are defined by
 [boundary tests](https://github.com/rapiddweller/archkeel/blob/4.0.1/tests/test_boundary_types_facades.py) and [rules](rules.md).
 Unproved routes, missing annotations, ambiguous bindings and unsupported shapes
