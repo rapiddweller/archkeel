@@ -7,6 +7,7 @@ doors are written dependencies; windows are run-time choices.
 The contract is the one truth. Use one resolver per language. No cameras.
 Fix the instrument, not user code. Work in hours, not weeks.
 ArchKeel never claims more than it can prove. Results: PASS, CONDITIONAL PASS (approved premises), FAIL, UNKNOWN (evidence or coverage missing); FAIL > UNKNOWN > CONDITIONAL PASS > PASS. Not found is not absent: coverage is evidence. Only `eval` produces verdicts.
+Eval alone decides counting units and verdicts. The Python shell and Studio must not make these decisions again.
 Measure, do not prove: code that needs a long analysis to decide is a window; tell the agent at the site.
 The target has priority: a rule, test or gate that contradicts the model is changed or removed, never worked around; report the contradiction.
 The older rules below describe the current implementation until the rebuild lands.
@@ -75,6 +76,7 @@ reviewer must challenge the result with counter-examples and inspect open review
 findings by ID with the affected code, evidence, correction and verification. Distinguish existing
 findings from regressions. Fix defects in scope at their owner and repeat the affected checks.
 State what you could not verify. An unchecked claim or unresolved defect in scope keeps the task open.
+For Q20, distinguish truncated results (`delivered < total` or `truncated: true`) from proven absence (`total == 0`).
 
 ## The principles
 
@@ -139,6 +141,8 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   interface of B, not its internals. A per-caller `through` list narrows a grant only as a deliberate, visible
   exception with its reason. A shared kernel (FACTS, [AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md))
   needs an explicit architect decision. Every new permission is a visible contract decision with `decided_by`.
+  A type transport in `requires` does not grant access to its members or fields. Member access needs explicit
+  `uses` or an owner method.
 - Why ArchKeel exists: agents write much of the code now, so the beauty and quality of the architecture and the
   implementation matter more. A person and agents use ArchKeel to build beautiful systems of high quality together.
 - When in doubt, decide for a clean object-oriented architecture in the spirit of Java Enterprise
@@ -165,6 +169,8 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   The authorized contract revision is the only normative architecture. Each fact has one authoritative definition (SPOT);
   this binds the contract data model too. An agent never authorizes its own contract change. Parsing or rendering a
   contract is not enforcement. Eval decides conformity by reading the contract. The merge gate enforces the decision.
+  The author, architect and independent reviewer must be distinct. An agent must never change an architect-owned
+  contract node from `decided_by: "architect"` to `decided_by: "agent"`.
 - Never use `git stash`. All worktrees of one repository share one stash list, so a `pop` can apply the work of another session.
 - Report `LOCAL VERIFIED` and `CI-ONLY` as two separate lists.
 - Do not write `shortcut:` code comments. Record a known limit in the decision record of the change or in the PR text under "not done yet".
