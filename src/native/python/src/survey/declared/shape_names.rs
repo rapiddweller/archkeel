@@ -16,13 +16,16 @@ use archkeel_facts::envelope::Target;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::type_shape::{Binding, Unproven};
 use archkeel_facts::{ImportFact, Record};
-use ruff_python_ast::Expr;
+use ruff_python_ast::visitor::{self, Visitor};
+use ruff_python_ast::{Decorator, Expr, Stmt, StmtClassDef};
+use ruff_text_size::Ranged;
 
-use crate::module::first_part;
+use crate::module::{first_part, Module};
+use crate::survey::annotation_forms::inert_annotation;
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 use crate::survey::bound_kind::Kind;
-use crate::survey::class_writes::ClassWrites;
+use crate::survey::class_writes::{future_annotations, ClassWrites};
 use crate::survey::hazards_split::RootShadows;
 
 /// CPython 3.10–3.13 (AD-3954): both metaclasses inherit type's union slots.
@@ -42,10 +45,13 @@ const PLAIN_BASES: [(&str, &str, &[&str]); 2] = [
     ),
 ];
 
-pub(in crate::survey) fn plain_bases(
+pub(in crate::survey) fn plain_annotations(
     minor: PyMinor,
     targets: &[Target],
     (shadows, writes, complete): (&RootShadows, &ClassWrites, bool),
+    imports: &[Record<ImportFact>],
+    sets: (&HashSet<String>, &HashSet<String>),
+    (modules, bounds, written): (&[Module], &[Bound], &HashSet<String>),
 ) -> HashSet<String> {
     let mut bases = HashSet::new();
     if !complete
@@ -67,7 +73,192 @@ pub(in crate::survey) fn plain_bases(
             bases.insert(format!("{module}.{class}"));
         }
     }
+    // CPython 3.11 Lib/dataclasses.py: without slots, _process_class returns cls.
+    if minor.number() != 11
+        || shadows.shadows("dataclasses")
+        || modules.iter().any(|m| first_part(&m.name) == "dataclasses")
+        || ["dataclasses", "dataclass", "_process_class", "__code__"]
+            .iter()
+            .any(|name| writes.can_replace_binding(name))
+    {
+        return bases;
+    }
+    let Some(bindings) = dataclass_bindings(targets, imports, sets) else {
+        return bases;
+    };
+    let mut proven = Vec::new();
+    for (module, bound) in modules.iter().zip(bounds) {
+        let Some(names) = bindings.get(module.name.as_str()) else {
+            continue;
+        };
+        let mut uses = DataclassUses {
+            names,
+            exposed: false,
+        };
+        uses.visit_body(&module.tree.body);
+        if uses.exposed {
+            return bases;
+        }
+        if written.contains(&module.name) || names.keys().any(|name| writes.can_write(name)) {
+            continue;
+        }
+        let deferred = future_annotations(&module.tree);
+        for stmt in &module.tree.body {
+            let Stmt::ClassDef(node) = stmt else { continue };
+            if bound.sole(node.name.as_str(), node.start())
+                && !writes.can_write(node.name.as_str())
+                && dataclass(node, names, deferred)
+            {
+                proven.push(format!("{}.{}", module.name, node.name));
+            }
+        }
+    }
+    bases.extend(proven);
     bases
+}
+
+#[derive(PartialEq, Eq)]
+enum DataclassBinding {
+    Module,
+    Factory,
+}
+
+type Bindings<'a> = HashMap<&'a str, DataclassBinding>;
+
+fn dataclass_bindings<'a>(
+    targets: &[Target],
+    imports: &'a [Record<ImportFact>],
+    (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
+) -> Option<HashMap<&'a str, Bindings<'a>>> {
+    let standard: HashSet<_> = targets
+        .iter()
+        .filter_map(|target| match target {
+            Target::Builtin { name, .. } if name == "dataclasses" => Some(target.import_id()),
+            _ => None,
+        })
+        .collect();
+    let mut bindings = HashMap::<_, Bindings>::new();
+    for record in imports {
+        let data = record.payload().data();
+        if data.target_module.as_str() != "dataclasses" {
+            continue;
+        }
+        let id = record.fact_id().as_str();
+        if !standard.contains(record.fact_id())
+            || !data.module_level_import
+            || data.under_type_checking
+            || data.relative_level != 0
+            || !sole.contains(id)
+            || ambiguous.contains(id)
+        {
+            return None;
+        }
+        let kind = match data.symbol.as_deref() {
+            None => DataclassBinding::Module,
+            Some("dataclass") => DataclassBinding::Factory,
+            Some("KW_ONLY" | "field" | "replace" | "fields" | "asdict" | "is_dataclass") => {
+                continue
+            }
+            _ => return None,
+        };
+        bindings
+            .entry(data.source_module.as_str())
+            .or_default()
+            .insert(data.binding.as_deref()?, kind);
+    }
+    Some(bindings)
+}
+
+// An escaped module or function exposes the globals that dataclass reads.
+struct DataclassUses<'a> {
+    names: &'a Bindings<'a>,
+    exposed: bool,
+}
+
+impl<'a> Visitor<'a> for DataclassUses<'_> {
+    fn visit_decorator(&mut self, decorator: &'a Decorator) {
+        let factory = match &decorator.expression {
+            Expr::Call(call)
+                if call.arguments.args.is_empty()
+                    && call
+                        .arguments
+                        .keywords
+                        .iter()
+                        .all(|kw| matches!(kw.value, Expr::BooleanLiteral(_))) =>
+            {
+                &*call.func
+            }
+            expr => expr,
+        };
+        if !matches!(factory, Expr::Name(name) if self.names.get(name.id.as_str()) == Some(&DataclassBinding::Factory))
+        {
+            visitor::walk_decorator(self, decorator);
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Call(call) = expr {
+            let direct = matches!(&*call.func, Expr::Attribute(attr)
+                if matches!(attr.attr.as_str(), "fields" | "replace")
+                && matches!(&*attr.value, Expr::Name(name) if self.names.get(name.id.as_str()) == Some(&DataclassBinding::Module)));
+            if direct {
+                self.visit_arguments(&call.arguments);
+                return;
+            }
+        }
+        self.exposed |=
+            matches!(expr, Expr::Name(name) if self.names.contains_key(name.id.as_str()));
+        visitor::walk_expr(self, expr);
+    }
+}
+
+fn dataclass(node: &StmtClassDef, names: &Bindings<'_>, deferred: bool) -> bool {
+    let [decorator] = node.decorator_list.as_slice() else {
+        return false;
+    };
+    let factory = match &decorator.expression {
+        Expr::Call(call) if call.arguments.args.is_empty() => {
+            let [option] = call.arguments.keywords.as_ref() else {
+                return false;
+            };
+            if !option
+                .arg
+                .as_ref()
+                .is_some_and(|arg| arg.as_str() == "frozen")
+                || !matches!(&option.value, Expr::BooleanLiteral(flag) if flag.value)
+            {
+                return false;
+            }
+            &*call.func
+        }
+        expr => expr,
+    };
+    let inert = |expr| deferred || inert_annotation(expr);
+    let fields = node.body.iter().all(|stmt| match stmt {
+        Stmt::Pass(_) => true,
+        Stmt::Expr(expr) => matches!(&*expr.value, Expr::StringLiteral(_)),
+        Stmt::AnnAssign(field) => {
+            matches!(&*field.target, Expr::Name(name) if name.id.starts_with(char::is_alphabetic))
+                && inert(Some(&field.annotation))
+                && field.value.as_deref().is_none_or(|value| {
+                    value.is_literal_expr() || matches!(value, Expr::Tuple(t) if t.elts.is_empty())
+                })
+        }
+        Stmt::FunctionDef(method) => {
+            method.decorator_list.is_empty()
+                && method.type_params.is_none()
+                && inert(method.returns.as_deref())
+                && method.parameters.iter().all(|param| {
+                    param.default().is_none_or(Expr::is_literal_expr) && inert(param.annotation())
+                })
+        }
+        _ => false,
+    });
+    fields
+        && node.arguments.is_none()
+        && node.type_params.is_none()
+        && matches!(factory, Expr::Name(name) if names.get(name.id.as_str()) == Some(&DataclassBinding::Factory))
+        && super::kind::no_annotation_hooks(node)
 }
 
 /// The names that a written type of a function cannot read from the module.
