@@ -451,6 +451,42 @@ The bundled collector has a 300-second deadline unless `[scan] collector_timeout
 raises it. Timeout exits 2 without a complete observation. An older report file is not
 fresh evidence. Match the analyzed project's Python runtime to avoid `runtime_mismatch`.
 
+## A type binding is not checked against signatures
+
+Known limit (#2679, part of #2632). Python only. The Rust comparison matches the last path segment of a
+declared name; it does not read the `binding` either.
+
+A declared type (`opaque`, `record`, `alias`) can carry `binding: "module:Name"`. A `signature_conformity`
+rule does not compare that binding with the annotation of a bound definition. In a signature, a
+declared named type is `Unmapped`: the result is `UNKNOWN` with the text `annotation form not mapped`.
+The check never reads the binding of the type. It also never gives PASS for a named type.
+
+| Contract | Result on DATAMIMIC CE `22a7604b` (`io` binds `ProjectPath`) |
+|---|---|
+| `ProjectPath` → `pathlib:Path` (correct) | 34 PASS, 1 CONDITIONAL_PASS, 2 FAIL, 2 UNKNOWN |
+| `ProjectPath` → `pathlib:PurePosixPath` (wrong) | identical |
+
+The CE contract has no `signature_conformity` rule. The run then holds the gap
+`hygiene:S8 signature conformity` (`contract_hygiene_not_ported`), which is UNKNOWN, not PASS.
+With the rule added, the wrong binding gives the same result as the right one.
+
+What a reader must not conclude: a resolved `binding` is documentation, not evidence. No rule proves
+that the Python signatures use the bound type.
+
+What is missing for a check (not built; needs an owner decision):
+
+1. The model keeps only the annotation text of a parameter. The Python collector already writes a
+   proven name binding for each position (`TypeShape`, AD-550), but the model drops it.
+2. A bound type is a `module:Name`. A check needs one canonical identity for a bound definition and for
+   an annotation. That includes an alias (`Row = dict[str, object]`, `TypeAlias`) and a re-export.
+   No component owns this identity today.
+3. Whether the rule `signature_conformity` becomes implicit for a tree with bindings, or stays opt-in.
+
+Probes: `tests/test_cli_native_python_binding_conformity.py`. The counter-examples (a wrong
+binding, a same-spelling name in another module, an unannotated position) never give PASS. The wanted
+FAIL for a wrong binding and the wanted PASS for a right binding are strict xfail: a check that lands
+flips them.
+
 ## A facade type position is not always decidable
 
 Supported annotation and re-export forms are defined by
