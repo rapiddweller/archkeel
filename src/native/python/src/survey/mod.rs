@@ -18,6 +18,7 @@ use archkeel_facts::{ConstructFact, GapFact, ImportFact, Record, SymbolFact};
 use archkeel_snapshot::Snapshot;
 use binders::Binders;
 use bound::Bound;
+use declared::shape_names::plain_bases;
 use excluded::Excluded;
 use parse_files::parse_unshadowed;
 use std::collections::{HashMap, HashSet};
@@ -243,8 +244,11 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &ambiguous,
         ((modules, &bounds), &written, &mut evidence),
     );
+    let coverage = (&outside.shadows, &writes, read && !uncertain);
+    let bases = plain_bases(minor, &resolved.targets, coverage);
     let symbols = declarations(
         input,
+        bases,
         &imports,
         (&sole_binders, &ambiguous),
         (&resolved.targets, &written),
@@ -440,13 +444,14 @@ struct Symbols<'a> {
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
 fn declarations<'a>(
     (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
+    bases: HashSet<String>,
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (targets, written): (&[Target], &HashSet<String>),
     (writes, lazy_314, code_index): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols<'a> {
-    let kinds = declared::project(modules, binders, bounds, |_, _| true);
+    let kinds = declared::project(modules, binders, bounds, bases, |_, _| true);
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
     let mut found = Vec::new();
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
@@ -454,19 +459,14 @@ fn declarations<'a>(
         // reads it for a string annotation on every version (AD-802).
         let late = lazy_314 || class_writes::future_annotations(&module.tree);
         let lazy = late.then_some(writes);
-        let mut item = declared::records(
-            module,
-            binders,
-            bound,
-            lazy,
-            (evidence, &kinds, pytest.as_ref()),
-        );
+        let scan = (&mut *evidence, &kinds, pytest.as_ref());
+        let mut item = declared::records(module, binders, bound, lazy, scan);
         item.index = index;
         found.push(item);
     }
     let context = declared::Context::collect(
         (modules, binders),
-        &found,
+        (&found, &kinds),
         imports,
         sets,
         (targets, written),

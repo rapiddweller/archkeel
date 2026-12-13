@@ -19,6 +19,7 @@ use ruff_text_size::Ranged;
 use crate::module::Module;
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
+use crate::survey::class_writes::ClassWrites;
 
 /// The kind of a class with a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,9 +78,11 @@ pub(super) struct Class<'a> {
 /// bind a name to a name of another admitted module (#2129). A class that a module decorates, binds
 /// twice or builds with a keyword is not in it, and neither is a module that a hazard or an escape
 /// withholds. A module that is no admitted module of the scan has no entry: its name gives no kind.
+#[derive(Default)]
 pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
     routes: HashMap<(String, String), (String, String)>,
+    plain_classes: HashSet<String>,
 }
 
 /// The hops that one name follows through re-exports.
@@ -89,11 +92,10 @@ const HOPS: usize = 8;
 const ROUNDS: usize = 16;
 
 impl Project {
-    pub(super) fn empty() -> Project {
-        Project {
-            classes: HashMap::new(),
-            routes: HashMap::new(),
-        }
+    pub(super) fn plain_class(&self, target: &str, writes: &ClassWrites) -> bool {
+        self.plain_classes.contains(target)
+            && !writes.can_write("__bases__")
+            && HOOKS.iter().all(|hook| !writes.can_write(hook))
     }
 
     /// The module that defines `name` of `module`, and the kind of the class, when each hop is a
@@ -118,9 +120,13 @@ pub(crate) fn project(
     modules: &[Module],
     binders: &[Binders],
     bounds: &[Bound],
+    plain_classes: HashSet<String>,
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Project {
-    let mut table = Project::empty();
+    let mut table = Project {
+        plain_classes,
+        ..Project::default()
+    };
     let names: HashSet<&str> = modules
         .iter()
         .enumerate()
@@ -190,10 +196,11 @@ fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), boun
             continue;
         };
         let name = node.name.as_str();
-        let plain = node.decorator_list.is_empty() && bound.sole(name, statement.range().start());
+        if !node.decorator_list.is_empty() || !bound.sole(name, statement.range().start()) {
+            continue;
+        }
         let reading = Reading::top((&module.name, body), bound, binders, (&local, table));
-        let found = of(node, &reading).filter(|_| plain);
-        let Some(class) = found else {
+        let Some(class) = of(node, &reading) else {
             continue;
         };
         let (kind, foreign) = (class.kind, class.foreign);
@@ -205,12 +212,44 @@ fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), boun
                 foreign,
             },
         );
-        grew |= table
+        let new = table
             .classes
             .insert((module.name.clone(), name.to_owned()), kind)
             .is_none();
+        if new && plain_annotation(node, &class, binders, table) {
+            table
+                .plain_classes
+                .insert(format!("{}.{name}", module.name));
+        }
+        grew |= new;
     }
     grew
+}
+
+const HOOKS: [&str; 5] = [
+    "__class_getitem__",
+    "__getitem__",
+    "__or__",
+    "__ror__",
+    "__init_subclass__",
+];
+
+/// `of` has resolved every base. Only a builtin has no binder in the module.
+fn plain_annotation(
+    node: &StmtClassDef,
+    class: &Class<'_>,
+    binders: &Binders,
+    project: &Project,
+) -> bool {
+    let plain = class.bases.iter().all(|base| {
+        matches!(base.expr, Expr::Name(name) if binders.builtin_visible(name.id.as_str())
+            || project.plain_classes.contains(&base.target))
+    });
+    if !plain {
+        return false;
+    }
+    let members = Bound::of(&node.body);
+    HOOKS.iter().all(|name| members.unbound(name))
 }
 
 /// Remember a class of the module body with a record, and its body for the nested classes.

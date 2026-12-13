@@ -10,6 +10,98 @@ use archkeel_facts::{FactData, SymbolFact};
 use super::super::*;
 use crate::module::Module;
 
+fn annotation_held(version: &str, source: &str, use_site: &str, extra: &[(&str, &str)]) -> bool {
+    use crate::survey::targets::tests::survey_version;
+    use archkeel_facts::ConstructFact;
+    use archkeel_snapshot::test_tree::Tree;
+
+    let page = format!("from app.types import Value\nx: {use_site}\n");
+    let mut files = vec![
+        ("src/app/__init__.py", ""),
+        ("src/app/types.py", source),
+        ("src/app/page.py", &page),
+    ];
+    files.extend_from_slice(extra);
+    let survey = survey_version(
+        &Tree::new(&files),
+        (&["src"], "app"),
+        false,
+        (version, &["abc", "enum", "typing"]),
+    );
+    survey.constructs.iter().any(|row| matches!(row.payload(),
+        ConstructFact::UnseenForm(data) if data.owner == "app.page" && data.construct == "any_annotation"))
+}
+
+#[test]
+fn only_verified_standard_bases_keep_the_annotation_proof() {
+    for (version, held) in [
+        ("3.11.0", false),
+        ("3.12.0", false),
+        ("3.13.0", false),
+        ("3.14.0", true),
+    ] {
+        for source in [
+            "from abc import ABC as Root\nclass Base(Root): pass\nclass Value(Base): pass\n",
+            "from typing import Protocol\nclass Value(Protocol): pass\n",
+        ] {
+            assert_eq!(
+                annotation_held(version, source, "Value | int", &[]),
+                held,
+                "{source}, {version}"
+            );
+        }
+    }
+}
+
+#[test]
+fn metaclass_subclasses_and_changed_or_shadowed_bases_keep_the_hold() {
+    let abc = "from abc import ABC\nclass Value(ABC): pass\n";
+    let protocol = "from typing import Protocol\nclass Value(Protocol): pass\n";
+    for (source, site) in [
+        (concat!("from typing import Any\nfrom abc import ABCMeta\n",
+            "class Meta(ABCMeta):\n    def __or__(cls, other): return Any\n",
+            "class Value(metaclass=Meta): pass\n"), "Value | int"),
+        (concat!("from typing import Any\nfrom enum import Enum, EnumType\n",
+            "class Meta(EnumType):\n    def __getitem__(cls, key): return Any\n",
+            "class Value(Enum, metaclass=Meta): pass\n"), "Value[int]"),
+        ("from enum import Enum\nclass Value(Enum): pass\n", "Value[int]"),
+        ("from abc import ABC\nclass Value(ABC):\n    def __class_getitem__(cls, key): return Any\n", "Value[int]"),
+        ("from typing_extensions import Protocol\nclass Value(Protocol): pass\n", "Value"),
+        ("from pydantic import BaseModel\nclass Value(BaseModel): pass\n", "Value"),
+    ] {
+        assert!(annotation_held("3.11.0", source, site, &[]), "{source}");
+    }
+    for (source, path, text) in [
+        (abc, "src/abc.py", "class ABC: pass\n"),
+        (
+            abc,
+            "src/app/change.py",
+            "import sys\nsys.modules['abc'] = fake\n",
+        ),
+        (
+            abc,
+            "src/app/change.py",
+            "import abc\nvars(abc)[key] = replacement\n",
+        ),
+        (
+            abc,
+            "src/app/change.py",
+            "import abc\nabc.ABC = replacement\n",
+        ),
+        (protocol, "src/typing.py", "class Protocol: pass\n"),
+        (
+            protocol,
+            "src/app/change.py",
+            "import typing\ntyping.Protocol = replacement\n",
+        ),
+    ] {
+        assert!(
+            annotation_held("3.11.0", source, "Value | int", &[(path, text)]),
+            "{path}: {text}"
+        );
+    }
+}
+
 fn module(name: &str, text: &str) -> Module {
     let path = format!("{}.py", name.replace('.', "/"));
     Module::new(
@@ -25,7 +117,7 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     let modules: Vec<Module> = files.iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(&modules, &binders, &bounds, |_, _| true);
+    let table = project(&modules, &binders, &bounds, HashSet::new(), |_, _| true);
     let at = modules.iter().position(|m| m.name == name).unwrap();
     let found = records(
         &modules[at],
@@ -79,7 +171,7 @@ fn a_class_with_a_base_of_another_module_keeps_written_members() {
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(&modules, &binders, &bounds, |_, _| true);
+    let table = project(&modules, &binders, &bounds, HashSet::new(), |_, _| true);
     let found = records(
         &modules[1],
         &binders[1],
@@ -104,7 +196,7 @@ fn a_local_subclass_of_a_class_with_a_foreign_base_keeps_written_members() {
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(&modules, &binders, &bounds, |_, _| true);
+    let table = project(&modules, &binders, &bounds, HashSet::new(), |_, _| true);
     let found = records(
         &modules[1],
         &binders[1],
@@ -173,11 +265,15 @@ fn a_module_that_is_not_admitted_gives_no_kind() {
     let modules: Vec<Module> = [BASE, DERIVED].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(&modules, &binders, &bounds, |_, m| m.name != "app.base");
+    let table = project(&modules, &binders, &bounds, HashSet::new(), |_, m| {
+        m.name != "app.base"
+    });
     assert!(table.class("app.base", "Base").is_none());
-    assert!(project(&modules, &binders, &bounds, |_, _| true)
-        .class("app.base", "Base")
-        .is_some());
+    assert!(
+        project(&modules, &binders, &bounds, HashSet::new(), |_, _| true)
+            .class("app.base", "Base")
+            .is_some()
+    );
 }
 
 #[test]

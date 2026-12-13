@@ -15,7 +15,7 @@ fn annotation_bindings_need_evidence_for_each_leaf() {
         ("class Item: pass\n", false),
         (
             "from dataclasses import dataclass as data\n@data(frozen=True)\nclass Item: pass\n",
-            false,
+            true,
         ),
         (
             "from app.other import dataclass\n@dataclass\nclass Item: pass\n",
@@ -47,6 +47,110 @@ fn annotation_bindings_need_evidence_for_each_leaf() {
             hidden,
             "{definition}"
         );
+    }
+}
+
+#[test]
+fn annotation_operators_need_plain_classes_at_the_use_site() {
+    let meta = concat!(
+        "class Meta(type):\n",
+        "    def __or__(cls, other): return Any\n",
+        "    def __ror__(cls, other): return Any\n",
+        "    def __getitem__(cls, key): return Any\n",
+        "class Container(metaclass=Meta): pass\n",
+    );
+    for annotation in [
+        "Container | int",
+        "Container | None",
+        "Union[Container] | int",
+        "int | Container",
+        "Container[int]",
+    ] {
+        assert_held(meta, annotation);
+    }
+    for (hook, annotation) in [
+        ("__class_getitem__", "Container[int]"),
+        ("__or__", "Container | int"),
+        ("__ror__", "int | Container"),
+    ] {
+        let definition = format!("class Container:\n    def {hook}(cls, key): return Any");
+        assert_held(&definition, annotation);
+    }
+    for definition in [
+        "class Container:\n    __getitem__ = lambda self, key: Any",
+        "class Container: pass\nContainer.__class_getitem__ = lambda key: Any",
+        "def replace(cls): return Any\n@final(replace)\nclass Container: pass",
+        "Container = NewType('Container', list[Any])",
+        "Container = TypeVar('Container', bound=list[Any])",
+        "class Container(missing): pass",
+        "class Container(factory()): pass",
+        "class Container(flag=True): pass",
+        "class Base: pass\nclass Base: pass\nclass Container(Base): pass",
+        "class Base(Container): pass\nclass Container(Base): pass",
+    ] {
+        assert_held(definition, "Container");
+    }
+}
+
+fn assert_held(definition: &str, annotation: &str) {
+    let provider = format!("from typing import Any, final, NewType, TypeVar\n{definition}\n");
+    let page =
+        format!("from typing import Union\nfrom app.types import Container\nx: {annotation}\n");
+    let files = [
+        ("src/app/__init__.py", ""),
+        ("src/app/types.py", &provider),
+        ("src/app/page.py", &page),
+    ];
+    let held = hidden_in(&files, "app.page").contains("any_annotation");
+    assert!(held, "{definition}: {annotation}");
+}
+
+#[test]
+fn annotation_bases_need_evidence_across_modules() {
+    for (base, hidden) in [
+        ("class Base(object): pass", false),
+        ("class Base(ValueError): pass", false),
+        ("class Base(unknown): pass", true),
+        ("class M(type): pass\nclass Base(metaclass=M): pass", true),
+        ("class Base:\n    __class_getitem__ = lambda key: Any", true),
+        ("@replace\nclass Base: pass", true),
+    ] {
+        let page = concat!(
+            "from app.types import Base as Parent\n",
+            "class Middle(Parent): pass\nclass Container(Middle): pass\n",
+            "x: Container | int\ny: int | Container\nz: 'Container[int]'\n",
+        );
+        let files = [
+            ("src/app/__init__.py", ""),
+            ("src/app/types.py", base),
+            ("src/app/page.py", page),
+        ];
+        let held = hidden_in(&files, "app.page").contains("any_annotation");
+        assert_eq!(held, hidden, "{base}");
+    }
+}
+
+#[test]
+fn annotation_spelling_does_not_prove_a_library_binding() {
+    for page in [
+        "from wsgiref.types import WSGIEnvironment\nx: WSGIEnvironment\n",
+        "import decimal\nfrom typing import Any\ndecimal.Decimal = Any\nx: decimal.Decimal\n",
+    ] {
+        assert!(hidden_in(&[("src/app/page.py", page)], "app.page").contains("any_annotation"));
+    }
+    let decorator = "from typing import Any\ndef dataclass(cls): return Any\n";
+    let types = "from pydantic.dataclasses import dataclass\n@dataclass\nclass Value: pass\n";
+    for package in [false, true] {
+        let mut files = vec![
+            ("src/pydantic/dataclasses.py", decorator),
+            ("src/app/__init__.py", ""),
+            ("src/app/types.py", types),
+            ("src/app/page.py", "from app.types import Value\nx: Value\n"),
+        ];
+        if package {
+            files.push(("src/pydantic/__init__.py", ""));
+        }
+        assert!(hidden_in(&files, "app.page").contains("any_annotation"));
     }
 }
 

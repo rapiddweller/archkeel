@@ -15,6 +15,7 @@ use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
 
 use super::super::found::Found;
+use super::super::Project;
 use crate::module::Module;
 use crate::survey::binders::Binders;
 
@@ -127,7 +128,7 @@ impl<'a> Context<'a> {
     /// (`sole` and `ambiguous` are the sets of the survey).
     pub(crate) fn collect(
         (modules, binders): (&'a [Module], &'a [Binders]),
-        found: &[Found<'_>],
+        (found, project): (&[Found<'_>], &Project),
         records: &[Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
         (targets, written): (&[Target], &HashSet<String>),
@@ -144,7 +145,7 @@ impl<'a> Context<'a> {
         };
         for module in found {
             for record in &module.records {
-                index.index_record(record, written, writes);
+                index.index_record(record, written, writes, project);
             }
         }
         index.collect_imports(records, (sole, ambiguous), (targets, written));
@@ -163,9 +164,7 @@ impl<'a> Context<'a> {
         for stmt in &module.tree.body {
             let Stmt::ClassDef(node) = stmt else { continue };
             let target = format!("{}.{}", module.name, node.name);
-            let plain = self.class_decorators(&module.name, &node.decorator_list);
             if let Some(sym) = self.symbols.get_mut(&target) {
-                sym.plain_class = sym.class && plain;
                 sym.default_instance = !writer && sym.class && writes.preserves_instance(node);
             }
         }
@@ -176,6 +175,7 @@ impl<'a> Context<'a> {
         record: &Record<SymbolFact>,
         written: &HashSet<String>,
         writes: &ClassWrites,
+        project: &Project,
     ) {
         if top_level(record) {
             let Some(name) = record.payload().fields().qualified_name else {
@@ -193,7 +193,7 @@ impl<'a> Context<'a> {
                 _ => (false, false, None),
             };
             let sym = Sym {
-                plain_class: false,
+                plain_class: class && project.plain_class(name, writes),
                 type_alias: matches!(record.payload(), SymbolFact::TypeAlias(_)),
                 default_instance: false,
                 class,
@@ -318,19 +318,6 @@ impl<'a> Context<'a> {
 }
 
 impl Context<'_> {
-    pub(super) fn class_decorators(
-        &self,
-        module: &str,
-        decorators: &[ruff_python_ast::Decorator],
-    ) -> bool {
-        decorators.iter().all(|decorator| {
-            let expr = &decorator.expression;
-            let callee = expr.as_call_expr().map_or(expr, |call| &call.func);
-            matches!(self.annotation(callee, module, &HashSet::new()),
-                Some(TypeRef::External(name)) if name == "dataclasses.dataclass")
-        })
-    }
-
     // Use the original expression in its declaring scope. Never reparse a rendered signature.
     fn index_annotations(&mut self, module: &Module, found: &Found<'_>) {
         for source in &found.sources {

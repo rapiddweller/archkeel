@@ -12,6 +12,8 @@
 use crate::module::builtin_roles::{self, Role};
 use std::collections::{HashMap, HashSet};
 
+use archkeel_facts::envelope::Target;
+use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::type_shape::{Binding, Unproven};
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::Expr;
@@ -21,6 +23,52 @@ use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 use crate::survey::bound_kind::Kind;
 use crate::survey::class_writes::ClassWrites;
+use crate::survey::hazards_split::RootShadows;
+
+/// CPython 3.10–3.13 (AD-3954): both metaclasses inherit type's union slots.
+/// Generic returns a typing alias. EnumType instead looks up a member by key.
+const PLAIN_BASES: [(&str, &str, &[&str]); 2] = [
+    ("abc", "ABC", &["ABCMeta"]),
+    (
+        "typing",
+        "Protocol",
+        &[
+            "ABCMeta",
+            "_ProtocolMeta",
+            "Generic",
+            "_GenericAlias",
+            "_generic_class_getitem",
+        ],
+    ),
+];
+
+pub(in crate::survey) fn plain_bases(
+    minor: PyMinor,
+    targets: &[Target],
+    (shadows, writes, complete): (&RootShadows, &ClassWrites, bool),
+) -> HashSet<String> {
+    let mut bases = HashSet::new();
+    if !complete
+        || !(10..=13).contains(&minor.number())
+        || shadows.shadows("abc")
+        || writes.can_replace_binding("abc")
+    {
+        return bases;
+    }
+    for (module, class, dependencies) in PLAIN_BASES {
+        if !shadows.shadows(module)
+            && !writes.can_write(module)
+            && !writes.can_write(class)
+            && dependencies.iter().all(|name| !writes.can_write(name))
+            && targets
+                .iter()
+                .any(|target| matches!(target, Target::Builtin { name, .. } if name == module))
+        {
+            bases.insert(format!("{module}.{class}"));
+        }
+    }
+    bases
+}
 
 /// The names that a written type of a function cannot read from the module.
 #[derive(Default)]

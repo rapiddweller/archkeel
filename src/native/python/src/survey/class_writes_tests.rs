@@ -17,7 +17,7 @@ fn writes(source: &str) -> ClassWrites {
 /// True when the source shows no change to these names.
 fn holds(source: &str) -> bool {
     let found = writes(source);
-    !found.namespace && !found.can_write("Any") && !found.can_write("typing")
+    !found.opens_namespace() && !found.can_write("Any") && !found.can_write("typing")
 }
 
 #[test]

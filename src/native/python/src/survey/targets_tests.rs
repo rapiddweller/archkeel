@@ -13,23 +13,31 @@ use serde_json::json;
 use super::*;
 use crate::survey::Survey;
 
-/// The survey of a tree with the roots `roots` and the namespace `app`.
 pub(crate) fn surveyed_in(files: &[(&str, &str)], roots: &[&str], namespace: &str) -> Survey {
     survey_of(&Tree::new(files), roots, namespace, false)
 }
 
-/// The survey of an existing tree with the roots `src` and the namespace `app`.
 pub(crate) fn surveyed_at(tree: &Tree) -> Survey {
     survey_of(tree, &["src"], "app", false)
 }
 
 pub(crate) fn survey_of(tree: &Tree, roots: &[&str], namespace: &str, navigation: bool) -> Survey {
+    let stdlib = ["importlib", "json", "os", "sys"];
+    survey_version(tree, (roots, namespace), navigation, ("3.14.0", &stdlib))
+}
+
+pub(crate) fn survey_version(
+    tree: &Tree,
+    (roots, namespace): (&[&str], &str),
+    navigation: bool,
+    (version, stdlib): (&str, &[&str]),
+) -> Survey {
     let raw = json!({
         "protocol_version": "10.0.0",
         "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": roots, "namespace": namespace, "exclude_test_sources": false},
         "resolver": {"language": "python", "phase": "imports", "interpreter": {
-            "version": "3.14.0", "stdlib_module_names": ["importlib", "json", "os", "sys"],
+            "version": version, "stdlib_module_names": stdlib,
             "builtin_module_names": []}},
     });
     let request = decode_python(raw.to_string().as_bytes()).unwrap();
