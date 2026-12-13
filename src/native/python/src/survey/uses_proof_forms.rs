@@ -10,10 +10,18 @@ use ruff_python_ast::{Expr, ExprCall, ExprName, Stmt, StmtClassDef, StmtFunction
 
 use crate::survey::call_count::builtin_exception;
 
+/// Other builtins can add data descriptors, for example `OSError.filename`.
+pub(in crate::survey::uses) fn fixed_base(name: &str) -> bool {
+    matches!(
+        name,
+        "object" | "BaseException" | "Exception" | "ValueError"
+    )
+}
+
 pub(super) fn simple_base(class: &StmtClassDef) -> bool {
     class.arguments.as_ref().is_none_or(|args| {
         args.keywords.is_empty()
-            && matches!(&*args.args, [Expr::Name(base)] if base.id == "object" || builtin_exception(base.id.as_str()))
+            && matches!(&*args.args, [Expr::Name(base)] if fixed_base(base.id.as_str()))
     })
 }
 

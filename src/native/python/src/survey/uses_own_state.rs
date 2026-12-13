@@ -7,7 +7,7 @@
 //!
 //! An attribute write on the receiver of a method is a bounded write of the class when the write
 //! can run no code of another module: the class and its base chain are bounded. A base is bounded
-//! when it is absent, `object`, a builtin name that no import or binding shadows, or a class of the
+//! when it is absent, an unshadowed base with known stores, or a class of the
 //! same module that is bounded itself. A metaclass or another class keyword, a class decorator, or
 //! a `__setattr__` or `__delattr__` in the class makes the write run code that this walk does not
 //! follow: the write stays a window. A base from another module stays a window too, also when the
@@ -16,6 +16,7 @@
 use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
 
 use super::super::module_scopes::{constructed_class, unbound, Scope};
+use super::proof::fixed_base;
 use super::state::Uses;
 
 impl Uses<'_, '_> {
@@ -26,10 +27,12 @@ impl Uses<'_, '_> {
         node: &StmtClassDef,
         scope: &Scope,
     ) -> Result<(), &'static str> {
-        let plain = node.arguments.as_ref().is_none_or(|arguments| {
-            arguments.keywords.is_empty()
-                && arguments.args.iter().all(|base| self.bounded_base(base))
-        });
+        let plain = node.bases().len() <= 1
+            && node.keywords().is_empty()
+            && node
+                .bases()
+                .iter()
+                .all(|base| self.bounded_base(base, scope));
         if self.scopes.len() != 1 {
             return Err("the class is not defined at the module level");
         }
@@ -52,13 +55,22 @@ impl Uses<'_, '_> {
         Ok(())
     }
 
-    fn bounded_base(&self, base: &Expr) -> bool {
+    fn bounded_base(&self, base: &Expr, scope: &Scope) -> bool {
         let Expr::Name(name) = base else {
             return false;
         };
         let name = name.id.as_str();
-        (self.bounded_classes.contains(name) && self.binders.count(name) == Some(1))
-            || unbound(&self.scopes, name)
+        if self.bounded_classes.contains(name) && self.binders.count(name) == Some(1) {
+            return true;
+        }
+        fixed_base(name)
+            && unbound(&self.scopes, name)
+            && !scope.defines("__slots__")
+            && !self.class_writes.can_write_matching(|field| {
+                scope.defines(field)
+                    || field.starts_with("__")
+                    || (name != "object" && field == "args")
+            })
     }
 
     /// A bounded class of the module level can be the base of a later class of the module.

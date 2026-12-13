@@ -6,6 +6,101 @@
 
 use crate::survey::targets::tests::surveyed;
 
+#[test]
+fn a_base_needs_evidence_for_the_store_not_only_a_visible_name() {
+    for (base, members, field, held) in [
+        ("object", "", "x", false),
+        ("Exception", "", "x", false),
+        ("ValueError", "", "x", false),
+        ("Exception", "", "args", true),
+        ("ValueError", "", "__cause__", true),
+        ("OSError", "", "filename", true),
+        ("Unknown", "", "x", true),
+        ("Exception", "    __slots__ = ('other',)\n", "x", true),
+        (
+            "ValueError",
+            "    @property\n    def x(self): return 1\n",
+            "x",
+            true,
+        ),
+        ("Exception, ValueError", "", "x", true),
+    ] {
+        let writer = format!(
+            "class C({base}):\n{members}    def put(self, value):\n        self.{field} = value\n"
+        );
+        let found = surveyed(&[("src/app/writer.py", &writer)]);
+        let line = i64::try_from(writer.lines().count()).unwrap();
+        assert_eq!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.payload().data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/writer.py")
+                    && data.line == Some(line)
+                    && data.runtime_site.is_some()
+            }),
+            held,
+            "{writer}"
+        );
+    }
+}
+
+#[test]
+fn a_project_base_can_intercept_a_write_in_a_child() {
+    for (source, binding, bases) in [
+        (
+            "class B:\n    def __setattr__(self, k, v): pass",
+            "from app.lib import B",
+            "B",
+        ),
+        (
+            "class B:\n    @property\n    def x(self): return 1",
+            "from app.lib import B",
+            "B",
+        ),
+        (
+            "class B:\n    __slots__ = ('other',)",
+            "from app.lib import B",
+            "B",
+        ),
+        (
+            "class Meta(type): pass\nclass B(metaclass=Meta): pass",
+            "from app.lib import B",
+            "B",
+        ),
+        ("class B: pass", "from app.lib import B\nB = other", "B"),
+        (
+            "class B: pass\nclass L(B): pass\nclass R(B): pass",
+            "from app.lib import L, R",
+            "L, R",
+        ),
+        (
+            "def __getattr__(name): return type(name, (), {})",
+            "from app.lib import B",
+            "B",
+        ),
+        (
+            "class B:\n    def __init_subclass__(cls): cls.x = property(int)",
+            "from app.lib import B",
+            "B",
+        ),
+    ] {
+        let writer =
+            format!("{binding}\nclass C({bases}):\n    def put(self):\n        self.x = 1\n");
+        let line = i64::try_from(writer.lines().count()).unwrap();
+        let found = surveyed(&[("src/app/lib.py", source), ("src/app/writer.py", &writer)]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.payload().data();
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/writer.py")
+                    && data.line == Some(line)
+                    && data.runtime_site.is_some()
+            }),
+            "{source} / {writer}"
+        );
+    }
+}
+
 /// True when the last attribute write of the text (`x.name ...`) is a window: the gap sits on
 /// that line, so a gap on another line cannot stand in for it.
 fn writer_window(writer: &str) -> bool {

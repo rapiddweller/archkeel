@@ -27,6 +27,7 @@ use crate::module::Module;
 use super::super::binders::Binders;
 #[path = "uses_proof_forms.rs"]
 mod forms;
+pub(super) use forms::fixed_base;
 use forms::{plain_class, simple_base};
 /// The module and the symbol that an import names.
 pub(in crate::survey) type Origin<'m> = (&'m str, Option<&'m str>);

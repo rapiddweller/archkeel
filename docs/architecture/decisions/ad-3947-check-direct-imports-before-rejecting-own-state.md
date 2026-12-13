@@ -17,3 +17,13 @@ A subclass can supply a descriptor or `__setattr__`. Keep both cases open.
 Also keep aliases, escaped instances, indirect reads and unchecked calls open.
 This excludes callers that mix unrelated imports and producers with arbitrary method bodies.
 The tests in `uses_scope_tests.rs` check both the receiver writes and the routes that expose them.
+
+An unbound name does not prove a builtin base. For a written builtin base, check
+`object`, `BaseException`, `Exception` or `ValueError` only when no binding shadows it.
+Keep special fields, exception `args`, slots and possible class descriptors open.
+Other builtins can add descriptors such as `OSError.filename`. Multiple bases stay open.
+`uses_scope_state_tests.rs` checks these limits and hostile project bases.
+
+Do not add a recursive resolver for project bases. Even a proven base does not
+exclude an unbound method call or access through a module namespace. The CE scan
+still encounters these independent proof limits. A base-only change cannot solve them.

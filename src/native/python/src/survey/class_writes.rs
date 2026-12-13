@@ -114,6 +114,11 @@ impl ClassWrites {
     pub(crate) fn can_write(&self, name: &str) -> bool {
         self.any || self.names.contains(name)
     }
+
+    /// An opaque write can reach any descriptor.
+    pub(super) fn can_write_matching(&self, matches: impl Fn(&str) -> bool) -> bool {
+        self.opens_namespace() || self.names.iter().any(|name| matches(name))
+    }
 }
 
 /// True when the module has `from __future__ import annotations`: its annotations are strings.
