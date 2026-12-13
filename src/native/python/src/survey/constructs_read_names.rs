@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The names of other packages that the survey reads as no `Any` (AD-3950). Each row is a claim
+//! The classes of other packages that the survey reads as no `Any` (AD-3950). Each row is a claim
 //! about code that ArchKeel does not read. The AD states the reason and the version of each group.
 //! A name that is not in the table keeps the hold, also a name of the standard library.
 
@@ -10,14 +10,6 @@
 const KNOWN: &[&str] = &[
     // pydantic 2.10.5: a class.
     "pydantic.BaseModel",
-    // pydantic 2.10.5: `Annotated[<builtin>, Strict()]`.
-    "pydantic.StrictStr",
-    "pydantic.StrictInt",
-    "pydantic.StrictFloat",
-    "pydantic.StrictBool",
-    "pydantic.StrictBytes",
-    // pydantic 2.10.5: a union of `str`, `bool`, `int`, `float`, `None` and itself.
-    "pydantic.JsonValue",
     // lxml 5.3.1: a class.
     "lxml.etree._Element",
     // Standard library: each name is a class in Python 3.10 to 3.13 (`inspect.isclass`).

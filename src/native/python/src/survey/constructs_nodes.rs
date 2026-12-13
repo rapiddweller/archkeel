@@ -117,9 +117,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             self.rows.owner.push_str(name);
         }
         match stmt {
-            Stmt::TypeAlias(node) => {
-                self.annotation(&node.value);
-            }
+            Stmt::TypeAlias(node) => self.type_alias(&node.name, &node.value),
             Stmt::Expr(node) if ignores::supported_call(&node.value) => self.type_ignore(stmt),
             Stmt::Assign(_) | Stmt::Return(_) => self.type_ignore(stmt),
             Stmt::AnnAssign(node) => {
@@ -130,7 +128,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                     .as_deref()
                     .filter(|_| self.types.type_alias(&node.annotation, self.binders))
                 {
-                    self.annotation(value);
+                    self.type_alias(&node.target, value);
                 }
             }
             _ => {}
@@ -246,6 +244,17 @@ impl Walk<'_> {
         );
     }
 
+    fn type_alias(&mut self, target: &Expr, value: &Expr) {
+        let result = self.annotation(value);
+        if !result.found && !result.unread && self.rows.owner == self.rows.module.name {
+            if let Expr::Name(name) = target {
+                self.types
+                    .checked
+                    .insert(format!("{}.{}", self.rows.owner, name.id));
+            }
+        }
+    }
+
     fn annotation(&mut self, annotation: &Expr) -> super::annotation::Result {
         let owner = self
             .rows
@@ -260,7 +269,6 @@ impl Walk<'_> {
             &self.aliases,
             self.binders,
             &self.types,
-            false,
         );
         if result.unread || self.types.shadows.typing() {
             self.rows.hide(Construct::AnyAnnotation, annotation);

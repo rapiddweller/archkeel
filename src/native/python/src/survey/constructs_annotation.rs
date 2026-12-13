@@ -4,7 +4,6 @@
 
 //! The written `Any` names in an annotation.
 
-use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::module::builtin_roles::{self, Role};
@@ -34,7 +33,6 @@ pub(super) fn inspect(
     aliases: &Aliases,
     binders: &Binders,
     types: &Types<'_>,
-    strict: bool,
 ) -> Result {
     let mut walk = Walk {
         types,
@@ -45,7 +43,6 @@ pub(super) fn inspect(
         at: annotation.start(),
         result: Result::default(),
         depth: 0,
-        strict,
     };
     walk.visit_expr(annotation);
     walk.result
@@ -60,27 +57,41 @@ struct Walk<'a> {
     at: TextSize,
     result: Result,
     depth: usize,
-    /// The value of an alias: a name is proven from it, so its `|` may hold no code of the project.
-    strict: bool,
 }
 
 /// A name that an import binds, with the scope of the import and the range of its body.
 type Bound = (String, String, Option<TextRange>);
 
 pub(super) struct Types<'a> {
-    /// The qualified names that the project proves are no `Any`: classes, aliases, type variables.
-    pub(super) checked: &'a RefCell<HashSet<String>>,
+    pub(super) checked: HashSet<String>,
+    /// The classes of the project that `proven` reads as no `Any`.
+    pub(super) classes: &'a std::cell::RefCell<HashSet<String>>,
+    /// The first part of the name of each scanned module.
+    pub(super) scanned: &'a HashSet<String>,
     pub(super) names: Names<'a>,
     pub(super) context: &'a crate::survey::declared::Context<'a>,
     pub(super) shadows: &'a crate::survey::hazards_split::RootShadows,
-    /// The first part of the name of each scanned module.
-    pub(super) scanned: &'a HashSet<String>,
 }
 
 impl Types<'_> {
     /// A source root supplies the package `root`: a scanned module has its name, or a root holds it.
     pub(super) fn supplied(&self, root: &str) -> bool {
         self.scanned.contains(root) || self.shadows.shadows(root)
+    }
+
+    /// A class that is proven, or in the table of the names that the survey reads.
+    pub(super) fn class_known(&self, target: &str) -> bool {
+        let Some((module, symbol)) = target.rsplit_once('.') else {
+            return false;
+        };
+        let proven = self.classes.borrow();
+        proven.contains(target)
+            || self
+                .context
+                .resolve(symbol, module, &HashSet::new())
+                .is_some_and(|(defined, _)| proven.contains(&defined))
+            || (!self.supplied(crate::module::first_part(target))
+                && super::read_names::contains(target))
     }
 
     pub(super) fn binding(&self, expr: &Expr, binders: &Binders) -> Option<String> {
@@ -102,12 +113,6 @@ impl Types<'_> {
         }
     }
 
-    /// A written generic that the survey reads: its `__class_getitem__` is no code of the project.
-    pub(super) fn library_binding(&self, expr: &Expr, binders: &Binders) -> bool {
-        self.binding(expr, binders)
-            .is_some_and(|target| self.library(&target))
-    }
-
     pub(super) fn type_alias(&self, expr: &Expr, binders: &Binders) -> bool {
         annotation_forms::alias_marker(expr, |marker| {
             matches!(
@@ -121,33 +126,28 @@ impl Types<'_> {
         let Some(target) = self.binding(expr, binders) else {
             return false;
         };
-        if self.checked.borrow().contains(&target) {
+        if self.checked.contains(&target) {
             return true;
         }
         let Some((module, symbol)) = target.rsplit_once('.') else {
             return false;
         };
-        if let Some((defined, sym)) = self.context.resolve(symbol, module, &HashSet::new()) {
-            if sym.plain_class || self.checked.borrow().contains(&defined) {
-                return true;
-            }
-        }
-        self.library(&target)
-    }
-
-    /// A name of another package that the survey reads: never a class of the project.
-    fn library(&self, target: &str) -> bool {
-        let Some((module, symbol)) = target.rsplit_once('.') else {
-            return false;
-        };
-        let root = crate::module::first_part(target);
-        if self.supplied(root) {
-            return false;
-        }
-        if super::read_names::contains(target) {
+        if self
+            .context
+            .resolve(symbol, module, &HashSet::new())
+            .is_some_and(|(defined, sym)| {
+                sym.plain_class || self.classes.borrow().contains(&defined)
+            })
+        {
             return true;
         }
-        if shapes::collection(target).is_some() {
+        if self.supplied(crate::module::first_part(&target)) {
+            return false;
+        }
+        if super::read_names::contains(&target) {
+            return true;
+        }
+        if shapes::collection(&target).is_some() {
             return true;
         }
         matches!(
@@ -171,9 +171,6 @@ impl Types<'_> {
                     | "TypeIs"
                     | "Concatenate"
                     | "LiteralString"
-                    | "SupportsIndex"
-                    | "SupportsInt"
-                    | "SupportsFloat"
             ) | (
                 "collections.abc",
                 "Callable"
@@ -293,10 +290,6 @@ impl Walk<'_> {
             self.result.unread = true;
             return false;
         }
-        // A class of the project can return `Any` from `__class_getitem__`.
-        if !annotated && !self.generic(&node.value) {
-            self.result.unread = true;
-        }
         true
     }
 
@@ -322,28 +315,6 @@ impl Walk<'_> {
                 && self.binders.annotation_count(id) == Some(0);
             self.result.unread |= !plain && !self.types.known(expr, self.binders);
         }
-    }
-
-    /// An operand of `|` that no code of the project can handle.
-    fn operand(&self, expr: &Expr) -> bool {
-        match expr {
-            Expr::NoneLiteral(_) | Expr::BinOp(_) | Expr::Subscript(_) => true,
-            Expr::Name(_) | Expr::Attribute(_) => self.generic(expr),
-            _ => false,
-        }
-    }
-
-    fn generic(&self, value: &Expr) -> bool {
-        if let Expr::Name(name) = value {
-            let id = name.id.as_str();
-            let plain = (builtin_roles::has(id, Role::ANNOTATION)
-                || crate::survey::call_count::builtin_exception(id))
-                && self.binders.annotation_count(id) == Some(0);
-            if plain && !self.parameter(id) {
-                return true;
-            }
-        }
-        self.types.library_binding(value, self.binders)
     }
 
     fn any_attribute(&mut self, attr: &ExprAttribute) {
@@ -374,13 +345,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             Expr::Attribute(_) if self.types.known(expr, self.binders) => false,
             Expr::NoneLiteral(_) | Expr::EllipsisLiteral(_) => false,
             Expr::List(_) | Expr::Tuple(_) | Expr::Starred(_) => true,
-            Expr::BinOp(op) if op.op == ruff_python_ast::Operator::BitOr => {
-                // A metaclass of the project can return `Any` from `__or__` or `__ror__`.
-                if self.strict && !(self.operand(&op.left) && self.operand(&op.right)) {
-                    self.result.unread = true;
-                }
-                true
-            }
+            Expr::BinOp(op) if op.op == ruff_python_ast::Operator::BitOr => true,
             _ => {
                 self.result.unread = true;
                 true

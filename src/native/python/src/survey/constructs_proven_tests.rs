@@ -2,169 +2,123 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the proof that a name in a written type is no `Any` (AD-3950). A name that the survey
-// cannot read keeps the `unseen_form` record of its module; a name that it reads does not.
+// Consumer: the proof that a bare class name in a written type is no `Any` (AD-3950). A name that
+// the survey cannot read keeps the `unseen_form` record of its module.
 
 use archkeel_facts::ConstructFact;
 
 use crate::survey::targets::tests::surveyed;
 
-/// Whether `app.page` carries an `unseen_form` record of `any_annotation`, with `types` as `app.types`.
-fn hidden(types: &str, page: &str) -> bool {
-    let found = surveyed(&[
-        ("src/app/__init__.py", ""),
-        ("src/app/types.py", types),
-        ("src/app/page.py", page),
-    ]);
+fn hidden_in(files: &[(&str, &str)]) -> bool {
+    let found = surveyed(files);
     found.constructs.iter().any(|record| {
         matches!(record.payload(), ConstructFact::UnseenForm(data)
             if data.owner == "app.page" && data.construct == "any_annotation")
     })
 }
 
-const USE: &str = "from app.types import Value\nx: Value\n";
+/// Whether `app.page` carries the record, with `types` as `app.types` and `x: Value` in the page.
+fn hidden(types: &str) -> bool {
+    hidden_in(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/types.py", types),
+        ("src/app/page.py", "from app.types import Value\nx: Value\n"),
+    ])
+}
 
 #[test]
-fn a_name_that_holds_no_any_is_read_across_modules() {
+fn a_class_without_decorator_or_keyword_and_with_read_bases_is_read() {
     for types in [
-        "Value = list[str]\n",
-        "Value = int | None\n",
-        "from typing import Annotated\nValue = Annotated[str, 'meta']\n",
-        "from typing import TypeAlias\nValue: TypeAlias = dict[str, int]\n",
-        "type Value = tuple[int, ...]\n",
-        "from typing import Union\nValue = Union[int, 'Value']\n",
-        "Value = int | list['Value']\n",
-        "Inner = int\nValue = list[Inner]\n",
-        "from collections.abc import Mapping\nValue = Mapping[str, list[int]]\n",
-        "from typing import Optional\nValue = Optional[dict[str, int]]\n",
-        "from typing import TypeVar\nValue = TypeVar('Value')\n",
-        "from pydantic import StrictInt, StrictStr\nValue = StrictStr | StrictInt\n",
-        "from pydantic import StrictStr, Field\nfrom typing import Annotated\nValue = Annotated[StrictStr, Field(min_length=1)]\n",
-        "from pydantic import BaseModel, JsonValue\nValue = list[JsonValue | BaseModel]\n",
         "class Value: pass\n",
-        "from typing import Protocol, runtime_checkable\n@runtime_checkable\nclass Value(Protocol): ...\n",
-        "from pydantic.dataclasses import dataclass\n@dataclass(frozen=True)\nclass Value: pass\n",
+        "class Value(Exception): pass\n",
+        "class Base: pass\nclass Value(Base): pass\n",
+        "from pydantic import BaseModel\nclass Value(BaseModel): pass\n",
+        "from collections import OrderedDict\nclass Value(OrderedDict): pass\n",
     ] {
-        assert!(!hidden(types, USE), "{types}");
+        assert!(!hidden(types), "{types}");
     }
 }
 
 #[test]
-fn an_alias_of_an_alias_in_another_module_is_read() {
-    let found = surveyed(&[
+fn a_class_of_another_module_is_read_as_a_base() {
+    let files = [
         ("src/app/__init__.py", ""),
-        ("src/app/a.py", "Inner = int\n"),
+        ("src/app/base.py", "class Base: pass\n"),
         (
-            "src/app/b.py",
-            "from app.a import Inner\nOuter = list[Inner]\n",
+            "src/app/types.py",
+            "from app.base import Base\nclass Value(Base): pass\n",
         ),
-        ("src/app/page.py", "from app.b import Outer\nx: Outer\n"),
-    ]);
-    assert!(found.constructs.iter().all(|record| !matches!(
-        record.payload(),
-        ConstructFact::UnseenForm(data) if data.construct == "any_annotation"
-    )));
+        ("src/app/page.py", "from app.types import Value\nx: Value\n"),
+    ];
+    assert!(!hidden_in(&files));
 }
 
 #[test]
-fn a_standard_library_name_is_read_but_the_typing_modules_are_not() {
-    let read = "import os\nfrom json import JSONDecoder\nx: os.PathLike[str]\ny: JSONDecoder\n";
-    assert!(!hidden("", read));
+fn a_form_that_can_hold_any_keeps_its_hold() {
+    for types in [
+        // The probes of the review of #2694.
+        "from typing import Union\nclass Container: pass\nValue = Union[Container] | int\n",
+        "from typing import final\ndef replace(cls): return __import__('typing').Any\n@final(replace)\nclass Value: pass\n",
+        "class Meta(type):\n    def __or__(cls, other): return __import__('typing').Any\nclass Container(metaclass=Meta): pass\nValue = Container | int\n",
+        "class Container:\n    def __class_getitem__(cls, item): return __import__('typing').Any\nValue = Container[int]\n",
+        "from typing import Any, NewType\nValue = NewType('Value', list[Any])\n",
+        "from typing import Any, TypeVar\nValue = TypeVar('Value', bound=list[Any])\n",
+        "from typing import TypeVar\nValue = TypeVar('Value')\n",
+        // An alias is not read across modules.
+        "Value = list[str]\n",
+        "Value = int | None\n",
+        "from typing import TypeAlias\nValue: TypeAlias = dict[str, int]\n",
+        "type Value = tuple[int, ...]\n",
+        "from typing import Any\nValue = Any\n",
+        "from typing import Any, TypeAlias\nValue: TypeAlias = Any\n",
+        "from typing import Any\ntype Value = Any\n",
+        "from typing import *\nValue = Any\n",
+        // A decorator is not trusted.
+        "from app.other import dataclass\n@dataclass\nclass Value: pass\n",
+        "from pydantic.dataclasses import dataclass\n@dataclass(frozen=True)\nclass Value: pass\n",
+        "class Value: pass\nValue = opaque()\n",
+        // Names of the standard library and of other packages that are no class of the table.
+        "from wsgiref.types import WSGIEnvironment as Value\n",
+        "from json import JSONDecodeError as Value\n",
+        "from pydantic.json_schema import JsonSchemaValue as Value\n",
+        "from pydantic import ConfigDict as Value\n",
+        "from lxml import etree\nValue = etree.XMLSyntaxError\n",
+    ] {
+        assert!(hidden(types), "{types}");
+    }
+}
+
+#[test]
+fn a_wsgi_alias_is_read_as_any_in_the_page() {
     for page in [
-        "from typing_extensions import Foo\nx: Foo\n",
-        "from _typeshed import Incomplete\nx: Incomplete\n",
-        "from typing import Foo\nx: Foo\n",
         "from wsgiref.types import WSGIEnvironment\nx: WSGIEnvironment\n",
         "from wsgiref.types import WSGIApplication\nx: WSGIApplication\n",
         "import wsgiref.types as wsgi\nx: wsgi.WSGIEnvironment\n",
-        "from json import JSONDecodeError\nx: JSONDecodeError\n",
-        "import typing\nx: typing.Foo\n",
+        "from typing_extensions import Foo\nx: Foo\n",
+        "from _typeshed import Incomplete\nx: Incomplete\n",
     ] {
-        assert!(hidden("", page), "{page}");
+        assert!(hidden_in(&[("src/app/page.py", page)]), "{page}");
     }
 }
 
 #[test]
-fn a_name_that_can_hold_any_keeps_its_hold() {
-    for types in [
-        "from typing import Any\nValue = Any\n",
-        "from typing import Any, Annotated\nValue = Annotated[Any, 'meta']\n",
-        "from typing import Any\nValue = 'list[Any]'\n",
-        "from typing import Any, TypeAlias\nValue: TypeAlias = Any\n",
-        "from typing import Any\ntype Value = Any\n",
-        "from typing import Any\nValue = int | list['Value'] | Any\n",
-        "import typing\nValue = typing.Any\n",
-        "from typing import *\nValue = Any\n",
-        "from typing import Any as Anything\nValue = list[Anything]\n",
-        "from outside import Foo\nValue = list[Foo]\n",
-        "from pydantic.json_schema import JsonSchemaValue\nValue = list[JsonSchemaValue]\n",
-        "from pydantic import ConfigDict\nValue = ConfigDict\n",
-        "from pydantic import FieldInfo\nValue = FieldInfo\n",
-        "from lxml import etree\nValue = etree.XMLSyntaxError\n",
-        "Value = list[str]\nValue = opaque()\n",
-        "Value = opaque()\n",
-        "A = list['B']\nB = list['A']\nValue = A\n",
-        "from app.other import TypeVar\nValue = TypeVar('Value')\n",
-        "from typing import Any, NewType\nValue = NewType('Value', list[Any])\n",
-        "from typing import NewType\nValue = NewType('Value', int)\n",
-        "from typing import Any, TypeVar\nValue = TypeVar('Value', bound=list[Any])\n",
-        "from typing import Any, TypeVar\nValue = TypeVar('Value', list[Any], int)\n",
-        "from typing import Any, TypeVar\nValue = TypeVar('Value', default=list[Any])\n",
-        "from typing import TypeVar\nValue = TypeVar('Value', bound=int)\n",
-        "class Container:\n    def __class_getitem__(cls, item): return __import__('typing').Any\nValue = Container[int]\n",
-        "from app.other import Container\nValue = Container[int]\n",
-        "class Box: pass\nValue = Box[int]\n",
-        "class Meta(type):\n    def __or__(cls, other): return __import__('typing').Any\nclass Container(metaclass=Meta): pass\nValue = Container | int\n",
-        "class Meta(type):\n    def __ror__(cls, other): return __import__('typing').Any\nclass Container(metaclass=Meta): pass\nValue = int | Container\n",
-        "class Container: pass\nValue = list[Container | None]\n",
-        "class Container: pass\nValue = Container | None\n",
-        "class Container: pass\nValue = 'Container | int'\n",
-        "class Container: pass\nInner = Container\nValue = Inner | None\n",
-        "from app.other import dataclass\n@dataclass\nclass Value: pass\n",
-        "def mark(cls): return cls\n@mark\nclass Value: pass\n",
-        "class Value: pass\nValue = opaque()\n",
-    ] {
-        assert!(hidden(types, USE), "{types}");
-    }
+fn a_class_of_the_table_is_read_in_the_page() {
+    let page = "import os\nfrom decimal import Decimal\nx: os.PathLike[str]\ny: Decimal\n";
+    assert!(!hidden_in(&[("src/app/page.py", page)]));
 }
 
 #[test]
-fn a_shadowed_typing_module_holds_every_annotation() {
-    let found = surveyed(&[
-        ("src/app/__init__.py", ""),
-        ("src/typing.py", "Any = 1\n"),
-        ("src/app/page.py", "x: int\n"),
-    ]);
-    assert!(found.constructs.iter().any(|record| matches!(
-        record.payload(),
-        ConstructFact::UnseenForm(data) if data.construct == "any_annotation"
-    )));
-}
-
-#[test]
-fn a_trusted_decorator_of_a_source_root_package_is_not_trusted() {
-    let page = "from pydantic.dataclasses import dataclass\n@dataclass\nclass Value: pass\n";
-    let fake = "from typing import Any\ndef dataclass(cls): return Any\n";
-    // A regular package, and a namespace package without `__init__.py`.
+fn a_package_of_a_source_root_is_not_the_package_of_the_table() {
+    let page = "from pydantic import BaseModel\nx: BaseModel\n";
     for init in [true, false] {
         let mut files = vec![
             ("src/app/__init__.py", ""),
-            ("src/pydantic/dataclasses.py", fake),
-            ("src/app/types.py", page),
-            ("src/app/page.py", USE),
+            ("src/pydantic/main.py", "def BaseModel(): ...\n"),
+            ("src/app/page.py", page),
         ];
         if init {
-            files.push(("src/pydantic/__init__.py", ""));
+            files.push(("src/pydantic/__init__.py", "BaseModel = None\n"));
         }
-        let found = surveyed(&files);
-        assert!(
-            found
-                .constructs
-                .iter()
-                .any(|record| matches!(record.payload(),
-                ConstructFact::UnseenForm(data)
-                    if data.owner == "app.page" && data.construct == "any_annotation")),
-            "regular package: {init}"
-        );
+        assert!(hidden_in(&files), "regular package: {init}");
     }
 }

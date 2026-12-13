@@ -55,11 +55,11 @@ pub(super) fn collect(
     let mut support = Support::start();
     let by_module = shapes::imports_by_module(imports);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
-    let checked = std::cell::RefCell::new(HashSet::new());
     let scanned: HashSet<String> = modules
         .iter()
         .map(|module| crate::module::first_part(&module.name).to_owned())
         .collect();
+    let classes = std::cell::RefCell::new(HashSet::new());
     let types: Vec<_> = modules
         .iter()
         .zip(binders)
@@ -68,11 +68,12 @@ pub(super) fn collect(
             names: shapes::module_names(module, binders, bound, &by_module, sets),
             context,
             shadows,
-            checked: &checked,
+            checked: HashSet::new(),
+            classes: &classes,
             scanned: &scanned,
         })
         .collect();
-    proven::prove(modules, binders, &types);
+    proven::classes(modules, binders, &types);
     for ((module, binders), types) in modules.iter().zip(binders).zip(types) {
         let decisions = declarations::decisions(module, binders, &types.names);
         let mut found = nodes::one(module, binders, types, evidence);
