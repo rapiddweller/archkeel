@@ -36,7 +36,7 @@ export function Atlas({ snapshot, close }: { snapshot: string; close(): void }) 
       <button onClick={close}>← Back to Explore</button>
       <strong>Atlas</strong>
       {modes.map(name => <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)}>{name}</button>)}
-      <small title={snapshot}>Repository snapshot · {snapshot}</small>
+      <small title={snapshot}>Repository snapshot · {snapshot.slice(0, 8)}</small>
     </nav>
     {typeof result === "object" ? <Scene data={result} mode={mode} /> :
       <p role="status">{result ?? "Loading snapshot…"}</p>}

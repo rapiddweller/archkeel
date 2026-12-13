@@ -10,8 +10,9 @@ from pathlib import Path
 import pytest
 from explorer_support import chrome
 from test_explorer_atlas import atlas_snapshot
+from test_studio_token_contrast import TEXT_COLORS, _ratio
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli.core_explorer_http import _Browse, _ExplorerServer
 from archkeel.explorer_queries import query
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -25,7 +26,10 @@ def test_studio_atlas(tmp_path: Path) -> None:
         try:
             with playwright.sync_playwright() as driver:
                 browser = driver.chromium.launch(executable_path=chrome())
-                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                context = browser.new_context(
+                    viewport={"width": 1440, "height": 900}, color_scheme="dark"
+                )
+                page = context.new_page()
                 page.set_default_timeout(5000)
                 requests = []
                 errors: list[str] = []
@@ -34,14 +38,43 @@ def test_studio_atlas(tmp_path: Path) -> None:
                     "console", lambda msg: errors.append(msg.text) if msg.type == "error" else None
                 )
                 page.on("request", lambda r: requests.append(r.url))
-                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                url = f"http://127.0.0.1:{server.server_port}/"
+                page.goto(url)
+                toggle = page.get_by_role("button", name="Switch to light theme")
+                toggle.wait_for()
+                assert toggle.locator("svg circle").count() == 1
+                toggle.press("Space")
+                moon = page.get_by_role("button", name="Switch to dark theme")
+                assert moon.evaluate("b => getComputedStyle(b).outlineStyle") != "none"
+                other = context.new_page()
+                other.goto(url)
+                other.get_by_role("button", name="Switch to dark theme").wait_for()
+                other.route("**/api/v1/overview*", lambda route: route.fulfill(json={}), times=1)
+                other.reload()
+                other.get_by_role("alert").wait_for(timeout=5000)
+                assert other.locator("main").get_attribute("data-theme") == "light"
+                other.get_by_role("button", name="Retry").click()
+                other.get_by_role("button", name="Switch to dark theme").wait_for()
+                other.close()
+                moon.press("Enter")
+                page.locator("#studio-more summary").click()
+                assert "Snapshot: " in page.locator(".studio-more-items").inner_text()
+                assert page.locator("#studio-more #theme").count() == 0
+                page.keyboard.press("Escape")
+                assert not page.locator(".studio-more-items").is_visible()
                 page.get_by_role("button", name="Atlas", exact=True).click()
                 panel = page.get_by_label("Atlas inspector", exact=True)
                 for theme in ("dark", "light"):
                     if theme == "light":
-                        page.get_by_text("More", exact=True).click()
-                        page.get_by_label("Switch to light theme").click()
+                        toggle.click()
                     assert page.locator(".studio-shell").get_attribute("data-theme") == theme
+                    page.locator("#studio-more summary").hover()
+                    for selector in (".studio-brand span", "#studio-more summary"):
+                        colors = page.locator(selector).evaluate(TEXT_COLORS)
+                        assert _ratio(*colors) >= 4.5
+                    snapshot_id = page.locator(".atlas nav small")
+                    assert snapshot_id.evaluate("s => s.scrollWidth <= s.clientWidth")
+                    assert snapshot_id.get_attribute("title") == snapshot.stem
                     for mode in ("Currents", "Skyline", "Fingerprint"):
                         page.get_by_role("button", name=mode, exact=True).click()
                         chart = page.locator(".atlas svg")
@@ -66,6 +99,7 @@ def test_studio_atlas(tmp_path: Path) -> None:
                             else:
                                 assert not errors
                                 clusters = chart.get_by_role("button")
+                                assert chart.locator("text").count() > 0
                                 assert chart.locator("circle > title").count() == 144
                                 assert clusters.evaluate_all("""
 groups => groups.every((group, i) => {
@@ -100,6 +134,13 @@ groups => groups.every((group, i) => {
                     page.get_by_role("button", name="Strata", exact=True).click()
                     canvas = page.locator(".atlas canvas")
                     original = canvas.screenshot()
+                    pixels = canvas.evaluate("c => c.toDataURL()")
+                    page.locator("#theme").click()
+                    page.wait_for_function(
+                        "before => document.querySelector('.atlas canvas').toDataURL() !== before",
+                        arg=pixels,
+                    )
+                    page.locator("#theme").click()
                     if folder:
                         page.screenshot(path=Path(folder) / f"strata-{theme}.png")
                     attention = page.get_by_text("Only what needs attention")
@@ -163,6 +204,17 @@ groups => groups.every((group, i) => {
                 assert sum("/api/v1/atlas" in url for url in requests) == 1
                 page.get_by_text("← Back to Explore").click()
                 reply = query(snapshot, tmp_path, "atlas", {})
+                name = "interfaces-python-extension"
+                reply["components"][0]["label"] = name
+                page.route("**/api/v1/atlas*", lambda route: route.fulfill(json=reply), times=1)
+                page.get_by_role("button", name="Atlas", exact=True).click()
+                label = page.locator(".atlas svg text").filter(has_text=name)
+                assert label.evaluate("""e => {
+                    const box = e.getBoundingClientRect();
+                    const svg = e.ownerSVGElement.getBoundingClientRect();
+                    return box.left >= svg.left && box.right <= svg.right;
+                }""")
+                page.get_by_text("← Back to Explore").click()
                 for invalid in ({"snapshot": "other"}, {"modules": [{"id": "broken"}]}):
                     page.route(
                         "**/api/v1/atlas*",
@@ -173,7 +225,46 @@ groups => groups.every((group, i) => {
                     page.get_by_text("Cannot read this snapshot. Refresh Studio.").wait_for()
                     assert page.locator(".atlas svg").count() == 0
                     page.get_by_text("← Back to Explore").click()
+                page.set_viewport_size({"width": 1280, "height": 800})
+                page.get_by_role("button", name="Design", exact=True).click()
+                page.locator("#studio-check-revision").wait_for()
+                assert page.locator("#theme").evaluate("""button => {
+                    const icon = button.getBoundingClientRect();
+                    const more = document.querySelector('#studio-more summary')
+                        .getBoundingClientRect();
+                    return icon.right < more.left && more.right <= innerWidth &&
+                        icon.top < more.bottom && more.top < icon.bottom;
+                }""")
                 browser.close()
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_cancelled_read_does_not_send_a_second_reply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = atlas_snapshot(tmp_path)
+    end_headers = _Browse.end_headers
+    attempts = []
+
+    def disconnect(handler: _Browse) -> None:
+        if handler.path.startswith("/api/v1/overview"):
+            attempts.append(handler.path)
+            raise BrokenPipeError
+        end_headers(handler)
+
+    monkeypatch.setattr(_Browse, "end_headers", disconnect)
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with playwright.sync_playwright() as driver:
+                api = driver.request.new_context(base_url=f"http://127.0.0.1:{server.server_port}")
+                with pytest.raises(playwright.Error, match="socket hang up"):
+                    api.get("/api/v1/overview")
+                assert attempts == ["/api/v1/overview"]
+                assert api.get("/").ok
         finally:
             server.shutdown()
             running.result(timeout=5)

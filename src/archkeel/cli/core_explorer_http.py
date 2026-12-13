@@ -224,8 +224,12 @@ class _Browse(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy", csp)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # Navigation can cancel a read. A second error response cannot reach this client.
+            self.close_connection = True
 
     def _local(self, *, write: bool = False) -> bool:
         host = f"127.0.0.1:{self.server.server_port}"
