@@ -106,6 +106,16 @@ impl Symbols {
         self.by_name.get(name).cloned().unwrap_or_default()
     }
 
+    /// Definitions with this qualified name, without references to the name.
+    pub fn definitions(&self, name: &str) -> impl Iterator<Item = &Entity> {
+        self.by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter_map(|index| self.entities.get(*index))
+            .filter(|entity| entity.defined)
+    }
+
     /// The entity with the id `id`.
     pub fn get(&self, id: &str) -> Option<&Entity> {
         self.by_id.get(id).map(|index| &self.entities[*index])

@@ -340,21 +340,53 @@ fn slot_names(value: &Expr) -> Option<Vec<String>> {
         .collect()
 }
 
-/// Why a member list is never complete: a base, a metaclass, a decorator and a write after the
-/// class body can add a member that the body does not show.
+/// Only a closed body with every declaration accounted for can prove absence.
+pub(super) fn closed(
+    scan: &Reader<'_, '_>,
+    node: &StmtClassDef,
+    attributes: &Attributes<'_>,
+    methods: usize,
+) -> bool {
+    if !scan.writes.is_some_and(ClassWrites::no_member_writes)
+        || !node.decorator_list.is_empty()
+        || node.type_params.is_some()
+        || !(node.bases().is_empty() || (node.bases().len() == 1 && attributes.literals.is_some()))
+    {
+        return false;
+    }
+    let mut fields = 0;
+    let mut functions = 0;
+    for stmt in &node.body {
+        match stmt {
+            Stmt::AnnAssign(_) => fields += 1,
+            Stmt::Assign(_) if attributes.literals.is_some() => fields += 1,
+            Stmt::FunctionDef(_) if inert(stmt) => functions += 1,
+            other if inert(other) => {}
+            _ => return false,
+        }
+    }
+    fields == attributes.declarations.len() && functions == methods
+}
+
 const PARTIAL: &str =
     "a base, a metaclass, a decorator or a write after the class body can add a member";
 
-/// The partial member inventory of one kind of a class.
+/// The measured inventory of one kind of class member.
 pub(super) fn inventory(
     kind: archkeel_facts::vocab::MemberKind,
     definition_ids: Vec<FactId>,
+    closed: bool,
 ) -> archkeel_facts::nested::MemberInventory {
+    use archkeel_facts::vocab::InventoryStatus;
     archkeel_facts::nested::MemberInventory {
         definition_ids,
         kind,
-        reason: Some(PARTIAL.to_owned()),
+        reason: (!closed).then(|| PARTIAL.to_owned()),
         schema_version: "1.0.0".to_owned(),
-        status: archkeel_facts::vocab::InventoryStatus::Partial,
+        status: if closed {
+            InventoryStatus::Complete
+        } else {
+            InventoryStatus::Partial
+        },
     }
 }

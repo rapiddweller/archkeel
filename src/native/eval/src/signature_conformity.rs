@@ -22,6 +22,7 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
     let declared = model.declared_signatures();
     let mut check = Check::default();
     type_conformity::constants(id, model, &mut check);
+    type_conformity::check_into(id, model, &mut check);
     if !model.contract().declares_conformity() {
         return check;
     }
@@ -42,8 +43,32 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
             &mut check,
         );
     }
-    type_conformity::check_into(id, model, &mut check);
     check
+}
+
+fn check_methods(
+    methods: &[String],
+    entity: &SymbolEntity,
+    symbols: &archkeel_model::Symbols,
+    found: &mut Found,
+) {
+    use archkeel_contract::EntityKind;
+    for method in methods {
+        let name = format!("{}.{}", entity.name, method);
+        let mut matches = symbols.definitions(&name);
+        match (matches.next(), matches.next()) {
+            (Some(member), None) if member.kind == EntityKind::Method && !member.conditional => {}
+            (None, _) => match symbols.check_member_inventory(&entity.id, &[EntityKind::Method]) {
+                Ok(()) => {
+                    found.differ(&format!("method {method}"), "defined".to_owned(), "missing")
+                }
+                Err(why) => found.unmeasured.push(format!("method {method}: {why}")),
+            },
+            _ => found
+                .unmeasured
+                .push(format!("method {method} is not uniquely measured")),
+        }
+    }
 }
 
 fn of(related: &RelatedSignature<'_>, language: Option<Language>) -> Found {

@@ -299,11 +299,11 @@ fn declared_field(field: &node6::Field) -> DeclaredField {
 }
 
 fn of_data_type(component: &str, data: &DataType) -> DeclaredTypeSpec {
-    let type_name = data.name();
     let methods = data
         .methods()
         .iter()
-        .filter_map(|method| of_operation(component, type_name, method))
+        .filter(|method| method.lifecycle.is_none())
+        .map(|method| method.name.as_str().to_owned())
         .collect();
     match data {
         DataType::Record {

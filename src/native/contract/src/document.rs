@@ -47,6 +47,10 @@ impl Contract {
     pub fn needs_conformity(&self) -> bool {
         self.declares_conformity()
             || self
+                .declared_types
+                .iter()
+                .any(DeclaredTypeSpec::checks_members)
+            || self
                 .declared_constants
                 .iter()
                 .any(|item| item.lifecycle.is_none())
