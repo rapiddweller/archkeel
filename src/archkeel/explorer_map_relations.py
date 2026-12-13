@@ -13,7 +13,7 @@ from .cli.core_words import readable
 from .explorer_finding import _dict_list, _str_list
 from .explorer_hierarchy import _directory_chain, _range_scope, _scope_id
 from .explorer_layers import _layer_of
-from .explorer_map_nodes import _map_node, _MapLayout, _MapNode, _StructuralKind
+from .explorer_map_nodes import MapLayout, MapNode, StructuralKind, map_node
 from .explorer_ownership import owned_elements
 from .explorer_records import _OPEN_MODULE, ImportResolution, import_resolution
 from .explorer_relation_publish import _RelationKind
@@ -21,7 +21,7 @@ from .explorer_review_sites import _definition_evidence
 from .explorer_source import Row, _Direction
 
 
-def _display_names(node: _MapNode) -> None:
+def _display_names(node: MapNode) -> None:
     if "display_name" not in node:
         node["display_name"] = readable(node["name"])
     public = node.get("public")
@@ -34,13 +34,13 @@ def _display_names(node: _MapNode) -> None:
         _display_names(ancestor)
 
 
-def _scope_chain(db: sqlite3.Connection, parent: str) -> list[_MapNode]:
+def _scope_chain(db: sqlite3.Connection, parent: str) -> list[MapNode]:
     narrowed = _range_scope(parent)
     key = narrowed[0] if narrowed else parent
-    dir_nodes: list[_MapNode] = []
+    dir_nodes: list[MapNode] = []
     if key.startswith("["):
         kind, key, name = _scope_id(db, key)
-        if kind is _StructuralKind.DIRECTORY:
+        if kind is StructuralKind.DIRECTORY:
             dir_nodes = _directory_chain(db, key, name)
             for node in dir_nodes:
                 _display_names(node)
@@ -50,7 +50,7 @@ def _scope_chain(db: sqlite3.Connection, parent: str) -> list[_MapNode]:
         row = db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()
         if row is None:
             break
-        node = _map_node(row[0])
+        node = map_node(row[0])
         _display_names(node)
         chain.append(node)
         seen.add(key)
@@ -142,10 +142,10 @@ def _origin(edge: _MapEdge) -> _Origin:
 
 def _boundary_stubs(
     db: sqlite3.Connection,
-    layout: _MapLayout,
+    layout: MapLayout,
     endpoints: set[str],
     orders: dict[str, list[str]],
-) -> list[_MapNode]:
+) -> list[MapNode]:
     inside = {item["id"] for item in [*layout["items"], *layout["groups"]]} | {layout["parent"]}
     candidates = endpoints - inside
     if not candidates:
@@ -156,9 +156,9 @@ def _boundary_stubs(
         "SELECT body FROM context JOIN element USING(id)",
         (json.dumps(sorted(candidates)),),
     )
-    nodes = {node["id"]: node for node in (_map_node(body) for (body,) in rows)}
+    nodes = {node["id"]: node for node in (map_node(body) for (body,) in rows)}
     for node in list(nodes.values()):
-        if node["kind"] is not _StructuralKind.COMPONENT:
+        if node["kind"] is not StructuralKind.COMPONENT:
             continue
         layer = _layer_of(db, orders, node["parent"], node)
         if layer is not None:
@@ -169,12 +169,12 @@ def _boundary_stubs(
     result = []
     for key in sorted(candidates & nodes.keys()):
         stub = nodes[key].copy()
-        context: list[_MapNode] = []
+        context: list[MapNode] = []
         seen = {key}
         owner = stub.get("layer_group", stub["parent"])
         while owner in nodes and owner not in seen:
             node = nodes[owner]
-            item: _MapNode = {
+            item: MapNode = {
                 "id": node["id"],
                 "name": node["name"],
                 "kind": node["kind"],

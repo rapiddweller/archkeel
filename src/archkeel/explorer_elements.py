@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from json import dumps
 
-from .explorer_map_nodes import _Metric, _MetricLevel
+from .explorer_map_nodes import Metric, MetricLevel
 from .explorer_records import (
     _calls,
     _endpoint,
@@ -27,9 +27,9 @@ _Reference = Callable[[str, int], str]
 
 def _measure(
     count: int, *, warning: int, critical: int, high: int | None = None, lower_bound: bool = False
-) -> _Metric:
+) -> Metric:
     """A display hint for the shared map. Only Eval decides compliance."""
-    level: _MetricLevel = "unknown" if lower_bound else "normal"
+    level: MetricLevel = "unknown" if lower_bound else "normal"
     if count >= critical:
         level = "critical"
     elif high is not None and count >= high:
@@ -99,7 +99,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 language=langs[0] if len(langs) == 1 and not unknown else None,
             ),
         )
-    interfaces: dict[str, _Metric] = {}
+    interfaces: dict[str, Metric] = {}
     for node in _object(topology.get("documents") or {}).values():
         doc = _object(node)
         count = sum(1 for _ in _records(doc.get("provides")))

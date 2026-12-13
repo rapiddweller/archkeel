@@ -146,7 +146,8 @@ def _required_absent(root: Path, name: str) -> bool:
         return True
 
 
-def _same_input(root: Path, name: str, digest: str | None) -> bool:
+def same_input(root: Path, name: str, digest: str | None) -> bool:
+    """Check whether an input file still has the recorded digest."""
     try:
         if digest is None:
             return _required_absent(root, name)
@@ -159,7 +160,7 @@ def _same_input(root: Path, name: str, digest: str | None) -> bool:
 def _input_matches(root: Path, name: str, digest: str | None, digests: _Digests) -> bool:
     if digests is not None and digest is not None:
         return digests.get(name) == digest
-    return _same_input(root, name, digest)
+    return same_input(root, name, digest)
 
 
 def _has_table(db: sqlite3.Connection, name: str) -> bool:

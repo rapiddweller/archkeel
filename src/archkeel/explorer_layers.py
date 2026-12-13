@@ -6,7 +6,7 @@
 import json
 import sqlite3
 
-from .explorer_map_nodes import _MapNode, _StructuralKind
+from .explorer_map_nodes import MapNode, StructuralKind
 
 
 def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
@@ -70,10 +70,10 @@ def _scope_order(db: sqlite3.Connection, owner: str, orders: dict[str, list[str]
     return orders.get("system", [])
 
 
-def _layer_node(owner: str, name: str, rank: int | None = None) -> _MapNode:
-    node: _MapNode = {
-        "id": json.dumps([_StructuralKind.LAYER, owner, name], separators=(",", ":")),
-        "kind": _StructuralKind.LAYER,
+def _layer_node(owner: str, name: str, rank: int | None = None) -> MapNode:
+    node: MapNode = {
+        "id": json.dumps([StructuralKind.LAYER, owner, name], separators=(",", ":")),
+        "kind": StructuralKind.LAYER,
         "name": name,
         "parent": owner,
     }
@@ -83,27 +83,27 @@ def _layer_node(owner: str, name: str, rank: int | None = None) -> _MapNode:
 
 
 def _layer_of(
-    db: sqlite3.Connection, orders: dict[str, list[str]], owner: str, item: _MapNode
-) -> _MapNode | None:
+    db: sqlite3.Connection, orders: dict[str, list[str]], owner: str, item: MapNode
+) -> MapNode | None:
     """The layer group of a component under its owner. It has a rank only from a declared order."""
     name = item.get("layer")
-    if item["kind"] is not _StructuralKind.COMPONENT or not isinstance(name, str) or not name:
+    if item["kind"] is not StructuralKind.COMPONENT or not isinstance(name, str) or not name:
         return None
     order = _scope_order(db, owner, orders)
     return _layer_node(owner, name, order.index(name) if name in order else None)
 
 
-def _declared_layers(orders: dict[str, list[str]], scope: str) -> dict[str, _MapNode]:
+def _declared_layers(orders: dict[str, list[str]], scope: str) -> dict[str, MapNode]:
     """Each layer that the scope itself declares, in rank order, even when no component uses it."""
     nodes = (_layer_node(scope, name, rank) for rank, name in enumerate(orders.get(scope, [])))
     return {node["id"]: node for node in nodes}
 
 
 def _layer_cards(
-    db: sqlite3.Connection, orders: dict[str, list[str]], part: str, components: list[_MapNode]
-) -> tuple[list[_MapNode], list[tuple[str, str]]]:
+    db: sqlite3.Connection, orders: dict[str, list[str]], part: str, components: list[MapNode]
+) -> tuple[list[MapNode], list[tuple[str, str]]]:
     layers = _declared_layers(orders, part)
-    direct: list[_MapNode] = []
+    direct: list[MapNode] = []
     aliases = []
     for item in components:
         group = _layer_of(db, orders, part, item)
@@ -121,9 +121,9 @@ def _layer_cards(
 def _layer_groups(
     db: sqlite3.Connection,
     orders: dict[str, list[str]],
-    items: list[_MapNode],
-    groups: dict[str, _MapNode],
-) -> list[_MapNode]:
+    items: list[MapNode],
+    groups: dict[str, MapNode],
+) -> list[MapNode]:
     """Place each layered component in its layer group. This is the one layer projection."""
     found = dict(groups)
     for item in items:

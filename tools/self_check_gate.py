@@ -34,7 +34,7 @@ from archkeel.cli.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
 from archkeel.cli.core_explorer_identity import fingerprint
 from archkeel.cli.core_frame import CoreError, Status
 from archkeel.cli.core_only import run
-from archkeel.explorer_verdict import _same_input
+from archkeel.explorer_verdict import same_input
 
 SHOWN = 10
 NODE = ".archkeel.json"
@@ -223,7 +223,7 @@ def current_inputs(
                     if digests[key] != digest:
                         return False
                     continue
-            if not _same_input(source_root, name, digest):
+            if not same_input(source_root, name, digest):
                 return False
     return True
 
