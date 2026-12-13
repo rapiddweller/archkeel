@@ -57,9 +57,9 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     let frame = Value::Object(answer.frame);
     assert_eq!(frame["mode"], "discovery");
     assert_eq!(frame["outcome"], "completed");
-    assert!(frame.get("status").is_none());
-    assert!(frame.get("rules").is_none());
-    assert!(frame.get("contract_digest").is_none());
+    for field in ["status", "rules", "contract_digest"] {
+        assert_eq!(frame.get(field), None, "{field}");
+    }
     assert!(frame["explorer"][0]["files"]
         .as_array()
         .is_some_and(|files| !files.is_empty()));
