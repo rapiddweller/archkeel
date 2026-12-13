@@ -27,6 +27,7 @@ _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 CARGO_MANIFEST = "Cargo.toml"
 CARGO_LOCK = "Cargo.lock"
 _ENABLED = "1"
+_NON_TYPESCRIPT_SCANS = frozenset({"python", "rust"})
 
 
 def typescript_allowed() -> bool:
@@ -119,7 +120,13 @@ def _fingerprint(
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
     # The operator switch of the TypeScript provider changes the facts of the same inputs (AD-3420).
-    typescript = typescript_allowed() and _compiler_version(project)
+    typescript: str | bool = typescript_allowed()
+    if typescript:
+        scan = project.configured_scan() if discovery and not system else None
+        if not scan or scan.get("language") not in _NON_TYPESCRIPT_SCANS:
+            typescript = _compiler_version(project)
+        else:
+            typescript = False
     # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = hashlib.sha256(
         json.dumps(

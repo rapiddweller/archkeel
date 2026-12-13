@@ -117,7 +117,7 @@ class Skeleton:
 
 def _area(repo: Path, area: str | None) -> Layout:
     """The one Rust or Python area layout: the named folder, or the only area of the repository."""
-    areas = _detect(repo, observed=False)
+    areas = _detect(repo)
     found = [item for item in areas if area is None or item.folder == area]
     if len(found) != 1:
         folders = ", ".join(item.folder for item in areas)

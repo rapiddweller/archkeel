@@ -237,31 +237,33 @@ def exchange(
 
     def read_stderr() -> None:
         assert process.stderr is not None
-        for line in process.stderr:
-            last_beat[0] = monotonic()
-            if line != _HEARTBEAT:
-                errors.append(line)
+        with process.stderr as stream:
+            for line in stream:
+                last_beat[0] = monotonic()
+                if line != _HEARTBEAT:
+                    errors.append(line)
 
     def read_stdout() -> None:
         assert process.stdout is not None
-        if max_output_bytes is None:
-            pieces["out"] = process.stdout.read()
-        else:
-            chunks: list[bytes] = []
-            size = 0
-            while chunk := os.read(process.stdout.fileno(), _CHUNK_BYTES):
-                chunks.append(chunk)
-                size += len(chunk)
-                if size > max_output_bytes:
-                    oversized.set()
-                    break
-            pieces["out"] = b"".join(chunks)
+        with process.stdout as stream:
+            if max_output_bytes is None:
+                pieces["out"] = stream.read()
+            else:
+                chunks: list[bytes] = []
+                size = 0
+                while chunk := os.read(stream.fileno(), _CHUNK_BYTES):
+                    chunks.append(chunk)
+                    size += len(chunk)
+                    if size > max_output_bytes:
+                        oversized.set()
+                        break
+                pieces["out"] = b"".join(chunks)
 
     def write_stdin() -> None:
         assert process.stdin is not None
         try:
-            process.stdin.write(request)
-            process.stdin.close()
+            with process.stdin as stream:
+                stream.write(request)
         except OSError:  # the core exited before it read the request: its exit code speaks
             pass
 

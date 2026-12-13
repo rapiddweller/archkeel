@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_call_paths import code_projection, connector_calls
+from .explorer_call_paths import code_projection, connector_calls, store_inventory
 from .explorer_elements import _elements, _measure, _Reference, _symbols
 from .explorer_finding import _is_sha256_text
 from .explorer_hierarchy import _element_status
@@ -136,6 +136,8 @@ def populate(
         topology = code_projection(topology)
     _elements(topology, element, reference)
     _relations(connection, topology, _symbols(connection, topology, element, reference), reference)
+    if topology.get("code_index"):
+        store_inventory(connection)
 
 
 def _relations(

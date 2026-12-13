@@ -369,6 +369,23 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
             connection.execute("CREATE TABLE system_identity(id TEXT NOT NULL,name TEXT NOT NULL)")
             connection.execute("INSERT INTO system_identity VALUES (?,?)", (sid, sname))
     coverage["parts"] = [_part_coverage(part) for part in _records(topology.get("explorer"))]
+    if topology.get("code_index"):
+        # Impact answers contain two sides. Reserve space for the paths on both.
+        shown: list[Row] = []
+        total = 0
+        remaining = 2048
+        for gap in _records(topology.get("collection_gaps")):
+            total += 1
+            if remaining <= 0:
+                continue
+            item = {key: gap.get(key) for key in ("id", "part", "kind", "reason", "evidence")}
+            size = len(json.dumps(item)) + 2
+            if size <= remaining:
+                shown.append(item)
+                remaining -= size
+        if total:
+            coverage["collection_gaps"] = shown
+            coverage["collection_gaps_total"] = total
     if topology.get("observed_only") and any(
         not isinstance(states := row.get("states"), dict) or states.get("source_calls") != _COMPLETE
         for row in _records(topology.get("coverage"))

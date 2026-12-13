@@ -284,20 +284,27 @@ fn glob_match(pat: &[u8], text: &[u8]) -> bool {
     }
 }
 
-/// `profiles.is_test_source` for Python: a part `test`, `tests` or `__tests__` above the file, or
-/// a name `test_*.py` or `*_test.py`.
+const TEST_PATTERNS: &str = include_str!("../../../../schema/archkeel-python-tests.txt");
+
 pub(crate) fn is_test_source(path: &str) -> bool {
     let mut parts = path
         .rsplit('/')
         .filter(|part| !part.is_empty() && *part != ".");
     let name = parts.next().unwrap_or_default();
-    is_test_module(name) || parts.any(|part| ["test", "tests", "__tests__"].contains(&part))
+    is_test_module(name)
+        || parts.any(|part| {
+            TEST_PATTERNS
+                .lines()
+                .any(|row| row.strip_suffix('/') == Some(part))
+        })
 }
 
 /// A file basename that the default pytest collection recognizes.
 pub(crate) fn is_test_module(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
-    (name.starts_with("test_") && name.ends_with(".py")) || name.ends_with("_test.py")
+    TEST_PATTERNS
+        .lines()
+        .any(|row| !row.ends_with('/') && glob_match(row.as_bytes(), name.as_bytes()))
 }
 
 #[cfg(test)]

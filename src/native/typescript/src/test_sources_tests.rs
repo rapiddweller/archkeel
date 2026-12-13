@@ -3,12 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 // Consumer: the host refuses a 9.0.0 reply that selects a test source. Each row was printed by
-// `is_test_source(path, Language.TYPESCRIPT)` of `ir/profiles.py` (AD-313).
 
 use super::*;
 
 #[test]
-fn test_sources_are_the_ones_python_recognizes() {
+fn recognizes_test_directories_and_test_file_names() {
     let cases = [
         ("src/a.test.ts", true),
         ("src/a.spec.tsx", true),
@@ -27,5 +26,19 @@ fn test_sources_are_the_ones_python_recognizes() {
     ];
     for (path, expected) in cases {
         assert_eq!(is_test_source(path), expected, "{path}");
+    }
+}
+
+#[test]
+fn git_candidates_exclude_declaration_files_and_non_code() {
+    for file in [
+        "tests/example.d.ts",
+        "tests/example.d.mts",
+        "tests/example.txt",
+    ] {
+        assert!(!crate::is_test_source(file), "{file}");
+    }
+    for file in ["tests/example.d.js", "tests/example.cjs", "a.spec.tsx"] {
+        assert!(crate::is_test_source(file), "{file}");
     }
 }

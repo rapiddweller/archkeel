@@ -4,9 +4,10 @@
 
 //! What one module declares, for the writer of the declarations and the writer of the sites.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::{Record, SymbolFact};
+use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
+use archkeel_facts::{CallFact, Record, ReferenceFact, SymbolFact};
 use ruff_python_ast::{Expr, StmtFunctionDef};
 
 /// A function or method with a record: the scope of its sites (AD-520).
@@ -37,4 +38,32 @@ pub(crate) struct Found<'m> {
     pub records: Vec<Record<SymbolFact>>,
     pub sources: Vec<Source<'m>>,
     pub(super) fields: Vec<ClassFields<'m>>,
+}
+
+#[derive(Default)]
+pub(in crate::survey) struct Sites {
+    pub calls: Vec<Record<CallFact>>,
+    pub references: Vec<Record<ReferenceFact>>,
+    pub dead: HashSet<String>,
+    pub direct: Vec<DirectCall>,
+    pub launches: Vec<ProcessLaunch>,
+}
+
+pub(in crate::survey) struct CallIndex<'a> {
+    pub(in crate::survey) sites: &'a Sites,
+    pub(in crate::survey) by_evidence: HashMap<&'a str, &'a Record<CallFact>>,
+}
+
+impl Sites {
+    pub(in crate::survey) fn index(&self) -> CallIndex<'_> {
+        let by_evidence = self
+            .calls
+            .iter()
+            .filter_map(|call| call.evidence_ids.first().map(|id| (id.as_str(), call)))
+            .collect();
+        CallIndex {
+            sites: self,
+            by_evidence,
+        }
+    }
 }

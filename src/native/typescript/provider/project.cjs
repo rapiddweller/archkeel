@@ -121,9 +121,12 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
   // the compiler on fallback settings. Facts of such a run are not those of the project: each error is
   // a gap and NO symbol is published (AD-3420).
   const configErrors = parsed.errors.filter((error) => !(scope?.tests.length) || ![18002, 18003].includes(error.code));
-  for (const error of configErrors) {
-    gap("tsconfig_error", `TS${error.code}: ${ts.flattenDiagnosticMessageText(error.messageText, "\n")}`);
+  function diagnostic(error) {
+    // A Git comparison must give the same gap ID in both checkout directories.
+    const message = ts.flattenDiagnosticMessageText(error.messageText, "\n");
+    return "TS" + error.code + ": " + message.replaceAll(root.split(path.sep).join("/") + "/", "./");
   }
+  for (const error of configErrors) gap("tsconfig_error", diagnostic(error));
   if (configErrors.length) return null;
   const options = { ...parsed.options, noEmit: true };
   const host = ts.createCompilerHost(options);
@@ -152,8 +155,13 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
   const chosen = file => inProject(file) && underRoots(file) && !excluded.has(rel(file));
   if (scope) {
     selected = new Set(parsed.fileNames.filter(chosen));
+    if (scope.tests.length && typeof ts.isSupportedSourceFileName !== "function") {
+      gap("index_input", "The compiler cannot select supported test files");
+      return null;
+    }
     for (const test of scope.tests) {
       const file = path.resolve(root, test);
+      if (!ts.isSupportedSourceFileName(file, options)) continue;
       if (!chosen(file) || !allowed(file)) { gap("index_input", "unavailable test: " + test); return null; }
       selected.add(file);
     }
@@ -167,6 +175,14 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
   }
   const program = ts.createProgram({ rootNames: selected ? [...selected] : parsed.fileNames, options, host,
     projectReferences: parsed.projectReferences });
+  // The compiler also reports missing type libraries, missing files and rootDir
+  // boundaries here. These limit coverage but do not invalidate the options.
+  for (const error of program.getOptionsDiagnostics()) {
+    if (error.category !== ts.DiagnosticCategory.Error) continue;
+    const input = [2688, 6053, 6059].includes(error.code);
+    gap(input ? "compiler_input" : "tsconfig_error", diagnostic(error));
+  }
+  if (out.gaps.some(g => g.cause === "tsconfig_error")) return null;
   const files = program.getSourceFiles().filter(sf => {
     if (scope) return chosen(sf.fileName) && !program.isSourceFileDefaultLibrary(sf) && !ts.isJsonSourceFile(sf);
     return inProject(sf.fileName) && !sf.isDeclarationFile;

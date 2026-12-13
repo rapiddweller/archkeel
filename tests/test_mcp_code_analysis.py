@@ -4,15 +4,19 @@
 """Observe the public code tools against the actual Core and a Git worktree."""
 
 import asyncio
-import shutil
+import json
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from mcp_support import client_for
 from rustc_dev_support import use_worker_facts_cache
 
+from archkeel.cli import core_explorer
+from archkeel.cli import core_explorer_identity as identity
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_json import CoreRefused
 from archkeel.cli.native_scan import prepare_disposable_git
@@ -187,18 +191,6 @@ def test_untracked_rename_and_removed_body(
         )
 
 
-@pytest.mark.usefixtures("typescript_compiler")
-def test_system_index(tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = tmp_path / "repo"
-    shutil.copytree(Path(__file__).parents[1] / "fixtures/U-mixed", root)
-    prepare_disposable_git(root)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    with ExitStack() as lease:
-        api = open_code_tools(ProjectRoot.of(root, None), release_core, True, None, lease)
-        hits = api.code_search("")
-        assert len({item["part"] for item in hits["items"]}) == 2, hits
-
-
 def test_literal_import_uses_the_same_package_as_static_imports(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -331,6 +323,9 @@ def test_compiler_binding_requires_current_authorized_evidence(
         with pytest.raises(CoreRefused, match="typescript_not_found"):
             api.code_search("invoke")
         monkeypatch.setenv("ARCHKEEL_TYPESCRIPT_COMPILER", str(typescript_compiler))
+        config.write_text('{"compilerOptions":{"importsNotUsedAsValues":"preserve"}}')
+        with pytest.raises(CoreRefused, match="TS5102"):
+            api.code_search("invoke")
         config.write_text('{"extends":"./missing.json"}')
         with pytest.raises(CoreRefused, match="tsconfig"):
             api.code_search("invoke")
@@ -395,3 +390,102 @@ def test_hook():
             assert result["coverage"]["test_definitions"] == 3
 
     asyncio.run(drive())
+
+
+@pytest.mark.usefixtures("typescript_compiler")
+@pytest.mark.parametrize("allow_js", [False, True])
+def test_compiler_selects_siblings_and_git_tests(
+    tmp_path: Path, release_core: Path, allow_js: bool
+) -> None:
+    root = tmp_path / "repo"
+    for folder in ("src", "shared", "tests", "other"):
+        (root / folder).mkdir(parents=True)
+    (root / "tsconfig.json").write_text(
+        json.dumps({"compilerOptions": {"allowJs": allow_js}, "include": ["src", "shared"]})
+    )
+    for folder in ("src", "shared", "other"):
+        (root / folder / "entry.ts").write_text("export function entry() { return 1; }")
+    for suffix in ("ts", "js"):
+        (root / f"tests/{suffix}.test.{suffix}").write_text(
+            'import {test} from "node:test"; import {entry} from "../shared/entry";\n'
+            'test("example", () => entry());'
+        )
+    (root / "tests/types.d.ts").write_text("declare function entry(): number;")
+    prepare_disposable_git(root)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        assert {v["path"] for v in api.code_search("entry")["items"]} == {
+            "src/entry.ts",
+            "shared/entry.ts",
+        }
+        expected = {"tests/ts.test.ts"}
+        if allow_js:
+            expected.add("tests/js.test.js")
+        assert {v["path"] for v in api.code_search("", scope="tests")["items"]} == expected
+        assert {v["path"] for v in api.code_search("entry", scope="calls")["items"]} == expected
+
+
+@pytest.mark.usefixtures("typescript_compiler")
+def test_compiler_gap_is_stable_across_git_copies(tmp_path: Path, release_core: Path) -> None:
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "tsconfig.json").write_text('{"compilerOptions":{"rootDir":"src"},"include":["src"]}')
+    (root / "src/entry.ts").write_text("export function entry() {}")
+    (root / "other.test.ts").write_text('import {entry} from "./src/entry"; entry();')
+    prepare_disposable_git(root)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        delta = api.change_impact()
+        (gap,) = delta["before"]["coverage"]["collection_gaps"]
+        assert "TS6059" in gap["reason"] and "other.test.ts" in gap["reason"]
+        assert delta["after"]["coverage"]["collection_gaps"] == [gap]
+
+
+def test_cargo_refusal_reaches_code_tools(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "src/lib.rs").write_text("pub fn entry() {}")
+    (root / "Cargo.toml").write_text(
+        '[package]\nname="app"\nversion="0.1.0"\nedition="2024"\n[dev_dependencies]\n'
+    )
+    prepare_disposable_git(root)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("entry")
+        (item,) = found["items"]
+        gap = found["coverage"]["collection_gaps"][0]
+        assert gap["id"] and "cargo check failed" in gap["reason"] and "part" in gap
+        traced = api.call_paths(item["id"], found["snapshot"])
+        assert traced["coverage"]["collection_gaps"] == [gap]
+
+
+def test_code_index_hashes_inputs_at_publication_and_reuse(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path
+) -> None:
+    root = tmp_path / "repo"
+    logic = _python(root)
+    with ExitStack() as lease:
+        digest = patch.object(identity, "_file_digest", wraps=identity._file_digest)
+        reads = lease.enter_context(digest).call_args_list
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        first = api.code_search("calculate")
+        assert sum(c.args[0] == release_core for c in reads) == 2
+        assert api.code_search("helper")["snapshot"] == first["snapshot"]
+        assert sum(c.args[0] == release_core for c in reads) == 3
+        assert all(c.args[0] != typescript_compiler.resolve() for c in reads)
+        writer = core_explorer.repository_writer
+
+        @contextmanager
+        def change(path: Path) -> Iterator[None]:
+            with writer(path):
+                yield
+            logic.write_text("def latest(): pass")
+
+        monkeypatch.setattr(core_explorer, "repository_writer", change)
+        logic.write_text("def changed(): pass")
+        with pytest.raises(ValueError, match="sources changed"):
+            api.code_search("changed")

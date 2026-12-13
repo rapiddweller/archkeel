@@ -5,7 +5,9 @@
 
 import hashlib
 import os
+import sys
 import sysconfig
+import warnings
 from pathlib import Path
 
 import pytest
@@ -69,3 +71,13 @@ def test_confirm_leaves_a_checkout_binary_alone(tmp_path: Path) -> None:
 def test_an_unchanged_bundled_core_starts(tmp_path: Path) -> None:
     binary = bundle(tmp_path / "package")
     assert exchange(str(binary), "scan", b"{}") == (b"", 0)
+
+
+def test_exchange_closes_its_streams_on_success_and_limit() -> None:
+    args = ("import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())",)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ResourceWarning)
+        assert exchange(sys.executable, "-c", b"test", arguments=args) == (b"test", 0)
+        with pytest.raises(CoreError, match="output byte limit"):
+            exchange(sys.executable, "-c", b"test", arguments=args, max_output_bytes=1)
+    assert not [w for w in caught if w.category is ResourceWarning]

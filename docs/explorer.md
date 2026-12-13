@@ -415,6 +415,11 @@ Target and pinned sessions do not expose these tools.
    modified code. Each side gives its source digest and coverage gaps.
    Use `changed_file` with an exact comparison path to narrow a large diff.
 
+Check `coverage.collection_gaps` for collector errors in searches, paths and
+each side of a comparison. When present, `collection_gaps_total` counts all
+reported gaps. The response can show fewer details to stay within its size limit.
+A missing call path cannot rule out an effect when collection is incomplete.
+
 Use `code_search(text="", file="src/app.py")` for a file outline in line order.
 Use `scope="tests"` to search only test definitions, including supported
 pytest markers and methods of plain `Test*` classes. This counts definitions.

@@ -490,3 +490,10 @@ def test_a_dropped_file_that_a_selected_file_imports_is_read_and_its_import_fail
     assert _gaps(envelope) == []
     assert envelope["frame"]["rules"]["REQUIRES"][1] == "FAIL"
     assert (code, envelope["status"]) == (1, "FAIL")
+
+
+def test_missing_type_library_keeps_a_diagnostic_and_holds_the_verdict() -> None:
+    code, envelope = _validate({"tsconfig.json": _options({"types": ["missing-types"]})})
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
+    assert _passes(envelope) == []
+    assert any("TS2688" in row["reason"] for row in envelope["frame"]["collection_gaps"])

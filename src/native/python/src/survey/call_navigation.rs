@@ -51,16 +51,12 @@ pub(super) fn collect(
     (modules, binders): (&[Module], &[Binders]),
     imports: &[Record<ImportFact>],
     (targets, ambiguous): (&[Target], &HashSet<String>),
-    sites: &super::declared::Sites,
+    index: &super::declared::found::CallIndex<'_>,
     code_index: bool,
     symbols: &[Record<SymbolFact>],
     evidence: &mut EvidenceMap,
 ) -> (Vec<SourceCallCandidate>, bool) {
-    let call_ids: HashMap<_, _> = sites
-        .calls
-        .iter()
-        .filter_map(|row| Some((row.evidence_ids.first()?, &row.id)))
-        .collect();
+    let sites = index.sites;
     let definition_ids: HashMap<_, _> = symbols
         .iter()
         .filter(|row| {
@@ -141,12 +137,11 @@ pub(super) fn collect(
         let mut walk = Calls {
             module,
             exports: exports.as_ref(),
-            dead: &sites.dead,
+            index,
             definitions: &definitions,
             imports: &bindings,
             attributes: &attributes,
             shadowed: &shadowed,
-            call_ids: &call_ids,
             definition_ids: &definition_ids,
             complete: &mut complete,
             evidence,
@@ -222,12 +217,11 @@ type Attributes<'m> = HashMap<(&'m str, &'m str), (&'m str, FactId)>;
 struct Calls<'m, 'a> {
     module: &'m Module,
     exports: Option<&'a exports::Index<'m>>,
-    dead: &'a HashSet<String>,
+    index: &'a super::declared::found::CallIndex<'a>,
     definitions: &'a Declarations<'m>,
     imports: &'a Bindings<'m>,
     attributes: &'a Attributes<'m>,
     shadowed: &'a HashSet<String>,
-    call_ids: &'a HashMap<&'a EvidenceId, &'a FactId>,
     definition_ids: &'a HashMap<&'a str, &'a FactId>,
     complete: &'a mut bool,
     evidence: &'a mut EvidenceMap,
@@ -465,11 +459,11 @@ impl<'m> Calls<'m, '_> {
         binding: NavigationBinding,
     ) {
         let call_evidence = EvidenceId::new(self.module.evidence(self.evidence, call));
-        if self.dead.contains(call_evidence.as_str()) {
+        if self.index.sites.dead.contains(call_evidence.as_str()) {
             return;
         }
-        let (Some(call_id), Some(declaration_id)) = (
-            self.call_ids.get(&call_evidence),
+        let (Some(record), Some(declaration_id)) = (
+            self.index.by_evidence.get(call_evidence.as_str()),
             self.definition_ids.get(target.as_str()),
         ) else {
             *self.complete = false;
@@ -484,7 +478,7 @@ impl<'m> Calls<'m, '_> {
             declaration_evidence: EvidenceId::new(
                 target_module.evidence(self.evidence, declaration),
             ),
-            call_id: (*call_id).clone(),
+            call_id: record.id.clone(),
             declaration_id: (*declaration_id).clone(),
             binding,
             trust: NavigationTrust::Linked,

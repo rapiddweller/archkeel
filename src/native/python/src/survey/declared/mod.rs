@@ -33,7 +33,7 @@ pub(crate) use kind::{project, Project};
 use members::inventory;
 use reader::{header, Reader, Unwritable};
 
-mod found;
+pub(super) mod found;
 mod kind;
 mod members;
 pub(in crate::survey) mod placeholder;
@@ -47,7 +47,7 @@ mod sites;
 mod values;
 pub(crate) use found::{Found, Source};
 pub(crate) use shapes::attach as attach_shapes;
-pub(crate) use sites::{site_records, Context, Sites};
+pub(crate) use sites::{site_records, Context};
 
 /// The declarations of one module. A module that native cannot read completely has none.
 pub(crate) fn records<'m>(

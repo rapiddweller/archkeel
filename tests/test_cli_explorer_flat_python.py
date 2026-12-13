@@ -9,6 +9,7 @@ import pytest
 from corpus_support import commit_tree
 from discovery_support import discover
 
+from archkeel.cli.core_json import CoreRefused
 from archkeel.cli.init_draft import NothingToDraft, _detect
 
 
@@ -17,7 +18,7 @@ def test_observed_flat_scripts_use_the_real_native_collector(tmp_path: Path, bui
     (tmp_path / "test_helper.py").write_text("pass\n")
     commit_tree(tmp_path)
     with pytest.raises(NothingToDraft):
-        _detect(tmp_path, observed=False)
+        _detect(tmp_path)
     before = {p.name for p in tmp_path.iterdir()}
     # Discovery drafts no configuration: the scan is named here, and the scan writes nothing else.
     document = discover(
@@ -32,8 +33,10 @@ def test_observed_flat_scripts_use_the_real_native_collector(tmp_path: Path, bui
     assert {p.name for p in tmp_path.iterdir()} == before | {"archkeel.toml"}
 
 
-def test_multiple_root_scripts_do_not_create_observed_parts(tmp_path: Path) -> None:
+def test_multiple_root_scripts_do_not_create_observed_parts(
+    tmp_path: Path, release_core: Path
+) -> None:
     (tmp_path / "main.py").write_text("pass\n")
     (tmp_path / "helper.py").write_text("pass\n")
-    with pytest.raises(NothingToDraft, match="Multiple Python scripts in the repository root"):
-        _detect(tmp_path, observed=True)
+    with pytest.raises(CoreRefused, match="no deterministic single-language project"):
+        discover(tmp_path, release_core)

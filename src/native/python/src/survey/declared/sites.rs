@@ -33,7 +33,7 @@ mod member_sites;
 #[path = "process_launch.rs"]
 mod process_launch;
 
-use super::found::{Found, Source};
+use super::found::{Found, Sites, Source};
 use super::reader::Reader;
 use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
@@ -44,14 +44,6 @@ pub(crate) use member_index::{Context, Sym};
 use member_scope::result_binding;
 use member_scope::{record, AttributeUses, LocalBindings};
 use member_sites::{MemberResolver, ResolvedAttr};
-
-pub(crate) struct Sites {
-    pub calls: Vec<Record<CallFact>>,
-    pub references: Vec<Record<ReferenceFact>>,
-    pub dead: HashSet<String>,
-    pub direct: Vec<DirectCall>,
-    pub launches: Vec<ProcessLaunch>,
-}
 
 /// The sites of the sources of one module.
 pub(crate) fn site_records(

@@ -107,14 +107,16 @@ impl Tree {
         tree.walk(&driver)?;
         tree.directories
             .retain(|path| *path != native && *path != driver);
-        let suffixes = tree.root.join("schema/archkeel-source-suffixes.txt");
-        if !suffixes.is_file() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "source suffixes are missing",
-            ));
+        for name in ["archkeel-source-suffixes.txt", "archkeel-python-tests.txt"] {
+            let path = tree.root.join("schema").join(name);
+            if !path.is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("missing {name}"),
+                ));
+            }
+            tree.inputs.push(path);
         }
-        tree.inputs.push(suffixes);
         tree.inputs.sort();
         tree.directories.sort();
         Ok(tree)
@@ -238,6 +240,7 @@ mod tests {
         fs::create_dir_all(root.join("tools/rustc-facts")).unwrap();
         fs::create_dir_all(root.join("schema")).unwrap();
         fs::write(root.join("schema/archkeel-source-suffixes.txt"), b".rs").unwrap();
+        fs::write(root.join("schema/archkeel-python-tests.txt"), b"test/").unwrap();
         fs::create_dir_all(&native).unwrap();
         fs::write(native.join("a.bin"), b"X\0native/b.bin\0Y").unwrap();
         let one = Tree::read(&native).unwrap().digest(&[]).unwrap();
@@ -274,15 +277,20 @@ mod tests {
         fs::create_dir_all(&native).unwrap();
         fs::create_dir_all(&driver).unwrap();
         fs::create_dir_all(suffixes.parent().unwrap()).unwrap();
+        let tests = root.join("schema/archkeel-python-tests.txt");
+        fs::write(&tests, b"test/").unwrap();
         fs::write(driver.join("main.rs"), b"one").unwrap();
         fs::write(&suffixes, b".rs").unwrap();
         let one = Tree::read(&native).unwrap().digest(&[]).unwrap();
         fs::write(driver.join("main.rs"), b"two").unwrap();
         let two = Tree::read(&native).unwrap().digest(&[]).unwrap();
         assert_ne!(one, two);
+        fs::write(&tests, b"tests/").unwrap();
+        assert!(check_tree(&native, &two).is_err());
+        let changed = Tree::read(&native).unwrap().digest(&[]).unwrap();
         fs::write(&suffixes, b".py").unwrap();
         let three = Tree::read(&native).unwrap().digest(&[]).unwrap();
-        assert_ne!(two, three);
+        assert_ne!(changed, three);
         fs::remove_file(&suffixes).unwrap();
         assert!(Tree::read(&native).is_err());
         fs::write(&suffixes, b".py").unwrap();
@@ -307,6 +315,7 @@ mod tests {
         fs::create_dir_all(root.join("tools/rustc-facts")).unwrap();
         fs::create_dir_all(root.join("schema")).unwrap();
         fs::write(root.join("schema/archkeel-source-suffixes.txt"), b".rs").unwrap();
+        fs::write(root.join("schema/archkeel-python-tests.txt"), b"test/").unwrap();
         fs::create_dir_all(&native).unwrap();
         fs::write(native.join("valid"), b"same").unwrap();
         assert!(Tree::read(&native).unwrap().digest(&[]).is_ok());

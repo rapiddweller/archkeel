@@ -4,9 +4,18 @@
 
 //! Tests for call counts.
 
-use super::{count, FileMeasures};
+use super::{count, Context, FileMeasures};
+use crate::module::Module;
 use crate::survey::binders::Binders;
 use crate::survey::Survey;
+
+fn isolated(module: &Module) -> FileMeasures {
+    let sites = crate::survey::declared::found::Sites::default();
+    let index = sites.index();
+    let empty = std::collections::HashSet::new();
+    let context = Context::new(&[], &[], &empty, &empty, &[], &index);
+    count(module, &Binders::of(&module.tree), &context)
+}
 
 fn measured<'a>(survey: &'a Survey, module: &str) -> &'a FileMeasures {
     survey
@@ -24,8 +33,7 @@ fn counts_nested_decorated_and_dynamic_calls() {
         "@decorate(factory())\ndef f(self, x):\n    return self.m(x()) + obj.m() + f()()\n",
         11,
     );
-    let binders = Binders::of(&module.tree);
-    let row = count(&module, &binders, &[], &super::Context::default());
+    let row = isolated(&module);
     assert_eq!(row.calls_total, 8);
     assert_eq!(row.calls_unresolved, 8);
     assert_eq!(row.unresolved_self, 1);
@@ -36,8 +44,7 @@ fn counts_nested_decorated_and_dynamic_calls() {
 #[test]
 fn a_rebound_builtin_is_not_proven() {
     let module = crate::test_module("len = custom\nlen([])\n", 11);
-    let binders = Binders::of(&module.tree);
-    let row = count(&module, &binders, &[], &super::Context::default());
+    let row = isolated(&module);
     assert_eq!((row.calls_builtin, row.calls_unresolved), (0, 1));
 }
 
@@ -69,8 +76,8 @@ fn survey_counts_are_stable_when_input_order_changes() {
 fn adding_an_unproved_receiver_increases_only_the_unresolved_count() {
     let a = crate::test_module("def f(x):\n    return x\n", 11);
     let b = crate::test_module("def f(x):\n    return x.m()\n", 11);
-    let before = count(&a, &Binders::of(&a.tree), &[], &super::Context::default());
-    let after = count(&b, &Binders::of(&b.tree), &[], &super::Context::default());
+    let before = isolated(&a);
+    let after = isolated(&b);
     assert_eq!(after.calls_unresolved, before.calls_unresolved + 1);
     assert_eq!(after.unresolved_attribute, before.unresolved_attribute + 1);
 }

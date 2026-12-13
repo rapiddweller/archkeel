@@ -35,10 +35,12 @@ pub fn provenance() -> Provenance {
     archkeel_facts::native_provenance!(TypeScript)
 }
 
-/// The discovery index includes TypeScript tests outside the project configuration.
+/// Git supplies test candidates. The compiler selects supported sources.
 pub fn is_test_source(path: &str) -> bool {
-    matches!(path.rsplit_once('.'), Some((stem,"ts"|"tsx"|"mts"|"cts")) if !stem.ends_with(".d"))
-        && test_sources::is_test_source(path)
+    test_sources::is_test_source(path)
+        && path.rsplit_once('.').is_some_and(|(stem, suffix)| {
+            collect::source_suffix(suffix) && !(stem.ends_with(".d") && suffix.ends_with("ts"))
+        })
 }
 
 /// Write the import and coverage sections for the external wire oracle.

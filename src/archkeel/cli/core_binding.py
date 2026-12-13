@@ -199,16 +199,21 @@ class ProjectRoot:
             return scan
         return None
 
-    def tsconfig(self) -> str:
-        """The `[scan] tsconfig` of the configuration or root contract, else its default."""
-        # Binding owns TOML configuration reads (SHELL-ONLY-BINDING-READS-CONFIGURATION).
+    def configured_scan(self) -> Mapping[str, object] | None:
+        """Read only the explicit scan table. The Core owns automatic discovery."""
         config = self.path / self.config
-        if config.is_file():
-            try:
-                scan = parse_scan_toml(config.read_bytes()).get("scan")
-            except (OSError, UnicodeError, tomllib.TOMLDecodeError):
-                return _DEFAULT_TSCONFIG
-            value = scan.get("tsconfig") if isinstance(scan, dict) else None
+        if not config.is_file():
+            return None
+        try:
+            scan = parse_scan_toml(config.read_bytes()).get("scan")
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+            return None
+        return scan if isinstance(scan, dict) else None
+
+    def tsconfig(self) -> str:
+        """The TS configuration of the scan or root contract, else its default."""
+        if (scan := self.configured_scan()) is not None:
+            value = scan.get("tsconfig")
             if isinstance(value, str) and value:
                 return value
         if (contract_scan := self.root_contract_scan()) is not None:

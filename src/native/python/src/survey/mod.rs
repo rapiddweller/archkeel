@@ -316,13 +316,14 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     unknowns.extend(layout::problems(&snapshot.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
     let inspected_outside: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
+    let index = symbols.sites.index();
     let count_context = call_count::Context::new(
         &imports,
         &resolved.targets,
         &sole_binders,
         &ambiguous,
         &symbols.records,
-        &symbols.sites.dead,
+        &index,
     );
     let mut coverage = Coverage::of(
         (parsed.files_read as usize, modules.len()),
@@ -334,8 +335,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             .iter()
             .zip(&binders)
             .map(|(module, binders)| {
-                let mut row =
-                    call_count::count(module, binders, &symbols.sites.calls, &count_context);
+                let mut row = call_count::count(module, binders, &count_context);
                 (row.typing_positions, row.untyped_private_accesses) =
                     typing_count::count(module, binders);
                 row
@@ -355,7 +355,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             (modules, &binders),
             &imports,
             (&resolved.targets, &ambiguous),
-            &symbols.sites,
+            &index,
             request.resolver.code_index,
             &symbols.records,
             &mut evidence,
@@ -431,7 +431,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
 
 struct Symbols {
     records: Vec<Record<SymbolFact>>,
-    sites: declared::Sites,
+    sites: declared::found::Sites,
 }
 
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
@@ -471,13 +471,7 @@ fn declarations(
     );
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
-    let mut sites = declared::Sites {
-        calls: Vec::new(),
-        references: Vec::new(),
-        dead: HashSet::new(),
-        direct: Vec::new(),
-        launches: Vec::new(),
-    };
+    let mut sites = declared::found::Sites::default();
     for item in &found {
         let more = declared::site_records(
             (&modules[item.index], &binders[item.index]),

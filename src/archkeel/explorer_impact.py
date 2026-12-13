@@ -126,10 +126,6 @@ class _CodeAnalysis:
             raise ValueError("cannot establish the current source identity")
         return identity
 
-    def _build(self, project: ProjectRoot, lease: ExitStack, system: bool) -> Path:
-        path, _ = prepare_code_index(project, self.binary, lease, cache=self._cache, system=system)
-        return path
-
     def _staged_index(
         self,
         project: ProjectRoot,
@@ -152,22 +148,23 @@ class _CodeAnalysis:
                 now = current_identity(project, self.binary, discovery=True, system=system)
                 if now and (saved.contract, saved.source) == (now.contract, now.source):
                     return path
-        path = self._build(project, lease, system)
+        path, _ = prepare_code_index(project, self.binary, lease, cache=self._cache, system=system)
         self._comparison[side] = mode, revision, path
         return path
 
     def current(self, identity: SnapshotIdentity | None = None) -> Path:
         """Reuse only an index whose inputs still match the selected worktree."""
-        identity = identity or self._identity()
-        if self._active and self._active[0] == identity:
+        if self._active and self._active[0] == (identity or self._identity()):
             return self._active[1]
         with ExitStack() as lease:
-            path = self._build(self.project, lease, self.system)
-            if identity != self._identity():
+            path, built = prepare_code_index(
+                self.project, self.binary, lease, cache=self._cache, system=self.system
+            )
+            if identity is not None and identity != built:
                 raise ValueError("sources changed while preparing the code index")
             previous = self._lease
             self._lease = lease.pop_all()
-            self._active = identity, path
+            self._active = built, path
             previous.close()
             return path
 

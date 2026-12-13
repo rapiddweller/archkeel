@@ -383,7 +383,8 @@ if (typeof program.getResolvedModuleFromModuleSpecifier !== "function" ||
   gap("unsupported_compiler", "the compiler does not expose module or value-alias evidence");
   if (selectedMode || scope) { out.provider = null; return finish(0); }
 } else if (scope) {
-  const gaps = [];
+  const gaps = out.gaps.filter(g => g.cause === "compiler_input")
+    .map(g => ({kind:"collection",reason:g.reason}));
   const issue = (cause, reason, at) => {
     const kind = ["syntax", "unread", "project_reference"].includes(cause) ? "collection" : "resolution";
     // The import owns its route and site. Repeating the site on a gap masks it in the audit.

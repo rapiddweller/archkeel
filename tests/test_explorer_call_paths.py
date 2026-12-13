@@ -64,6 +64,7 @@ def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing:
     }
     topology = {
         "observed_only": True,
+        "code_index": True,
         "version": 1,
         "components": [],
         "modules": [],
@@ -99,6 +100,7 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
     names = ("aaa", "bbb", "test", "run")
     topology = {
         "observed_only": True,
+        "code_index": True,
         "version": 1,
         "components": [],
         "modules": [],
@@ -135,6 +137,7 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
 def _gap_snapshot(tmp_path, span, neighbour=None):
     topology = {
         "observed_only": True,
+        "code_index": True,
         "version": 1,
         "components": [],
         "modules": [],

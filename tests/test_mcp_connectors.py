@@ -238,3 +238,32 @@ def test_process_needs_one_declared_program_and_entry_point(
     assert ambiguous["state"] == "gap"
     assert ambiguous["reason"] == "ambiguous_deployment_binding"
     assert "target" not in ambiguous
+
+
+@pytest.mark.usefixtures("typescript_compiler")
+@pytest.mark.parametrize("at_root", [True, False])
+def test_system_index_with_separate_typescript_and_python_parts(
+    tmp_path: Path, release_core: Path, at_root: bool
+) -> None:
+    root = tmp_path / "repo"
+    if at_root:
+        shutil.copytree(_MIXED / "py", root / "py")
+        _write(
+            root,
+            {
+                ".archkeel.json": (_MIXED / ".archkeel.json").read_text(),
+                "tsconfig.json": '{"include":["src","shared"]}',
+                "src/index.ts": "export function topLevel() {}",
+                "shared/item.ts": "export function sharedItem() {}",
+            },
+        )
+        expected = {"src/index.ts", "shared/item.ts"}
+    else:
+        shutil.copytree(_MIXED, root)
+        expected = {_TYPESCRIPT}
+    prepare_disposable_git(root)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, True, None, lease)
+        hits = api.code_search("")["items"]
+        assert len({item["part"] for item in hits}) == 2
+        assert expected | {_PYTHON + "x.py"} <= {item["path"] for item in hits}

@@ -6,7 +6,7 @@
 //!
 //! A recognized test source leaves the scan. The host refuses a reply that selects one.
 
-/// `profiles.is_test_source(path, Language.TYPESCRIPT)`: a test directory or a test file name.
+/// Match a test directory or a test file name.
 pub(crate) fn is_test_source(path: &str) -> bool {
     let parts: Vec<&str> = path
         .split('/')

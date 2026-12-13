@@ -1,14 +1,13 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A source outside the drafted TypeScript roots cannot hide an import door."""
+"""A source outside the configured TypeScript roots cannot hide an import door."""
 
 from pathlib import Path
 
 import pytest
+from discovery_support import discover
 from ts_validate import _validate
-
-from archkeel.cli.init_typescript import _typescript_project
 
 pytestmark = pytest.mark.usefixtures("typescript_compiler")
 
@@ -36,7 +35,9 @@ def test_an_import_outside_the_roots_is_not_silently_accepted(
     ), result["frame"]
 
 
-def test_draft_keeps_candidates_for_files_inherited_from_a_package(tmp_path: Path) -> None:
+def test_discovery_uses_compiler_roots_inherited_from_a_package(
+    tmp_path: Path, release_core: Path
+) -> None:
     base = tmp_path / "node_modules" / "base"
     base.mkdir(parents=True)
     (base / "tsconfig.json").write_text('{"files":["../../shared/api.ts"]}')
@@ -44,4 +45,8 @@ def test_draft_keeps_candidates_for_files_inherited_from_a_package(tmp_path: Pat
     for name in ("shared", "src"):
         (tmp_path / name).mkdir()
         (tmp_path / name / "api.ts").write_text("export const value = 1;")
-    assert _typescript_project(tmp_path, tmp_path).roots == ("shared", "src")
+    document = discover(tmp_path, release_core)
+    assert {row["path"] for part in document["explorer"] for row in part["files"]} == {
+        "shared/api.ts",
+        "src/api.ts",
+    }

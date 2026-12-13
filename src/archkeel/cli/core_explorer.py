@@ -65,6 +65,7 @@ def _publish(
             "locations": document["locations"],
             "connectors": document.get("connectors", []),
             "coverage": document.get("coverage"),
+            "collection_gaps": document.get("collection_gaps"),
             "observed_only": True,
             "code_index": code_index,
             "verdict": None,
@@ -75,7 +76,10 @@ def _publish(
             if not code_index:
                 connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
                 connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
-            if _fingerprint(project, binary, discovery=True, system=system)[0] != snapshot:
+            if (
+                not code_index
+                and _fingerprint(project, binary, discovery=True, system=system)[0] != snapshot
+            ):
                 raise CoreError("the project changed during Discovery")
 
         publish_snapshot(

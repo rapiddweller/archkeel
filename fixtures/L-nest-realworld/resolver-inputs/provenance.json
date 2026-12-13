@@ -613,6 +613,39 @@
       "tarball_integrity": "sha512-p8lJZLw/5GDmxXO3FKjiOYjiBMFGDc+/8DgutoXKqjn8KX7buzbkX1unEavO7T+GHGLTOyeb7VjWTRWpb8wmuQ==",
       "tarball_url": "https://registry.npmjs.org/slug/-/slug-12.0.1.tgz",
       "version": "12.0.1"
+    },
+    {
+      "files": [
+        {
+          "path": "vitest/globals.d.ts",
+          "sha256": "8d7cbeea0454e05a3cdf3370c5df267072c4f1dc6c48a45a9ad750d7890443d7",
+          "size": 1009
+        },
+        {
+          "path": "vitest/package.json",
+          "sha256": "a4f269c689b346c33446feaa8adea6bc1c1bd35a21e12c9ffac74198687b0fbc",
+          "size": 5445
+        }
+      ],
+      "imports": [
+        {
+          "exports_entry": "./globals.d.ts",
+          "package_subpath": "./globals",
+          "specifier": "vitest/globals"
+        }
+      ],
+      "license": "MIT",
+      "license_file": {
+        "path": "vitest/LICENSE.md",
+        "sha256": "d47eb4eeddb0a8b7776abd645d9c2d18e14bf6a5ffa52ac75fc3647d672d0260",
+        "size": 43992
+      },
+      "lock_checksum": "10/66a8272ba5d102c97954e54c048a105e27d061729511a8a21e0189b38858058264c02835d6fa4aaa674455b58cfd74c798c04bc70e4072f3126559054696a9ee",
+      "lock_locator": "vitest@npm:5.0.0",
+      "name": "vitest",
+      "tarball_integrity": "sha512-gpsMNoRhMjMktVxPtstOH4/PJuPyovVaMDr4oDilXaGH1EcqM2OE96SoHT2VIQ6fTGtTjqmHDrEu2X9RQiXf8Q==",
+      "tarball_url": "https://registry.npmjs.org/vitest/-/vitest-5.0.0.tgz",
+      "version": "5.0.0"
     }
   ],
   "project": {

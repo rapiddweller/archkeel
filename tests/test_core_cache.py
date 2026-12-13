@@ -100,6 +100,7 @@ def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) ->
     driver.mkdir(parents=True)
     native.mkdir(parents=True)
     (tmp_path / "schema").mkdir()
+    (tmp_path / "schema/archkeel-python-tests.txt").write_text("test/\n")
     (tmp_path / "schema/archkeel-source-suffixes.txt").write_text(".rs\n")
     (native / "Cargo.toml").write_text('[workspace]\nresolver = "2"\nmembers = ["archkeel-core"]\n')
     (native / "probe.rs").write_text(
@@ -158,6 +159,7 @@ def test_the_core_refuses_a_different_checkout(tmp_path: Path, release_core: Pat
     (native / "Cargo.toml").write_text("[workspace]\n")
     (tmp_path / "tools/rustc-facts").mkdir(parents=True)
     (tmp_path / "schema").mkdir()
+    (tmp_path / "schema/archkeel-python-tests.txt").write_text("test/\n")
     (tmp_path / "schema/archkeel-source-suffixes.txt").write_text(".rs\n")
     done = subprocess.run(
         [str(release_core), "--check-build-tree", str(native)],

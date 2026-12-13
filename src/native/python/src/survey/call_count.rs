@@ -18,21 +18,20 @@ use ruff_python_ast::{Decorator, Expr};
 use super::binders::Binders;
 use crate::module::Module;
 
-#[derive(Default)]
-pub(super) struct Context {
+pub(super) struct Context<'a> {
     imports: HashMap<String, HashMap<String, (String, bool, bool)>>,
     symbols: HashSet<String>,
-    dead_sites: HashSet<String>,
+    index: &'a super::declared::found::CallIndex<'a>,
 }
 
-impl Context {
+impl<'a> Context<'a> {
     pub(super) fn new(
         imports: &[Record<ImportFact>],
         targets: &[Target],
         sole: &HashSet<String>,
         ambiguous: &HashSet<String>,
         symbols: &[Record<SymbolFact>],
-        dead_sites: &HashSet<String>,
+        index: &'a super::declared::found::CallIndex<'a>,
     ) -> Self {
         let symbols = symbols
             .iter()
@@ -42,7 +41,7 @@ impl Context {
         let mut found = Self {
             imports: HashMap::new(),
             symbols,
-            dead_sites: dead_sites.clone(),
+            index,
         };
         let targets: HashMap<_, _> = targets
             .iter()
@@ -87,22 +86,12 @@ impl Context {
     }
 }
 
-pub(super) fn count(
-    module: &Module,
-    binders: &Binders,
-    calls: &[Record<CallFact>],
-    context: &Context,
-) -> FileMeasures {
-    let sites: HashMap<&str, &Record<CallFact>> = calls
-        .iter()
-        .filter_map(|call| call.evidence_ids.first().map(|id| (id.as_str(), call)))
-        .collect();
+pub(super) fn count(module: &Module, binders: &Binders, context: &Context<'_>) -> FileMeasures {
     let mut walk = Calls {
         module,
         binders,
         context,
         unique: binders.unique(),
-        sites,
         row: FileMeasures {
             file: module.rel.clone(),
             module: archkeel_facts::ids::ModuleName::new(&module.name),
@@ -116,9 +105,8 @@ pub(super) fn count(
 struct Calls<'a> {
     module: &'a Module,
     binders: &'a Binders,
-    context: &'a Context,
+    context: &'a Context<'a>,
     unique: HashSet<String>,
-    sites: HashMap<&'a str, &'a Record<CallFact>>,
     row: FileMeasures,
 }
 
@@ -140,18 +128,20 @@ impl<'a> Visitor<'a> for Calls<'_> {
                 location.end_line,
                 location.column,
             );
-            let proof = self
-                .sites
-                .get(id.as_str())
-                .and_then(|site| match &site.data {
-                    CallFact::Calls(data)
-                        if data.status == Status::Resolved && !data.targets.is_empty() =>
-                    {
-                        Some(data)
-                    }
-                    _ => None,
-                });
-            let withheld = self.context.dead_sites.contains(id.as_str());
+            let proof =
+                self.context
+                    .index
+                    .by_evidence
+                    .get(id.as_str())
+                    .and_then(|site| match &site.data {
+                        CallFact::Calls(data)
+                            if data.status == Status::Resolved && !data.targets.is_empty() =>
+                        {
+                            Some(data)
+                        }
+                        _ => None,
+                    });
+            let withheld = self.context.index.sites.dead.contains(id.as_str());
             let imported = match &*call.func {
                 Expr::Name(name) => self.import(name.id.as_str(), None),
                 Expr::Attribute(attr) => match &*attr.value {

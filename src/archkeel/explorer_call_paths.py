@@ -13,9 +13,8 @@ from dataclasses import dataclass
 
 from .cli.impact_git import FileChange
 from .explorer_records import _endpoint, _object, _records, _strings
-from .explorer_source import _number, _text
+from .explorer_source import Row, _number, _text
 
-Row = dict[str, object]
 _Ranges = tuple[tuple[int, int], ...]
 _MAX_EDGES = 10000
 _MEASURED = "measured"
@@ -199,8 +198,7 @@ def _locations(body: Row, field: str) -> list[Row]:
 
 
 def _definition(db: sqlite3.Connection, key: str) -> Row | None:
-    hit = db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()
-    if not hit:
+    if not (hit := db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()):
         return None
     item = _object(json.loads(hit[0]))
     places = _locations(item, "declaration_evidence")
@@ -352,10 +350,22 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
         yield _object(json.loads(body))
 
 
+def store_inventory(db: sqlite3.Connection) -> None:
+    """Count the published relations once, after all connectors have been inserted."""
+    db.execute(
+        "UPDATE analysis SET coverage=json_set(coverage,'$.inventory',json_object("
+        "'test_definitions',(SELECT count(*) FROM element WHERE json_extract(body,'$.is_test')=1),"
+        "'unlinked_calls',gaps,'source_candidates',candidates)) FROM ("
+        "SELECT count(*) FILTER (WHERE target ISNULL OR state ISNULL OR state NOT IN (?,?)) gaps,"
+        "count(*) FILTER (WHERE target IS NOT NULL AND state=?) candidates FROM "
+        "(SELECT target,json_extract(body,'$.resolution') state FROM relation WHERE kind='call'))",
+        (_RESOLVED, _CANDIDATE, _CANDIDATE),
+    )
+
+
 def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     """State the observed limits even for an empty search or traversal."""
-    raw = db.execute("SELECT coverage FROM analysis").fetchone()[0]
-    if not raw:
+    if not (raw := db.execute("SELECT coverage FROM analysis").fetchone()[0]):
         raise ValueError("the snapshot has no observed source")
     coverage = _object(json.loads(raw))
     parts = list(_records(coverage.get("parts")))
@@ -365,24 +375,16 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         gaps.add("missing_call_inventory")
     if coverage.get("call_coverage_partial"):
         gaps.add("partial_or_unknown_call_coverage")
-    unresolved, candidates = db.execute(
-        "SELECT count(*) FILTER (WHERE target IS NULL OR state IS NULL OR state NOT IN (?,?)),"
-        "count(*) FILTER (WHERE target IS NOT NULL AND state=?) FROM "
-        "(SELECT target,json_extract(body,'$.resolution') state FROM relation WHERE kind='call')",
-        (_RESOLVED, _CANDIDATE, _CANDIDATE),
-    ).fetchone()
-    if unresolved:
+    counts = _object(coverage["inventory"])
+    if counts["unlinked_calls"]:
         gaps.add("unlinked_calls")
-    tests = db.execute(
-        "SELECT count(*) FROM element WHERE json_extract(body,'$.is_test')=1"
-    ).fetchone()[0]
+    tests = counts["test_definitions"]
     if not tests:
         gaps.add("no_test_definitions_observed")
     return {
-        "unlinked_calls": unresolved,
-        "source_candidates": candidates,
+        **{k: coverage[k] for k in ("collection_gaps", "collection_gaps_total") if k in coverage},
+        **counts,
         "parts": len(parts),
-        "test_definitions": tests,
         "test_coverage": "partial" if tests else "unknown",
     }
 

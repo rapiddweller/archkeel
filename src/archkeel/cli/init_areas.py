@@ -280,18 +280,6 @@ def _python_single(
     return Layout("python", ns, scan, tuple(parts), extra, note=note, root_name=ns)
 
 
-def _python_one_script(root: Path) -> Layout | None:
-    scripts = [p for p in sorted(root.glob("*.py")) if not _is_test(Path(p.name))]
-    if len(scripts) > 1:
-        raise NothingToDraft(
-            "Multiple Python scripts in the repository root need a package layout."
-        )
-    if not scripts or not scripts[0].stem.isidentifier() or scripts[0].stem == "__init__":
-        return None
-    name = scripts[0].stem
-    return Layout("python", name, (".",), (Part("root", modules=(name,)),))
-
-
 def _beside(
     namespace: str, folder: Path, taken: set[str], itself: bool, exclude_tests: bool = False
 ) -> tuple[str, ...]:

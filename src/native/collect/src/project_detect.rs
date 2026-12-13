@@ -263,8 +263,10 @@ fn detect_typescript(
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|doc| doc.get("name")?.as_str().map(sanitize_identifier));
     let namespace = package_name.unwrap_or_else(|| fallback_namespace(fs.root_name(), base_dir));
+    // Part ownership separates a conventional src tree from sibling projects.
+    // The compiler can still select other files inside the project boundary.
     let src = join_rel(base_dir, "src");
-    let scan_root = if fs.is_dir(&src)? {
+    let owned = if fs.is_dir(&src)? {
         src
     } else {
         dir_or_dot(base_dir)
@@ -272,11 +274,11 @@ fn detect_typescript(
     Ok(Some(DetectedProject {
         scan: DeclaredScan {
             language: "typescript".to_owned(),
-            roots: vec![scan_root.clone()],
+            roots: vec![dir_or_dot(base_dir)],
             namespace,
             tsconfig: Some(tsconfig),
         },
-        owned_roots: vec![scan_root],
+        owned_roots: vec![owned],
     }))
 }
 

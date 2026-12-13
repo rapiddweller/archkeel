@@ -136,6 +136,12 @@ fn verification_succeeds_without_archkeel_toml_from_deterministic_manifest() {
     contract.as_object_mut().unwrap().remove("scan");
     // Write a package.json matching namespace `demo` so deterministic detection matches the contract.
     fs::write(root.join("package.json"), r#"{"name": "demo"}"#).unwrap();
+    fs::write(root.join("shared.ts"), "export const shared = 1;").unwrap();
+    fs::write(
+        root.join("tsconfig.json"),
+        r#"{"include":["src","shared.ts"]}"#,
+    )
+    .unwrap();
     fs::write(&contract_path, contract.to_string()).unwrap();
     fs::remove_file(root.join("archkeel.toml")).unwrap();
 
@@ -151,8 +157,10 @@ fn verification_succeeds_without_archkeel_toml_from_deterministic_manifest() {
     );
     assert_eq!(
         result["self_test"]["collect"]["request"]["scope"]["roots"],
-        json!(["src"])
+        json!(["."])
     );
+    let files = result["coverage"][0]["selected_files"].as_array().unwrap();
+    assert!(files.iter().any(|file| file == "shared.ts"), "{files:?}");
 }
 
 #[test]

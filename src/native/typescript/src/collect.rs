@@ -113,6 +113,12 @@ fn installed(snapshot: &mut Snapshot, dir: &str, child: &str) -> bool {
         })
 }
 
+pub(super) fn source_suffix(extension: &str) -> bool {
+    include_str!("../../../../schema/archkeel-source-suffixes.txt")
+        .lines()
+        .any(|row| row.strip_prefix("typescript .") == Some(extension))
+}
+
 impl Inventory {
     fn inspect(&mut self, path: String, snapshot: &mut Snapshot, request: &TypeScriptRequest) {
         let Some((_, suffix)) = path.rsplit_once('.') else {
@@ -122,21 +128,9 @@ impl Inventory {
         let suffix = lower.as_str();
         if matches!(suffix, "html" | "htm" | "svg") {
             self.pages.push(path);
-        } else if matches!(
-            suffix,
-            "ts" | "tsx"
-                | "cts"
-                | "mts"
-                | "js"
-                | "jsx"
-                | "cjs"
-                | "mjs"
-                | "vue"
-                | "svelte"
-                | "astro"
-                | "mdx"
-                | "es6"
-        ) {
+        } else if source_suffix(suffix)
+            || matches!(suffix, "vue" | "svelte" | "astro" | "mdx" | "es6")
+        {
             if request.excludes_test_sources()
                 && (test_sources::is_test_source(&path)
                     || snapshot
