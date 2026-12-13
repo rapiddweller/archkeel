@@ -211,7 +211,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     );
     imports.extend(calls);
     imports.sort_by(|a, b| a.fact_id().as_str().cmp(b.fact_id().as_str()));
-    routes::written(&mut imports, input);
+    routes::written(&mut imports, input, &uses.overload_writes);
     let stdlib: HashSet<&str> = interpreter
         .stdlib_module_names
         .iter()

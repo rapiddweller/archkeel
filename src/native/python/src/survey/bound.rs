@@ -24,6 +24,9 @@ use super::binders::{
     bind_handler, bind_handler_and_pattern, bind_pattern, declared, import_bindings, Bind,
 };
 use super::bound_kind::{value_kind, Kind};
+use crate::module::plain_name;
+
+pub(super) const OVERLOAD: &str = "overload";
 
 /// One statement that binds a name at module scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,10 +116,9 @@ impl Bound {
             };
             let name = match &decorator.expression {
                 Expr::Name(name) => Some((name.id.as_str(), false)),
-                Expr::Attribute(attr) if attr.attr.as_str() == "overload" => match &*attr.value {
-                    Expr::Name(base) => Some((base.id.as_str(), true)),
-                    _ => None,
-                },
+                Expr::Attribute(attr) if attr.attr.as_str() == OVERLOAD => {
+                    plain_name(&attr.value).map(|name| (name, true))
+                }
                 _ => None,
             };
             name.and_then(|key| decorators.get(&key))
@@ -163,7 +165,7 @@ impl Bound {
                             .as_ref()
                             .is_some_and(|name| name.as_str() == "typing") =>
                 {
-                    (&node.names, "overload", false)
+                    (&node.names, OVERLOAD, false)
                 }
                 _ => continue,
             };

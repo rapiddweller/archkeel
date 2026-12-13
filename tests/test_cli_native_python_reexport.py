@@ -397,11 +397,17 @@ def test_receiver_binding_precedes_builtin_spelling(
         )
 
 
-OVERLOAD_DECLARATIONS = (
-    "@overload\ndef select(value: str) -> str: ...\n"
-    "@overload\ndef select(value: None) -> None: ...\n"
-)
+SINGLE = "@overload\ndef select(value: str) -> str: ...\n"
+OVERLOAD_DECLARATIONS = SINGLE + "@overload\ndef select(value: None) -> None: ...\n"
 OVERLOAD_IMPLEMENTATION = "def select(value: str | None) -> str | None:\n    return value\n"
+QUALIFIED = OVERLOAD_DECLARATIONS.replace("@overload", "@t.overload") + OVERLOAD_IMPLEMENTATION
+REPLACED = "t.overload = lambda f: f\n" + QUALIFIED
+REASSIGNED = OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n"
+LOCAL = "class Other: pass\ndef helper(): t = Other(); t.overload = None\n"
+GLOBAL = "def helper(): global t; t.overload = None\nhelper()\n"
+ANNOTATED = "t.overload: object\n" + QUALIFIED
+SHADOWED = "overload = other\n" + OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION
+SEPARATED = OVERLOAD_DECLARATIONS + "marker = 0\n" + OVERLOAD_IMPLEMENTATION
 
 
 @pytest.mark.parametrize(
@@ -413,42 +419,33 @@ OVERLOAD_IMPLEMENTATION = "def select(value: str | None) -> str | None:\n    ret
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, False, False, "FAIL"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, True, False, "FAIL"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION * 2, True, True, "UNKNOWN"),
-        (
-            OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n",
-            True,
-            True,
-            "UNKNOWN",
-        ),
+        (REASSIGNED, True, True, "UNKNOWN"),
+        (SINGLE, False, True, "UNKNOWN"),
+        (SINGLE + "t.overload = t.overload\n", False, True, "UNKNOWN"),
+        (SINGLE + "t.overload = t.overload\n", True, True, "UNKNOWN"),
         (OVERLOAD_DECLARATIONS, False, True, "UNKNOWN"),
         (OVERLOAD_DECLARATIONS, True, True, "UNKNOWN"),
         ("@overload\n@staticmethod\ndef select(value: str) -> str: ...\n", False, True, "UNKNOWN"),
-        (
-            "import typing as t\n"
-            + OVERLOAD_DECLARATIONS.replace("@overload", "@t.overload")
-            + OVERLOAD_IMPLEMENTATION,
-            False,
-            True,
-            "PASS",
-        ),
-        (
-            "overload = other\n" + OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION,
-            False,
-            True,
-            "UNKNOWN",
-        ),
-        (
-            OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n",
-            False,
-            True,
-            "UNKNOWN",
-        ),
+        (QUALIFIED, False, True, "PASS"),
+        (REPLACED, False, True, "UNKNOWN"),
+        (REPLACED, True, True, "UNKNOWN"),
+        (ANNOTATED, False, True, "PASS"),
+        (ANNOTATED, True, True, "PASS"),
+        ("t.overload: object = f\n" + QUALIFIED, False, True, "UNKNOWN"),
+        (LOCAL + QUALIFIED, False, True, "PASS"),
+        (LOCAL + QUALIFIED, True, True, "PASS"),
+        (GLOBAL + QUALIFIED, False, True, "UNKNOWN"),
+        (GLOBAL + QUALIFIED, True, True, "UNKNOWN"),
+        (GLOBAL.replace("global t; ", "") + QUALIFIED, False, True, "UNKNOWN"),
+        ("setattr(t, 'overload', f)\n" + QUALIFIED, False, True, "UNKNOWN"),
+        ("import typing as u\nu.overload = f\n" + QUALIFIED, False, True, "UNKNOWN"),
+        ("del t.overload\n" + QUALIFIED, False, True, "UNKNOWN"),
+        ("t = other\n" + QUALIFIED, False, True, "UNKNOWN"),
+        ("other.overload = f\n" + QUALIFIED, False, True, "PASS"),
+        (SHADOWED, False, True, "UNKNOWN"),
+        (REASSIGNED, False, True, "UNKNOWN"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION * 2, False, True, "UNKNOWN"),
-        (
-            OVERLOAD_DECLARATIONS + "marker = 0\n" + OVERLOAD_IMPLEMENTATION,
-            False,
-            True,
-            "UNKNOWN",
-        ),
+        (SEPARATED, False, True, "UNKNOWN"),
     ],
 )
 def test_overloaded_operation_import_uses_written_binding(
@@ -463,7 +460,7 @@ def test_overloaded_operation_import_uses_written_binding(
     files = {
         "src/app/__init__.py": "",
         "src/app/lib/__init__.py": "",
-        "src/app/lib/data.py": "from typing import overload\n" + source,
+        "src/app/lib/data.py": "import typing as t\nfrom typing import overload\n" + source,
         "src/app/cli/use.py": f"from {target} import select\n",
     }
     if facade:

@@ -24,9 +24,10 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprContext, Stmt, TypeParams};
 use ruff_text_size::{Ranged, TextRange};
 
+use super::bound::OVERLOAD;
 use super::guard::Guard;
 use super::module_scopes::{definition, resolve, Kind, Resolved, Scope};
-use crate::module::Module;
+use crate::module::{plain_name, Module};
 
 /// AD-708: a whole-module import whose module object escapes gives names that the scan does not
 /// read, so it is no proof of its names.
@@ -70,6 +71,7 @@ pub(super) struct Use {
 #[derive(Default)]
 pub(super) struct ModuleUses {
     pub uses: Vec<Vec<Use>>,
+    pub overload_writes: HashSet<String>,
     /// Each (source module, binding) whose module object escapes.
     escaped: HashSet<(String, String)>,
     ambiguous: HashSet<(String, String)>,
@@ -102,12 +104,16 @@ pub(super) fn find<'a>(
             guard,
             guarded: false,
             in_type_params: false,
+            overload_write: false,
             scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
             uses: Vec::new(),
             escaped: HashSet::new(),
             ambiguous: HashSet::new(),
         };
         walk.visit_body(&module.tree.body);
+        if walk.overload_write {
+            found.overload_writes.insert(module.name.clone());
+        }
         for binding in walk.escaped {
             found
                 .escaped
@@ -140,6 +146,7 @@ struct Walk<'s, 'm> {
     guard: &'s Guard,
     guarded: bool,
     in_type_params: bool,
+    overload_write: bool,
     /// The scopes that enclose the walk, the module first (#1506).
     scopes: Vec<Scope>,
     uses: Vec<Use>,
@@ -238,6 +245,14 @@ impl<'a> Visitor<'a> for Walk<'_, '_> {
         if let Some((scope, body)) = definition(self, stmt) {
             return self.scoped(scope, |walk| walk.visit_body(body));
         }
+        if let Stmt::AnnAssign(node) = stmt {
+            // A bare attribute annotation evaluates the receiver but does not store a value.
+            if let (Expr::Attribute(attr), None) = (&*node.target, &node.value) {
+                self.visit_expr(&attr.value);
+                self.visit_annotation(&node.annotation);
+                return;
+            }
+        }
         let Stmt::If(node) = stmt else {
             return visitor::walk_stmt(self, stmt);
         };
@@ -258,6 +273,9 @@ impl<'a> Visitor<'a> for Walk<'_, '_> {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Some(receiver) = overload_write(expr) {
+            self.overload_write |= super::module_scopes::imports(&self.scopes, receiver, "typing");
+        }
         if matches!(expr, Expr::Attribute(_)) && self.chain(expr) {
             return;
         }
@@ -281,6 +299,26 @@ impl<'a> Visitor<'a> for Walk<'_, '_> {
             _ => return visitor::walk_expr(self, expr),
         };
         self.scoped(scope, |walk| visitor::walk_expr(walk, expr));
+    }
+}
+
+fn overload_write(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Attribute(attr)
+            if attr.ctx != ExprContext::Load && attr.attr.as_str() == OVERLOAD =>
+        {
+            plain_name(&attr.value)
+        }
+        Expr::Call(call) if super::class_writes::writer(&call.func) => {
+            let [receiver, name, ..] = call.arguments.args.as_ref() else {
+                return None;
+            };
+            if matches!(name, Expr::StringLiteral(text) if text.value.to_str() != OVERLOAD) {
+                return None;
+            }
+            plain_name(receiver)
+        }
+        _ => None,
     }
 }
 
