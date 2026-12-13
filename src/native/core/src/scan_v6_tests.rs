@@ -459,3 +459,6 @@ fn typescript_signature_conformity_covers_pass_fail_unknown_and_retires_s8_holds
 
 #[path = "scan_v6_literals_tests.rs"]
 mod literals;
+
+#[path = "scan_v6_facade_tests.rs"]
+mod facade;
