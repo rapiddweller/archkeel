@@ -170,6 +170,7 @@ def _interface_evidence(
 
 _WRITTEN_ACCESS = "written_access"
 _SITE_KINDS = ("import_site", "inferred_receiver", "call", "source_call")
+_IMPORT_KINDS = {"import_site", "import", "inferred_receiver"}
 
 
 def _endpoint_clauses(
@@ -460,6 +461,8 @@ def _written_accesses(
             continue
         key = src, dst, ids[0]
         if key in sites:
+            if sites[key]["binding"] != (row.get("observed_binding") or ""):
+                raise ValueError(f"conflicting bindings for written access {key}")
             continue
         locations = _site_locations(row.get("locations"))
         for place in locations:
@@ -484,11 +487,9 @@ def _written_accesses(
             evidence_ids=evidence,
             locations=locations,
         )
-    pairs = {(src, dst) for src, dst, _ in sites}
     imports, remaining = list[Row](), list[Row]()
     for site in observed.accesses:
-        pair = site["source_component"], site["target_component"]
-        if pair in pairs and site["kind"] in {"import_site", "import", "inferred_receiver"}:
+        if site["source_component"] in observed.rust and site["kind"] in _IMPORT_KINDS:
             imports.append(site)
         else:
             remaining.append(site)
