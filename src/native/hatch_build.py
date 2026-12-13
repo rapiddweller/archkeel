@@ -110,12 +110,14 @@ def ensure_studio_assets(root: Path) -> None:
                 f"The wheel needs the Studio assets {', '.join(missing)}. Install Node.js 22 "
                 "to build them, or build the wheel from a checkout that has them."
             )
-        if not (studio / "node_modules").is_dir():
-            subprocess.run(
-                [npm, "ci", "--prefix", str(studio), "--no-audit", "--no-fund"],
-                stdout=sys.stderr,
-                check=True,
-            )
+        # The Studio generators import the pinned TypeScript of tools/browser-runtime.
+        for package in (studio, root / "tools" / "browser-runtime"):
+            if (package / "package.json").is_file() and not (package / "node_modules").is_dir():
+                subprocess.run(
+                    [npm, "ci", "--prefix", str(package), "--no-audit", "--no-fund"],
+                    stdout=sys.stderr,
+                    check=True,
+                )
         environment = {**os.environ, "PYTHONPATH": str(root / "src")}
         subprocess.run(
             [sys.executable, str(builder)], env=environment, stdout=sys.stderr, check=True
