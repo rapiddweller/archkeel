@@ -42,8 +42,9 @@ shell-compat:
 		tests/test_cli_core_only_review.py tests/test_cli_core_only_scan.py tests/test_skill.py
 
 typescript-compiler-check: $(TS_COMPILER)
+	node tools/browser-runtime/node_modules/typescript/bin/tsc -p tools/browser-runtime/tsconfig.provider.json
 	node --test src/native/typescript/provider/*.test.cjs
-	npx --yes --package typescript@5.9.3 tsc --noEmit --project fixtures/H-uml-typescript/tsconfig.json
+	node tools/browser-runtime/node_modules/typescript/bin/tsc --noEmit --project fixtures/H-uml-typescript/tsconfig.json
 
 # Twine validates PyPI metadata; it is a build-only tool. `make sdist` is the sdist, the only
 # distribution without a platform: it is what the release job builds (AD-436).

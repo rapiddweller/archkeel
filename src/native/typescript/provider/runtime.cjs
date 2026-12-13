@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 "use strict";
+/** @import * as TS from "typescript" */
+const evidence = require("./compiler.cjs");
 
 const windowNames = new Set(["window", "globalThis", "self", "frames", "top", "parent", "opener", "global"]);
 const globalReads = new Set(["window", "globalThis", "self", "global"]);
@@ -11,6 +13,7 @@ const reflective = new Map([
   ["Reflect", new Set(["set", "defineProperty", "setPrototypeOf"])],
 ]);
 
+/** @param {TS.SourceFile} source */
 function placeOf(node, source, relative) {
   const start = node.getStart(source);
   const end = node.getEnd();
@@ -20,6 +23,7 @@ function placeOf(node, source, relative) {
     excerpt: Array.from(source.text.slice(start, Math.min(end, start + 800))).slice(0, 400).join("") };
 }
 
+/** @param {typeof TS} ts */
 function itemKind(ts, node) {
   // These names are part of existing operation anchors in contracts.
   if (ts.isClassDeclaration(node)) return "class_declaration";
@@ -32,6 +36,7 @@ function itemKind(ts, node) {
   return null;
 }
 
+/** @param {typeof TS} ts */
 function operationOf(ts, node, relative) {
   const source = node.getSourceFile();
   const items = [];
@@ -45,6 +50,7 @@ function operationOf(ts, node, relative) {
     start: node.getStart(source), end: node.getEnd() };
 }
 
+/** @param {typeof TS} ts @param {TS.TypeChecker} checker @param {TS.SourceFile} source */
 function httpGets(ts, checker, source, relative) {
   const [statement, ...functions] = source.statements;
   if (!statement || !ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return [];
@@ -73,11 +79,13 @@ function httpGets(ts, checker, source, relative) {
   return observations;
 }
 
+/** @param {typeof TS} ts @param {TS.SourceFile} source */
 function boundedWrapper(ts, source, ranges) {
   const top = source.statements;
   if (top.length === 2 && !["\"use strict\";", "'use strict';"].includes(top[0].getText(source))) return false;
-  if (!top.length || top.length > 2 || !ts.isExpressionStatement(top.at(-1))) return false;
-  const call = top.at(-1).expression;
+  const last = top.at(-1);
+  if (!last || top.length > 2 || !ts.isExpressionStatement(last)) return false;
+  const call = last.expression;
   if (!ts.isCallExpression(call) || call.questionDotToken || call.arguments.length || !ts.isParenthesizedExpression(call.expression)) return false;
   const fn = call.expression.expression;
   if (!ts.isFunctionExpression(fn) || fn.parameters.length || fn.asteriskToken
@@ -90,11 +98,16 @@ function boundedWrapper(ts, source, ranges) {
   });
 }
 
+/**
+ * @param {{ts: typeof TS, checker: TS.TypeChecker, source: TS.SourceFile, relative: (file:string)=>string,
+ *   page?: {module:boolean, ranges?:number[][]}}} context
+ */
 function runtime({ ts, checker, source, relative, page }) {
   const kinds = ts.SyntaxKind;
   const effects = [];
-  const http_gets = page || source.parseDiagnostics.length ? [] : httpGets(ts, checker, source, relative);
-  const valid = !source.parseDiagnostics.length && (!page || page.module || !ts.isExternalModule(source))
+  const parseFailed = evidence.parseFailed(source);
+  const http_gets = page || parseFailed ? [] : httpGets(ts, checker, source, relative);
+  const valid = !parseFailed && (!page || page.module || !ts.isExternalModule(source))
     && (!page?.ranges || boundedWrapper(ts, source, page.ranges));
   if (!valid || source.isDeclarationFile) return { ...(page ? { valid } : {}), effects, http_gets };
 
@@ -107,9 +120,7 @@ function runtime({ ts, checker, source, relative, page }) {
     : ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : null;
   const receiver = (node) => ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) ? unwrap(node.expression) : null;
   const symbol = (node) => checker.getSymbolAtLocation(node);
-  // The JavaScript binder can create an expando symbol from a free write. A use site
-  // in that symbol's declarations does not bind the identifier in lexical scope.
-  const declarations = (node) => (symbol(node)?.declarations || []).filter((d) => ts.isDeclaration(d));
+  const declarations = (node) => evidence.declarations(ts, symbol(node));
   const local = (node) => ts.isIdentifier(node) && declarations(node).some((d) => d.getSourceFile() === source);
   function createsLoader(callee, object) {
     const namespace = object && member(callee) === "createRequire";
@@ -122,7 +133,7 @@ function runtime({ ts, checker, source, relative, page }) {
         return false;
       }
       const statement = ts.findAncestor(d, ts.isImportDeclaration);
-      const specifier = statement?.moduleSpecifier;
+      const specifier = statement && ts.isImportDeclaration(statement) && statement.moduleSpecifier;
       return specifier && ts.isStringLiteral(specifier) && !statement.importClause.isTypeOnly
         && (specifier.text === "node:module" || specifier.text === "module");
     });
@@ -145,7 +156,8 @@ function runtime({ ts, checker, source, relative, page }) {
     const loop = ts.isForInStatement(node) || ts.isForOfStatement(node);
     let target;
     let scriptVar = false;
-    if (ts.isBinaryExpression(node) && ts.isAssignmentOperator(node.operatorToken.kind)) target = node.left;
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= kinds.FirstAssignment
+        && node.operatorToken.kind <= kinds.LastAssignment) target = node.left;
     else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node))
         && (node.operator === kinds.PlusPlusToken || node.operator === kinds.MinusMinusToken)) target = node.operand;
     else if (loop) {
@@ -166,7 +178,8 @@ function runtime({ ts, checker, source, relative, page }) {
       if (ts.isCallExpression(node) && ts.isIdentifier(callee) && callee.text === "eval") evalScopes.add(scope);
     }
     if (ts.isIdentifier(node) && globalReads.has(node.text)
-        && !ts.isDeclarationName(node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
+        && evidence.isReadName(ts, node)) {
+      /** @type {TS.Node} */
       let use = node;
       while (use.parent && unwrap(use.parent) === node) use = use.parent;
       if (!use.parent || !ts.isTypeOfExpression(use.parent)) access.push(node);
@@ -182,7 +195,8 @@ function runtime({ ts, checker, source, relative, page }) {
         if (ts.isShorthandPropertyAssignment(p)) {
           const binding = checker.getShorthandAssignmentValueSymbol(p);
           if (binding) assigned.add(binding);
-        } else if (ts.isPropertyAssignment(p) || ts.isSpreadAssignment(p)) markAssigned(unwrap(p.initializer || p.expression));
+        } else if (ts.isPropertyAssignment(p)) markAssigned(unwrap(p.initializer));
+        else if (ts.isSpreadAssignment(p)) markAssigned(unwrap(p.expression));
       }
     } else if (ts.isArrayLiteralExpression(target)) {
       for (const value of target.elements) markAssigned(unwrap(ts.isSpreadElement(value) ? value.expression : value));
@@ -209,12 +223,13 @@ function runtime({ ts, checker, source, relative, page }) {
     const callee = unwrap(init.expression);
     const namespace = ts.isPropertyAccessExpression(callee) && callee.name.text === "useRef";
     const imported = uniqueBinding(namespace ? callee.expression : callee);
-    if (!imported || imported.isTypeOnly) return false;
+    if (!imported || ts.isImportSpecifier(imported) && imported.isTypeOnly) return false;
     let clause;
     if (namespace && ts.isNamespaceImport(imported)) clause = imported.parent;
     else if (namespace && ts.isImportClause(imported)) clause = imported;
     else if (!namespace && ts.isImportSpecifier(imported) && (imported.propertyName || imported.name).text === "useRef") clause = imported.parent.parent;
-    return clause && !clause.isTypeOnly && clause.parent.moduleSpecifier?.text === "react";
+    return clause && !clause.isTypeOnly && ts.isImportDeclaration(clause.parent) && ts.isStringLiteral(clause.parent.moduleSpecifier)
+      && clause.parent.moduleSpecifier.text === "react";
   }
   function windowChain(node) {
     while (receiver(node) && windowNames.has(member(node))) node = receiver(node);
@@ -278,7 +293,7 @@ function runtime({ ts, checker, source, relative, page }) {
     if (!known) effect("export", statement, statement);
   }
   if (!page?.module && !ts.isExternalModule(source)) for (const statement of source.statements) {
-    if (ts.isVariableStatement(statement) && !(ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Ambient)) {
+    if (ts.isVariableStatement(statement) && !ts.getModifiers(statement)?.some(m => m.kind === kinds.DeclareKeyword)) {
       for (const decl of statement.declarationList.declarations) effect("write", decl, decl);
     } else if ((ts.isFunctionDeclaration(statement) && statement.body) || ts.isClassDeclaration(statement)
         || ts.isEnumDeclaration(statement) || ts.isModuleDeclaration(statement)) {

@@ -3,11 +3,19 @@
 // SPDX-License-Identifier: MIT
 
 "use strict";
+/** @import * as TS from "typescript" */
+const evidence = require("./compiler.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 
 // The compiler owns project configuration, source selection and dependency closure.
 // Only the repository boundary, test policy and Git inventory belong to ArchKeel.
+/**
+ * @param {{ts: typeof TS, root: string, tsconfigPath: string, option: (key:string)=>string | null,
+ *   sha256:(data:Buffer)=>string, scope: {roots:string[], tests:string[], excluded:string[], page_inputs:unknown[],
+ *   snapshot?:boolean, depth?:number}, out: {provider:object, depth?:string, gaps:{cause:string}[]},
+ *   gap:(cause:string, reason:string)=>void}} input
+ */
 module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,gap}) {
   const inside = (directory, file) => {
     const relative = path.relative(directory, file);
@@ -67,7 +75,7 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
   }
   out.provider = {
     typescript: ts.version, node: process.version,
-    script_sha256: sha256(Buffer.concat(["provider", "project", ...(scope ? ["imports", "installed", "runtime", "pages"] : [])]
+    script_sha256: sha256(Buffer.concat(["provider", "project", "compiler", ...(scope ? ["imports", "installed", "runtime", "pages"] : [])]
       .map(name => fs.readFileSync(path.join(__dirname, name + ".cjs"))))),
     tsconfig: path.relative(root, tsconfigPath), tsconfig_sha256: sha256(tsconfigBytes),
   };
@@ -131,12 +139,19 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
   const options = { ...parsed.options, noEmit: true };
   const host = ts.createCompilerHost(options);
   host.readFile = read;
+  /** @type {TS.CreateSourceFileOptions | undefined} */
+  let parseOptions;
   if (bounded) {
     const parse = host.getSourceFile;
     host.getSourceFile = (file, options) => {
+      // Share only project settings. The package format belongs to each installed file.
+      if (!parseOptions && typeof options === "object") {
+        const {languageVersion, setExternalModuleIndicator, jsDocParsingMode} = options;
+        parseOptions = {languageVersion, setExternalModuleIndicator, jsDocParsingMode};
+      }
       // The default host substitutes empty text after a read error. Refuse that program.
       try { return parse(file, options, message => { throw new Error(message); }); }
-      catch (error) { if (error instanceof RangeError) error.fileName = file; throw error; }
+      catch (error) { if (error instanceof RangeError) Object.assign(error, {fileName: file}); throw error; }
     };
     host.fileExists = sys.fileExists;
     host.directoryExists = sys.directoryExists;
@@ -155,13 +170,9 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
   const chosen = file => inProject(file) && underRoots(file) && !excluded.has(rel(file));
   if (scope) {
     selected = new Set(parsed.fileNames.filter(chosen));
-    if (scope.tests.length && typeof ts.isSupportedSourceFileName !== "function") {
-      gap("index_input", "The compiler cannot select supported test files");
-      return null;
-    }
     for (const test of scope.tests) {
       const file = path.resolve(root, test);
-      if (!ts.isSupportedSourceFileName(file, options)) continue;
+      if (!evidence.supportsTest(ts, file, options)) continue;
       if (!chosen(file) || !allowed(file)) { gap("index_input", "unavailable test: " + test); return null; }
       selected.add(file);
     }
@@ -184,7 +195,7 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
   }
   if (out.gaps.some(g => g.cause === "tsconfig_error")) return null;
   const files = program.getSourceFiles().filter(sf => {
-    if (scope) return chosen(sf.fileName) && !program.isSourceFileDefaultLibrary(sf) && !ts.isJsonSourceFile(sf);
+    if (scope) return chosen(sf.fileName) && !program.isSourceFileDefaultLibrary(sf) && !(sf.flags & ts.NodeFlags.JsonFile);
     return inProject(sf.fileName) && !sf.isDeclarationFile;
   });
   if (scope) {
@@ -193,6 +204,7 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
       gap("input_not_read", "the compiler did not parse " + rel(file)); return null;
     }
     if (scope.depth) for (const source of files) {
+      /** @type {[TS.Node, number][]} */
       const pending = [[source,0]];
       while (pending.length) {
         const [node,depth] = pending.pop();
@@ -212,5 +224,5 @@ module.exports = function project({ts,root,tsconfigPath,option,sha256,scope,out,
     }
   }
   const checker = program.getTypeChecker();
-  return {program,checker,files,excluded,installedSources,sys,digests,selected,rel,inProject,inside,read,readBytes,real,allowed,host};
+  return {program,parseOptions,checker,files,excluded,installedSources,sys,digests,selected,rel,inProject,inside,read,readBytes,real,allowed,host};
 };

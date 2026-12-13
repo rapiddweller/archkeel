@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 "use strict";
+/** @import * as TS from "typescript" */
+const evidence = require("./compiler.cjs");
 
 const { isBuiltin } = require("node:module");
 const path = require("node:path");
@@ -15,20 +17,8 @@ function writtenRelative(specifier) {
   return specifier.startsWith("./") || specifier.startsWith("../");
 }
 
-function resolveReference({ ts, program, host, source }, literal, form, detached = false) {
-  if (!literal || !ts.isStringLiteralLike(literal)) return undefined;
-  const observed = !detached && program.getResolvedModuleFromModuleSpecifier(literal);
-  if (!detached && (observed || form !== "require")) return observed;
-  // The program does not collect bare require calls in TypeScript files, or loads in
-  // installed JS excluded by maxNodeModuleJsDepth. Use the same compiler resolver and host.
-  const options = program.getCompilerOptions();
-  const mode = detached ? ts.getModeForUsageLocation(source, literal, options)
-    : program.getModeForUsageLocation(source, literal);
-  return ts.resolveModuleName(literal.text, source.fileName, options, host,
-    program.getModuleResolutionCache(), undefined, mode);
-}
-
-function* references(ts, source) {
+/** @param {typeof TS} ts @param {TS.SourceFile} source */
+function* references(ts, source, detached = false) {
   const named = (element, typeOnly) => ({
     symbol: (element.propertyName || element.name).text, binding: element.name.text,
     type_only: typeOnly || element.isTypeOnly,
@@ -48,13 +38,13 @@ function* references(ts, source) {
       if (clause?.name) bindings.push({ symbol: "default", binding: clause.name.text, type_only: clause.isTypeOnly });
       const nested = clause?.namedBindings;
       if (nested && ts.isNamespaceImport(nested)) bindings.push(namespace(nested.name.text, clause.isTypeOnly));
-      else if (nested) bindings.push(...nested.elements.map((element) => named(element, clause.isTypeOnly)));
+      else if (nested && ts.isNamedImports(nested)) bindings.push(...nested.elements.map((element) => named(element, clause.isTypeOnly)));
       yield statement("import", node, node.moduleSpecifier, bindings, clause?.isTypeOnly);
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
       const clause = node.exportClause;
       const bindings = clause && ts.isNamedExports(clause)
         ? clause.elements.map((element) => named(element, node.isTypeOnly))
-        : [namespace(clause?.name.text || "*", node.isTypeOnly)];
+        : [namespace(clause && ts.isNamespaceExport(clause) ? clause.name.text : "*", node.isTypeOnly)];
       yield statement("reexport", node, node.moduleSpecifier, bindings, node.isTypeOnly);
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
       yield { form: "import_equals", node, literal: node.moduleReference.expression, type_only: node.isTypeOnly };
@@ -72,21 +62,22 @@ function* references(ts, source) {
 
   // A repaired region has the compiler's syntax gap, not a dependency observation.
   for (const reference of visit(source)) {
-    if (!ts.containsParseError(reference.node)) yield reference;
+    if (evidence.intact(ts, reference.node)) yield reference;
   }
-  // Program-collected literals include the JSDoc dependencies which forEachChild does not visit.
-  if (ts.isSourceFileJS(source)) for (const literal of source.imports || []) {
-    const node = ts.isJSDocImportTag(literal.parent) ? literal.parent : literal.parent.parent;
-    if ((ts.isJSDocImportTag(node) || ts.isImportTypeNode(node) && ts.getJSDocHost(node))
-        && !ts.containsParseError(node)) {
-      yield { form: "import_type", node, literal, type_only: true };
-    }
-  }
+  // Detached sources have no Program-collected literals.
+  if (!detached) yield* evidence.jsDocImports(ts, source);
 }
 
+/**
+ * @typedef {{file:string, line:number, column:number, end_line:number, excerpt:string}} Site
+ * @typedef {{ts: typeof TS, program: TS.Program, host: TS.CompilerHost, relative:(file:string)=>string,
+ *   installedEntries:{file:string, site:Site, type_only:boolean}[], real:(file:string)=>string | undefined,
+ *   gap:(cause:string, reason:string, at:Site)=>void}} Environment
+ * @param {Environment & {checker:TS.TypeChecker, source:TS.SourceFile, selected:Set<string>, excluded:Set<string>,
+ *   bundler:boolean, syntaxDiagnostics?:readonly TS.Diagnostic[]}} context
+ */
 module.exports = function imports({ ts, program, checker, source, relative, gap, host, selected, excluded,
   bundler, installedEntries, real, syntaxDiagnostics = program.getSyntacticDiagnostics(source) }) {
-  const options = program.getCompilerOptions();
   const file = relative(source.fileName);
   const rows = [];
   if (!programs.has(program)) programs.set(program, { modules: new WeakMap(), diagnostics: new WeakMap() });
@@ -99,9 +90,10 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
       end_line: source.getLineAndCharacterOfPosition(end).line + 1,
       excerpt: source.text.slice(start, Math.min(end, start + 400)).split(/\r\n|[\n\r\u2028\u2029]/, 1)[0].trim() };
   };
-  const resolvedAt = (literal) => program.getResolvedModuleFromModuleSpecifier(literal);
+  const resolvedAt = evidence.moduleLookup(program);
   const literalText = (node) => node && ts.isStringLiteralLike(node) ? node.text : null;
 
+  /** @param {TS.SourceFile} sf */
   function moduleInfo(sf) {
     if (!sf) return null;
     if (modules.has(sf)) return modules.get(sf);
@@ -207,18 +199,7 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
     return info.routes.get(name);
   }
 
-  function projectedPath(specifier, resolved, literal) {
-    if (!bundler || options.moduleResolution !== ts.ModuleResolutionKind.Bundler || !options.paths) return false;
-    if (!ts.matchPatternOrExact(ts.tryParsePatterns(options.paths), specifier)) return false;
-    // A matched pattern can fail. The same compiler must still find the target with the
-    // other local-alias lookups disabled before the paths premise can apply.
-    const pathsOnly = { ...options, baseUrl: undefined, pathsBasePath: ts.getPathsBasePath(options, host),
-      resolvePackageJsonExports: false, resolvePackageJsonImports: false };
-    const mode = program.getModeForUsageLocation(source, literal);
-    const result = ts.resolveModuleName(specifier, source.fileName, pathsOnly, host, undefined, undefined, mode);
-    return result.resolvedModule?.resolvedFileName === resolved.resolvedFileName;
-  }
-
+  /** @param {TS.ResolvedModuleWithFailedLookupLocations} resolution */
   function localTarget(resolution, row, literal) {
     const { resolvedModule: resolved } = resolution;
     const targetFile = relative(resolved.resolvedFileName);
@@ -227,10 +208,10 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
       gap("module_outside_scope", reason, row.site);
       return unresolved(reason);
     }
-    const declaration = ts.isDeclarationFileName(targetFile);
+    const declaration = evidence.declarationFile(ts, targetFile);
     let runtime_file = declaration ? null : targetFile;
     const relativePath = writtenRelative(row.specifier);
-    const directoryPackage = relativePath && resolution.affectingLocations?.includes(
+    const directoryPackage = relativePath && evidence.affectedBy(resolution,
       path.resolve(path.dirname(source.fileName), row.specifier, "package.json"));
     let reason;
     if (!row.type_only) {
@@ -244,7 +225,7 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
         }
       }
       if (!reason && directoryPackage) reason = `Local directory runtime metadata is not proven: ${row.specifier}`;
-      if (!reason && !relativePath && !projectedPath(row.specifier, resolved, literal)) {
+      if (!reason && !relativePath && !(bundler && evidence.projectedPath({ts, program, source, host}, literal, resolved))) {
         reason = `Local alias runtime conditions are not proven: ${row.specifier}`;
       }
     }
@@ -259,6 +240,7 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
   }
 
   const unresolved = (reason) => ({ kind: "unresolved", reason });
+  /** @param {TS.ResolvedModuleWithFailedLookupLocations} resolution */
   function targetOf(resolution, row, literal) {
     const { specifier, site } = row;
     if (specifier === null) return unresolved(`Computed ${row.form} cannot be resolved`);
@@ -274,7 +256,7 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
           gap("module_workspace_link", reason, site);
           return unresolved(reason);
         }
-        const name = installedPackage(resolved);
+        const name = evidence.installedPackage(ts, resolved);
         if (name) {
           installedEntries?.push({ file: resolved.resolvedFileName, site, type_only: row.type_only });
           return { kind: "external", package: name };
@@ -294,6 +276,7 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
     return unresolved(reason);
   }
 
+  /** @param {TS.ResolvedModuleWithFailedLookupLocations} resolution */
   function push(row, bindings, resolution, literal, runtimeSideEffect) {
     const target = targetOf(resolution, runtimeSideEffect ? { ...row, type_only: false } : row, literal);
     const targetFile = target.kind === "local" ? program.getSourceFile(resolution.resolvedModule.resolvedFileName) : null;
@@ -346,9 +329,9 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
     const module_level = !runtimeCall && form !== "import_type" && node.parent === source;
     const fixed_runtime_load = form === "require" && Boolean(specifier) && !source.isDeclarationFile;
     const operation = runtimeCall && specifier === null ? operationOf(ts, node, relative) : undefined;
-    const resolution = resolveReference({ ts, program, host, source }, literal, form);
+    const resolution = evidence.resolveReference({ ts, program, host, source }, literal, form);
     // Verbatim inline type clauses emit empty braces and retain the module load.
-    const runtimeSideEffect = inlineTypes && options.verbatimModuleSyntax && !source.isDeclarationFile;
+    const runtimeSideEffect = inlineTypes && program.getCompilerOptions().verbatimModuleSyntax && !source.isDeclarationFile;
     push({ form, site, specifier, type_only, module_level, fixed_runtime_load, ...(operation ? { operation } : {}) },
       bindings, resolution, literal, runtimeSideEffect);
   }
@@ -360,19 +343,8 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
       const sf = d.getSourceFile();
       return sf.isDeclarationFile && relative(sf.fileName).includes("node_modules/@types/node/");
     });
-    const commonjs = program.getEmitModuleFormatOfFile(source) === ts.ModuleKind.CommonJS;
+    const commonjs = evidence.emitsCommonJS(ts, program, source);
     return commonjs && (!declarations.length || nodeRequire);
-  }
-
-  function installedPackage(resolved) {
-    if (!resolved?.isExternalLibraryImport) return null;
-    if (resolved.packageId?.name) return resolved.packageId.name;
-    const filename = resolved.originalPath || resolved.resolvedFileName;
-    const location = ts.getNodeModulePathParts(filename);
-    if (!location || location.packageRootIndex < 0) return null;
-    const end = location.packageRootIndex;
-    const from = filename.lastIndexOf("/node_modules/", end);
-    return from >= 0 ? filename.slice(from + "/node_modules/".length, end) : null;
   }
 
   function directiveRow(site, specifier, target) {
@@ -383,9 +355,9 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
 
   for (const reference of source.typeReferenceDirectives) {
     const site = siteOf(reference.pos, reference.end);
-    const resolved = program.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(reference, source)?.resolvedTypeReferenceDirective;
-    const specifier = installedPackage(resolved);
-    if (!specifier || !ts.isDeclarationFileName(resolved.resolvedFileName)) {
+    const resolved = evidence.referencedType(program, source, reference);
+    const specifier = evidence.installedPackage(ts, resolved);
+    if (!specifier || !evidence.declarationFile(ts, resolved.resolvedFileName)) {
       gap("module_not_resolved", `Unresolved triple-slash types reference: ${reference.fileName}`, site);
       continue;
     }
@@ -394,7 +366,7 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
   }
   for (const reference of source.referencedFiles) {
     const site = siteOf(reference.pos, reference.end);
-    const target = program.getSourceFileFromReference(source, reference);
+    const target = evidence.referencedFile(program, source, reference);
     const file = target && relative(target.fileName);
     if (!isRepositoryPath(file) || target === source || program.isSourceFileFromExternalLibrary(target)) {
       gap("reference_not_observed", `Unobserved triple-slash reference: ${reference.fileName}`, site);
@@ -423,4 +395,3 @@ module.exports = function imports({ ts, program, checker, source, relative, gap,
 };
 
 module.exports.references = references;
-module.exports.resolveReference = resolveReference;

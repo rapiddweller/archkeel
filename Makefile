@@ -184,7 +184,7 @@ rustc-facts-clippy:
 native-test: $(TS_COMPILER)
 	cd src/native && ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
 
-$(TS_COMPILER):
+$(TS_COMPILER): tools/browser-runtime/package-lock.json
 	$(MAKE) browser-runtime-install
 
 native-test-compiler: $(TS_COMPILER)

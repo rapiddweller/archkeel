@@ -36,7 +36,7 @@ test("compiler index uses selected roots, original settings, and unique declarat
     "}",
     "export const make = Factory.create;",
   ].join("\n"));
-  write("barrel.ts", "export { supplied as actual, arrow, make } from './provider';");
+  write("barrel.ts", "export { supplied as actual, arrow, make } from './provider'; export type { arrow as viaType } from './provider';");
   write("unselected.ts", "export const unselected = () => 3;");
   write("cases.test.ts", [
     "import { test as check } from '@jest/globals';",
@@ -59,7 +59,8 @@ test("compiler index uses selected roots, original settings, and unique declarat
     "import type { arrow as erased } from './provider';",
     "const absent = erased; function invalid() { absent(); erased(); }",
     "import type * as names from './provider';",
-    "function noRuntime() { names.arrow(); }",
+    "import { viaType } from './barrel';",
+    "function noRuntime() { names.arrow(); viaType(); }",
     "class Key { name = 'x'; constructor() {} }",
     "class Fault { constructor() {} }",
     "function wrap() { return { get error() { return new Fault(); } }; }",
@@ -111,7 +112,7 @@ test("compiler index uses selected roots, original settings, and unique declarat
   const ctor = places.get(JSON.stringify(creation.target));
   assert.equal(ctor.name, "constructor");
   assert.deepEqual(ctor.parent, factory.parent);
-  for (const expression of ["impostor", "fn", "replaced", "Empty", "absent", "erased", "names.arrow"]) {
+  for (const expression of ["impostor", "fn", "replaced", "Empty", "absent", "erased", "names.arrow", "viaType"]) {
     assert.equal(siteOf(expression).target, null, expression);
   }
   assert.equal(Object.hasOwn(siteOf("target"), "import_site"), false);
@@ -136,6 +137,7 @@ test("compiler index refuses a selected path outside the snapshot", () => {
     path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", path.join(root, "tsconfig.json"),
     "--code-index", "--compiler", compiler, "--scope", path.join(root, "files.json"),
   ], { encoding: "utf8" }), (error) => {
+    assert.ok(error instanceof Error && "status" in error && "stdout" in error && typeof error.stdout === "string");
     assert.equal(error.status, 2);
     assert.match(JSON.parse(error.stdout).error, /index_input/);
     return true;
@@ -159,7 +161,14 @@ test("a broken config publishes no partial index", () => {
 test("selected verification keeps written visibility, types and honest member inventories", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-verify-")));
   fs.writeFileSync(path.join(root, "tsconfig.json"), '{"files":["api.ts"]}');
+  const outer = path.join(root, "node_modules/outer");
+  const inner = path.join(outer, "node_modules/@scope/inner");
+  fs.mkdirSync(inner, {recursive:true});
+  fs.writeFileSync(path.join(outer, "index.d.ts"), 'export { Nested } from "@scope/inner";');
+  fs.writeFileSync(path.join(inner, "index.d.ts"), "export interface Nested {}");
   fs.writeFileSync(path.join(root, "api.ts"), [
+    'import type { Nested } from "outer";',
+    'export interface UsesNested { field: Nested; }',
     'export enum Role { Admin = "admin", Guest = "guest" }',
     "export interface Item { id: string; }",
     "interface Hidden { inner?: number; }",
@@ -187,6 +196,9 @@ test("selected verification keeps written visibility, types and honest member in
   const rows = new Map(result.symbols.map((row) => [row.name, row]));
   assert.deepEqual(rows.get("Role").fields.map((member) => member.name), ["Admin", "Guest"]);
   assert.equal(rows.get("Role").fields_complete, true);
+  assert.deepEqual(rows.get("UsesNested").fields[0].shape.binding, {
+    binding: "imported", target: "@scope/inner#Nested",
+  });
   assert.equal(rows.get("VERSION").written, "string");
   assert.equal(rows.get("local").exported, false);
   assert.equal(rows.get("Hidden").visibility, "private");
@@ -250,4 +262,23 @@ test("JSON roots are measured without publishing code", (t) => {
   assert.deepEqual(result.scan.files.map(f => f.path), ["model.ts"]);
   assert.ok(result.inputs.some(input => input.path === "schema.json"));
 
+});
+
+test("a compiler without subtree error evidence refuses the scan without publishing facts", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-ts-api-")));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const file = (name) => path.join(root, name);
+  fs.writeFileSync(file("tsconfig.json"), '{"compilerOptions":{"noLib":true}}');
+  fs.writeFileSync(file("files.json"), scope(["."]));
+  fs.writeFileSync(file("entry.ts"), 'import "./other"; export function f() {}');
+  fs.writeFileSync(file("other.ts"), "export {};");
+  fs.writeFileSync(file("typescript.js"), `module.exports = {...require(${JSON.stringify(compiler)}), containsParseError: undefined};`);
+  const result = JSON.parse(execFileSync(process.execPath, [
+    path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", file("tsconfig.json"),
+    "--code-index", "--compiler", file("typescript.js"), "--scope", file("files.json"),
+  ], { encoding: "utf8" }));
+  assert.equal(result.status, "failure");
+  assert.match(result.error, /unsupported_compiler: .*containsParseError/);
+  assert.equal(result.declarations, undefined);
+  assert.equal(result.scan, undefined);
 });

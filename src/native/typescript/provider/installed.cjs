@@ -3,35 +3,22 @@
 // SPDX-License-Identifier: MIT
 
 "use strict";
+/** @import * as TS from "typescript" */
+const evidence = require("./compiler.cjs");
 
 const { isBuiltin } = require("node:module");
-const { references, resolveReference } = require("./imports.cjs");
+const { references } = require("./imports.cjs");
 
 const MAX_FILES = 20_000;
 
-module.exports = function installed({ ts, program, host, relative, gap, installedEntries, real }) {
+/** @param {import("./imports.cjs").Environment & {parseOptions?:TS.CreateSourceFileOptions}} context */
+module.exports = function installed({ ts, program, host, parseOptions, relative, gap, installedEntries, real }) {
   const options = program.getCompilerOptions();
-  const cache = program.getModuleResolutionCache();
   const reachable = new Map();
   const incoming = new Map();
   const pending = new Set(installedEntries.map((entry) => entry.file));
 
-  function read(file) {
-    const source = program.getSourceFile(file);
-    if (source) return { source, detached: false };
-    if (!ts.hasJSFileExtension(file)) return null;
-    // The program skips installed JS at its default module depth, even when it resolved
-    // the entry. Only these files need a separate syntax tree. The snapshot host owns reads.
-    const text = host.readFile(file);
-    if (text === undefined) return null;
-    const sourceOptions = {
-      languageVersion: ts.getEmitScriptTarget(options),
-      impliedNodeFormat: ts.getImpliedNodeFormatForFile(file, cache?.getPackageJsonInfoCache(), host, options),
-      setExternalModuleIndicator: ts.getSetExternalModuleIndicator(options),
-    };
-    return { source: ts.createSourceFile(file, text, sourceOptions, true), detached: true };
-  }
-
+  /** @param {{resolvedFileName?:string}} resolved */
   function link(from, resolved, specifier) {
     const file = resolved?.resolvedFileName;
     if (!file) return `unresolved module ${specifier}`;
@@ -44,15 +31,14 @@ module.exports = function installed({ ts, program, host, relative, gap, installe
   }
 
   function step(file) {
-    const opened = read(file);
+    const opened = evidence.installedSource({ts, program, host, parseOptions}, file);
     if (!opened) return "not read by the compiler";
     const { source, detached } = opened;
-    const diagnostics = detached ? source.parseDiagnostics : program.getSyntacticDiagnostics(source);
-    if (diagnostics.length) return "syntax prevents complete module evidence";
+    if (detached ? evidence.parseFailed(source) : program.getSyntacticDiagnostics(source).length) return "syntax prevents complete module evidence";
     const loaders = new Set();
     const namespaces = new Set();
     const context = { ts, program, host, source };
-    for (const { form, literal, type_only, bindings = [] } of references(ts, source)) {
+    for (const { form, literal, type_only, bindings = [] } of references(ts, source, detached)) {
       const specifier = literal && ts.isStringLiteralLike(literal) ? literal.text : null;
       if (!specifier) {
         if (!source.isDeclarationFile && (form === "require" || form === "dynamic_import")) {
@@ -60,7 +46,7 @@ module.exports = function installed({ ts, program, host, relative, gap, installe
         }
         return `unresolved module specifier (${form})`;
       }
-      const resolution = resolveReference(context, literal, form, detached);
+      const resolution = evidence.resolveReference(context, literal, form, detached);
       const resolved = resolution?.resolvedModule;
       if (isBuiltin(specifier) && (!resolved || !type_only && specifier.startsWith("node:"))) {
         if (specifier === "node:module" || specifier === "module") {
@@ -73,7 +59,7 @@ module.exports = function installed({ ts, program, host, relative, gap, installe
         continue;
       }
       // AD-798: a completed lookup with no file adds no step inside an installed package.
-      if (resolution && !resolved && !resolution.resolutionDiagnostics?.length) continue;
+      if (evidence.missingWithoutDiagnostic(resolution, context, detached ? undefined : literal)) continue;
       const reason = link(file, resolved, specifier);
       if (reason) return reason;
     }
@@ -91,22 +77,20 @@ module.exports = function installed({ ts, program, host, relative, gap, installe
       if (usesLoader(source)) return "a loader with an unknown target (createRequire)";
     }
     for (const reference of source.referencedFiles) {
-      const target = program.getSourceFileFromReference(source, reference);
-      const reason = link(file, target && { resolvedFileName: target.fileName,
-        isExternalLibraryImport: program.isSourceFileFromExternalLibrary(target) }, reference.fileName);
+      const target = evidence.referencedFile(program, source, reference);
+      const reason = link(file, target && { resolvedFileName: target.fileName }, reference.fileName);
       if (reason) return reason;
     }
     for (const reference of source.typeReferenceDirectives) {
       const resolved = detached
         ? ts.resolveTypeReferenceDirective(reference.fileName, source.fileName, options, host,
           undefined, undefined, reference.resolutionMode).resolvedTypeReferenceDirective
-        : program.getResolvedTypeReferenceDirectiveFromTypeReferenceDirective(reference, source)?.resolvedTypeReferenceDirective;
+        : evidence.referencedType(program, source, reference);
       const reason = link(file, resolved, reference.fileName);
       if (reason) return reason;
     }
-    for (const literal of source.moduleAugmentations || []) {
-      if (ts.isGlobalScopeAugmentation(literal.parent)) continue;
-      const resolved = resolveReference(context, literal, "import_type", detached)?.resolvedModule;
+    if (!detached) for (const literal of evidence.augmentations(ts, source)) {
+      const resolved = evidence.resolveReference(context, literal, "import_type", detached)?.resolvedModule;
       if (!resolved && isBuiltin(literal.text)) continue;
       const reason = link(file, resolved, literal.text);
       if (reason) return reason;

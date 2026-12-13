@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 "use strict";
+/** @import * as TS from "typescript" */
 const path = require("node:path");
 const runtime = require("./runtime.cjs");
 const imports = require("./imports.cjs");
@@ -17,6 +18,7 @@ function within(root, file) {
   return rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel);
 }
 
+/** @param {{ts:typeof TS, relative:(file:string)=>string}} ctx */
 function inspect({ ts, relative }, file, text, page) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const options = { noLib: true, noResolve: true, allowJs: true, types: [] };
@@ -26,7 +28,7 @@ function inspect({ ts, relative }, file, text, page) {
   host.readFile = (name) => name === file ? text : undefined;
   host.directoryExists = () => false;
   const program = ts.createProgram([file], options, host);
-  const observed = runtime({ ts, program, checker: program.getTypeChecker(), source, relative, page });
+  const observed = runtime({ ts, checker: program.getTypeChecker(), source, relative, page });
   if (!observed.valid) return null;
   const routes = [];
   if (!page.ranges) for (const { form, node, literal, type_only } of imports.references(ts, source)) {
@@ -67,7 +69,9 @@ function routeOf(root, from, url, viaImport) {
 }
 
 function declaredAssembly(ctx, pages, loaded) {
-  const { root, scope, files, readBytes, real, relative, sha256, ts } = ctx;
+  const { root, scope, files, readBytes, real, relative, sha256 } = ctx;
+  /** @type {typeof TS} */
+  const ts = ctx.ts;
   if (!scope.assembly) return null;
   const selected = new Set(files.map((file) => relative(file.fileName)));
   const fragments = Object.create(null);
@@ -112,7 +116,7 @@ function declaredAssembly(ctx, pages, loaded) {
       next += separator.length;
     }
     if (!text.startsWith(part, next)) return result(false);
-    ranges.push({ begin: next, end: next + part.length, name, lines: ts.computeLineStarts(part) });
+    ranges.push({ begin: next, end: next + part.length, name, map: ts.createSourceMapSource(name, part) });
     next += part.length;
     fragments[name] = fragment(name);
   }
@@ -129,10 +133,10 @@ function declaredAssembly(ctx, pages, loaded) {
     while (index < ranges.length && start >= ranges[index].end) index++;
     const range = ranges[index];
     if (!range || start < range.begin || start >= end || end > range.end) return result(false);
-    const { name, lines, begin } = range;
-    const pos = ts.computeLineAndCharacterOfPosition(lines, start - begin);
+    const { name, map, begin } = range;
+    const pos = map.getLineAndCharacterOfPosition(start - begin);
     const place = { file: name, line: pos.line + 1, column: pos.character + 1,
-      end_line: ts.computeLineAndCharacterOfPosition(lines, end - begin).line + 1, excerpt: effect.operation.place.excerpt };
+      end_line: map.getLineAndCharacterOfPosition(end - begin).line + 1, excerpt: effect.operation.place.excerpt };
     fragments[name].effects.push({ ...effect, operation: { ...effect.operation, place, start: start - begin, end: end - begin } });
   }
   return result(true);

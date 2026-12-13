@@ -23,12 +23,18 @@ function observe(files, overrides = {}, bundler = false, picked = Object.keys(fi
     directoryExists: (dir) => [...bytes.keys()].some((file) => file.startsWith(dir + "/")),
   });
   const selected = new Set(picked.filter((file) => !file.includes("node_modules/")));
+  let parseOptions;
+  const parse = host.getSourceFile;
+  host.getSourceFile = (name, options) => {
+    parseOptions ??= options;
+    return parse(name, options);
+  };
   const program = ts.createProgram([...selected].map((file) => "/repo/" + file), options, host);
   const source = program.getSourceFile("/repo/app.ts");
   const gaps = [];
   const installedEntries = [];
   const context = { ts, program, checker: program.getTypeChecker(), source, relative,
-    host, selected, bundler, installedEntries, real: closure?.real, gap: (cause, reason, at) => gaps.push({ cause, reason, at }) };
+    host, parseOptions, selected, excluded: new Set(), bundler, installedEntries, real: closure?.real, gap: (cause, reason, at) => gaps.push({ cause, reason, at }) };
   const rows = imports(context);
   if (closure) installed(context);
   return { rows, gaps };
@@ -269,6 +275,54 @@ test("a global augmentation is not a module lookup in an installed declaration",
     "app.ts": "import 'metadata';",
     "node_modules/metadata/package.json": '{"name":"metadata","types":"index.d.ts"}',
     "node_modules/metadata/index.d.ts": "export {}; declare global { interface Window { value: number } }",
+  }, {}, false, undefined, {});
+  assert.deepEqual(gaps, []);
+});
+
+test("a repaired import does not hide an intact sibling or an extensionless reference", () => {
+  const { rows } = observe({
+    "app.ts": '/// <reference path="./base" />\nimport {x as } from "./bad"; import "./ok";',
+    "base.ts": "type A = string;",
+    "bad.ts": "export const x = 1;",
+    "ok.ts": "export {};",
+  });
+  assert.deepEqual(rows.map(row => [row.specifier, row.target.file]), [["./base", "base.ts"], ["./ok", "ok.ts"]]);
+});
+
+test("JSDoc imports use the owning comment and keep explicit import tags", () => {
+  const name = "/repo/app.js";
+  const text = '/** @type {import("old").T} */\n/** @type {import("current").T} */ let x;\n'
+    + '/** @import {X} from "named" */ let y;';
+  const options = { allowJs: true, noResolve: true, noLib: true };
+  const host = ts.createCompilerHost(options);
+  host.readFile = file => file === name ? text : undefined;
+  const program = ts.createProgram([name], options, host);
+  program.getTypeChecker();
+  assert.deepEqual([...imports.references(ts, program.getSourceFile(name))].map(r => r.literal.text), ["current", "named"]);
+});
+
+test("missing resolution evidence cannot establish a runtime target or a completed lookup", () => {
+  const evidence = require("./compiler.cjs");
+  const host = ts.createCompilerHost({noLib:true});
+  const program = ts.createProgram([], {noLib:true}, host);
+  const source = ts.createSourceFile("entry.ts", "", ts.ScriptTarget.Latest);
+  const context = {ts, program, host, source};
+  const empty = { resolvedModule: undefined };
+  assert.throws(() => evidence.affectedBy(empty, "/repo/lib/package.json"), evidence.UnsupportedCompiler);
+  assert.throws(() => evidence.missingWithoutDiagnostic(empty, context), evidence.UnsupportedCompiler);
+  const completed = { ...empty, affectingLocations: undefined, resolutionDiagnostics: undefined };
+  assert.equal(evidence.affectedBy(completed, "/repo/lib/package.json"), false);
+  assert.equal(evidence.missingWithoutDiagnostic(completed, context), true);
+  assert.throws(() => evidence.installedPackage(ts, {
+    isExternalLibraryImport: true, resolvedFileName: "/repo/node_modules/a/index.ts", extension: ts.Extension.Ts,
+  }), evidence.UnsupportedCompiler);
+});
+
+test("the compiler resolves a same-file ambient package without a file lookup", () => {
+  const { gaps } = observe({
+    "app.ts": "import 'metadata';",
+    "node_modules/metadata/index.d.ts": 'declare module "ambient" { export const x: string; }\n'
+      + 'declare module "second" { import {x} from "ambient"; }',
   }, {}, false, undefined, {});
   assert.deepEqual(gaps, []);
 });

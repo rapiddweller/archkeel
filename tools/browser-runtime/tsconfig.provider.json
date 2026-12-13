@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "Node16",
+    "types": ["node"],
+    "paths": { "typescript": ["./node_modules/typescript"] }
+  },
+  "include": ["../../src/native/typescript/provider/*.cjs"]
+}

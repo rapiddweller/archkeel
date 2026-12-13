@@ -14,6 +14,7 @@ use archkeel_facts::request::TypeScriptRequest;
 
 const SCRIPTS: &[(&str, &str)] = &[
     ("provider.cjs", include_str!("../provider/provider.cjs")),
+    ("compiler.cjs", include_str!("../provider/compiler.cjs")),
     ("project.cjs", include_str!("../provider/project.cjs")),
     ("installed.cjs", include_str!("../provider/installed.cjs")),
     ("imports.cjs", include_str!("../provider/imports.cjs")),

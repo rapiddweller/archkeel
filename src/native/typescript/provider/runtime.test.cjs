@@ -16,8 +16,7 @@ function observe(text, name = "probe.ts", options = {}) {
   const host = ts.createCompilerHost({ noLib: true });
   host.getSourceFile = (file) => file === name ? source : undefined;
   const program = ts.createProgram([name], { noLib: true, noResolve: true, allowJs: true }, host);
-  return runtime({ ts, program, checker: program.getTypeChecker(), source, relative: (path) => path,
-    gap() {}, ...options });
+  return runtime({ ts, checker: program.getTypeChecker(), source, relative: (path) => path, ...options });
 }
 
 test("binds a bounded GET using the compiler's imported binding", () => {
