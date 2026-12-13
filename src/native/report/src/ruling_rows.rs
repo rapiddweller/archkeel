@@ -195,6 +195,7 @@ impl Rows {
                 InventoryCoverage {
                     count: findings.len(),
                     complete: outcome.complete,
+                    class_drafts: approvals.classes().to_vec(),
                 },
             );
             self.window_inventory(&id, model, approvals, findings.clone());
@@ -258,7 +259,8 @@ impl Rows {
                 .insert(
                     pattern_id.to_owned(),
                     PatternCoverage {
-                        expected: 1,
+                        expected: pattern.expected(),
+                        delta: approvals.delta(pattern_id).cloned(),
                         accepted: RuleWindows {
                             count: ids.len(),
                             ids,

@@ -1947,7 +1947,7 @@
         },
         {
           "name": "site",
-          "type": "ReviewedSite"
+          "type": "ReviewScope"
         },
         {
           "name": "decided_by",
@@ -1968,6 +1968,20 @@
         {
           "name": "entry_digest",
           "type": "text"
+        }
+      ],
+      "methods": [
+        {
+          "name": "expected",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "WindowPattern"
+              }
+            ],
+            "returns": "integer"
+          }
         }
       ]
     },
@@ -2066,6 +2080,84 @@
         "Residue",
         "Misplaced",
         "Leftover"
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "ReviewScope",
+      "binding": "native.archkeel_contract.window_patterns:ReviewScope",
+      "values": [
+        {
+          "name": "Single",
+          "fields": [
+            {
+              "name": "site",
+              "type": "ReviewedSite"
+            }
+          ]
+        },
+        {
+          "name": "Class",
+          "fields": [
+            {
+              "name": "class",
+              "type": "WindowClass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "WindowCause",
+      "binding": "native.archkeel_contract.window_patterns:WindowCause",
+      "values": [
+        "OwnStateNotProven"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "WindowClass",
+      "binding": "native.archkeel_contract.window_patterns:WindowClass",
+      "fields": [
+        {
+          "name": "component",
+          "type": "text"
+        },
+        {
+          "name": "cause",
+          "type": "WindowCause"
+        },
+        {
+          "name": "sites",
+          "type": {
+            "list": "ReviewedSite"
+          }
+        },
+        {
+          "name": "excluded",
+          "type": {
+            "list": "ReviewedSite"
+          }
+        },
+        {
+          "name": "set_digest",
+          "type": "text"
+        }
+      ],
+      "methods": [
+        {
+          "name": "reviewable",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "WindowClass"
+              }
+            ],
+            "returns": "bool"
+          }
+        }
       ]
     }
   ],

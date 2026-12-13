@@ -17,6 +17,9 @@ use crate::vocab::{ResolutionDimension, SiteNamespace};
 )]
 #[serde(deny_unknown_fields)]
 pub struct GapData {
+    /// The linked Python collector observed an unproved receiver write.
+    #[serde(skip)]
+    pub own_state_write: bool,
     /// The exact runtime site, when the collector can identify it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_site: Option<RuntimeSite>,

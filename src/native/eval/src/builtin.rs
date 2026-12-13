@@ -91,8 +91,9 @@ pub(crate) fn windows_accepted(
     rule: &FixedRuntimeLoadRule,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
+    holds: Vec<Reason>,
 ) -> Inventory {
-    let (model, scope) = match models {
+    let (model, _) = match models {
         Ok(pair) => pair,
         Err(reason) => {
             let mut result = RuleResult::new(Conformity::Unknown);
@@ -111,12 +112,11 @@ pub(crate) fn windows_accepted(
         .filter(|window| approvals.get(&window.id).is_none())
         .map(|window| window.id.clone())
         .collect();
-    let holds = inventory_holds(model, scope);
-    let complete = holds.is_empty() && test_scope.is_none();
+    let complete = holds.is_empty();
     // An open window is a FAIL, whatever the inventory says.
     let mut result = if !open_ids.is_empty() {
         RuleResult::new(Conformity::Fail)
-    } else if !holds.is_empty() || test_scope.is_some() {
+    } else if !complete {
         RuleResult::new(Conformity::Unknown)
     } else {
         RuleResult::pass(model, &rule.windows_id())
@@ -128,7 +128,7 @@ pub(crate) fn windows_accepted(
                 .filter_map(|window| approvals.get(&window.id)),
         )
         .with_declared(crate::premises::page_load(model).into_iter().collect());
-    result.add_holds(holds.into_iter().chain(test_scope.cloned()));
+    result.add_holds(holds);
     Inventory {
         result,
         findings: Some(findings),
@@ -141,7 +141,11 @@ fn layout_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
     scope.layout_holds(model)
 }
 
-fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
+pub(crate) fn inventory_holds(
+    model: &Model,
+    scope: &Scope,
+    test_scope: Option<&Reason>,
+) -> Vec<Reason> {
     let graph = model.graph();
     let gaps = graph
         .coverage_gaps()
@@ -175,5 +179,6 @@ fn inventory_holds(model: &Model, scope: &Scope) -> Vec<Reason> {
                 .into()
         }))
         .chain(collection.map(|detail| Cause::Receipt(detail).into()))
+        .chain(test_scope.cloned())
         .collect()
 }

@@ -9,6 +9,8 @@ code or by an independent human GitHub review, never by an agent (AD-3580).
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable, Mapping
 from typing import Final
 
 from .explorer_records import _records, record_object
@@ -37,6 +39,8 @@ _REJECTION: Final = {
         "The contract holds an entry for this window. No independent human review in GitHub is"
         " bound to its entry_digest, so the entry does not apply."
     ),
+    "incomplete_inventory": "The scan did not establish the full set of windows.",
+    "class_changed": "The set changed. Read the pattern delta and request a new review.",
     "digest_changed": "The entry text changed after the review. A human must review it again.",
     "witness_changed": "The code at the site changed after the review. A human must review again.",
     "ambiguous_operation": "More than one operation matches the entry. Narrow the site first.",
@@ -105,3 +109,81 @@ def _guide(item: Row, open_rules: dict[str, set[object]]) -> Row:
             ),
         }
     return item | {"guidance": guidance}
+
+
+def window_location_ids(value: object, valid: Mapping[str, object], found: set[str]) -> None:
+    """Collect every location id referenced by evidence or locations fields inside one window."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in {"evidence", "evidence_ids", "locations"}:
+                if isinstance(item, str) and item in valid:
+                    found.add(item)
+                elif isinstance(item, list):
+                    for entry in item:
+                        if isinstance(entry, str) and entry in valid:
+                            found.add(entry)
+            elif isinstance(item, (dict, list)):
+                window_location_ids(item, valid, found)
+    elif isinstance(value, list):
+        for item in value:
+            window_location_ids(item, valid, found)
+
+
+def class_page(
+    document: Row, component: str, cursor: str, header: Row
+) -> tuple[Callable[[int], Row], int]:
+    """Page the complete, ordered membership that Eval published, never a filtered page."""
+    inventories = record_object(document.get("window_inventory", {}))
+    matches = [
+        (rule, draft)
+        for rule, inventory in inventories.items()
+        for draft in _records(record_object(inventory).get("class_drafts"))
+        if draft.get("component") == component
+    ]
+    if not component or len(matches) != 1:
+        raise ValueError("Select one component with a complete, reviewable own-state class.")
+    rule, draft = matches[0]
+    digest = draft["set_digest"]
+    covered, excluded = draft["ids"], draft["excluded_ids"]
+    if not isinstance(covered, list) or not covered or not isinstance(excluded, list):
+        raise ValueError("Missing class members")
+    ids = covered + excluded
+    windows = record_object(document["windows"])
+    sites = {
+        row["id"]: {key: site[key] for key in ("path", "caller", "witness")}
+        for row in _records(windows[rule])
+        if isinstance(site := row.get("runtime_site"), dict)
+    }
+    if not all(sites.get(key) for key in ids):
+        raise ValueError("The snapshot lacks a class witness")
+    start = 0
+    if cursor:
+        previous, last = json.loads(cursor)
+        if previous != digest or last not in ids:
+            raise ValueError("Stale class cursor: restart the proposal")
+        start = ids.index(last) + 1
+
+    def render(shown: int) -> Row:
+        end = start + shown
+        return header | {
+            "status": "proposal_only",
+            "authorized": False,
+            "window_kind": draft["window_kind"],
+            "approved_by": "",
+            "authored_by": "agent",
+            "decided_by": "agent",
+            "rationale": "",
+            "site": {
+                "component": component,
+                "cause": draft["cause"],
+                "set_digest": digest,
+                "sites": [sites[key] for key in covered[start:end]],
+                "excluded": [sites[key] for key in ids[max(start, len(covered)) : end]],
+            },
+            "total": len(ids),
+            "excluded_total": len(excluded),
+            "truncated": end < len(ids),
+            "next_cursor": json.dumps([digest, ids[end - 1]]) if end < len(ids) else None,
+        }
+
+    return render, len(ids) - start

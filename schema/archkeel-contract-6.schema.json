@@ -77,6 +77,7 @@
       "NodeDocumentRelationship",
       "NodeDocumentRelationshipKind",
       "NodeDocumentResolutionKind",
+      "NodeDocumentReviewScope",
       "NodeDocumentReviewedSite",
       "NodeDocumentScanScope",
       "NodeDocumentSelector",
@@ -91,6 +92,8 @@
       "NodeDocumentVisibility",
       "NodeDocumentVisibilityBasis",
       "NodeDocumentVisibilityKind",
+      "NodeDocumentWindowCause",
+      "NodeDocumentWindowClass",
       "NodeDocumentWindowKind",
       "NodeDocumentWindowPattern",
       "Obligation",
@@ -579,6 +582,10 @@
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\\n)"
     },
+    "SafePath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\\.\\.?(/|$))[^\\\\:\\u0000]+$(?!\\n)"
+    },
     "DecidedBy": {
       "type": "string",
       "enum": [
@@ -678,6 +685,40 @@
         "members"
       ]
     },
+    "ChildScan": {
+      "description": "The measuring area of a child node (OD-4). It is not ownership and carries no `exclude` (node-walk\nexclusions live on the root node only).",
+      "type": "object",
+      "properties": {
+        "language": {
+          "$ref": "#/$defs/Text"
+        },
+        "roots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RootPath"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "namespace": {
+          "description": "Any string: the collector checks the vocabulary when it uses the scope (collect/src/config.rs:346).",
+          "type": "string"
+        },
+        "tsconfig": {
+          "$ref": "#/$defs/SafePath"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "roots",
+        "namespace"
+      ]
+    },
+    "RootPath": {
+      "type": "string",
+      "pattern": "^\\.$(?!\\n)|^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\\.\\.?(/|$))[^\\\\:\\u0000]+$(?!\\n)"
+    },
     "Scan": {
       "description": "The measuring area. It is not ownership. `language` is any text: the collector checks its vocabulary (scan_scope.rs).",
       "type": "object",
@@ -728,44 +769,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "ChildScan": {
-      "description": "The measuring area of a child node (OD-4). It is not ownership and carries no `exclude` (node-walk\nexclusions live on the root node only).",
-      "type": "object",
-      "properties": {
-        "language": {
-          "$ref": "#/$defs/Text"
-        },
-        "roots": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/RootPath"
-          },
-          "minItems": 1,
-          "uniqueItems": true
-        },
-        "namespace": {
-          "description": "Any string: the collector checks the vocabulary when it uses the scope (collect/src/config.rs:346).",
-          "type": "string"
-        },
-        "tsconfig": {
-          "$ref": "#/$defs/SafePath"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "language",
-        "roots",
-        "namespace"
-      ]
-    },
-    "RootPath": {
-      "type": "string",
-      "pattern": "^\\.$(?!\\n)|^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\\.\\.?(/|$))[^\\\\:\\u0000]+$(?!\\n)"
-    },
-    "SafePath": {
-      "type": "string",
-      "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\\.\\.?(/|$))[^\\\\:\\u0000]+$(?!\\n)"
     },
     "Position": {
       "type": "object",
@@ -2398,7 +2401,7 @@
       ]
     },
     "NodeDocumentWindowPattern": {
-      "description": "One reviewed decision for an individual operation.",
+      "description": "One reviewed decision.",
       "type": "object",
       "properties": {
         "id": {
@@ -2414,8 +2417,8 @@
           "$ref": "#/$defs/NodeDocumentWindowKind"
         },
         "site": {
-          "description": "The one reviewed operation.",
-          "$ref": "#/$defs/NodeDocumentReviewedSite"
+          "description": "The reviewed operation or class.",
+          "$ref": "#/$defs/NodeDocumentReviewScope"
         },
         "decided_by": {
           "description": "The role that made the decision.",
@@ -2449,6 +2452,19 @@
         "authored_by",
         "rationale",
         "entry_digest"
+      ]
+    },
+    "NodeDocumentReviewScope": {
+      "description": "One operation or the complete set of operations of a measured class.",
+      "anyOf": [
+        {
+          "description": "One exact operation (AD-2648).",
+          "$ref": "#/$defs/NodeDocumentReviewedSite"
+        },
+        {
+          "description": "Every operation of this class in one component.",
+          "$ref": "#/$defs/NodeDocumentWindowClass"
+        }
       ]
     },
     "NodeDocumentReviewedSite": {
@@ -2541,6 +2557,56 @@
             "python_writer"
           ],
           "additionalProperties": false
+        }
+      ]
+    },
+    "NodeDocumentWindowClass": {
+      "description": "The complete sorted witnesses, never a selector for future operations.",
+      "type": "object",
+      "properties": {
+        "component": {
+          "description": "The exact owner in the confirmed model.",
+          "type": "string"
+        },
+        "cause": {
+          "description": "The reason the collector withheld proof.",
+          "$ref": "#/$defs/NodeDocumentWindowCause"
+        },
+        "sites": {
+          "description": "Every member in canonical order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentReviewedSite"
+          }
+        },
+        "excluded": {
+          "description": "Ambiguous anchors with their path, caller and witness, once per excluded site.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NodeDocumentReviewedSite"
+          }
+        },
+        "set_digest": {
+          "description": "The digest of the covered and excluded witnesses.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "cause",
+        "sites",
+        "excluded",
+        "set_digest"
+      ]
+    },
+    "NodeDocumentWindowCause": {
+      "description": "The collector cause eligible for a finite review.",
+      "oneOf": [
+        {
+          "description": "An escaped write on an unproved method receiver.",
+          "type": "string",
+          "const": "own_state_not_proven"
         }
       ]
     },

@@ -550,7 +550,9 @@
         },
         {
           "type": "WindowPattern",
-          "members": []
+          "members": [
+            "expected"
+          ]
         }
       ]
     },
@@ -678,10 +680,21 @@
         },
         {
           "type": "WindowApprovals",
-          "members": []
+          "members": [
+            "classes",
+            "delta"
+          ]
         },
         {
           "type": "WindowDecision",
+          "members": []
+        },
+        {
+          "type": "ClassDelta",
+          "members": []
+        },
+        {
+          "type": "ClassDraft",
           "members": []
         }
       ]
