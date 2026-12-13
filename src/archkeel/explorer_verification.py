@@ -40,7 +40,6 @@ from .explorer_verification_projection import (
 from .explorer_window_guidance import PAGE_GUIDANCE, guided
 
 _BIG_ROW = ANSWER_BYTES // 4
-
 _Projection = tuple[Row | None, Row | None, TargetHolds | None]
 
 
@@ -311,6 +310,7 @@ def read_windows(
     limit = _number(args, "limit", 50, 200)
     require_component(db, component)
     require_window_cursor(cursor)
+    total = 0
     matches: list[tuple[str, Row]] = []
     for rule, windows in record_object(document.get("windows", {})).items():
         for window in _records(windows):
@@ -318,6 +318,7 @@ def read_windows(
             if not component or (
                 assignment.get("kind") == "assigned" and assignment.get("component_id") == component
             ):
+                total += 1
                 key = json.dumps([rule, _text(window, "id")], separators=(",", ":"))
                 if key > cursor:
                     matches.append((key, {"rule": rule, "window": window}))
@@ -353,7 +354,7 @@ def read_windows(
                 "rust_indirect_calls": _bound_aux(
                     document.get("rust_indirect_calls"), page_ids, ANSWER_BYTES // 4
                 ),
-                "total": len(matches),
+                "total": total,
                 "truncated": cut,
                 "next_cursor": matches[shown - 1][0] if cut and shown else None,
             }
