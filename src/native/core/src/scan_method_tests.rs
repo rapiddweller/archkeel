@@ -18,6 +18,13 @@ fn members_without_a_rule() {
     for (tag, spec, code, want, reason) in [
         ("match", record.clone(), valid.to_owned(), "PASS", ""),
         (
+            "safe",
+            record.clone(),
+            valid.replace("read(self)", "read(self, n: int = 1) -> int"),
+            "PASS",
+            "",
+        ),
+        (
             "slots",
             record.clone(),
             valid.replace("size: int", "__slots__: tuple = ('size',)"),
@@ -93,6 +100,44 @@ fn members_without_a_rule() {
                     .contains("partial"));
             }
         }
+    }
+}
+
+#[test]
+fn method_headers_can_bind_unlisted_class_members() {
+    for (tag, header, declares_size) in [
+        ("extra", "read(self, default=(size := 1))", false),
+        ("default", "read(self, default=(size := 1))", true),
+        ("annotation", "read(self, arg: (size := int))", true),
+        ("return", "read(self) -> factory()", false),
+        ("lambda", "read(self, *, f=lambda x=(size := 1): x)", true),
+    ] {
+        let mut fields = vec![json!({"name":"label","type":"integer"})];
+        if declares_size {
+            fields.push(json!({"name":"size","type":"integer"}));
+        }
+        let mut lib = node("lib");
+        lib["types"] = json!([{"kind":"record","name":"Row","binding":"app.lib.impl:Row",
+            "fields":fields,"methods":[{"name":"read"}]}]);
+        let root = python_repo(&format!("header-{tag}"), json!([]), lib, "");
+        put(&root, "src/app/cli/.archkeel.json", &node("cli"));
+        let config = root.join("archkeel.toml");
+        let scan = fs::read_to_string(&config).unwrap();
+        fs::write(config, scan + "python = \"3.11\"\n").unwrap();
+        fs::write(
+            root.join("src/app/lib/impl.py"),
+            format!("class Row:\n    label: int\n    def {header}: pass\n"),
+        )
+        .unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "S8-CONFORMITY", "UNKNOWN");
+        assert!(
+            f["rule_holds"]["S8-CONFORMITY"]
+                .to_string()
+                .contains("partial"),
+            "{tag}: {}",
+            summary(&f)
+        );
     }
 }
 

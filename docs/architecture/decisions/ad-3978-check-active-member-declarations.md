@@ -8,7 +8,9 @@ An authored rule retains its additional opaque field and alias checks.
 
 The Python producer can close a plain annotated class or a measured enum when it accounts
 for every statement and sees no possible member writes. Unread bases, decorators, dynamic
-writes and skipped definitions keep the inventory partial. A measured method can prove
+writes and skipped definitions keep the inventory partial. A method header can bind
+class names. Accept only constant defaults and simple annotations (AD-3647).
+A measured method can prove
 presence. Only a complete inventory can prove absence. A missing owner binding stays UNKNOWN.
 Keep the separate holds for omittable fields, planned items and opaque access (SM15).
 

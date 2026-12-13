@@ -25,7 +25,7 @@ use crate::module::builtin_roles::{self, Role};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
-use crate::survey::value::assignment_parts;
+use crate::survey::value::{assignment_parts, inert_header};
 
 /// The attributes of a class and, for an enum, the names of its literals.
 pub(super) struct Attributes<'m> {
@@ -190,7 +190,7 @@ fn inert(statement: &Stmt) -> bool {
     match statement {
         Stmt::Pass(_) => true,
         Stmt::Expr(node) => matches!(&*node.value, Expr::StringLiteral(_)),
-        Stmt::FunctionDef(node) => node.decorator_list.is_empty(),
+        Stmt::FunctionDef(node) => inert_header(node, |default| default.is_none_or(constant)),
         _ => false,
     }
 }
@@ -356,9 +356,9 @@ pub(super) fn closed(node: &StmtClassDef, attributes: &Attributes<'_>, methods: 
         match stmt {
             Stmt::AnnAssign(_) => fields += 1,
             Stmt::Assign(_) if attributes.literals.is_some() => fields += 1,
-            Stmt::FunctionDef(_) if inert(stmt) => functions += 1,
-            other if inert(other) => {}
-            _ => return false,
+            other if !inert(other) => return false,
+            Stmt::FunctionDef(_) => functions += 1,
+            _ => {}
         }
     }
     fields == attributes.declarations.len() && functions == methods
