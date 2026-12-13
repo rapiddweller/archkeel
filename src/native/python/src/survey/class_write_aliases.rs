@@ -5,6 +5,7 @@
 //! Possible receiver identities only veto a proof. A shared spelling never grants one.
 
 use super::{Expr, HashMap, HashSet, ImportFact, Record, Stmt, WRITERS};
+use crate::survey::value::{assignment_parts, sequence_elts};
 
 #[derive(Default)]
 pub(super) struct Receivers {
@@ -23,32 +24,59 @@ fn terminal(expr: &Expr) -> Option<&str> {
 impl Receivers {
     pub(super) fn aliases(&mut self, stmt: &Stmt) {
         match stmt {
-            Stmt::ImportFrom(node) => {
-                for (name, source) in node
-                    .names
-                    .iter()
-                    .filter_map(|a| Some((a.asname.as_ref()?, &a.name)))
-                {
-                    self.link(name.as_str(), source.as_str());
+            Stmt::ImportFrom(node) => self.imports(&node.names),
+            Stmt::Import(node) => self.imports(&node.names),
+            _ => {
+                let Some((targets, Some(value))) = assignment_parts(stmt) else {
+                    return;
+                };
+                for target in targets {
+                    self.assignment(target, value);
                 }
             }
-            Stmt::Assign(node) => {
-                for target in &node.targets {
-                    self.assignment(target, &node.value);
-                }
+        }
+    }
+
+    fn imports(&mut self, names: &[ruff_python_ast::Alias]) {
+        for alias in names {
+            if let Some(name) = &alias.asname {
+                self.link(name.as_str(), alias.name.as_str());
             }
-            Stmt::AnnAssign(node) => {
-                if let Some(value) = &node.value {
-                    self.assignment(&node.target, value);
-                }
-            }
-            _ => {}
         }
     }
 
     fn assignment(&mut self, target: &Expr, value: &Expr) {
-        if let (Some(name), Some(source)) = (terminal(target), terminal(value)) {
+        if let Some(targets) = sequence_elts(target) {
+            self.unpack(targets, value);
+        } else if let Expr::Starred(star) = target {
+            self.assignment(&star.value, value);
+        } else if let Some(values) = sequence_elts(value) {
+            for item in values {
+                self.assignment(target, item);
+            }
+        } else if let Expr::Starred(star) = value {
+            self.assignment(target, &star.value);
+        } else if let (Some(name), Some(source)) = (terminal(target), terminal(value)) {
             self.link(name, source);
+        }
+    }
+
+    fn unpack(&mut self, targets: &[Expr], value: &Expr) {
+        if let Some(values) = sequence_elts(value).filter(|values| {
+            values.len() == targets.len()
+                && !targets
+                    .iter()
+                    .chain(*values)
+                    .any(|e| matches!(e, Expr::Starred(_)))
+        }) {
+            for (item, source) in targets.iter().zip(values) {
+                self.assignment(item, source);
+            }
+            return;
+        }
+        // Unknown positions can only veto a proof, never establish one.
+        for item in targets {
+            self.assignment(item, value);
         }
     }
 

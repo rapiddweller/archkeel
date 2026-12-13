@@ -41,6 +41,18 @@ enum Form {
 
 // CPython 3.10–3.13. Check the named object, its module and all additional dependencies.
 const ENUM: &[&str] = &["Enum", "EnumMeta", "EnumType"];
+const TYPED_DICT: &[&str] = &[
+    "_TypedDictMeta",
+    "_TypedDict",
+    "_type_check",
+    "_type_convert",
+];
+const TYPE_VAR: &[&str] = &[
+    "_BoundVarianceMixin",
+    "_Final",
+    "_type_check",
+    "_type_convert",
+];
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("abc", "ABC", 10, Form::Base, &["ABCMeta"]),
     (
@@ -67,13 +79,7 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("enum", "StrEnum", 11, Form::Enum, ENUM),
     ("enum", "IntEnum", 10, Form::Enum, ENUM),
     ("enum", "unique", 10, Form::Unique, &["__code__"]),
-    (
-        "typing",
-        "TypedDict",
-        10,
-        Form::TypedDict,
-        &["_TypedDictMeta", "_TypedDict"],
-    ),
+    ("typing", "TypedDict", 10, Form::TypedDict, TYPED_DICT),
     (
         "typing",
         "runtime_checkable",
@@ -81,13 +87,7 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::RuntimeCheckable,
         &["Protocol", "_ProtocolMeta", "ABCMeta", "__code__"],
     ),
-    (
-        "typing",
-        "TypeVar",
-        10,
-        Form::TypeVar,
-        &["_BoundVarianceMixin", "_Final"],
-    ),
+    ("typing", "TypeVar", 10, Form::TypeVar, TYPE_VAR),
     (
         "typing",
         "Literal",
@@ -97,6 +97,8 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
             "_LiteralSpecialForm",
             "_SpecialForm",
             "_LiteralGenericAlias",
+            "_flatten_literal_params",
+            "_value_and_type_iter",
             "_GenericAlias",
         ],
     ),
@@ -105,7 +107,13 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         "Annotated",
         10,
         Form::Annotated,
-        &["_AnnotatedAlias", "_GenericAlias", "_SpecialForm"],
+        &[
+            "_AnnotatedAlias",
+            "_GenericAlias",
+            "_SpecialForm",
+            "_type_check",
+            "_type_convert",
+        ],
     ),
     (
         "typing",
@@ -114,6 +122,8 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::Callable,
         &[
             "_CallableType",
+            "_type_check",
+            "_type_convert",
             "_CallableGenericAlias",
             "_GenericAlias",
             "ABCMeta",
@@ -253,7 +263,10 @@ pub(in crate::survey) fn standard(
     let verified = verified_modules(modules, &by_module, targets);
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
-        if writes.mutates(name) || dependencies.iter().any(|dep| writes.mutates(dep)) {
+        if writes.mutates(module)
+            || writes.mutates(name)
+            || dependencies.iter().any(|dep| writes.mutates(dep))
+        {
             proof.invalidated.insert(target);
             continue;
         }
