@@ -962,6 +962,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "excluded_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -969,7 +975,8 @@
         "cause",
         "window_kind",
         "set_digest",
-        "ids"
+        "ids",
+        "excluded_ids"
       ],
       "description": "Proposal evidence. The IDs index the measured windows, not source coordinates.",
       "additionalProperties": false
@@ -1172,6 +1179,18 @@
           }
         },
         "removed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewedSite"
+          }
+        },
+        "newly_excluded": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewedSite"
+          }
+        },
+        "no_longer_excluded": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/ReviewedSite"

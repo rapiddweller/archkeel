@@ -2121,6 +2121,7 @@
             "component",
             "cause",
             "sites",
+            "excluded",
             "set_digest",
             "reviewable"
           ]

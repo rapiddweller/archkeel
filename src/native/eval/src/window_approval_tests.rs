@@ -264,9 +264,8 @@ fn forged_approvals_do_not_apply(
     Ok(())
 }
 
-#[test]
-fn a_review_applies_to_the_complete_class_or_to_none_of_it() -> Result<(), String> {
-    let site = |letter: char| ReviewedSite {
+fn writer(letter: char) -> ReviewedSite {
+    ReviewedSite {
         path: format!("src/{letter}.py"),
         caller: format!("app.{letter}"),
         witness: OperationWitness::PythonWriter {
@@ -274,11 +273,14 @@ fn a_review_applies_to_the_complete_class_or_to_none_of_it() -> Result<(), Strin
             statement: "self.field = value".to_owned(),
             modules: vec![],
         },
-    };
-    let a = site('a');
-    let b = site('b');
-    let c = site('c');
-    let class = WindowClass::own_state("io".to_owned(), vec![a.clone(), b.clone()]).unwrap();
+    }
+}
+
+fn reviewed_class(
+    sites: Vec<ReviewedSite>,
+    excluded: Vec<ReviewedSite>,
+) -> (WindowPattern, WindowReviews) {
+    let class = WindowClass::own_state("io".to_owned(), sites, excluded).unwrap();
     let mut raw = json!({
         "id":"WRITES", "premise_id":"P", "window_kind":"python_writer", "site":class,
         "decided_by":"architect", "authored_by":"agent", "approved_by":"Reviewer",
@@ -292,6 +294,15 @@ fn a_review_applies_to_the_complete_class_or_to_none_of_it() -> Result<(), Strin
         BTreeMap::from([(entry.entry_digest.clone(), ["reviewer".to_owned()].into())]),
         BTreeMap::new(),
     );
+    (entry, trusted)
+}
+
+#[test]
+fn a_review_applies_to_the_complete_class_or_to_none_of_it() -> Result<(), String> {
+    let a = writer('a');
+    let b = writer('b');
+    let c = writer('c');
+    let (entry, trusted) = reviewed_class(vec![a.clone(), b.clone()], vec![]);
     let decide = |members: Vec<(ReviewedSite, &str)>, complete, reviewed: bool, ambiguous| {
         let mut found = WindowApprovals::default();
         found.match_class(
@@ -299,7 +310,8 @@ fn a_review_applies_to_the_complete_class_or_to_none_of_it() -> Result<(), Strin
             Group {
                 entries: vec![&entry],
                 members,
-                ambiguous,
+                overlap: ambiguous,
+                ..Group::default()
             },
             complete,
             reviewed.then_some(&trusted),
@@ -353,7 +365,67 @@ fn a_review_applies_to_the_complete_class_or_to_none_of_it() -> Result<(), Strin
             .rejected
             .values()
             .all(|r| r[0].reason == ApprovalRejection::ClassChanged));
-        assert_eq!(result.delta("WRITES"), Some(&ClassDelta { added, removed }));
+        let delta = result.delta("WRITES").unwrap();
+        assert_eq!(delta.added, added);
+        assert_eq!(delta.removed, removed);
     }
     Ok(())
+}
+
+#[test]
+fn exclusions_stay_open_and_both_transitions_invalidate_the_review() {
+    let a = writer('a');
+    let b = writer('b');
+    let (unique, first) = reviewed_class(vec![a.clone(), b.clone()], vec![]);
+    let (mixed, second) = reviewed_class(vec![a.clone()], vec![b.clone(), b.clone()]);
+    let run = |entry: &WindowPattern, reviews: &WindowReviews, copies: usize| {
+        let mut group = Group {
+            entries: vec![entry],
+            ..Group::default()
+        };
+        group.observe(a.clone(), "A", false);
+        for id in ["B", "C", "D"].into_iter().take(copies) {
+            group.observe(b.clone(), id, copies > 1);
+        }
+        let mut found = WindowApprovals::default();
+        found.match_class("io", group, true, Some(reviews));
+        found
+    };
+    let approved = run(&mixed, &second, 2);
+    check_mixed_class(&approved);
+    let copied = run(&unique, &first, 2);
+    let restored = run(&mixed, &second, 1);
+    let third = run(&mixed, &second, 3);
+    for stale in [&copied, &restored, &third] {
+        assert!(stale.applied.is_empty());
+        assert_eq!(
+            stale.rejected("A")[0].reason,
+            ApprovalRejection::ClassChanged
+        );
+    }
+    assert_eq!(copied.delta("WRITES").unwrap().newly_excluded.len(), 2);
+    assert_eq!(
+        restored.delta("WRITES").unwrap().no_longer_excluded.len(),
+        2
+    );
+    assert_ne!(
+        third.classes()[0].set_digest,
+        approved.classes()[0].set_digest
+    );
+    assert!(run(&unique, &second, 1).applied.is_empty());
+    assert_eq!(run(&unique, &first, 1).applied.len(), 2);
+    assert_eq!(third.delta("WRITES").unwrap().newly_excluded, [b]);
+}
+
+fn check_mixed_class(approved: &WindowApprovals) {
+    assert_eq!(approved.get("A").unwrap().pattern_id, "WRITES");
+    assert_eq!(approved.classes()[0].ids, ["A"]);
+    assert_eq!(approved.classes()[0].excluded_ids, ["B", "C"]);
+    for id in ["B", "C"] {
+        assert!(approved.get(id).is_none());
+        assert_eq!(
+            approved.rejected(id)[0].reason,
+            ApprovalRejection::AmbiguousOperation
+        );
+    }
 }

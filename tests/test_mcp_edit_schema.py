@@ -34,7 +34,7 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
             },
         }
     ]
-    encoded = json.dumps(sites, sort_keys=True, separators=(",", ":")).encode()
+    encoded = json.dumps([sites, []], sort_keys=True, separators=(",", ":")).encode()
     edits = [
         {"op": "init_contract", "id": "app", "responsibilities": ["Run."]},
         {"op": "add_component", "id": "api", "directory": "api", "responsibilities": ["Read."]},
@@ -77,6 +77,7 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
                 "component": "api",
                 "cause": "own_state_not_proven",
                 "sites": sites,
+                "excluded": [],
                 "set_digest": hashlib.sha256(encoded).hexdigest(),
             },
         },

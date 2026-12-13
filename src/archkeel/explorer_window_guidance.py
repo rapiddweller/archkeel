@@ -141,14 +141,19 @@ def class_page(
         if draft.get("component") == component
     ]
     if not component or len(matches) != 1:
-        raise ValueError("Select one component with a complete, unambiguous own-state class.")
+        raise ValueError("Select one component with a complete, reviewable own-state class.")
     rule, draft = matches[0]
     digest = draft["set_digest"]
-    ids = draft["ids"]
-    if not isinstance(ids, list) or not ids:
+    covered, excluded = draft["ids"], draft["excluded_ids"]
+    if not isinstance(covered, list) or not covered or not isinstance(excluded, list):
         raise ValueError("Missing class members")
+    ids = covered + excluded
     windows = record_object(document["windows"])
-    sites = {row["id"]: row.get("runtime_site") for row in _records(windows[rule])}
+    sites = {
+        row["id"]: {key: site[key] for key in ("path", "caller", "witness")}
+        for row in _records(windows[rule])
+        if isinstance(site := row.get("runtime_site"), dict)
+    }
     if not all(sites.get(key) for key in ids):
         raise ValueError("The snapshot lacks a class witness")
     start = 0
@@ -172,9 +177,11 @@ def class_page(
                 "component": component,
                 "cause": draft["cause"],
                 "set_digest": digest,
-                "sites": [sites[key] for key in ids[start:end]],
+                "sites": [sites[key] for key in covered[start:end]],
+                "excluded": [sites[key] for key in ids[max(start, len(covered)) : end]],
             },
             "total": len(ids),
+            "excluded_total": len(excluded),
             "truncated": end < len(ids),
             "next_cursor": json.dumps([digest, ids[end - 1]]) if end < len(ids) else None,
         }

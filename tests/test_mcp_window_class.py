@@ -92,3 +92,20 @@ def test_propose_only_the_exact_component_class(
         ]
         assert len(stale) == 3
         assert all(row["rejected_approvals"][0]["reason"] == "class_changed" for row in stale)
+
+        with (root / "src/app/a/__init__.py").open("a") as source:
+            source.write("    def h(self):\n        self.d = 1\n        self.d = 1\n")
+        server.tools["rescan"]()
+        mixed = windows(component="a", draft_own_state=True, limit=3)
+        assert mixed["total"] == 5 and mixed["excluded_total"] == 2
+        assert len(mixed["site"]["sites"]) == 3 and not mixed["site"]["excluded"]
+        end = windows(component="a", draft_own_state=True, cursor=mixed["next_cursor"])
+        assert not end["truncated"] and not end["site"]["sites"]
+        first_copy, second_copy = end["site"]["excluded"]
+        assert first_copy == second_copy and "ambiguous" not in first_copy
+        rows = [item["window"] for item in windows(component="a")["items"]]
+        copies = [row for row in rows if row["runtime_site"].get("ambiguous")]
+        assert len(copies) == 2
+        for row in copies:
+            assert "approval" not in row
+            assert row["rejected_approvals"][0]["reason"] == "ambiguous_operation"

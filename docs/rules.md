@@ -608,7 +608,8 @@ Each `declarations.window_patterns` entry states one premise. It binds an exact 
 complete class of operations. The first class covers only Python receiver writes where the scan
 cannot prove own state. The component, cause and all operation witnesses must match.
 
-Use `windows(component="io", draft_own_state=true)` in MCP. Collect every page before calling
+Use `windows(component="io", draft_own_state=true)` in MCP. Join `site.sites` and `site.excluded`
+separately across pages. Ambiguous writes stay open. Both lists bind the review. Call
 `contract_edit` with `op: add_window_class`. The agent writes a proposal. A human must review the
 final `entry_digest` in GitHub. See [AD-2695](architecture/decisions/ad-2695-review-one-complete-class-of-receiver-writes.md).
 The frame keeps each approved site under `approval.pattern_id`. A changed set reopens the class.

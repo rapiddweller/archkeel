@@ -2135,6 +2135,12 @@
           }
         },
         {
+          "name": "excluded",
+          "type": {
+            "list": "ReviewedSite"
+          }
+        },
+        {
           "name": "set_digest",
           "type": "text"
         }

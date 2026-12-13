@@ -122,7 +122,9 @@ pub struct WindowClass {
     pub cause: WindowCause,
     /// Every member in canonical order.
     pub sites: Vec<ReviewedSite>,
-    /// The digest of the sorted witnesses.
+    /// Ambiguous anchors with their path, caller and witness, once per excluded site.
+    pub excluded: Vec<ReviewedSite>,
+    /// The digest of the covered and excluded witnesses.
     pub set_digest: String,
 }
 
@@ -133,23 +135,29 @@ impl WindowClass {
             && literal(&self.component)
             && !self.sites.is_empty()
             && self.sites.windows(2).all(|pair| pair[0] < pair[1])
-            && self.sites.iter().all(|site| {
+            && self.excluded.is_sorted()
+            && self.sites.iter().chain(&self.excluded).all(|site| {
                 valid_site(site, WindowKind::PythonWriter)
                     && matches!(&site.witness, OperationWitness::PythonWriter {modules, ..} if modules.is_empty())
             })
     }
 
-    fn digest_of(sites: &[ReviewedSite]) -> Option<String> {
-        digest(serde_json::to_value(sites).ok()?)
+    fn digest_of(sites: &[ReviewedSite], excluded: &[ReviewedSite]) -> Option<String> {
+        digest(serde_json::to_value((sites, excluded)).ok()?)
     }
 
     /// Bind the full observed class to a deterministic digest.
-    pub fn own_state(component: String, sites: Vec<ReviewedSite>) -> Option<Self> {
-        let set_digest = Self::digest_of(&sites)?;
+    pub fn own_state(
+        component: String,
+        sites: Vec<ReviewedSite>,
+        excluded: Vec<ReviewedSite>,
+    ) -> Option<Self> {
+        let set_digest = Self::digest_of(&sites, &excluded)?;
         Some(Self {
             component,
             cause: WindowCause::OwnStateNotProven,
             sites,
+            excluded,
             set_digest,
         })
     }
@@ -252,7 +260,8 @@ pub(crate) fn read(raw: &Json, label: &str) -> Parsed<WindowPattern> {
         ReviewScope::Class(class) => {
             pattern.window_kind == WindowKind::PythonWriter
                 && class.reviewable()
-                && WindowClass::digest_of(&class.sites).as_ref() == Some(&class.set_digest)
+                && WindowClass::digest_of(&class.sites, &class.excluded).as_ref()
+                    == Some(&class.set_digest)
         }
     };
     if !valid_scope || pattern.rationale.trim().is_empty() || !sha(&pattern.entry_digest) {

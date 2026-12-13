@@ -195,8 +195,9 @@ def _verdict_tools(
     ) -> Row:
         """List windows (limit 1..200). Set component and draft_own_state for a proposal.
 
-        Concatenate site.sites from every page in order, then supply id, premise_id and rationale to
-        contract_edit with op add_window_class. Only a human GitHub review can approve it.
+        Concatenate site.sites and site.excluded separately in page order. Send site, id,
+        premise_id and rationale to contract_edit with op add_window_class. Only a human
+        GitHub review can approve the unique writes. Excluded sites stay open.
         """
         args = {"component": component, "cursor": cursor, "limit": limit}
         return page("windows", **args, draft_own_state=draft_own_state)

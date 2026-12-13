@@ -1940,8 +1940,15 @@
             "$ref": "#/$defs/ReviewedSite"
           }
         },
+        "excluded": {
+          "description": "Ambiguous anchors with their path, caller and witness, once per excluded site.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewedSite"
+          }
+        },
         "set_digest": {
-          "description": "The digest of the sorted witnesses.",
+          "description": "The digest of the covered and excluded witnesses.",
           "type": "string"
         }
       },
@@ -1950,6 +1957,7 @@
         "component",
         "cause",
         "sites",
+        "excluded",
         "set_digest"
       ]
     },

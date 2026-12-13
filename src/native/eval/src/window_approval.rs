@@ -106,13 +106,15 @@ impl WindowApprovals {
             .filter_map(|(_, key, _)| (!seen.insert(key)).then_some(key))
             .collect();
         for (window, key, site) in observations() {
-            let mut conflict = site.ambiguous || ambiguous.contains(&key);
+            let excluded = site.ambiguous || ambiguous.contains(&key);
+            let mut conflict = excluded;
             let singles = candidates.get(&key);
             if let Some(component) = own_state_component(model, window) {
                 let group = classes.entry(component).or_default();
-                conflict |= singles.is_some() && !group.entries.is_empty();
-                group.ambiguous |= conflict;
-                group.members.push((reviewed(site), &window.id));
+                let overlap = !excluded && singles.is_some() && !group.entries.is_empty();
+                group.overlap |= overlap;
+                conflict |= overlap;
+                group.observe(reviewed(site), &window.id, excluded);
             }
             if let Some(entries) = singles {
                 decisions.match_window(&window.id, site, conflict, entries, reviews);
@@ -133,15 +135,18 @@ impl WindowApprovals {
     ) {
         group.members.sort();
         let (sites, ids): (Vec<_>, Vec<_>) = group.members.into_iter().unzip();
-        let Some(current) = WindowClass::own_state(component.to_owned(), sites) else {
+        group.excluded.sort();
+        let (excluded, excluded_ids): (Vec<_>, Vec<_>) = group.excluded.into_iter().unzip();
+        let Some(current) = WindowClass::own_state(component.to_owned(), sites, excluded) else {
             return;
         };
-        if complete && !group.ambiguous && current.reviewable() {
+        if complete && !group.overlap && current.reviewable() {
             self.classes.push(ClassDraft {
                 component: current.component.clone(),
                 cause: current.cause,
                 window_kind: WindowKind::PythonWriter,
                 set_digest: current.set_digest.clone(),
+                excluded_ids: excluded_ids.iter().map(|id| (*id).to_owned()).collect(),
                 ids: ids.iter().map(|id| (*id).to_owned()).collect(),
             });
         }
@@ -149,27 +154,21 @@ impl WindowApprovals {
             let ReviewScope::Class(expected) = &entry.site else {
                 continue;
             };
-            let changed = expected.sites != current.sites || expected.component != component;
+            for id in &excluded_ids {
+                self.record(id, entry, Err(ApprovalRejection::AmbiguousOperation));
+            }
+            let changed = expected.sites != current.sites
+                || expected.excluded != current.excluded
+                || expected.component != component;
             if changed {
-                let before: BTreeSet<_> = expected.sites.iter().collect();
-                let after: BTreeSet<_> = current.sites.iter().collect();
                 self.deltas.insert(
                     entry.id().to_owned(),
-                    ClassDelta {
-                        added: after
-                            .difference(&before)
-                            .map(|site| (*site).clone())
-                            .collect(),
-                        removed: before
-                            .difference(&after)
-                            .map(|site| (*site).clone())
-                            .collect(),
-                    },
+                    ClassDelta::between(expected, &current),
                 );
             }
             let result = if !complete {
                 Err(ApprovalRejection::IncompleteInventory)
-            } else if group.ambiguous || group.entries.len() != 1 {
+            } else if group.overlap || group.entries.len() != 1 {
                 Err(ApprovalRejection::AmbiguousOperation)
             } else if changed {
                 Err(ApprovalRejection::ClassChanged)
@@ -264,7 +263,18 @@ fn observation(window: &Window) -> Option<(&Window, Key<'_>, &RuntimeSite)> {
 struct Group<'a> {
     entries: Vec<&'a WindowPattern>,
     members: Vec<(ReviewedSite, &'a str)>,
-    ambiguous: bool,
+    excluded: Vec<(ReviewedSite, &'a str)>,
+    overlap: bool,
+}
+
+impl<'a> Group<'a> {
+    fn observe(&mut self, site: ReviewedSite, id: &'a str, ambiguous: bool) {
+        if ambiguous {
+            self.excluded.push((site, id));
+        } else {
+            self.members.push((site, id));
+        }
+    }
 }
 
 /// Proposal evidence. The IDs index the measured windows, not source coordinates.
@@ -275,6 +285,7 @@ pub struct ClassDraft {
     window_kind: WindowKind,
     set_digest: String,
     ids: Vec<String>,
+    excluded_ids: Vec<String>,
 }
 
 /// The exact witnesses that changed since the review.
@@ -282,6 +293,34 @@ pub struct ClassDraft {
 pub struct ClassDelta {
     added: Vec<ReviewedSite>,
     removed: Vec<ReviewedSite>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    newly_excluded: Vec<ReviewedSite>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    no_longer_excluded: Vec<ReviewedSite>,
+}
+
+// Count copies: losing one of three identical writes still invalidates the review.
+fn difference(left: &[ReviewedSite], right: &[ReviewedSite]) -> Vec<ReviewedSite> {
+    let mut remaining = right.iter().peekable();
+    let mut delta = Vec::new();
+    for site in left {
+        while remaining.next_if(|other| *other < site).is_some() {}
+        if remaining.next_if_eq(&site).is_none() {
+            delta.push(site.clone());
+        }
+    }
+    delta
+}
+
+impl ClassDelta {
+    fn between(before: &WindowClass, after: &WindowClass) -> Self {
+        Self {
+            added: difference(&after.sites, &before.sites),
+            removed: difference(&before.sites, &after.sites),
+            newly_excluded: difference(&after.excluded, &before.excluded),
+            no_longer_excluded: difference(&before.excluded, &after.excluded),
+        }
+    }
 }
 
 fn authorize(
