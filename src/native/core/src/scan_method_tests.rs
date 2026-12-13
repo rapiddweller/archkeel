@@ -144,10 +144,37 @@ fn a_planned_operation_or_grant_cannot_cover_a_real_import() {
         if planned_op || planned_grant {
             assert!(result["unsupported"]["rules"]
                 .get("hygiene:S6 lifecycle:.archkeel.json")
-                .is_some());
+                .is_none());
             assert!(!findings_of(&result, "REQ").is_empty());
         }
     }
+}
+
+#[test]
+fn planned_operation_method_and_grant_do_not_hold_lifecycle() {
+    let rules = json!([rule("REQ", "complete_requires", "docs/architecture.md")]);
+    let mut lib = node("lib");
+    lib["provides"] = json!([{"id":"api","operations":[
+        {"name":"decide","binding":"app.lib.impl:decide","lifecycle":"planned"}]}]);
+    lib["types"] = json!([{"kind":"opaque","name":"Page","binding":"app.lib.impl:Page","methods":[
+        {"name":"read","binding":"app.lib.impl.Page:read","lifecycle":"planned"}]}]);
+    let root = python_repo("planned-intent", rules, lib, "");
+    let mut cli = node("cli");
+    cli["requires"] = json!([{"component":"lib","rationale":"Plan access.","through":["api.decide"],"lifecycle":"planned"}]);
+    put(&root, "src/app/cli/.archkeel.json", &cli);
+    fs::write(
+        root.join("src/app/lib/impl.py"),
+        "class Page:\n    def read(self): pass\ndef decide(): pass\n",
+    )
+    .unwrap();
+    let result = frame(&request(&root)).0;
+    check_rule(&result, "REQ", "PASS");
+    assert!(result["unsupported"]["rules"]
+        .get("hygiene:S6 lifecycle:.archkeel.json")
+        .is_none());
+    assert!(!result["unsupported"]["rules"]
+        .to_string()
+        .contains("lifecycle.planned_built"));
 }
 
 #[test]

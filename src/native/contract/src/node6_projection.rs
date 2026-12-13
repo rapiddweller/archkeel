@@ -38,7 +38,6 @@ const SIGNATURE: Fate = Fate::Held(SIGNATURE_CAPABILITY);
 const MEMBER: Fate = Fate::Held("S8 member conformity");
 /// The lifecycle of a planned declaration needs separate evidence.
 pub(crate) const LIFECYCLE_CAPABILITY: &str = "S6 lifecycle";
-const LIFECYCLE: Fate = Fate::Held(LIFECYCLE_CAPABILITY);
 const LAYOUT: Fate = Fate::Held("S4 layout");
 
 /// The fate of every field of the marker-6 types, keyed `Type.field` as in the generated schema. One
@@ -117,7 +116,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("Grant.component", Fate::Projected),
     ("Grant.constants", Fate::Projected),
     ("Grant.decided_by", Fate::Projected),
-    ("Grant.lifecycle", LIFECYCLE),
+    ("Grant.lifecycle", Fate::Projected),
     ("Grant.modules", Fate::Projected),
     ("Grant.obligation", Fate::Held("X9 obligation")),
     ("Grant.rationale", Fate::Projected),
