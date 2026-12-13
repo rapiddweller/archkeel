@@ -696,32 +696,6 @@
       "kind": "record",
       "name": "BindingData",
       "binding": "native.archkeel_facts.data:BindingData",
-      "methods": [
-        {
-          "name": "in_module",
-          "signature": {
-            "parameters": [
-              {
-                "name": "module",
-                "type": "text"
-              }
-            ],
-            "returns": "BindingData"
-          }
-        },
-        {
-          "name": "exports_name",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "BindingData"
-              }
-            ],
-            "returns": "bool"
-          }
-        }
-      ],
       "fields": [
         {
           "name": "binding",
@@ -2768,7 +2742,21 @@
     {
       "kind": "opaque",
       "name": "EvidenceId",
-      "binding": "native.archkeel_facts.ids:EvidenceId"
+      "binding": "native.archkeel_facts.ids:EvidenceId",
+      "methods": [
+        {
+          "name": "as_str",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "EvidenceId"
+              }
+            ],
+            "returns": "text"
+          }
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -2831,7 +2819,21 @@
     {
       "kind": "opaque",
       "name": "FactId",
-      "binding": "native.archkeel_facts.ids:FactId"
+      "binding": "native.archkeel_facts.ids:FactId",
+      "methods": [
+        {
+          "name": "as_str",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "FactId"
+              }
+            ],
+            "returns": "text"
+          }
+        }
+      ]
     },
     {
       "kind": "record",
@@ -3795,22 +3797,6 @@
           }
         },
         {
-          "name": "direct_symbol_route",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ImportData"
-              }
-            ],
-            "returns": {
-              "optional": {
-                "list": "text"
-              }
-            }
-          }
-        },
-        {
           "name": "statement",
           "signature": {
             "parameters": [],
@@ -4454,7 +4440,21 @@
     {
       "kind": "opaque",
       "name": "ModuleName",
-      "binding": "native.archkeel_facts.ids:ModuleName"
+      "binding": "native.archkeel_facts.ids:ModuleName",
+      "methods": [
+        {
+          "name": "as_str",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "ModuleName"
+              }
+            ],
+            "returns": "text"
+          }
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -4638,7 +4638,21 @@
     {
       "kind": "opaque",
       "name": "PackageName",
-      "binding": "native.archkeel_facts.ids:PackageName"
+      "binding": "native.archkeel_facts.ids:PackageName",
+      "methods": [
+        {
+          "name": "as_str",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PackageName"
+              }
+            ],
+            "returns": "text"
+          }
+        }
+      ]
     },
     {
       "kind": "record",
@@ -5094,6 +5108,87 @@
       "kind": "record",
       "name": "Record",
       "binding": "native.archkeel_facts:Record",
+      "methods": [
+        {
+          "name": "fact_id",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Record"
+              }
+            ],
+            "returns": "FactId"
+          }
+        },
+        {
+          "name": "payload",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Record"
+              }
+            ],
+            "returns": "FactData"
+          }
+        },
+        {
+          "name": "kind",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Record"
+              }
+            ],
+            "returns": "Kind"
+          }
+        },
+        {
+          "name": "import_mut",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Record"
+              }
+            ],
+            "returns": "ImportData"
+          }
+        },
+        {
+          "name": "callable_mut",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Record"
+              }
+            ],
+            "returns": {
+              "optional": "CallableData"
+            }
+          }
+        },
+        {
+          "name": "gap_site_mut",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Record"
+              }
+            ],
+            "returns": {
+              "tuple": [
+                "text",
+                "GapData"
+              ]
+            }
+          }
+        }
+      ],
       "fields": [
         {
           "name": "id",
@@ -5438,6 +5533,32 @@
       "kind": "record",
       "name": "Reply",
       "binding": "native.archkeel_facts.envelope:Reply",
+      "methods": [
+        {
+          "name": "observations",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Reply"
+              }
+            ],
+            "returns": "Facts"
+          }
+        },
+        {
+          "name": "collection_mut",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Reply"
+              }
+            ],
+            "returns": "Facts"
+          }
+        }
+      ],
       "fields": [
         {
           "name": "protocol_version",

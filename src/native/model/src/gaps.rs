@@ -53,10 +53,10 @@ pub(crate) fn coverage_gaps(
         .iter()
         .zip(classes)
         .map(|(gap, class)| {
-            let data = data_of(&gap.data);
+            let data = data_of(gap.payload());
             CoverageGap {
-                unresolved_imports: covered.remove(gap.id.as_str()).unwrap_or_default(),
-                id: gap.id.as_str().to_owned(),
+                unresolved_imports: covered.remove(gap.fact_id().as_str()).unwrap_or_default(),
+                id: gap.fact_id().as_str().to_owned(),
                 kind: gap.kind().as_str().to_owned(),
                 title: gap.title.clone(),
                 source: data.source_module.as_ref().map(|m| m.as_str().to_owned()),
@@ -173,13 +173,13 @@ pub(crate) fn windows(
             _ => None,
         })
         .flatten()
-        .filter(|gap| matches!(gap.data, GapFact::DynamicImportLimit(_)) && has_site(gap));
+        .filter(|gap| matches!(gap.payload(), GapFact::DynamicImportLimit(_)) && has_site(gap));
     let mut windows: BTreeMap<_, _> = coverage
         .map(|gap| {
             window(
                 gap,
                 WindowOrigin::Gap {
-                    id: gap.id.as_str().to_owned(),
+                    id: gap.fact_id().as_str().to_owned(),
                 },
             )
         })
@@ -187,14 +187,14 @@ pub(crate) fn windows(
             window(
                 gap,
                 WindowOrigin::DynamicImport {
-                    id: gap.id.as_str().to_owned(),
+                    id: gap.fact_id().as_str().to_owned(),
                 },
             )
         }))
         .collect();
     for gap in &facts.coverage.gaps {
-        if let Some(window) = windows.get_mut(gap.id.as_str()) {
-            let data = data_of(&gap.data);
+        if let Some(window) = windows.get_mut(gap.fact_id().as_str()) {
+            let data = data_of(gap.payload());
             window.origin = WindowOrigin::Gap {
                 id: window.id.clone(),
             };
@@ -271,8 +271,8 @@ pub fn indirect_anchor(site: &IndirectSite) -> Option<String> {
 }
 
 fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
-    let data = data_of(&gap.data);
-    let id = gap.id.as_str().to_owned();
+    let data = data_of(gap.payload());
+    let id = gap.fact_id().as_str().to_owned();
     let found = Window {
         id: id.clone(),
         cause: gap.title.clone(),
@@ -291,12 +291,12 @@ fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
             .source_module
             .as_ref()
             .or_else(|| {
-                matches!(&gap.data, GapFact::SourceResolutionGap(_) | GapFact::CollectionGap(_) | GapFact::ExceptionGap { .. })
+                matches!(gap.payload(), GapFact::SourceResolutionGap(_) | GapFact::CollectionGap(_) | GapFact::ExceptionGap { .. })
                     .then_some(data.module.as_ref())
                     .flatten()
             })
             .map(|module| module.as_str().to_owned()),
-        diagnosis: Some(WindowDiagnosis::of(&gap.data)),
+        diagnosis: Some(WindowDiagnosis::of(gap.payload())),
     };
     (id, found)
 }

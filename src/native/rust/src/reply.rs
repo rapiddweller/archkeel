@@ -91,15 +91,16 @@ impl Collected {
         });
         let (head, records) = self.parts();
         let mut reply = assemble(version, head, |writer| records.produce(writer))?;
-        reply.facts.profile_limits = Some(ProfileLimits {
+        let collection = reply.collection_mut();
+        collection.profile_limits = Some(ProfileLimits {
             dependency_symbols: LimitSupport::Supported,
             interface_boundary: LimitSupport::Supported,
             publication_surface: LimitSupport::Unsupported,
         });
-        let features = &mut reply.facts.capabilities.resolution_features;
+        let features = &mut collection.capabilities.resolution_features;
         features.push(ROUTES_FEATURE.to_owned());
-        reply.facts.written_sites = written_sites;
-        reply.facts.scope_premise = Some(format!(
+        collection.written_sites = written_sites;
+        collection.scope_premise = Some(format!(
             "{}; test-only code (`cfg(test)`) is not part of the checked scope{}",
             if premise {
                 LOCK_PREMISE
@@ -191,8 +192,8 @@ impl Builder {
             ..
         } = self;
         files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
-        imports.sort_by(|a, b| a.id.cmp(&b.id));
-        symbols.sort_by(|a, b| a.id.cmp(&b.id));
+        imports.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
+        symbols.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
         let head = Head {
             provenance,
             git_head: request.snapshot.git_head.clone(),

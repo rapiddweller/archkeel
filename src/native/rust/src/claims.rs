@@ -38,34 +38,31 @@ pub fn check(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> Result<(), 
             .or_default()
             .insert(file.rel_path.as_str());
     }
-    let symbols: Symbols<'_> = facts
+    let rows = facts
         .sections
         .iter()
         .filter_map(|section| match section {
             Section::Symbols(rows) => Some(rows),
             _ => None,
         })
-        .flatten()
-        .map(|row| (&row.id, row))
-        .collect();
-    for section in &facts.sections {
-        let Section::Symbols(rows) = section else {
+        .flatten();
+    let symbols: Symbols<'_> = rows.clone().map(|row| (row.fact_id(), row)).collect();
+    for row in rows {
+        let (SymbolFact::Function(call) | SymbolFact::Method(call)) = row.payload() else {
             continue;
         };
-        for row in rows {
-            let (SymbolFact::Function(call) | SymbolFact::Method(call)) = &row.data else {
-                continue;
-            };
-            let definition = row
-                .evidence_ids
-                .first()
-                .and_then(|id| evidence.get(id))
-                .copied();
-            if !signature(call, definition, &evidence, &files)
-                || !signature_shapes::check(call, &symbols)
-            {
-                return Err(format!("invalid Rust signature claim: {}", row.id.as_str()));
-            }
+        let definition = row
+            .evidence_ids
+            .first()
+            .and_then(|id| evidence.get(id))
+            .copied();
+        if !signature(call, definition, &evidence, &files)
+            || !signature_shapes::check(call, &symbols)
+        {
+            return Err(format!(
+                "invalid Rust signature claim: {}",
+                row.fact_id().as_str()
+            ));
         }
     }
     direct_calls(facts, &evidence, &files, &symbols, snapshot)
@@ -102,13 +99,13 @@ fn direct_calls(
         })
         .flatten()
     {
-        let Some(target) = &row.data.data().written_target else {
+        let Some(target) = &row.payload().data().written_target else {
             continue;
         };
         if !call_matches(row, target, symbols, evidence, files) {
             return Err(format!(
                 "invalid Rust direct-call witness: {}",
-                row.id.as_str()
+                row.fact_id().as_str()
             ));
         }
         if snapshot.is_some() {
@@ -175,7 +172,8 @@ fn check_source_lines(
                     .get(&(site.line, site.column))
                     .is_some_and(|(call, callee, syntax)| {
                         *syntax == kind
-                            && row.id == call_id(row.data.data().source_module.as_str(), path, call)
+                            && row.fact_id()
+                                == &call_id(row.payload().data().source_module.as_str(), path, call)
                             && callee.line == operation.line
                             && callee.end_line == operation.end_line
                             && callee.column == operation.column
@@ -199,7 +197,7 @@ fn call_matches(
     evidence: &EvidenceIndex<'_>,
     files: &Files<'_>,
 ) -> bool {
-    let CallFact::Calls(call) = &row.data else {
+    let CallFact::Calls(call) = row.payload() else {
         return false;
     };
     let Nullable::Value(source_id) = &call.source_definition_id else {
@@ -210,10 +208,12 @@ fn call_matches(
     else {
         return false;
     };
-    let (SymbolFact::Function(source_data) | SymbolFact::Method(source_data)) = &source.data else {
+    let (SymbolFact::Function(source_data) | SymbolFact::Method(source_data)) = source.payload()
+    else {
         return false;
     };
-    let (SymbolFact::Function(declaration) | SymbolFact::Method(declaration)) = &target_row.data
+    let (SymbolFact::Function(declaration) | SymbolFact::Method(declaration)) =
+        target_row.payload()
     else {
         return false;
     };
@@ -229,7 +229,7 @@ fn call_matches(
         && operation_id.as_str()
             == call_span_id(
                 operation,
-                &row.id,
+                row.fact_id(),
                 (&target.definition_id, &target.source_root, target.operation),
             )
         && files.get(root).is_some_and(|paths| paths.len() == 1)
@@ -244,7 +244,7 @@ fn call_matches(
             (&call.expression, &call.source_scope, root),
             &declaration.qualified_name,
         )
-        && receiver_matches(target.operation, &source.data, &target_row.data)
+        && receiver_matches(target.operation, source.payload(), target_row.payload())
         && source_data.module == call.source_module
         && source_data.qualified_name == call.source_scope
         && declaration.source_binding_unique == Some(true)

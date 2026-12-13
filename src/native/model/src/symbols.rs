@@ -128,7 +128,7 @@ impl Symbols {
         record: &Record<SymbolFact>,
         ids_of: &HashMap<&str, Vec<&str>>,
     ) -> Option<String> {
-        let parents = parent_name(&record.data)
+        let parents = parent_name(record.payload())
             .and_then(|name| ids_of.get(name))
             .map_or(&[][..], Vec::as_slice);
         if parents.len() > 1 {
@@ -136,7 +136,7 @@ impl Symbols {
         }
         match parents.first() {
             Some(id) => Some((*id).to_owned()),
-            None => record.data.fields().module.flatten().map(module_id),
+            None => record.payload().fields().module.flatten().map(module_id),
         }
     }
 
@@ -149,12 +149,21 @@ impl Symbols {
     pub(crate) fn symbols(&mut self, records: &[Record<SymbolFact>]) {
         let mut ids_of: HashMap<&str, Vec<&str>> = HashMap::new();
         for record in records {
-            if let Some(name) = record.data.fields().qualified_name {
-                ids_of.entry(name).or_default().push(record.id.as_str());
+            if let Some(name) = record.payload().fields().qualified_name {
+                ids_of
+                    .entry(name)
+                    .or_default()
+                    .push(record.fact_id().as_str());
             }
-            if visibility_basis(&record.data) == Some("macro_call") {
-                self.macro_call_modules
-                    .extend(record.data.fields().module.flatten().map(str::to_owned));
+            if visibility_basis(record.payload()) == Some("macro_call") {
+                self.macro_call_modules.extend(
+                    record
+                        .payload()
+                        .fields()
+                        .module
+                        .flatten()
+                        .map(str::to_owned),
+                );
             }
         }
         for record in records {
@@ -162,18 +171,18 @@ impl Symbols {
                 self.refuse("a symbol record has no entity kind");
                 continue;
             };
-            let lexical = match &record.data {
+            let lexical = match record.payload() {
                 SymbolFact::Class(data) => data.lexical_parent_id.clone(),
                 SymbolFact::Function(data) | SymbolFact::Method(data) => {
                     data.lexical_parent_id.clone()
                 }
-                _ => value(&record.data).and_then(|data| nullable(&data.lexical_parent_id)),
+                _ => value(record.payload()).and_then(|data| nullable(&data.lexical_parent_id)),
             };
             entity.parent = match lexical {
                 Some(id) => Some(id.as_str().to_owned()),
                 None => self.named_parent(record, &ids_of),
             };
-            let members = match &record.data {
+            let members = match record.payload() {
                 SymbolFact::Class(data) => {
                     let found = data.member_inventories.iter();
                     let inventories = found.map(crate::symbol_inventory::Inventory::of).collect();
@@ -288,7 +297,7 @@ fn visibility_basis(data: &SymbolFact) -> Option<&str> {
 
 /// `_symbol`: the entity kind of a record, or `None` when the model has no kind for it.
 fn kind(record: &Record<SymbolFact>) -> Option<EntityKind> {
-    let category = match &record.data {
+    let category = match record.payload() {
         SymbolFact::Class(data) => Some(data.symbol_category),
         SymbolFact::Function(data) | SymbolFact::Method(data) => Some(data.symbol_category),
         other => value(other).and_then(|data| data.symbol_category),
@@ -302,7 +311,7 @@ fn kind(record: &Record<SymbolFact>) -> Option<EntityKind> {
         Some(SymbolCategory::Function) => EntityKind::Function,
         Some(SymbolCategory::Method) => EntityKind::Method,
         Some(SymbolCategory::TypeAlias) => EntityKind::TypeAlias,
-        None => match &record.data {
+        None => match record.payload() {
             SymbolFact::StaticConstant(_) => EntityKind::Constant,
             // Re-export aliases (Python `__all__` / `as X`, TypeScript `export { X }`) are module bindings,
             // not unknown kinds that invalidate the whole symbol table.
@@ -311,7 +320,7 @@ fn kind(record: &Record<SymbolFact>) -> Option<EntityKind> {
             other => parse(other.kind().as_str())?,
         },
     };
-    let class_kind = match &record.data {
+    let class_kind = match record.payload() {
         SymbolFact::Class(data) => data.class_kind,
         _ => None,
     };
@@ -325,14 +334,14 @@ fn kind(record: &Record<SymbolFact>) -> Option<EntityKind> {
 
 fn symbol(record: &Record<SymbolFact>) -> Option<Entity> {
     let kind = kind(record)?;
-    let fields = record.data.fields();
+    let fields = record.payload().fields();
     let mut entity = Entity::named(
-        record.id.as_str().to_owned(),
+        record.fact_id().as_str().to_owned(),
         kind,
         fields.qualified_name.unwrap_or_default(),
         evidence(&record.evidence_ids),
     );
-    let (detail, contexts) = match &record.data {
+    let (detail, contexts) = match record.payload() {
         SymbolFact::Class(data) => class(&mut entity, data),
         SymbolFact::Function(data) | SymbolFact::Method(data) => callable(&mut entity, data),
         other => {

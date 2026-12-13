@@ -25,7 +25,7 @@ pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String
         .filter_map(CallFact::records)
         .flatten()
         .filter_map(|row| {
-            row.data
+            row.payload()
                 .data()
                 .written_target
                 .as_ref()
@@ -46,11 +46,11 @@ pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String
         .iter()
         .filter_map(SymbolFact::records)
         .flatten()
-        .map(|row| &row.id)
+        .map(|row| row.fact_id())
         .collect();
     let modules: HashSet<_> = facts.files.iter().map(|file| &file.module).collect();
     for (row, target) in written {
-        if legacy.contains(&row.id)
+        if legacy.contains(row.fact_id())
             || !symbols.contains(&target.definition_id)
             || !modules.contains(&target.source_root)
             || !envelope
@@ -71,7 +71,7 @@ fn compiler_calls(facts: &Facts) -> Result<(), String> {
         .filter_map(CallFact::records)
         .flatten()
         .filter_map(|row| {
-            row.data
+            row.payload()
                 .data()
                 .compiler_target
                 .as_ref()
@@ -86,8 +86,8 @@ fn compiler_calls(facts: &Facts) -> Result<(), String> {
         .iter()
         .filter_map(SymbolFact::records)
         .flatten()
-        .filter_map(|row| match &row.data {
-            SymbolFact::Function(data) | SymbolFact::Method(data) => Some((&row.id, data)),
+        .filter_map(|row| match row.payload() {
+            SymbolFact::Function(data) | SymbolFact::Method(data) => Some((row.fact_id(), data)),
             _ => None,
         })
         .collect();
@@ -98,7 +98,7 @@ fn compiler_calls(facts: &Facts) -> Result<(), String> {
         .map(|link| &link.0)
         .collect();
     for (row, target) in links {
-        let CallFact::Calls(call) = &row.data else {
+        let CallFact::Calls(call) = row.payload() else {
             return Err("compiler binding on a non-call".to_owned());
         };
         let Nullable::Value(caller) = &call.source_definition_id else {
@@ -108,7 +108,7 @@ fn compiler_calls(facts: &Facts) -> Result<(), String> {
         else {
             return Err("unknown compiler call endpoint".to_owned());
         };
-        if legacy.contains(&row.id)
+        if legacy.contains(row.fact_id())
             || call.written_target.is_some()
             || row.evidence_ids.is_empty()
             || !matches!(call.status, Status::Resolved | Status::PartiallyResolved)
@@ -134,9 +134,15 @@ fn legacy_calls(facts: &Facts) -> Result<(), String> {
     let (mut calls, mut functions, mut imports) = (HashMap::new(), HashMap::new(), HashMap::new());
     for section in &facts.sections {
         match section {
-            Section::Calls(rows) => calls.extend(rows.iter().map(|row| (&row.id, &row.data))),
-            Section::Symbols(rows) => functions.extend(rows.iter().map(|row| (&row.id, &row.data))),
-            Section::Imports(rows) => imports.extend(rows.iter().map(|row| (&row.id, &row.data))),
+            Section::Calls(rows) => {
+                calls.extend(rows.iter().map(|row| (row.fact_id(), row.payload())))
+            }
+            Section::Symbols(rows) => {
+                functions.extend(rows.iter().map(|row| (row.fact_id(), row.payload())))
+            }
+            Section::Imports(rows) => {
+                imports.extend(rows.iter().map(|row| (row.fact_id(), row.payload())))
+            }
             _ => {}
         }
     }

@@ -62,7 +62,7 @@ fn a_crate_path_keeps_the_root_of_a_secondary_cargo_target() {
     .unwrap();
     let mut reply = collected(&root);
     let call = call_at(&mut reply.facts, "crate::target", ".bin_tool.main");
-    let proof = call.data.data().written_target.as_ref().unwrap();
+    let proof = call.payload().data().written_target.as_ref().unwrap();
     assert!(proof.source_root.as_str().ends_with(".bin_tool"));
 }
 
@@ -75,7 +75,7 @@ fn symbol<'a>(facts: &'a Facts, suffix: &str) -> (&'a Record<SymbolFact>, &'a Ca
             _ => None,
         })
         .flatten()
-        .find_map(|row| match &row.data {
+        .find_map(|row| match row.payload() {
             SymbolFact::Function(callable) | SymbolFact::Method(callable)
                 if callable.qualified_name.ends_with(suffix) =>
             {
@@ -96,7 +96,7 @@ fn call_at<'a>(facts: &'a mut Facts, expression: &str, scope: &str) -> &'a mut R
         })
         .flatten()
         .find(|row| {
-            let call = row.data.data();
+            let call = row.payload().data();
             call.expression == expression && call.source_scope.ends_with(scope)
         })
         .unwrap()
@@ -123,7 +123,7 @@ fn retarget(
     call.candidate_count = 1;
     call.reason = None;
     call.written_target = Some(WrittenCallTarget {
-        definition_id: target.id.clone(),
+        definition_id: target.fact_id().clone(),
         expression_evidence_id,
         source_root: call.source_module.clone(),
         operation,
@@ -132,7 +132,7 @@ fn retarget(
 
 fn refused(reply: Reply) {
     let stored = archkeel_store::ingest_reply(&compress(&reply), 1 << 26).unwrap();
-    assert!(crate::run::check(&stored.reply().facts).is_err());
+    assert!(crate::run::check(stored.facts()).is_err());
 }
 
 fn forge_operation(facts: &mut Facts, call_id: &FactId, text: &str, column: i64) {
@@ -144,7 +144,7 @@ fn forge_operation(facts: &mut Facts, call_id: &FactId, text: &str, column: i64)
             _ => None,
         })
         .flatten();
-    let row = rows.find(|row| row.id == *call_id).unwrap();
+    let row = rows.find(|row| row.fact_id() == call_id).unwrap();
     let old = row.evidence_ids[1].clone();
     let mut operation = facts
         .evidence
@@ -196,7 +196,7 @@ fn rejects_a_rehashed_callee_that_disagrees_with_the_source_line() {
     let row = call_at(&mut forged.facts, "first", ".run");
     retarget(row, target, CallOperation::FunctionPath);
     call_data(row).expression = "second".to_owned();
-    let (id, anchor) = (row.id.clone(), row.evidence_ids[0].clone());
+    let (id, anchor) = (row.fact_id().clone(), row.evidence_ids[0].clone());
     let anchor = forged
         .facts
         .evidence
@@ -234,14 +234,14 @@ fn rejects_coherent_call_evidence_from_different_file_bytes() {
 
     let stored = archkeel_store::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
     assert_eq!(
-        check(&stored.reply().facts).unwrap_err(),
+        check(stored.facts()).unwrap_err(),
         "Rust call source digest changed: src/lib.rs"
     );
     alternate.facts.inputs = observed.facts.inputs.clone();
     alternate.facts.source.source_digest = observed.facts.source.source_digest.clone();
     let stored = archkeel_store::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
     assert_eq!(
-        check(&stored.reply().facts).unwrap_err(),
+        check(stored.facts()).unwrap_err(),
         "Rust call source differs at src/lib.rs:3"
     );
 }
@@ -250,8 +250,8 @@ fn rejects_coherent_call_evidence_from_different_file_bytes() {
 fn rejects_a_rehashed_excerpt_with_the_same_normalized_name_and_position() {
     let mut forged = observe("fn first() {}\nfn run() { first (); }\n");
     let row = call_at(&mut forged.facts, "first", ".run");
-    assert!(row.data.data().written_target.is_some());
-    let (id, anchor) = (row.id.clone(), row.evidence_ids[0].clone());
+    assert!(row.payload().data().written_target.is_some());
+    let (id, anchor) = (row.fact_id().clone(), row.evidence_ids[0].clone());
     let anchor = forged
         .facts
         .evidence
@@ -273,8 +273,8 @@ fn rejects_a_rehashed_callee_at_text_inside_a_comment_or_string() {
         fs::write(root.join("src/lib.rs"), source).unwrap();
         let mut forged = collected(&root);
         let row = call_at(&mut forged.facts, "first", ".run");
-        assert!(row.data.data().written_target.is_some());
-        let (id, anchor) = (row.id.clone(), row.evidence_ids[0].clone());
+        assert!(row.payload().data().written_target.is_some());
+        let (id, anchor) = (row.fact_id().clone(), row.evidence_ids[0].clone());
         let anchor = forged
             .facts
             .evidence
@@ -285,7 +285,7 @@ fn rejects_a_rehashed_callee_at_text_inside_a_comment_or_string() {
         anchor.column = column + 5;
         forge_operation(&mut forged.facts, &id, "first(", column);
         let stored = archkeel_store::ingest_reply(&compress(&forged), 1 << 26).unwrap();
-        let facts = &stored.reply().facts;
+        let facts = stored.facts();
         crate::run::check(facts).unwrap();
         assert_eq!(
             crate::producer::check_at(facts, Some((root.to_str().unwrap(), false, false)))
@@ -338,14 +338,19 @@ fn rejects_a_coherent_function_target_that_differs_from_the_written_callee() {
     let mut forged = reply.clone();
     let call = call_at(&mut forged.facts, "first", ".run");
     assert_eq!(
-        call.data.data().written_target.as_ref().unwrap().operation,
+        call.payload()
+            .data()
+            .written_target
+            .as_ref()
+            .unwrap()
+            .operation,
         CallOperation::FunctionPath
     );
     call_data(call)
         .written_target
         .as_mut()
         .unwrap()
-        .definition_id = second.0.id.clone();
+        .definition_id = second.0.fact_id().clone();
     refused(forged);
 
     let mut forged = reply.clone();
@@ -361,8 +366,8 @@ fn rejects_a_coherent_self_target_on_another_receiver() {
     let reply = fixture();
     let mut forged = reply.clone();
     let call = call_at(&mut forged.facts, "finish", ".example");
-    assert_eq!(call.data.data().status, Status::Unresolved);
-    assert!(call.data.data().written_target.is_none());
+    assert_eq!(call.payload().data().status, Status::Unresolved);
+    assert!(call.payload().data().written_target.is_none());
     retarget(
         call,
         symbol(&reply.facts, ".A.finish"),
@@ -370,7 +375,7 @@ fn rejects_a_coherent_self_target_on_another_receiver() {
     );
     let (source, declaration) = symbol(&reply.facts, ".A.open");
     let call = call_data(call);
-    call.source_definition_id = Nullable::Value(source.id.clone());
+    call.source_definition_id = Nullable::Value(source.fact_id().clone());
     call.source_scope = declaration.qualified_name.clone();
     refused(forged);
 }
@@ -388,13 +393,13 @@ fn rejects_the_same_function_name_in_another_module() {
     let call = call_at(&mut forged.facts, "crate::a::same", ".run");
     let (a_same, _) = symbol(&reply.facts, ".a.same");
     assert_eq!(
-        call.data
+        call.payload()
             .data()
             .written_target
             .as_ref()
             .unwrap()
             .definition_id,
-        a_same.id
+        *a_same.fact_id()
     );
     retarget(
         call,
@@ -409,8 +414,8 @@ fn a_shadowed_function_name_has_written_text_without_a_target_proof() {
     let reply = observe("fn target() {}\nfn run(target: fn()) { target(); }\n");
     let mut forged = reply.clone();
     let call = call_at(&mut forged.facts, "target", ".run");
-    assert_eq!(call.data.data().status, Status::Unresolved);
-    assert!(call.data.data().written_target.is_none());
+    assert_eq!(call.payload().data().status, Status::Unresolved);
+    assert!(call.payload().data().written_target.is_none());
     retarget(
         call,
         symbol(&reply.facts, ".target"),
@@ -425,7 +430,12 @@ fn refuses_a_different_owner_and_keeps_function_pointer_dispatch_open() {
     let mut forged = reply.clone();
     let call = call_at(&mut forged.facts, "finish", ".A.start");
     assert_eq!(
-        call.data.data().written_target.as_ref().unwrap().operation,
+        call.payload()
+            .data()
+            .written_target
+            .as_ref()
+            .unwrap()
+            .operation,
         CallOperation::SelfReceiver
     );
     retarget(
@@ -437,9 +447,9 @@ fn refuses_a_different_owner_and_keeps_function_pointer_dispatch_open() {
 
     let mut forged = reply.clone();
     let call = call_at(&mut forged.facts, "f", ".run");
-    assert_eq!(call.data.data().status, Status::Unresolved);
-    assert!(call.data.data().targets.is_empty());
-    assert!(call.data.data().written_target.is_none());
+    assert_eq!(call.payload().data().status, Status::Unresolved);
+    assert!(call.payload().data().targets.is_empty());
+    assert!(call.payload().data().written_target.is_none());
     retarget(
         call,
         symbol(&reply.facts, ".first"),

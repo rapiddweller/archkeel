@@ -40,7 +40,7 @@ fn current_detection_of_other_runtime_forms() {
         ]);
         let facts = reply(&request(&tree, true)).unwrap().facts;
         let found = facts.coverage.gaps.iter().any(|gap| {
-            gap.data.data().runtime_hazard
+            gap.payload().data().runtime_hazard
                 && gap.evidence_ids.iter().any(|id| {
                     facts
                         .evidence
@@ -71,7 +71,7 @@ fn computed_constructor_stays_unresolved() {
             .coverage
             .gaps
             .iter()
-            .any(|gap| gap.data.data().window_inventory_incomplete)
+            .any(|gap| gap.payload().data().window_inventory_incomplete)
     );
 }
 
@@ -167,7 +167,7 @@ fn incomplete_page_keeps_hold_and_only_proven_standalone_writes() {
         let facts = assembled_facts(&page, &artifact, "assembly.json", part, "src/index.html");
         assert!(facts.coverage.gaps.iter().any(|gap| {
             gap.title == "The declared assembly context is incomplete"
-                && gap.data.data().window_inventory_incomplete
+                && gap.payload().data().window_inventory_incomplete
         }));
         let found = facts.evidence.iter().any(|evidence| {
             evidence.file == "src/b.js"
@@ -465,6 +465,6 @@ fn computed_constructor_must_not_make_context_complete() {
     );
     assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
-            && gap.data.data().window_inventory_incomplete
+            && gap.payload().data().window_inventory_incomplete
     }));
 }

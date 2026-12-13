@@ -52,7 +52,7 @@ pub(super) fn locations(
 fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
     reply
         .into_iter()
-        .flat_map(|reply| &reply.reply().facts.evidence)
+        .flat_map(|reply| &reply.facts().evidence)
         .map(|evidence| {
             (
                 evidence.id.as_str().to_owned(),
@@ -101,7 +101,7 @@ struct SourceObservations {
 
 impl ScopedCoverage {
     pub(super) fn of(reply: &Ingested, snapshot: &Snapshot, part: Option<&str>) -> Self {
-        let facts = &reply.reply().facts;
+        let facts = reply.facts();
         let dynamic_imports = facts
             .sections
             .iter()
@@ -110,7 +110,7 @@ impl ScopedCoverage {
                 _ => None,
             })
             .flatten()
-            .filter(|record| matches!(record.data, GapFact::DynamicImportLimit(_)))
+            .filter(|record| matches!(record.payload(), GapFact::DynamicImportLimit(_)))
             .cloned()
             .collect();
         Self {
@@ -126,7 +126,7 @@ impl ScopedCoverage {
                 .coverage
                 .gaps
                 .iter()
-                .map(|gap| gap.id.clone())
+                .map(|gap| gap.fact_id().clone())
                 .collect(),
             linked: reply.linked(),
             source_observations: Some(SourceObservations {
@@ -149,8 +149,7 @@ impl ScopedCoverage {
         };
         let ids: BTreeSet<_> = ids.collect();
         observations.cited_records = reply
-            .reply()
-            .facts
+            .facts()
             .sections
             .iter()
             .filter_map(|section| observed(section, &ids))
@@ -162,7 +161,7 @@ fn observed(section: &Section, ids: &BTreeSet<&str>) -> Option<Section> {
     fn rows<T: Clone>(records: &[Record<T>], ids: &BTreeSet<&str>) -> Vec<Record<T>> {
         records
             .iter()
-            .filter(|row| ids.contains(row.id.as_str()))
+            .filter(|row| ids.contains(row.fact_id().as_str()))
             .cloned()
             .collect()
     }
@@ -272,8 +271,7 @@ pub(crate) fn discovered(scans: &[(String, Scanned)], system: bool) -> Result<An
         frame
             .coverage
             .push(ScopedCoverage::of(reply, &scanned.request.snapshot, part));
-        let mut inventory =
-            explorer_parts(Some((&reply.reply().facts, reply.linked())), true, entry);
+        let mut inventory = explorer_parts(Some(reply.facts_with_origin()), true, entry);
         let mut gaps = collection_gaps(Some(reply));
         if system {
             for item in &mut inventory {

@@ -9,7 +9,7 @@ use archkeel_store::Ingested;
 /// AD-1119: a scan that left test sources out because the config states no scope holds the verdict. A file
 /// that the naming rule took for a test can hold the only violation, so the run cannot read PASS.
 pub(crate) fn test_scope_hold(implicit_test_exclusion: bool, reply: &Ingested) -> Option<String> {
-    let excluded = &reply.reply().facts.excluded_sources;
+    let excluded = &reply.facts().excluded_sources;
     let first: Vec<&str> = excluded
         .iter()
         .take(3)

@@ -44,8 +44,8 @@ fn proven_registry_derives_keep_helper_paths_as_edges_without_an_expansion_gap()
         let found = facts(MANIFEST, source, LOCK);
         assert!(derive_gaps(&found).is_empty(), "{:?}", derive_gaps(&found));
         if source.contains("crate::b") || source.contains("crate::r#b") {
-            assert!(found.imports.iter().any(|r| r.data.data().source_module.as_str() == "ns.app.a"
-                && r.data.data().target_module.as_str() == "ns.app.b"));
+            assert!(found.imports.iter().any(|r| r.payload().data().source_module.as_str() == "ns.app.a"
+                && r.payload().data().target_module.as_str() == "ns.app.b"));
         }
     }
 }
@@ -152,8 +152,8 @@ fn a_bare_helper_module_is_an_edge_not_an_unplaced_name() {
     assert!(found
         .imports
         .iter()
-        .any(|r| r.data.data().source_module.as_str() == "ns.app.a"
-            && r.data.data().target_module.as_str() == "ns.app.a.codec"));
+        .any(|r| r.payload().data().source_module.as_str() == "ns.app.a"
+            && r.payload().data().target_module.as_str() == "ns.app.a.codec"));
 }
 
 #[test]

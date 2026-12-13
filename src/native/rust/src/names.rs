@@ -105,7 +105,7 @@ pub(crate) fn published(index: &Index<'_>, module: &str, reference: &Reference) 
 
 /// The record with the name that it imports: the collector reads the name of each import.
 pub(crate) fn with_name(mut record: Record<ImportFact>, named: ImportName) -> Record<ImportFact> {
-    let data = record.data.data_mut();
+    let data = record.import_mut();
     data.symbol = named.symbol;
     data.symbols_known = true;
     let Route { hops, end, .. } = named.route;

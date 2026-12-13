@@ -14,7 +14,7 @@ use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStat
 use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::Request;
-use archkeel_facts::{CallFact, CommonData, GapFact, IntoSection, Section};
+use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
 
 /// The test features of the linked collectors. A build with one cannot give an accepted reply.
 pub(crate) fn test_features() -> &'static [&'static str] {
@@ -116,8 +116,8 @@ impl Ready {
         explorer: bool,
     ) -> Result<Reply, String> {
         let (mut reply, producer_windows, source_calls) = self.raw(profile, request, explorer)?;
-        let incomplete_windows = mark_ambiguity(&mut reply.facts);
-        let facts = &mut reply.facts;
+        let facts = reply.collection_mut();
+        let incomplete_windows = mark_ambiguity(facts);
         let source = if facts.coverage.full_scope {
             CollectionState::Complete
         } else {
@@ -238,7 +238,7 @@ pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> R
             .iter()
             .filter_map(CallFact::records)
             .flatten()
-            .any(|row| row.data.data().written_target.is_some())
+            .any(|row| row.payload().data().written_target.is_some())
     {
         return Err("unregistered written call target".to_owned());
     }
@@ -261,21 +261,9 @@ fn mark_ambiguity(facts: &mut Facts) -> bool {
         }));
     let mut incomplete = false;
     RuntimeSite::mark_copies(gaps.filter_map(|gap| {
-        let data = match &mut gap.data {
-            GapFact::CollectionGap(data)
-            | GapFact::SourceResolutionGap(data)
-            | GapFact::DynamicImportLimit(data)
-            | GapFact::PrivateAttributeAccessLimit(data)
-            | GapFact::ExceptionGap { data, .. } => data,
-        };
+        let (site, data) = gap.gap_site_mut();
         incomplete |= data.window_inventory_incomplete;
-        Some((
-            gap.evidence_ids
-                .first()
-                .map_or_else(|| gap.id.as_str(), |id| id.as_str()),
-            data.runtime_site_kind?,
-            data.runtime_site.as_mut()?,
-        ))
+        Some((site, data.runtime_site_kind?, data.runtime_site.as_mut()?))
     }));
     let page_writes = facts.page_loads.iter_mut().flatten().flat_map(|load| {
         let writes = match &mut load.target {

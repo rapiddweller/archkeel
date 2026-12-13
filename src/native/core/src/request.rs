@@ -35,7 +35,7 @@ pub(crate) struct Collected(pub(crate) Box<Result<Ingested, String>>);
 impl std::fmt::Debug for Collected {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.0.as_ref() {
-            Ok(reply) => write!(out, "Collected({} files)", reply.reply().facts.files.len()),
+            Ok(reply) => write!(out, "Collected({} files)", reply.facts().files.len()),
             Err(reason) => write!(out, "Collected(refused: {reason})"),
         }
     }

@@ -108,10 +108,10 @@ pub(super) struct CollectionGap {
 pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
     reply
         .into_iter()
-        .flat_map(|reply| &reply.reply().facts.coverage.gaps)
+        .flat_map(|reply| &reply.facts().coverage.gaps)
         .map(|gap| CollectionGap {
             part: None,
-            id: gap.id.clone(),
+            id: gap.fact_id().clone(),
             kind: gap.kind().as_str().to_owned(),
             subjects: gap.subjects.clone(),
             reason: gap.title.clone(),
@@ -120,7 +120,7 @@ pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
                 .iter()
                 .map(|id| id.as_str().to_owned())
                 .collect(),
-            detail: gap.data.collector_message(),
+            detail: gap.payload().collector_message(),
         })
         .collect()
 }
@@ -128,7 +128,7 @@ pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
 pub(super) fn collection_metadata(
     reply: Option<&Ingested>,
 ) -> (Vec<CollectionGap>, Option<archkeel_model::Measures>) {
-    let measures = reply.and_then(|reply| archkeel_model::measure_facts(&reply.reply().facts));
+    let measures = reply.and_then(|reply| archkeel_model::measure_facts(reply.facts()));
     (collection_gaps(reply), measures)
 }
 

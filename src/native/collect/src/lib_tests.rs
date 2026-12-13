@@ -210,8 +210,8 @@ fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
         assert!(matches!(scanned.request.resolver, Resolver::TypeScript(_)));
         let bytes = serde_json::to_vec(&scanned.request).unwrap();
         check_typescript_source_facts(&bytes, scanned.reply.reply());
-        assert!(scanned.reply.reply().facts.profile_limits.is_some());
-        assert!(scanned.reply.reply().facts.scope_premise.is_some());
+        assert!(scanned.reply.facts().profile_limits.is_some());
+        assert!(scanned.reply.facts().scope_premise.is_some());
         assert!(!scanned.contract.as_ref().unwrap().1.is_empty());
     }
 }
@@ -268,7 +268,7 @@ fn discovery_collects_when_the_configured_contract_is_missing() {
         .collect(clock, true)
         .unwrap();
     assert!(scanned.contract.is_none());
-    let facts = &scanned.reply.reply().facts;
+    let facts = scanned.reply.facts();
     assert!(!facts.files.is_empty());
     assert_eq!(
         facts.coverage.scope_states.unwrap().source_calls,
@@ -431,9 +431,7 @@ fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_col
         let mut reply = scanned.reply.reply().clone();
         reply.facts.profile = profile;
         let ingested = archkeel_store::ingest_typed(reply).unwrap();
-        let refused = crate::check(&ingested.reply().facts)
-            .err()
-            .unwrap_or_default();
+        let refused = crate::check(ingested.facts()).err().unwrap_or_default();
         assert!(refused.contains(reason), "{profile:?}: {refused}");
     }
 }
@@ -466,8 +464,8 @@ fn explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_
             assert!(scanned.test_scope_hold().is_none());
         }
         assert_eq!(
-            scans[0].reply.reply().facts.coverage.selected_files,
-            scans[1].reply.reply().facts.coverage.selected_files
+            scans[0].reply.facts().coverage.selected_files,
+            scans[1].reply.facts().coverage.selected_files
         );
     }
 }

@@ -132,7 +132,7 @@ fn an_inline_attribute_gap_has_a_known_source_and_an_unseen_target() {
         .iter()
         .find(|g| g.title.contains("mac::hide"))
         .unwrap();
-    let data = match &gap.data {
+    let data = match gap.payload() {
         archkeel_facts::GapFact::CollectionGap(data) => Some(data),
         _ => None,
     }

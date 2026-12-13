@@ -106,7 +106,7 @@ pub(crate) fn records(
             });
         }
     }
-    records.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+    records.sort_by(|a, b| a.fact_id().as_str().cmp(b.fact_id().as_str()));
     records
 }
 

@@ -197,8 +197,8 @@ fn inventory(data: &MemberInventory) -> Inventory {
 }
 
 fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
-    let fields = FactData::fields(&row.data);
-    let (method, class, visibility_detail) = match &row.data {
+    let fields = FactData::fields(row.payload());
+    let (method, class, visibility_detail) = match row.payload() {
         SymbolFact::Method(method) | SymbolFact::Function(method) => {
             (Some(method), None, &method.visibility_detail)
         }
@@ -213,8 +213,8 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
         | SymbolFact::Attribute(value) => (None, None, &value.visibility_detail),
     };
     Symbol {
-        id: row.id.clone(),
-        kind: FactData::wire_kind(&row.data).to_owned(),
+        id: row.fact_id().clone(),
+        kind: FactData::wire_kind(row.payload()).to_owned(),
         module: fields.module.flatten().map(str::to_owned),
         module_file: fields
             .module
@@ -356,10 +356,10 @@ fn call(
     files: &Files<'_>,
     linked: bool,
 ) -> Call {
-    let d = row.data.data();
+    let d = row.payload().data();
     let written = d.written_target.as_ref().filter(|_| linked);
     Call {
-        id: row.id.clone(),
+        id: row.fact_id().clone(),
         provenance: RelationProvenance::Observed,
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
@@ -392,7 +392,7 @@ fn call(
 }
 
 fn import(row: &Record<ImportFact>, target: Option<&Target>, files: &Files<'_>) -> Import {
-    let d = ImportFact::data(&row.data);
+    let d = ImportFact::data(row.payload());
     let target_file = match target {
         Some(Target::Local { module, file, .. }) => {
             Some(file_reference(files, module.as_str(), Some(file)))
@@ -411,7 +411,7 @@ fn import(row: &Record<ImportFact>, target: Option<&Target>, files: &Files<'_>) 
         None => ("unknown", ModuleName::as_str(&d.target_module), None),
     };
     Import {
-        id: row.id.clone(),
+        id: row.fact_id().clone(),
         provenance: RelationProvenance::Observed,
         evidence_class: EvidenceClass::as_str(row.evidence_class),
         source_module: ModuleName::as_str(&d.source_module).to_owned(),
@@ -476,7 +476,7 @@ fn project(facts: &Facts, linked: bool, entry_points: Option<EntryPoints>) -> Ex
                     rows.iter()
                         .map(|row| {
                             let import = row.fact_ids.first().filter(|id| targets.contains_key(id));
-                            let witness = direct.get(&row.id).copied();
+                            let witness = direct.get(row.fact_id()).copied();
                             call(row, witness, import, &files, linked)
                         })
                         .collect(),
@@ -485,7 +485,7 @@ fn project(facts: &Facts, linked: bool, entry_points: Option<EntryPoints>) -> Ex
             Section::Imports(rows) => {
                 part.imports = Some(
                     rows.iter()
-                        .map(|row| import(row, targets.get(&row.id).copied(), &files))
+                        .map(|row| import(row, targets.get(row.fact_id()).copied(), &files))
                         .collect(),
                 )
             }

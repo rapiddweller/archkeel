@@ -50,9 +50,9 @@ fn admits_signature_type_links() {
             let Section::Symbols(rows) = section else {
                 return None;
             };
-            rows.iter().find_map(|row| match &row.data {
+            rows.iter().find_map(|row| match row.payload() {
                 SymbolFact::Class(class) if class.name == "Model" => {
-                    Some((row.id.clone(), class.qualified_name.clone()))
+                    Some((row.fact_id().clone(), class.qualified_name.clone()))
                 }
                 _ => None,
             })

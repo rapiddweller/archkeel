@@ -330,7 +330,7 @@ pub(crate) fn fetch(scan: &Scanned, joined: bool) -> Option<WindowReviews> {
         Ok("owner") => Governance::Owner,
         _ => return None,
     };
-    let source = &scan.reply.reply().facts.source;
+    let source = &scan.reply.facts().source;
     if (joined && governance != Governance::Independent)
         || source.dirty != Dirty::Known(false)
         || source.git_head != scan.request.snapshot.git_head

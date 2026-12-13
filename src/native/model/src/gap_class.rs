@@ -53,12 +53,12 @@ pub(crate) fn nature(gap: &Record<GapFact>, class: Class, observed: &HashSet<&st
     if !has_site(gap) {
         return Nature::MissingInput;
     }
-    let data = data_of(&gap.data);
+    let data = data_of(gap.payload());
     if data.window_inventory_incomplete {
         return Nature::MissingInput;
     }
     let runtime = data.resolution_dimension == Some(ResolutionDimension::RuntimeEffects);
-    let window = match (&gap.data, class) {
+    let window = match (gap.payload(), class) {
         (GapFact::CollectionGap(_), Class::Pair) => {
             runtime
                 && data.dispatch
@@ -103,7 +103,7 @@ pub(crate) fn nature(gap: &Record<GapFact>, class: Class, observed: &HashSet<&st
 }
 
 pub(crate) fn has_site(gap: &Record<GapFact>) -> bool {
-    !gap.evidence_ids.is_empty() || data_of(&gap.data).file.is_some()
+    !gap.evidence_ids.is_empty() || data_of(gap.payload()).file.is_some()
 }
 
 /// The class of each gap of the coverage, in the order of the reply.
@@ -112,12 +112,12 @@ pub(crate) fn classes(coverage: &Coverage, modules: &HashSet<&str>) -> Vec<Class
         .gaps
         .iter()
         .map(|gap| {
-            if matches!(data_of(&gap.data).effect, Some(GapEffect::GlobalRead))
+            if matches!(data_of(gap.payload()).effect, Some(GapEffect::GlobalRead))
                 && gap.evidence_ids.is_empty()
             {
                 Class::Whole
             } else {
-                class(&gap.data, modules)
+                class(gap.payload(), modules)
             }
         })
         .collect()
@@ -188,8 +188,8 @@ pub(crate) fn effect_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<EffectG
         .filter(|(_, class)| **class == Class::Effect)
         .filter_map(|(gap, _)| {
             Some(EffectGap {
-                id: gap.id.as_str().to_owned(),
-                effect: effect_of(&gap.data)?,
+                id: gap.fact_id().as_str().to_owned(),
+                effect: effect_of(gap.payload())?,
             })
         })
         .collect()

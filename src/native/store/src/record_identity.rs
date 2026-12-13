@@ -19,7 +19,7 @@ pub(crate) fn validate(section: &Section) -> Result<(), String> {
         }
         Section::TypingSignals(records) => {
             for record in records {
-                let data = record.data.data();
+                let data = record.payload().data();
                 if record.kind().as_str() != data.signal.as_str() {
                     return Err("typing-signal kind disagrees with payload signal".to_owned());
                 }
@@ -51,7 +51,7 @@ pub(crate) fn validate(section: &Section) -> Result<(), String> {
 }
 
 fn subject(record: &Record<SymbolFact>) -> Result<(), String> {
-    let (name, qualified, category) = match &record.data {
+    let (name, qualified, category) = match record.payload() {
         SymbolFact::Class(d) => (&d.name, &d.qualified_name, d.symbol_category),
         SymbolFact::Function(d) | SymbolFact::Method(d) => {
             (&d.name, &d.qualified_name, d.symbol_category)
@@ -68,7 +68,7 @@ fn subject(record: &Record<SymbolFact>) -> Result<(), String> {
 }
 
 fn access(record: &Record<ReferenceFact>) -> Result<(), String> {
-    let (usage, expected, area) = match &record.data {
+    let (usage, expected, area) = match record.payload() {
         ReferenceFact::ValueReference(data) => (data.use_, Use::Value, Area::CallHierarchy),
         ReferenceFact::AttributeReference(data) => (data.use_, Use::Attribute, Area::CallHierarchy),
         ReferenceFact::SourceRole(data) => (data.use_, Use::SourceRole, Area::CallHierarchy),
@@ -88,14 +88,14 @@ fn construct(record: &Record<ConstructFact>) -> Result<(), String> {
     if record
         .kind()
         .construct()
-        .is_some_and(|expected| record.data.fields().construct != Some(expected))
+        .is_some_and(|expected| record.payload().fields().construct != Some(expected))
     {
         return Err("source construct kind disagrees with payload construct".to_owned());
     }
     if record.area != Area::Constructs {
         return Err("construct record area disagrees with its section".to_owned());
     }
-    match &record.data {
+    match record.payload() {
         ConstructFact::StringLiteralCompare(data) if data.form == Some(ConstructForm::Binary) => {
             Err("string comparison disagrees with its construct form".to_owned())
         }

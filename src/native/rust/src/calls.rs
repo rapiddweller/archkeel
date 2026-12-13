@@ -71,9 +71,9 @@ impl Builder {
         let unique = self
             .symbols
             .iter()
-            .filter_map(|symbol| match &symbol.data {
+            .filter_map(|symbol| match symbol.payload() {
                 SymbolFact::Function(data) if data.source_binding_unique == Some(true) => {
-                    Some(FactId::as_str(&symbol.id))
+                    Some(FactId::as_str(symbol.fact_id()))
                 }
                 _ => None,
             })
@@ -94,7 +94,7 @@ impl Builder {
                 self.call(module, call, (&functions, &uses, workspace), unique_root);
             }
         }
-        self.calls.sort_by(|a, b| a.id.cmp(&b.id));
+        self.calls.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
     }
 
     fn call(

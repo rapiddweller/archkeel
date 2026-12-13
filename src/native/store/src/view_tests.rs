@@ -171,7 +171,7 @@ fn same(fields: &Fields<'_>, data: &Value) -> Result<(), String> {
 impl Visitor for Compare {
     fn record<D: FactData>(&mut self, _: &Section, record: &Record<D>) -> Result<(), String> {
         let wire = serde_json::to_value(record).map_err(|error| error.to_string())?;
-        same(&record.data.fields(), &wire["data"])?;
+        same(&record.payload().fields(), &wire["data"])?;
         self.records += 1;
         Ok(())
     }

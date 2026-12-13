@@ -278,8 +278,8 @@ impl<'a> ReexportIndex<'a> {
         record: &'a archkeel_facts::Record<ImportFact>,
         evidence_span: &HashMap<&'a str, (&'a str, i64, i64)>,
     ) {
-        let data = record.data.data();
-        let is_reexport = matches!(record.data, ImportFact::Reexport(_)) || data.reexport;
+        let data = record.payload().data();
+        let is_reexport = matches!(record.payload(), ImportFact::Reexport(_)) || data.reexport;
         let source = data.source_module.as_str();
         let target = data.target_module.as_str();
         let (evds, lines) = if is_reexport {

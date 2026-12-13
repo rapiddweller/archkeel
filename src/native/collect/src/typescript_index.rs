@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallData, Declared};
-use archkeel_facts::envelope::{Evidence, FileFact, Reply, SectionName};
+use archkeel_facts::envelope::{Evidence, Facts, FileFact, Reply, SectionName};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::VisibilityDetail;
@@ -234,27 +234,25 @@ impl<'a> Definitions<'a> {
 }
 
 fn definitions<'a>(
-    reply: &'a Reply,
+    facts: &'a Facts,
     document: &'a Document,
     index: bool,
 ) -> Result<Definitions<'a>, String> {
-    let files: HashMap<_, _> = reply
-        .facts
+    let files: HashMap<_, _> = facts
         .files
         .iter()
         .map(|f| (f.rel_path.as_str(), f))
         .collect();
     let mut definitions = Definitions::default();
     if index {
-        let sites: HashMap<_, _> = reply.facts.evidence.iter().map(|e| (&e.id, e)).collect();
-        for row in reply
-            .facts
+        let sites: HashMap<_, _> = facts.evidence.iter().map(|e| (&e.id, e)).collect();
+        for row in facts
             .sections
             .iter()
             .filter_map(ImportFact::records)
             .flatten()
         {
-            let ImportFact::Import(import) = &row.data else {
+            let ImportFact::Import(import) = row.payload() else {
                 continue;
             };
             let Some(name) = import.binding.as_deref() else {
@@ -265,7 +263,7 @@ fn definitions<'a>(
                     .imports
                     .entry((site.file.as_str(), site.line, name))
                     .and_modify(|id| *id = None)
-                    .or_insert(Some(&row.id));
+                    .or_insert(Some(row.fact_id()));
             }
         }
     }
@@ -307,7 +305,8 @@ pub(super) fn admit(
         sources,
         rows: HashMap::new(),
     };
-    let definitions = definitions(reply, document, index)?;
+    let facts = reply.collection_mut();
+    let definitions = definitions(facts, document, index)?;
     let mut unread = 0;
     let mut symbols = Vec::new();
     for row in &definitions.rows {
@@ -340,49 +339,44 @@ pub(super) fn admit(
             data,
         });
     }
-    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    symbols.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
     if let Some(calls) = &document.calls {
         let mut rows = calls
             .iter()
             .map(|call| definitions.call(call, &mut citations))
             .collect::<Result<Vec<_>, _>>()?;
-        rows.sort_by(|a, b| a.id.cmp(&b.id));
-        reply.facts.sections.push(Section::Calls(rows));
-        reply.facts.capabilities.sections.push(SectionName::Calls);
+        rows.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
+        facts.sections.push(Section::Calls(rows));
+        facts.capabilities.sections.push(SectionName::Calls);
     }
-    reply.facts.sections.push(Section::Symbols(symbols));
-    reply.facts.capabilities.sections.push(SectionName::Symbols);
-    let known: HashSet<_> = reply
-        .facts
-        .evidence
-        .iter()
-        .map(|row| row.id.clone())
-        .collect();
+    facts.sections.push(Section::Symbols(symbols));
+    facts.capabilities.sections.push(SectionName::Symbols);
+    let known: HashSet<_> = facts.evidence.iter().map(|row| row.id.clone()).collect();
     let mut evidence: Vec<_> = citations
         .rows
         .into_values()
         .filter(|row| !known.contains(&row.id))
         .collect();
     evidence.sort_by(|a, b| a.id.cmp(&b.id));
-    reply.facts.evidence.extend(evidence);
+    facts.evidence.extend(evidence);
     if unread > 0 {
         note(
-            reply,
+            facts,
             &format!(
                 "typescript_shape_unread: {unread} written types could not be read as a shape"
             ),
         );
     }
-    state_premise(reply, document, provider);
+    state_premise(facts, document, provider);
     Ok(())
 }
 
 /// State what the provider could not give, as part of the premise of the scan. A coverage gap is a
 /// window and would change import verdicts that do not read declarations (AD-3420). The `unknowns`
 /// reply of the Shared Query carries the premise.
-fn note(reply: &mut Reply, text: &str) {
-    let premise = reply.facts.scope_premise.take().unwrap_or_default();
-    reply.facts.scope_premise = Some(if premise.is_empty() {
+fn note(facts: &mut Facts, text: &str) {
+    let premise = facts.scope_premise.take().unwrap_or_default();
+    facts.scope_premise = Some(if premise.is_empty() {
         text.to_owned()
     } else {
         format!("{premise}; {text}")
@@ -390,7 +384,7 @@ fn note(reply: &mut Reply, text: &str) {
 }
 
 /// State what the run measured and what it could not state, in the premise of the scan.
-fn state_premise(reply: &mut Reply, document: &Document, provider: &Provider) {
+fn state_premise(facts: &mut Facts, document: &Document, provider: &Provider) {
     let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for found in &document.gaps {
         *counts.entry(found.cause.as_str()).or_default() += 1;
@@ -412,14 +406,14 @@ fn state_premise(reply: &mut Reply, document: &Document, provider: &Provider) {
             "typescript_diagnostics: the project does not type-check: {total} diagnostics ({})",
             top.join(", ")
         );
-        note(reply, &reason);
+        note(facts, &reason);
     }
     let gaps: Vec<String> = counts
         .iter()
         .map(|(cause, n)| format!("{n} {cause}"))
         .collect();
     note(
-        reply,
+        facts,
         &format!(
             "the TypeScript declarations are those of TypeScript {} (native tsrs, tsconfig {}){}",
             provider.typescript,

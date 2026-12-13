@@ -94,9 +94,9 @@ fn a_manifest_entity_keeps_its_source_owner_without_a_language_module() {
         Some("selected input is outside selected coverage")
     );
     let stored = crate::ingest_typed(reply).unwrap();
-    assert_eq!(request.resolver, stored.reply().facts.sources[0].kind);
+    assert_eq!(request.resolver, stored.facts().sources[0].kind);
     assert_eq!(
-        stored.reply().facts.entities[0].kind,
+        stored.facts().entities[0].kind,
         archkeel_facts::envelope::EntityKind::Deployment
     );
 }
@@ -122,8 +122,8 @@ fn an_unread_selected_source_keeps_its_gap_without_an_observed_source() {
     }
     partial.facts.coverage.gaps.push(gap);
     let stored = crate::ingest_typed(partial.clone()).expect("one parsed source, one unread path");
-    assert_eq!(stored.reply().facts.coverage, partial.facts.coverage);
-    assert_eq!(stored.reply().facts.sources.len(), 1);
+    assert_eq!(stored.facts().coverage, partial.facts.coverage);
+    assert_eq!(stored.facts().sources.len(), 1);
 
     let mut missing = partial.clone();
     missing.facts.sources.clear();

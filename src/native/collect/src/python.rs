@@ -16,7 +16,7 @@ const MAX_INPUT_BYTES: u64 = 4 << 20;
 pub(crate) fn bound(root: &Root, reply: &Reply) -> Result<(), String> {
     let mut source = Vec::new();
     reread(root, reply, Some(&mut source))?;
-    if reply.facts.source.source_digest != sha256_hex(&source) {
+    if reply.observations().source.source_digest != sha256_hex(&source) {
         return Err("the source digest differs from the inputs".to_owned());
     }
     Ok(())
@@ -28,7 +28,7 @@ pub(crate) fn reread(
     reply: &Reply,
     mut source: Option<&mut Vec<u8>>,
 ) -> Result<(), String> {
-    let mut inputs: Vec<&Input> = reply.facts.inputs.iter().collect();
+    let mut inputs: Vec<&Input> = reply.observations().inputs.iter().collect();
     inputs.sort_by(|left, right| left.path.cmp(&right.path));
     for input in inputs {
         // AD-538: the path of a listing input ends with `/`; its bytes are the sorted names.

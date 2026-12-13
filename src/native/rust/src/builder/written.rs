@@ -144,10 +144,10 @@ impl Builder {
         }
         let mut definitions = BTreeMap::new();
         for row in &self.symbols {
-            let (SymbolFact::Class(_) | SymbolFact::TypeAlias(_)) = &row.data else {
+            let (SymbolFact::Class(_) | SymbolFact::TypeAlias(_)) = row.payload() else {
                 continue;
             };
-            let fields = row.data.fields();
+            let fields = row.payload().fields();
             let (Some(Some(module)), Some(target), Some(site)) = (
                 fields.module,
                 fields.qualified_name,
@@ -160,10 +160,10 @@ impl Builder {
             definitions
                 .entry((module.to_owned(), start(site)))
                 .and_modify(|value| *value = None)
-                .or_insert(Some((row.id.clone(), target.to_owned())));
+                .or_insert(Some((row.fact_id().clone(), target.to_owned())));
         }
         for row in &mut self.symbols {
-            let (SymbolFact::Function(call) | SymbolFact::Method(call)) = &mut row.data else {
+            let Some(call) = row.callable_mut() else {
                 continue;
             };
             let at = |id: &archkeel_facts::ids::EvidenceId| {

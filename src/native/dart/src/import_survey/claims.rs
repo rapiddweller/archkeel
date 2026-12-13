@@ -33,7 +33,7 @@ pub fn check(facts: &Facts) -> Result<(), String> {
             _ => None,
         })
         .flatten()
-        .try_for_each(|record| statement(&record.data))?;
+        .try_for_each(|record| statement(record.payload()))?;
     accounted(facts)
 }
 
@@ -101,7 +101,7 @@ fn accounted(facts: &Facts) -> Result<(), String> {
         .coverage
         .gaps
         .iter()
-        .filter_map(|gap| match &gap.data {
+        .filter_map(|gap| match gap.payload() {
             GapFact::ExceptionGap { data, .. } => data.file.as_deref(),
             _ => None,
         })

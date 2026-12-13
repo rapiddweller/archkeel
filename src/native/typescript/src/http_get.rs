@@ -27,7 +27,7 @@ pub(crate) fn record(
 ) {
     for site in observations {
         let mut matches = symbols.iter().filter(|row| {
-            matches!(&row.data, SymbolFact::Function(data)
+            matches!(row.payload(), SymbolFact::Function(data)
             if data.parent.is_none() && data.source_binding_unique == Some(true)
             && data.module.as_str() == module && data.name == site.caller)
         });
@@ -37,7 +37,7 @@ pub(crate) fn record(
         let call = site.call.evidence();
         let import = site.import.evidence();
         requests.push(HttpGet {
-            source: row.id.clone(),
+            source: row.fact_id().clone(),
             call: call.id.clone(),
             import: import.id.clone(),
             url: site.url.clone(),

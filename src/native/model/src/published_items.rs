@@ -118,18 +118,18 @@ pub(crate) fn declared(facts: &Facts) -> std::collections::HashSet<(String, Stri
         })
         .flatten()
         .filter_map(|record| {
-            let (module, name, top, _, _) = fields(&record.data);
+            let (module, name, top, _, _) = fields(record.payload());
             top.then(|| (module.to_owned(), name.to_owned()))
         })
         .collect()
 }
 
 fn item(record: &Record<SymbolFact>) -> Option<PublicItem> {
-    let kind = kind_of(&record.data)?;
-    let (module, name, top, visibility, basis) = fields(&record.data);
+    let kind = kind_of(record.payload())?;
+    let (module, name, top, visibility, basis) = fields(record.payload());
     let named = basis != "macro_call";
     (top && visibility == "public").then(|| PublicItem {
-        fact_id: record.id.as_str().to_owned(),
+        fact_id: record.fact_id().as_str().to_owned(),
         named,
         module: module.to_owned(),
         name: name.to_owned(),

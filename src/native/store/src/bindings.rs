@@ -56,7 +56,7 @@ impl Visitor for Bound<'_, '_, '_> {
 
 impl<'a> Modules<'a> {
     pub(crate) fn pair_site(&self, gap: &Record<GapFact>) -> Result<(), String> {
-        let (data, execution) = match &gap.data {
+        let (data, execution) = match gap.payload() {
             GapFact::SourceResolutionGap(data)
                 if data.resolution_dimension == Some(ResolutionDimension::Imports) =>
             {

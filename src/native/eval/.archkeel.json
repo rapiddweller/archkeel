@@ -1907,7 +1907,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Eval identifies records with stable_id and binds external user reviews with sha256_hex.",
+      "rationale": "Eval identifies records with stable_id and binds external user reviews with sha256_hex. Read identifier text for module comparisons.",
       "decided_by": "agent",
       "through": [
         "public.stable_id",
@@ -1953,6 +1953,12 @@
         {
           "type": "LimitSupport",
           "members": []
+        },
+        {
+          "type": "ModuleName",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "PairGapDrop",

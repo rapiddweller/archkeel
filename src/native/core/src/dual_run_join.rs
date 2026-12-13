@@ -43,7 +43,7 @@ pub(super) fn join_parts(
         let settings =
             settings_of(other.trust.settings, input, other.roots).with_door_rules(door_rules);
         let enabled = explorer && other.trust.gap.is_none();
-        let facts = (&other.reply.reply().facts, other.reply.linked());
+        let facts = other.reply.facts_with_origin();
         for mut row in archkeel_report::explorer_parts(Some(facts), enabled, other.entry_points) {
             row.set_part(other.id.clone());
             rows.explorer.push(row);

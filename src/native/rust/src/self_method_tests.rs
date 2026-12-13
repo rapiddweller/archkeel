@@ -58,14 +58,14 @@ fn plain_self_needs_the_exact_inherent_receiver() {
         result
             .symbols
             .iter()
-            .find(|row| matches!(&row.data, SymbolFact::Method(data) if data.qualified_name == format!("ns.app.Ticket.{name}")))
+            .find(|row| matches!(row.payload(), SymbolFact::Method(data) if data.qualified_name == format!("ns.app.Ticket.{name}")))
     };
     let source = method("exact").expect("source method");
     let target = method("release").expect("target method");
     let calls: Vec<_> = result
         .calls
         .iter()
-        .filter_map(|row| match &row.data {
+        .filter_map(|row| match row.payload() {
             CallFact::Calls(call) => Some(call),
             _ => None,
         })
@@ -79,7 +79,7 @@ fn plain_self_needs_the_exact_inherent_receiver() {
     assert_eq!(call.targets, ["ns.app.Ticket.release"]);
     assert_eq!(
         call.source_definition_id,
-        Nullable::Value(source.id.clone())
+        Nullable::Value(source.fact_id().clone())
     );
     assert_eq!(
         call.target_evidence_ids.as_ref(),

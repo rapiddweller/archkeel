@@ -153,7 +153,7 @@ pub(crate) fn collect_with(
     drop(workspace);
     if let Some(why) = unavailable {
         let gap = Record::compiler_facts_refusal(&why);
-        builder.gaps.insert(gap.id.as_str().to_owned(), gap);
+        builder.gaps.insert(gap.fact_id().as_str().to_owned(), gap);
     }
     let mut collected = builder.finish(request, provenance, scope, selected, walked, source);
     collected.host_target = host_target.filter(|_| written_sites.complete);

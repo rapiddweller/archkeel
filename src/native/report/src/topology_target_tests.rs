@@ -147,7 +147,7 @@ fn assert_same_part_occurrences(
             .iter()
             .find_map(|section| match section {
                 archkeel_facts::Section::Imports(rows) => {
-                    rows.iter().find(|row| row.id.as_str() == FIRST)
+                    rows.iter().find(|row| row.fact_id().as_str() == FIRST)
                 }
                 _ => None,
             })

@@ -168,8 +168,8 @@ impl Builder {
             let msg = "Internal collector string-pool index limit exceeded";
             all.push(Record::unknown_gap(msg, None, "", GapFact::collection(msg, "")).1);
         }
-        all.sort_by(|left, right| left.id.cmp(&right.id));
-        all.dedup_by(|later, earlier| later.id == earlier.id);
+        all.sort_by(|left, right| left.fact_id().cmp(right.fact_id()));
+        all.dedup_by(|later, earlier| later.fact_id() == earlier.fact_id());
         all
     }
 

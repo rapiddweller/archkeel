@@ -34,7 +34,7 @@ fn rows(reply: &Reply, from: &str) -> Vec<Row> {
             })
         })
         .map(|record| {
-            let data = record.data.data();
+            let data = record.payload().data();
             (
                 data.symbol.clone(),
                 data.symbols_known,

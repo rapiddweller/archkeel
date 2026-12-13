@@ -87,7 +87,7 @@ fn records<'a>(value: &'a mut Value, name: &str) -> &'a mut Value {
 #[test]
 fn the_frozen_reply_passes() -> Result<(), String> {
     let store = ingest_reply(&compressed(&reply()), LIMIT)?;
-    assert!(!store.reply().facts.sections.is_empty());
+    assert!(!store.facts().sections.is_empty());
     Ok(())
 }
 
@@ -279,7 +279,7 @@ fn each_decode_time_refusal_that_a_typed_value_can_hold_is_refused_by_both_doors
     use archkeel_facts::{GapFact, Section};
 
     fn failure(gap: &mut archkeel_facts::Record<GapFact>) {
-        let data = match &gap.data {
+        let data = match gap.payload() {
             GapFact::CollectionGap(data)
             | GapFact::SourceResolutionGap(data)
             | GapFact::DynamicImportLimit(data)
@@ -301,7 +301,10 @@ fn each_decode_time_refusal_that_a_typed_value_can_hold_is_refused_by_both_doors
             failure(&mut facts.coverage.gaps[0]);
             for section in &mut facts.sections {
                 if let Section::Unknowns(records) = section {
-                    records.iter_mut().filter(|r| r.id == id).for_each(failure);
+                    records
+                        .iter_mut()
+                        .filter(|r| r.fact_id() == &id)
+                        .for_each(failure);
                 }
             }
         },

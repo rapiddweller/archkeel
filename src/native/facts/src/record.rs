@@ -70,6 +70,18 @@ pub struct Record<D> {
     pub data: D,
 }
 
+impl<D> Record<D> {
+    /// Borrow the identity used to link this fact to other records.
+    pub fn fact_id(&self) -> &FactId {
+        &self.id
+    }
+
+    /// Inspect the typed observation without changing the record.
+    pub fn payload(&self) -> &D {
+        &self.data
+    }
+}
+
 impl<D: FactData> Record<D> {
     /// The kind of the fact, which the data decides.
     pub fn kind(&self) -> Kind {

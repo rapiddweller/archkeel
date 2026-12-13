@@ -45,7 +45,7 @@ fn reply(tree: &Tree) -> Reply {
 /// The refusal by the store or the check of the collector (AD-688).
 fn refused(reply: Reply) -> String {
     archkeel_store::ingest_typed(reply)
-        .and_then(|ingested| crate::check(&ingested.reply().facts))
+        .and_then(|ingested| crate::check(ingested.facts()))
         .expect_err("the store or the collector must refuse the claim")
 }
 
@@ -155,7 +155,7 @@ fn a_target_that_breaks_the_dart_uri_rules_is_refused() {
 fn an_import_with_known_symbols_or_a_specifier_is_refused() {
     let tree = project();
     let mut reply = reply(&tree);
-    imports(&mut reply)[0].data.data_mut().symbols_known = true;
+    imports(&mut reply)[0].import_mut().symbols_known = true;
     // AD-749: a named record has a known binding; a namespace import with known symbols is not
     // a named record, so the claim is inconsistent.
     assert!(refused(reply).contains("a named Dart import has a known binding"));

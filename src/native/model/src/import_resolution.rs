@@ -53,12 +53,12 @@ pub(super) fn resolution_sites(facts: &Facts) -> Vec<Site<'_>> {
         .gaps
         .iter()
         .filter_map(|gap| {
-            let data = crate::coverage::data_of(&gap.data);
+            let data = crate::coverage::data_of(gap.payload());
             (data.resolution_dimension == Some(ResolutionDimension::Imports)).then(|| Site {
-                id: gap.id.as_str(),
+                id: gap.fact_id().as_str(),
                 module: data.module.as_ref().map(|m| m.as_str()),
                 evidence: evidence(gap),
-                effect: crate::gap_class::effect_of(&gap.data),
+                effect: crate::gap_class::effect_of(gap.payload()),
             })
         })
         .collect()
@@ -92,10 +92,10 @@ pub(crate) fn covered(facts: &Facts) -> HashMap<&str, usize> {
     let sites = resolution_sites(facts);
     let mut found = HashMap::new();
     for record in facts.sections.iter().flat_map(records) {
-        if !targets.contains(record.id.as_str()) {
+        if !targets.contains(record.fact_id().as_str()) {
             continue;
         }
-        let source = record.data.data().source_module.as_str();
+        let source = record.payload().data().source_module.as_str();
         let cited = evidence(record);
         for site in sites.iter().filter(|site| site.covers(source, &cited)) {
             *found.entry(site.id).or_default() += 1;

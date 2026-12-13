@@ -69,7 +69,7 @@ fn import_records(reply: &mut Reply) -> Option<&mut Vec<Record<ImportFact>>> {
 pub(crate) fn unresolved() -> Option<(Reply, String, String, Vec<EvidenceId>)> {
     let mut reply = golden()?;
     let record = import_records(&mut reply)?.first()?.clone();
-    let id = record.id.as_str().to_owned();
+    let id = record.fact_id().as_str().to_owned();
     let target = reply
         .facts
         .imports
@@ -80,7 +80,7 @@ pub(crate) fn unresolved() -> Option<(Reply, String, String, Vec<EvidenceId>)> {
         specifier: "./gone".to_owned(),
         reason: "Unresolved module: ./gone".to_owned(),
     };
-    let module = record.data.data().source_module.as_str().to_owned();
+    let module = record.payload().data().source_module.as_str().to_owned();
     Some((reply, id, module, record.evidence_ids))
 }
 
@@ -128,10 +128,10 @@ fn a_macro_body_is_no_import_and_no_unknown() {
     };
     let total = records.len();
     if let Some(first) = records.first_mut() {
-        first.data = ImportFact::MacroBody(first.data.data().clone());
+        first.data = ImportFact::MacroBody(first.payload().data().clone());
     }
     let pair = records.first().map(|record| {
-        let data = record.data.data();
+        let data = record.payload().data();
         (
             data.source_module.as_str().to_owned(),
             data.target_module.as_str().to_owned(),
@@ -162,7 +162,7 @@ fn the_import_keeps_the_typed_target_and_the_type_check_flag() {
         .map(|records| {
             records
                 .iter()
-                .map(|r| r.data.data().under_type_checking)
+                .map(|r| r.payload().data().under_type_checking)
                 .collect()
         })
         .unwrap_or_default();
@@ -213,8 +213,8 @@ fn an_unresolved_macro_body_counts_as_an_unknown_import() {
     let Some(records) = import_records(&mut reply) else {
         return fail("an imports section");
     };
-    for record in records.iter_mut().filter(|r| r.id.as_str() == id) {
-        record.data = ImportFact::MacroBody(record.data.data().clone());
+    for record in records.iter_mut().filter(|r| r.fact_id().as_str() == id) {
+        record.data = ImportFact::MacroBody(record.payload().data().clone());
     }
     assert_eq!(
         split(&reply.facts, reply.facts.profile.target_marks(), empty())

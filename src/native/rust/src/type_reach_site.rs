@@ -198,7 +198,7 @@ pub(super) fn observe(
     let (id, gap) =
         Record::unknown_gap(reason, Some(evidence), module, GapFact::CollectionGap(data));
     let observed = gaps.entry(id).or_insert(gap);
-    if observed.data.data().runtime_site.as_ref() != Some(site) {
+    if observed.payload().data().runtime_site.as_ref() != Some(site) {
         return used;
     }
     match used {
@@ -250,9 +250,9 @@ mod tests {
         let gap = gaps.values().next().unwrap();
         assert_eq!(gap.evidence_ids[0].as_str(), "EVD-call");
         assert_eq!(
-            gap.data.data().runtime_site_kind,
+            gap.payload().data().runtime_site_kind,
             Some(RuntimeSiteKind::RustDispatch)
         );
-        assert!(gap.data.data().runtime_hazard);
+        assert!(gap.payload().data().runtime_hazard);
     }
 }

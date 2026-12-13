@@ -94,8 +94,8 @@ fn navigation_candidates_must_cite_existing_locations() {
     let written = &original.facts.source_call_candidates[output];
     assert!(original.facts.sections.iter().any(|section| {
         matches!(section, archkeel_facts::Section::Calls(rows) if rows.iter().any(|row| {
-            row.id == written.call_id
-                && matches!(&row.data, archkeel_facts::CallFact::Calls(call)
+            row.fact_id() == &written.call_id
+                && matches!(row.payload(), archkeel_facts::CallFact::Calls(call)
                     if call.targets.contains(&written.target))
         }))
     }));
@@ -218,25 +218,18 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
     serde_json::to_writer(&mut encoder, &reply).unwrap();
     let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert_eq!(
-        saved.reply().facts.source_call_candidates.len(),
+        saved.facts().source_call_candidates.len(),
         reply.facts.source_call_candidates.len()
     );
     assert!(saved
-        .reply()
-        .facts
+        .facts()
         .source_call_candidates
         .iter()
         .all(|candidate| {
             candidate.trust == archkeel_facts::nested::NavigationTrust::Unverified
         }));
     assert_eq!(
-        saved
-            .reply()
-            .facts
-            .coverage
-            .scope_states
-            .unwrap()
-            .source_calls,
+        saved.facts().coverage.scope_states.unwrap().source_calls,
         archkeel_facts::envelope::CollectionState::Partial
     );
 }
@@ -293,21 +286,14 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
     serde_json::to_writer(&mut encoder, &saved).unwrap();
     let archived = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert!(archived
-        .reply()
-        .facts
+        .facts()
         .source_call_candidates
         .iter()
         .all(|candidate| {
             candidate.trust == archkeel_facts::nested::NavigationTrust::Unverified
         }));
     assert_eq!(
-        archived
-            .reply()
-            .facts
-            .coverage
-            .scope_states
-            .unwrap()
-            .source_calls,
+        archived.facts().coverage.scope_states.unwrap().source_calls,
         archkeel_facts::envelope::CollectionState::Partial
     );
     forged.facts.coverage.scope_states = saved.facts.coverage.scope_states;
@@ -315,7 +301,7 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
     serde_json::to_writer(&mut encoder, &forged).unwrap();
     let archived = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert_eq!(
-        crate::run::check(&archived.reply().facts).err().as_deref(),
+        crate::run::check(archived.facts()).err().as_deref(),
         Some("invalid source navigation binding")
     );
 }
@@ -412,15 +398,14 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
     serde_json::to_writer(&mut encoder, &archived).unwrap();
     let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert!(saved
-        .reply()
-        .facts
+        .facts()
         .source_call_candidates
         .iter()
         .all(|candidate| {
             candidate.trust == archkeel_facts::nested::NavigationTrust::Unverified
         }));
     assert_eq!(
-        crate::run::check(&saved.reply().facts).err().as_deref(),
+        crate::run::check(saved.facts()).err().as_deref(),
         Some("invalid source navigation binding")
     );
 }
@@ -453,13 +438,13 @@ fn a_receiver_call_cannot_borrow_another_method_of_the_same_class() {
             _ => None,
         })
         .flatten()
-        .find(|row| row.data.fields().qualified_name == Some("app.service.A.erase"))
+        .find(|row| row.payload().fields().qualified_name == Some("app.service.A.erase"))
         .unwrap();
     let declaration_evidence = erase.evidence_ids[0].clone();
     assert!(crate::run::check(&original.facts).is_ok());
     let mut forged = original.clone();
     forged.facts.source_call_candidates[draw].target = "app.service.A.erase".to_owned();
-    forged.facts.source_call_candidates[draw].declaration_id = erase.id.clone();
+    forged.facts.source_call_candidates[draw].declaration_id = erase.fact_id().clone();
     forged.facts.source_call_candidates[draw].declaration_evidence = declaration_evidence;
     assert!(archkeel_store::ingest_typed(forged.clone()).is_ok());
     assert_eq!(
@@ -470,7 +455,7 @@ fn a_receiver_call_cannot_borrow_another_method_of_the_same_class() {
     serde_json::to_writer(&mut encoder, &forged).unwrap();
     let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert_eq!(
-        crate::run::check(&saved.reply().facts).err().as_deref(),
+        crate::run::check(saved.facts()).err().as_deref(),
         Some("invalid source navigation binding")
     );
 }

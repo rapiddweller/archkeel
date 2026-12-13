@@ -28,7 +28,7 @@ fn public(source: &str) -> Vec<String> {
     let mut found: Vec<String> = facts(source)
         .symbols
         .iter()
-        .filter_map(|record| match &record.data {
+        .filter_map(|record| match record.payload() {
             SymbolFact::Class(d) => row("class", &d.name, &d.parent, &d.visibility_detail),
             SymbolFact::Function(d) => row("function", &d.name, &d.parent, &d.visibility_detail),
             SymbolFact::Constant(d) => row("constant", &d.name, &d.parent, &d.visibility_detail),

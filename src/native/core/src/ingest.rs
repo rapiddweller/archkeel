@@ -21,7 +21,7 @@ pub(crate) enum ReplyState {
 pub(crate) fn collected(validated: Result<Ingested, String>) -> (ReplyState, Option<Ingested>) {
     match validated {
         Ok(ingested) => {
-            let files = ingested.reply().facts.files.len();
+            let files = ingested.facts().files.len();
             (ReplyState::Ingested(files), Some(ingested))
         }
         Err(message) => (ReplyState::Refused(message), None),

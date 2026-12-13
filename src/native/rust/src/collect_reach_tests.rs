@@ -116,9 +116,9 @@ pub fn find<F>(first: &a::Outcome, disputed: Outcome, f: F) -> Vec<a::Outcome> {
         .unwrap();
     let expected = rows
         .iter()
-        .find_map(|row| match &row.data {
+        .find_map(|row| match row.payload() {
             SymbolFact::Class(class) if class.qualified_name == "ns.app.a.Outcome" => {
-                Some(row.id.clone())
+                Some(row.fact_id().clone())
             }
             _ => None,
         })
@@ -208,9 +208,9 @@ impl Model { pub fn many(items: impl IntoIterator<Item = Self>, id: &Self) -> Se
         .unwrap();
     let model_id = rows
         .iter()
-        .find_map(|row| match &row.data {
+        .find_map(|row| match row.payload() {
             SymbolFact::Class(class) if class.qualified_name == "ns.app.Model" => {
-                Some(row.id.clone())
+                Some(row.fact_id().clone())
             }
             _ => None,
         })
@@ -328,7 +328,7 @@ fn a_failed_check_keeps_each_written_type_unproven() {
             let Section::Symbols(rows) = section else {
                 return None;
             };
-            rows.iter().find_map(|row| match &row.data {
+            rows.iter().find_map(|row| match row.payload() {
                 SymbolFact::Function(call) if call.name == "read" => Some(call),
                 _ => None,
             })
@@ -381,7 +381,7 @@ fn rewording_a_compiler_refusal_leaves_every_gap_id_unchanged() {
             .coverage
             .gaps
             .iter()
-            .map(|gap| gap.id.as_str().to_owned())
+            .map(|gap| gap.fact_id().as_str().to_owned())
             .collect::<std::collections::BTreeSet<_>>()
     };
     assert_ne!(first.facts.coverage.gaps, second.facts.coverage.gaps);

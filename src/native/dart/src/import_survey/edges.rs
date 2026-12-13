@@ -76,8 +76,8 @@ pub(crate) fn edges(
             }
         }
     }
-    found.sort_by(|a, b| a.0.id.cmp(&b.0.id));
-    found.dedup_by(|a, b| a.0.id == b.0.id);
+    found.sort_by(|a, b| a.0.fact_id().cmp(b.0.fact_id()));
+    found.dedup_by(|a, b| a.0.fact_id() == b.0.fact_id());
     let (imports, targets) = found.into_iter().unzip();
     Edges { imports, targets }
 }

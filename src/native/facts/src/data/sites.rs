@@ -237,27 +237,6 @@ facts_data! {
     }
 }
 
-impl BindingData {
-    /// A binding record of the module `module`: the module three times, and no name.
-    pub fn in_module(module: &str) -> Self {
-        Self {
-            binding: None,
-            module: ModuleName::new(module),
-            name: None,
-            script_global: None,
-            script_namespace: None,
-            source_module: ModuleName::new(module),
-            source_scope: module.to_owned(),
-        }
-    }
-
-    /// A binding that proves an export has a `name` and no `binding`; a result binding is the
-    /// other way round.
-    pub fn exports_name(&self) -> bool {
-        self.name.is_some()
-    }
-}
-
 facts_data! {
     /// A parameter or a local name that is never read (Python).
     pub struct UnusedBindingData {

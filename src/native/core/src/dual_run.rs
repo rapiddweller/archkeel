@@ -238,7 +238,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     let mut explorer = archkeel_report::explorer_parts(
         engine
             .reply()
-            .map(|reply| (&reply.reply().facts, reply.linked())),
+            .map(archkeel_store::Ingested::facts_with_origin),
         explorer_enabled,
         run.entry_points,
     );
@@ -322,13 +322,13 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     let topology = run.topology.then(|| {
         let facts: Vec<_> = engine
             .reply()
-            .map(|reply| (tag.as_deref(), &reply.reply().facts))
+            .map(|reply| (tag.as_deref(), reply.facts()))
             .into_iter()
             .chain(
                 engine
                     .others()
                     .iter()
-                    .map(|(reply, _, part)| (part.as_deref(), &reply.reply().facts)),
+                    .map(|(reply, _, part)| (part.as_deref(), reply.facts())),
             )
             .collect();
         archkeel_report::project_topology(
