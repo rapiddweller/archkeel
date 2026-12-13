@@ -278,7 +278,7 @@ impl WrittenTarget<'_> {
                 None,
             ));
         }
-        Ok((unresolved_import(specifier, gaps), None))
+        Ok((self.unresolved_module(specifier, gaps), None))
     }
 
     fn external(
@@ -310,7 +310,7 @@ impl WrittenTarget<'_> {
             return (Target::External { package }, Some(file));
         }
         (
-            unresolved_import(self.reference.literal.map_or("", |node| node.text()), gaps),
+            self.unresolved_module(self.reference.literal.map_or("", |node| node.text()), gaps),
             None,
         )
     }
@@ -464,12 +464,10 @@ impl WrittenTarget<'_> {
         self.gap(reason.clone(), gaps);
         Target::Unresolved { reason }
     }
-}
 
-fn unresolved_import(specifier: &str, gaps: &mut Vec<Gap>) -> Target {
-    let reason = format!("Unresolved module: {specifier}");
-    gaps.push(Gap::resolution(reason.clone(), None));
-    Target::Unresolved { reason }
+    fn unresolved_module(&self, specifier: &str, gaps: &mut Vec<Gap>) -> Target {
+        self.unresolved(format!("Unresolved module: {specifier}"), gaps)
+    }
 }
 
 fn written_relative(specifier: &str) -> bool {

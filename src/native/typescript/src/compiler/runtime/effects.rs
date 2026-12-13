@@ -29,6 +29,22 @@ pub(in crate::compiler) enum EffectKind {
     Export,
     Unresolved,
     UnresolvedDispatch,
+    GlobalRead,
+}
+
+/// How far a read of a global object can leave the project: a bare object can escape, a
+/// plain member read cannot load a module, and a browser member read is also measured.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Access {
+    Unresolved,
+    Plain,
+    Browser,
+}
+
+pub(super) struct Read {
+    pub(super) node: P<Node>,
+    pub(super) operation: P<Node>,
+    pub(super) access: Access,
 }
 
 #[derive(Clone, Copy)]
@@ -84,24 +100,33 @@ impl Facts {
         Ok(())
     }
 
-    pub(super) fn reads(mut self, reads: Vec<P<Node>>) -> Result<Vec<Effect>> {
+    /// `measured` is true when no binding of the file can hide the browser global.
+    pub(super) fn reads(mut self, reads: Vec<Read>, measured: bool) -> Result<Vec<Effect>> {
         // Sweep sorted intervals to avoid a search for each read.
         self.covered.sort_unstable_by_key(|n| n.pos());
         let mut covered = self.covered.into_iter().peekable();
         let mut end = None;
-        let kind = match self.host {
+        let page = match self.host {
             Host::Page { ranged: true, .. } => EffectKind::UnresolvedDispatch,
             _ => EffectKind::Unresolved,
         };
-        for node in reads {
+        for read in reads {
+            let node = read.node;
             while let Some(at) = covered.next_if(|at| at.pos() <= node.pos()) {
                 end = Some(end.map_or(at.end(), |old| std::cmp::max(old, at.end())));
             }
             if end.is_none_or(|end| end < node.end()) {
+                let (kind, operation, exact) = match (self.host, read.access) {
+                    (Host::Project, Access::Plain) => (EffectKind::GlobalRead, node, false),
+                    (Host::Project, Access::Browser) => {
+                        (EffectKind::GlobalRead, read.operation, measured)
+                    }
+                    _ => (page, node, false),
+                };
                 self.observations.push(Effect {
                     kind,
-                    operation: describe_operation(node)?,
-                    exact: false,
+                    operation: describe_operation(operation)?,
+                    exact,
                 });
             }
         }

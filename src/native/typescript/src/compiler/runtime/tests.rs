@@ -217,3 +217,69 @@ fn runtime_respects_shadowed_eval() {
         },
     );
 }
+
+#[test]
+fn global_reads_keep_plain_and_measured_members_apart_from_open_reads() {
+    // (code, kind of the one read effect, exact)
+    for (code, kind, exact) in [
+        (
+            "export const size = window.innerWidth;",
+            "global_read",
+            true,
+        ),
+        ("export const size = self.innerWidth;", "global_read", false),
+        ("void window.innerWidth;", "global_read", false),
+        ("export const host = window;", "unresolved", false),
+        ("export const size = window[key];", "unresolved", false),
+        (
+            "export const size = window.require('pkg');",
+            "unresolved",
+            false,
+        ),
+        (
+            "export const size = window.loader.value;",
+            "unresolved",
+            false,
+        ),
+        (
+            "export const size = (window.name as any).length;",
+            "unresolved",
+            false,
+        ),
+        (
+            "export function clear() { delete (window.name); }",
+            "unresolved",
+            false,
+        ),
+        (
+            "export function size(window: Window) { return window.innerWidth; }",
+            "global_read",
+            false,
+        ),
+        (
+            "export const size = window.innerWidth; const {window} = host;",
+            "global_read",
+            false,
+        ),
+        (
+            "export const size = window.innerWidth; eval('1');",
+            "global_read",
+            false,
+        ),
+    ] {
+        let facts = project_runtime(code);
+        let reads: Vec<_> = facts["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|effect| matches!(effect["kind"].as_str(), Some("global_read" | "unresolved")))
+            .collect();
+        assert!(!reads.is_empty(), "{code}");
+        assert!(
+            reads
+                .iter()
+                .all(|effect| effect["kind"] == kind && effect["exact"] == exact),
+            "{code}: {reads:?}"
+        );
+    }
+}

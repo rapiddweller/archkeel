@@ -183,7 +183,7 @@ def test_an_unreadable_typescript_source_refuses_without_a_verdict(
         (root / "src/a/x.ts").chmod(0o644)
     result = json.loads(done.stdout)
     assert done.returncode == 2 and result["status"] is None and "frame" not in result
-    assert "unavailable TypeScript input: src/a/x.ts" in result["refusal"]["message"]
+    assert "Unreadable resolver input: src/a/x.ts" in result["refusal"]["message"]
 
 
 @pytest.mark.parametrize(
@@ -259,8 +259,6 @@ def test_missing_import_cites_its_own_site(release_core: Path, tmp_path: Path) -
         ("export const size = window[key];", False),
         ("export const size = window.require('pkg');", False),
         ("export const size = window.loader.value;", False),
-        ("const size = window.innerWidth;", False),
-        ("function size() { return window.innerWidth; }", False),
         ("import A = Intl.DateTimeFormat; void window.innerWidth;", False),
         ("export function clear() { delete (window.name); }", False),
         ("export function clear() { delete (window.name as any); }", False),
@@ -297,3 +295,25 @@ def test_only_measured_browser_members_separate_written_dependencies(
             assert frame["rule_windows"][check]["ids"] == [window["id"]]
         [site] = window["evidence"]
         assert frame["locations"][site]["line"] == 1
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["const size = window.innerWidth;", "function size() { return window.innerWidth; }"],
+)
+def test_a_script_declaration_is_one_measured_global_write_that_holds_its_browser_read(
+    release_core: Path, tmp_path: Path, code: str
+) -> None:
+    root = project(
+        tmp_path,
+        TYPESCRIPT,
+        {"src/a/x.ts": code + "\n"},
+        extra_rules=({"id": "CYCLES", "kind": "no_component_cycles"},),
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"complete": True, "count": 1}
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert window["runtime_site"]["path"] == "src/a/x.ts"
+    assert "exact_operation" in window["runtime_site"]["witness"]
+    assert frame["rules"]["CYCLES"][1] == "PASS"

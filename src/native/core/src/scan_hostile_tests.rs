@@ -182,7 +182,7 @@ fn a_configuration_refusal_stops_but_a_git_claim_still_gives_a_gap() {
 }
 
 #[test]
-fn a_planted_collector_cannot_replace_node() {
+fn a_native_directory_in_the_repository_and_the_path_change_nothing() {
     let _path = PATH
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -209,10 +209,6 @@ fn a_planted_collector_cannot_replace_node() {
     } else {
         std::env::remove_var("PATH");
     }
-    assert!(
-        missing["reason"]
-            .as_str()
-            .is_some_and(|s| s.contains("node_not_found")),
-        "{missing}"
-    );
+    // The embedded TypeScript compiler starts no program, so an empty PATH changes nothing.
+    assert_eq!(before["rules"], missing["rules"], "{missing}");
 }

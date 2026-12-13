@@ -32,7 +32,7 @@ use crate::compiler::project::Project;
 
 use bindings::{Bindings, Eval, is_fresh};
 pub(in crate::compiler) use effects::Effect;
-use effects::{EffectKind, Facts, Host, Opacity, Site};
+use effects::{Access, EffectKind, Facts, Host, Opacity, Read, Site};
 use http::HttpGet;
 pub(in crate::compiler) use operation::{Operation, describe_operation};
 use syntax::{identifier, member, of_kind, receiver, unwrap};
@@ -139,7 +139,9 @@ fn bounded_wrapper(source: P<SourceFile>, ranges: &[Range<u32>]) -> bool {
 struct Candidates {
     writes: Vec<(Site, Write)>,
     calls: Vec<(Site, Option<Eval>)>,
-    reads: Vec<P<Node>>,
+    reads: Vec<Read>,
+    // A binding or a form of the file can hide the browser global from every read.
+    open: bool,
     enclosing: HashMap<P<Node>, P<Node>>,
     eval: HashSet<P<Node>>,
 }
@@ -174,8 +176,9 @@ impl Candidates {
                 candidates.record_call(bindings, site);
             }
             if is_global_read(site.node) {
-                candidates.reads.push(site.node);
+                candidates.reads.push(classify(site.node));
             }
+            candidates.open |= hides_window(site.node);
             let with_body = of_kind(Some(site.node), Kind::WithStatement)
                 .map(|n| n.as_with_statement().statement());
             let first_child = pending.len();
@@ -204,6 +207,7 @@ fn collect_effects(
         writes,
         calls,
         reads,
+        open,
         enclosing,
         eval,
     } = Candidates::collect(&mut bindings, source, script);
@@ -216,7 +220,7 @@ fn collect_effects(
     for (site, eval) in calls {
         record_call(&mut facts, &mut bindings, &mut opacity, site, eval)?;
     }
-    facts.reads(reads)
+    facts.reads(reads, !script && !open)
 }
 
 fn is_global_read(node: P<Node>) -> bool {
@@ -230,11 +234,87 @@ fn is_global_read(node: P<Node>) -> bool {
     {
         return false;
     }
+    !is_typeof_operand(node)
+}
+
+/// Names that can load a module or run text: a read through them stays undecided.
+const LOADERS: [&str; 7] = [
+    "require",
+    "importScripts",
+    "eval",
+    "Function",
+    "define",
+    "import",
+    "constructor",
+];
+
+/// The member read `window.name`, when it only reads a property of the global object.
+/// A bare object can escape. Computed keys, loader names and longer chains can hide a module load.
+fn plain_member(member: P<Node>) -> bool {
+    let Some(key) = member.name().filter(|name| name.kind() == Kind::Identifier) else {
+        return false;
+    };
+    if LOADERS.contains(&key.text()) {
+        return false;
+    }
+    let mut outer = member;
+    while let Some(parent) = outer.parent() {
+        match parent.kind() {
+            Kind::ParenthesizedExpression
+            | Kind::AsExpression
+            | Kind::NonNullExpression
+            | Kind::SatisfiesExpression
+            | Kind::TypeAssertionExpression => outer = parent,
+            Kind::PropertyAccessExpression
+            | Kind::ElementAccessExpression
+            | Kind::DeleteExpression => return false,
+            _ => return true,
+        }
+    }
+    true
+}
+
+fn is_member_object(node: P<Node>) -> bool {
+    of_kind(node.parent(), Kind::PropertyAccessExpression)
+        .is_some_and(|p| p.expression() == Some(node))
+}
+
+fn classify(node: P<Node>) -> Read {
+    let member = node
+        .parent()
+        .filter(|_| is_member_object(node))
+        .filter(|&member| plain_member(member));
+    let (operation, access) = match (member, identifier(node)) {
+        (Some(member), Some("window")) => (member, Access::Browser),
+        (Some(_), _) => (node, Access::Plain),
+        (None, _) => (node, Access::Unresolved),
+    };
+    Read {
+        node,
+        operation,
+        access,
+    }
+}
+
+/// A form that can bind or reach the browser global without a written name.
+fn hides_window(node: P<Node>) -> bool {
+    match node.kind() {
+        Kind::WithStatement | Kind::ModuleDeclaration => true,
+        Kind::Identifier => match node.text() {
+            "eval" => true,
+            "window" => !is_member_object(node) && !is_typeof_operand(node),
+            _ => false,
+        },
+        _ => node.modifier_flags().contains(ModifierFlags::Ambient),
+    }
+}
+
+fn is_typeof_operand(node: P<Node>) -> bool {
     let mut use_site = node;
     while let Some(outer) = use_site.parent().filter(|&p| unwrap(p) == node) {
         use_site = outer;
     }
-    of_kind(use_site.parent(), Kind::TypeOfExpression).is_none()
+    of_kind(use_site.parent(), Kind::TypeOfExpression).is_some()
 }
 
 fn record_call(

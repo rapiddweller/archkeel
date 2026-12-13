@@ -57,6 +57,7 @@ enum Kind {
     Export,
     Unresolved,
     UnresolvedDispatch,
+    GlobalRead,
 }
 
 pub(crate) fn record_effects(
@@ -72,22 +73,36 @@ pub(crate) fn record_effects(
             Kind::Write => "Global write in a scanned module",
             Kind::Dynamic => "Unbounded runtime operation in a scanned module",
             Kind::Export => "Runtime export value is not bounded",
-            Kind::Unresolved | Kind::UnresolvedDispatch => "global access not decided",
+            Kind::Unresolved | Kind::UnresolvedDispatch | Kind::GlobalRead => {
+                "global access not decided"
+            }
+        };
+        let site = || {
+            effect
+                .exact
+                .then(|| effect.operation.site(&at.file, module))
+                .flatten()
         };
         let gap = match effect.kind {
             Kind::Unresolved => GapFact::resolution(reason, module),
-            _ => runtime_gap(
-                reason,
-                module,
-                effect
-                    .exact
-                    .then(|| effect.operation.site(&at.file, module))
-                    .flatten(),
-            ),
+            Kind::GlobalRead => global_read_gap(reason, module, site()),
+            _ => runtime_gap(reason, module, site()),
         };
         gaps.push(Record::unknown_gap(reason, Some(row.id.as_str()), module, gap).1);
         evidence.push(row);
     }
+}
+
+/// A read of a global object holds the rules that read it. It does not hide a package import.
+fn global_read_gap(reason: &str, module: &str, site: Option<RuntimeSite>) -> GapFact {
+    let mut gap = GapFact::resolution(reason, module);
+    if let GapFact::SourceResolutionGap(data) = &mut gap {
+        data.effect = Some(GapEffect::GlobalRead);
+        data.runtime_hazard = site.is_some();
+        data.runtime_site_kind = site.as_ref().map(|_| RuntimeSiteKind::TypescriptRuntime);
+        data.runtime_site = site;
+    }
+    gap
 }
 
 pub(crate) fn runtime_gap(reason: &str, module: &str, site: Option<RuntimeSite>) -> GapFact {

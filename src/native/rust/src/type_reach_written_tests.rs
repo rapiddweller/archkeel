@@ -88,11 +88,15 @@ fn unresolved_sites_keep_distinct_compiler_and_missing_module_causes() {
     let (configuration, complete) = resolve(&written, &mut records);
     assert!(complete);
     assert_eq!(configuration.sites.len(), 2);
-    assert_eq!(
-        configuration.sites[1].used,
-        Use::Unresolved(UnresolvedCause::MissingModuleBinding)
-    );
-    let site = &configuration.sites[0];
+    assert!(configuration
+        .sites
+        .iter()
+        .any(|site| site.used == Use::Unresolved(UnresolvedCause::MissingModuleBinding)));
+    let site = configuration
+        .sites
+        .iter()
+        .find(|site| site.used == Use::Unresolved(UnresolvedCause::GenericOrVirtual))
+        .unwrap();
     let at = &records[&site.evidence];
     assert_eq!(at.file, APP_FILE);
     assert_eq!((at.line, at.column, at.end_line), (2, 4, 2));

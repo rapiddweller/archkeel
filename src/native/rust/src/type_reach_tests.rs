@@ -322,7 +322,9 @@ fn the_matrix_requires_each_configuration_and_unchanged_sources() {
 
     input.runs.pop();
     let scanned = BTreeMap::from([(source_file.to_owned(), Some(hash))]);
-    let why = read_receipts(&input, &[], &scanned, false, false).err().unwrap();
+    let why = read_receipts(&input, &[], &scanned, false, false)
+        .err()
+        .unwrap();
     assert_eq!(why.cause, RefusalCause::BindingMismatch);
     assert_eq!(why.site.as_deref(), Some("cfg"));
 }
