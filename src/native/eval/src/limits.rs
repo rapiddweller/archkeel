@@ -405,13 +405,13 @@ fn matching_symbol_components(
     contract
         .components()
         .iter()
+        .filter(|c| scope.is_none_or(|(m, ev)| component_in_evidence(m, c, ev)))
         .filter(|c| {
-            let wanted = if ports {
+            if ports {
                 has_symbol_port(c, scope)
             } else {
                 has_symbol_public(c)
-            };
-            wanted && scope.is_none_or(|(m, ev)| component_in_evidence(m, c, ev))
+            }
         })
         .map(|c| c.id().as_text().to_owned())
         .collect()
