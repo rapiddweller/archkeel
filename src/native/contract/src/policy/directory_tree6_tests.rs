@@ -275,14 +275,13 @@ fn f1_each_dropped_field_alone_is_held() {
     constant["constants"] =
         json!([{"name": "LIMIT", "type": "number", "binding": "pkg.api:LIMIT"}]);
     assert!(holds_field(&tree_with(constant), "Constant.type", "LIMIT"));
-    // lifecycle details: a planned operation, type and constant without a binding; a grant lifecycle
+    // Type and constant lifecycle still need evidence.
     let mut planned = provider(None);
     planned["provides"][0]["operations"][0]["lifecycle"] = json!("planned");
     planned["types"] = json!([{"kind": "opaque", "name": "Later", "lifecycle": "planned"}]);
     planned["constants"] = json!([{"name": "LATER", "type": "number", "lifecycle": "planned"}]);
     let tree = tree_with(planned);
     for (field, item) in [
-        ("Operation.lifecycle", "verdicts.decide"),
         ("DataType.lifecycle", "Later"),
         ("Constant.lifecycle", "LATER"),
     ] {
@@ -292,6 +291,11 @@ fn f1_each_dropped_field_alone_is_held() {
             tree.holds()
         );
     }
+    assert!(!holds_field(
+        &tree,
+        "Operation.lifecycle",
+        "verdicts.decide"
+    ));
     let mut grant = consumer(&["verdicts.decide"]);
     grant["requires"][0]["lifecycle"] = json!("planned");
     let tree = assemble_directory_tree(&repo(
@@ -299,7 +303,7 @@ fn f1_each_dropped_field_alone_is_held() {
         &[("eval", provider(Some("archkeel_eval:decide")))],
     ))
     .unwrap();
-    assert!(holds_field(&tree, "Grant.lifecycle", "requires eval"));
+    assert!(!holds_field(&tree, "Grant.lifecycle", "requires eval"));
 }
 
 #[test]

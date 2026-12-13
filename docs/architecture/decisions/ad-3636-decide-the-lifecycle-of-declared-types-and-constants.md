@@ -1,5 +1,7 @@
 # AD-3636 Decide the lifecycle of declared types and constants
 
+AD-3930 supersedes the open disposition for operation and grant lifecycle holds below.
+
 The marker-6 projection held every `lifecycle` field under `S6 lifecycle`.
 A contract with one planned `Row` kept the run at UNKNOWN with `contract_hygiene_not_ported` (#2617).
 

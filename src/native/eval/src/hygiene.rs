@@ -124,8 +124,7 @@ fn unretired_capabilities(
                 .decided
                 .contains(&(hold.component.clone(), hold.item.clone(), hold.field))
         }
-        // `Operation.errors`, `DataType.kind`, `Operation.lifecycle`, `Grant.lifecycle`, and
-        // `S4 layout` remain held.
+        // `Operation.errors`, `DataType.kind`, and `S4 layout` remain held.
         _ => false,
     };
     holds

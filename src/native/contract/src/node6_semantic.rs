@@ -167,15 +167,10 @@ impl Holds<'_> {
         }
     }
 
-    fn operation(&mut self, op: &Operation, item: &str, parent_planned: bool) {
+    fn operation(&mut self, op: &Operation, item: &str) {
         self.field("Operation.async", op.is_async.is_some(), item);
         self.field("Operation.signature", op.signature.is_some(), item);
         self.field("Operation.errors", op.errors.is_some(), item);
-        self.planned(
-            "Operation.lifecycle",
-            parent_planned || op.lifecycle.is_some(),
-            item,
-        );
     }
 }
 
@@ -190,7 +185,6 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
             holds.operation(
                 op,
                 &format!("{}.{}", interface.id.as_str(), op.name.as_str()),
-                planned,
             );
         }
     }
@@ -215,7 +209,7 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
         for method in data.methods() {
             let item = format!("{name}.{}", method.name.as_str());
             holds.field("DataType.methods", true, &item);
-            holds.operation(method, &item, planned || data.is_planned());
+            holds.operation(method, &item);
         }
         holds.planned("DataType.lifecycle", planned || data.is_planned(), name);
     }
@@ -235,11 +229,6 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
             "Grant.uses",
             grant.uses.is_some(),
             &format!("uses of {}", grant.component.as_str()),
-        );
-        holds.field(
-            "Grant.lifecycle",
-            planned || grant.lifecycle.is_some(),
-            &item,
         );
     }
     holds.list
