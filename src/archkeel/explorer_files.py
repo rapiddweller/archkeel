@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 
+from .cli.core_explorer_identity import Stamp, settled, stamp
 from .cli.impact_git import open_regular
 from .explorer_call_paths import _CANDIDATE, _RESOLVED
 from .explorer_finding import _is_sha256_text
@@ -23,6 +24,11 @@ from .explorer_source import Row, _number, _source_path, _text
 
 # Limit transient text and result memory independently of the snapshot's total input size.
 _SEARCH_BYTES = 4 << 20
+# Bytes that matched their scan digest while their stamp was settled (#2652). A changed, replaced
+# or renamed file has a new stamp, so it is read and checked again.
+_VERIFIED: dict[Path, tuple[Stamp, str, bytes]] = {}
+_VERIFIED_BYTES = 0
+_VERIFIED_LIMIT = 128 << 20
 _MAX_HITS = 10_000
 _SELECTED = "selected_files"
 _SOURCE_STATES = frozenset({"source", "source_calls"})
@@ -249,11 +255,28 @@ def read_snapshot_bytes(root: Path, path: str, digest: str | None) -> bytes | No
     info = file.lstat()
     if info.st_size > _SEARCH_BYTES:
         return None
+    mark = stamp(info)
+    hit = _VERIFIED.get(file)
+    if hit and hit[0] == mark and hit[1] == digest:
+        return hit[2]
     with open_regular(file, info) as stream:
         data = stream.read(_SEARCH_BYTES + 1)
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("source changed since scan")
+    if settled(info):
+        _remember(file, (mark, digest, data))
     return data
+
+
+def _remember(file: Path, entry: tuple[Stamp, str, bytes]) -> None:
+    """Keep verified bytes for the next search of this session, within a fixed memory budget."""
+    global _VERIFIED_BYTES
+    if _VERIFIED_BYTES + len(entry[2]) > _VERIFIED_LIMIT:
+        _VERIFIED.clear()
+        _VERIFIED_BYTES = 0
+    old = _VERIFIED.get(file)
+    _VERIFIED_BYTES += len(entry[2]) - (len(old[2]) if old else 0)
+    _VERIFIED[file] = entry
 
 
 def search_code(

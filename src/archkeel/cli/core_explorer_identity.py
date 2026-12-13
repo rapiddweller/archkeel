@@ -9,6 +9,7 @@ import os
 import sqlite3
 import stat
 import sys
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -65,6 +66,38 @@ def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
         return digest
 
 
+Stamp = tuple[int, int, int, int, int]
+# Digests of files that did not change, kept between calls of one long-lived session (#2652).
+_DIGESTS: dict[Path, tuple[Stamp, str]] = {}
+# Like Git, never trust a stamp that is younger than this. A later write in the same clock tick
+# would keep the stamp and change the content.
+_SETTLE_NS = 2_000_000_000
+
+
+def stamp(info: os.stat_result) -> Stamp:
+    """The file facts that change with every write, rename or replacement."""
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def settled(info: os.stat_result) -> bool:
+    """Only a stamp that is old enough proves that no later write keeps it."""
+    return time.time_ns() - info.st_ctime_ns > _SETTLE_NS
+
+
+def _digest_of(
+    file: Path,
+    info: os.stat_result,
+    known: dict[Path, tuple[Stamp, str]],
+    kept: dict[Path, tuple[Stamp, str]],
+) -> str:
+    mark = stamp(info)
+    hit = known.get(file)
+    digest = hit[1] if hit and hit[0] == mark else _file_digest(file, info)
+    if settled(info):
+        kept[file] = mark, digest
+    return digest
+
+
 def fingerprint(
     project: ProjectRoot, binary: Path, *, discovery: bool = False, system: bool = False
 ) -> tuple[SnapshotIdentity, dict[str, str]]:
@@ -89,13 +122,18 @@ def fingerprint(
             path.with_name(CARGO_LOCK) for path in list(files) if path.name == CARGO_MANIFEST
         )
     digests: dict[str, str] = {}
+    known = _DIGESTS
+    kept: dict[Path, tuple[Stamp, str]] = {}
+    plain_parents: set[Path] = set()
     total = 0
     for name in sorted(files):
         file = project.path / name
         if name.is_absolute() or ".." in name.parts:
             raise CoreError("an Explorer snapshot path leaves the project root")
-        if file.parent.resolve() != file.parent:
-            raise CoreError("an Explorer snapshot path has a linked parent")
+        if file.parent not in plain_parents:
+            if file.parent.resolve() != file.parent:
+                raise CoreError("an Explorer snapshot path has a linked parent")
+            plain_parents.add(file.parent)
         try:
             info = file.lstat()
         except FileNotFoundError:
@@ -107,15 +145,19 @@ def fingerprint(
             total += info.st_size
             if total > 2 << 30:
                 raise CoreError("the Explorer snapshot exceeds the 2 GiB fingerprint limit")
-            digests[name.as_posix()] = _file_digest(file, info)
+            digests[name.as_posix()] = _digest_of(file, info, known, kept)
         elif stat.S_ISDIR(info.st_mode):
             digests[name.as_posix()] = "directory"
         else:
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
+    core = _digest_of(binary, binary.lstat(), known, kept)
+    # Only the files of this call stay, so the table cannot outgrow the work tree.
+    _DIGESTS.clear()
+    _DIGESTS.update(kept)
     # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = hashlib.sha256(
-        json.dumps([project.config, _file_digest(binary), discovery, allow_build, system]).encode()
+        json.dumps([project.config, core, discovery, allow_build, system]).encode()
     ).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
 
