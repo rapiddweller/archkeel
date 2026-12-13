@@ -1,0 +1,217 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "application",
+  "responsibilities": [
+    "Select the development or remote provider graph and build the localized routed app."
+  ],
+  "modules": [
+    "compass.main",
+    "compass.main_development",
+    "compass.main_staging"
+  ],
+  "requires": [
+    {
+      "component": "presentation-login",
+      "rationale": "Construct route screens and feature state, and provide the app shell\u2019s localization, theme and scroll behavior.",
+      "through": [],
+      "modules": [
+        "compass.ui.auth.login.view_models.login_viewmodel",
+        "compass.ui.auth.login.widgets.login_screen"
+      ]
+    },
+    {
+      "component": "presentation-logout",
+      "rationale": "Construct route screens and feature state, and provide the app shell\u2019s localization, theme and scroll behavior.",
+      "through": [],
+      "modules": [
+        "compass.ui.auth.logout.view_models.logout_viewmodel"
+      ]
+    },
+    {
+      "component": "presentation-home",
+      "rationale": "Construct route screens and feature state, and provide the app shell\u2019s localization, theme and scroll behavior.",
+      "through": [],
+      "modules": [
+        "compass.ui.home.widgets.home_screen_container"
+      ]
+    },
+    {
+      "component": "presentation-search",
+      "rationale": "Construct route screens and feature state, and provide the app shell\u2019s localization, theme and scroll behavior.",
+      "through": [],
+      "modules": [
+        "compass.ui.search_form.view_models.search_form_viewmodel",
+        "compass.ui.search_form.widgets.search_form_screen"
+      ]
+    },
+    {
+      "component": "presentation-results",
+      "rationale": "Construct route screens and feature state, and provide the app shell\u2019s localization, theme and scroll behavior.",
+      "through": [],
+      "modules": [
+        "compass.ui.results.view_models.results_viewmodel",
+        "compass.ui.results.widgets.results_screen"
+      ]
+    },
+    {
+      "component": "presentation-activities",
+      "rationale": "Construct route screens and feature state, and provide the app shell\u2019s localization, theme and scroll behavior.",
+      "through": [],
+      "modules": [
+        "compass.ui.activities.view_models.activities_viewmodel",
+        "compass.ui.activities.widgets.activities_screen"
+      ]
+    },
+    {
+      "component": "presentation-booking",
+      "rationale": "Construct route screens and feature state, and provide the app shell\u2019s localization, theme and scroll behavior.",
+      "through": [],
+      "modules": [
+        "compass.ui.booking.view_models.booking_viewmodel",
+        "compass.ui.booking.widgets.booking_screen"
+      ]
+    },
+    {
+      "component": "presentation-shared-ui",
+      "rationale": "Construct route screens and feature state, and provide the app shell\u2019s localization, theme and scroll behavior.",
+      "through": [],
+      "modules": [
+        "compass.ui.core.localization.applocalization",
+        "compass.ui.core.themes.theme",
+        "compass.ui.core.ui.scroll_behavior"
+      ]
+    },
+    {
+      "component": "data-repository-activity",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.activity.activity_repository",
+        "compass.data.repositories.activity.activity_repository_local",
+        "compass.data.repositories.activity.activity_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-auth",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.auth.auth_repository",
+        "compass.data.repositories.auth.auth_repository_dev",
+        "compass.data.repositories.auth.auth_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-booking",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.booking.booking_repository",
+        "compass.data.repositories.booking.booking_repository_local",
+        "compass.data.repositories.booking.booking_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-continent",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.continent.continent_repository",
+        "compass.data.repositories.continent.continent_repository_local",
+        "compass.data.repositories.continent.continent_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-destination",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.destination.destination_repository",
+        "compass.data.repositories.destination.destination_repository_local",
+        "compass.data.repositories.destination.destination_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-itinerary_config",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.itinerary_config.itinerary_config_repository",
+        "compass.data.repositories.itinerary_config.itinerary_config_repository_memory"
+      ]
+    },
+    {
+      "component": "data-repository-user",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.user.user_repository",
+        "compass.data.repositories.user.user_repository_local",
+        "compass.data.repositories.user.user_repository_remote"
+      ]
+    },
+    {
+      "component": "data-api-services",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.services.api.api_client",
+        "compass.data.services.api.auth_api_client"
+      ]
+    },
+    {
+      "component": "data-local-services",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.services.local.local_data_service"
+      ]
+    },
+    {
+      "component": "data-auth-storage",
+      "rationale": "Select the local and remote repositories and service implementations for each environment.",
+      "through": [],
+      "modules": [
+        "compass.data.services.shared_preferences_service"
+      ]
+    },
+    {
+      "component": "domain-use-cases",
+      "rationale": "Construct booking operations for the app provider graph.",
+      "through": [],
+      "modules": [
+        "compass.domain.use_cases.booking.booking_create_use_case",
+        "compass.domain.use_cases.booking.booking_share_use_case"
+      ]
+    },
+    {
+      "component": "application-composition",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.config.assets",
+        "compass.config.dependencies"
+      ]
+    },
+    {
+      "component": "application-navigation",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.routing.router",
+        "compass.routing.routes"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "REQUIRES-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "Dependencies outside the declared component boundaries are not part of the Target.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "agent"
+    }
+  ]
+}

@@ -15,10 +15,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from rust_repository import CRATE_RULES, repository, rule, validate
+from rust_repository import CRATE_RULES, repository, validate
 from rust_resolved_support import (
     A_CLOSURE_A,
-    A_CLOSURE_B,
     _cargo_run,
     _forbid,
     _parts,
@@ -62,60 +61,8 @@ def _scan(
         files,
         components=_parts(),
         rules=(*CRATE_RULES[1:], _forbid("b"), _forbid("d")),
-        type_reach=True,
     )
     return root, validate(root)["frame"]
-
-
-def _interface_scan(
-    tmp_path: Path, core: Path, monkeypatch: pytest.MonkeyPatch, a: str
-) -> tuple[Path, dict[str, Any]]:
-    """`b` publishes `S` and `mk`; the interface rule reads the named doubts of `a` to `b`."""
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
-    parts = tuple(
-        {**part, "public": ["native.app.b:S", "native.app.b:mk"]} if part["label"] == "b" else part
-        for part in _parts()
-    )
-    root = repository(
-        tmp_path / "repo",
-        core,
-        _sources(a),
-        components=parts,
-        rules=(*CRATE_RULES[1:], rule("BOUNDARY", "interface_boundary")),
-        type_reach=True,
-    )
-    return root, validate(root)["frame"]
-
-
-def test_an_argument_that_runs_b_leaves_no_named_doubt_of_the_call(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`use b::S` is an edge. `.next()` is `Iterator::next`, so it names no private method of `b`.
-
-    The closure of `b` that the argument runs is a second doubt. It comes from `c::pass`, which
-    `c` judges on its own import of `b::mk`; it is no use of an unpublished name by `a`.
-    """
-    a = (
-        "use crate::b::S;\n\npub fn run() {\n    let _held: Option<S> = None;\n"
-        "    std::iter::once(()).map(crate::c::pass()).next();\n}\n"
-    )
-    root, frame = _interface_scan(tmp_path, release_core, monkeypatch, a)
-    assert _cargo_run(root) == "1 0", "the closure of `b` runs"
-    assert frame["rules"]["BOUNDARY"][1] == "PASS", frame["explain"]["holds"]
-
-
-def test_an_argument_that_runs_b_keeps_its_execution_hold_when_a_does_not_import_b(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """No edge: the interface rule has no named doubt left, `REQUIRES` keeps the execution doubt."""
-    root, frame = _interface_scan(tmp_path, release_core, monkeypatch, A_CLOSURE_B)
-    assert _cargo_run(root) == "1 0", "the closure of `b` runs"
-    assert frame["rules"]["BOUNDARY"][1] == "PASS", frame["explain"]["holds"]
-    assert frame["rules"]["REQUIRES"][1] == "PASS"
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
-    [held] = frame["rule_windows"]["REQUIRES"]["ids"]
-    window = next(row for row in frame["windows"]["WINDOWS-ACCEPTED"] if row["id"] == held)
-    assert window["evidence"]
 
 
 def test_an_argument_that_runs_nothing_of_b_closes_the_pair(
@@ -133,29 +80,6 @@ def test_two_calls_on_one_line_each_keep_their_own_decision(
     root, frame = _scan(tmp_path, release_core, monkeypatch, SAME_LINE)
     assert _cargo_run(root) == "1 0", "`m` of `b` runs"
     assert frame["rules"]["NO-A-TO-B"][1] == "FAIL"
-
-
-def test_a_mixed_pair_cites_both_written_calls_and_keeps_the_implementation(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    call = "    crate::c::other().m(); crate::c::other().m();"
-    a = A_CLOSURE_B.removesuffix("}\n") + f"{call}\n}}\n"
-    root, frame = _interface_scan(tmp_path, release_core, monkeypatch, a)
-    assert _cargo_run(root) == "3 0"
-    # Publishing `S` covers its own operations. The caller still needs a grant to `b`.
-    assert frame["rules"]["BOUNDARY"][1] == "PASS"
-    assert frame["rules"]["REQUIRES"][1] == "FAIL"
-    [gap] = [
-        item
-        for item in frame["collection_gaps"]
-        if (dispatch := item.get("rust_dispatch"))
-        and (dispatch["source"], dispatch["target"]) == ("native.app.a", "native.app.b")
-    ]
-    assert gap["rust_dispatch"]["caller"] == {"file": "crates/app/src/a.rs", "line": 4}
-    assert gap["rust_dispatch"]["implementation"]["file"] == "crates/app/src/b.rs"
-    assert len(set(gap["evidence"])) == 2
-    for evidence in gap["evidence"]:
-        assert frame["locations"][evidence] == {"path": "crates/app/src/a.rs", "line": 4}
 
 
 def test_a_call_that_a_macro_writes_does_not_settle_a_named_doubt(

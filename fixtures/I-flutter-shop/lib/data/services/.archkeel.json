@@ -1,0 +1,40 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "services",
+  "responsibilities": [
+    "Provide deterministic async responses, online/offline state, and in-memory cached values/events."
+  ],
+  "modules": [
+    "shop.data.services.demo_backend",
+    "shop.data.services.memory_store"
+  ],
+  "requires": [
+    {
+      "component": "domain-catalog",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.catalog.catalog_repository",
+        "shop.domain.catalog.product"
+      ]
+    },
+    {
+      "component": "domain-orders",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.orders.order",
+        "shop.domain.orders.order_repository"
+      ]
+    },
+    {
+      "component": "domain-checkout",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.checkout.place_order",
+        "shop.domain.checkout.shop_status"
+      ]
+    }
+  ]
+}

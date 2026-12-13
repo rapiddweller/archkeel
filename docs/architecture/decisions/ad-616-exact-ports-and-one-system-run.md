@@ -22,6 +22,12 @@ of `public` (AD-604, AD-608) stays the precise guard of them.
 ports of the same root.
 
 ## 2. One system run
+
+**5.0 amendment.** The core joins the structured part frames before it writes JSON.
+The shell decodes that frame once. Validation, report delivery and Explorer use that document.
+If a later collector aborts, the core writes no frame, even when an earlier part has a verdict.
+`tests/test_cli_linked_collectors.py` checks this with a release build.
+
 AD-522 joined the self-checks of the shell and the core outside the core, in Python. A run of
 `archkeel validate --config docs/architecture/architecture-system.json` now checks both in one core.
 

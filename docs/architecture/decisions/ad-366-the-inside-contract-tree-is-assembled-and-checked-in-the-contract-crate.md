@@ -2,6 +2,9 @@
 
 **Status.** Accepted. Epic #880, M6b contract lane 1. It extends [AD-364](ad-364-the-rust-contract-parser-reads-the-whole-grammar.md).
 
+**Amendment ([AD-2621](ad-2621-a-scan-validates-its-contract-before-collection.md)).**
+A scan supplies a bounded reader to the same walk. The contract crate still does no file I/O.
+
 **Decision.**
 1. `archkeel-contract` has the module `policy`. Its entry `assemble_tree(root_path, root,
    insides)` takes the result of `parse` for the root and `(reference, identity, bytes)` for each

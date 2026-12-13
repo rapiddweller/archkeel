@@ -24,7 +24,9 @@ from pathlib import Path
 import pytest
 from core_support import runtime_status
 from corpus_support import commit_tree
-from test_cli_native_python_imports import verdict
+from test_cli_native_python_imports import command, verdict
+from v6_tree import node as v6_node
+from v6_tree import write_tree
 
 GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    a --> b\n```\n"
 CYCLE_GRAPH = GRAPH.replace("a --> b\n", "a --> b\n    b --> a\n")
@@ -56,11 +58,10 @@ RULE = {"rationale": "r", "provenance": ["p"], "decided_by": "architect"}
 
 
 def component(label: str, prefix: str, *, public: list[str] | None = None, needs: tuple = ()):
-    """A component that owns the package `prefix.label`."""
+    """A flat component row of the package `prefix.label`; `rust_repository` writes it as a node."""
     found = {
         "id": f"COMP-{label.upper()}",
         "label": label,
-        "role": "component",
         "packages": [f"{prefix}.{label}"],
         "responsibilities": [label],
         "forbidden_responsibilities": [],
@@ -80,24 +81,23 @@ def scan(
     graph: str = GRAPH,
     b_public: str | None = None,
 ) -> Path:
-    """Write a project with the components `a` and `b` and the rules; commit it."""
-    prefix = "app.src"
-    own = f"{prefix}.b" if b_public is None else b_public
-    parts = [
-        component("a", prefix, needs=("b",), public=[f"{prefix}.a"]),
-        component("b", prefix, public=[own]),
-    ]
-    contract = {"schema_version": "2.2.0", "components": parts, "rules": rules}
-    written = {
-        "archkeel.toml": f'[scan]\n{config}contract = "architecture-contract.json"\n',
-        "architecture-contract.json": json.dumps(contract),
-        "p": graph,
-        **files,
+    """Write a project with the components `a` and `b` and the rules; commit it.
+
+    `b` publishes the module port `b_public` (default: the package `app.src.b`), and `a` may use it.
+    """
+    port = "app.src.b" if b_public is None else b_public
+    grant = {"component": "b", "rationale": "r", "through": [], "modules": [port]}
+    base = "lib/src" if "dart" in config else "src"
+    nodes = {
+        f"{base}/a": v6_node("a", requires=[grant]),
+        f"{base}/b": v6_node("b", modules=[port]),
     }
+    written = {"archkeel.toml": f"[scan]\n{config}", "p": graph, **files}
     for name, text in written.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+    write_tree(root, v6_node("app", rules=rules), nodes)
     commit_tree(root)
     return root
 
@@ -191,7 +191,11 @@ def test_a_hidden_typescript_edge_is_never_pass(
         files["src/b/y.ts"] += WRITES_ANY_GLOBAL
     root = scan(tmp_path, TS, files, [{**NO_A_TO_B, "source": "app.src.a", "target": "app.src.b"}])
     assert STAMP in node(root, "src/main.ts"), "node must load b: the edge is real"
-    assert never_pass(root, release_core, "A-NO-B") in {"FAIL", "UNKNOWN"}
+    if name == "global-write":
+        frame = verdict(release_core, root)["frame"]
+        assert runtime_status(frame, "WINDOWS-ACCEPTED") == "FAIL", frame
+    else:
+        assert never_pass(root, release_core, "A-NO-B") in {"FAIL", "UNKNOWN"}
 
 
 TS_CONSTRUCTS = {
@@ -220,7 +224,13 @@ def test_a_forbidden_typescript_construct_is_never_pass(
     }
     root = scan(tmp_path, TS, files, [rule_])
     node(root, "src/a/x.ts")
-    assert never_pass(root, release_core, "CONSTRUCT") in {"FAIL", "UNKNOWN"}
+    done = command(release_core, root, "--json", verb="validate")
+    assert done.returncode == 2, done.stdout
+    assert (
+        "TypeScript does not support these rule kinds: CONSTRUCT (ForbiddenConstruct)"
+        in done.stdout
+    ), done.stdout
+    assert "CONSTRUCT" in done.stdout, done.stdout
 
 
 @needs_node

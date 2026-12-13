@@ -1,0 +1,30 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "domain-checkout",
+  "responsibilities": [
+    "Reject offline checkout and coordinate creation and persistence of one order."
+  ],
+  "modules": [
+    "shop.domain.checkout.place_order",
+    "shop.domain.checkout.shop_status"
+  ],
+  "requires": [
+    {
+      "component": "domain-cart",
+      "rationale": "Create the submitted order from the current cart.",
+      "through": [],
+      "modules": [
+        "shop.domain.cart.cart"
+      ]
+    },
+    {
+      "component": "domain-orders",
+      "rationale": "Assign order identity and persist the placed order.",
+      "through": [],
+      "modules": [
+        "shop.domain.orders.order",
+        "shop.domain.orders.order_repository"
+      ]
+    }
+  ]
+}

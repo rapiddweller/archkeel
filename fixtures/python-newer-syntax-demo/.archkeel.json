@@ -1,0 +1,39 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "sample",
+  "responsibilities": [
+    "Own the newer Python syntax demo."
+  ],
+  "rules": [
+    {
+      "id": "REQUIRES",
+      "kind": "complete_requires",
+      "rationale": "Only a granted component may call into another: a report must not purge cells.",
+      "provenance": [
+        "docs/architecture/syntax.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "CONSTRUCT-EXACT-TYPE-IGNORE",
+      "kind": "forbidden_construct",
+      "source": "sample",
+      "constructs": [
+        "type_ignore"
+      ],
+      "allowed_type_ignores": [
+        {
+          "qualified_name": "sample.legacy.close",
+          "line": 8,
+          "statement": "handle.close()",
+          "tag": "[attr-defined]"
+        }
+      ],
+      "rationale": "A suppression is allowed only at its exact reviewed line.",
+      "provenance": [
+        "docs/architecture/syntax.md"
+      ],
+      "decided_by": "architect"
+    }
+  ]
+}

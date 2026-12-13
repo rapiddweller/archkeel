@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Write unassigned Unicode ranges to native/python/src/unassigned.txt."""
+"""Write unassigned Unicode ranges to src/native/python/src/unassigned.txt."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def main() -> None:
             check=True,
         )
         rows.append(result.stdout.strip())
-    (ROOT / "native/python/src/unassigned.txt").write_text("\n".join(rows) + "\n")
+    (ROOT / "src/native/python/src/unassigned.txt").write_text("\n".join(rows) + "\n")
 
 
 if __name__ == "__main__":

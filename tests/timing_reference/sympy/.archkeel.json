@@ -1,0 +1,28 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "sympy",
+  "responsibilities": [
+    "TODO"
+  ],
+  "rules": [
+    {
+      "id": "ASSIGNMENT-COMPLETE",
+      "kind": "complete_assignment",
+      "source": "sympy",
+      "rationale": "TODO: say why this rule holds.",
+      "provenance": [
+        "docs/architecture/architecture.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "COMPONENT-NO-CYCLES",
+      "kind": "no_component_cycles",
+      "rationale": "TODO: say why this rule holds.",
+      "provenance": [
+        "docs/architecture/architecture.md"
+      ],
+      "decided_by": "architect"
+    }
+  ]
+}

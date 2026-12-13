@@ -8,10 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import jsonschema
 import pytest
 
-from archkeel.explorer_story_spec import _validate
+from archkeel.explorer_story_spec import validate_story_spec
 
 ROOT = Path(__file__).parents[1]
 
@@ -36,8 +35,7 @@ def test_real_skill_install_creates_a_valid_example_and_preserves_edits(
     template, example = folder / "story.md", folder / "example.story.json"
     assert template.is_file()
     spec = json.loads(example.read_text())
-    _validate(spec)
-    jsonschema.validate(spec, json.loads((ROOT / "schema/view-spec.schema.json").read_text()))
+    validate_story_spec(spec)
     assert not (tmp_path / ".archkeel" / "stories").exists()
     template.write_text("User guidance")
     example.write_text("User example")

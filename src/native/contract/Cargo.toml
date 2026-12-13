@@ -1,0 +1,29 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "archkeel-contract"
+description = "The contract parser of Archkeel: contract bytes in, a typed and closed contract out (AD-359)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The core's scan tests count calls at the parser entry, including calls for mounts.
+test-parse-count = []
+# A marker-6 tree builder for the Rust test crates. Not a default feature: only dev-dependencies enable it.
+test-support = []
+
+# AD-359: the crate does not depend on archkeel-facts, so a Target id can never be a source id.
+[dependencies]
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+unicode-ident.workspace = true
+
+[lints]
+workspace = true

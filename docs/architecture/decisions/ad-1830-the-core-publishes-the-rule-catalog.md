@@ -2,6 +2,9 @@
 
 Status: accepted for M2.3 / NEW-18 (2026-11-30).
 
+[AD-2622](ad-2622-preflight-system-contracts-and-publish-capability-limits.md)
+adds the loader's admission conditions to catalog version 2.
+
 ## Decision
 
 `archkeel rules --json` returns the catalog of the installed core. `archkeel rules` prints a short

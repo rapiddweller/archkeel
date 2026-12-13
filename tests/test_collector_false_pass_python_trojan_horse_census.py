@@ -52,7 +52,7 @@ def _verdict(
     root = tmp_path / "repo"
     root.mkdir()
     files = {**LIBRARY, "tools/run.py": script + ENTRY}
-    build(root, Plant("loader", CONSUMER, ("app.lib.pub",), files))
+    build(root, Plant("loader", CONSUMER, ("app.lib:f",), files))
     truth = subprocess.run(
         ["python3.12", "-I", "-c", PREPARE], cwd=root, capture_output=True, text=True
     )
@@ -150,7 +150,7 @@ def _dependency(
     root = tmp_path / "repo"
     root.mkdir()
     build(root, Plant("census", consumer, ("app.lib",), LIB))
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     contract["rules"] = [FORBIDDEN]
     path.write_text(json.dumps(contract))
@@ -294,7 +294,7 @@ def test_a_runtime_read_keeps_its_gap(
     expected: tuple[str, int],
 ) -> None:
     verdict, gaps = _dependency(tmp_path, release_core, monkeypatch, S2_CLEAR[detail], False)
-    assert verdict == "UNKNOWN", gaps
+    assert verdict == "FAIL", gaps
     assert expected in gaps
 
 
@@ -304,6 +304,6 @@ def test_a_local_annotation_is_not_a_runtime_read(
     verdict, gaps = _dependency(
         tmp_path, release_core, monkeypatch, S2_CLEAR["types.CodeType"], False
     )
-    assert verdict == "UNKNOWN", gaps
+    assert verdict == "FAIL", gaps
     assert ("types.CodeType", 1) in gaps
     assert not any(found == "types.CodeType" and line > 1 for found, line in gaps)

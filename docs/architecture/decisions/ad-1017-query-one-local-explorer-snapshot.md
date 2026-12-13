@@ -25,13 +25,13 @@ collector definition IDs. Member coverage comes from each class inventory.
 
 `cli/core_explorer.py` serves the whiteboard. `explorer_store.py` publishes snapshots.
 `explorer_queries.py` reads them. `explorer_mcp.py` exposes these reads over stdio.
-`explorer_boundaries.py` records source hints for cross-language navigation.
+The source hints for cross-language navigation are superseded by AD-2415.
 
 With no Archkeel configuration, Studio uses the existing layout discovery in a private
 copy of the Git working tree. Generated scanner inputs stay in that copy. The board
 shows measured languages and counts. The inspector lists resolved external imports.
-The report serves its gap evidence on demand. It retains up to 64 MiB of rendered
-report and gap data in memory and renders larger reports again when requested.
+The report serves its gap evidence on demand. See
+[AD-3025](ad-3025-explorer-serves-the-report-from-its-verification.md) for report publication and caching.
 
 Studio chat uses the signed-in Codex CLI to propose a view spec from bounded snapshot
 facts. The storyboard checks each step before display (AD-291). The browser and MCP
@@ -44,8 +44,9 @@ Map groups follow source directories, component ownership and declared layers.
 A call between two modules links to an observed symbol call. A call with no resolved
 target contributes to the source count and has no destination on the map.
 
-The Modules view groups children under their parent. A dense branch opens in its own scope.
-The browser and MCP can request the same hierarchy from the map query.
+The map groups children under their parent. A dense branch opens in its own scope.
+The browser and MCP can request the same hierarchy from the map query. See
+[AD-3029](ad-3029-page-the-result-of-a-complete-studio-scope.md) for map paging.
 The map counts each recorded call site once per ancestor and shows how many targets remain
 unresolved. Story lanes use the module of each function. A database badge links to a
 recorded connection expression. The badge states when the binding is unknown.

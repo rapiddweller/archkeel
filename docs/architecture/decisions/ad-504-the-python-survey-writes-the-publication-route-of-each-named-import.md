@@ -3,6 +3,8 @@
 **Status.** Proposed. Part of #880. It amends AD-450 (the survey states no interface) and AD-500. AD-708 closes its first open false PASS (a use through a public module object).
 The hygiene checks `interface.*` follow in a second change.
 
+AD-2210 changes the written-entry check and keeps runtime effects separate from the route.
+
 **Reason.** `interface_boundary` on Python was UNKNOWN for each rule: the linked survey stated
 `interface_boundary: Unsupported`. Release 4.0.1 decides it (M-review-workflow: 12 PASS). The core
 decides this rule for TypeScript from one seam: import records with `symbol` and `reexport_chain`,

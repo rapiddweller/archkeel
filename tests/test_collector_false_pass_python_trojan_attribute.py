@@ -244,14 +244,13 @@ def _root(tmp: Path, source: str, version: str = "2.2.0", declared: list | None 
     root = tmp / "repo"
     root.mkdir(parents=True)
     build(root, Plant("trojan", source, ("app.lib",), {"src/app/lib/__init__.py": "value = 1\n"}))
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     forbidden = rule("NO-LIB", "forbidden_dependency", source="app.consumer", target="app.lib")
     forbidden["include_type_checking"] = True
     forbidden["provenance"] = ["docs/target.md"]
     contract["rules"] = [forbidden]
     if declared is not None:
-        contract["schema_version"] = version
         contract["declarations"] = {"trojan_horse_reach": declared}
     path.write_text(json.dumps(contract))
     return root
@@ -317,19 +316,26 @@ def test_isinstance_after_a_local_annotation_keeps_the_runtime_read(
     root = _root(tmp_path, source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    # AD-1800, AD-2280: the door row is PASS; the one open window is linked to it and fails its
+    # acceptance rule.
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert frame["rule_windows"]["NO-LIB"]["ids"] == [window["id"]], frame
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
-    assert {"path": "src/app/consumer.py", "line": 5} in sites
+    assert ("src/app/consumer.py", 5) in {(site["path"], site["line"]) for site in sites}
 
 
-def test_a_declared_trojan_horse_site_passes_under_its_declaration(
+def test_a_declaration_does_not_close_an_attribute_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = "def read(n):\n    return getattr(read, n)\n"
     root = _root(tmp_path / "a", source)
     assert not _loads_lib(root)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
 
     declared = [
         {
@@ -345,5 +351,6 @@ def test_a_declared_trojan_horse_site_passes_under_its_declaration(
     ]
     root = _root(tmp_path / "b", source, "3.20.0", declared)
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert runtime_status(frame, "NO-LIB") == "FAIL", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
     assert frame["trojan_horse_reach"][0]["id"] == "T-1", frame

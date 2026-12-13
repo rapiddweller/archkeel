@@ -1,0 +1,49 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "repositories",
+  "responsibilities": [
+    "Coordinate demo service reads with local caches while implementing domain ports."
+  ],
+  "modules": [
+    "shop.data.repositories.cached_catalog_repository",
+    "shop.data.repositories.memory_order_repository"
+  ],
+  "requires": [
+    {
+      "component": "services",
+      "rationale": "Read and persist values through the service boundary.",
+      "through": [],
+      "modules": [
+        "shop.data.services.demo_backend",
+        "shop.data.services.memory_store"
+      ]
+    },
+    {
+      "component": "domain-catalog",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.catalog.catalog_repository",
+        "shop.domain.catalog.product"
+      ]
+    },
+    {
+      "component": "domain-orders",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.orders.order",
+        "shop.domain.orders.order_repository"
+      ]
+    },
+    {
+      "component": "domain-checkout",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.checkout.place_order",
+        "shop.domain.checkout.shop_status"
+      ]
+    }
+  ]
+}

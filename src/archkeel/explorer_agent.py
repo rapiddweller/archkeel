@@ -11,8 +11,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .cli.story_model import ask_story_model
-from .explorer_store import open_snapshot
+from .explorer.snapshot.store import open_snapshot
 from .explorer_stories import read_story, save_story
+from .explorer_story_spec import build_spec
 
 _TEMPLATE_LIMIT = 16 * 1024
 
@@ -131,6 +132,10 @@ def _facts(
         saved_root = db.execute("SELECT root FROM analysis").fetchone()[0]
         if Path(saved_root) != root.resolve():
             raise ValueError("The snapshot belongs to another repository")
+        if db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='contract_revision'"
+        ).fetchone():
+            raise ValueError("Stories are not available without collected evidence")
         identity = db.execute("SELECT source, contract FROM snapshot WHERE complete=1").fetchone()
         nodes, calls = _call_facts(db, _frontier(db, element, question))
         return {"source_digest": identity[0], "contract_digest": identity[1]}, nodes, calls
@@ -175,22 +180,16 @@ def _story_spec(
             for step in prepared:
                 step.setdefault("chapter", chapters["Flow"])
     title = answer["title"]
-    spec: dict[str, object] = {
-        "schema_version": "1.2.0",
-        "title": title,
-        "snapshot": identity,
-        "nodes": list(dict.fromkeys(step["node"] for step in prepared)),
-        "steps": prepared,
-        "story": {
-            "id": "story-" + uuid.uuid4().hex,
-            "title": title,
-            "chapters": [{"id": id, "title": name} for name, id in chapters.items()],
-        },
-    }
-    return spec
+    return build_spec(
+        "story-" + uuid.uuid4().hex,
+        title,
+        identity,
+        prepared,
+        [{"id": id, "title": name} for name, id in chapters.items()],
+    )
 
 
-def _create_story(
+def create_story(
     root: Path,
     snapshot: Path,
     prompt: str,

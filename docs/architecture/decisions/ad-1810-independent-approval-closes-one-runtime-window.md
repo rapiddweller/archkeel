@@ -1,5 +1,12 @@
 # AD-1810: A contract decision closes one runtime window
 
+Superseded in part by AD-2260 (window semantics).
+
+The owner target D10 and D15 supersedes the agent-approval permission below.
+An eligible independent human must approve. Equal role strings can name distinct
+people; role strings and content digests do not prove identity or authority.
+The current path has no established binding to trusted human authority.
+
 Status: accepted (owner decision, 2026-11-30). This revises D2: the contract holds the approval.
 
 ## Entry and trust

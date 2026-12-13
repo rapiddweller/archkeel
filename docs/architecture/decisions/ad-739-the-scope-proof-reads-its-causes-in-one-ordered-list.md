@@ -3,6 +3,8 @@
 Status: accepted (owner order, #1451 Wave 5, F9). Structural: no verdict and no reason text changes.
 Part of #880.
 
+Superseded in part by [AD-3035](ad-3035-independent-eval-holds-survive-together.md). The first hold remains the primary reason. The receipt keeps all independent holds.
+
 `Scope::complete` (the proof of one rule) and `Scope::run` (the proof of the whole run) each walked
 their own list of the sources of doubt: the scope state, a profile limit, a gap that states its effect,
 a kept pair gap, the gaps that the drop rule drops, a dynamic import and the receipt of the rule. The

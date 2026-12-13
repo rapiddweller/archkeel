@@ -1,0 +1,1986 @@
+{
+ "maps": {
+  "component:system": {
+   "items": [
+    {
+     "id": "component:core",
+     "path": "core",
+     "parent": "component:system",
+     "name": "core",
+     "responsibilities": [
+      "Compose measurement, modeling and evaluation."
+     ],
+     "forbidden_responsibilities": [
+      "Resolve language facts.",
+      "Decide conformance."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "contract",
+      "verify",
+      "published_frame"
+     ],
+     "scan": null,
+     "contract_path": "core/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "core",
+     "public_names": [
+      {
+       "identity": "contract",
+       "display_name": "contract"
+      },
+      {
+       "identity": "verify",
+       "display_name": "verify"
+      },
+      {
+       "identity": "published_frame",
+       "display_name": "published_frame"
+      }
+     ],
+     "open_target": "map",
+     "has_children": true
+    },
+    {
+     "id": "component:report-explorer",
+     "path": "report-explorer",
+     "parent": "component:system",
+     "name": "report-explorer",
+     "responsibilities": [
+      "Present an existing published result offline."
+     ],
+     "forbidden_responsibilities": [
+      "Run another verification."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "render"
+     ],
+     "scan": null,
+     "contract_path": "report-explorer/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "report-explorer",
+     "public_names": [
+      {
+       "identity": "render",
+       "display_name": "render"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:shell",
+     "path": "shell",
+     "parent": "component:system",
+     "name": "shell",
+     "responsibilities": [
+      "Provide CLI, Studio HTTP and MCP adapters."
+     ],
+     "forbidden_responsibilities": [
+      "Interpret architecture policy."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "cli",
+      "http",
+      "mcp"
+     ],
+     "scan": null,
+     "contract_path": "shell/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "shell",
+     "public_names": [
+      {
+       "identity": "cli",
+       "display_name": "cli"
+      },
+      {
+       "identity": "http",
+       "display_name": "http"
+      },
+      {
+       "identity": "mcp",
+       "display_name": "mcp"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:studio",
+     "path": "studio",
+     "parent": "component:system",
+     "name": "studio",
+     "responsibilities": [
+      "Explore and author architecture."
+     ],
+     "forbidden_responsibilities": [
+      "Decide conformance."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "studio"
+     ],
+     "scan": null,
+     "contract_path": "studio/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "studio",
+     "public_names": [
+      {
+       "identity": "studio",
+       "display_name": "studio"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    }
+   ],
+   "stubs": [],
+   "edges": [
+    {
+     "id": "relation:requires:[\"008b2149f75a474f33b3af792b9e101f9e8704ad0b4fe4d8772d9c3f0d6cd9aa\",0]",
+     "relation_id": "relation:requires:[\"008b2149f75a474f33b3af792b9e101f9e8704ad0b4fe4d8772d9c3f0d6cd9aa\",0]",
+     "aggregate_id": "[\"component:system\",\"components\",\"\",\"component:core\",\"component:core\",\"requires\",\"declared\"]",
+     "source": "component:core",
+     "target": "component:core",
+     "count": 18,
+     "kind": "requires",
+     "resolution": "declared",
+     "aggregate": true,
+     "target_name": "collect",
+     "scope_class": "internal",
+     "origin": "declared",
+     "drawn": false
+    },
+    {
+     "source": "component:report-explorer",
+     "target": "component:core",
+     "rationale": "Consume the published result format.",
+     "through": [
+      "published_frame"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"8bf6e1dd1069263e0e6c225ca8cd74ad0c867377f944673720c9e6d0fb53cb1e\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "report-explorer",
+     "target_name": "core",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:studio",
+     "target": "component:shell",
+     "rationale": "Shared Target and authoring query API.",
+     "through": [
+      "http"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"9ea3b3c1dbed7f515b3acc34892bf5fa93ea90d5c1171832cd640bca4a452494\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "studio",
+     "target_name": "shell",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:shell",
+     "target": "component:core",
+     "rationale": "Submit typed requests.",
+     "through": [
+      "contract",
+      "verify"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"c5ba7e353ef7083975fa1f716d24359037d1c2006b43a56a851b4c7dcc673e68\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "shell",
+     "target_name": "core",
+     "scope_class": "internal",
+     "drawn": true
+    }
+   ]
+  },
+  "component:core": {
+   "items": [
+    {
+     "id": "component:collect",
+     "path": "core/collect",
+     "parent": "component:core",
+     "name": "collect",
+     "responsibilities": [
+      "Run the selected language producer."
+     ],
+     "forbidden_responsibilities": [],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "collect"
+     ],
+     "scan": null,
+     "contract_path": "core/collect/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "collect",
+     "public_names": [
+      {
+       "identity": "collect",
+       "display_name": "collect"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:contract",
+     "path": "core/contract",
+     "parent": "component:core",
+     "name": "contract",
+     "responsibilities": [
+      "Own architecture intent and validation."
+     ],
+     "forbidden_responsibilities": [
+      "Collect source evidence."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "read",
+      "validate",
+      "apply"
+     ],
+     "scan": null,
+     "contract_path": "core/contract/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "contract",
+     "public_names": [
+      {
+       "identity": "read",
+       "display_name": "read"
+      },
+      {
+       "identity": "validate",
+       "display_name": "validate"
+      },
+      {
+       "identity": "apply",
+       "display_name": "apply"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:eval",
+     "path": "core/eval",
+     "parent": "component:core",
+     "name": "eval",
+     "responsibilities": [
+      "Decide architecture conformance."
+     ],
+     "forbidden_responsibilities": [
+      "Reconstruct source facts."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "evaluate"
+     ],
+     "scan": null,
+     "contract_path": "core/eval/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "eval",
+     "public_names": [
+      {
+       "identity": "evaluate",
+       "display_name": "evaluate"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:facts",
+     "path": "core/facts",
+     "parent": "component:core",
+     "name": "facts",
+     "responsibilities": [
+      "Own the common observation vocabulary."
+     ],
+     "forbidden_responsibilities": [],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "Reply",
+      "Fact",
+      "Coverage"
+     ],
+     "scan": null,
+     "contract_path": "core/facts/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "facts",
+     "public_names": [
+      {
+       "identity": "Reply",
+       "display_name": "Reply"
+      },
+      {
+       "identity": "Fact",
+       "display_name": "Fact"
+      },
+      {
+       "identity": "Coverage",
+       "display_name": "Coverage"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:model",
+     "path": "core/model",
+     "parent": "component:core",
+     "name": "model",
+     "responsibilities": [
+      "Assign ownership and derive observed topology."
+     ],
+     "forbidden_responsibilities": [
+      "Decide grant or rule conformance."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "assemble",
+      "owner_of"
+     ],
+     "scan": null,
+     "contract_path": "core/model/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "model",
+     "public_names": [
+      {
+       "identity": "assemble",
+       "display_name": "assemble"
+      },
+      {
+       "identity": "owner_of",
+       "display_name": "owner_of"
+      }
+     ],
+     "open_target": "map",
+     "has_children": true
+    },
+    {
+     "id": "component:orchestration",
+     "path": "core/orchestration",
+     "parent": "component:core",
+     "name": "orchestration",
+     "responsibilities": [
+      "Coordinate one requested operation."
+     ],
+     "forbidden_responsibilities": [],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "execute"
+     ],
+     "scan": null,
+     "contract_path": "core/orchestration/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "orchestration",
+     "public_names": [
+      {
+       "identity": "execute",
+       "display_name": "execute"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:publisher",
+     "path": "core/publisher",
+     "parent": "component:core",
+     "name": "publisher",
+     "responsibilities": [
+      "Publish the result without changing its meaning."
+     ],
+     "forbidden_responsibilities": [
+      "Rescan or decide a verdict."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "publish"
+     ],
+     "scan": null,
+     "contract_path": "core/publisher/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "publisher",
+     "public_names": [
+      {
+       "identity": "publish",
+       "display_name": "publish"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:store",
+     "path": "core/store",
+     "parent": "component:core",
+     "name": "store",
+     "responsibilities": [
+      "Admit and bind evidence."
+     ],
+     "forbidden_responsibilities": [],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "admit"
+     ],
+     "scan": null,
+     "contract_path": "core/store/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "store",
+     "public_names": [
+      {
+       "identity": "admit",
+       "display_name": "admit"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    }
+   ],
+   "stubs": [
+    {
+     "id": "component:report-explorer",
+     "path": "report-explorer",
+     "parent": "component:system",
+     "name": "report-explorer",
+     "responsibilities": [
+      "Present an existing published result offline."
+     ],
+     "forbidden_responsibilities": [
+      "Run another verification."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "render"
+     ],
+     "scan": null,
+     "contract_path": "report-explorer/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "stub": true,
+     "context": [
+      {
+       "id": "component:system",
+       "name": "archkeel-target",
+       "kind": "component",
+       "parent": "system",
+       "source": null,
+       "language": null,
+       "display_name": "archkeel-target"
+      }
+     ],
+     "display_name": "report-explorer",
+     "public_names": [
+      {
+       "identity": "render",
+       "display_name": "render"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false,
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null
+    },
+    {
+     "id": "component:shell",
+     "path": "shell",
+     "parent": "component:system",
+     "name": "shell",
+     "responsibilities": [
+      "Provide CLI, Studio HTTP and MCP adapters."
+     ],
+     "forbidden_responsibilities": [
+      "Interpret architecture policy."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "cli",
+      "http",
+      "mcp"
+     ],
+     "scan": null,
+     "contract_path": "shell/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "stub": true,
+     "context": [
+      {
+       "id": "component:system",
+       "name": "archkeel-target",
+       "kind": "component",
+       "parent": "system",
+       "source": null,
+       "language": null,
+       "display_name": "archkeel-target"
+      }
+     ],
+     "display_name": "shell",
+     "public_names": [
+      {
+       "identity": "cli",
+       "display_name": "cli"
+      },
+      {
+       "identity": "http",
+       "display_name": "http"
+      },
+      {
+       "identity": "mcp",
+       "display_name": "mcp"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false,
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null
+    }
+   ],
+   "edges": [
+    {
+     "source": "component:orchestration",
+     "target": "component:collect",
+     "rationale": "Request measurements.",
+     "through": [
+      "collect"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"008b2149f75a474f33b3af792b9e101f9e8704ad0b4fe4d8772d9c3f0d6cd9aa\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "orchestration",
+     "target_name": "collect",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:orchestration",
+     "target": "component:eval",
+     "rationale": "Request a verdict.",
+     "through": [
+      "evaluate"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"09ca43a3e97db7ee4ce852f9875b957c2b0b5478cebef308d63686aa946e795f\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "orchestration",
+     "target_name": "eval",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "id": "relation:requires:[\"0aff039c60ce8be02090e5ebb33143358abde644446e11346a732305c4ad9668\",0]",
+     "relation_id": "relation:requires:[\"0aff039c60ce8be02090e5ebb33143358abde644446e11346a732305c4ad9668\",0]",
+     "aggregate_id": "[\"component:core\",\"components\",\"\",\"component:model\",\"component:model\",\"requires\",\"declared\"]",
+     "source": "component:model",
+     "target": "component:model",
+     "count": 3,
+     "kind": "requires",
+     "resolution": "declared",
+     "aggregate": true,
+     "target_name": "assembly",
+     "scope_class": "internal",
+     "origin": "declared",
+     "drawn": false
+    },
+    {
+     "source": "component:orchestration",
+     "target": "component:publisher",
+     "rationale": "Publish completed result.",
+     "through": [
+      "publish"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"155056aa61925a5c87b36e979a5d71a897af6344c7c0b7d338fe345e4f4ec2f4\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "orchestration",
+     "target_name": "publisher",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "id": "relation:requires:[\"1e76480a16ac547b5d1a2a63902206221b8ce96474082afcc339753aebd015e4\",0]",
+     "relation_id": "relation:requires:[\"1e76480a16ac547b5d1a2a63902206221b8ce96474082afcc339753aebd015e4\",0]",
+     "aggregate_id": "[\"component:core\",\"components\",\"\",\"component:model\",\"component:facts\",\"requires\",\"declared\"]",
+     "source": "component:model",
+     "target": "component:facts",
+     "count": 3,
+     "kind": "requires",
+     "resolution": "declared",
+     "aggregate": true,
+     "target_name": "facts",
+     "scope_class": "internal",
+     "origin": "declared",
+     "drawn": true
+    },
+    {
+     "source": "component:orchestration",
+     "target": "component:model",
+     "rationale": "Assemble observations.",
+     "through": [
+      "assemble"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"26f42b51e231ba68f2bd54a610c9d3506bb8cf1a3ab81ad0233ee36afad88cea\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "orchestration",
+     "target_name": "model",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:publisher",
+     "target": "component:eval",
+     "rationale": "Consume decided result.",
+     "through": [
+      "evaluate"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"3e9d4f1a474e30bffae334c2b81f091634f708c4efeb10eff680cbffd89b7aee\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "publisher",
+     "target_name": "eval",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "id": "relation:requires:[\"416d924eca1e17f567c31c17cf937655641532f193c2c89d138195c2ee5e9ce1\",0]",
+     "relation_id": "relation:requires:[\"416d924eca1e17f567c31c17cf937655641532f193c2c89d138195c2ee5e9ce1\",0]",
+     "aggregate_id": "[\"component:core\",\"components\",\"\",\"component:model\",\"component:contract\",\"requires\",\"declared\"]",
+     "source": "component:model",
+     "target": "component:contract",
+     "count": 2,
+     "kind": "requires",
+     "resolution": "declared",
+     "aggregate": true,
+     "target_name": "contract",
+     "scope_class": "internal",
+     "origin": "declared",
+     "drawn": true
+    },
+    {
+     "source": "component:store",
+     "target": "component:facts",
+     "rationale": "Validate typed records.",
+     "through": [],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"48364a2daac3507172cd08187e787428aceb1686c02b1aa01faf214fc33e4676\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "store",
+     "target_name": "facts",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:eval",
+     "target": "component:model",
+     "rationale": "Use observed ownership and relations.",
+     "through": [
+      "owner_of"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"60db805aa907bab4c789188a8dd6caa87293e321ca0da939f5641517c8323a2c\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "eval",
+     "target_name": "model",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:collect",
+     "target": "component:store",
+     "rationale": "Admit producer facts.",
+     "through": [
+      "admit"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"64b4b924c4ab8d87560f630b7e9df7b899c6d1ce0271a9dadba37dec37ad644c\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "collect",
+     "target_name": "store",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:report-explorer",
+     "target": "component:core",
+     "rationale": "Consume the published result format.",
+     "through": [
+      "published_frame"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"8bf6e1dd1069263e0e6c225ca8cd74ad0c867377f944673720c9e6d0fb53cb1e\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "report-explorer",
+     "target_name": "core",
+     "scope_class": "boundary",
+     "drawn": false
+    },
+    {
+     "source": "component:orchestration",
+     "target": "component:contract",
+     "rationale": "Load validated intent.",
+     "through": [
+      "read"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"9f070c2e56333ac6e86b40e695266a1903ee1fba0367f23fe6a5aba30f956ab6\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "orchestration",
+     "target_name": "contract",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:shell",
+     "target": "component:core",
+     "rationale": "Submit typed requests.",
+     "through": [
+      "contract",
+      "verify"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"c5ba7e353ef7083975fa1f716d24359037d1c2006b43a56a851b4c7dcc673e68\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "shell",
+     "target_name": "core",
+     "scope_class": "boundary",
+     "drawn": false
+    },
+    {
+     "source": "component:publisher",
+     "target": "component:model",
+     "rationale": "Project observed topology.",
+     "through": [
+      "owner_of"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"ce53fc02c62ae70ee2b5f39f4bfb7a37b4ce22c02359ea05fa5dc8986155941b\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "publisher",
+     "target_name": "model",
+     "scope_class": "internal",
+     "drawn": true
+    }
+   ]
+  },
+  "component:model": {
+   "items": [
+    {
+     "id": "component:assembly",
+     "path": "core/model/assembly",
+     "parent": "component:model",
+     "name": "assembly",
+     "responsibilities": [
+      "Assign source owners and topology."
+     ],
+     "forbidden_responsibilities": [],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "assemble",
+      "owner_of"
+     ],
+     "scan": null,
+     "contract_path": "core/model/assembly/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "assembly",
+     "public_names": [
+      {
+       "identity": "assemble",
+       "display_name": "assemble"
+      },
+      {
+       "identity": "owner_of",
+       "display_name": "owner_of"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:coverage",
+     "path": "core/model/coverage",
+     "parent": "component:model",
+     "name": "coverage",
+     "responsibilities": [
+      "Preserve what was actually measured."
+     ],
+     "forbidden_responsibilities": [
+      "Infer absence from missing evidence."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "coverage"
+     ],
+     "scan": null,
+     "contract_path": "core/model/coverage/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "coverage",
+     "public_names": [
+      {
+       "identity": "coverage",
+       "display_name": "coverage"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    },
+    {
+     "id": "component:inventory",
+     "path": "core/model/inventory",
+     "parent": "component:model",
+     "name": "inventory",
+     "responsibilities": [
+      "Expose measured entities and relations."
+     ],
+     "forbidden_responsibilities": [],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "inventory"
+     ],
+     "scan": null,
+     "contract_path": "core/model/inventory/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null,
+     "display_name": "inventory",
+     "public_names": [
+      {
+       "identity": "inventory",
+       "display_name": "inventory"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false
+    }
+   ],
+   "stubs": [
+    {
+     "id": "component:contract",
+     "path": "core/contract",
+     "parent": "component:core",
+     "name": "contract",
+     "responsibilities": [
+      "Own architecture intent and validation."
+     ],
+     "forbidden_responsibilities": [
+      "Collect source evidence."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "read",
+      "validate",
+      "apply"
+     ],
+     "scan": null,
+     "contract_path": "core/contract/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "stub": true,
+     "context": [
+      {
+       "id": "component:system",
+       "name": "archkeel-target",
+       "kind": "component",
+       "parent": "system",
+       "source": null,
+       "language": null,
+       "display_name": "archkeel-target"
+      },
+      {
+       "id": "component:core",
+       "name": "core",
+       "kind": "component",
+       "parent": "component:system",
+       "source": null,
+       "language": null,
+       "display_name": "core"
+      }
+     ],
+     "display_name": "contract",
+     "public_names": [
+      {
+       "identity": "read",
+       "display_name": "read"
+      },
+      {
+       "identity": "validate",
+       "display_name": "validate"
+      },
+      {
+       "identity": "apply",
+       "display_name": "apply"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false,
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null
+    },
+    {
+     "id": "component:eval",
+     "path": "core/eval",
+     "parent": "component:core",
+     "name": "eval",
+     "responsibilities": [
+      "Decide architecture conformance."
+     ],
+     "forbidden_responsibilities": [
+      "Reconstruct source facts."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "evaluate"
+     ],
+     "scan": null,
+     "contract_path": "core/eval/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "stub": true,
+     "context": [
+      {
+       "id": "component:system",
+       "name": "archkeel-target",
+       "kind": "component",
+       "parent": "system",
+       "source": null,
+       "language": null,
+       "display_name": "archkeel-target"
+      },
+      {
+       "id": "component:core",
+       "name": "core",
+       "kind": "component",
+       "parent": "component:system",
+       "source": null,
+       "language": null,
+       "display_name": "core"
+      }
+     ],
+     "display_name": "eval",
+     "public_names": [
+      {
+       "identity": "evaluate",
+       "display_name": "evaluate"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false,
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null
+    },
+    {
+     "id": "component:facts",
+     "path": "core/facts",
+     "parent": "component:core",
+     "name": "facts",
+     "responsibilities": [
+      "Own the common observation vocabulary."
+     ],
+     "forbidden_responsibilities": [],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "Reply",
+      "Fact",
+      "Coverage"
+     ],
+     "scan": null,
+     "contract_path": "core/facts/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "stub": true,
+     "context": [
+      {
+       "id": "component:system",
+       "name": "archkeel-target",
+       "kind": "component",
+       "parent": "system",
+       "source": null,
+       "language": null,
+       "display_name": "archkeel-target"
+      },
+      {
+       "id": "component:core",
+       "name": "core",
+       "kind": "component",
+       "parent": "component:system",
+       "source": null,
+       "language": null,
+       "display_name": "core"
+      }
+     ],
+     "display_name": "facts",
+     "public_names": [
+      {
+       "identity": "Reply",
+       "display_name": "Reply"
+      },
+      {
+       "identity": "Fact",
+       "display_name": "Fact"
+      },
+      {
+       "identity": "Coverage",
+       "display_name": "Coverage"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false,
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null
+    },
+    {
+     "id": "component:orchestration",
+     "path": "core/orchestration",
+     "parent": "component:core",
+     "name": "orchestration",
+     "responsibilities": [
+      "Coordinate one requested operation."
+     ],
+     "forbidden_responsibilities": [],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "execute"
+     ],
+     "scan": null,
+     "contract_path": "core/orchestration/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "stub": true,
+     "context": [
+      {
+       "id": "component:system",
+       "name": "archkeel-target",
+       "kind": "component",
+       "parent": "system",
+       "source": null,
+       "language": null,
+       "display_name": "archkeel-target"
+      },
+      {
+       "id": "component:core",
+       "name": "core",
+       "kind": "component",
+       "parent": "component:system",
+       "source": null,
+       "language": null,
+       "display_name": "core"
+      }
+     ],
+     "display_name": "orchestration",
+     "public_names": [
+      {
+       "identity": "execute",
+       "display_name": "execute"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false,
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null
+    },
+    {
+     "id": "component:publisher",
+     "path": "core/publisher",
+     "parent": "component:core",
+     "name": "publisher",
+     "responsibilities": [
+      "Publish the result without changing its meaning."
+     ],
+     "forbidden_responsibilities": [
+      "Rescan or decide a verdict."
+     ],
+     "layer": null,
+     "is_planned": false,
+     "planned": null,
+     "decided_by": null,
+     "public": [
+      "publish"
+     ],
+     "scan": null,
+     "contract_path": "core/publisher/.archkeel.json",
+     "language": null,
+     "languages": [],
+     "language_unknown": true,
+     "part_ownership": "unknown",
+     "part_candidates": [],
+     "kind": "component",
+     "stub": true,
+     "context": [
+      {
+       "id": "component:system",
+       "name": "archkeel-target",
+       "kind": "component",
+       "parent": "system",
+       "source": null,
+       "language": null,
+       "display_name": "archkeel-target"
+      },
+      {
+       "id": "component:core",
+       "name": "core",
+       "kind": "component",
+       "parent": "component:system",
+       "source": null,
+       "language": null,
+       "display_name": "core"
+      }
+     ],
+     "display_name": "publisher",
+     "public_names": [
+      {
+       "identity": "publish",
+       "display_name": "publish"
+      }
+     ],
+     "open_target": "map",
+     "has_children": false,
+     "module_count": null,
+     "recorded_calls": null,
+     "unresolved_calls": null
+    }
+   ],
+   "edges": [
+    {
+     "source": "component:model",
+     "target": "component:assembly",
+     "rationale": "Delegate internal model assembly.",
+     "through": [
+      "assemble",
+      "owner_of"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"0aff039c60ce8be02090e5ebb33143358abde644446e11346a732305c4ad9668\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "model",
+     "target_name": "assembly",
+     "scope_class": "internal",
+     "drawn": false
+    },
+    {
+     "source": "component:inventory",
+     "target": "component:facts",
+     "rationale": "Read typed observation records.",
+     "through": [],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"1e76480a16ac547b5d1a2a63902206221b8ce96474082afcc339753aebd015e4\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "inventory",
+     "target_name": "facts",
+     "scope_class": "boundary",
+     "drawn": true
+    },
+    {
+     "source": "component:orchestration",
+     "target": "component:model",
+     "rationale": "Assemble observations.",
+     "through": [
+      "assemble"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"26f42b51e231ba68f2bd54a610c9d3506bb8cf1a3ab81ad0233ee36afad88cea\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "orchestration",
+     "target_name": "model",
+     "scope_class": "boundary",
+     "drawn": false
+    },
+    {
+     "source": "component:assembly",
+     "target": "component:contract",
+     "rationale": "Use validated architecture intent.",
+     "through": [
+      "read"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"416d924eca1e17f567c31c17cf937655641532f193c2c89d138195c2ee5e9ce1\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "assembly",
+     "target_name": "contract",
+     "scope_class": "boundary",
+     "drawn": true
+    },
+    {
+     "source": "component:model",
+     "target": "component:facts",
+     "rationale": "Read admitted observations.",
+     "through": [],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"54e61463b21ab9744bac4155f668a3fb963b9c905e0448fd7da04130c0645a2a\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "model",
+     "target_name": "facts",
+     "scope_class": "boundary",
+     "drawn": false
+    },
+    {
+     "source": "component:eval",
+     "target": "component:model",
+     "rationale": "Use observed ownership and relations.",
+     "through": [
+      "owner_of"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"60db805aa907bab4c789188a8dd6caa87293e321ca0da939f5641517c8323a2c\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "eval",
+     "target_name": "model",
+     "scope_class": "boundary",
+     "drawn": false
+    },
+    {
+     "source": "component:assembly",
+     "target": "component:inventory",
+     "rationale": "Read observation inventory.",
+     "through": [
+      "inventory"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"73a31ada101608d338c6fec8824144fc324f89a5790daad75ff67c21db3c500b\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "assembly",
+     "target_name": "inventory",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:coverage",
+     "target": "component:facts",
+     "rationale": "Read coverage facts.",
+     "through": [],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"9306c61efb3853a3ad86e9f4c911a5c31abaafb713a21818c66046fa44695ae6\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "coverage",
+     "target_name": "facts",
+     "scope_class": "boundary",
+     "drawn": true
+    },
+    {
+     "source": "component:model",
+     "target": "component:contract",
+     "rationale": "Read validated intent.",
+     "through": [
+      "read"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"9c0d163bebec3d2184bf04a00179a139a9f280db495c34e464806a647fea75a3\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "model",
+     "target_name": "contract",
+     "scope_class": "boundary",
+     "drawn": false
+    },
+    {
+     "source": "component:assembly",
+     "target": "component:coverage",
+     "rationale": "Preserve collection coverage.",
+     "through": [
+      "coverage"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"ad958b40309cd97563367c69b8fc78b7b9c1a783d9c80b81b4bde0a8e78d6180\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "assembly",
+     "target_name": "coverage",
+     "scope_class": "internal",
+     "drawn": true
+    },
+    {
+     "source": "component:publisher",
+     "target": "component:model",
+     "rationale": "Project observed topology.",
+     "through": [
+      "owner_of"
+     ],
+     "decided_by": null,
+     "origin": "declared",
+     "id": "relation:requires:[\"ce53fc02c62ae70ee2b5f39f4bfb7a37b4ce22c02359ea05fa5dc8986155941b\",0]",
+     "kind": "requires",
+     "evidence": [],
+     "resolution": "declared",
+     "source_name": "publisher",
+     "target_name": "model",
+     "scope_class": "boundary",
+     "drawn": false
+    }
+   ]
+  }
+ },
+ "contracts": {
+  "component:system": {
+   "path": ".archkeel.json",
+   "node": {
+    "schema": "archkeel-contract-5",
+    "id": "system",
+    "responsibilities": [
+     "Define the ArchKeel architecture."
+    ],
+    "forbidden_responsibilities": [],
+    "public": [],
+    "requires": []
+   }
+  },
+  "component:core": {
+   "path": "core/.archkeel.json",
+   "node": {
+    "schema": "archkeel-contract-5",
+    "id": "core",
+    "responsibilities": [
+     "Compose measurement, modeling and evaluation."
+    ],
+    "forbidden_responsibilities": [
+     "Resolve language facts.",
+     "Decide conformance."
+    ],
+    "public": [
+     "contract",
+     "verify",
+     "published_frame"
+    ],
+    "requires": []
+   }
+  },
+  "component:model": {
+   "path": "core/model/.archkeel.json",
+   "node": {
+    "schema": "archkeel-contract-5",
+    "id": "model",
+    "responsibilities": [
+     "Assign ownership and derive observed topology."
+    ],
+    "forbidden_responsibilities": [
+     "Decide grant or rule conformance."
+    ],
+    "public": [
+     "assemble",
+     "owner_of"
+    ],
+    "requires": [
+     {
+      "component": "facts",
+      "rationale": "Read admitted observations."
+     },
+     {
+      "component": "contract",
+      "rationale": "Read validated intent.",
+      "through": [
+       "read"
+      ]
+     },
+     {
+      "component": "assembly",
+      "rationale": "Delegate internal model assembly.",
+      "through": [
+       "assemble",
+       "owner_of"
+      ]
+     }
+    ]
+   }
+  },
+  "component:orchestration": {
+   "path": "core/orchestration/.archkeel.json",
+   "node": {
+    "schema": "archkeel-contract-5",
+    "id": "orchestration",
+    "responsibilities": [
+     "Coordinate one requested operation."
+    ],
+    "forbidden_responsibilities": [],
+    "public": [
+     "execute"
+    ],
+    "requires": [
+     {
+      "component": "collect",
+      "rationale": "Request measurements.",
+      "through": [
+       "collect"
+      ]
+     },
+     {
+      "component": "contract",
+      "rationale": "Load validated intent.",
+      "through": [
+       "read"
+      ]
+     },
+     {
+      "component": "model",
+      "rationale": "Assemble observations.",
+      "through": [
+       "assemble"
+      ]
+     },
+     {
+      "component": "eval",
+      "rationale": "Request a verdict.",
+      "through": [
+       "evaluate"
+      ]
+     },
+     {
+      "component": "publisher",
+      "rationale": "Publish completed result.",
+      "through": [
+       "publish"
+      ]
+     }
+    ]
+   }
+  },
+  "component:eval": {
+   "path": "core/eval/.archkeel.json",
+   "node": {
+    "schema": "archkeel-contract-5",
+    "id": "eval",
+    "responsibilities": [
+     "Decide architecture conformance."
+    ],
+    "forbidden_responsibilities": [
+     "Reconstruct source facts."
+    ],
+    "public": [
+     "evaluate"
+    ],
+    "requires": [
+     {
+      "component": "model",
+      "rationale": "Use observed ownership and relations.",
+      "through": [
+       "owner_of"
+      ]
+     }
+    ]
+   }
+  },
+  "component:publisher": {
+   "path": "core/publisher/.archkeel.json",
+   "node": {
+    "schema": "archkeel-contract-5",
+    "id": "publisher",
+    "responsibilities": [
+     "Publish the result without changing its meaning."
+    ],
+    "forbidden_responsibilities": [
+     "Rescan or decide a verdict."
+    ],
+    "public": [
+     "publish"
+    ],
+    "requires": [
+     {
+      "component": "eval",
+      "rationale": "Consume decided result.",
+      "through": [
+       "evaluate"
+      ]
+     },
+     {
+      "component": "model",
+      "rationale": "Project observed topology.",
+      "through": [
+       "owner_of"
+      ]
+     }
+    ]
+   }
+  },
+  "component:facts": {
+   "path": "core/facts/.archkeel.json",
+   "node": {
+    "schema": "archkeel-contract-5",
+    "id": "facts",
+    "responsibilities": [
+     "Own the common observation vocabulary."
+    ],
+    "forbidden_responsibilities": [],
+    "public": [
+     "Reply",
+     "Fact",
+     "Coverage"
+    ],
+    "requires": []
+   }
+  },
+  "component:contract": {
+   "path": "core/contract/.archkeel.json",
+   "node": {
+    "schema": "archkeel-contract-5",
+    "id": "contract",
+    "responsibilities": [
+     "Own architecture intent and validation."
+    ],
+    "forbidden_responsibilities": [
+     "Collect source evidence."
+    ],
+    "public": [
+     "read",
+     "validate",
+     "apply"
+    ],
+    "requires": []
+   }
+  }
+ },
+ "system_item": {
+  "id": "component:system",
+  "path": "",
+  "parent": "system",
+  "name": "archkeel-target",
+  "responsibilities": [
+   "Define the ArchKeel architecture."
+  ],
+  "forbidden_responsibilities": [],
+  "layer": null,
+  "is_planned": false,
+  "planned": null,
+  "decided_by": null,
+  "public": [],
+  "scan": null,
+  "contract_path": ".archkeel.json",
+  "language": null,
+  "languages": [],
+  "language_unknown": true,
+  "part_ownership": "unknown",
+  "part_candidates": [],
+  "kind": "component",
+  "display_name": "archkeel-target",
+  "public_names": [],
+  "open_target": "map",
+  "has_children": true,
+  "module_count": null,
+  "recorded_calls": null,
+  "unresolved_calls": null
+ },
+ "declared_uml": {
+  "schema_version": "1.3.0",
+  "entities": [
+   {
+    "id": "evaluation",
+    "kind": "interface",
+    "qualified_name": "native.archkeel_eval.Evaluation",
+    "language": "rust",
+    "presence": "planned",
+    "responsibilities": [
+     "Decide a verdict for each rule of a model."
+    ],
+    "provenance": [
+     "README.md"
+    ]
+   },
+   {
+    "id": "evaluation-evaluate",
+    "kind": "method",
+    "qualified_name": "native.archkeel_eval.Evaluation.evaluate",
+    "language": "rust",
+    "parent_id": "evaluation",
+    "presence": "planned",
+    "responsibilities": [
+     "Return the outcome of each rule."
+    ],
+    "provenance": [
+     "README.md"
+    ],
+    "visibility": {
+     "kind": "public",
+     "basis": "declared"
+    },
+    "signature": {
+     "parameters": [
+      {
+       "name": "model",
+       "annotation": "&Model",
+       "kind": "positional"
+      },
+      {
+       "name": "hold",
+       "annotation": "Option<&Reason>",
+       "kind": "positional"
+      }
+     ],
+     "returns": "Vec<Outcome>"
+    }
+   },
+   {
+    "id": "type-model",
+    "kind": "class",
+    "qualified_name": "native.archkeel_model.model.Model",
+    "language": "rust",
+    "presence": "planned",
+    "responsibilities": [
+     "Hold the observed and declared facts."
+    ],
+    "provenance": [
+     "README.md"
+    ]
+   },
+   {
+    "id": "type-reason",
+    "kind": "class",
+    "qualified_name": "native.archkeel_model.reason.Reason",
+    "language": "rust",
+    "presence": "planned",
+    "responsibilities": [
+     "Name why a verdict is held."
+    ],
+    "provenance": [
+     "README.md"
+    ]
+   },
+   {
+    "id": "type-outcome",
+    "kind": "class",
+    "qualified_name": "native.archkeel_eval.decide.Outcome",
+    "language": "rust",
+    "presence": "planned",
+    "responsibilities": [
+     "Hold the verdict of one rule."
+    ],
+    "provenance": [
+     "README.md"
+    ]
+   }
+  ],
+  "relationships": [
+   {
+    "id": "eval-publishes-evaluation",
+    "kind": "publishes",
+    "source_id": "eval",
+    "target_id": "evaluation",
+    "provenance": [
+     "README.md"
+    ]
+   },
+   {
+    "id": "orchestration-calls-evaluate",
+    "kind": "calls",
+    "source_id": "orchestration",
+    "target_id": "evaluation-evaluate",
+    "provenance": [
+     "README.md"
+    ]
+   },
+   {
+    "id": "evaluate-references-model",
+    "kind": "references",
+    "source_id": "evaluation-evaluate",
+    "target_id": "type-model",
+    "provenance": [
+     "README.md"
+    ]
+   },
+   {
+    "id": "evaluate-references-reason",
+    "kind": "references",
+    "source_id": "evaluation-evaluate",
+    "target_id": "type-reason",
+    "provenance": [
+     "README.md"
+    ]
+   },
+   {
+    "id": "evaluate-references-outcome",
+    "kind": "references",
+    "source_id": "evaluation-evaluate",
+    "target_id": "type-outcome",
+    "provenance": [
+     "README.md"
+    ]
+   }
+  ]
+ }
+}

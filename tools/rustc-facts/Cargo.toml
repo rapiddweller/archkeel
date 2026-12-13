@@ -10,7 +10,7 @@ name = "archkeel-rustc-facts"
 description = "A rustc driver that writes type-reach facts of a Cargo workspace (AD-1047)"
 version = "0.0.0"
 edition = "2021"
-rust-version = "1.97"
+rust-version = "1.100"
 license = "MIT"
 publish = false
 

@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "pricing",
+  "responsibilities": [
+    "Price one order line through the fixed steps."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "price",
+          "binding": "orders.pricing:price"
+        }
+      ]
+    }
+  ]
+}

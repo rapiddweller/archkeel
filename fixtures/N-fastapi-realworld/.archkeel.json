@@ -1,0 +1,2624 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "comp-api",
+  "responsibilities": [
+    "api"
+  ],
+  "rules": [
+    {
+      "id": "ASSIGNMENT",
+      "kind": "complete_assignment",
+      "rationale": "Keep the layering of the project explicit.",
+      "provenance": [
+        "docs/architecture/fastapi-current.md"
+      ],
+      "decided_by": "architect",
+      "source": "fastapi"
+    },
+    {
+      "id": "REQUIRES",
+      "kind": "complete_requires",
+      "rationale": "Keep the layering of the project explicit.",
+      "provenance": [
+        "docs/architecture/fastapi-current.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "SECURITY-NO-DEPENDENCIES",
+      "kind": "forbidden_dependency",
+      "rationale": "Keep the layering of the project explicit.",
+      "provenance": [
+        "docs/architecture/fastapi-current.md"
+      ],
+      "decided_by": "architect",
+      "source": "fastapi.security",
+      "target": "fastapi.dependencies",
+      "include_type_checking": true
+    }
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "fastapi_cli__main",
+          "binding": "fastapi.cli:main"
+        },
+        {
+          "name": "contextmanager_in_threadpool",
+          "binding": "fastapi.concurrency:contextmanager_in_threadpool"
+        },
+        {
+          "name": "_asynccontextmanager_with_shielded_exit",
+          "binding": "fastapi.concurrency:_asynccontextmanager_with_shielded_exit"
+        },
+        {
+          "name": "_contextmanager_with_concurrency_limit",
+          "binding": "fastapi.concurrency:_contextmanager_with_concurrency_limit"
+        },
+        {
+          "name": "fastapi_datastructures__Default",
+          "binding": "fastapi.datastructures:Default"
+        },
+        {
+          "name": "isoformat",
+          "binding": "fastapi.encoders:isoformat"
+        },
+        {
+          "name": "decimal_encoder",
+          "binding": "fastapi.encoders:decimal_encoder"
+        },
+        {
+          "name": "generate_encoders_by_class_tuples",
+          "binding": "fastapi.encoders:generate_encoders_by_class_tuples"
+        },
+        {
+          "name": "jsonable_encoder",
+          "binding": "fastapi.encoders:jsonable_encoder"
+        },
+        {
+          "name": "fastapi_exception_handlers__http_exception_handler",
+          "binding": "fastapi.exception_handlers:http_exception_handler"
+        },
+        {
+          "name": "fastapi_exception_handlers__request_validation_exception_handler",
+          "binding": "fastapi.exception_handlers:request_validation_exception_handler"
+        },
+        {
+          "name": "fastapi_exception_handlers__websocket_request_validation_exception_handler",
+          "binding": "fastapi.exception_handlers:websocket_request_validation_exception_handler"
+        },
+        {
+          "name": "fastapi_param_functions__Path",
+          "binding": "fastapi.param_functions:Path"
+        },
+        {
+          "name": "Query",
+          "binding": "fastapi.param_functions:Query"
+        },
+        {
+          "name": "Header",
+          "binding": "fastapi.param_functions:Header"
+        },
+        {
+          "name": "Cookie",
+          "binding": "fastapi.param_functions:Cookie"
+        },
+        {
+          "name": "Body",
+          "binding": "fastapi.param_functions:Body"
+        },
+        {
+          "name": "Form",
+          "binding": "fastapi.param_functions:Form"
+        },
+        {
+          "name": "File",
+          "binding": "fastapi.param_functions:File"
+        },
+        {
+          "name": "fastapi_param_functions__Depends",
+          "binding": "fastapi.param_functions:Depends"
+        },
+        {
+          "name": "Security",
+          "binding": "fastapi.param_functions:Security"
+        },
+        {
+          "name": "request_response",
+          "binding": "fastapi.routing:request_response"
+        },
+        {
+          "name": "websocket_session",
+          "binding": "fastapi.routing:websocket_session"
+        },
+        {
+          "name": "_wrap_gen_lifespan_context",
+          "binding": "fastapi.routing:_wrap_gen_lifespan_context"
+        },
+        {
+          "name": "_merge_lifespan_context",
+          "binding": "fastapi.routing:_merge_lifespan_context"
+        },
+        {
+          "name": "_extract_endpoint_context",
+          "binding": "fastapi.routing:_extract_endpoint_context"
+        },
+        {
+          "name": "_normalize_non_finite_floats",
+          "binding": "fastapi.routing:_normalize_non_finite_floats"
+        },
+        {
+          "name": "serialize_response",
+          "binding": "fastapi.routing:serialize_response"
+        },
+        {
+          "name": "run_endpoint_function",
+          "binding": "fastapi.routing:run_endpoint_function"
+        },
+        {
+          "name": "_build_response_args",
+          "binding": "fastapi.routing:_build_response_args"
+        },
+        {
+          "name": "get_request_handler",
+          "binding": "fastapi.routing:get_request_handler"
+        },
+        {
+          "name": "get_websocket_app",
+          "binding": "fastapi.routing:get_websocket_app"
+        },
+        {
+          "name": "_frontend_dependency_endpoint",
+          "binding": "fastapi.routing:_frontend_dependency_endpoint"
+        },
+        {
+          "name": "_build_dependant_with_parameterless_dependencies",
+          "binding": "fastapi.routing:_build_dependant_with_parameterless_dependencies"
+        },
+        {
+          "name": "_get_fastapi_scope",
+          "binding": "fastapi.routing:_get_fastapi_scope"
+        },
+        {
+          "name": "_update_scope",
+          "binding": "fastapi.routing:_update_scope"
+        },
+        {
+          "name": "_get_scope_effective_route_context",
+          "binding": "fastapi.routing:_get_scope_effective_route_context"
+        },
+        {
+          "name": "_get_scope_included_router",
+          "binding": "fastapi.routing:_get_scope_included_router"
+        },
+        {
+          "name": "_frontend_scope_specificity",
+          "binding": "fastapi.routing:_frontend_scope_specificity"
+        },
+        {
+          "name": "_restore_fastapi_scope_key",
+          "binding": "fastapi.routing:_restore_fastapi_scope_key"
+        },
+        {
+          "name": "_populate_api_route_state",
+          "binding": "fastapi.routing:_populate_api_route_state"
+        },
+        {
+          "name": "_iter_included_route_candidates",
+          "binding": "fastapi.routing:_iter_included_route_candidates"
+        },
+        {
+          "name": "iter_route_contexts",
+          "binding": "fastapi.routing:iter_route_contexts"
+        },
+        {
+          "name": "_iter_routes_with_context",
+          "binding": "fastapi.routing:_iter_routes_with_context"
+        },
+        {
+          "name": "_normalize_frontend_path",
+          "binding": "fastapi.routing:_normalize_frontend_path"
+        },
+        {
+          "name": "_join_frontend_paths",
+          "binding": "fastapi.routing:_join_frontend_paths"
+        },
+        {
+          "name": "_frontend_path_specificity",
+          "binding": "fastapi.routing:_frontend_path_specificity"
+        },
+        {
+          "name": "_get_resolved_absolute_path",
+          "binding": "fastapi.routing:_get_resolved_absolute_path"
+        },
+        {
+          "name": "_resolve_frontend_check_dir",
+          "binding": "fastapi.routing:_resolve_frontend_check_dir"
+        },
+        {
+          "name": "_iter_accept_media_types",
+          "binding": "fastapi.routing:_iter_accept_media_types"
+        },
+        {
+          "name": "_is_frontend_navigation_request",
+          "binding": "fastapi.routing:_is_frontend_navigation_request"
+        },
+        {
+          "name": "_check_single_line",
+          "binding": "fastapi.sse:_check_single_line"
+        },
+        {
+          "name": "_check_event_single_line",
+          "binding": "fastapi.sse:_check_event_single_line"
+        },
+        {
+          "name": "_check_id_valid",
+          "binding": "fastapi.sse:_check_id_valid"
+        },
+        {
+          "name": "_split_sse_lines",
+          "binding": "fastapi.sse:_split_sse_lines"
+        },
+        {
+          "name": "fastapi_sse__format_sse_event",
+          "binding": "fastapi.sse:format_sse_event"
+        },
+        {
+          "name": "fastapi_utils__is_body_allowed_for_status_code",
+          "binding": "fastapi.utils:is_body_allowed_for_status_code"
+        },
+        {
+          "name": "get_path_param_names",
+          "binding": "fastapi.utils:get_path_param_names"
+        },
+        {
+          "name": "fastapi_utils__create_model_field",
+          "binding": "fastapi.utils:create_model_field"
+        },
+        {
+          "name": "generate_operation_id_for_path",
+          "binding": "fastapi.utils:generate_operation_id_for_path"
+        },
+        {
+          "name": "fastapi_utils__generate_unique_id",
+          "binding": "fastapi.utils:generate_unique_id"
+        },
+        {
+          "name": "deep_dict_update",
+          "binding": "fastapi.utils:deep_dict_update"
+        },
+        {
+          "name": "fastapi_utils__get_value_or_default",
+          "binding": "fastapi.utils:get_value_or_default"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "FastAPI",
+      "binding": "fastapi.applications:FastAPI"
+    },
+    {
+      "kind": "opaque",
+      "name": "BackgroundTasks",
+      "binding": "fastapi.background:BackgroundTasks"
+    },
+    {
+      "kind": "opaque",
+      "name": "_DependencyConcurrency",
+      "binding": "fastapi.concurrency:_DependencyConcurrency"
+    },
+    {
+      "kind": "opaque",
+      "name": "UploadFile",
+      "binding": "fastapi.datastructures:UploadFile"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_datastructures__DefaultPlaceholder",
+      "binding": "fastapi.datastructures:DefaultPlaceholder"
+    },
+    {
+      "kind": "opaque",
+      "name": "EndpointContext",
+      "binding": "fastapi.exceptions:EndpointContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_exceptions__HTTPException",
+      "binding": "fastapi.exceptions:HTTPException"
+    },
+    {
+      "kind": "opaque",
+      "name": "WebSocketException",
+      "binding": "fastapi.exceptions:WebSocketException"
+    },
+    {
+      "kind": "opaque",
+      "name": "FastAPIError",
+      "binding": "fastapi.exceptions:FastAPIError"
+    },
+    {
+      "kind": "opaque",
+      "name": "DependencyScopeError",
+      "binding": "fastapi.exceptions:DependencyScopeError"
+    },
+    {
+      "kind": "opaque",
+      "name": "ValidationException",
+      "binding": "fastapi.exceptions:ValidationException"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_exceptions__RequestValidationError",
+      "binding": "fastapi.exceptions:RequestValidationError"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_exceptions__WebSocketRequestValidationError",
+      "binding": "fastapi.exceptions:WebSocketRequestValidationError"
+    },
+    {
+      "kind": "opaque",
+      "name": "ResponseValidationError",
+      "binding": "fastapi.exceptions:ResponseValidationError"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_exceptions__PydanticV1NotSupportedError",
+      "binding": "fastapi.exceptions:PydanticV1NotSupportedError"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_exceptions__FastAPIDeprecationWarning",
+      "binding": "fastapi.exceptions:FastAPIDeprecationWarning"
+    },
+    {
+      "kind": "opaque",
+      "name": "ParamTypes",
+      "binding": "fastapi.params:ParamTypes"
+    },
+    {
+      "kind": "opaque",
+      "name": "Param",
+      "binding": "fastapi.params:Param"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__Path",
+      "binding": "fastapi.params:Path"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__Query",
+      "binding": "fastapi.params:Query"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__Header",
+      "binding": "fastapi.params:Header"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__Cookie",
+      "binding": "fastapi.params:Cookie"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__Body",
+      "binding": "fastapi.params:Body"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__Form",
+      "binding": "fastapi.params:Form"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__File",
+      "binding": "fastapi.params:File"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__Depends",
+      "binding": "fastapi.params:Depends"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_params__Security",
+      "binding": "fastapi.params:Security"
+    },
+    {
+      "kind": "opaque",
+      "name": "_UjsonModule",
+      "binding": "fastapi.responses:_UjsonModule"
+    },
+    {
+      "kind": "opaque",
+      "name": "_OrjsonModule",
+      "binding": "fastapi.responses:_OrjsonModule"
+    },
+    {
+      "kind": "opaque",
+      "name": "UJSONResponse",
+      "binding": "fastapi.responses:UJSONResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "ORJSONResponse",
+      "binding": "fastapi.responses:ORJSONResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "_AsyncLiftContextManager",
+      "binding": "fastapi.routing:_AsyncLiftContextManager"
+    },
+    {
+      "kind": "opaque",
+      "name": "_DefaultLifespan",
+      "binding": "fastapi.routing:_DefaultLifespan"
+    },
+    {
+      "kind": "opaque",
+      "name": "APIWebSocketRoute",
+      "binding": "fastapi.routing:APIWebSocketRoute"
+    },
+    {
+      "kind": "opaque",
+      "name": "_RouteWithPath",
+      "binding": "fastapi.routing:_RouteWithPath"
+    },
+    {
+      "kind": "opaque",
+      "name": "_APIRouteLike",
+      "binding": "fastapi.routing:_APIRouteLike"
+    },
+    {
+      "kind": "opaque",
+      "name": "APIRoute",
+      "binding": "fastapi.routing:APIRoute"
+    },
+    {
+      "kind": "opaque",
+      "name": "_RouterIncludeContext",
+      "binding": "fastapi.routing:_RouterIncludeContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "_EffectiveRouteContext",
+      "binding": "fastapi.routing:_EffectiveRouteContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "RouteContext",
+      "binding": "fastapi.routing:RouteContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "_IncludedRouter",
+      "binding": "fastapi.routing:_IncludedRouter"
+    },
+    {
+      "kind": "opaque",
+      "name": "_FrontendStaticFiles",
+      "binding": "fastapi.routing:_FrontendStaticFiles"
+    },
+    {
+      "kind": "opaque",
+      "name": "_FrontendRoute",
+      "binding": "fastapi.routing:_FrontendRoute"
+    },
+    {
+      "kind": "opaque",
+      "name": "_FrontendRouteGroup",
+      "binding": "fastapi.routing:_FrontendRouteGroup"
+    },
+    {
+      "kind": "opaque",
+      "name": "APIRouter",
+      "binding": "fastapi.routing:APIRouter"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_sse__EventSourceResponse",
+      "binding": "fastapi.sse:EventSourceResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "fastapi_sse__ServerSentEvent",
+      "binding": "fastapi.sse:ServerSentEvent"
+    },
+    {
+      "kind": "opaque",
+      "name": "Default"
+    },
+    {
+      "kind": "opaque",
+      "name": "ParamSpec"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeVar"
+    },
+    {
+      "kind": "opaque",
+      "name": "Object"
+    }
+  ],
+  "modules": [
+    "fastapi.__main__",
+    "fastapi.applications",
+    "fastapi.background",
+    "fastapi.cli",
+    "fastapi.concurrency",
+    "fastapi.datastructures",
+    "fastapi.encoders",
+    "fastapi.exception_handlers",
+    "fastapi.exceptions",
+    "fastapi.logger",
+    "fastapi.param_functions",
+    "fastapi.params",
+    "fastapi.requests",
+    "fastapi.responses",
+    "fastapi.routing",
+    "fastapi.sse",
+    "fastapi.staticfiles",
+    "fastapi.templating",
+    "fastapi.testclient",
+    "fastapi.types",
+    "fastapi.utils",
+    "fastapi.websockets"
+  ],
+  "constants": [
+    {
+      "name": "main",
+      "type": "Object",
+      "binding": "fastapi.__main__:main"
+    },
+    {
+      "name": "os",
+      "type": "Object",
+      "binding": "fastapi.applications:os"
+    },
+    {
+      "name": "warnings",
+      "type": "Object",
+      "binding": "fastapi.applications:warnings"
+    },
+    {
+      "name": "Awaitable",
+      "type": "Object",
+      "binding": "fastapi.applications:Awaitable"
+    },
+    {
+      "name": "Callable",
+      "type": "Object",
+      "binding": "fastapi.applications:Callable"
+    },
+    {
+      "name": "Coroutine",
+      "type": "Object",
+      "binding": "fastapi.applications:Coroutine"
+    },
+    {
+      "name": "Sequence",
+      "type": "Object",
+      "binding": "fastapi.applications:Sequence"
+    },
+    {
+      "name": "Enum",
+      "type": "Object",
+      "binding": "fastapi.applications:Enum"
+    },
+    {
+      "name": "Annotated",
+      "type": "Object",
+      "binding": "fastapi.applications:Annotated"
+    },
+    {
+      "name": "Any",
+      "type": "Object",
+      "binding": "fastapi.applications:Any"
+    },
+    {
+      "name": "Literal",
+      "type": "Object",
+      "binding": "fastapi.applications:Literal"
+    },
+    {
+      "name": "TypeVar",
+      "type": "Object",
+      "binding": "fastapi.applications:TypeVar"
+    },
+    {
+      "name": "Doc",
+      "type": "Object",
+      "binding": "fastapi.applications:Doc"
+    },
+    {
+      "name": "routing",
+      "type": "Object",
+      "binding": "fastapi.applications:routing"
+    },
+    {
+      "name": "Default",
+      "type": "Object",
+      "binding": "fastapi.applications:Default"
+    },
+    {
+      "name": "DefaultPlaceholder",
+      "type": "Object",
+      "binding": "fastapi.applications:DefaultPlaceholder"
+    },
+    {
+      "name": "http_exception_handler",
+      "type": "Object",
+      "binding": "fastapi.applications:http_exception_handler"
+    },
+    {
+      "name": "request_validation_exception_handler",
+      "type": "Object",
+      "binding": "fastapi.applications:request_validation_exception_handler"
+    },
+    {
+      "name": "websocket_request_validation_exception_handler",
+      "type": "Object",
+      "binding": "fastapi.applications:websocket_request_validation_exception_handler"
+    },
+    {
+      "name": "FastAPIDeprecationWarning",
+      "type": "Object",
+      "binding": "fastapi.applications:FastAPIDeprecationWarning"
+    },
+    {
+      "name": "RequestValidationError",
+      "type": "Object",
+      "binding": "fastapi.applications:RequestValidationError"
+    },
+    {
+      "name": "WebSocketRequestValidationError",
+      "type": "Object",
+      "binding": "fastapi.applications:WebSocketRequestValidationError"
+    },
+    {
+      "name": "AsyncExitStackMiddleware",
+      "type": "Object",
+      "binding": "fastapi.applications:AsyncExitStackMiddleware"
+    },
+    {
+      "name": "get_redoc_html",
+      "type": "Object",
+      "binding": "fastapi.applications:get_redoc_html"
+    },
+    {
+      "name": "get_swagger_ui_html",
+      "type": "Object",
+      "binding": "fastapi.applications:get_swagger_ui_html"
+    },
+    {
+      "name": "get_swagger_ui_oauth2_redirect_html",
+      "type": "Object",
+      "binding": "fastapi.applications:get_swagger_ui_oauth2_redirect_html"
+    },
+    {
+      "name": "get_openapi",
+      "type": "Object",
+      "binding": "fastapi.applications:get_openapi"
+    },
+    {
+      "name": "Depends",
+      "type": "Object",
+      "binding": "fastapi.applications:Depends"
+    },
+    {
+      "name": "TelemetryConfig",
+      "type": "Object",
+      "binding": "fastapi.applications:TelemetryConfig"
+    },
+    {
+      "name": "ExceptionTelemetryMiddleware",
+      "type": "Object",
+      "binding": "fastapi.applications:ExceptionTelemetryMiddleware"
+    },
+    {
+      "name": "NativeTelemetry",
+      "type": "Object",
+      "binding": "fastapi.applications:NativeTelemetry"
+    },
+    {
+      "name": "_legacy_otel",
+      "type": "Object",
+      "binding": "fastapi.applications:_legacy_otel"
+    },
+    {
+      "name": "DecoratedCallable",
+      "type": "Object",
+      "binding": "fastapi.applications:DecoratedCallable"
+    },
+    {
+      "name": "IncEx",
+      "type": "Object",
+      "binding": "fastapi.applications:IncEx"
+    },
+    {
+      "name": "generate_unique_id",
+      "type": "Object",
+      "binding": "fastapi.applications:generate_unique_id"
+    },
+    {
+      "name": "Starlette",
+      "type": "Object",
+      "binding": "fastapi.applications:Starlette"
+    },
+    {
+      "name": "State",
+      "type": "Object",
+      "binding": "fastapi.applications:State"
+    },
+    {
+      "name": "HTTPException",
+      "type": "Object",
+      "binding": "fastapi.applications:HTTPException"
+    },
+    {
+      "name": "Middleware",
+      "type": "Object",
+      "binding": "fastapi.applications:Middleware"
+    },
+    {
+      "name": "BaseHTTPMiddleware",
+      "type": "Object",
+      "binding": "fastapi.applications:BaseHTTPMiddleware"
+    },
+    {
+      "name": "ServerErrorMiddleware",
+      "type": "Object",
+      "binding": "fastapi.applications:ServerErrorMiddleware"
+    },
+    {
+      "name": "ExceptionMiddleware",
+      "type": "Object",
+      "binding": "fastapi.applications:ExceptionMiddleware"
+    },
+    {
+      "name": "Request",
+      "type": "Object",
+      "binding": "fastapi.applications:Request"
+    },
+    {
+      "name": "HTMLResponse",
+      "type": "Object",
+      "binding": "fastapi.applications:HTMLResponse"
+    },
+    {
+      "name": "JSONResponse",
+      "type": "Object",
+      "binding": "fastapi.applications:JSONResponse"
+    },
+    {
+      "name": "Response",
+      "type": "Object",
+      "binding": "fastapi.applications:Response"
+    },
+    {
+      "name": "BaseRoute",
+      "type": "Object",
+      "binding": "fastapi.applications:BaseRoute"
+    },
+    {
+      "name": "ASGIApp",
+      "type": "Object",
+      "binding": "fastapi.applications:ASGIApp"
+    },
+    {
+      "name": "ExceptionHandler",
+      "type": "Object",
+      "binding": "fastapi.applications:ExceptionHandler"
+    },
+    {
+      "name": "Lifespan",
+      "type": "Object",
+      "binding": "fastapi.applications:Lifespan"
+    },
+    {
+      "name": "Receive",
+      "type": "Object",
+      "binding": "fastapi.applications:Receive"
+    },
+    {
+      "name": "Scope",
+      "type": "Object",
+      "binding": "fastapi.applications:Scope"
+    },
+    {
+      "name": "Send",
+      "type": "Object",
+      "binding": "fastapi.applications:Send"
+    },
+    {
+      "name": "deprecated",
+      "type": "Object",
+      "binding": "fastapi.applications:deprecated"
+    },
+    {
+      "name": "AppType",
+      "type": "TypeVar",
+      "binding": "fastapi.applications:AppType"
+    },
+    {
+      "name": "fastapi_background__Callable",
+      "type": "Object",
+      "binding": "fastapi.background:Callable"
+    },
+    {
+      "name": "fastapi_background__Annotated",
+      "type": "Object",
+      "binding": "fastapi.background:Annotated"
+    },
+    {
+      "name": "fastapi_background__Any",
+      "type": "Object",
+      "binding": "fastapi.background:Any"
+    },
+    {
+      "name": "fastapi_background__Doc",
+      "type": "Object",
+      "binding": "fastapi.background:Doc"
+    },
+    {
+      "name": "_operation",
+      "type": "Object",
+      "binding": "fastapi.background:_operation"
+    },
+    {
+      "name": "StarletteBackgroundTasks",
+      "type": "Object",
+      "binding": "fastapi.background:StarletteBackgroundTasks"
+    },
+    {
+      "name": "ParamSpec",
+      "type": "Object",
+      "binding": "fastapi.background:ParamSpec"
+    },
+    {
+      "name": "P",
+      "type": "ParamSpec",
+      "binding": "fastapi.background:P"
+    },
+    {
+      "name": "AsyncGenerator",
+      "type": "Object",
+      "binding": "fastapi.concurrency:AsyncGenerator"
+    },
+    {
+      "name": "AbstractAsyncContextManager",
+      "type": "Object",
+      "binding": "fastapi.concurrency:AbstractAsyncContextManager"
+    },
+    {
+      "name": "AbstractContextManager",
+      "type": "Object",
+      "binding": "fastapi.concurrency:AbstractContextManager"
+    },
+    {
+      "name": "asynccontextmanager",
+      "type": "Object",
+      "binding": "fastapi.concurrency:asynccontextmanager"
+    },
+    {
+      "name": "fastapi_concurrency__TypeVar",
+      "type": "Object",
+      "binding": "fastapi.concurrency:TypeVar"
+    },
+    {
+      "name": "WeakKeyDictionary",
+      "type": "Object",
+      "binding": "fastapi.concurrency:WeakKeyDictionary"
+    },
+    {
+      "name": "anyio",
+      "type": "Object",
+      "binding": "fastapi.concurrency:anyio"
+    },
+    {
+      "name": "CancelScope",
+      "type": "Object",
+      "binding": "fastapi.concurrency:CancelScope"
+    },
+    {
+      "name": "CapacityLimiter",
+      "type": "Object",
+      "binding": "fastapi.concurrency:CapacityLimiter"
+    },
+    {
+      "name": "Semaphore",
+      "type": "Object",
+      "binding": "fastapi.concurrency:Semaphore"
+    },
+    {
+      "name": "RunVar",
+      "type": "Object",
+      "binding": "fastapi.concurrency:RunVar"
+    },
+    {
+      "name": "checkpoint_if_cancelled",
+      "type": "Object",
+      "binding": "fastapi.concurrency:checkpoint_if_cancelled"
+    },
+    {
+      "name": "iterate_in_threadpool",
+      "type": "Object",
+      "binding": "fastapi.concurrency:iterate_in_threadpool"
+    },
+    {
+      "name": "run_in_threadpool",
+      "type": "Object",
+      "binding": "fastapi.concurrency:run_in_threadpool"
+    },
+    {
+      "name": "run_until_first_complete",
+      "type": "Object",
+      "binding": "fastapi.concurrency:run_until_first_complete"
+    },
+    {
+      "name": "_T",
+      "type": "TypeVar",
+      "binding": "fastapi.concurrency:_T"
+    },
+    {
+      "name": "_dependency_semaphores",
+      "type": "Object",
+      "binding": "fastapi.concurrency:_dependency_semaphores"
+    },
+    {
+      "name": "fastapi_datastructures__Callable",
+      "type": "Object",
+      "binding": "fastapi.datastructures:Callable"
+    },
+    {
+      "name": "Mapping",
+      "type": "Object",
+      "binding": "fastapi.datastructures:Mapping"
+    },
+    {
+      "name": "fastapi_datastructures__Annotated",
+      "type": "Object",
+      "binding": "fastapi.datastructures:Annotated"
+    },
+    {
+      "name": "fastapi_datastructures__Any",
+      "type": "Object",
+      "binding": "fastapi.datastructures:Any"
+    },
+    {
+      "name": "BinaryIO",
+      "type": "Object",
+      "binding": "fastapi.datastructures:BinaryIO"
+    },
+    {
+      "name": "fastapi_datastructures__TypeVar",
+      "type": "Object",
+      "binding": "fastapi.datastructures:TypeVar"
+    },
+    {
+      "name": "cast",
+      "type": "Object",
+      "binding": "fastapi.datastructures:cast"
+    },
+    {
+      "name": "fastapi_datastructures__Doc",
+      "type": "Object",
+      "binding": "fastapi.datastructures:Doc"
+    },
+    {
+      "name": "GetJsonSchemaHandler",
+      "type": "Object",
+      "binding": "fastapi.datastructures:GetJsonSchemaHandler"
+    },
+    {
+      "name": "URL",
+      "type": "Object",
+      "binding": "fastapi.datastructures:URL"
+    },
+    {
+      "name": "Address",
+      "type": "Object",
+      "binding": "fastapi.datastructures:Address"
+    },
+    {
+      "name": "FormData",
+      "type": "Object",
+      "binding": "fastapi.datastructures:FormData"
+    },
+    {
+      "name": "Headers",
+      "type": "Object",
+      "binding": "fastapi.datastructures:Headers"
+    },
+    {
+      "name": "QueryParams",
+      "type": "Object",
+      "binding": "fastapi.datastructures:QueryParams"
+    },
+    {
+      "name": "fastapi_datastructures__State",
+      "type": "Object",
+      "binding": "fastapi.datastructures:State"
+    },
+    {
+      "name": "StarletteUploadFile",
+      "type": "Object",
+      "binding": "fastapi.datastructures:StarletteUploadFile"
+    },
+    {
+      "name": "DefaultType",
+      "type": "TypeVar",
+      "binding": "fastapi.datastructures:DefaultType"
+    },
+    {
+      "name": "_Unset",
+      "type": "Default",
+      "binding": "fastapi.datastructures:_Unset"
+    },
+    {
+      "name": "dataclasses",
+      "type": "Object",
+      "binding": "fastapi.encoders:dataclasses"
+    },
+    {
+      "name": "datetime",
+      "type": "Object",
+      "binding": "fastapi.encoders:datetime"
+    },
+    {
+      "name": "defaultdict",
+      "type": "Object",
+      "binding": "fastapi.encoders:defaultdict"
+    },
+    {
+      "name": "deque",
+      "type": "Object",
+      "binding": "fastapi.encoders:deque"
+    },
+    {
+      "name": "fastapi_encoders__Callable",
+      "type": "Object",
+      "binding": "fastapi.encoders:Callable"
+    },
+    {
+      "name": "Decimal",
+      "type": "Object",
+      "binding": "fastapi.encoders:Decimal"
+    },
+    {
+      "name": "fastapi_encoders__Enum",
+      "type": "Object",
+      "binding": "fastapi.encoders:Enum"
+    },
+    {
+      "name": "IPv4Address",
+      "type": "Object",
+      "binding": "fastapi.encoders:IPv4Address"
+    },
+    {
+      "name": "IPv4Interface",
+      "type": "Object",
+      "binding": "fastapi.encoders:IPv4Interface"
+    },
+    {
+      "name": "IPv4Network",
+      "type": "Object",
+      "binding": "fastapi.encoders:IPv4Network"
+    },
+    {
+      "name": "IPv6Address",
+      "type": "Object",
+      "binding": "fastapi.encoders:IPv6Address"
+    },
+    {
+      "name": "IPv6Interface",
+      "type": "Object",
+      "binding": "fastapi.encoders:IPv6Interface"
+    },
+    {
+      "name": "IPv6Network",
+      "type": "Object",
+      "binding": "fastapi.encoders:IPv6Network"
+    },
+    {
+      "name": "Path",
+      "type": "Object",
+      "binding": "fastapi.encoders:Path"
+    },
+    {
+      "name": "PurePath",
+      "type": "Object",
+      "binding": "fastapi.encoders:PurePath"
+    },
+    {
+      "name": "Pattern",
+      "type": "Object",
+      "binding": "fastapi.encoders:Pattern"
+    },
+    {
+      "name": "GeneratorType",
+      "type": "Object",
+      "binding": "fastapi.encoders:GeneratorType"
+    },
+    {
+      "name": "fastapi_encoders__Annotated",
+      "type": "Object",
+      "binding": "fastapi.encoders:Annotated"
+    },
+    {
+      "name": "fastapi_encoders__Any",
+      "type": "Object",
+      "binding": "fastapi.encoders:Any"
+    },
+    {
+      "name": "UUID",
+      "type": "Object",
+      "binding": "fastapi.encoders:UUID"
+    },
+    {
+      "name": "fastapi_encoders__Doc",
+      "type": "Object",
+      "binding": "fastapi.encoders:Doc"
+    },
+    {
+      "name": "PydanticV1NotSupportedError",
+      "type": "Object",
+      "binding": "fastapi.encoders:PydanticV1NotSupportedError"
+    },
+    {
+      "name": "fastapi_encoders__IncEx",
+      "type": "Object",
+      "binding": "fastapi.encoders:IncEx"
+    },
+    {
+      "name": "BaseModel",
+      "type": "Object",
+      "binding": "fastapi.encoders:BaseModel"
+    },
+    {
+      "name": "AnyUrl",
+      "type": "Object",
+      "binding": "fastapi.encoders:AnyUrl"
+    },
+    {
+      "name": "NameEmail",
+      "type": "Object",
+      "binding": "fastapi.encoders:NameEmail"
+    },
+    {
+      "name": "SecretBytes",
+      "type": "Object",
+      "binding": "fastapi.encoders:SecretBytes"
+    },
+    {
+      "name": "SecretStr",
+      "type": "Object",
+      "binding": "fastapi.encoders:SecretStr"
+    },
+    {
+      "name": "PydanticUndefinedType",
+      "type": "Object",
+      "binding": "fastapi.encoders:PydanticUndefinedType"
+    },
+    {
+      "name": "Url",
+      "type": "Object",
+      "binding": "fastapi.encoders:Url"
+    },
+    {
+      "name": "is_pydantic_v1_model_instance",
+      "type": "Object",
+      "binding": "fastapi.encoders:is_pydantic_v1_model_instance"
+    },
+    {
+      "name": "ENCODERS_BY_TYPE",
+      "type": "Object",
+      "binding": "fastapi.encoders:ENCODERS_BY_TYPE"
+    },
+    {
+      "name": "encoders_by_class_tuples",
+      "type": "Object",
+      "binding": "fastapi.encoders:encoders_by_class_tuples"
+    },
+    {
+      "name": "fastapi_exception_handlers__jsonable_encoder",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:jsonable_encoder"
+    },
+    {
+      "name": "fastapi_exception_handlers__RequestValidationError",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:RequestValidationError"
+    },
+    {
+      "name": "fastapi_exception_handlers__WebSocketRequestValidationError",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:WebSocketRequestValidationError"
+    },
+    {
+      "name": "is_body_allowed_for_status_code",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:is_body_allowed_for_status_code"
+    },
+    {
+      "name": "WebSocket",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:WebSocket"
+    },
+    {
+      "name": "fastapi_exception_handlers__HTTPException",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:HTTPException"
+    },
+    {
+      "name": "fastapi_exception_handlers__Request",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:Request"
+    },
+    {
+      "name": "fastapi_exception_handlers__JSONResponse",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:JSONResponse"
+    },
+    {
+      "name": "fastapi_exception_handlers__Response",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:Response"
+    },
+    {
+      "name": "WS_1008_POLICY_VIOLATION",
+      "type": "Object",
+      "binding": "fastapi.exception_handlers:WS_1008_POLICY_VIOLATION"
+    },
+    {
+      "name": "fastapi_exceptions__Mapping",
+      "type": "Object",
+      "binding": "fastapi.exceptions:Mapping"
+    },
+    {
+      "name": "fastapi_exceptions__Sequence",
+      "type": "Object",
+      "binding": "fastapi.exceptions:Sequence"
+    },
+    {
+      "name": "fastapi_exceptions__Annotated",
+      "type": "Object",
+      "binding": "fastapi.exceptions:Annotated"
+    },
+    {
+      "name": "fastapi_exceptions__Any",
+      "type": "Object",
+      "binding": "fastapi.exceptions:Any"
+    },
+    {
+      "name": "TypedDict",
+      "type": "Object",
+      "binding": "fastapi.exceptions:TypedDict"
+    },
+    {
+      "name": "fastapi_exceptions__Doc",
+      "type": "Object",
+      "binding": "fastapi.exceptions:Doc"
+    },
+    {
+      "name": "fastapi_exceptions__BaseModel",
+      "type": "Object",
+      "binding": "fastapi.exceptions:BaseModel"
+    },
+    {
+      "name": "create_model",
+      "type": "Object",
+      "binding": "fastapi.exceptions:create_model"
+    },
+    {
+      "name": "StarletteHTTPException",
+      "type": "Object",
+      "binding": "fastapi.exceptions:StarletteHTTPException"
+    },
+    {
+      "name": "StarletteWebSocketException",
+      "type": "Object",
+      "binding": "fastapi.exceptions:StarletteWebSocketException"
+    },
+    {
+      "name": "RequestErrorModel",
+      "type": "Object",
+      "binding": "fastapi.exceptions:RequestErrorModel"
+    },
+    {
+      "name": "WebSocketErrorModel",
+      "type": "Object",
+      "binding": "fastapi.exceptions:WebSocketErrorModel"
+    },
+    {
+      "name": "logging",
+      "type": "Object",
+      "binding": "fastapi.logger:logging"
+    },
+    {
+      "name": "logger",
+      "type": "Object",
+      "binding": "fastapi.logger:logger"
+    },
+    {
+      "name": "re",
+      "type": "Object",
+      "binding": "fastapi.param_functions:re"
+    },
+    {
+      "name": "fastapi_param_functions__Callable",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Callable"
+    },
+    {
+      "name": "fastapi_param_functions__Sequence",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Sequence"
+    },
+    {
+      "name": "fastapi_param_functions__Annotated",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Annotated"
+    },
+    {
+      "name": "fastapi_param_functions__Any",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Any"
+    },
+    {
+      "name": "fastapi_param_functions__Literal",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Literal"
+    },
+    {
+      "name": "fastapi_param_functions__Doc",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Doc"
+    },
+    {
+      "name": "params",
+      "type": "Object",
+      "binding": "fastapi.param_functions:params"
+    },
+    {
+      "name": "Undefined",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Undefined"
+    },
+    {
+      "name": "fastapi_param_functions___Unset",
+      "type": "Object",
+      "binding": "fastapi.param_functions:_Unset"
+    },
+    {
+      "name": "Example",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Example"
+    },
+    {
+      "name": "AliasChoices",
+      "type": "Object",
+      "binding": "fastapi.param_functions:AliasChoices"
+    },
+    {
+      "name": "AliasPath",
+      "type": "Object",
+      "binding": "fastapi.param_functions:AliasPath"
+    },
+    {
+      "name": "Discriminator",
+      "type": "Object",
+      "binding": "fastapi.param_functions:Discriminator"
+    },
+    {
+      "name": "fastapi_param_functions__deprecated",
+      "type": "Object",
+      "binding": "fastapi.param_functions:deprecated"
+    },
+    {
+      "name": "fastapi_params__re",
+      "type": "Object",
+      "binding": "fastapi.params:re"
+    },
+    {
+      "name": "fastapi_params__warnings",
+      "type": "Object",
+      "binding": "fastapi.params:warnings"
+    },
+    {
+      "name": "fastapi_params__Callable",
+      "type": "Object",
+      "binding": "fastapi.params:Callable"
+    },
+    {
+      "name": "fastapi_params__Sequence",
+      "type": "Object",
+      "binding": "fastapi.params:Sequence"
+    },
+    {
+      "name": "dataclass",
+      "type": "Object",
+      "binding": "fastapi.params:dataclass"
+    },
+    {
+      "name": "field",
+      "type": "Object",
+      "binding": "fastapi.params:field"
+    },
+    {
+      "name": "fastapi_params__Enum",
+      "type": "Object",
+      "binding": "fastapi.params:Enum"
+    },
+    {
+      "name": "fastapi_params__Annotated",
+      "type": "Object",
+      "binding": "fastapi.params:Annotated"
+    },
+    {
+      "name": "fastapi_params__Any",
+      "type": "Object",
+      "binding": "fastapi.params:Any"
+    },
+    {
+      "name": "fastapi_params__Literal",
+      "type": "Object",
+      "binding": "fastapi.params:Literal"
+    },
+    {
+      "name": "fastapi_params___DependencyConcurrency",
+      "type": "Object",
+      "binding": "fastapi.params:_DependencyConcurrency"
+    },
+    {
+      "name": "fastapi_params__FastAPIDeprecationWarning",
+      "type": "Object",
+      "binding": "fastapi.params:FastAPIDeprecationWarning"
+    },
+    {
+      "name": "fastapi_params__Example",
+      "type": "Object",
+      "binding": "fastapi.params:Example"
+    },
+    {
+      "name": "fastapi_params__AliasChoices",
+      "type": "Object",
+      "binding": "fastapi.params:AliasChoices"
+    },
+    {
+      "name": "fastapi_params__AliasPath",
+      "type": "Object",
+      "binding": "fastapi.params:AliasPath"
+    },
+    {
+      "name": "fastapi_params__Discriminator",
+      "type": "Object",
+      "binding": "fastapi.params:Discriminator"
+    },
+    {
+      "name": "FieldInfo",
+      "type": "Object",
+      "binding": "fastapi.params:FieldInfo"
+    },
+    {
+      "name": "fastapi_params__deprecated",
+      "type": "Object",
+      "binding": "fastapi.params:deprecated"
+    },
+    {
+      "name": "fastapi_params__Undefined",
+      "type": "Object",
+      "binding": "fastapi.params:Undefined"
+    },
+    {
+      "name": "fastapi_params___Unset",
+      "type": "Object",
+      "binding": "fastapi.params:_Unset"
+    },
+    {
+      "name": "HTTPConnection",
+      "type": "Object",
+      "binding": "fastapi.requests:HTTPConnection"
+    },
+    {
+      "name": "fastapi_requests__Request",
+      "type": "Object",
+      "binding": "fastapi.requests:Request"
+    },
+    {
+      "name": "importlib",
+      "type": "Object",
+      "binding": "fastapi.responses:importlib"
+    },
+    {
+      "name": "fastapi_responses__Any",
+      "type": "Object",
+      "binding": "fastapi.responses:Any"
+    },
+    {
+      "name": "Protocol",
+      "type": "Object",
+      "binding": "fastapi.responses:Protocol"
+    },
+    {
+      "name": "fastapi_responses__cast",
+      "type": "Object",
+      "binding": "fastapi.responses:cast"
+    },
+    {
+      "name": "fastapi_responses__FastAPIDeprecationWarning",
+      "type": "Object",
+      "binding": "fastapi.responses:FastAPIDeprecationWarning"
+    },
+    {
+      "name": "EventSourceResponse",
+      "type": "Object",
+      "binding": "fastapi.responses:EventSourceResponse"
+    },
+    {
+      "name": "FileResponse",
+      "type": "Object",
+      "binding": "fastapi.responses:FileResponse"
+    },
+    {
+      "name": "fastapi_responses__HTMLResponse",
+      "type": "Object",
+      "binding": "fastapi.responses:HTMLResponse"
+    },
+    {
+      "name": "fastapi_responses__JSONResponse",
+      "type": "Object",
+      "binding": "fastapi.responses:JSONResponse"
+    },
+    {
+      "name": "PlainTextResponse",
+      "type": "Object",
+      "binding": "fastapi.responses:PlainTextResponse"
+    },
+    {
+      "name": "RedirectResponse",
+      "type": "Object",
+      "binding": "fastapi.responses:RedirectResponse"
+    },
+    {
+      "name": "fastapi_responses__Response",
+      "type": "Object",
+      "binding": "fastapi.responses:Response"
+    },
+    {
+      "name": "StreamingResponse",
+      "type": "Object",
+      "binding": "fastapi.responses:StreamingResponse"
+    },
+    {
+      "name": "fastapi_responses__deprecated",
+      "type": "Object",
+      "binding": "fastapi.responses:deprecated"
+    },
+    {
+      "name": "contextlib",
+      "type": "Object",
+      "binding": "fastapi.routing:contextlib"
+    },
+    {
+      "name": "copy",
+      "type": "Object",
+      "binding": "fastapi.routing:copy"
+    },
+    {
+      "name": "email",
+      "type": "Object",
+      "binding": "fastapi.routing:email"
+    },
+    {
+      "name": "errno",
+      "type": "Object",
+      "binding": "fastapi.routing:errno"
+    },
+    {
+      "name": "functools",
+      "type": "Object",
+      "binding": "fastapi.routing:functools"
+    },
+    {
+      "name": "inspect",
+      "type": "Object",
+      "binding": "fastapi.routing:inspect"
+    },
+    {
+      "name": "json",
+      "type": "Object",
+      "binding": "fastapi.routing:json"
+    },
+    {
+      "name": "math",
+      "type": "Object",
+      "binding": "fastapi.routing:math"
+    },
+    {
+      "name": "fastapi_routing__os",
+      "type": "Object",
+      "binding": "fastapi.routing:os"
+    },
+    {
+      "name": "stat",
+      "type": "Object",
+      "binding": "fastapi.routing:stat"
+    },
+    {
+      "name": "threading",
+      "type": "Object",
+      "binding": "fastapi.routing:threading"
+    },
+    {
+      "name": "types",
+      "type": "Object",
+      "binding": "fastapi.routing:types"
+    },
+    {
+      "name": "fastapi_routing__warnings",
+      "type": "Object",
+      "binding": "fastapi.routing:warnings"
+    },
+    {
+      "name": "AsyncIterator",
+      "type": "Object",
+      "binding": "fastapi.routing:AsyncIterator"
+    },
+    {
+      "name": "fastapi_routing__Awaitable",
+      "type": "Object",
+      "binding": "fastapi.routing:Awaitable"
+    },
+    {
+      "name": "fastapi_routing__Callable",
+      "type": "Object",
+      "binding": "fastapi.routing:Callable"
+    },
+    {
+      "name": "Collection",
+      "type": "Object",
+      "binding": "fastapi.routing:Collection"
+    },
+    {
+      "name": "fastapi_routing__Coroutine",
+      "type": "Object",
+      "binding": "fastapi.routing:Coroutine"
+    },
+    {
+      "name": "Generator",
+      "type": "Object",
+      "binding": "fastapi.routing:Generator"
+    },
+    {
+      "name": "Iterator",
+      "type": "Object",
+      "binding": "fastapi.routing:Iterator"
+    },
+    {
+      "name": "fastapi_routing__Mapping",
+      "type": "Object",
+      "binding": "fastapi.routing:Mapping"
+    },
+    {
+      "name": "fastapi_routing__Sequence",
+      "type": "Object",
+      "binding": "fastapi.routing:Sequence"
+    },
+    {
+      "name": "fastapi_routing__AbstractAsyncContextManager",
+      "type": "Object",
+      "binding": "fastapi.routing:AbstractAsyncContextManager"
+    },
+    {
+      "name": "fastapi_routing__AbstractContextManager",
+      "type": "Object",
+      "binding": "fastapi.routing:AbstractContextManager"
+    },
+    {
+      "name": "AsyncExitStack",
+      "type": "Object",
+      "binding": "fastapi.routing:AsyncExitStack"
+    },
+    {
+      "name": "fastapi_routing__asynccontextmanager",
+      "type": "Object",
+      "binding": "fastapi.routing:asynccontextmanager"
+    },
+    {
+      "name": "ContextVar",
+      "type": "Object",
+      "binding": "fastapi.routing:ContextVar"
+    },
+    {
+      "name": "fastapi_routing__dataclass",
+      "type": "Object",
+      "binding": "fastapi.routing:dataclass"
+    },
+    {
+      "name": "fastapi_routing__field",
+      "type": "Object",
+      "binding": "fastapi.routing:field"
+    },
+    {
+      "name": "fastapi_routing__Enum",
+      "type": "Object",
+      "binding": "fastapi.routing:Enum"
+    },
+    {
+      "name": "IntEnum",
+      "type": "Object",
+      "binding": "fastapi.routing:IntEnum"
+    },
+    {
+      "name": "fastapi_routing__Annotated",
+      "type": "Object",
+      "binding": "fastapi.routing:Annotated"
+    },
+    {
+      "name": "fastapi_routing__Any",
+      "type": "Object",
+      "binding": "fastapi.routing:Any"
+    },
+    {
+      "name": "fastapi_routing__Literal",
+      "type": "Object",
+      "binding": "fastapi.routing:Literal"
+    },
+    {
+      "name": "fastapi_routing__Protocol",
+      "type": "Object",
+      "binding": "fastapi.routing:Protocol"
+    },
+    {
+      "name": "fastapi_routing__TypeVar",
+      "type": "Object",
+      "binding": "fastapi.routing:TypeVar"
+    },
+    {
+      "name": "fastapi_routing__cast",
+      "type": "Object",
+      "binding": "fastapi.routing:cast"
+    },
+    {
+      "name": "fastapi_routing__anyio",
+      "type": "Object",
+      "binding": "fastapi.routing:anyio"
+    },
+    {
+      "name": "fastapi_routing__Doc",
+      "type": "Object",
+      "binding": "fastapi.routing:Doc"
+    },
+    {
+      "name": "ObjectReceiveStream",
+      "type": "Object",
+      "binding": "fastapi.routing:ObjectReceiveStream"
+    },
+    {
+      "name": "fastapi_routing__params",
+      "type": "Object",
+      "binding": "fastapi.routing:params"
+    },
+    {
+      "name": "ModelField",
+      "type": "Object",
+      "binding": "fastapi.routing:ModelField"
+    },
+    {
+      "name": "fastapi_routing__Undefined",
+      "type": "Object",
+      "binding": "fastapi.routing:Undefined"
+    },
+    {
+      "name": "lenient_issubclass",
+      "type": "Object",
+      "binding": "fastapi.routing:lenient_issubclass"
+    },
+    {
+      "name": "fastapi_routing__Default",
+      "type": "Object",
+      "binding": "fastapi.routing:Default"
+    },
+    {
+      "name": "fastapi_routing__DefaultPlaceholder",
+      "type": "Object",
+      "binding": "fastapi.routing:DefaultPlaceholder"
+    },
+    {
+      "name": "Dependant",
+      "type": "Object",
+      "binding": "fastapi.routing:Dependant"
+    },
+    {
+      "name": "_is_async_gen_callable",
+      "type": "Object",
+      "binding": "fastapi.routing:_is_async_gen_callable"
+    },
+    {
+      "name": "_is_coroutine_callable",
+      "type": "Object",
+      "binding": "fastapi.routing:_is_coroutine_callable"
+    },
+    {
+      "name": "_is_gen_callable",
+      "type": "Object",
+      "binding": "fastapi.routing:_is_gen_callable"
+    },
+    {
+      "name": "SolvedDependency",
+      "type": "Object",
+      "binding": "fastapi.routing:SolvedDependency"
+    },
+    {
+      "name": "_get_body_field",
+      "type": "Object",
+      "binding": "fastapi.routing:_get_body_field"
+    },
+    {
+      "name": "_get_flat_body_params",
+      "type": "Object",
+      "binding": "fastapi.routing:_get_flat_body_params"
+    },
+    {
+      "name": "_should_embed_body_fields",
+      "type": "Object",
+      "binding": "fastapi.routing:_should_embed_body_fields"
+    },
+    {
+      "name": "get_dependant",
+      "type": "Object",
+      "binding": "fastapi.routing:get_dependant"
+    },
+    {
+      "name": "get_parameterless_sub_dependant",
+      "type": "Object",
+      "binding": "fastapi.routing:get_parameterless_sub_dependant"
+    },
+    {
+      "name": "get_stream_item_type",
+      "type": "Object",
+      "binding": "fastapi.routing:get_stream_item_type"
+    },
+    {
+      "name": "get_typed_return_annotation",
+      "type": "Object",
+      "binding": "fastapi.routing:get_typed_return_annotation"
+    },
+    {
+      "name": "solve_dependencies",
+      "type": "Object",
+      "binding": "fastapi.routing:solve_dependencies"
+    },
+    {
+      "name": "fastapi_routing__jsonable_encoder",
+      "type": "Object",
+      "binding": "fastapi.routing:jsonable_encoder"
+    },
+    {
+      "name": "fastapi_routing__EndpointContext",
+      "type": "Object",
+      "binding": "fastapi.routing:EndpointContext"
+    },
+    {
+      "name": "fastapi_routing__FastAPIError",
+      "type": "Object",
+      "binding": "fastapi.routing:FastAPIError"
+    },
+    {
+      "name": "fastapi_routing__RequestValidationError",
+      "type": "Object",
+      "binding": "fastapi.routing:RequestValidationError"
+    },
+    {
+      "name": "fastapi_routing__ResponseValidationError",
+      "type": "Object",
+      "binding": "fastapi.routing:ResponseValidationError"
+    },
+    {
+      "name": "fastapi_routing__WebSocketRequestValidationError",
+      "type": "Object",
+      "binding": "fastapi.routing:WebSocketRequestValidationError"
+    },
+    {
+      "name": "_PING_INTERVAL",
+      "type": "Object",
+      "binding": "fastapi.routing:_PING_INTERVAL"
+    },
+    {
+      "name": "KEEPALIVE_COMMENT",
+      "type": "Object",
+      "binding": "fastapi.routing:KEEPALIVE_COMMENT"
+    },
+    {
+      "name": "fastapi_routing__EventSourceResponse",
+      "type": "Object",
+      "binding": "fastapi.routing:EventSourceResponse"
+    },
+    {
+      "name": "ServerSentEvent",
+      "type": "Object",
+      "binding": "fastapi.routing:ServerSentEvent"
+    },
+    {
+      "name": "format_sse_event",
+      "type": "Object",
+      "binding": "fastapi.routing:format_sse_event"
+    },
+    {
+      "name": "fastapi_routing___operation",
+      "type": "Object",
+      "binding": "fastapi.routing:_operation"
+    },
+    {
+      "name": "_route_selected",
+      "type": "Object",
+      "binding": "fastapi.routing:_route_selected"
+    },
+    {
+      "name": "_run_sync_endpoint",
+      "type": "Object",
+      "binding": "fastapi.routing:_run_sync_endpoint"
+    },
+    {
+      "name": "_validation_failed",
+      "type": "Object",
+      "binding": "fastapi.routing:_validation_failed"
+    },
+    {
+      "name": "get_telemetry_data",
+      "type": "Object",
+      "binding": "fastapi.routing:get_telemetry_data"
+    },
+    {
+      "name": "fastapi_routing__DecoratedCallable",
+      "type": "Object",
+      "binding": "fastapi.routing:DecoratedCallable"
+    },
+    {
+      "name": "fastapi_routing__IncEx",
+      "type": "Object",
+      "binding": "fastapi.routing:IncEx"
+    },
+    {
+      "name": "create_model_field",
+      "type": "Object",
+      "binding": "fastapi.routing:create_model_field"
+    },
+    {
+      "name": "fastapi_routing__generate_unique_id",
+      "type": "Object",
+      "binding": "fastapi.routing:generate_unique_id"
+    },
+    {
+      "name": "get_value_or_default",
+      "type": "Object",
+      "binding": "fastapi.routing:get_value_or_default"
+    },
+    {
+      "name": "fastapi_routing__is_body_allowed_for_status_code",
+      "type": "Object",
+      "binding": "fastapi.routing:is_body_allowed_for_status_code"
+    },
+    {
+      "name": "fastapi_routing__routing",
+      "type": "Object",
+      "binding": "fastapi.routing:routing"
+    },
+    {
+      "name": "wrap_app_handling_exceptions",
+      "type": "Object",
+      "binding": "fastapi.routing:wrap_app_handling_exceptions"
+    },
+    {
+      "name": "get_route_path",
+      "type": "Object",
+      "binding": "fastapi.routing:get_route_path"
+    },
+    {
+      "name": "is_async_callable",
+      "type": "Object",
+      "binding": "fastapi.routing:is_async_callable"
+    },
+    {
+      "name": "fastapi_routing__iterate_in_threadpool",
+      "type": "Object",
+      "binding": "fastapi.routing:iterate_in_threadpool"
+    },
+    {
+      "name": "fastapi_routing__run_in_threadpool",
+      "type": "Object",
+      "binding": "fastapi.routing:run_in_threadpool"
+    },
+    {
+      "name": "fastapi_routing__URL",
+      "type": "Object",
+      "binding": "fastapi.routing:URL"
+    },
+    {
+      "name": "URLPath",
+      "type": "Object",
+      "binding": "fastapi.routing:URLPath"
+    },
+    {
+      "name": "fastapi_routing__HTTPException",
+      "type": "Object",
+      "binding": "fastapi.routing:HTTPException"
+    },
+    {
+      "name": "fastapi_routing__Request",
+      "type": "Object",
+      "binding": "fastapi.routing:Request"
+    },
+    {
+      "name": "fastapi_routing__JSONResponse",
+      "type": "Object",
+      "binding": "fastapi.routing:JSONResponse"
+    },
+    {
+      "name": "fastapi_routing__PlainTextResponse",
+      "type": "Object",
+      "binding": "fastapi.routing:PlainTextResponse"
+    },
+    {
+      "name": "fastapi_routing__RedirectResponse",
+      "type": "Object",
+      "binding": "fastapi.routing:RedirectResponse"
+    },
+    {
+      "name": "fastapi_routing__Response",
+      "type": "Object",
+      "binding": "fastapi.routing:Response"
+    },
+    {
+      "name": "fastapi_routing__StreamingResponse",
+      "type": "Object",
+      "binding": "fastapi.routing:StreamingResponse"
+    },
+    {
+      "name": "fastapi_routing__BaseRoute",
+      "type": "Object",
+      "binding": "fastapi.routing:BaseRoute"
+    },
+    {
+      "name": "Match",
+      "type": "Object",
+      "binding": "fastapi.routing:Match"
+    },
+    {
+      "name": "NoMatchFound",
+      "type": "Object",
+      "binding": "fastapi.routing:NoMatchFound"
+    },
+    {
+      "name": "compile_path",
+      "type": "Object",
+      "binding": "fastapi.routing:compile_path"
+    },
+    {
+      "name": "get_name",
+      "type": "Object",
+      "binding": "fastapi.routing:get_name"
+    },
+    {
+      "name": "Mount",
+      "type": "Object",
+      "binding": "fastapi.routing:Mount"
+    },
+    {
+      "name": "StaticFiles",
+      "type": "Object",
+      "binding": "fastapi.routing:StaticFiles"
+    },
+    {
+      "name": "fastapi_routing__AppType",
+      "type": "Object",
+      "binding": "fastapi.routing:AppType"
+    },
+    {
+      "name": "fastapi_routing__ASGIApp",
+      "type": "Object",
+      "binding": "fastapi.routing:ASGIApp"
+    },
+    {
+      "name": "fastapi_routing__Lifespan",
+      "type": "Object",
+      "binding": "fastapi.routing:Lifespan"
+    },
+    {
+      "name": "fastapi_routing__Receive",
+      "type": "Object",
+      "binding": "fastapi.routing:Receive"
+    },
+    {
+      "name": "fastapi_routing__Scope",
+      "type": "Object",
+      "binding": "fastapi.routing:Scope"
+    },
+    {
+      "name": "fastapi_routing__Send",
+      "type": "Object",
+      "binding": "fastapi.routing:Send"
+    },
+    {
+      "name": "fastapi_routing__WebSocket",
+      "type": "Object",
+      "binding": "fastapi.routing:WebSocket"
+    },
+    {
+      "name": "fastapi_routing__deprecated",
+      "type": "Object",
+      "binding": "fastapi.routing:deprecated"
+    },
+    {
+      "name": "fastapi_routing___T",
+      "type": "TypeVar",
+      "binding": "fastapi.routing:_T"
+    },
+    {
+      "name": "_endpoint_context_cache",
+      "type": "Object",
+      "binding": "fastapi.routing:_endpoint_context_cache"
+    },
+    {
+      "name": "_FASTAPI_SCOPE_KEY",
+      "type": "text",
+      "binding": "fastapi.routing:_FASTAPI_SCOPE_KEY"
+    },
+    {
+      "name": "_FASTAPI_EFFECTIVE_ROUTE_CONTEXT_KEY",
+      "type": "text",
+      "binding": "fastapi.routing:_FASTAPI_EFFECTIVE_ROUTE_CONTEXT_KEY"
+    },
+    {
+      "name": "_FASTAPI_FRONTEND_PATH_KEY",
+      "type": "text",
+      "binding": "fastapi.routing:_FASTAPI_FRONTEND_PATH_KEY"
+    },
+    {
+      "name": "_FASTAPI_FRONTEND_SPECIFICITY_KEY",
+      "type": "text",
+      "binding": "fastapi.routing:_FASTAPI_FRONTEND_SPECIFICITY_KEY"
+    },
+    {
+      "name": "_FASTAPI_INCLUDED_ROUTER_KEY",
+      "type": "text",
+      "binding": "fastapi.routing:_FASTAPI_INCLUDED_ROUTER_KEY"
+    },
+    {
+      "name": "_effective_route_context_var",
+      "type": "Object",
+      "binding": "fastapi.routing:_effective_route_context_var"
+    },
+    {
+      "name": "_SCOPE_MISSING",
+      "type": "Object",
+      "binding": "fastapi.routing:_SCOPE_MISSING"
+    },
+    {
+      "name": "fastapi_sse__Annotated",
+      "type": "Object",
+      "binding": "fastapi.sse:Annotated"
+    },
+    {
+      "name": "fastapi_sse__Any",
+      "type": "Object",
+      "binding": "fastapi.sse:Any"
+    },
+    {
+      "name": "fastapi_sse__Doc",
+      "type": "Object",
+      "binding": "fastapi.sse:Doc"
+    },
+    {
+      "name": "AfterValidator",
+      "type": "Object",
+      "binding": "fastapi.sse:AfterValidator"
+    },
+    {
+      "name": "fastapi_sse__BaseModel",
+      "type": "Object",
+      "binding": "fastapi.sse:BaseModel"
+    },
+    {
+      "name": "Field",
+      "type": "Object",
+      "binding": "fastapi.sse:Field"
+    },
+    {
+      "name": "model_validator",
+      "type": "Object",
+      "binding": "fastapi.sse:model_validator"
+    },
+    {
+      "name": "fastapi_sse__StreamingResponse",
+      "type": "Object",
+      "binding": "fastapi.sse:StreamingResponse"
+    },
+    {
+      "name": "_SSE_EVENT_SCHEMA",
+      "type": "Object",
+      "binding": "fastapi.sse:_SSE_EVENT_SCHEMA"
+    },
+    {
+      "name": "fastapi_sse__KEEPALIVE_COMMENT",
+      "type": "bytes",
+      "binding": "fastapi.sse:KEEPALIVE_COMMENT"
+    },
+    {
+      "name": "fastapi_sse___PING_INTERVAL",
+      "type": "number",
+      "binding": "fastapi.sse:_PING_INTERVAL"
+    },
+    {
+      "name": "fastapi_staticfiles__StaticFiles",
+      "type": "Object",
+      "binding": "fastapi.staticfiles:StaticFiles"
+    },
+    {
+      "name": "Jinja2Templates",
+      "type": "Object",
+      "binding": "fastapi.templating:Jinja2Templates"
+    },
+    {
+      "name": "TestClient",
+      "type": "Object",
+      "binding": "fastapi.testclient:TestClient"
+    },
+    {
+      "name": "fastapi_types__types",
+      "type": "Object",
+      "binding": "fastapi.types:types"
+    },
+    {
+      "name": "fastapi_types__Callable",
+      "type": "Object",
+      "binding": "fastapi.types:Callable"
+    },
+    {
+      "name": "fastapi_types__Enum",
+      "type": "Object",
+      "binding": "fastapi.types:Enum"
+    },
+    {
+      "name": "fastapi_types__Any",
+      "type": "Object",
+      "binding": "fastapi.types:Any"
+    },
+    {
+      "name": "fastapi_types__TypeVar",
+      "type": "Object",
+      "binding": "fastapi.types:TypeVar"
+    },
+    {
+      "name": "Union",
+      "type": "Object",
+      "binding": "fastapi.types:Union"
+    },
+    {
+      "name": "fastapi_types__BaseModel",
+      "type": "Object",
+      "binding": "fastapi.types:BaseModel"
+    },
+    {
+      "name": "fastapi_types__IncEx",
+      "type": "Object",
+      "binding": "fastapi.types:IncEx"
+    },
+    {
+      "name": "fastapi_types__DecoratedCallable",
+      "type": "TypeVar",
+      "binding": "fastapi.types:DecoratedCallable"
+    },
+    {
+      "name": "UnionType",
+      "type": "Object",
+      "binding": "fastapi.types:UnionType"
+    },
+    {
+      "name": "ModelNameMap",
+      "type": "Object",
+      "binding": "fastapi.types:ModelNameMap"
+    },
+    {
+      "name": "DependencyCacheKey",
+      "type": "Object",
+      "binding": "fastapi.types:DependencyCacheKey"
+    },
+    {
+      "name": "fastapi_utils__re",
+      "type": "Object",
+      "binding": "fastapi.utils:re"
+    },
+    {
+      "name": "fastapi_utils__warnings",
+      "type": "Object",
+      "binding": "fastapi.utils:warnings"
+    },
+    {
+      "name": "TYPE_CHECKING",
+      "type": "Object",
+      "binding": "fastapi.utils:TYPE_CHECKING"
+    },
+    {
+      "name": "fastapi_utils__Any",
+      "type": "Object",
+      "binding": "fastapi.utils:Any"
+    },
+    {
+      "name": "fastapi_utils__Literal",
+      "type": "Object",
+      "binding": "fastapi.utils:Literal"
+    },
+    {
+      "name": "fastapi",
+      "type": "Object",
+      "binding": "fastapi.utils:fastapi"
+    },
+    {
+      "name": "fastapi_utils__ModelField",
+      "type": "Object",
+      "binding": "fastapi.utils:ModelField"
+    },
+    {
+      "name": "PydanticSchemaGenerationError",
+      "type": "Object",
+      "binding": "fastapi.utils:PydanticSchemaGenerationError"
+    },
+    {
+      "name": "fastapi_utils__Undefined",
+      "type": "Object",
+      "binding": "fastapi.utils:Undefined"
+    },
+    {
+      "name": "annotation_is_pydantic_v1",
+      "type": "Object",
+      "binding": "fastapi.utils:annotation_is_pydantic_v1"
+    },
+    {
+      "name": "fastapi_utils__DefaultPlaceholder",
+      "type": "Object",
+      "binding": "fastapi.utils:DefaultPlaceholder"
+    },
+    {
+      "name": "fastapi_utils__DefaultType",
+      "type": "Object",
+      "binding": "fastapi.utils:DefaultType"
+    },
+    {
+      "name": "fastapi_utils__FastAPIDeprecationWarning",
+      "type": "Object",
+      "binding": "fastapi.utils:FastAPIDeprecationWarning"
+    },
+    {
+      "name": "fastapi_utils__PydanticV1NotSupportedError",
+      "type": "Object",
+      "binding": "fastapi.utils:PydanticV1NotSupportedError"
+    },
+    {
+      "name": "fastapi_utils__FieldInfo",
+      "type": "Object",
+      "binding": "fastapi.utils:FieldInfo"
+    },
+    {
+      "name": "v2",
+      "type": "Object",
+      "binding": "fastapi.utils:v2"
+    },
+    {
+      "name": "_invalid_args_message",
+      "type": "text",
+      "binding": "fastapi.utils:_invalid_args_message"
+    },
+    {
+      "name": "fastapi_websockets__WebSocket",
+      "type": "Object",
+      "binding": "fastapi.websockets:WebSocket"
+    },
+    {
+      "name": "WebSocketDisconnect",
+      "type": "Object",
+      "binding": "fastapi.websockets:WebSocketDisconnect"
+    },
+    {
+      "name": "WebSocketState",
+      "type": "Object",
+      "binding": "fastapi.websockets:WebSocketState"
+    }
+  ],
+  "requires": [
+    {
+      "component": "compat",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api._annotation_is_complex",
+        "api._annotation_is_sequence",
+        "api._has_computed_fields",
+        "api._regenerate_error_with_loc",
+        "api.asdict",
+        "api.fastapi__compat_shared__annotation_is_pydantic_v1",
+        "api.fastapi__compat_shared__field_annotation_is_scalar",
+        "api.fastapi__compat_shared__field_annotation_is_scalar_sequence",
+        "api.fastapi__compat_shared__field_annotation_is_sequence",
+        "api.fastapi__compat_shared__is_bytes_or_nonable_bytes_annotation",
+        "api.fastapi__compat_shared__is_bytes_sequence_annotation",
+        "api.fastapi__compat_shared__is_pydantic_v1_model_instance",
+        "api.fastapi__compat_shared__is_uploadfile_or_nonable_uploadfile_annotation",
+        "api.fastapi__compat_shared__is_uploadfile_sequence_annotation",
+        "api.fastapi__compat_shared__lenient_issubclass",
+        "api.fastapi__compat_shared__value_is_sequence",
+        "api.fastapi__compat_v2__copy_field_info",
+        "api.fastapi__compat_v2__create_body_model",
+        "api.fastapi__compat_v2__evaluate_forwardref",
+        "api.fastapi__compat_v2__get_cached_model_fields",
+        "api.fastapi__compat_v2__get_definitions",
+        "api.fastapi__compat_v2__get_flat_models_from_fields",
+        "api.fastapi__compat_v2__get_missing_field_error",
+        "api.fastapi__compat_v2__get_model_name_map",
+        "api.fastapi__compat_v2__get_schema_from_model_field",
+        "api.fastapi__compat_v2__is_scalar_field",
+        "api.fastapi__compat_v2__serialize_sequence_value",
+        "api.field_annotation_is_complex",
+        "api.get_flat_models_from_annotation",
+        "api.get_flat_models_from_field",
+        "api.get_flat_models_from_model",
+        "api.get_model_fields",
+        "api.is_pydantic_v1_model_class",
+        "api.normalize_name"
+      ],
+      "modules": [
+        "fastapi._compat",
+        "fastapi._compat.shared",
+        "fastapi._compat.v2"
+      ]
+    },
+    {
+      "component": "dependencies",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api._add_form_union_validators",
+        "api._apply_form_body_schema",
+        "api._extract_form_body",
+        "api._extract_form_items",
+        "api._extract_form_model",
+        "api._get_body_field",
+        "api._get_cache_key",
+        "api._get_computed_scope",
+        "api._get_flat_body_params",
+        "api._get_flat_fields_from_params",
+        "api._get_form_model",
+        "api._get_form_model_schema",
+        "api._get_form_models",
+        "api._get_form_union_models",
+        "api._get_model_type",
+        "api._get_multidict_value",
+        "api._get_oauth_scopes",
+        "api._get_param_aliases",
+        "api._get_param_model",
+        "api._get_security_scheme",
+        "api._get_signature",
+        "api._impartial",
+        "api._is_async_gen_callable",
+        "api._is_async_gen_callable_cached",
+        "api._is_coroutine_callable",
+        "api._is_coroutine_callable_cached",
+        "api._is_empty_file_input",
+        "api._is_form_model_supplied",
+        "api._is_gen_callable",
+        "api._is_gen_callable_cached",
+        "api._is_json_field",
+        "api._is_security_scheme",
+        "api._normalize_form_model",
+        "api._read_file_bytes",
+        "api._request_param_model_to_args",
+        "api._should_embed_body_fields",
+        "api._solve_generator",
+        "api._unwrapped_call",
+        "api._uses_scopes",
+        "api._validate_value_with_model_field",
+        "api.add_non_field_param_to_dependency",
+        "api.add_param_to_fields",
+        "api.analyze_param",
+        "api.ensure_multipart_is_installed",
+        "api.get_dependant",
+        "api.get_flat_params",
+        "api.get_parameterless_sub_dependant",
+        "api.get_stream_item_type",
+        "api.get_typed_annotation",
+        "api.get_typed_return_annotation",
+        "api.get_typed_signature",
+        "api.get_validation_alias",
+        "api.request_body_to_args",
+        "api.request_params_to_args",
+        "api.solve_dependencies"
+      ],
+      "modules": [
+        "fastapi.dependencies",
+        "fastapi.dependencies.models",
+        "fastapi.dependencies.utils"
+      ]
+    },
+    {
+      "component": "middleware",
+      "rationale": "Observed import direction.",
+      "through": [],
+      "modules": [
+        "fastapi.middleware",
+        "fastapi.middleware.asyncexitstack",
+        "fastapi.middleware.cors",
+        "fastapi.middleware.gzip",
+        "fastapi.middleware.httpsredirect",
+        "fastapi.middleware.trustedhost",
+        "fastapi.middleware.wsgi"
+      ]
+    },
+    {
+      "component": "openapi",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api._get_api_route_for_openapi",
+        "api._get_openapi_dependency_data",
+        "api._get_openapi_operation_parameters",
+        "api._get_openapi_security_definitions",
+        "api._html_safe_json",
+        "api.generate_operation_id",
+        "api.generate_operation_summary",
+        "api.get_fields_from_routes",
+        "api.get_openapi",
+        "api.get_openapi_operation_metadata",
+        "api.get_openapi_operation_request_body",
+        "api.get_openapi_path",
+        "api.get_redoc_html",
+        "api.get_swagger_ui_html",
+        "api.get_swagger_ui_oauth2_redirect_html"
+      ],
+      "modules": [
+        "fastapi.openapi",
+        "fastapi.openapi.constants",
+        "fastapi.openapi.docs",
+        "fastapi.openapi.models",
+        "fastapi.openapi.utils"
+      ]
+    },
+    {
+      "component": "telemetry",
+      "rationale": "Observed import direction.",
+      "through": [
+        "api._configure_from_environment",
+        "api._exception",
+        "api._exception_type",
+        "api._export_endpoint",
+        "api._flush",
+        "api._get_request_telemetry",
+        "api._legacy_otel",
+        "api._normal_websocket_disconnect",
+        "api._operation",
+        "api._registration_provider",
+        "api._route_selected",
+        "api._run_sync_endpoint",
+        "api._server_attributes",
+        "api._shutdown",
+        "api._traced_operation",
+        "api._unconfigured",
+        "api._validation_failed",
+        "api.fastapi_telemetry__api__get_telemetry_data",
+        "api.lifespan"
+      ],
+      "modules": [
+        "fastapi.telemetry",
+        "fastapi.telemetry._api",
+        "fastapi.telemetry._asgi",
+        "fastapi.telemetry._runtime"
+      ]
+    }
+  ]
+}

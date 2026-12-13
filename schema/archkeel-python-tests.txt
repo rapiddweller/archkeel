@@ -1,0 +1,5 @@
+test/
+tests/
+__tests__/
+test_*.py
+*_test.py

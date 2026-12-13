@@ -53,7 +53,7 @@ def test_a_plant_that_imports_the_module_is_never_pass(
     build(
         root, Plant("trojan", source, ("app.lib",), {"src/app/lib/__init__.py": "x = 1\n", **extra})
     )
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     forbidden = rule("NO-LIB", "forbidden_dependency", source="app.consumer", target="app.lib")
     forbidden["include_type_checking"] = True

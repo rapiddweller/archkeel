@@ -3,42 +3,24 @@
 # SPDX-License-Identifier: MIT
 """The Explorer snapshot carries the entry points that manifests and files prove (#2040)."""
 
-import hashlib
 import json
 import shutil
 from pathlib import Path
 from typing import Any
 
-from corpus_support import commit_tree
+from discovery_support import discover
 
-from archkeel.cli import core_explorer, core_only
-from archkeel.cli.core_arguments import Options
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_frame import CoreCommand, CoreFrame
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_store import SnapshotIdentity, publish_snapshot
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+PYTHON = '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
+RUST = '[scan]\nlanguage = "rust"\nroots = ["."]\nnamespace = "app"\n'
 
 
-def _scan(root: Path, built: Path) -> list[dict[str, Any]]:
-    """The `explorer` parts of the contract-free scan of a committed tree."""
-    commit_tree(root)
-    names = [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()]
-    digests = {
-        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-        for name in names
-        if not name.startswith(".git/")
-    }
-
-    def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame]:
-        options = Options(
-            command=CoreCommand.REPORT, config=target.config, topology=True, explorer=True
-        )
-        return core_only._exchange_scan(options, target, built / "archkeel-core", [])
-
-    stdout, _ = core_explorer._observed_scan(ProjectRoot.of(root, None), digests, scan)
-    parts: list[dict[str, Any]] = json.loads(stdout)["explorer"]
+def _scan(root: Path, built: Path, config: str | None = None) -> list[dict[str, Any]]:
+    """The `explorer` parts of the Discovery scan of a committed tree."""
+    parts: list[dict[str, Any]] = discover(root, built / "archkeel-core", config)["explorer"]
     return parts
 
 
@@ -62,7 +44,7 @@ def test_python_scripts_and_a_main_module_each_cite_their_evidence(
     (tmp_path / "src/app/__init__.py").write_text("")
     (tmp_path / "src/app/cli.py").write_text("def main():\n    return 1\n")
     (tmp_path / "src/app/__main__.py").write_text("from app import cli\ncli.main()\n")
-    parts = _scan(tmp_path, built)
+    parts = _scan(tmp_path, built, PYTHON)
     assert _entries(parts) == [
         ("python_script", "declared", "app-cli", "pyproject.toml", "project.scripts.app-cli"),
         (
@@ -92,7 +74,7 @@ def test_an_unreadable_pyproject_makes_the_list_unknown(tmp_path: Path, built: P
     (tmp_path / "pyproject.toml").write_text("[project.scripts]\napp = 3\n")
     (tmp_path / "src/app/__init__.py").write_text("")
     (tmp_path / "src/app/a.py").write_text("x = 1\n")
-    entry_points = _scan(tmp_path, built)[0]["entry_points"]
+    entry_points = _scan(tmp_path, built, PYTHON)[0]["entry_points"]
     assert entry_points["entries"] == []
     assert entry_points["unread"] == ["pyproject.toml: project.scripts.app is not a string"]
 
@@ -112,7 +94,7 @@ def test_rust_bin_targets_are_declared_and_default_files_are_observed(
     (tmp_path / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/app", "crates/core"]\n')
     for name in ("main.rs", "tool_main.rs", "bin/extra.rs"):
         (tmp_path / "crates/app/src" / name).write_text("fn main() {}\n")
-    parts = _scan(tmp_path, built)
+    parts = _scan(tmp_path, built, RUST)
     assert sorted(_entries(parts)) == [
         ("cargo_bin", "declared", "tool", "crates/app/Cargo.toml", "bin.name=tool"),
         ("cargo_bin", "observed", "app", "crates/app/src/main.rs", None),

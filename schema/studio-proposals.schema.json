@@ -1,0 +1,184 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "archkeel-studio-proposals",
+  "title": "ProposalsReply",
+  "description": "The reply of GET /api/v1/proposals. The authority for Studio and for the Python Shared Query. Every entry is PROPOSED: the Core never reads the sidecar `.archkeel.draft.json`, and no entry is declared or authorized (AD-3422). A key in `required` is always present. A type with `null` may hold null. A key outside `required` may be absent. A key that no property names is refused. Proposals are suggestions. A matching identity means only that the proposal belongs to this snapshot. It proves no authorization and no authentic measurement.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "snapshot",
+    "status",
+    "authority",
+    "reason",
+    "detail",
+    "recorded",
+    "grants",
+    "operations",
+    "gaps"
+  ],
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "none",
+        "refused"
+      ]
+    },
+    "authority": {
+      "const": "proposed"
+    },
+    "reason": {
+      "enum": [
+        "unreadable",
+        "invalid",
+        "identity_mismatch",
+        "tree_changed",
+        "tree_unknown",
+        null
+      ]
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recorded": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/definitions/Recorded"
+        }
+      ]
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ProposedGrant"
+      }
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ProposedOperation"
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/OpenGap"
+      }
+    },
+    "needs_human_decision": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "definitions": {
+    "Recorded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "contract",
+        "source"
+      ],
+      "properties": {
+        "revision": {
+          "type": "string"
+        },
+        "contract": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      }
+    },
+    "ProposedGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "consumer",
+        "provider",
+        "evidence"
+      ],
+      "properties": {
+        "status": {
+          "const": "proposed"
+        },
+        "consumer": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ProposedOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "provider",
+        "binding",
+        "consumers"
+      ],
+      "properties": {
+        "status": {
+          "const": "proposed"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "binding": {
+          "type": "string"
+        },
+        "consumers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "OpenGap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "cause",
+        "subjects"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "cause": {
+          "type": "string"
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

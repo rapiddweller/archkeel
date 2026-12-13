@@ -39,10 +39,9 @@ class TrojanHorseRow:
     constant: str | None = None
 
 
-#: The word of a premise kind: `trojan_horse_reach`, `external_user` or the name of a declared
-# premise.
-_KIND: Final = re.compile(r"[a-z][a-z_]*")
 _APPROVED_WINDOW: Final = "approved_window"
+_EXACT_SOURCE: Final = "exact_source"
+_EXTERNAL_USER: Final = "external_user"
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,10 +67,77 @@ class Premises:
         )
 
 
-def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
-    """The premises of each PASS rule and the words of the run (#1549)."""
+def _external_review(frame: Mapping[str, object], fields: Mapping[str, object]) -> tuple[str, str]:
+    review = as_object(fields.get("external_review"), "external_review")
+    digest = as_text(review.get("digest"), "external_review.digest")
+    actor = as_text(review.get("approved_by"), "external_review.approved_by")
+    revision = as_text(review.get("revision"), "external_review.revision")
+    verification = as_object(frame.get("verification"), "verification")
+    source = as_object(verification.get("revision"), "verification.revision")
+    if (
+        set(review) != {"digest", "approved_by", "revision"}
+        or not re.fullmatch(r"[a-f0-9]{64}", digest)
+        or not re.fullmatch(r"[a-z0-9_.-]+", actor)
+        or actor in {".", ".."}
+        or source.get("git_head") != revision
+    ):
+        raise CoreError("the core frame has an invalid external user review")
+    return digest, actor
+
+
+def _reviewed_checkout(frame: Mapping[str, object]) -> None:
+    test = as_object(frame.get("self_test"), "self_test")
+    collect = as_object(test.get("collect"), "collect")
+    request = as_object(collect.get("request"), "request")
+    snapshot = as_object(request.get("snapshot"), "snapshot")
+    source = as_object(
+        as_object(frame.get("verification"), "verification").get("revision"), "revision"
+    )
+    head = as_text(source.get("git_head"), "revision.git_head")
+    if (
+        not re.fullmatch(r"[a-f0-9]{40}", head)
+        or source.get("dirty") is not False
+        or snapshot.get("git_head") != head
+        or snapshot.get("dirty") is not False
+    ):
+        raise CoreError("the review does not match the scan")
+    coverage = [as_object(row, "coverage[]") for row in _list(frame.get("coverage"), "coverage")]
+    parts = _list(test.get("parts", []), "self_test.parts")
+    if len(coverage) != len(parts) + 1 or len({row.get("part") for row in coverage}) != len(
+        coverage
+    ):
+        raise CoreError("the review has incomplete part coverage")
+    for row in coverage:
+        if row.get("linked") is not True or row.get("snapshot") != snapshot:
+            raise CoreError("the review requires the same linked checkout")
+    files = as_object(collect.get("contract_files"), "contract_files")
+    nodes = {
+        path: digest for path, digest in files.items() if path.split("/")[-1] == ".archkeel.json"
+    }
+    if nodes.get(".archkeel.json") != as_text(frame.get("contract_digest"), "contract_digest"):
+        raise CoreError("the review has no matching root contract")
+    for item, row in zip(parts, coverage[1:], strict=True):
+        part = as_object(item, "self_test.parts[]")
+        other = as_object(part.get("collect"), "part.collect")
+        if (
+            part.get("part") != row.get("part")
+            or as_object(other.get("request"), "request").get("snapshot") != snapshot
+            or other.get("contract_files") != nodes
+        ):
+            raise CoreError("the review has a different part or contract")
+
+
+def read_premises(
+    frame: Mapping[str, object],
+    conditional: set[str],
+    passing: set[str],
+    constructs: set[str],
+    unused_public: set[str],
+) -> Premises:
+    """The premises of passing rules and the words of the run (#1549)."""
     rules: dict[str, tuple[tuple[str, str], ...]] = {}
     approvals: dict[str, tuple[WindowDecision, ...]] = {}
+    external: dict[tuple[str, str], tuple[str, str]] = {}
     for rule, rows in as_object(frame.get("premises", {}), "premises").items():
         if not isinstance(rows, list) or not rows:
             raise CoreError(f"the core frame field premises.{rule} is not a list of premises")
@@ -80,9 +146,19 @@ def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
         for row in rows:
             fields = as_object(row, f"premises.{rule}[]")
             kind = as_text(fields["kind"], "premises.kind")
-            if not _KIND.fullmatch(kind):
+            if kind not in {_APPROVED_WINDOW, _EXACT_SOURCE, _EXTERNAL_USER}:
                 raise CoreError(f"the core frame names a premise of the kind {kind!r}")
             subject = as_text(fields["subject"], "premises.subject")
+            if kind == _EXTERNAL_USER:
+                if (
+                    rule not in unused_public
+                    or (rule, subject) in external
+                    or not re.fullmatch(r"[^:]+:.+", subject)
+                ):
+                    raise CoreError("the core frame names an invalid external user")
+                external[rule, subject] = _external_review(frame, fields)
+            elif "external_review" in fields:
+                raise CoreError("the core frame gives another premise an external user review")
             decision = WindowDecision.read(fields.get("approval"))
             if (kind == _APPROVED_WINDOW) != (decision is not None):
                 raise CoreError("the core frame names an approved premise without its decision")
@@ -94,12 +170,34 @@ def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
         rules[rule] = tuple(pairs)
         if decisions:
             approvals[rule] = tuple(decisions)
-    if not passing.issuperset(rules):
-        raise CoreError("the core frame names a rule under a premise that is not PASS")
-    words = frame.get("assuming")
-    assuming = None if words is None else as_text(words, "assuming")
-    if rules and assuming is None:
-        raise CoreError("the core frame names premises without their words")
+    exceptions = {
+        rule for rule, pairs in rules.items() if any(kind == _EXACT_SOURCE for kind, _ in pairs)
+    }
+    if not exceptions <= constructs:
+        raise CoreError("the core frame grants an exact source outside a construct rule")
+    published = as_object(frame.get("verification"), "verification")
+    projected = {}
+    for item in _list(published.get("premises", []), "verification.premises"):
+        flat = as_object(item, "verification.premises[]")
+        if flat.get("kind") != _EXTERNAL_USER:
+            continue
+        key = (as_text(flat.get("rule"), "rule"), as_text(flat.get("subject"), "subject"))
+        if (
+            key in projected
+            or flat.get("authored_by") is not None
+            or flat.get("decided_by") is not None
+        ):
+            raise CoreError("the verification result has an invalid external user")
+        projected[key] = (flat.get("premise_id"), flat.get("approved_by"))
+    if projected != external:
+        raise CoreError("the external user reviews differ from the verification result")
+    if approvals or external:
+        parts = as_object(frame.get("self_test"), "self_test").get("parts", [])
+        if external or parts or len(_list(frame.get("coverage", []), "coverage")) > 1:
+            _reviewed_checkout(frame)
+    approved_rules = set(approvals) | exceptions | {rule for rule, _ in external}
+    if approved_rules != conditional or set(rules) != conditional or conditional & passing:
+        raise CoreError("the core frame premises and its passing rules differ")
     fails = {
         rule: _texts(ids, f"fail_from_declared_reach.{rule}")
         for rule, ids in as_object(
@@ -113,7 +211,7 @@ def read_premises(frame: Mapping[str, object], passing: set[str]) -> Premises:
         )
         for note in _list(frame.get("notes", []), "notes")
     )
-    return Premises(rules, assuming, fails, notes, approvals)
+    return Premises(rules, None, fails, notes, approvals)
 
 
 def _list(value: object, where: str) -> list[object]:
@@ -128,27 +226,12 @@ def _texts(value: object, where: str) -> tuple[str, ...]:
     return tuple(as_text(item, f"{where}[]") for item in value)
 
 
-def pass_qualifiers(
-    frame: Mapping[str, object], passing: set[str]
-) -> tuple[dict[str, str], dict[str, tuple[str, ...]]]:
-    """The qualifiers of the PASS rules: beyond the reference engine, and under a declared reach."""
+def pass_qualifiers(frame: Mapping[str, object], passing: set[str]) -> dict[str, str]:
+    """The rules that pass beyond the reference engine: each is a PASS or a CONDITIONAL PASS."""
     beyond = as_texts(frame["beyond"], "beyond")
     if not passing.issuperset(beyond):
-        raise CoreError("the core frame names a rule beyond the reference that is not PASS")
-    return beyond, _read_assumed(frame, passing)
-
-
-def _read_assumed(frame: Mapping[str, object], passing: set[str]) -> dict[str, tuple[str, ...]]:
-    """The trojan horse sites of each PASS rule that holds only under a declared reach."""
-    found = {
-        rule: _texts(sites, f"assumed.{rule}")
-        for rule, sites in as_object(frame.get("assumed", {}), "assumed").items()
-    }
-    if not passing.issuperset(found):
-        raise CoreError("the core frame names a rule under a declared reach that is not PASS")
-    if any(not sites for sites in found.values()):
-        raise CoreError("the core frame names a rule under a declared reach without a trojan horse")
-    return found
+        raise CoreError("the core frame names a rule beyond the reference that does not pass")
+    return beyond
 
 
 def read_trojan_horses(frame: Mapping[str, object]) -> tuple[TrojanHorseRow, ...]:
@@ -196,70 +279,3 @@ def declared(
         if row.module in subjects and row.line in lines:
             return row.id
     return None
-
-
-def trojan_horse_lines(
-    premises: Premises, trojan_horses: Sequence[TrojanHorseRow], shown: int, show_all: bool
-) -> list[str]:
-    """The applied trojan horse declarations, the stated external users and the rules that rest on
-    them."""
-    lines = [f"Note ({code}): {text}" for code, text in premises.notes]
-    if premises.assuming is not None and premises.rules:
-        count = len(premises.rules)
-        noun = "rule" if count == 1 else "rules"
-        lines.append(f"PASS under {premises.assuming} ({count} {noun}); a premise is not a proof:")
-    elif trojan_horses or premises.fails:
-        lines.append("Declared reach (a premise, not a proof):")
-    if trojan_horses:
-        lines.append("  The scan does not check `loads` and `covers`: the contract is trusted.")
-    covering = [row for row in trojan_horses if row.covered]
-    if covering:
-        total = sum(row.covered_count for row in covering)
-        lines.append(f"  {len(covering)} declarations cover {total} modules in all.")
-    for row in trojan_horses:
-        loads = (
-            f"only the targets from {row.constant}"
-            if row.constant
-            else ", ".join(row.loads) or "nothing"
-        )
-        changes = ", ".join(row.changes) or "nothing"
-        lines.append(
-            f"  {row.id}: {row.module}:{row.line} ({row.trojan_horse}) "
-            f"loads {loads}; changes {changes}"
-        )
-        lines.append(f"    Reason: {row.rationale}")
-        if row.possible_loads:
-            lines.append(f"    Possible targets: {', '.join(row.possible_loads)}")
-        if row.covered:
-            lines.append(
-                f"    {row.id} covers {row.covered_count} modules, trusted not to hand the bound "
-                f"name to an uncovered module: {', '.join(row.covered)}"
-            )
-    for rule, ids in sorted(premises.fails.items()):
-        lines.append(f"  FAIL from a declared reach: {rule} (declared by {', '.join(ids)})")
-    if premises.fails:
-        lines.append(
-            "    The contract allows an edge that it also forbids. Narrow `loads`, allow the edge"
-            " in the rule, or move the code that loads."
-        )
-    by_kind: dict[str, set[str]] = {}
-    for found in premises.rules.values():
-        for kind, subject in found:
-            by_kind.setdefault(kind, set()).add(subject)
-    by_kind.pop("trojan_horse_reach", None)
-    for kind, subjects in sorted(by_kind.items()):
-        label = "stated external users" if kind == "external_user" else kind
-        lines.append(f"  {label}: {', '.join(sorted(subjects))}")
-    rules = sorted(premises.rules)
-    listed = rules if show_all else rules[:shown]
-    for rule in listed:
-        # The number of the header is for the whole run; each rule names its own premises.
-        names = {subject.split(" ")[0] for subject in premises.other_subjects(rule)}
-        qualifiers = [decision.qualifier for decision in premises.approved(rule)]
-        if names:
-            qualifiers.append(f"under {', '.join(sorted(names))}")
-        words = "; ".join(qualifiers)
-        lines.append(f"  {rule}: {words}")
-    if not show_all and len(rules) > shown:
-        lines.append(f"  and {len(rules) - shown} more rules")
-    return lines

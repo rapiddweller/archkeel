@@ -1,0 +1,20 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "domain",
+  "responsibilities": [
+    "Own the domain."
+  ],
+  "forbidden_responsibilities": [],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "Model",
+          "binding": "system.domain:Model"
+        }
+      ]
+    }
+  ],
+  "lifecycle": "planned"
+}

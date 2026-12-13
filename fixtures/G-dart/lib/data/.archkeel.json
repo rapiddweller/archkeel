@@ -1,0 +1,24 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "comp-data",
+  "responsibilities": [
+    "Load and save orders over HTTP."
+  ],
+  "forbidden_responsibilities": [
+    "Widgets and order rules."
+  ],
+  "modules": [
+    "shop.data.http_order_repository"
+  ],
+  "requires": [
+    {
+      "component": "comp-domain",
+      "rationale": "The HTTP repository implements the domain's port and builds its entities.",
+      "through": [],
+      "modules": [
+        "shop.domain.domain",
+        "shop.domain.repository"
+      ]
+    }
+  ]
+}

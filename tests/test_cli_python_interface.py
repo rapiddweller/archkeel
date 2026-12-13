@@ -20,6 +20,18 @@ from test_cli_native_python_imports import verdict
 
 PLANTS = plants()
 
+WRITTEN_FAILURES = {
+    "reexport covered only at the second hop",
+    "nested re-export: import in a function",
+    "nested re-export: import in a class body",
+    "nested re-export: aliased import in a function",
+    "nested re-export: relative import in a function",
+    "nested re-export: import in a lazy factory",
+    "nested re-export: exact entry",
+    "guarded import through a re-export",
+    "guarded import of a private module",
+}
+
 
 @pytest.mark.parametrize("plant", PLANTS, ids=[plant.name for plant in PLANTS])
 def test_the_core_gives_the_verdict_of_4_0_1_or_unknown_never_a_weaker_one(
@@ -28,6 +40,24 @@ def test_the_core_gives_the_verdict_of_4_0_1_or_unknown_never_a_weaker_one(
     root = tmp_path / "p"
     root.mkdir()
     result = verdict(release_core, build(root, plant))
+    frame = result["frame"]
+    if plant.name in WRITTEN_FAILURES:
+        assert frame["rules"]["BOUNDARY"][1] == "FAIL", frame
+        assert frame["details"]["BOUNDARY"], frame
+        return
+    if plant.name.startswith("write from another module:"):
+        assert frame["rules"]["BOUNDARY"][1] == "PASS", frame
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+        assert any(
+            frame["locations"][id_]["path"] == "src/app/lib/_patch.py"
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+            for id_ in window["evidence"]
+        )
+        return
+    if plant.name == "module with __getattr__, no __all__":
+        assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN", frame
+        assert "unread import binding" in frame["explained"]["BOUNDARY"]
+        return
     core = runtime_status(result["frame"], "BOUNDARY")
     assert core in plant.core, (plant.name, core, result["frame"]["explained"])
     # The differential: PASS only where 4.0.1 passes, FAIL only where 4.0.1 or the truth fails.

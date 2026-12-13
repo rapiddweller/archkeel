@@ -1,6 +1,7 @@
 # AD-646 A Python range that reaches 3.11 is read as 3.11
 
-**Status.** Proposed. Part of #880. Census class K14. It amends AD-636.
+**Status.** Rejected by the owner on 2026-12-03. AD-636 remains in force. This proposal is retained
+as history and does not amend AD-636.
 
 **Reason.** AD-636 selects the target from the lower bound of `requires-python`. A project with
 `requires-python = ">=3.10"` (pydantic) then had its whole run refused, although the range holds

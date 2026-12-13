@@ -18,8 +18,7 @@ from pathlib import Path
 
 import pytest
 from core_support import runtime_status
-from test_cli_native_python_imports import RULE, component, project, rows, verdict
-from test_cli_vacuous_pass import amend
+from test_cli_native_python_imports import RULE, project, rows, verdict
 
 pytestmark = pytest.mark.skipif(shutil.which("python3.12") is None, reason="CPython is the oracle")
 
@@ -104,15 +103,7 @@ def loads_lib(root: Path) -> bool:
 
 def build(root: Path, source: str) -> Path:
     files = {**FILES, "src/app/consumer.py": source}
-
-    def own(contract: dict) -> None:
-        contract["components"] = [
-            component("root", ["app"], exact=True),
-            component("consumer", ["app.consumer"], exact=True),
-            component("lib", ["app.lib"]),
-        ]
-
-    return amend(project(root, files, contract_rules=RULES), own)
+    return project(root, files, contract_rules=RULES)
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))

@@ -1,5 +1,0 @@
-[scan]
-language = "dart"
-roots = ["lib"]
-namespace = "commerce"
-contract = "architecture-contract.json"

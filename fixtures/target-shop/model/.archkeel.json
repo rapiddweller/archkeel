@@ -1,0 +1,20 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "model",
+  "responsibilities": [
+    "Define the order model."
+  ],
+  "forbidden_responsibilities": [],
+  "layer": "Core",
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "Order",
+          "binding": "shop.model:Order"
+        }
+      ]
+    }
+  ]
+}

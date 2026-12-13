@@ -30,7 +30,7 @@ For an EE or CE gate, follow [docs/migration-4-to-5.md](docs/migration-4-to-5.md
 - The core says UNKNOWN when its evidence is not complete, and it names the cause in `frame.gaps`. Some rules that read PASS on 4.0.1 now read UNKNOWN. A proven violation stays FAIL.
 - A rule kind that the core does not decide is UNKNOWN with the gap `rule_kind_not_ported`. These kinds are `catalog_argument`, `catalog_use`, `forbidden_effect_under_condition`, `source_ownership` and `bounded_numeric_operand`: 4.0.1 has none of them. No rule kind of 4.0.1 is removed.
 - Code that the scan does not read can change a verdict. A Python file outside the scan roots that can write a module of the scan holds the rules that read it ([AD-770](docs/architecture/decisions/ad-770-code-of-the-repository-outside-the-scan-that-writes-a-module-of-the-scan-withholds-its-routes.md)). A Rust crate outside the workspace members that can reach a member holds the member ([AD-1097](docs/architecture/decisions/ad-1097-a-crate-that-is-no-workspace-member-is-foreign-code-in-the-rust-scan.md)). Without `ARCHKEEL_ALLOW_BUILD=1` such a crate is not proven and holds.
-- `rust_type_reach` runs `cargo check` only with `ARCHKEEL_ALLOW_BUILD=1` ([AD-1130](docs/architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)).
+- The compiler type-reach facts run `cargo check` only with `ARCHKEEL_ALLOW_BUILD=1` ([AD-1130](docs/architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)). The rules of the contract decide whether a scan needs them. The key `rust_type_reach` in `[scan]`, the premise `rust_type_reach` and the spellings `door_reach` and `door` are removed ([AD-3426](docs/architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
 
 ## Migration
 
@@ -162,7 +162,7 @@ unchanged by this correction.
 uv tool upgrade archkeel
 ```
 
-Pin strict command-JSON consumers to the bundled **command-result 8.0.0** schema.
+Pin strict command-JSON consumers to the bundled **command-result 8.0.0** schema (in the git tag `4.0.1`; ArchKeel 5.0 retires the `command-result` schemas, see AD-3428).
 It accepts existing version 6/7 results and adds traceable FAIL for an incomplete
 report, including filtered views that retain the global verdict. Version 6/7
 schemas remain unchanged and reject that newly permitted combination. This

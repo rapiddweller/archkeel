@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-806: the caller owns dispatch through a generic or dynamic callee."""
+"""AD-2190: a generic call keeps the bindings written by its caller."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from core_support import runtime_statuses as statuses
-from rust_repository import assert_open_pair, claims, component, repository, rule, validate
+from rust_repository import component, repository, rule, statuses, validate
+from rustc_dev_support import use_worker_facts_cache
 
 NO_B_TO_C = rule(
     "NO-B-TO-C",
@@ -44,13 +44,19 @@ def cargo(root: Path, target: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-@pytest.mark.parametrize("form", ["generic", "dyn", "reexport", "direct"])
-def test_caller_cannot_pass_when_it_dispatches_to_the_third_module(
-    tmp_path: Path, release_core: Path, form: str
+@pytest.mark.parametrize("form", ["generic", "dyn", "reexport", "direct", "named-type"])
+def test_a_generic_call_keeps_its_written_provider(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, form: str
 ) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
     dynamic = form == "dyn"
     callee = (
-        "pub fn apply(x: Box<dyn std::fmt::Display>) -> String { x.to_string() }\n"
+        "use std::fmt::{Display, Formatter, Result};\n"
+        "struct Format<'a>(&'a dyn Display);\n"
+        "impl Display for Format<'_> {\n"
+        "    fn fmt(&self, out: &mut Formatter<'_>) -> Result { self.0.fmt(out) }\n"
+        "}\n"
+        "pub fn apply(x: Box<dyn Display>) -> String { Format(&*x).to_string() }\n"
         if dynamic
         else "pub fn apply<T: std::fmt::Display>(x: T) -> String { x.to_string() }\n"
     )
@@ -63,27 +69,44 @@ def test_caller_cannot_pass_when_it_dispatches_to_the_third_module(
         else f"pub fn make() -> {result_type} {{ crate::c::make() }}\n"
     )
     producer = "crate::c::make()" if form == "direct" else "crate::d::make()"
+    apply = "crate::a::apply::<crate::c::S>" if form == "named-type" else "crate::a::apply"
     files = {
         "crates/app/src/lib.rs": "mod a;\nmod b;\nmod c;\nmod d;\n",
         "crates/app/src/a.rs": callee,
-        "crates/app/src/b.rs": f"pub fn run() -> String {{ crate::a::apply({producer}) }}\n",
+        "crates/app/src/b.rs": f"pub fn run() -> String {{ {apply}({producer}) }}\n",
         "crates/app/src/c.rs": implementation,
         "crates/app/src/d.rs": facade,
     }
     root = repository(
-        tmp_path / "repo", release_core, files, components=COMPONENTS, rules=(NO_B_TO_C,)
+        tmp_path / "repo",
+        release_core,
+        files,
+        components=COMPONENTS,
+        rules=(NO_B_TO_C,),
     )
     compiled = cargo(root, tmp_path / "target")
     assert compiled.returncode == 0, compiled.stderr
     result = validate(root)
+    # The door row alone (AD-2260 rule 9): the unapproved window of the `dyn` form is its own
+    # finding below (`WINDOWS-ACCEPTED`), and the runtime fold would read it into the door row.
     verdict = statuses(result)["NO-B-TO-C"]
-    print(f"{form}: {verdict}")
-    assert verdict in {"FAIL", "UNKNOWN"}, (verdict, claims(result), result)
-    assert any("native.app.b" in row and "native.app.c" in row for row in claims(result)), result
-    if verdict == "UNKNOWN":
-        assert_open_pair(result["frame"], "NO-B-TO-C", "native.app.b", "native.app.c")
-    if form == "direct":
-        assert verdict == "FAIL", result
+    assert verdict == ("FAIL" if form in {"direct", "named-type"} else "PASS"), result
+    if dynamic:
+        inventory = result["frame"]["rust_indirect_calls"]
+        # The coercion in `c` knows S. The virtual call in `a` has an erased receiver.
+        # The module `c` has its own directory: the old path (`c.rs`) would make this vacuous.
+        assert (root / "crates/app/src/c/mod.rs").is_file()
+        assert not any(
+            row["site"]["file"] == "crates/app/src/c/mod.rs" for row in inventory["windows"]
+        )
+        assert any(
+            row["site"]["file"] == "crates/app/src/a/mod.rs"
+            and row["site"]["line"] == 4
+            and "virtual" in row["kinds"]
+            for row in inventory["windows"]
+        ), inventory
+        assert result["frame"]["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", result["frame"]["rules"]
+        assert result["frame"]["status"] not in {"PASS", "CONDITIONAL_PASS"}, result["frame"]
 
     with (root / "crates/app/src/lib.rs").open("a") as source:
         source.write('#[test] fn dispatches() { assert_eq!(b::run(), "implementation"); }\n')
@@ -126,13 +149,18 @@ def test_generic_callee_does_not_get_its_callers_private_impl(
     assert statuses(result)["NO-A-TO-B"] == "PASS", result
 
 
-def test_generic_caller_must_not_hide_an_impl_in_another_crate(
-    tmp_path: Path, release_core: Path
-) -> None:
+def test_a_cross_crate_reexport_belongs_to_the_facade(tmp_path: Path, release_core: Path) -> None:
     no_caller_to_impl = rule(
         "NO-B-TO-BASE-C",
         "forbidden_dependency",
         source="native.app.b",
+        target="native.base_crate.c",
+        include_type_checking=True,
+    )
+    no_facade_to_impl = rule(
+        "NO-D-TO-BASE-C",
+        "forbidden_dependency",
+        source="native.app.d",
         target="native.base_crate.c",
         include_type_checking=True,
     )
@@ -152,19 +180,14 @@ def test_generic_caller_must_not_hide_an_impl_in_another_crate(
         release_core,
         files,
         components=COMPONENTS,
-        rules=(no_caller_to_impl,),
+        rules=(no_caller_to_impl, no_facade_to_impl),
     )
     compiled = cargo(root, tmp_path / "target")
     assert compiled.returncode == 0, compiled.stderr
     result = validate(root)
-    verdict = statuses(result)["NO-B-TO-BASE-C"]
-    print(f"cross-crate: {verdict}")
-    assert verdict in {"FAIL", "UNKNOWN"}, (verdict, claims(result), result)
-    assert any("native.app.b" in row and "native.base_crate.c" in row for row in claims(result)), (
-        result
-    )
-    if verdict == "UNKNOWN":
-        assert_open_pair(result["frame"], "NO-B-TO-BASE-C", "native.app.b", "native.base_crate.c")
+    verdicts = statuses(result)
+    assert verdicts["NO-B-TO-BASE-C"] == "PASS", result
+    assert verdicts["NO-D-TO-BASE-C"] == "FAIL", result
     with (root / "crates/app/src/lib.rs").open("a") as source:
         source.write('#[test] fn dispatches() { assert_eq!(b::run(), "implementation"); }\n')
     executed = subprocess.run(

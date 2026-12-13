@@ -14,7 +14,7 @@ from typing import Any
 ROOT = Path(__file__).parents[1]
 FIXTURES = Path(__file__).parent / "selfcheck_fixtures"
 TOOL = ROOT / "tools/self_check_gate.py"
-RULE = "TINY-INTERFACE-BOUNDARY"
+RULE = "CONSTRUCT-NO-ANY"
 
 
 def real(name: str) -> dict[str, Any]:
@@ -29,7 +29,28 @@ def save(tmp_path: Path, name: str, result: dict[str, Any] | str) -> str:
 
 def gate(path: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(TOOL), path], capture_output=True, text=True, timeout=60
+        [sys.executable, str(TOOL), path],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def fake_live_gate(path: Path) -> None:
+    """Run the real gate with the test command in place of the CLI."""
+    path.write_text(
+        "import importlib.util, os, subprocess, sys\n"
+        "sys.path.insert(0, 'tools')\n"
+        "spec = importlib.util.spec_from_file_location('test_gate', 'tools/self_check_gate.py')\n"
+        "gate = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(gate)\n"
+        "def run(args):\n"
+        "    done = subprocess.run([os.environ['FAKE_UV'], 'run', '--locked', 'archkeel', *args],"
+        " capture_output=True, text=True)\n"
+        "    print(done.stdout, end='')\n"
+        "    return done.returncode\n"
+        "gate.run = run\n"
+        "sys.exit(gate.main(sys.argv[1:]))\n"
     )
 
 

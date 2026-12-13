@@ -1,0 +1,59 @@
+/* The colors come from the shared tokens, so the dark and the light theme both work. */
+.di { height: 100%; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; overflow-wrap: anywhere; background: var(--surface-1); color: var(--ink); font-size: 12px; }
+.di-head { position: sticky; top: 0; z-index: 1; padding: 14px 15px 12px; background: var(--surface-1); border-bottom: 1px solid var(--line); }
+.di-title { margin: 5px 0 6px; font-size: 16px; font-weight: 650; letter-spacing: -0.3px; }
+.di-body { padding: 4px 16px 20px; }
+.di-pad { padding: 16px; }
+.di-label, .di-sublabel { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-muted); }
+.di-sublabel { display: block; margin: 10px 0 4px; letter-spacing: 0.8px; }
+.di-section { padding: 14px 0 12px; border-bottom: 1px solid var(--line); }
+.di-section > .di-label { margin-bottom: 9px; }
+.di-muted { margin: 0 0 8px; font-size: 11px; line-height: 1.5; color: var(--ink-muted); }
+.di-text { margin: 0; line-height: 1.55; }
+.di-text-list { margin: 0; padding-inline-start: 18px; line-height: 1.55; }
+.di-mono { margin: 0 0 4px; font: 11px var(--font-mono); }
+.di-path { color: var(--unknown-text); }
+.di-chips, .di-inline { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; padding: 0; list-style: none; }
+.di-chips { column-gap: 4px; }
+.di-chip { display: inline-block; padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); font: 11px var(--font-mono); }
+.di-rows { margin: 0; padding: 0; list-style: none; }
+.di-row { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.di-row:last-child { border-bottom: 0; }
+.di-row > .di-chips, .di-row > .di-inline, .di-row > .di-muted, .di-row > .di-chip { margin-top: 5px; }
+.di-note { display: block; margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--ink-muted); }
+.di-link, .di-button { padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+.di-link { color: var(--unknown-text); font-weight: 600; }
+.di-row > .di-link, .di-inline .di-link, .di-rows .di-link { padding: 2px 0; border-color: transparent; text-align: start; }
+.di-row > .di-muted { display: block; }
+.di-link:hover, .di-button:hover { background: var(--surface-2); }
+.di-link:focus-visible, .di-button:focus-visible, .di-json:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.di-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0 8px; }
+.di-actions .di-muted { margin: 0; }
+.di-json { margin: 0; padding: 12px; max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-0); font: 11px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.di-signature { display: block; margin: 0; font: 11px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.di-badge { border-color: var(--unknown); color: var(--unknown-text); font-family: var(--font-sans); }
+.di-basis { margin: 5px 0 0; font-family: var(--font-sans); color: var(--ink-muted); }
+.di-row > .di-basis { display: inline-block; margin-inline-start: 6px; }
+.di-kind-badge { position: relative; font-family: var(--font-sans); color: var(--ink-muted); cursor: help; }
+.di-kind-tooltip {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
+  width: min(260px, 70vw);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-0);
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  box-shadow: 0 4px 12px #00000050;
+}
+.di-kind-badge:is(:hover, :focus-visible) .di-kind-tooltip { display: block; }
+.di-type-help { color: var(--ink-muted); }
+.di-disclosures { display: grid; gap: 6px; margin-top: 8px; }
+.di-disclosure { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-0); }
+.di-disclosure > summary { cursor: pointer; font-weight: 600; color: var(--ink); }

@@ -18,9 +18,9 @@ from typing import NamedTuple
 
 import pytest
 from corpus_support import commit_tree
-from test_cli_native_python_imports import rows, verdict
+from test_cli_native_python_imports import command, rows, verdict
+from v6_tree import node, write_tree
 
-GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    a --> b\n```\n"
 TS_CONFIG = {
     "compilerOptions": {"target": "ES2022", "module": "esnext", "moduleResolution": "bundler"},
     "include": ["src"],
@@ -69,23 +69,10 @@ DART = Language(
 WORKSPACE = "name: app\nworkspace:\n  - other\nenvironment:\n  sdk: ^3.5.0\n"
 
 
-def project(root: Path, language: Language, more: dict[str, str]) -> Path:
-    rule = {"rationale": "r", "provenance": ["p"], "decided_by": "architect"}
-    components = [
-        {
-            "id": f"COMP-{label.upper()}",
-            "label": label,
-            "role": "component",
-            "packages": [f"app.src.{label}"],
-            "public": [f"app.src.{label}"],
-            "responsibilities": [label],
-            "forbidden_responsibilities": [],
-            "provenance": ["p"],
-            "requires": [{"component": "b", "rationale": "r"}] if label == "a" else [],
-            "decided_by": "architect",
-        }
-        for label in ("a", "b")
-    ]
+def project(
+    root: Path, language: Language, more: dict[str, str], *, extra_rules: tuple[dict, ...] = ()
+) -> Path:
+    rule = {"rationale": "r", "provenance": ["README.md"], "decided_by": "architect"}
     rules = [
         {**rule, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"},
         {
@@ -97,11 +84,10 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
             "include_type_checking": True,
         },
     ]
-    contract = {"schema_version": "2.2.0", "components": components, "rules": rules}
+    rules.extend({**rule, **extra} for extra in extra_rules)
     files = {
-        "archkeel.toml": f'[scan]\n{language.config}contract = "architecture-contract.json"\n',
-        "architecture-contract.json": json.dumps(contract),
-        "p": GRAPH,
+        "archkeel.toml": f"[scan]\n{language.config}",
+        "README.md": "# Fixture\n",
         language.source[0]: language.source[1],
         **language.files,
         **more,
@@ -110,25 +96,19 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+    # `a` owns the directory of the first language file (`.../src/a`); `b` owns its sibling.
+    directory = Path(language.source[0]).parent
+    write_tree(
+        root,
+        node("app", rules=rules),
+        {str(directory): node("a"), str(directory.parent / "b"): node("b")},
+    )
     commit_tree(root)
     return root
 
 
 PLANTS = {
     "typescript clean": (TYPESCRIPT, {}, {"ASSIGN": "PASS", "A-NO-B": "PASS"}),
-    "typescript gap": (
-        TYPESCRIPT,
-        {"src/b/y.ts": "export const y = 1;\n" + WRITES_ANY_GLOBAL},
-        {"ASSIGN": "PASS", "A-NO-B": "PASS"},
-    ),
-    "typescript seen violation beside the gap": (
-        TYPESCRIPT,
-        {
-            "src/a/x.ts": TYPESCRIPT.uses_b,
-            "src/b/y.ts": "export const y = 1;\n" + WRITES_ANY_GLOBAL,
-        },
-        {"ASSIGN": "PASS", "A-NO-B": "FAIL"},
-    ),
     # A resolution gap without an effect (an unresolved import) leaves the edges unknown, not the
     # files and their owners: `ASSIGN` reads only the files. A gap on a file, and a file that no
     # component owns, still hold or fail it.
@@ -137,15 +117,17 @@ PLANTS = {
         {"src/a/x.ts": UNRESOLVED},
         {"ASSIGN": "PASS", "A-NO-B": "UNKNOWN"},
     ),
-    "typescript unresolved import gap and a file outside every component": (
+    # v6 owns every file by a directory: a file outside `a` and `b` belongs to the root node, so
+    # `ASSIGN` has nothing to fail (the flat plants read FAIL). The gap still holds only `A-NO-B`.
+    "typescript unresolved import gap and a file of the root component": (
         TYPESCRIPT,
         {"src/a/x.ts": UNRESOLVED, "src/c/z.ts": "export const z = 1;\n"},
-        {"ASSIGN": "FAIL", "A-NO-B": "UNKNOWN"},
+        {"ASSIGN": "PASS", "A-NO-B": "UNKNOWN"},
     ),
-    "typescript unresolved import gap and a generated file outside every component": (
+    "typescript unresolved import gap and a generated file of the root component": (
         TYPESCRIPT,
         {"src/a/x.ts": UNRESOLVED, "src/c/gen.d.ts": "export declare const g: number;\n"},
-        {"ASSIGN": "FAIL", "A-NO-B": "UNKNOWN"},
+        {"ASSIGN": "PASS", "A-NO-B": "UNKNOWN"},
     ),
     "typescript unresolved import gap and a generated file of a component": (
         TYPESCRIPT,
@@ -180,28 +162,158 @@ def test_a_gap_holds_the_rules_that_read_its_effect(
     language, more, expected = PLANTS[name]
     result = verdict(release_core, project(tmp_path, language, more))
     fixed = "UNKNOWN" if expected["ASSIGN"] == "UNKNOWN" else "PASS"
-    windows = (
-        "UNKNOWN"
-        if name in {"typescript gap", "typescript seen violation beside the gap"}
-        else fixed
-    )
     assert rows(result) == {
         **expected,
         "FIXED-RUNTIME-LOAD": fixed,
-        "WINDOWS-ACCEPTED": windows,
+        "WINDOWS-ACCEPTED": fixed,
     }, result["frame"].get("explained")
     gaps = result["frame"]["collection_gaps"]
     assert bool(gaps) == ("gap" in name), gaps
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a file that cannot be read")
-def test_an_unreadable_source_holds_the_assignment_beside_a_resolution_gap(
+def test_an_unreadable_typescript_source_refuses_without_a_verdict(
     release_core: Path, tmp_path: Path
 ) -> None:
     root = project(tmp_path, TYPESCRIPT, {"src/a/x.ts": UNRESOLVED})
     (root / "src/a/x.ts").chmod(0)
     try:
-        result = verdict(release_core, root)
+        done = command(release_core, root, "--json", verb="validate")
     finally:
         (root / "src/a/x.ts").chmod(0o644)
-    assert rows(result)["ASSIGN"] == "UNKNOWN", result["frame"].get("explained")
+    result = json.loads(done.stdout)
+    assert done.returncode == 2 and result["status"] is None and "frame" not in result
+    assert "Unreadable resolver input: src/a/x.ts" in result["refusal"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("code", "external"),
+    [
+        ("export const size = window.innerWidth;", "PASS"),
+        ("window.addEventListener('focus', () => {});", "PASS"),
+        ("export const host = window;", "UNKNOWN"),
+        ("declare const key: string; window[key];", "UNKNOWN"),
+        ("window.require('pkg');", "UNKNOWN"),
+        ("window['require']('pkg');", "UNKNOWN"),
+        ("window.loader.require('pkg');", "UNKNOWN"),
+        ("(window.loader).load('pkg');", "UNKNOWN"),
+        ("window.loader!.load('pkg');", "UNKNOWN"),
+        ("(window.loader as any).load('pkg');", "UNKNOWN"),
+        ("(window.module).require('pkg');", "UNKNOWN"),
+        ("window.module!.require('pkg');", "UNKNOWN"),
+        ("window.innerHeight; import('missing');", "UNKNOWN"),
+        ("import 'pkg'; window.innerHeight;", "FAIL"),
+    ],
+)
+def test_global_reads_keep_component_uncertainty_separate_from_package_imports(
+    release_core: Path, tmp_path: Path, code: str, external: str
+) -> None:
+    root = project(
+        tmp_path,
+        TYPESCRIPT,
+        {
+            "src/a/x.ts": code + "\nexport {};\n",
+            "src/b/y.ts": "import 'pkg';\n",
+            "node_modules/pkg/package.json": '{"name":"pkg","main":"index.js"}',
+            "node_modules/pkg/index.js": "export {};\n",
+        },
+        extra_rules=(
+            {
+                "id": "PKG",
+                "kind": "external_dependency_scope",
+                "dependency": "pkg",
+                "allowed_sources": ["app.src.b"],
+            },
+            {"id": "ALL-PACKAGES", "kind": "complete_external_scope", "source": "app"},
+        ),
+    )
+    result = verdict(release_core, root)
+    assert rows(result)["PKG"] == external
+    assert rows(result)["ALL-PACKAGES"] == ("UNKNOWN" if external == "UNKNOWN" else "PASS")
+    assert rows(result)["A-NO-B"] == "UNKNOWN"
+    frame = result["frame"]
+    gaps = frame["collection_gaps"]
+    assert any(g["reason"] == "global access not decided" and g["evidence"] for g in gaps)
+
+
+def test_missing_import_cites_its_own_site(release_core: Path, tmp_path: Path) -> None:
+    root = project(tmp_path, TYPESCRIPT, {"src/a/x.ts": "window.innerHeight;\nimport 'missing';\n"})
+    result = verdict(release_core, root)
+    assert rows(result)["A-NO-B"] == "UNKNOWN"
+    frame = result["frame"]
+    [gap] = [g for g in frame["collection_gaps"] if g["reason"] == "Unresolved module: missing"]
+    [site] = gap["evidence"]
+    location = frame["locations"][site]
+    assert (location["path"], location["line"]) == ("src/a/x.ts", 2)
+    assert all("no gap names" not in h["reason"] for h in frame["rule_holds"]["A-NO-B"])
+
+
+@pytest.mark.parametrize(
+    ("code", "measured"),
+    [
+        ("export const size = window.innerWidth;", True),
+        ("export function start() { window.addEventListener('focus', () => {}); }", True),
+        ("export function size(window: Window) { return window.innerWidth; }", False),
+        ("export const size = window.innerWidth; const {window} = host;", False),
+        (r"export const size = window.innerWidth; const w\u0069ndow = host;", False),
+        ("export const size = window[key];", False),
+        ("export const size = window.require('pkg');", False),
+        ("export const size = window.loader.value;", False),
+        ("import A = Intl.DateTimeFormat; void window.innerWidth;", False),
+        ("export function clear() { delete (window.name); }", False),
+        ("export function clear() { delete (window.name as any); }", False),
+    ],
+)
+def test_only_measured_browser_members_separate_written_dependencies(
+    release_core: Path, tmp_path: Path, code: str, measured: bool
+) -> None:
+    root = project(
+        tmp_path,
+        TYPESCRIPT,
+        {"src/a/x.ts": code + "\n"},
+        extra_rules=(
+            {"id": "CYCLES", "kind": "no_component_cycles"},
+            {"id": "REQUIRES", "kind": "complete_requires"},
+            {"id": "INTERFACE", "kind": "interface_boundary"},
+        ),
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["A-NO-B"][1] == "UNKNOWN"
+    for check in ("CYCLES", "REQUIRES", "INTERFACE"):
+        assert frame["rules"][check][1] == ("PASS" if measured else "UNKNOWN"), (
+            check,
+            frame["rules"],
+        )
+    if measured:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+        assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"complete": True, "count": 1}
+        [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+        assert window["window_kind"] == "typescript_runtime"
+        assert window["runtime_site"]["path"] == "src/a/x.ts"
+        assert "exact_operation" in window["runtime_site"]["witness"]
+        for check in ("CYCLES", "REQUIRES", "INTERFACE"):
+            assert frame["rule_windows"][check]["ids"] == [window["id"]]
+        [site] = window["evidence"]
+        assert frame["locations"][site]["line"] == 1
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["const size = window.innerWidth;", "function size() { return window.innerWidth; }"],
+)
+def test_a_script_declaration_is_one_measured_global_write_that_holds_its_browser_read(
+    release_core: Path, tmp_path: Path, code: str
+) -> None:
+    root = project(
+        tmp_path,
+        TYPESCRIPT,
+        {"src/a/x.ts": code + "\n"},
+        extra_rules=({"id": "CYCLES", "kind": "no_component_cycles"},),
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"complete": True, "count": 1}
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert window["runtime_site"]["path"] == "src/a/x.ts"
+    assert "exact_operation" in window["runtime_site"]["witness"]
+    assert frame["rules"]["CYCLES"][1] == "PASS"

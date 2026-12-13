@@ -1,0 +1,5 @@
+[scan]
+language = "typescript"
+roots = ["ts/src"]
+namespace = "t"
+tsconfig = "ts/tsconfig.json"

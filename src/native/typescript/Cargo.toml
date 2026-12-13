@@ -1,0 +1,39 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "archkeel-typescript-collector"
+description = "Native TypeScript collector library of ArchKeel"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+archkeel-facts.workspace = true
+archkeel-snapshot.workspace = true
+archkeel-wire.workspace = true
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+tsrs_ast = "=7.1.0-rc.4"
+tsrs_checker = "=7.1.0-rc.4"
+tsrs_compiler = "=7.1.0-rc.4"
+tsrs_core = "=7.1.0-rc.4"
+tsrs_diagnostics = "=7.1.0-rc.4"
+tsrs_module = "=7.1.0-rc.4"
+tsrs_modulespecifiers = "=7.1.0-rc.4"
+tsrs_scanner = "=7.1.0-rc.4"
+tsrs_tsoptions = "=7.1.0-rc.4"
+tsrs_vfs = "=7.1.0-rc.4"
+
+[dev-dependencies]
+archkeel-snapshot = { workspace = true, features = ["test-tree"] }
+
+[build-dependencies]
+archkeel-build-support.workspace = true
+
+[lints]
+workspace = true

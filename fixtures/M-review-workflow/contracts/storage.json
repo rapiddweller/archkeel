@@ -4,7 +4,6 @@
     {
       "id": "storage-repository",
       "label": "Receipt repository",
-      "role": "component",
       "packages": [],
       "public": [
         "orders.storage.repository:save"
@@ -35,7 +34,6 @@
     {
       "id": "storage-backends",
       "label": "Backend discovery",
-      "role": "component",
       "packages": [
         "orders.storage.backends"
       ],

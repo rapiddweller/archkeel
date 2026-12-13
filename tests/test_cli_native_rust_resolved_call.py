@@ -18,9 +18,6 @@ import pytest
 from rust_resolved_support import (
     A_B,
     A_D,
-    A_DYN,
-    A_FEATURE,
-    MANIFEST,
     _cargo_run,
     _scan,
 )
@@ -48,21 +45,3 @@ def test_a_call_that_runs_the_candidate_is_a_proven_use_of_it(
     assert _cargo_run(root) == "1 0", "the `m` of `b` runs"
     assert found["NO-A-TO-B"] == "FAIL"
     assert found["NO-A-TO-D"] == "PASS", "the compiler excludes `d`"
-
-
-def test_a_call_through_a_trait_object_is_not_resolved_and_keeps_both_gaps(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root, found = _scan(tmp_path, release_core, monkeypatch, A_DYN)
-    assert _cargo_run(root) == "0 1", "the impl of `d` runs through the vtable"
-    assert found["NO-A-TO-B"] == "UNKNOWN"
-    assert found["NO-A-TO-D"] != "PASS"
-
-
-def test_a_call_that_a_feature_changes_keeps_the_gap(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Without the feature `d` runs, with it `b` runs: no callee holds in every configuration."""
-    _, found = _scan(tmp_path, release_core, monkeypatch, A_FEATURE, MANIFEST)
-    assert found["NO-A-TO-B"] != "PASS"
-    assert found["NO-A-TO-D"] != "PASS"

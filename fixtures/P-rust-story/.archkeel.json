@@ -1,0 +1,21 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "inventory",
+  "responsibilities": [
+    "Check stock before reserving an item."
+  ],
+  "rules": [
+    {
+      "id": "RESERVATION-NO-STOCK",
+      "kind": "forbidden_dependency",
+      "source": "inventory.inventory.reservation",
+      "target": "inventory.inventory.stock",
+      "include_type_checking": true,
+      "rationale": "Reservations must not directly depend on stock.",
+      "provenance": [
+        "docs/architecture/inventory.md"
+      ],
+      "decided_by": "architect"
+    }
+  ]
+}

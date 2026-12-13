@@ -1,0 +1,84 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "middleware",
+  "responsibilities": [
+    "middleware"
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "AsyncExitStackMiddleware",
+      "binding": "fastapi.middleware.asyncexitstack:AsyncExitStackMiddleware"
+    },
+    {
+      "kind": "opaque",
+      "name": "Object"
+    }
+  ],
+  "modules": [
+    "fastapi.middleware",
+    "fastapi.middleware.asyncexitstack",
+    "fastapi.middleware.cors",
+    "fastapi.middleware.gzip",
+    "fastapi.middleware.httpsredirect",
+    "fastapi.middleware.trustedhost",
+    "fastapi.middleware.wsgi"
+  ],
+  "constants": [
+    {
+      "name": "Middleware",
+      "type": "Object",
+      "binding": "fastapi.middleware:Middleware"
+    },
+    {
+      "name": "AsyncExitStack",
+      "type": "Object",
+      "binding": "fastapi.middleware.asyncexitstack:AsyncExitStack"
+    },
+    {
+      "name": "ASGIApp",
+      "type": "Object",
+      "binding": "fastapi.middleware.asyncexitstack:ASGIApp"
+    },
+    {
+      "name": "Receive",
+      "type": "Object",
+      "binding": "fastapi.middleware.asyncexitstack:Receive"
+    },
+    {
+      "name": "Scope",
+      "type": "Object",
+      "binding": "fastapi.middleware.asyncexitstack:Scope"
+    },
+    {
+      "name": "Send",
+      "type": "Object",
+      "binding": "fastapi.middleware.asyncexitstack:Send"
+    },
+    {
+      "name": "CORSMiddleware",
+      "type": "Object",
+      "binding": "fastapi.middleware.cors:CORSMiddleware"
+    },
+    {
+      "name": "GZipMiddleware",
+      "type": "Object",
+      "binding": "fastapi.middleware.gzip:GZipMiddleware"
+    },
+    {
+      "name": "HTTPSRedirectMiddleware",
+      "type": "Object",
+      "binding": "fastapi.middleware.httpsredirect:HTTPSRedirectMiddleware"
+    },
+    {
+      "name": "TrustedHostMiddleware",
+      "type": "Object",
+      "binding": "fastapi.middleware.trustedhost:TrustedHostMiddleware"
+    },
+    {
+      "name": "WSGIMiddleware",
+      "type": "Object",
+      "binding": "fastapi.middleware.wsgi:WSGIMiddleware"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "domain",
+  "responsibilities": [
+    "Define shop concepts and enforce business rules independently of storage and presentation."
+  ],
+  "modules": [
+    "shop.src.domain.index_x2e_ts",
+    "shop.src.domain.repository_x2e_ts"
+  ]
+}

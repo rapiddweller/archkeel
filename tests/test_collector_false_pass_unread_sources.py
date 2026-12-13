@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +21,6 @@ UNREAD = {
     "svelte": ('<script>import "../b/t";</script>', "Svelte components"),
     "astro": ('---\nimport "../b/t";\n---\n<div/>', "Astro components"),
     "mdx": ('import { T } from "../b/t";\n\n# Example\n', "MDX documents"),
-    "html": ('<script type="module">import "../b/t";</script>', "inline scripts of HTML pages"),
-    "htm": ('<SCRIPT>import "../b/t";</SCRIPT>', "inline scripts of HTML pages"),
     "svg": ("<svg><script>import '../b/t';</script></svg>", "scripts of SVG images"),
     "es6": ('import "../b/t";\n', ".es6 script suffix"),
 }
@@ -64,8 +63,12 @@ def test_a_page_with_code_but_no_script_element_holds_the_rule(
     files = {f"src/a/page.{extension}": PAGE_CODE[name]}
     document = _validate(tmp_path, monkeypatch, release_core, files)
     assert document["frame"]["rules"]["REQUIRES"][1] == "UNKNOWN", document
-    gaps = document["frame"]["explain"]["holds"]["gaps"]
-    assert any(f"page.{extension}" in gap["reason"] for gap in gaps), gaps
+    frame = document["frame"]
+    if extension == "svg":
+        gaps = frame["explain"]["holds"]["gaps"]
+        assert any("page.svg" in gap["reason"] for gap in gaps), gaps
+    else:
+        assert f"page.{extension}" in json.dumps(frame["scope_holds"]), frame
 
 
 @pytest.mark.parametrize("extension", sorted(UNREAD))

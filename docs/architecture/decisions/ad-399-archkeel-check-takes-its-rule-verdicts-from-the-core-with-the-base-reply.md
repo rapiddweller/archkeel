@@ -34,8 +34,8 @@ diff. No Cut A rule kind reads the base or the expectation.
    core reads the base in `core/src/base.rs`: the store must accept it, the trust function of the
    request kind (`stage_one_shell_trust`, the only one) must trust it, its profile must be the
    profile of the candidate, and its model must derive under the contract of the request. Else one
-   reason `the base reply: ...` names the whole contract, so the run is never PASS. The request
-   carries no verdict and no trust field of the base.
+   reason `the base reply: ...` holds the comparison. The candidate rules still use their own
+   evidence ([AD-2641](ad-2641-holds-preserve-proven-verdicts.md)). The request carries no base verdict or trust field.
 4. The parts of the expectation stay with Python in stage 1. They are not rule verdicts and can
    only add exit 1. The note of a decided run names them. As frame parts they would make every
    `check` run fall back, with the same output and no compared verdict.

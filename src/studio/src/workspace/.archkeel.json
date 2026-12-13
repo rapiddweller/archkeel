@@ -1,0 +1,61 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "workspace",
+  "responsibilities": [
+    "Load the architecture tree, map pages and declared contract data for a scope. Use live documents as evaluated snapshot contract data only when the complete Core architecture revision matches and the read has no issues; otherwise report it unavailable. Keep live Design intent separate. Own mode, navigation, selection, facet, revision, card positions and request order."
+  ],
+  "forbidden_responsibilities": [
+    "Render a view, resolve a relationship or decide a verdict."
+  ],
+  "layer": "foundation",
+  "modules": [
+    "studio.src.studio.src.workspace.architecture_x2d_tree_x2e_ts",
+    "studio.src.studio.src.workspace.context_x2d_persistence_x2e_ts",
+    "studio.src.studio.src.workspace.contracts_x2e_ts",
+    "studio.src.studio.src.workspace.design_x2d_data_x2e_ts",
+    "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts",
+    "studio.src.studio.src.workspace.map_x2d_scope_x2e_ts",
+    "studio.src.studio.src.workspace.relationship_x2d_context_x2e_ts",
+    "studio.src.studio.src.workspace.review_x2d_state_x2e_ts",
+    "studio.src.studio.src.workspace.verification_x2d_state_x2e_ts",
+    "studio.src.studio.src.workspace.violation_x2d_context_x2e_ts",
+    "studio.src.studio.src.workspace.workspace_x2d_state_x2e_ts",
+    "studio.src.studio.src.workspace.workspace_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "api",
+      "rationale": "Load the tree, the map pages and the contract documents of a scope.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.api.contract_x2d_overview_x2e_ts",
+        "studio.src.studio.src.api.studio_x2d_api_x2e_ts"
+      ]
+    },
+    {
+      "component": "design-interface",
+      "rationale": "Project the declared records of a scope into the interface set.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts"
+      ]
+    },
+    {
+      "component": "design-model",
+      "rationale": "Name the design scope and the contract view.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.design_x2d_model.contracts_x2e_ts"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Name the map records of a page.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
+    }
+  ]
+}

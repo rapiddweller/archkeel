@@ -14,7 +14,7 @@ no place until someone wrote its pairs. The order was only in a test (`tests/nat
    order from the inside to the outside:
    `foundation` (facts, build, pytext, dart-grammar), `transport` (snapshot, wire, store),
    `collector` (the parts of the four collectors), `collector-entry` (the four entries),
-   `collection` (collect), `contract`, `model`, `barrier` (model-barrier), `evaluation`, `report`,
+   `collection` (collect), `contract`, `model`, `evaluation`, `report`,
    `core`. The order is the crate order of the test, not a new one. A declared `requires` that points
    to a higher layer is a FAIL. A component without a layer holds every rule UNKNOWN.
 3. `model`, `eval`, `report` and `core` have parts by responsibility: 7, 3, 6 and 6 parts. The
@@ -39,8 +39,7 @@ different mistakes, and a forbidden rule gives its own reason in the result.
   `store`.
 - 12 `NATIVE-PY-*` rules are between parts of the Python collector in one layer.
 
-The crate order test stays. It permits less than a linear order: `model-barrier` reaches nothing above
-`facts`, and `contract` reaches no collector.
+The crate order test stays. It prohibits `contract` from reaching a collector.
 
 ## Not decided here: the symbols of a crossing
 The order asked for symbols in `public` and an `interface_boundary` rule. The scan of `native/` cannot

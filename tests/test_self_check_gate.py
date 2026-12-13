@@ -1,18 +1,40 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1260: the self-check gate fails on no usable answer, a refusal, FAIL or a violation only.
+"""The self-check gate rejects missing evidence, FAIL and UNKNOWN.
 
-Each case runs `tools/self_check_gate.py` as a process on a real result of the core. An UNKNOWN rule
-and a gap are shown and never fail it, and there is no comparison with another commit.
+Each case runs `tools/self_check_gate.py` as a process on a real result of the core.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from self_check_support import FIXTURES, RULE, gate, real, save, violation, worse
+from self_check_support import FIXTURES, ROOT, RULE, gate, real, save, violation, worse
+
+
+@pytest.mark.parametrize(
+    ("directory", "statement"),
+    [(ROOT, "from tools import self_check_gate"), (ROOT / "tools", "import self_check_gate")],
+)
+def test_import_without_pythonpath_preserves_sys_path(directory: Path, statement: str) -> None:
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            f"import sys; before = sys.path[:]; {statement}; assert sys.path == before",
+        ],
+        cwd=directory,
+        env=env,
+        check=True,
+        timeout=30,
+    )
 
 
 def red(done, *shown: str) -> None:  # type: ignore[no-untyped-def]
@@ -22,41 +44,41 @@ def red(done, *shown: str) -> None:  # type: ignore[no-untyped-def]
         assert text in done.stdout, done.stdout
 
 
-def test_a_real_result_with_an_unknown_rule_and_a_gap_is_green() -> None:
-    result = real("base.json")
-    assert result["frame"]["status"] == "UNKNOWN" and result["exit_code"] == 2
-    done = gate(str(FIXTURES / "base.json"))
-    assert done.returncode == 0, done.stdout
-    assert "self-check gate: GREEN" in done.stdout and "UNKNOWN" in done.stdout
+def test_a_real_result_with_an_unknown_rule_and_a_gap_is_red() -> None:
+    result = real("frame2.json")
+    assert result["frame"]["status"] == "UNKNOWN" and result["exit_code"] == 3
+    done = gate(str(FIXTURES / "frame2.json"))
+    red(done, "UNKNOWN")
 
 
-def test_an_all_pass_result_without_a_gap_is_green(tmp_path: Path) -> None:
-    result = real("base.json")
+def test_an_all_pass_result_without_a_gap_is_historical(tmp_path: Path) -> None:
+    result = real("frame2.json")
     worse("PASS", result)
     result["gaps"] = []
     result["frame"]["collection_gaps"] = []
+    result["frame"]["status"] = "PASS"
+    result["status"] = "PASS"
     result["exit_code"] = 0
     done = gate(save(tmp_path, "r.json", result))
-    assert done.returncode == 0, done.stdout
-    assert "1 rules PASS, 0 FAIL, 0 UNKNOWN" in done.stdout
+    assert done.returncode == 2 and "HISTORICAL" in done.stdout
+    assert "4 rules PASS, 0 CONDITIONAL PASS, 0 FAIL, 0 UNKNOWN" in done.stdout
 
 
-def test_more_gaps_and_a_changed_rule_set_are_never_red(tmp_path: Path) -> None:
-    """No base is read: a result is judged alone, so a growing gap list cannot fail it."""
-    result = real("base.json")
+def test_more_gaps_and_a_changed_rule_set_keep_unknown_red(tmp_path: Path) -> None:
+    result = real("frame2.json")
     result["gaps"] = result["gaps"] * 50
     result["frame"]["rules"]["NEW-RULE"] = ["forbidden_dependency", "UNKNOWN"]
-    assert gate(save(tmp_path, "r.json", result)).returncode == 0
+    red(gate(save(tmp_path, "r.json", result)), "NEW-RULE is UNKNOWN")
 
 
 def test_a_fail_or_a_violation_is_red_and_the_log_names_it(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     violation(result)
     red(gate(save(tmp_path, "r.json", result)), f"rule {RULE} is FAIL", "violation:")
 
 
 def test_the_log_shows_ten_violations_and_counts_the_rest(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     violation(result, 500)
     done = gate(save(tmp_path, "r.json", result))
     red(done, "and 490 more violations")
@@ -86,16 +108,29 @@ def test_a_refusal_names_its_kind_and_a_missing_file_names_itself(tmp_path: Path
 
 
 def test_a_status_the_core_never_writes_is_red(tmp_path: Path) -> None:
-    result = real("base.json")
+    result = real("frame2.json")
     worse("MAYBE", result)
-    red(gate(save(tmp_path, "r.json", result)), "not PASS, FAIL or UNKNOWN")
+    red(gate(save(tmp_path, "r.json", result)), "not PASS, CONDITIONAL_PASS, FAIL or UNKNOWN")
+
+
+@pytest.mark.parametrize("system", [False, True])
+@pytest.mark.parametrize("status", [None, "MAYBE"])
+def test_missing_or_invalid_frame_status_is_red(
+    tmp_path: Path, system: bool, status: str | None
+) -> None:
+    frame = system_frame(tmp_path) if system else real("frame2.json")["frame"]
+    if status is None:
+        frame.pop("status")
+    else:
+        frame["status"] = status
+    red(gate(save(tmp_path, "status.json", frame)), f"the frame has an invalid status: {status}")
 
 
 def test_an_exit_code_that_its_statuses_do_not_give_is_red(tmp_path: Path) -> None:
-    unknown = real("base.json")
+    unknown = real("frame2.json")
     unknown["exit_code"] = 0  # UNKNOWN must not read as PASS
-    red(gate(save(tmp_path, "u.json", unknown)), "exit code 0 differs from 2")
-    counted = real("base.json")
+    red(gate(save(tmp_path, "u.json", unknown)), "exit code 0 differs from 3")
+    counted = real("frame2.json")
     violation(counted)
     counted["frame"]["details"] = {}
     red(gate(save(tmp_path, "c.json", counted)), "counts 1 violations and lists 0")
@@ -109,38 +144,104 @@ def test_a_newline_in_a_message_never_starts_a_log_line(tmp_path: Path) -> None:
 
 
 def system_frame(tmp_path: Path, **changes: object) -> dict[str, object]:
-    """The bare frame of a system run: two parts, each with its own rules (AD-1380)."""
-    frame = real("base.json")["frame"]
+    """The bare frame of a system run: one rule set, two parts named in the coverage (D1)."""
+    result = real("frame2.json")
+    worse("UNKNOWN", result)
+    frame = result["frame"]
     frame["rules"]["SHELL-RULE"] = ["forbidden_dependency", "PASS"]
-    frame["system"] = {
-        "parts": [
-            {"id": "core", "status": "UNKNOWN", "rules": [RULE]},
-            {"id": "shell", "status": "PASS", "rules": ["SHELL-RULE"]},
-        ]
-    }
+    frame["coverage"] = [
+        dict(frame["coverage"][0], part="core"),
+        dict(frame["coverage"][0], part="shell"),
+    ]
     frame.update(changes)
     return frame  # type: ignore[no-any-return]
 
 
-def test_a_system_frame_with_an_unknown_part_is_green_and_needs_no_envelope(tmp_path: Path) -> None:
+def test_a_system_frame_with_an_unknown_rule_is_red_and_needs_no_envelope(tmp_path: Path) -> None:
     done = gate(save(tmp_path, "s.json", system_frame(tmp_path)))
-    assert done.returncode == 0, done.stdout
+    red(done, "rule", "UNKNOWN")
 
 
-def test_a_fail_or_a_violation_in_one_part_fails_the_system_and_names_the_part(
+def test_a_fail_or_a_violation_of_any_rule_fails_the_system_and_names_the_rule(
     tmp_path: Path,
 ) -> None:
     frame = system_frame(tmp_path)
     frame["rules"]["SHELL-RULE"][1] = "FAIL"  # type: ignore[index]
     frame["details"] = {"SHELL-RULE": [{"source": "a", "target": "b"}]}
     frame["violations"] = {"SHELL-RULE": 1}
+    red(gate(save(tmp_path, "s.json", frame)), "rule SHELL-RULE is FAIL", "violation: SHELL-RULE")
+
+
+def test_a_frame_without_a_named_part_proves_nothing(tmp_path: Path) -> None:
+    """The guarantee of the old gate: a system result with no parts proves nothing."""
+    for name, coverage in (("none", []), ("unnamed", [{"part": None}])):
+        frame = system_frame(tmp_path, coverage=coverage)
+        red(gate(save(tmp_path, f"{name}.json", frame)), "names no part in its coverage")
+
+
+def test_a_part_named_twice_or_an_unbound_root_node_is_red(tmp_path: Path) -> None:
+    frame = system_frame(tmp_path)
+    frame["coverage"] = [{"part": "core"}, {"part": "core"}]
+    red(gate(save(tmp_path, "twice.json", frame)), "names a part twice")
+    frame = system_frame(tmp_path)
+    frame["self_test"]["collect"]["contract_files"][".archkeel.json"] = "f" * 64  # type: ignore[index]
+    red(gate(save(tmp_path, "unbound.json", frame)), "root contract node is not bound")
+
+
+@pytest.mark.parametrize("built_in", ["FIXED-RUNTIME-LOAD", "WINDOWS-ACCEPTED"])
+def test_a_frame_without_a_built_in_rule_is_red(tmp_path: Path, built_in: str) -> None:
+    frame = system_frame(tmp_path)
+    del frame["rules"][built_in]  # type: ignore[attr-defined]
+    red(gate(save(tmp_path, "built-in.json", frame)), f"built-in rule {built_in} has no row")
+
+
+def test_a_conditional_pass_result_is_historical(tmp_path: Path) -> None:
+    result = real("frame2.json")
+    worse("CONDITIONAL_PASS", result)
+    result["gaps"] = []
+    result["frame"]["collection_gaps"] = []
+    result["frame"]["status"] = "CONDITIONAL_PASS"
+    result["status"] = "CONDITIONAL_PASS"
+    result["exit_code"] = 0
+    done = gate(save(tmp_path, "r.json", result))
+    assert done.returncode == 2 and "HISTORICAL" in done.stdout
+    assert "3 rules PASS, 1 CONDITIONAL PASS" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "accepted"),
+    [("PASS", 0, True), ("CONDITIONAL_PASS", 0, True), ("FAIL", 1, False), ("UNKNOWN", 3, False)],
+)
+def test_rule_status_policy(tmp_path: Path, status: str, code: int, accepted: bool) -> None:
+    result = real("frame2.json")
+    worse(status, result)
+    result["frame"]["status"] = status
+    result["status"] = status
+    result["exit_code"] = code
+    done = gate(save(tmp_path, "policy.json", result))
+    assert (done.returncode == 2 and "HISTORICAL" in done.stdout) is accepted, done.stdout
+
+
+@pytest.mark.parametrize("system", [False, True])
+def test_an_overall_fail_with_no_fail_rows_is_red(tmp_path: Path, system: bool) -> None:
+    frame = system_frame(tmp_path) if system else real("frame2.json")["frame"]
+    frame["status"] = "FAIL"
     red(
-        gate(save(tmp_path, "s.json", frame)), "shell: rule SHELL-RULE is FAIL", "shell: violation:"
+        gate(save(tmp_path, "fail.json", {"frame": frame, "status": "FAIL", "exit_code": 1})),
+        "the frame status is FAIL",
     )
 
 
-def test_a_part_without_rows_in_the_frame_proves_nothing(tmp_path: Path) -> None:
+def test_a_system_exit_code_must_match_its_status(tmp_path: Path) -> None:
     frame = system_frame(tmp_path)
-    del frame["rules"]["SHELL-RULE"]  # type: ignore[attr-defined]
-    red(gate(save(tmp_path, "s.json", frame)), "shell: the result has no rules")
-    red(gate(save(tmp_path, "e.json", system_frame(tmp_path, system={"parts": []}))), "no parts")
+    result = {"frame": frame, "status": "UNKNOWN", "exit_code": 0}
+    red(gate(save(tmp_path, "exit.json", result)), "exit code 0 differs from 3")
+    result["status"] = "FAIL"
+    result["exit_code"] = 2
+    red(gate(save(tmp_path, "status.json", result)), "result status FAIL differs from UNKNOWN")
+
+
+def test_a_violation_without_a_rule_is_red(tmp_path: Path) -> None:
+    frame = system_frame(tmp_path)
+    frame["violations"] = {"MISSING": 1}
+    red(gate(save(tmp_path, "missing.json", frame)), "violations names rule MISSING")

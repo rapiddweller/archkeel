@@ -1,0 +1,20 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "domain-cart",
+  "responsibilities": [
+    "Maintain cart lines, quantities, and integer-cent totals."
+  ],
+  "modules": [
+    "shop.domain.cart.cart"
+  ],
+  "requires": [
+    {
+      "component": "domain-catalog",
+      "rationale": "Cart lines contain catalog products.",
+      "through": [],
+      "modules": [
+        "shop.domain.catalog.product"
+      ]
+    }
+  ]
+}

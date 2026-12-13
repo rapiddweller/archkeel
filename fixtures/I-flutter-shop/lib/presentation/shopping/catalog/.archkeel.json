@@ -1,0 +1,64 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "catalog",
+  "responsibilities": [
+    "Load and display the catalog, expose retry and offline state, and add selected products to the cart."
+  ],
+  "modules": [
+    "shop.presentation.shopping.catalog.catalog_page",
+    "shop.presentation.shopping.catalog.catalog_view_model"
+  ],
+  "requires": [
+    {
+      "component": "cart",
+      "rationale": "Add a selected product through the cart view model required by the catalog action.",
+      "through": [],
+      "modules": [
+        "shop.presentation.shopping.cart.cart_view_model"
+      ]
+    },
+    {
+      "component": "domain-catalog",
+      "rationale": "Serve catalog, cart, checkout, and order journeys through domain APIs.",
+      "through": [],
+      "modules": [
+        "shop.domain.catalog.catalog_repository",
+        "shop.domain.catalog.product"
+      ]
+    },
+    {
+      "component": "domain-cart",
+      "rationale": "Serve catalog, cart, checkout, and order journeys through domain APIs.",
+      "through": [],
+      "modules": [
+        "shop.domain.cart.cart"
+      ]
+    },
+    {
+      "component": "domain-checkout",
+      "rationale": "Serve catalog, cart, checkout, and order journeys through domain APIs.",
+      "through": [],
+      "modules": [
+        "shop.domain.checkout.place_order",
+        "shop.domain.checkout.shop_status"
+      ]
+    },
+    {
+      "component": "domain-orders",
+      "rationale": "Serve catalog, cart, checkout, and order journeys through domain APIs.",
+      "through": [],
+      "modules": [
+        "shop.domain.orders.order",
+        "shop.domain.orders.order_repository"
+      ]
+    },
+    {
+      "component": "state",
+      "rationale": "Represent async presentation state.",
+      "through": [],
+      "modules": [
+        "shop.state.async_state"
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-from orders.pricing.base import Line
+from orders.pricing.base import Line, Region
 
 
 class Shipping:
@@ -9,4 +9,4 @@ class Shipping:
 
     def apply(self, line: Line, amount: float) -> float:
         fee = 4.90 if amount < 25 else 0.0
-        return amount + fee + (2.0 if line.region == "se" else 0.0)
+        return amount + fee + (2.0 if line.region == Region.SWEDEN else 0.0)

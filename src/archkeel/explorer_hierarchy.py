@@ -6,67 +6,25 @@
 import json
 import sqlite3
 from collections import defaultdict
+from enum import Enum
 from pathlib import PurePosixPath
-from typing import NotRequired, TypedDict, TypeGuard
+
+from .explorer_layers import layer_groups
+from .explorer_map_nodes import (
+    MapLayout,
+    MapNode,
+    MapView,
+    StructuralKind,
+    map_node,
+    structural_kind,
+)
 
 
-class _MapNode(TypedDict):
-    id: str
-    name: str
-    kind: str
-    parent: str
-    path: NotRequired[str | None]
-    layer: NotRequired[str | None]
-    source: NotRequired[str | None]
-    owner: NotRequired[str]
-    module_count: NotRequired[int]
-    collapsed: NotRequired[bool]
-    open_target: NotRequired[str]
-    recorded_calls: NotRequired[int]
-    unresolved_calls: NotRequired[int]
-
-
-class _MapLayout(TypedDict):
-    """Visible map nodes and their read coverage."""
-
-    parent: str
-    view: str
-    module_overview: bool
-    module_total: int | None
-    items: list[_MapNode]
-    groups: list[_MapNode]
-    total: int
-    next_cursor: str | None
-    coarse: NotRequired[bool]
-    scope_truncated: NotRequired[bool]
-
-
-def _is_map_node(value: object) -> TypeGuard[_MapNode]:
-    return (
-        isinstance(value, dict)
-        and all(isinstance(value.get(key), str) for key in ("id", "name", "kind", "parent"))
-        and all(
-            value.get(key) is None or isinstance(value[key], str)
-            for key in ("path", "layer", "source")
-        )
-        and all(isinstance(value.get(key, ""), str) for key in ("owner", "open_target"))
-        and all(
-            isinstance(value.get(key, 0), int)
-            for key in ("module_count", "recorded_calls", "unresolved_calls")
-        )
-        and isinstance(value.get("collapsed", False), bool)
-    )
-
-
-def _map_node(body: str) -> _MapNode:
-    value: object = json.loads(body)
-    if not _is_map_node(value):
-        raise ValueError("invalid map node in snapshot")
-    return value
-
-
-def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[_MapNode]:
-    groups: dict[str, _MapNode] = {}
+def hierarchy_groups(
+    db: sqlite3.Connection, parent: str, items: list[MapNode], orders: dict[str, list[str]]
+) -> list[MapNode]:
+    """Read the groups visible in a map scope."""
+    groups: dict[str, MapNode] = {}
     pending = [item["parent"] for item in items if item["parent"] != parent]
     while pending:
         key = pending.pop()
@@ -77,13 +35,13 @@ def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[
         ).fetchone()
         if row is None:
             continue
-        group = _map_node(row[0])
+        group = map_node(row[0])
         groups[key] = group
         pending.append(group["parent"])
-    owners: dict[str, list[tuple[_MapNode, PurePosixPath]]] = {}
+    owners: dict[str, list[tuple[MapNode, PurePosixPath]]] = {}
     for item in items:
         path_text = item.get("path")
-        if item["kind"] == "module" and path_text is not None:
+        if item["kind"] is StructuralKind.MODULE and path_text is not None:
             owners.setdefault(item["parent"], []).append((item, PurePosixPath(path_text).parent))
     for owner, modules in owners.items():
         paths = [path for _, path in modules]
@@ -97,13 +55,13 @@ def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[
             current = owner
             for index in range(len(common) + 1, len(path.parts) + 1):
                 folder = PurePosixPath(*path.parts[:index]).as_posix()
-                key = json.dumps(["directory", owner, folder], separators=(",", ":"))
+                key = json.dumps([StructuralKind.DIRECTORY, owner, folder], separators=(",", ":"))
                 groups.setdefault(
                     key,
                     {
                         "id": key,
                         "name": path.parts[index - 1],
-                        "kind": "directory",
+                        "kind": StructuralKind.DIRECTORY,
                         "parent": current,
                         "owner": owner,
                         "path": folder,
@@ -111,30 +69,52 @@ def _groups(db: sqlite3.Connection, parent: str, items: list[_MapNode]) -> list[
                 )
                 current = key
             item["parent"] = current
-    for item in [*groups.values(), *items]:
-        layer = item.get("layer")
-        if item.get("kind") != "component" or not isinstance(layer, str) or not layer:
-            continue
-        owner = item["parent"]
-        group_id = json.dumps(["layer", owner, layer], separators=(",", ":"))
-        groups.setdefault(
-            group_id, {"id": group_id, "name": layer, "kind": "layer", "parent": owner}
-        )
-        item["parent"] = group_id
+    groups.update(
+        {
+            group["id"]: group
+            for group in layer_groups(db, orders, [*groups.values(), *items], groups)
+        }
+    )
+    languages: dict[str, set[str]] = defaultdict(set)
+    unknown: set[str] = set()
+    for item in items:
+        owner = item.get("layer_group", item["parent"])
+        seen: set[str] = set()
+        while owner in groups:
+            if owner in seen:
+                raise ValueError(f"Cycle in map containment at {owner}")
+            seen.add(owner)
+            if "languages" in item:
+                languages[owner].update(item["languages"])
+            elif language := item.get("language"):
+                languages[owner].add(language)
+            if item.get("language_unknown", not item.get("language")):
+                unknown.add(owner)
+            group = groups[owner]
+            owner = group.get("layer_group", group["parent"])
+    for key, group in groups.items():
+        langs = sorted(languages[key])
+        group["languages"] = langs
+        group["language_unknown"] = key in unknown or not langs
+        group["language"] = langs[0] if len(langs) == 1 and not group["language_unknown"] else None
     return list(groups.values())
 
 
 def _hierarchy_branch(
-    parent: str, nodes: list[_MapNode], forced: set[str] | None = None
-) -> tuple[list[_MapNode], list[_MapNode], list[tuple[str, str]]]:
-    children: dict[str, list[_MapNode]] = {}
+    parent: str,
+    nodes: list[MapNode],
+    forced: set[str] | None = None,
+    *,
+    collapse_packages: bool = False,
+) -> tuple[list[MapNode], list[MapNode], list[tuple[str, str]]]:
+    children: dict[str, list[MapNode]] = {}
     for node in nodes:
-        children.setdefault(node["parent"], []).append(node)
-    items: list[_MapNode] = []
-    groups: list[_MapNode] = []
+        children.setdefault(node.get("layer_group", node["parent"]), []).append(node)
+    items: list[MapNode] = []
+    groups: list[MapNode] = []
     aliases: list[tuple[str, str]] = []
 
-    def descendants(key: str) -> list[_MapNode]:
+    def descendants(key: str) -> list[MapNode]:
         return [
             node for child in children.get(key, []) for node in [child, *descendants(child["id"])]
         ]
@@ -142,25 +122,30 @@ def _hierarchy_branch(
     def visit(key: str) -> None:
         for node in children.get(key, []):
             underneath = descendants(node["id"])
-            count = sum(child["kind"] == "module" for child in underneath)
+            count = sum(child["kind"] is StructuralKind.MODULE for child in underneath)
             kind = node["kind"]
-            threshold = 20 if kind == "layer" else 12
+            threshold = 20 if kind is StructuralKind.LAYER else 12
             collapsed = bool(underneath) and (
-                kind == "component"
-                or max(len(underneath), count) > threshold
+                kind is StructuralKind.COMPONENT
+                or (collapse_packages and kind is StructuralKind.DIRECTORY)
+                or len(underneath) > threshold
                 or (forced is not None and node["id"] in forced)
             )
-            if kind in {"layer", "directory", "component"}:
+            if kind in {
+                StructuralKind.LAYER,
+                StructuralKind.DIRECTORY,
+                StructuralKind.COMPONENT,
+            }:
                 node["module_count"] = count
             if not underneath or collapsed:
                 card = node.copy()
                 card["collapsed"] = collapsed
                 items.append(card)
-                if collapsed and kind in {"layer", "directory"}:
+                if collapsed and kind in {StructuralKind.LAYER, StructuralKind.DIRECTORY}:
                     aliases.extend(
                         (node["id"], child["id"])
                         for child in underneath
-                        if child["kind"] in {"component", "module"}
+                        if child["kind"] in {StructuralKind.COMPONENT, StructuralKind.MODULE}
                     )
             else:
                 groups.append(node)
@@ -171,15 +156,15 @@ def _hierarchy_branch(
 
 
 def _grouped_branch(
-    parent: str, nodes: list[_MapNode]
-) -> tuple[list[_MapNode], list[_MapNode], list[tuple[str, str]]]:
-    items, groups, aliases = _hierarchy_branch(parent, nodes)
+    parent: str, nodes: list[MapNode], *, collapse_packages: bool = False
+) -> tuple[list[MapNode], list[MapNode], list[tuple[str, str]]]:
+    items, groups, aliases = _hierarchy_branch(parent, nodes, collapse_packages=collapse_packages)
     if len(items) <= 36 or not groups:
         return items, groups, aliases
-    parents = {group["id"]: group["parent"] for group in groups}
+    parents = {group["id"]: group.get("layer_group", group["parent"]) for group in groups}
     underneath: dict[str, set[str]] = {group["id"]: set() for group in groups}
     for item in items:
-        owner = item["parent"]
+        owner = item.get("layer_group", item["parent"])
         while owner in parents:
             underneath[owner].add(item["id"])
             owner = parents[owner]
@@ -194,33 +179,42 @@ def _grouped_branch(
             visible -= len(newly_hidden) - 1
             if visible <= 36:
                 break
-    return _hierarchy_branch(parent, nodes, forced) if forced else (items, groups, aliases)
+    return (
+        _hierarchy_branch(parent, nodes, forced, collapse_packages=collapse_packages)
+        if forced
+        else (items, groups, aliases)
+    )
 
 
-def _scope_id(db: sqlite3.Connection, parent: str) -> tuple[str, str, str]:
+def scope_id(db: sqlite3.Connection, parent: str) -> tuple[StructuralKind, str, str]:
+    """Resolve and validate a map scope identity."""
     if parent.startswith("["):
         identity: object = json.loads(parent)
         if (
             not isinstance(identity, list)
             or len(identity) != 3
             or not all(isinstance(value, str) for value in identity)
-            or identity[0] not in {"layer", "directory"}
         ):
             raise ValueError("unknown map parent")
-        kind, owner, name = identity
+        kind = structural_kind(identity[0])
+        if kind is not StructuralKind.LAYER and kind is not StructuralKind.DIRECTORY:
+            raise ValueError("unknown map parent")
+        owner, name = identity[1:]
     else:
-        kind, owner, name = "component", parent, ""
+        kind, owner, name = StructuralKind.COMPONENT, parent, ""
     if (
         owner != "system"
-        and db.execute("SELECT 1 FROM element WHERE id=? AND kind='component'", (owner,)).fetchone()
+        and db.execute(
+            "SELECT 1 FROM element WHERE id=? AND kind IN ('component','part')", (owner,)
+        ).fetchone()
         is None
     ):
         raise ValueError("unknown map parent")
     return kind, owner, name
 
 
-def _scope_query(kind: str, owner: str, name: str) -> tuple[str, tuple[str, ...]]:
-    if kind == "directory":
+def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tuple[str, ...]]:
+    if kind is StructuralKind.DIRECTORY:
         path = PurePosixPath(name)
         if not name or path.is_absolute() or ".." in path.parts:
             raise ValueError("unknown map parent")
@@ -231,7 +225,7 @@ def _scope_query(kind: str, owner: str, name: str) -> tuple[str, tuple[str, ...]
             (owner, prefix, prefix),
         )
     params: tuple[str, ...]
-    if kind == "layer":
+    if kind is StructuralKind.LAYER:
         seed = (
             "SELECT id FROM element WHERE parent=? AND kind='component' "
             "AND json_extract(body,'$.layer')=?"
@@ -249,7 +243,8 @@ def _scope_query(kind: str, owner: str, name: str) -> tuple[str, tuple[str, ...]
     )
 
 
-def _range_scope(parent: str) -> tuple[str, str, str] | None:
+def range_scope(parent: str) -> tuple[str, str, str] | None:
+    """Read a file-group range from a map scope."""
     if parent.startswith('["file_group",'):
         value: object = json.loads(parent)
         if (
@@ -264,8 +259,8 @@ def _range_scope(parent: str) -> tuple[str, str, str] | None:
 
 
 def _bound_branch(
-    root: str, parent: str, items: list[_MapNode], aliases: list[tuple[str, str]]
-) -> tuple[list[_MapNode], list[tuple[str, str]]]:
+    root: str, parent: str, items: list[MapNode], aliases: list[tuple[str, str]]
+) -> tuple[list[MapNode], list[tuple[str, str]]]:
     if len(items) <= 36:
         return items, aliases
     aliases_by_item = defaultdict(list)
@@ -273,17 +268,19 @@ def _bound_branch(
         aliases_by_item[group].append(member)
     ordered = sorted(items, key=lambda item: item["id"])
     width = max(36, (len(ordered) + 35) // 36)
-    cards: list[_MapNode] = []
+    cards: list[MapNode] = []
     connections: list[tuple[str, str]] = []
     for start in range(0, len(ordered), width):
         chunk = ordered[start : start + width]
         first, last = chunk[0], chunk[-1]
-        key = json.dumps(["file_group", root, first["id"], last["id"]], separators=(",", ":"))
+        key = json.dumps(
+            [StructuralKind.FILE_GROUP, root, first["id"], last["id"]], separators=(",", ":")
+        )
         cards.append(
             {
                 "id": key,
                 "name": f"{first['name']} – {last['name']}",
-                "kind": "file_group",
+                "kind": StructuralKind.FILE_GROUP,
                 "parent": parent,
                 "collapsed": True,
                 "module_count": sum(_module_count(item) for item in chunk),
@@ -296,32 +293,75 @@ def _bound_branch(
     return cards, connections
 
 
-def _module_count(item: _MapNode) -> int:
-    return 1 if item["kind"] == "module" else item.get("module_count", 0)
+def _module_count(item: MapNode) -> int:
+    return 1 if item["kind"] is StructuralKind.MODULE else item.get("module_count") or 0
 
 
-def _module_hierarchy(
-    db: sqlite3.Connection, parent: str
-) -> tuple[_MapLayout, list[tuple[str, str]]]:
-    """Build the complete grouping before bounding the visible cards."""
-    narrowed = _range_scope(parent)
+def directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[MapNode]:
+    """Return ordered directory breadcrumb nodes from `owner`'s common package root to `folder`."""
+    rows = db.execute(
+        "SELECT json_extract(body,'$.path') FROM element WHERE parent=? AND kind='module'", (owner,)
+    ).fetchall()
+    paths = [PurePosixPath(r[0]).parent for r in rows if isinstance(r[0], str)]
+    common = list(paths[0].parts) if paths else []
+    for path in paths[1:]:
+        while tuple(common) != path.parts[: len(common)]:
+            common.pop()
+    target = PurePosixPath(folder)
+    start = min(len(common) + 1, len(target.parts)) if len(paths) >= 2 else len(target.parts)
+    nodes: list[MapNode] = []
+    parent_id = owner
+    for index in range(start, len(target.parts) + 1):
+        prefix = PurePosixPath(*target.parts[:index]).as_posix()
+        key = json.dumps([StructuralKind.DIRECTORY, owner, prefix], separators=(",", ":"))
+        nodes.append(
+            {
+                "id": key,
+                "name": target.parts[index - 1],
+                "kind": StructuralKind.DIRECTORY,
+                "parent": parent_id,
+                "owner": owner,
+                "path": prefix,
+            }
+        )
+        parent_id = key
+    return nodes
+
+
+def module_hierarchy(
+    db: sqlite3.Connection,
+    parent: str,
+    *,
+    view: MapView = MapView.HIERARCHY,
+) -> tuple[MapLayout, list[tuple[str, str]]]:
+    """Contents uses cursor paging. Only the hierarchy needs synthetic range nodes."""
+    collapse_packages = view is MapView.CONTENTS
+    narrowed = range_scope(parent)
     root = narrowed[0] if narrowed else parent
-    kind, owner, name = _scope_id(db, root)
+    kind, owner, name = scope_id(db, root)
     base, params = _scope_query(kind, owner, name)
     scoped = [
-        _map_node(row[0])
+        map_node(row[0])
         for row in db.execute("SELECT body FROM (" + base + ") ORDER BY id", params)
     ]
-    if kind != "component" and not scoped:
+    if kind is not StructuralKind.COMPONENT and not scoped:
         raise ValueError("unknown map parent")
     parents = {item["parent"] for item in scoped}
     leaves = [node for node in scoped if node["id"] not in parents]
-    nodes = [*_groups(db, owner, leaves), *leaves]
-    if kind == "directory":
+    nodes = [*hierarchy_groups(db, owner, leaves, {}), *leaves]
+    if kind is StructuralKind.DIRECTORY:
         for node in nodes:
             if node["parent"] == owner:
                 node["parent"] = root
-    items, groups, aliases = _grouped_branch(root, nodes)
+    items, groups, aliases = _grouped_branch(root, nodes, collapse_packages=collapse_packages)
+    if collapse_packages:
+        items.sort(
+            key=lambda item: (
+                item["kind"] is not StructuralKind.DIRECTORY,
+                item["name"].lower(),
+                item["id"],
+            )
+        )
     if narrowed:
         _, first, last = narrowed
         items = [item.copy() for item in items if first <= item["id"] <= last]
@@ -335,31 +375,36 @@ def _module_hierarchy(
     module_total = (
         sum(_module_count(item) for item in items)
         if narrowed
-        else sum(node["kind"] == "module" for node in scoped)
+        else sum(node["kind"] is StructuralKind.MODULE for node in scoped)
     )
-    items, aliases = _bound_branch(root, parent, items, aliases)
-    if items and items[0]["kind"] == "file_group":
-        groups = []
+    if view is MapView.HIERARCHY:
+        items, aliases = _bound_branch(root, parent, items, aliases)
+        if items and items[0]["kind"] is StructuralKind.FILE_GROUP:
+            groups = []
     return {
         "parent": parent,
-        "view": "hierarchy",
+        # Echo the requested view so AD-3419 validation accepts collapsed package responses.
+        "view": view,
         "module_overview": any(item["collapsed"] for item in items),
         "module_total": module_total,
         "items": items,
         "groups": groups,
         "total": len(items),
-        "next_cursor": None,
         "coarse": False,
         "scope_truncated": False,
     }, aliases
 
 
-def _scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tuple[str, list[str]]:
+def scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tuple[str, list[str]]:
     """Search every scoped module, including the ones outside a flat overview."""
     params: tuple[str, ...]
-    if _range_scope(parent) is not None:
-        layout, aliases = _module_hierarchy(db, parent)
-        seeds = [item["id"] for item in layout["items"] if item["kind"] in {"module", "component"}]
+    if range_scope(parent) is not None:
+        layout, aliases = module_hierarchy(db, parent)
+        seeds = [
+            item["id"]
+            for item in layout["items"]
+            if item["kind"] in {StructuralKind.MODULE, StructuralKind.COMPONENT}
+        ]
         seeds.extend(member for _, member in aliases)
         base = (
             "WITH RECURSIVE scope(id) AS (SELECT value FROM json_each(?) UNION "
@@ -369,7 +414,7 @@ def _scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tup
         )
         params = (json.dumps(seeds),)
     else:
-        kind, owner, name = _scope_id(db, parent)
+        kind, owner, name = scope_id(db, parent)
         base, params = _scope_query(kind, owner, name)
     where = (
         f"id IN (SELECT id FROM ({base}) WHERE kind='module') AND "
@@ -378,13 +423,21 @@ def _scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tup
     return where, [*params, text, text]
 
 
-def _element_status(db: sqlite3.Connection, element: str) -> str:
+class ElementStatus(Enum):
+    """Whether an element is known in the snapshot."""
+
+    KNOWN = "known"
+    UNKNOWN = "unknown"
+
+
+def read_element_status(db: sqlite3.Connection, element: str) -> ElementStatus:
+    """Check whether an element exists in the snapshot."""
     if element == "system" or db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone():
-        return "known"
+        return ElementStatus.KNOWN
     if element.startswith("["):
         try:
-            _module_hierarchy(db, element)
+            module_hierarchy(db, element)
         except ValueError:
-            return "unknown"
-        return "known"
-    return "unknown"
+            return ElementStatus.UNKNOWN
+        return ElementStatus.KNOWN
+    return ElementStatus.UNKNOWN

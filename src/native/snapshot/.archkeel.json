@@ -1,0 +1,626 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-snapshot",
+  "responsibilities": [
+    "The one owner of how a collector reads a snapshot: POSIX paths, contained reads, the symlink rule, the size limit, the parse-work charge before a collector sees bytes, and the digest of each input (AD-420)."
+  ],
+  "forbidden_responsibilities": [
+    "Language rules, such as which directory holds installed packages, and parsing source."
+  ],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "snapshot uses the single SHA-256 hex helper owned by facts::identity (1a37bd8a5).",
+      "through": [
+        "public.sha256_hex"
+      ],
+      "decided_by": "agent"
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "basename",
+          "binding": "native.archkeel_snapshot.paths:basename",
+          "signature": {
+            "parameters": [
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "bounded",
+          "binding": "native.archkeel_snapshot.work:bounded",
+          "signature": {
+            "parameters": [
+              {
+                "name": "work",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "text",
+                "WorkLimit"
+              ]
+            }
+          }
+        },
+        {
+          "name": "depth_limit",
+          "binding": "native.archkeel_snapshot.work:depth_limit",
+          "signature": {
+            "parameters": [],
+            "returns": {
+              "optional": "integer"
+            }
+          }
+        },
+        {
+          "name": "dirname",
+          "binding": "native.archkeel_snapshot.paths:dirname",
+          "signature": {
+            "parameters": [
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "is_cache_tag",
+          "binding": "native.archkeel_snapshot.paths:is_cache_tag",
+          "signature": {
+            "parameters": [
+              {
+                "name": "start",
+                "type": "bytes"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "is_outside",
+          "binding": "native.archkeel_snapshot.paths:is_outside",
+          "signature": {
+            "parameters": [
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "join",
+          "binding": "native.archkeel_snapshot.paths:join",
+          "signature": {
+            "parameters": [
+              {
+                "name": "base",
+                "type": "text"
+              },
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "normpath",
+          "binding": "native.archkeel_snapshot.paths:normpath",
+          "signature": {
+            "parameters": [
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "refuse_depth",
+          "binding": "native.archkeel_snapshot.work:refuse_depth",
+          "signature": {
+            "parameters": [
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "unit"
+          }
+        },
+        {
+          "name": "within",
+          "binding": "native.archkeel_snapshot.paths:within",
+          "signature": {
+            "parameters": [
+              {
+                "name": "scope",
+                "type": "text"
+              },
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Entry",
+      "binding": "native.archkeel_snapshot:Entry",
+      "values": [
+        "File",
+        "Directory",
+        {
+          "name": "Link",
+          "fields": [
+            {
+              "name": "to_directory",
+              "type": "bool"
+            }
+          ]
+        },
+        "Other"
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Hidden",
+      "binding": "native.archkeel_snapshot:Hidden",
+      "values": [
+        {
+          "name": "Dangling",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "NotUtf8",
+          "fields": [
+            {
+              "name": "name",
+              "type": "text"
+            },
+            {
+              "name": "directory",
+              "type": "bool"
+            }
+          ]
+        },
+        {
+          "name": "Special",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RootCheck",
+      "binding": "native.archkeel_snapshot:RootCheck",
+      "values": [
+        "Contained",
+        "Link",
+        "NotDirectory",
+        "Escapes"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Snapshot",
+      "binding": "native.archkeel_snapshot:Snapshot",
+      "fields": [
+        {
+          "name": "problems",
+          "type": {
+            "list": "text"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "new",
+          "signature": {
+            "parameters": [
+              {
+                "name": "root",
+                "type": "text"
+              }
+            ],
+            "returns": "Snapshot"
+          }
+        },
+        {
+          "name": "open_root",
+          "signature": {
+            "parameters": [
+              {
+                "name": "root",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "result": [
+                "Snapshot",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "check_root",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": "RootCheck"
+          }
+        },
+        {
+          "name": "listing",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": {
+                "list": {
+                  "tuple": [
+                    "text",
+                    "Entry"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "is_link",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "read_walked",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "bytes"
+            }
+          }
+        },
+        {
+          "name": "depth",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              }
+            ],
+            "returns": "integer"
+          }
+        },
+        {
+          "name": "real",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
+        },
+        {
+          "name": "is_file",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "is_dir",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "read",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "bytes"
+            }
+          }
+        },
+        {
+          "name": "capture",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "bytes"
+            }
+          }
+        },
+        {
+          "name": "readable",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "size_gap",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
+        },
+        {
+          "name": "select",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": "unit"
+          }
+        },
+        {
+          "name": "entries",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "tuple": [
+                {
+                  "list": "text"
+                },
+                {
+                  "list": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "hidden_entries",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "rel",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "Hidden"
+            }
+          }
+        },
+        {
+          "name": "input_digest",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
+        },
+        {
+          "name": "inputs",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "record",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "WorkLimit",
+      "binding": "native.archkeel_snapshot.work:WorkLimit",
+      "fields": [
+        {
+          "name": "path",
+          "type": "text"
+        },
+        {
+          "name": "scope",
+          "type": "WorkScope"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "WorkScope",
+      "binding": "native.archkeel_snapshot.work:WorkScope",
+      "values": [
+        "File",
+        "Scan"
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "CACHE_SIGNATURE",
+      "binding": "native.archkeel_snapshot.paths:CACHE_SIGNATURE",
+      "type": "text"
+    },
+    {
+      "name": "CACHE_TAG",
+      "binding": "native.archkeel_snapshot.paths:CACHE_TAG",
+      "type": "text"
+    },
+    {
+      "name": "MAX_FILE_BYTES",
+      "binding": "native.archkeel_snapshot:MAX_FILE_BYTES",
+      "type": "text"
+    }
+  ]
+}

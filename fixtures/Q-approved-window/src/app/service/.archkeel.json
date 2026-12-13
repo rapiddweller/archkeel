@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "service",
+  "responsibilities": [
+    "Own the modules."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "run",
+          "binding": "app.service.model:run"
+        }
+      ]
+    }
+  ]
+}

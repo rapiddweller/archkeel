@@ -400,7 +400,7 @@ def _hook():
     from importlib.util import module_from_spec, spec_from_file_location
 
     spec = spec_from_file_location(
-        "hatch_build", Path(__file__).parents[1] / "native/hatch_build.py"
+        "hatch_build", Path(__file__).parents[1] / "src/native/hatch_build.py"
     )
     module = module_from_spec(spec)
     spec.loader.exec_module(module)

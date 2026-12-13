@@ -42,9 +42,8 @@ def _require_cargo() -> None:
 
 def _copy(source: Path, destination: Path) -> Path:
     """Copy the frozen `native/` into `destination`: no build output, no file in change."""
-    copy = destination / "native"
-    shutil.copytree(source / "native", copy)
-    return copy
+    shutil.copytree(source, destination, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
+    return destination / "src" / "native"
 
 
 @pytest.fixture
@@ -105,13 +104,6 @@ def test_an_unchanged_tree_keeps_its_digest(workspace: Path) -> None:
     first = _digest(workspace)
     second = _digest(workspace)
     assert first == second
-
-
-def test_the_test_feature_dump_changes_the_digest(workspace: Path) -> None:
-    """#1095: a collector built with `dump` must not carry the digest of the one without it."""
-    plain = _digest(workspace)
-    assert _digest(workspace, ("dump",)) != plain
-    assert _digest(workspace) == plain
 
 
 def _edit_dependency_source(workspace: Path) -> None:

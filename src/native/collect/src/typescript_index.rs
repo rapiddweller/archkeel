@@ -1,0 +1,435 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Resolve compiler locations once against the measured files. Only publish a whole document.
+
+use std::collections::{HashMap, HashSet};
+
+use archkeel_facts::data::{CallData, Declared};
+use archkeel_facts::envelope::{Evidence, Facts, FileFact, Reply, SectionName};
+use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::nested::VisibilityDetail;
+use archkeel_facts::nullable::Nullable;
+use archkeel_facts::vocab::{Area, EvidenceClass, Status};
+use archkeel_facts::{CallFact, ImportFact, IntoSection, Record, Section};
+
+use crate::typescript_declarations_facts::{
+    fact, field_record, identity, Call, Declaration, Document, Place, Provider,
+};
+
+struct Citations {
+    sources: HashMap<String, Vec<String>>,
+    rows: HashMap<EvidenceId, Evidence>,
+}
+
+impl Citations {
+    fn cite(&mut self, place: &Place) -> Result<EvidenceId, String> {
+        let lines = self
+            .sources
+            .get(place.file.as_str())
+            .ok_or("unmeasured TypeScript source")?;
+        let first = usize::try_from(place.line)
+            .ok()
+            .and_then(|n| n.checked_sub(1));
+        let end = place.end_line.unwrap_or(place.line);
+        let line = first
+            .and_then(|n| lines.get(n))
+            .ok_or_else(|| format!("invalid location {place:?}"))?;
+        let column = match place.column {
+            Some(column) => column,
+            None => {
+                i64::try_from(line.len() - line.trim_start().len()).map_err(|e| e.to_string())?
+            }
+        };
+        if end < place.line
+            || !usize::try_from(end).is_ok_and(|n| n <= lines.len())
+            || !usize::try_from(column).is_ok_and(|n| line.is_char_boundary(n))
+        {
+            return Err(format!("invalid TypeScript span {place:?}"));
+        }
+        let row = Evidence::at(&place.file, place.line, end, column, line.trim());
+        let id = row.id.clone();
+        self.rows.entry(id.clone()).or_insert(row);
+        Ok(id)
+    }
+}
+
+struct Definition<'a> {
+    declaration: &'a Declaration,
+    file: &'a FileFact,
+    id: FactId,
+    qualified: String,
+    parent: Option<usize>,
+    methods: Vec<FactId>,
+}
+
+#[derive(Default)]
+struct Definitions<'a> {
+    rows: Vec<Definition<'a>>,
+    locations: HashMap<&'a Place, usize>,
+    shapes: HashMap<(String, i64, String), FactId>,
+    names: HashMap<String, usize>,
+    imports: HashMap<(&'a str, i64, &'a str), Option<&'a FactId>>,
+}
+
+impl<'a> Definitions<'a> {
+    fn insert(
+        &mut self,
+        declaration: &'a Declaration,
+        file: &'a FileFact,
+        index: bool,
+    ) -> Result<(), String> {
+        let place = declaration
+            .alias_site
+            .as_ref()
+            .unwrap_or(&declaration.declaration);
+        if index
+            && (place.file != file.rel_path
+                || place.column.is_none()
+                || place.end_line.is_none()
+                || declaration.alias
+                || declaration.exported.is_none()
+                || declaration.is_test.is_none()
+                || (declaration.kind == "method") != declaration.is_static.is_some())
+        {
+            return Err(format!("incomplete TypeScript declaration {place:?}"));
+        }
+        let parent = declaration
+            .parent
+            .as_ref()
+            .map(|p| {
+                self.locations
+                    .get(p)
+                    .copied()
+                    .ok_or("unknown TypeScript parent")
+            })
+            .transpose()?;
+        let owner = parent.map_or(file.module.as_str(), |n| self.rows[n].qualified.as_str());
+        let qualified = format!("{owner}.{}", declaration.name);
+        let id = identity(file.module.as_str(), &qualified, place);
+        if !declaration.alias
+            && place.column.is_some()
+            && self.locations.insert(place, self.rows.len()).is_some()
+        {
+            return Err(format!("ambiguous TypeScript location {place:?}"));
+        }
+        if !declaration.alias {
+            self.shapes.insert(
+                (
+                    place.file.clone(),
+                    place.line,
+                    declaration.declared_name.clone(),
+                ),
+                id.clone(),
+            );
+        }
+        *self.names.entry(qualified.clone()).or_default() += 1;
+        if let Some(owner) = parent {
+            self.rows[owner].methods.push(id.clone());
+        }
+        self.rows.push(Definition {
+            declaration,
+            file,
+            id,
+            qualified,
+            parent,
+            methods: Vec::new(),
+        });
+        Ok(())
+    }
+
+    fn header(&self, row: &Definition<'_>) -> Declared {
+        let owner = row.parent.map(|n| &self.rows[n]);
+        let public = row.declaration.exported != Some(false);
+        Declared {
+            module: row.file.module.clone(),
+            package: row.file.package.clone(),
+            name: row.declaration.name.clone(),
+            qualified_name: row.qualified.clone(),
+            parent: owner.map(|o| o.qualified.clone()),
+            lexical_parent_id: owner.map(|o| o.id.clone()),
+            unique: self.names[&row.qualified] == 1,
+            visibility: row.declaration.visibility.map_or_else(
+                || VisibilityDetail {
+                    basis: "declared".to_owned(),
+                    kind: if public { "public" } else { "private" }.to_owned(),
+                    spelling: if public { "export" } else { "" }.to_owned(),
+                },
+                |access| access.detail(),
+            ),
+        }
+    }
+
+    fn endpoint(&self, place: &Place) -> Result<&Definition<'a>, String> {
+        self.locations
+            .get(place)
+            .map(|&n| &self.rows[n])
+            .ok_or_else(|| format!("unknown TypeScript endpoint {place:?}"))
+    }
+
+    fn call(&self, call: &Call, citations: &mut Citations) -> Result<Record<CallFact>, String> {
+        let source = self.endpoint(&call.caller)?;
+        let target = call
+            .target
+            .as_ref()
+            .map(|place| self.endpoint(place))
+            .transpose()?;
+        if call.site.file != call.caller.file
+            || call.site.line < call.caller.line
+            || call.site.end_line > call.caller.end_line
+            || call.site.column.is_none()
+            || call.site.end_line.is_none()
+            || call.expression.is_empty()
+        {
+            return Err(format!("invalid compiler call site {:?}", call.site));
+        }
+        let evidence = citations.cite(&call.site)?;
+        let mut data = CallData::new(
+            call.expression.clone(),
+            (source.file.module.clone(), source.qualified.clone()),
+            if target.is_some() {
+                Status::PartiallyResolved
+            } else {
+                Status::Unknown
+            },
+            target.iter().map(|row| row.qualified.clone()).collect(),
+        );
+        data.source_definition_id = Nullable::Value(source.id.clone());
+        data.compiler_target = target.map(|row| row.id.clone());
+        if target.is_none() {
+            data.reason = Some("no unique compiler target in the index".to_owned());
+        }
+        let mut evidence_ids = vec![evidence.clone()];
+        let mut fact_ids = Vec::new();
+        if let Some(place) = &call.import_site {
+            if place.file != call.caller.file {
+                return Err("compiler import belongs to another file".to_owned());
+            }
+            evidence_ids.push(citations.cite(place)?);
+            let key = (place.file.as_str(), place.line, call.expression.as_str());
+            if let Some(Some(id)) = self.imports.get(&key) {
+                fact_ids.push((*id).clone());
+            }
+        }
+        Ok(Record {
+            id: FactId::new(stable_id(
+                "TSCALL",
+                &[
+                    Part::Text(source.id.as_str()),
+                    Part::Text(evidence.as_str()),
+                    Part::Text(&call.expression),
+                ],
+            )),
+            evidence_class: EvidenceClass::Fact,
+            area: Area::Source,
+            title: call.expression.clone(),
+            subjects: vec![source.qualified.clone()],
+            evidence_ids,
+            fact_ids,
+            data: CallFact::Calls(data),
+        })
+    }
+}
+
+fn definitions<'a>(
+    facts: &'a Facts,
+    document: &'a Document,
+    index: bool,
+) -> Result<Definitions<'a>, String> {
+    let files: HashMap<_, _> = facts
+        .files
+        .iter()
+        .map(|f| (f.rel_path.as_str(), f))
+        .collect();
+    let mut definitions = Definitions::default();
+    if index {
+        let sites: HashMap<_, _> = facts.evidence.iter().map(|e| (&e.id, e)).collect();
+        for row in facts
+            .sections
+            .iter()
+            .filter_map(ImportFact::records)
+            .flatten()
+        {
+            let ImportFact::Import(import) = row.payload() else {
+                continue;
+            };
+            let Some(name) = import.binding.as_deref() else {
+                continue;
+            };
+            if let Some(site) = row.evidence_ids.first().and_then(|id| sites.get(id)) {
+                definitions
+                    .imports
+                    .entry((site.file.as_str(), site.line, name))
+                    .and_modify(|id| *id = None)
+                    .or_insert(Some(row.fact_id()));
+            }
+        }
+    }
+    for declaration in &document.symbols {
+        if let Some(file) = files.get(declaration.module.as_str()) {
+            definitions.insert(declaration, file, index)?;
+        } else if index {
+            return Err(format!(
+                "unselected TypeScript file: {}",
+                declaration.module
+            ));
+        }
+    }
+    Ok(definitions)
+}
+
+pub(super) fn admit(
+    reply: &mut Reply,
+    document: &Document,
+    sources: HashMap<String, Vec<String>>,
+    index: bool,
+) -> Result<(), String> {
+    let problem = || {
+        document
+            .gaps
+            .iter()
+            .map(|g| format!("{}: {}", g.cause, g.reason))
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let provider = document.provider.as_ref().ok_or_else(problem)?;
+    if index != document.calls.is_some() {
+        return Err(format!(
+            "unexpected TypeScript call inventory: {}",
+            problem()
+        ));
+    }
+    let mut citations = Citations {
+        sources,
+        rows: HashMap::new(),
+    };
+    let facts = reply.collection_mut();
+    let definitions = definitions(facts, document, index)?;
+    let mut unread = 0;
+    let mut symbols = Vec::new();
+    for row in &definitions.rows {
+        let declaration = row.declaration;
+        let evidence = citations.cite(declaration.stated())?;
+        let data = fact(
+            declaration,
+            definitions.header(row),
+            &evidence,
+            &row.methods,
+            &definitions.shapes,
+            &mut unread,
+        )
+        .ok_or_else(|| format!("unknown TypeScript declaration {}", declaration.kind))?;
+        for field in declaration.local_fields() {
+            symbols.push(field_record(
+                (row.file, &row.qualified, &row.id),
+                field,
+                citations.cite(&field.declaration)?,
+            ));
+        }
+        symbols.push(Record {
+            id: row.id.clone(),
+            evidence_class: EvidenceClass::Fact,
+            area: Area::Source,
+            title: format!("{} declaration", row.qualified),
+            subjects: vec![row.qualified.clone()],
+            evidence_ids: vec![evidence],
+            fact_ids: Vec::new(),
+            data,
+        });
+    }
+    symbols.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
+    if let Some(calls) = &document.calls {
+        let mut rows = calls
+            .iter()
+            .map(|call| definitions.call(call, &mut citations))
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
+        facts.sections.push(Section::Calls(rows));
+        facts.capabilities.sections.push(SectionName::Calls);
+    }
+    facts.sections.push(Section::Symbols(symbols));
+    facts.capabilities.sections.push(SectionName::Symbols);
+    let known: HashSet<_> = facts.evidence.iter().map(|row| row.id.clone()).collect();
+    let mut evidence: Vec<_> = citations
+        .rows
+        .into_values()
+        .filter(|row| !known.contains(&row.id))
+        .collect();
+    evidence.sort_by(|a, b| a.id.cmp(&b.id));
+    facts.evidence.extend(evidence);
+    if unread > 0 {
+        note(
+            facts,
+            &format!(
+                "typescript_shape_unread: {unread} written types could not be read as a shape"
+            ),
+        );
+    }
+    state_premise(facts, document, provider);
+    Ok(())
+}
+
+/// State what the provider could not give, as part of the premise of the scan. A coverage gap is a
+/// window and would change import verdicts that do not read declarations (AD-3420). The `unknowns`
+/// reply of the Shared Query carries the premise.
+fn note(facts: &mut Facts, text: &str) {
+    let premise = facts.scope_premise.take().unwrap_or_default();
+    facts.scope_premise = Some(if premise.is_empty() {
+        text.to_owned()
+    } else {
+        format!("{premise}; {text}")
+    });
+}
+
+/// State what the run measured and what it could not state, in the premise of the scan.
+fn state_premise(facts: &mut Facts, document: &Document, provider: &Provider) {
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for found in &document.gaps {
+        *counts.entry(found.cause.as_str()).or_default() += 1;
+    }
+    if let Some(diagnostics) = provider
+        .diagnostics
+        .as_ref()
+        .filter(|found| !found.is_empty())
+    {
+        let mut ranked: Vec<_> = diagnostics.iter().collect();
+        ranked.sort_by(|left, right| right.1.cmp(left.1).then(left.0.cmp(right.0)));
+        let total: u64 = diagnostics.values().sum();
+        let top: Vec<String> = ranked
+            .iter()
+            .take(5)
+            .map(|(code, n)| format!("{code} x{n}"))
+            .collect();
+        let reason = format!(
+            "typescript_diagnostics: the project does not type-check: {total} diagnostics ({})",
+            top.join(", ")
+        );
+        note(facts, &reason);
+    }
+    let gaps: Vec<String> = counts
+        .iter()
+        .map(|(cause, n)| format!("{n} {cause}"))
+        .collect();
+    note(
+        facts,
+        &format!(
+            "the TypeScript declarations are those of TypeScript {} (native tsrs, tsconfig {}){}",
+            provider.typescript,
+            provider
+                .tsconfig_sha256
+                .get(..12)
+                .unwrap_or(&provider.tsconfig_sha256),
+            if gaps.is_empty() {
+                String::new()
+            } else {
+                format!("; not stated: {}", gaps.join(", "))
+            }
+        ),
+    );
+}
+
+#[cfg(test)]
+#[path = "typescript_declarations_tests.rs"]
+mod tests;

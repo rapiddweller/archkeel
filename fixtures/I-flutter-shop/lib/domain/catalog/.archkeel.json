@@ -1,0 +1,11 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "domain-catalog",
+  "responsibilities": [
+    "Define product values and the catalog read port."
+  ],
+  "modules": [
+    "shop.domain.catalog.product",
+    "shop.domain.catalog.catalog_repository"
+  ]
+}

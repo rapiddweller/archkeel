@@ -110,12 +110,16 @@ WRITES = {
 def tree(root: Path, extra: str) -> Path:
     rules: list[dict[str, Any]] = [{**RULE, "id": "INTERFACE", "kind": "interface_boundary"}]
     project(root, {**FILES, "src/app/service.py": SERVICE + extra}, contract_rules=rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    for component in contract["components"]:
-        if component["label"] == "service":
-            component["public"] = ["app.service:BOX", "app.service:Box"]
-    path.write_text(json.dumps(contract))
+    names = ("BOX", "Box")
+    service = root / "src/app/service/.archkeel.json"
+    provider = json.loads(service.read_text())
+    operations = [{"name": name, "binding": f"app.service:{name}"} for name in names]
+    provider["provides"] = [{"id": "api", "operations": operations}]
+    service.write_text(json.dumps(provider))
+    client = root / "src/app/client/.archkeel.json"
+    consumer = json.loads(client.read_text())
+    consumer["requires"][0]["through"] = [f"api.{name}" for name in names]
+    client.write_text(json.dumps(consumer))
     who = ["-c", "user.name=t", "-c", "user.email=t@t"]
     for step in (["add", "-A"], [*who, "commit", "-qm", "public"]):
         subprocess.run(["git", "-C", str(root), *step], check=True, capture_output=True)
@@ -134,11 +138,18 @@ def test_a_name_that_is_no_import_table_keeps_the_proof(
 
 
 @pytest.mark.parametrize("name", sorted(WRITES))
-def test_a_write_to_the_real_table_withholds_the_proof(
+def test_a_write_to_the_real_table_opens_a_window(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    assert (
-        interface(release_core, tree(tmp_path, f"\n\nKEY = {KEY!r}\n" + WRITES[name])) == "UNKNOWN"
+    root = tree(tmp_path, f"\n\nKEY = {KEY!r}\n" + WRITES[name])
+    frame = verdict(release_core, root)["frame"]
+    expected = "UNKNOWN" if name == "star-import" else "PASS"
+    assert frame["rules"]["INTERFACE"][1] == expected, frame["explained"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert any(
+        frame["locations"][id_]["path"] == "src/app/service/__init__.py"
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        for id_ in window["evidence"]
     )
 
 

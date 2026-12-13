@@ -1,0 +1,213 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "presentation-logout",
+  "responsibilities": [
+    "Log out and clear the saved itinerary draft."
+  ],
+  "modules": [
+    "compass.ui.auth.logout.view_models.logout_viewmodel",
+    "compass.ui.auth.logout.widgets.logout_button"
+  ],
+  "requires": [
+    {
+      "component": "presentation-shared-ui",
+      "rationale": "Feature screens reuse shared localization, theme and UI controls.",
+      "through": [],
+      "modules": [
+        "compass.ui.core.localization.applocalization",
+        "compass.ui.core.themes.colors",
+        "compass.ui.core.themes.dimens",
+        "compass.ui.core.themes.theme",
+        "compass.ui.core.ui.back_button",
+        "compass.ui.core.ui.blur_filter",
+        "compass.ui.core.ui.custom_checkbox",
+        "compass.ui.core.ui.date_format_start_end",
+        "compass.ui.core.ui.error_indicator",
+        "compass.ui.core.ui.home_button",
+        "compass.ui.core.ui.scroll_behavior",
+        "compass.ui.core.ui.search_bar",
+        "compass.ui.core.ui.tag_chip"
+      ]
+    },
+    {
+      "component": "domain-models",
+      "rationale": "Use travel values and booking operations in routed presentation features.",
+      "through": [],
+      "modules": [
+        "compass.domain.models.activity.activity",
+        "compass.domain.models.activity.activity.freezed",
+        "compass.domain.models.activity.activity.g",
+        "compass.domain.models.booking.booking",
+        "compass.domain.models.booking.booking.freezed",
+        "compass.domain.models.booking.booking.g",
+        "compass.domain.models.booking.booking_summary",
+        "compass.domain.models.booking.booking_summary.freezed",
+        "compass.domain.models.booking.booking_summary.g",
+        "compass.domain.models.continent.continent",
+        "compass.domain.models.continent.continent.freezed",
+        "compass.domain.models.continent.continent.g",
+        "compass.domain.models.destination.destination",
+        "compass.domain.models.destination.destination.freezed",
+        "compass.domain.models.destination.destination.g",
+        "compass.domain.models.itinerary_config.itinerary_config",
+        "compass.domain.models.itinerary_config.itinerary_config.freezed",
+        "compass.domain.models.itinerary_config.itinerary_config.g",
+        "compass.domain.models.user.user",
+        "compass.domain.models.user.user.freezed",
+        "compass.domain.models.user.user.g"
+      ]
+    },
+    {
+      "component": "domain-use-cases",
+      "rationale": "Use travel values and booking operations in routed presentation features.",
+      "through": [],
+      "modules": [
+        "compass.domain.use_cases.booking.booking_create_use_case",
+        "compass.domain.use_cases.booking.booking_share_use_case"
+      ]
+    },
+    {
+      "component": "data-repository-activity",
+      "rationale": "View models consume the sample\u2019s repository ports, which are declared with the data adapters.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.activity.activity_repository"
+      ]
+    },
+    {
+      "component": "data-repository-auth",
+      "rationale": "View models consume the sample\u2019s repository ports, which are declared with the data adapters.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.auth.auth_repository"
+      ]
+    },
+    {
+      "component": "data-repository-booking",
+      "rationale": "View models consume the sample\u2019s repository ports, which are declared with the data adapters.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.booking.booking_repository"
+      ]
+    },
+    {
+      "component": "data-repository-continent",
+      "rationale": "View models consume the sample\u2019s repository ports, which are declared with the data adapters.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.continent.continent_repository"
+      ]
+    },
+    {
+      "component": "data-repository-destination",
+      "rationale": "View models consume the sample\u2019s repository ports, which are declared with the data adapters.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.destination.destination_repository"
+      ]
+    },
+    {
+      "component": "data-repository-itinerary_config",
+      "rationale": "View models consume the sample\u2019s repository ports, which are declared with the data adapters.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.itinerary_config.itinerary_config_repository"
+      ]
+    },
+    {
+      "component": "data-repository-user",
+      "rationale": "View models consume the sample\u2019s repository ports, which are declared with the data adapters.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.user.user_repository"
+      ]
+    },
+    {
+      "component": "utilities-utilities",
+      "rationale": "Use the shared asynchronous command and result contracts.",
+      "through": [],
+      "modules": [
+        "compass.utils.command",
+        "compass.utils.image_error_listener",
+        "compass.utils.result"
+      ]
+    },
+    {
+      "component": "application-navigation",
+      "rationale": "Presentation screens use the app route definitions for navigation.",
+      "through": [],
+      "modules": [
+        "compass.routing.routes"
+      ]
+    },
+    {
+      "component": "presentation-activities",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.ui.activities.view_models.activities_viewmodel",
+        "compass.ui.activities.widgets.activities_header",
+        "compass.ui.activities.widgets.activities_list",
+        "compass.ui.activities.widgets.activities_screen",
+        "compass.ui.activities.widgets.activities_title",
+        "compass.ui.activities.widgets.activity_entry",
+        "compass.ui.activities.widgets.activity_time_of_day"
+      ]
+    },
+    {
+      "component": "presentation-booking",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.ui.booking.view_models.booking_viewmodel",
+        "compass.ui.booking.widgets.booking_body",
+        "compass.ui.booking.widgets.booking_header",
+        "compass.ui.booking.widgets.booking_screen"
+      ]
+    },
+    {
+      "component": "presentation-home",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.ui.home.view_models.home_viewmodel",
+        "compass.ui.home.widgets.home_screen",
+        "compass.ui.home.widgets.home_screen_container",
+        "compass.ui.home.widgets.home_title"
+      ]
+    },
+    {
+      "component": "presentation-login",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.ui.auth.login.view_models.login_viewmodel",
+        "compass.ui.auth.login.widgets.login_screen",
+        "compass.ui.auth.login.widgets.tilted_cards"
+      ]
+    },
+    {
+      "component": "presentation-results",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.ui.results.view_models.results_viewmodel",
+        "compass.ui.results.widgets.result_card",
+        "compass.ui.results.widgets.results_screen"
+      ]
+    },
+    {
+      "component": "presentation-search",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.ui.search_form.view_models.search_form_viewmodel",
+        "compass.ui.search_form.widgets.search_form_continent",
+        "compass.ui.search_form.widgets.search_form_date",
+        "compass.ui.search_form.widgets.search_form_guests",
+        "compass.ui.search_form.widgets.search_form_screen",
+        "compass.ui.search_form.widgets.search_form_submit"
+      ]
+    }
+  ]
+}

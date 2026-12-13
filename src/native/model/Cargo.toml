@@ -1,0 +1,33 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "archkeel-model"
+description = "The model of Archkeel: typed ids and tables derived from the contract and the reply (AD-363)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# AD-359 as amended by AD-363: the model uses the contract, the store and the typed facts of the
+# reply; it names no language.
+[features]
+# Test builders for types whose fields are private. Only the test builds of other crates enable it.
+test-support = []
+
+[dependencies]
+archkeel-contract = { path = "../contract" }
+archkeel-facts.workspace = true
+archkeel-store = { path = "../store" }
+serde.workspace = true
+schemars.workspace = true
+
+[dev-dependencies]
+archkeel-contract = { path = "../contract", features = ["test-support"] }
+flate2.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,147 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "system",
+  "responsibilities": [
+    "Define the ArchKeel architecture."
+  ],
+  "requires": [],
+  "declarations": {
+    "uml": {
+      "schema_version": "1.3.0",
+      "entities": [
+        {
+          "id": "evaluation",
+          "kind": "interface",
+          "qualified_name": "native.archkeel_eval.Evaluation",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Decide a verdict for each rule of a model."
+          ],
+          "provenance": [
+            "README.md"
+          ]
+        },
+        {
+          "id": "evaluation-evaluate",
+          "kind": "method",
+          "qualified_name": "native.archkeel_eval.Evaluation.evaluate",
+          "language": "rust",
+          "parent_id": "evaluation",
+          "presence": "planned",
+          "visibility": {
+            "kind": "public",
+            "basis": "declared"
+          },
+          "signature": {
+            "parameters": [
+              {
+                "name": "model",
+                "annotation": "&Model",
+                "kind": "positional"
+              },
+              {
+                "name": "hold",
+                "annotation": "Option<&Reason>",
+                "kind": "positional"
+              }
+            ],
+            "returns": "Vec<Outcome>"
+          },
+          "responsibilities": [
+            "Return the outcome of each rule."
+          ],
+          "provenance": [
+            "README.md"
+          ]
+        },
+        {
+          "id": "type-model",
+          "kind": "class",
+          "qualified_name": "native.archkeel_model.model.Model",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Hold the observed and declared facts."
+          ],
+          "provenance": [
+            "README.md"
+          ]
+        },
+        {
+          "id": "type-reason",
+          "kind": "class",
+          "qualified_name": "native.archkeel_model.reason.Reason",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Name why a verdict is held."
+          ],
+          "provenance": [
+            "README.md"
+          ]
+        },
+        {
+          "id": "type-outcome",
+          "kind": "class",
+          "qualified_name": "native.archkeel_eval.decide.Outcome",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Hold the verdict of one rule."
+          ],
+          "provenance": [
+            "README.md"
+          ]
+        }
+      ],
+      "relationships": [
+        {
+          "id": "eval-publishes-evaluation",
+          "kind": "publishes",
+          "source_id": "eval",
+          "target_id": "evaluation",
+          "provenance": [
+            "README.md"
+          ]
+        },
+        {
+          "id": "orchestration-calls-evaluate",
+          "kind": "calls",
+          "source_id": "orchestration",
+          "target_id": "evaluation-evaluate",
+          "provenance": [
+            "README.md"
+          ]
+        },
+        {
+          "id": "evaluate-references-model",
+          "kind": "references",
+          "source_id": "evaluation-evaluate",
+          "target_id": "type-model",
+          "provenance": [
+            "README.md"
+          ]
+        },
+        {
+          "id": "evaluate-references-reason",
+          "kind": "references",
+          "source_id": "evaluation-evaluate",
+          "target_id": "type-reason",
+          "provenance": [
+            "README.md"
+          ]
+        },
+        {
+          "id": "evaluate-references-outcome",
+          "kind": "references",
+          "source_id": "evaluation-evaluate",
+          "target_id": "type-outcome",
+          "provenance": [
+            "README.md"
+          ]
+        }
+      ]
+    }
+  }
+}

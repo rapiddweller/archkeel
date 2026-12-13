@@ -1,0 +1,29 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "cli",
+  "responsibilities": [
+    "Accept commands."
+  ],
+  "forbidden_responsibilities": [],
+  "layer": "Edge",
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "main",
+          "binding": "shop.cli:main"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "app",
+      "rationale": "Place orders.",
+      "through": [
+        "api.place_order"
+      ]
+    }
+  ]
+}

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 from core_support import HONEST, ROOT, case_root
+from test_cli_fixture_source_pins import _upstream
 from test_cli_phase_timings_reference import reference_command
-from test_report_gallery_sources import _upstream
 
 from tools import phase_timings
 from tools.fixture_source import SourceError
@@ -20,7 +20,14 @@ from tools.phase_timings import PHASES, Run
 
 
 def _run(wall: float, core: float, rss: int = 100 << 20) -> Run:
-    return Run(0, wall, rss, core, {name: core / 10 for name in PHASES})
+    return Run(
+        0,
+        wall,
+        rss,
+        core,
+        {name: core / 10 for name in PHASES},
+        {"repository": core / 20, "producer": core / 20},
+    )
 
 
 def test_the_spread_gives_the_smallest_median_and_largest_value_of_each_figure() -> None:
@@ -29,6 +36,8 @@ def test_the_spread_gives_the_smallest_median_and_largest_value_of_each_figure()
     assert found["core_seconds"]["median"] == 3.0
     assert found["outside_core_seconds"]["median"] == 1.0
     assert found["phase_collect"]["max"] == pytest.approx(0.4)
+    assert found["prepare_repository"]["median"] == pytest.approx(0.15)
+    assert found["prepare_producer"]["median"] == pytest.approx(0.15)
     assert found["peak_rss_bytes"]["spread"] == 0.0
 
 
@@ -46,7 +55,12 @@ def test_the_receipt_sets_no_limit_and_the_table_says_so() -> None:
 def test_reference_report_writes_distinct_pages_and_measures_render(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The nightly command asks the real core for an HTML page, not just a report frame."""
+    """The nightly command asks the real core for a report file: the JSON frame.
+
+    The HTML page and its render phase are retired with the HTML Report (#2527). What stays: the
+    render phase of the frame encoding is measured (> 0), and each run writes its own file with
+    the same frame.
+    """
     env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
     frames = []
     with case_root(HONEST) as root:
@@ -58,11 +72,11 @@ def test_reference_report_writes_distinct_pages_and_measures_render(
             )
             assert run.exit_code == 0
             assert run.phases["render"] > 0
-            assert timings.with_suffix(".html").read_bytes().startswith(b"<!doctype html>")
+            assert json.loads(timings.with_suffix(".report.json").read_bytes()), "the report file"
             frames.append(output.read_bytes())
         validate = reference_command(release_core, "validate", root, tmp_path / "validate.json")
         assert "--output" not in validate
-    assert frames[0] == frames[1], "the different page names do not change the JSON frame"
+    assert frames[0] == frames[1], "the different file names do not change the JSON frame"
 
 
 def test_one_run_separates_the_wall_time_of_the_command_from_the_core_and_the_memory(
@@ -73,6 +87,7 @@ def test_one_run_separates_the_wall_time_of_the_command_from_the_core_and_the_me
         "clock": "monotonic",
         "unit": "seconds",
         "phases": {name: 0.001 for name in PHASES},
+        "prepare_breakdown": {"repository": 0.0006, "producer": 0.0004},
         "core_seconds": 0.01,
     }
     script = (
@@ -84,6 +99,7 @@ def test_one_run_separates_the_wall_time_of_the_command_from_the_core_and_the_me
     run = phase_timings.measure([sys.executable, "-c", script, str(timings)], timings, out, {})
     assert run.exit_code == 0 and out.read_text(encoding="utf-8") == "output\n"
     assert run.core_seconds == 0.01 and run.phases["collect"] == 0.001
+    assert run.prepare_breakdown == {"repository": 0.0006, "producer": 0.0004}
     assert run.cli_wall_seconds > 0
     assert run.peak_rss_bytes > 50 << 20, "the memory of the command, in bytes"
     assert json.loads(timings.read_text(encoding="utf-8"))["protocol"].endswith("-1")
@@ -96,6 +112,7 @@ LINE = {
     "clock": "monotonic",
     "unit": "seconds",
     "phases": {name: 0.001 for name in PHASES},
+    "prepare_breakdown": {"repository": 0.0006, "producer": 0.0004},
     "core_seconds": 0.01,
 }
 STUB = (

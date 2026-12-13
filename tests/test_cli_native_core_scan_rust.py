@@ -27,9 +27,16 @@ from archkeel.cli import native_scan
 
 def _derived(core: Path, root: Path, config: str) -> dict[str, Any]:
     """What the core says about the collection of `root`: its request, or its refusal."""
-    request = {"protocol": native_scan.SCAN_PROTOCOL, "root": str(root), "config": config}
+    request = {
+        "protocol": native_scan.SCAN_PROTOCOL,
+        "mode": "verification",
+        "root": str(root),
+        "config": config,
+    }
     stdout, _ = native_scan.exchange(str(core), "scan", json.dumps(request).encode())
-    collect: dict[str, Any] = json.loads(stdout)["self_test"]["collect"]
+    frame = json.loads(stdout)["frame"]
+    assert "self_test" in frame, (config, frame)
+    collect: dict[str, Any] = frame["self_test"]["collect"]
     return collect
 
 
@@ -57,7 +64,7 @@ def test_each_rust_corpus_request_has_equal_facts_or_a_named_refusal(
                 assert collect["refused"].startswith("collect: unsupported: "), (case.id, collect)
                 refused += 1
         # A frozen copy: a build in `native/target` of this checkout must not change the scan.
-        current = _derived(core, frozen_root, "native/archkeel.toml")["request"]
+        current = _derived(core, frozen_root, "src/native/archkeel.toml")["request"]
         requests.append(("current-native", current))
         manifest = tmp_path / "requests.json"
         manifest.write_text(json.dumps(requests))

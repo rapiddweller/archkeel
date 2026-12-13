@@ -1,0 +1,81 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! The `declarations` object of a contract (`ContractDeclarations` in `ir/model.py`).
+
+use crate::model::{Package, Selector};
+use crate::model_uml::Target;
+use crate::premises::DeclaredPremise;
+use crate::trojan_horse_reach::TrojanHorseReach;
+use crate::window_patterns::WindowPattern;
+
+closed_enum!(
+    /// How long a compatibility entry stays.
+    Lifetime {
+        /// The entry stays.
+        Permanent,
+        /// The entry stays until a migration ends.
+        Migration,
+    }
+);
+
+record!(
+    pub(crate),
+    /// A compatibility module that forwards to its target (`CompatibilityShim`).
+    Compat {
+        /// The module that the entry names.
+        module: Package,
+        /// The selector of the modules that the rule names as the other side.
+        target: Package,
+        /// Whether the entry is permanent or for a migration.
+        lifetime: Lifetime,
+    }
+);
+
+record!(
+    pub(crate),
+    /// The declarations. `None` keeps a list that the contract does not name out of the bytes.
+    Declarations {
+        /// The declared reach of each trojan horse site (AD-664); an empty list is not written.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        trojan_horse_reach: Vec<TrojanHorseReach>,
+        /// The decisions on finite sets of open windows.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        window_patterns: Vec<WindowPattern>,
+        /// The premises that the contract declares (AD-764); an empty list is not written.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        premises: Vec<DeclaredPremise>,
+        /// The names of the public API.
+        public_api: Vec<Selector>,
+        /// Where the public API comes from.
+        public_api_provenance: Vec<String>,
+        /// The entries that stay for compatibility.
+        compat: Vec<Compat>,
+        /// The declared UML target.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        uml: Option<Target>,
+        /// Presence of declaration lists that the parser normalizes to empty.
+        #[serde(skip)]
+        presence: DeclarationPresence,
+    }
+);
+
+record!(
+    pub(crate),
+    /// The presence of normalized declaration lists.
+    DeclarationPresence {
+        /// The public API list was written.
+        public_api: bool,
+        /// The public API provenance list was written.
+        public_api_provenance: bool,
+        /// The compatibility list was written.
+        compat: bool,
+        /// The premises list was written.
+        premises: bool,
+        /// The window patterns list was written.
+        window_patterns: bool,
+        /// The current reach list was written.
+        trojan_horse_reach: bool,
+    }
+);

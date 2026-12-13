@@ -1,5 +1,7 @@
 # AD-991: Final 5.0 requires the complete system frame
 
+Superseded in part by AD-2260 (window semantics).
+
 Status: accepted. This decision applies only to the final 5.0.0 release tag.
 
 ## Decision

@@ -35,6 +35,11 @@
 
 **Amendment (2026-11-12, [AD-385](ad-385-the-core-decides-the-rules-of-a-contract-tree-with-one-model-per-mount.md)).** Points 5 and 8 no longer hold for the nine decided kinds: each contract of the tree has its own model with the domain of its mount, the models share one scope state, and a rule of a tree has its verdict.
 
+**Amendment ([AD-2621](ad-2621-a-scan-validates-its-contract-before-collection.md)).**
+The supplied-bytes harness keeps the missing-path response. A scan loads and
+checks the tree in one walk before collection. It returns a contract refusal
+with exit 2 if it cannot use the tree.
+
 **Reason.** 248 of 2 298 differences of the S1 to S3 run named the missing tree, and 298 cases
 had no usable contract. A root rule reads the modules and owners of the root contract, so its
 violations, and thus its FAIL, do not depend on the mounts. Its other verdicts do: Python reads

@@ -39,3 +39,35 @@ Execution windows and hygiene use their independent facts.
 This decision supersedes the operand receipt of AD-2080 and the possible
 publication route of AD-1136 for these two rules. It supersedes the use of
 AD-428, AD-604, and AD-608 route hops to judge compiled Rust sites.
+
+## Amendment (2026-12-07): a proved edge replaces a syntactic gap
+
+Since AD-3426 one path gives the compiler evidence of a Rust scan. The compiler binds each method call,
+each macro expansion and each derive to its item, so a receiver form that the old syntactic scan
+could not prove is a proved written site. The rule reads FAIL with the site as evidence, not
+UNKNOWN. Each case below was read: the cause of the row is `forbidden dependency` or
+`dependency cycle`, not `incomplete scope`, and the call is real (Cargo fails in `a` when `mod b;`
+is deleted). A call through a generic parameter reaches the trait that bounds it, a door at the
+trait and not the inherent method in `b`: PASS. A site that no build keeps (`cfg(any())`) is no edge.
+A form that rustc leaves unbound keeps UNKNOWN.
+
+The tests that changed their expected verdict by this amendment (file, case, old, new):
+
+- `test_collector_false_pass_rust_local_receiver.py`: the table `PROVED` (local type `alias`,
+  `receiver-form`, `deref`: FAIL; local type `generic`: PASS; closure forms `let s = s`, `&&S`,
+  `cfg(unix)`: FAIL; field forms `generic`, `generic-default`, `alias`, `cfg-field`, `receiver-form`,
+  `macro-struct`, `deref-base`, and `deref-field`: FAIL), all UNKNOWN before.
+- `test_collector_false_pass_rust_macro_receiver.py::test_a_macro_can_hide_a_written_type`
+  (`local`, `local-after`, `closure`, `field`): UNKNOWN to FAIL.
+- `test_collector_false_pass_rust_param_receiver.py::test_a_form_of_the_proof_review_keeps_its_gap`
+  (`macro-use-rename`, `macro-of-dep-outside-roots`, `proc-macro-rebinds`, rule `NO-A-TO-D`):
+  UNKNOWN to FAIL; the rule `NO-A-TO-B` stays UNKNOWN. `cfg-on-statement`, `cfg-on-match-arm`,
+  `cfg-on-block-expr`: `cfg(any())`, UNKNOWN to PASS.
+- `test_collector_false_pass_rust_impls.py` (`test_the_gap_of_an_allowed_pair_stays_when_the_edge_closes_a_cycle`,
+  `test_pair_gaps_that_may_form_a_cycle_give_no_pass_for_a_cycle_rule` (2 cases),
+  `test_pair_gaps_that_may_form_a_component_cycle_give_no_pass`): UNKNOWN to FAIL.
+- `test_collector_false_pass_rust_probes.py::test_a_cargo_declaration_does_not_prove_a_written_door`
+  (`a proc-macro crate builds the path from a string`): UNKNOWN to FAIL, because rustc expands the
+  derive and binds `::base_crate::make()` in `app`.
+
+The unbound invocation of a generic callback is a different decision: AD-2616 keeps it a hold.

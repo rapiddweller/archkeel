@@ -13,8 +13,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import verdict
-from test_cli_python_outside_withheld import statuses, tree
+from test_cli_native_python_imports import rows, verdict
+from test_cli_python_outside_withheld import tree
 
 HEAD = "import sys\n\n\n"
 
@@ -56,7 +56,7 @@ HELD = {
 
 def probe(release_core: Path, root: Path, source: str) -> tuple[dict[str, str], bool]:
     tree(root, None)
-    client = root / "src/app/client.py"
+    client = root / "src/app/client/__init__.py"
     client.write_text(client.read_text() + "\n\n" + source)
     who = ["-c", "user.name=t", "-c", "user.email=t@t"]
     for step in (["add", "-A"], [*who, "commit", "-qm", "probe"]):
@@ -66,7 +66,7 @@ def probe(release_core: Path, root: Path, source: str) -> tuple[dict[str, str], 
         gap["reason"] == "import_system_change: sys.modules" and gap["evidence"]
         for gap in result["frame"]["collection_gaps"]
     )
-    return statuses(result), site
+    return rows(result), site
 
 
 @pytest.mark.parametrize("name", sorted(READ))
@@ -74,7 +74,7 @@ def test_a_lookup_that_is_only_compared_or_tested_keeps_the_window(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     found, site = probe(release_core, tmp_path, READ[name])
-    assert "UNKNOWN" in found.values()
+    assert {"FAIL", "UNKNOWN"} & set(found.values())
     assert site
 
 
@@ -83,4 +83,4 @@ def test_each_other_use_of_the_table_keeps_the_hold(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
     found, _ = probe(release_core, tmp_path, HELD[name])
-    assert "UNKNOWN" in found.values(), found
+    assert {"FAIL", "UNKNOWN"} & set(found.values()), found

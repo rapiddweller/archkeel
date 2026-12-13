@@ -9,11 +9,11 @@ gate: release-check
 
 release-check: check sdist smoke
 
-ci-core-check: gate typescript-compiler-check typescript-libs-check
+ci-core-check: gate typescript-compiler-check studio-ui-check
 
-# One area of the full suite (tests/areas.py); Full verification runs every area in parallel.
+# One area of the full suite (tools/areas.py); Full verification runs every area in parallel.
 full-test: TEST_WORKERS = 4
-full-test: core browser-runtime-install test
+full-test: core test
 
 test: core
 	ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked $(PYTEST_EXTRA) python -m pytest -n $(TEST_WORKERS) --dist=loadgroup --max-worker-restart=0 \
@@ -24,7 +24,7 @@ test: core
 # and the content, then install the wheel alone and read the verdicts of its core. Full
 # verification runs it on each target of the matrix.
 NATIVE_TAG ?=
-native-wheel:
+native-wheel: studio-ui-assets
 	cargo install --locked cargo-auditable@$(CARGO_AUDITABLE_VERSION)
 	rm -rf dist/native
 	ARCHKEEL_BUNDLE_NATIVE=1 $(UV) build --wheel --no-sources --out-dir dist/native
@@ -42,24 +42,20 @@ shell-compat:
 		tests/test_cli_core_only_review.py tests/test_cli_core_only_scan.py tests/test_skill.py
 
 typescript-compiler-check:
-	npx --yes --package typescript@5.9.3 tsc --noEmit --project fixtures/H-uml-typescript/tsconfig.json
+	cd src/native && cargo test --locked -p archkeel-typescript-collector
 
 # Twine validates PyPI metadata; it is a build-only tool. `make sdist` is the sdist, the only
 # distribution without a platform: it is what the release job builds (AD-436).
-sdist:
+sdist: studio-ui-assets
 	$(UV) build --sdist --no-sources --clear
 	$(UV) tool run --from twine==7.0.0 twine check --strict dist/*
 
 # The installed package with the release core of this checkout: the wheel of this host, then the
 # wheel that an installer builds from the sdist with the same prebuilt core (AD-436).
-SMOKE_CORE = $(abspath native/target/release/archkeel-core)
-smoke: core
+SMOKE_CORE = $(abspath src/native/target/release/archkeel-core)
+smoke: core studio-ui-assets
 	rm -rf build/smoke
 	ARCHKEEL_BUNDLE_NATIVE="$(SMOKE_CORE)" $(UV) build --wheel --no-sources --out-dir build/smoke
 	$(UV) run --isolated --no-project --with build/smoke/*.whl tests/smoke_test.py
 	ARCHKEEL_BUNDLE_NATIVE="$(SMOKE_CORE)" $(UV) run --isolated --no-project \
 		--refresh-package archkeel --with dist/*.tar.gz tests/smoke_test.py
-
-typescript-libs-check: browser-runtime-install
-	$(UV) run --locked mypy --strict tools/typescript_libs.py
-	$(UV) run --locked python -m tools.typescript_libs --check

@@ -1,0 +1,36 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "design-inspector",
+  "responsibilities": [
+    "Present a selected declared component, dependency or interface from the Target or an evaluated snapshot contract. Show evaluated snapshot declarations only when the complete Core architecture revision matches and the contract read has no issues. Keep live Design intent separate. Do not infer implementation or a verdict."
+  ],
+  "forbidden_responsibilities": [
+    "Edit contracts or decide a verdict."
+  ],
+  "layer": "presentation",
+  "modules": [
+    "studio.src.studio.src.inspector.design.ContractJson_x2e_tsx",
+    "studio.src.studio.src.inspector.design.DesignInspector_x2e_tsx",
+    "studio.src.studio.src.inspector.design.Panels_x2e_tsx",
+    "studio.src.studio.src.inspector.design.parts_x2e_tsx",
+    "studio.src.studio.src.inspector.design.view_x2d_model_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "design-model",
+      "rationale": "Read the interface model, its notices and its signatures.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.design_x2d_model.contracts_x2e_ts"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Name the item records of a selection.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
+    }
+  ]
+}

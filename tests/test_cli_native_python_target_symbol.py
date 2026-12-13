@@ -10,14 +10,13 @@ name give FAIL; a star import gives UNKNOWN, because the scan does not list the 
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 from core_support import run
-from corpus_support import commit_tree
+from v6_projects import project, rule
 
 from archkeel.cli import core_only
 
@@ -34,50 +33,23 @@ PLANTS = [
 ]
 
 
-def _component(label: str) -> dict[str, object]:
-    return {
-        "id": f"COMP-{label.upper()}",
-        "label": label,
-        "role": "component",
-        "packages": [f"pkg.{label}"],
-        "responsibilities": ["Own this package."],
-        "forbidden_responsibilities": [],
-        "provenance": ["docs/target.md"],
-        "decided_by": "architect",
-    }
-
-
 def _write(root: Path, app: str) -> None:
     files = {
         "pkg/__init__.py": "",
         "pkg/base/__init__.py": "from .vocab import Profile as Lang\n",
         "pkg/base/vocab.py": VOCAB,
         "pkg/app/__init__.py": app,
-        "docs/target.md": "# Target\n",
-        "archkeel.toml": '[scan]\nlanguage = "python"\nroots = ["pkg"]\nnamespace = "pkg"\n'
-        'python = "3.12"\ncontract = "architecture-contract.json"\n',
     }
-    for name, text in files.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
-    rule = {
-        "id": "NO-PROFILE",
-        "kind": "forbidden_dependency",
-        "source": "pkg.app",
-        "target": "pkg.base",
-        "target_symbol": "Profile",
-        "include_type_checking": True,
-        "rationale": "The fixture states this rule.",
-        "provenance": ["docs/target.md"],
-        "decided_by": "architect",
-    }
-    contract = {
-        "schema_version": "3.14.0",
-        "components": [_component("base"), _component("app")],
-        "rules": [rule],
-    }
-    (root / "architecture-contract.json").write_text(json.dumps(contract, indent=2))
-    commit_tree(root)
+    forbidden = rule(
+        "NO-PROFILE",
+        "forbidden_dependency",
+        source="pkg.app",
+        target="pkg.base",
+        target_symbol="Profile",
+        include_type_checking=True,
+    )
+    scan = 'language = "python"\nroots = ["pkg"]\nnamespace = "pkg"\npython = "3.12"\n'
+    project(root, "python", files, rules=[forbidden], scan=scan)
 
 
 @pytest.mark.parametrize(("name", "app", "status"), PLANTS, ids=[p[0] for p in PLANTS])

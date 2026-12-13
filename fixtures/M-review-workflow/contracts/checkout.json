@@ -4,7 +4,6 @@
     {
       "id": "checkout-operation",
       "label": "Checkout operation",
-      "role": "component",
       "packages": [],
       "public": [
         "orders.checkout.service:place",
@@ -37,7 +36,6 @@
     {
       "id": "checkout-receipts",
       "label": "Receipt model",
-      "role": "component",
       "packages": [],
       "public": [
         "orders.checkout.receipts:Receipt"

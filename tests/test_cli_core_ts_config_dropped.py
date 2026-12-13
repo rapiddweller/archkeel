@@ -3,11 +3,8 @@
 # SPDX-License-Identifier: MIT
 """A source file that the TSConfig drops under the scan roots is a coverage gap (AD-488).
 
-Each plant starts from a TypeScript project that gives PASS. It adds `src/b/<file>`, which imports
-component A. Component B does not require A, so the import breaks `complete_requires`. The
-TSConfig drops the file. Release 4.0.1 and the core before AD-488 gave PASS, because the
-collector never saw the file. Now the run is UNKNOWN and the gap names the file. The controls
-show what is not project source: they keep their verdict.
+Each plant adds an import from B to A, which breaks `complete_requires`. The compiler drops
+the source file. Coverage must name the file and hold the verdict. The controls keep PASS.
 """
 
 from __future__ import annotations
@@ -31,11 +28,23 @@ IMPORT3 = "import { a } from '../../../a/a';\nexport const hidden = a;\n"
 # The scan of the whole repository: the walk meets the linked output directory before `src`.
 ROOT_TOML = (
     '[scan]\nlanguage = "typescript"\nroots = ["."]\nnamespace = "app"\n'
-    'contract = "architecture-contract.json"\ntsconfig = "tsconfig.json"\n'
+    'tsconfig = "tsconfig.json"\n'
 )
 # A file value that starts with this marker is a symbolic link to the rest of the value.
 LINK = "-> "
 Files = dict[str, str]
+
+
+def test_a_missing_extended_config_refuses_and_names_the_package() -> None:
+    code, document = _validate(
+        {
+            "tsconfig.json": _tsconfig({"extends": "@sindresorhus/tsconfig", "include": ["src"]}),
+            "src/a/a.ts": 'import { t } from "../b/t";\nexport const a = t;\n',
+        }
+    )
+    assert code == 2 and document["status"] is None and "frame" not in document, document
+    reason = document["refusal"]["message"]
+    assert "TS6053" in reason and "@sindresorhus/tsconfig" in reason, reason
 
 
 @pytest.fixture(autouse=True)
@@ -163,7 +172,7 @@ def test_a_source_file_that_the_tsconfig_drops_is_a_named_gap_and_no_rule_passes
     assert _gaps(envelope) == [dropped]
     assert _passes(envelope) == []
     assert envelope["frame"]["scope"].startswith("incomplete scope")
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
 
 
 def test_project_references_stay_a_named_gap() -> None:
@@ -172,7 +181,7 @@ def test_project_references_stay_a_named_gap() -> None:
     reasons = [g["reason"] for g in envelope["frame"]["collection_gaps"]]
     assert "Project references require separately observed projects" in reasons
     assert _passes(envelope) == []
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
 
 
 def _options(options: dict[str, Any], **rest: Any) -> str:
@@ -273,9 +282,7 @@ REVIEW: dict[str, tuple[Files, list[str]]] = {
     ),
     "B3-paths-alias": (
         {
-            "tsconfig.json": _options(
-                {"baseUrl": ".", "paths": {"@local/*": ["src/b/node_modules/local/*"]}}
-            ),
+            "tsconfig.json": _options({"paths": {"@local/*": ["./src/b/node_modules/local/*"]}}),
             "src/b/node_modules/local/index.ts": IMPORT3,
             "src/b/t.ts": "import { hidden } from '@local/index';\nexport const t = hidden;\n",
         },
@@ -283,18 +290,16 @@ REVIEW: dict[str, tuple[Files, list[str]]] = {
     ),
     "B3-paths-alias-beside-manifest": (
         {
-            "tsconfig.json": _options(
-                {"baseUrl": ".", "paths": {"@local/*": ["src/b/node_modules/local/*"]}}
-            ),
+            "tsconfig.json": _options({"paths": {"@local/*": ["./src/b/node_modules/local/*"]}}),
             "src/b/package.json": "{}",
             "src/b/node_modules/local/index.ts": IMPORT3,
             "src/b/t.ts": "import { hidden } from '@local/index';\nexport const t = hidden;\n",
         },
         ["src/b/node_modules/local/index.ts"],
     ),
-    "B3-base-url-beside-manifest": (
+    "B3-wildcard-paths-beside-manifest": (
         {
-            "tsconfig.json": _options({"baseUrl": "src/b/node_modules"}),
+            "tsconfig.json": _options({"paths": {"*": ["./src/b/node_modules/*"]}}),
             "src/b/package.json": "{}",
             "src/b/node_modules/local/index.ts": IMPORT3,
             "src/b/t.ts": "import { hidden } from 'local/index';\nexport const t = hidden;\n",
@@ -347,26 +352,18 @@ REVIEW.update(
             },
             ["src/b/node_modules/local/index.ts"],
         ),
-        "R1-paths-through-parent-base-with-base-url": (
+        "R1-wildcard-paths-above-the-package": (
             {
                 **MANIFEST,
-                "tsconfig.json": _options({"baseUrl": ".", "paths": {"@b/*": ["./src/b/*"]}}),
-                "src/b/t.ts": _reaches("@b/node_modules/local/index"),
-            },
-            ["src/b/node_modules/local/index.ts"],
-        ),
-        "R1-base-url-above-the-package": (
-            {
-                **MANIFEST,
-                "tsconfig.json": _options({"baseUrl": "src/b"}),
+                "tsconfig.json": _options({"paths": {"*": ["./src/b/*"]}}),
                 "src/b/t.ts": _reaches("node_modules/local/index"),
             },
             ["src/b/node_modules/local/index.ts"],
         ),
-        "R1-base-url-at-the-root": (
+        "R1-wildcard-paths-at-the-root": (
             {
                 **MANIFEST,
-                "tsconfig.json": _options({"baseUrl": "."}),
+                "tsconfig.json": _options({"paths": {"*": ["./*"]}}),
                 "src/b/t.ts": _reaches("src/b/node_modules/local/index"),
             },
             ["src/b/node_modules/local/index.ts"],
@@ -381,11 +378,13 @@ REVIEW.update(
             },
             ["src/b/node_modules/@types/local/index.d.ts"],
         ),
-        "R2-type-roots-without-types": (
+        "R2-type-roots-with-wildcard-types": (
             {
                 "src/b/package.json": "{}",
                 "src/b/node_modules/@types/local/index.d.ts": DECLARED,
-                "tsconfig.json": _options({"typeRoots": ["src/b/node_modules/@types"]}),
+                "tsconfig.json": _options(
+                    {"typeRoots": ["src/b/node_modules/@types"], "types": ["*"]}
+                ),
             },
             ["src/b/node_modules/@types/local/index.d.ts"],
         ),
@@ -418,7 +417,7 @@ def test_each_review_finding_is_a_named_gap_and_no_rule_passes(finding: str) -> 
     code, envelope = _validate(files)
     assert _gaps(envelope) == dropped
     assert _passes(envelope) == []
-    assert (code, envelope["status"]) == (2, "UNKNOWN")
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
 
 
 CONTROLS: dict[str, tuple[Files, str]] = {
@@ -466,7 +465,7 @@ def test_production_import_into_excluded_test_is_unknown() -> None:
         "src/b/cross.ts": "import { t } from './t.test';\nexport const c = t;\n",
     }
     code, result = _validate(files, "exclude_test_sources = true\n")
-    assert (code, result["status"]) == (2, "UNKNOWN")
+    assert (code, result["status"]) == (3, "UNKNOWN")
     assert result["frame"]["excluded_sources"] == ["src/b/t.test.ts"]
     assert "excluded test" in json.dumps(result).lower()
 
@@ -481,3 +480,10 @@ def test_a_dropped_file_that_a_selected_file_imports_is_read_and_its_import_fail
     assert _gaps(envelope) == []
     assert envelope["frame"]["rules"]["REQUIRES"][1] == "FAIL"
     assert (code, envelope["status"]) == (1, "FAIL")
+
+
+def test_missing_type_library_keeps_a_diagnostic_and_holds_the_verdict() -> None:
+    code, envelope = _validate({"tsconfig.json": _options({"types": ["missing-types"]})})
+    assert (code, envelope["status"]) == (3, "UNKNOWN")
+    assert _passes(envelope) == []
+    assert any("TS2688" in row["reason"] for row in envelope["frame"]["collection_gaps"])

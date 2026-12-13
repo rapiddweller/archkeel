@@ -1,0 +1,18 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "b",
+  "responsibilities": [
+    "Own the module."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "two",
+          "binding": "app.b:two"
+        }
+      ]
+    }
+  ]
+}

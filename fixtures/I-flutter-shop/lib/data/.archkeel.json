@@ -1,0 +1,36 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "data",
+  "responsibilities": [
+    "Provide deterministic async data services, an in-memory cache, and repository implementations."
+  ],
+  "requires": [
+    {
+      "component": "domain-catalog",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.catalog.catalog_repository",
+        "shop.domain.catalog.product"
+      ]
+    },
+    {
+      "component": "domain-orders",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.orders.order",
+        "shop.domain.orders.order_repository"
+      ]
+    },
+    {
+      "component": "domain-checkout",
+      "rationale": "Implement domain ports and consume domain values in the data layer.",
+      "through": [],
+      "modules": [
+        "shop.domain.checkout.place_order",
+        "shop.domain.checkout.shop_status"
+      ]
+    }
+  ]
+}

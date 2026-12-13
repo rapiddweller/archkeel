@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from core_support import runtime_status
-from rust_repository import APP, assert_open_pair, repository, rule, statuses, validate
+from rust_repository import APP, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 
 
@@ -30,7 +30,6 @@ def test_a_binary_cycle_needs_the_facts_of_the_binary(
             ),
         },
         rules=(rule("CYCLE", "no_component_cycles", level="module"),),
-        type_reach=True,
     )
     subprocess.run(
         [
@@ -52,7 +51,7 @@ def test_a_binary_cycle_needs_the_facts_of_the_binary(
 
 
 @needs_rustc_dev
-def test_an_impl_with_only_inherited_methods_keeps_the_binary_pair(
+def test_an_impl_with_only_inherited_methods_can_close_the_binary_cycle(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cache = tmp_path / "facts"
@@ -78,33 +77,33 @@ def test_an_impl_with_only_inherited_methods_keeps_the_binary_pair(
             ),
         },
         rules=(rule("CYCLE", "no_component_cycles", level="module"),),
-        type_reach=True,
     )
     frame = validate(root)["frame"]
-    assert frame["rules"]["CYCLE"][1] == "UNKNOWN", frame["explained"]
-    pair = next(
-        pair
-        for pair in frame["explain"]["holds"]["rules"]["CYCLE"]["pairs"]
-        if pair["source"] == "native.app.bin_app.caller"
-        and pair["target"] == "native.app.bin_app.worker"
-    )
-    assert pair["rust_dispatch"]["cause"] == "Reached"
+    assert frame["rules"]["CYCLE"][1] == "FAIL", frame["explained"]
+    [cycle] = frame["details"]["CYCLE"]
+    assert {frame["locations"][site]["path"] for site in cycle["evidence"]} == {
+        "crates/app/src/caller.rs",
+        "crates/app/src/worker.rs",
+    }
     units = (
         [json.loads(line) for line in path.read_text().splitlines()]
-        for path in cache.glob("work/*/default/raw/app-*.jsonl")
+        for path in cache.glob("work-v2/*/default/raw/app-*.jsonl")
     )
     [unit] = [rows for rows in units if rows[0]["crate_types"] == ["bin"]]
     names = unit[1]["v"]
     hidden = names.index("crates/app/src/main.rs\0app::worker::hidden")
-    records = [record for record in unit[2:] if record.get("m") == hidden]
-    assert any(record["k"] == "impl" and record["run"] for record in records)
-    assert not any(record["k"] == "mod" for record in records)
-    [binding] = [record for record in records if record["k"] == "binary_module"]
+    records = unit[2:]
+    [binding] = [
+        record for record in records if record["k"] == "door_bindings" and record["m"] == hidden
+    ]
     assert names[binding["file"]] == "crates/app/src/worker.rs"
+    assert not {"binary_module", "call", "fn", "impl", "mod", "sel"} & {
+        record["k"] for record in records
+    }
 
 
 @needs_rustc_dev
-def test_a_generated_binary_body_keeps_the_caller_pair(
+def test_a_generated_binary_body_without_an_owner_keeps_coverage_open(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
@@ -137,7 +136,6 @@ def test_a_generated_binary_body_keeps_the_caller_pair(
                 include_type_checking=True,
             ),
         ),
-        type_reach=True,
     )
     run = subprocess.run(
         [
@@ -159,25 +157,8 @@ def test_a_generated_binary_body_keeps_the_caller_pair(
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")
     frame = validate(root)["frame"]
-    assert runtime_status(frame, "A-TO-B") == "UNKNOWN"
-    assert_open_pair(frame, "A-TO-B", "native.app.bin_app.a", "native.app.bin_app.b")
-    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
-    assert (
-        "compiler facts incomplete: module app::a::hidden at crates/app/src/a.rs" in window["cause"]
-    )
-    assert window["id"] in frame["rule_windows"]["A-TO-B"]["ids"]
-    holds = frame["explain"]["holds"]
-    compiler = next(gap for gap in holds["gaps"] if gap["id"] == window["id"])["rust_dispatch"]
-    counts = holds["rules"]["WINDOWS-ACCEPTED"]["rust_dispatch_counts"]
-    assert counts == {"Incomplete": 1}
-    assert compiler["source"] == "native.app.bin_app.a"
-    assert compiler["target"] == "native.app.bin_app.b"
-    assert compiler["cause"] == "Incomplete"
-    assert compiler["configuration"] == "default"
-    assert compiler["detail"] == "module app::a::hidden at crates/app/src/a.rs"
-    assert compiler["caller"]["file"] == "crates/app/src/a.rs"
-    assert compiler["implementation"]["file"] == "crates/app/src/b.rs"
-    assert any(gap.get("rust_dispatch") == compiler for gap in frame["collection_gaps"])
+    assert frame["rules"]["A-TO-B"][1] == "UNKNOWN", frame["explained"]
+    assert "Missing Rust written site coverage" in frame["explained"]["A-TO-B"]
 
 
 @needs_rustc_dev
@@ -214,7 +195,6 @@ def test_a_test_only_binary_module_cannot_hold_a_product_pair(
                 include_type_checking=True,
             ),
         ),
-        type_reach=True,
     )
     run = subprocess.run(
         [
@@ -245,7 +225,7 @@ def test_a_test_only_binary_module_cannot_hold_a_product_pair(
 
 
 @needs_rustc_dev
-def test_a_conditional_binary_source_needs_a_verdict_in_each_active_build(
+def test_drop_does_not_add_a_door_in_any_active_binary_build(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
@@ -286,7 +266,6 @@ def test_a_conditional_binary_source_needs_a_verdict_in_each_active_build(
             )
             for name in ("control", "feature", "shared")
         ),
-        type_reach=True,
     )
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")
@@ -312,19 +291,8 @@ def test_a_conditional_binary_source_needs_a_verdict_in_each_active_build(
 
     assert runtime_status(validate(root, allow_build=False)["frame"], "CONTROL") == "UNKNOWN"
     frame = validate(root)["frame"]
-    for name in ("feature", "shared"):
-        source = f"native.app.bin_app.{name}"
-        assert runtime_status(frame, name.upper()) == "UNKNOWN"
-        assert_open_pair(frame, name.upper(), source, target)
-        hold = next(
-            gap["rust_dispatch"]
-            for gap in frame["collection_gaps"]
-            if gap.get("rust_dispatch", {}).get("source") == source
-            and gap["rust_dispatch"]["target"] == target
-        )
-        assert hold["cause"] == "Reached", hold
-        assert hold["configuration"] == ("all-features" if name == "feature" else "default")
-    assert runtime_status(frame, "CONTROL") == "PASS", frame["explained"]
+    for name in ("CONTROL", "FEATURE", "SHARED"):
+        assert frame["rules"][name][1] == "PASS", frame["explained"]
 
 
 @needs_rustc_dev
@@ -368,7 +336,6 @@ def test_a_build_script_can_supply_the_module_of_an_inactive_file(
                 include_type_checking=True,
             ),
         ),
-        type_reach=True,
     )
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")
@@ -390,5 +357,8 @@ def test_a_build_script_can_supply_the_module_of_an_inactive_file(
     )
     assert run.stdout.splitlines() == ["reached worker"]
     frame = validate(root)["frame"]
-    assert runtime_status(frame, "GENERATED") == "UNKNOWN"
-    assert_open_pair(frame, "GENERATED", source, target)
+    assert frame["rules"]["GENERATED"][1] == "UNKNOWN", frame["explained"]
+    assert any(
+        gap["subjects"] == ["native.app.bin_app"] and "include! adds code" in gap["reason"]
+        for gap in frame["collection_gaps"]
+    ), frame["collection_gaps"]

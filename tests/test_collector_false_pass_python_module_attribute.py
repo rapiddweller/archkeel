@@ -269,9 +269,6 @@ PLANTS = {
     ),
 }
 CONTROLS = {
-    "setattr of the name": (IMPORT, "setattr(util, 'cp', 1)", UTIL, ""),
-    "delattr of the name": (IMPORT, "delattr(util, 'cp')", UTIL, ""),
-    "store through vars": (IMPORT, "vars(util)['cp'] = 1", UTIL, ""),
     "getattr of a number": (IMPORT, "getattr(util, 'value')", UTIL, ""),
     "attribute read of a number": (IMPORT, "n = util.value", UTIL, ""),
     "dict of a number": (IMPORT, "d = {'m': util.value}\n        d['m']", UTIL, ""),
@@ -285,6 +282,8 @@ CONTROLS = {
     ),
 }
 OPEN_CONTROLS = {
+    "setattr of the name": (IMPORT, "setattr(util, 'cp', 1)", UTIL, ""),
+    "delattr of the name": (IMPORT, "delattr(util, 'cp')", UTIL, ""),
     "local that holds a string": (
         IMPORT,
         "def f():\n            x = 'a'\n            return x.cp\n        f()",
@@ -329,8 +328,8 @@ def test_a_module_read_as_an_attribute_of_a_project_module_is_never_pass(
     status = runtime_status(frame, "NO-LIB")
     assert status in {"FAIL", "UNKNOWN"}, frame
     if status == "UNKNOWN":
-        assert frame["status"] == "UNKNOWN"
-        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+        assert frame["status"] == "FAIL"
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
         links = frame["rule_windows"]["NO-LIB"]["ids"]
         assert any(
             window["id"] in links and window["diagnosis"] == "runtime_selection"
@@ -356,3 +355,24 @@ def test_a_control_with_an_unproved_receiver_does_not_fail_the_written_rule(
 
     assert not _loads_lib(root), "CPython must leave app.lib unloaded: the control is clean"
     assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+
+
+def test_a_store_through_vars_of_a_project_module_is_a_window_not_a_clean_control(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AD-2260 rule 3: `vars(util)[name] = v` writes the namespace of a module of the scan through
+    `__dict__`. CPython leaves `app.lib` unloaded (the store is harmless here), but the scan cannot
+    bound a namespace write, so the write is a window at its site: the written rule keeps its
+    door verdict and the acceptance rule FAILs. Red on `release/5.0` too: it was never a clean
+    control under the window model (found 2026-12-08; not caused by the own-state rule)."""
+    root, frame = _run(
+        tmp_path, release_core, monkeypatch, (IMPORT, "vars(util)['cp'] = 1", UTIL, "")
+    )
+
+    assert not _loads_lib(root), "CPython must leave app.lib unloaded"
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame["rules"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    assert any(
+        window["cause"] == "dynamic_import: __dict__" and window["file"] == "src/app/consumer.py"
+        for window in frame["windows"]["WINDOWS-ACCEPTED"]
+    ), frame["windows"]

@@ -52,27 +52,27 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked
 
-      # AD-1047: `make self-validate` reads native/ with compiler facts, so the toolchain needs rustc-dev and llvm-tools.
+      # AD-1047: the system check reads compiler facts and needs rustc-dev and llvm-tools.
       - name: Install the pinned Rust toolchain once, before any parallel step
         run: make type-reach-setup
 
-      # AD-1380: the one system run reads native/ with compiler facts. This job only reads the work
+      # AD-1380: the one system run reads src/native/ with compiler facts. This job only reads the work
       # that main saved (AD-1350); without it the run starts cold and meets the 600 s limit of the core.
       - name: Restore the compiler facts work of main
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/archkeel/rustc-facts
-          key: rustc-facts-main-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/rust-toolchain.toml', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**') }}
+          key: rustc-facts-main-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**') }}
           restore-keys: |
             rustc-facts-main-${{ runner.os }}-
 
-      - name: Check architecture, lint, types, build, installed CLI and generated assets
-        run: make ci-core-check SKIP_TESTS=1
+      - name: Build the Studio assets
+        run: make studio-ui-generate
 
-      - name: Check the system with the core, each part once (AD-1064, AD-1380)
+      - name: Check lint, types, build, installed CLI, generated assets and architecture
         env:
           NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
-        run: make self-validate
+        run: make ci-core-check self-check SKIP_TESTS=1
 
       - name: Upload latest report evidence
         if: always()
@@ -82,6 +82,7 @@ jobs:
           path: |
             test-artifacts/pytest/*.xml
             test-artifacts/validation-system/result.json
+            test-artifacts/selfcheck/*.log
           if-no-files-found: warn
           retention-days: 1
 
@@ -93,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One entry for each area in tests/areas.py.
+        # One entry for each area in tools/areas.py.
         area:
           - core scans
           - CLI and core
@@ -135,16 +136,20 @@ jobs:
         run: uv sync --locked ${{ matrix.area == 'CLI and core' && '--extra mcp' || '' }}
 
       - name: Install the pinned Rust toolchain once, before any parallel step
-        working-directory: native
+        working-directory: src/native
         run: rustup toolchain install
 
-      # AD-1047: the self-check tests of native/ read compiler facts, so this area needs rustc-dev and llvm-tools.
+      # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
-        if: matrix.area == 'CLI and core' || matrix.area == 'core scans'
+        if: matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence'
         run: make type-reach-setup
 
       - name: Show the runner CPU
         run: lscpu | grep -E '^(Model name|CPU\(s\)):'
+
+      - name: Build the Studio assets
+        if: matrix.area == 'CLI and core' || matrix.area == 'native collectors'
+        run: make studio-ui-generate
 
       - name: Run every test of this area
         env:
@@ -205,16 +210,24 @@ jobs:
           python-version: "3.12.10"
           version: "0.12.13"
 
+      - name: Install Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+
       - name: Install locked package
         run: uv sync --locked --python 3.12.10
 
       - name: Install the pinned Rust toolchain once, before any parallel step
-        working-directory: native
+        working-directory: src/native
         run: rustup toolchain install
 
       - name: Verify the shell of the core on this Python
         shell: bash
         run: make shell-compat TEST_WORKERS=4 SHELL=bash
+
+      - name: Build the Studio assets
+        run: make studio-ui-generate
 
       - name: Verify package build and installed CLI
         shell: bash

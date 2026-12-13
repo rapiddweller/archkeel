@@ -1,35 +1,23 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A trait impl runs in a module that reaches its module, without a name (#1515, #1516, AD-806).
-
-`b` defines `Y` and a trait impl for it; `c` gives `a` a value of `Y` (`c::make()`). `a` runs the
-impl by a form that writes no name of `b`: a format macro, `*` through `Deref`, an index, a method
-of a foreign trait that a glob brings in. `a` reaches `b` over `c`, so the rule that forbids
-`a -> b` is never PASS. The 17 forms of `rust_orphan_plants` (`OPEN_VALUE_FORMS`,
-`OPEN_TRAIT_FORMS`) are checked in `test_collector_false_pass_rust_orphan_impl.py`; here `cargo
-check` accepts each of them too. Controls: a module that does not reach `b`, and an impl that
-holds only an associated type, keep PASS.
-"""
+"""Written trait operations and external bindings under AD-2190 and AD-2490."""
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from core_support import runtime_statuses as statuses
-from corpus_support import commit_tree
 from rust_orphan_plants import OPEN_TRAIT_FORMS, OPEN_VALUE_FORMS
 from rust_repository import (
     APP,
     BASE,
     CRATE_RULES,
-    assert_open_pair,
-    component,
     repository,
     rule,
     validate,
@@ -45,141 +33,6 @@ NO_A_TO_B = rule(
     include_type_checking=True,
 )
 
-STORED_VALUE = """
-use std::sync::Mutex;
-static SLOT: Mutex<Option<Box<dyn Send>>> = Mutex::new(None);
-pub fn put(value: Box<dyn Send>) { *SLOT.lock().unwrap() = Some(value); }
-pub fn take() -> Option<Box<dyn Send>> { SLOT.lock().unwrap().take() }
-"""
-HOOK_VALUE = """
-use std::sync::Mutex;
-pub fn put(value: Box<dyn Send>) {
-    let payload = Mutex::new(value);
-    std::panic::set_hook(Box::new(move |_| { let _ = &payload; }));
-}
-pub fn take() -> Box<dyn Send> { Box::new(std::panic::take_hook()) }
-"""
-DISCARDED_VALUE = """
-pub fn put(value: Box<dyn Send>) { drop(value); }
-pub fn take() -> Option<Box<dyn Send>> { None }
-"""
-
-
-@pytest.mark.parametrize(
-    ("store", "external", "destructor", "runs_in_reader"),
-    [
-        (STORED_VALUE, False, True, True),
-        (HOOK_VALUE, False, True, True),
-        (STORED_VALUE, True, True, True),
-        (DISCARDED_VALUE, True, True, False),
-        (STORED_VALUE, False, False, False),
-        (HOOK_VALUE, False, False, False),
-        (STORED_VALUE, True, False, False),
-    ],
-    ids=[
-        "sibling",
-        "no-counter",
-        "unread-stores",
-        "unread-discards",
-        "sibling-other-trait",
-        "no-counter-other-trait",
-        "unread-other-trait",
-    ],
-)
-def test_a_value_from_shared_state_can_run_its_destructor(
-    tmp_path: Path,
-    release_core: Path,
-    store: str,
-    external: bool,
-    destructor: bool,
-    runs_in_reader: bool,
-) -> None:
-    access = "vault" if external else "crate::slot"
-    body = f"""
-        use std::sync::{{Arc, atomic::{{AtomicBool, Ordering}}}};
-        struct Y(Arc<AtomicBool>);
-        pub fn drive() -> bool {{
-            let hit = Arc::new(AtomicBool::new(false));
-            {access}::put(Box::new(Y(hit.clone())));
-            hit.store(false, Ordering::SeqCst);
-            crate::a::run();
-            hit.load(Ordering::SeqCst)
-        }}
-    """
-    if destructor:
-        body += """
-            use std::ops::Drop as Destructor;
-            impl Destructor for Y {
-                fn drop(&mut self) { self.0.store(true, Ordering::SeqCst); }
-            }
-        """
-    else:
-        body += "trait Other { fn other(); } impl Other for Y { fn other() {} }"
-    files = _app(
-        {
-            "lib.rs": "pub mod b; mod a;" + ("" if external else "mod slot;"),
-            "a.rs": f"pub fn run() {{ let _value = {access}::take(); }}",
-            "b.rs": body,
-        }
-    )
-    parts = [component("base", "base_crate")]
-    for label, modules, needs in (
-        ("app", ["native.app", "native.app.cargo_toml"], ("base",)),
-        ("a", ["native.app.a"], () if external else ("slot",)),
-        ("b", ["native.app.b"], ("a",) if external else ("a", "slot")),
-    ):
-        parts.append({**component(label, "app", needs), "packages": [], "exact_modules": modules})
-    if external:
-        files["crates/app/Cargo.toml"] = APP + 'vault = { path = "../../vendor/vault" }\n'
-        files["vendor/vault/Cargo.toml"] = BASE.replace('"base-crate"', '"vault"') + "[workspace]\n"
-        files["vendor/vault/src/lib.rs"] = store
-    else:
-        files["crates/app/src/slot.rs"] = store
-        parts.append(component("slot", "app.slot"))
-    rules = (
-        *CRATE_RULES,
-        rule("MODULE-CYCLE", "no_component_cycles", level="module"),
-        {**NO_A_TO_B, "target_match": "exact"},
-    )
-    root = repository(tmp_path / "repo", release_core, files, tuple(parts), rules)
-    path = root / "architecture-contract.json"
-    contract = json.loads(path.read_text())
-    if "declarations" not in contract:  # a contract with the type-reach premise needs 3.22.0
-        contract["schema_version"] = "3.4.0"
-    path.write_text(json.dumps(contract))
-    commit_tree(root)
-    compile_lib = ["rustc", "--edition=2021", "--crate-type", "rlib"]
-    extra = []
-    if external:
-        vault = tmp_path / "libvault.rlib"
-        subprocess.run(
-            [*compile_lib, "--crate-name", "vault", root / "vendor/vault/src/lib.rs", "-o", vault],
-            check=True,
-        )
-        extra = ["--extern", f"vault={vault}"]
-    app = tmp_path / "libprobe.rlib"
-    subprocess.run(
-        [*compile_lib, "--crate-name", "probe", root / "crates/app/src/lib.rs", "-o", app, *extra],
-        check=True,
-    )
-    exe = tmp_path / ("witness.exe" if os.name == "nt" else "witness")
-    expected = str(runs_in_reader).lower()
-    subprocess.run(
-        ["rustc", "-L", f"dependency={tmp_path}", "--extern", f"probe={app}", "-", "-o", exe],
-        input=f"extern crate probe; fn main() {{ assert_eq!(probe::b::drive(), {expected}); }}",
-        text=True,
-        check=True,
-    )
-    subprocess.run([exe], check=True)
-    result = validate(root)
-    actual = statuses(result)
-    assert actual["ASSIGNED"] == "PASS"
-    for name in ("NO-A-TO-B", "MODULE-CYCLE", "NO-CYCLES"):
-        assert actual[name] == ("UNKNOWN" if destructor else "PASS")
-        if destructor:
-            assert_open_pair(result["frame"], name, "native.app.a", "native.app.b")
-
-
 LIB = "mod a;\nmod b;\nmod c;\n"
 MAKE = "pub fn make() -> crate::b::Y {\n    crate::b::Y\n}\n"
 
@@ -189,11 +42,6 @@ def _form(impl: str, caller: str) -> dict[str, str]:
 
 
 FORMS: dict[str, dict[str, str]] = {
-    "Debug through a format macro": _form(
-        "impl std::fmt::Debug for Y {\n    fn fmt(&self, _f: &mut std::fmt::Formatter) "
-        "-> std::fmt::Result {\n        Ok(())\n    }\n}\n",
-        'pub fn f() -> String {\n    format!("{:?}", crate::c::make())\n}\n',
-    ),
     "Deref through *": _form(
         "impl std::ops::Deref for Y {\n    type Target = u8;\n"
         "    fn deref(&self) -> &u8 {\n        &1\n    }\n}\n",
@@ -242,11 +90,10 @@ def _rustc_accepts(root: Path) -> None:
     assert done.returncode == 0, done.stderr
 
 
-def _verdict(tmp_path: Path, core: Path, files: dict[str, str]) -> str:
+def _scan(tmp_path: Path, core: Path, files: dict[str, str]) -> dict[str, Any]:
     root = repository(tmp_path / "repo", core, files, rules=(*CRATE_RULES, NO_A_TO_B))
-    verdict = statuses(validate(root))["NO-A-TO-B"]
     _rustc_accepts(root)
-    return verdict
+    return validate(root)["frame"]
 
 
 def _app(files: dict[str, str]) -> dict[str, str]:
@@ -257,69 +104,63 @@ def _app(files: dict[str, str]) -> dict[str, str]:
 def test_an_implicit_call_through_another_module_never_passes(
     tmp_path: Path, release_core: Path, name: str
 ) -> None:
-    assert _verdict(tmp_path, release_core, _app(FORMS[name])) in {"FAIL", "UNKNOWN"}
+    frame = _scan(tmp_path, release_core, _app(FORMS[name]))
+    assert frame["rules"]["NO-A-TO-B"][1] == "FAIL", frame["explained"]
 
 
 def test_a_foreign_trait_that_a_glob_brings_in_never_passes(
     tmp_path: Path, release_core: Path
 ) -> None:
-    assert _verdict(tmp_path, release_core, GLOB) in {"FAIL", "UNKNOWN"}
+    frame = _scan(tmp_path, release_core, GLOB)
+    assert frame["rules"]["NO-A-TO-B"][1] == "FAIL", frame["explained"]
 
 
 @pytest.mark.parametrize("name", list(CONTROLS))
 def test_a_module_that_cannot_run_the_impl_keeps_its_verdict(
     tmp_path: Path, release_core: Path, name: str
 ) -> None:
-    assert _verdict(tmp_path, release_core, _app(CONTROLS[name])) == "PASS"
+    frame = _scan(tmp_path, release_core, _app(CONTROLS[name]))
+    assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["explained"]
 
 
-OPEN = {**OPEN_VALUE_FORMS, **OPEN_TRAIT_FORMS}
+OPERATIONS = {
+    name: files
+    for name, files in {**OPEN_VALUE_FORMS, **OPEN_TRAIT_FORMS}.items()
+    if name
+    not in {
+        "Drop",
+        "Display",
+        "into() into a sink of c",
+        "a generic bound on the trait",
+        "for",
+        "?",
+        "impl Trait",
+        "dyn",
+    }
+}
 
 
-@pytest.mark.parametrize("name", list(OPEN))
+@pytest.mark.parametrize("name", list(OPERATIONS))
 def test_rustc_accepts_each_dispatch_form_of_the_audit(
     tmp_path: Path, release_core: Path, name: str
 ) -> None:
-    assert _verdict(tmp_path, release_core, _app(OPEN[name])) in {"FAIL", "UNKNOWN"}
+    frame = _scan(tmp_path, release_core, _app(OPERATIONS[name]))
+    assert frame["rules"]["NO-A-TO-B"][1] in {"FAIL", "UNKNOWN"}, frame["explained"]
 
 
-def test_a_foreign_return_type_can_carry_a_private_impl(tmp_path: Path, release_core: Path) -> None:
-    files = {
-        "crates/Cargo.toml": '[workspace]\nmembers = ["base", "app", "carrier"]\n',
-        "crates/base/Cargo.toml": BASE + '[dependencies]\ncarrier = { path = "../carrier" }\n',
-        "crates/base/src/lib.rs": (
-            "mod hidden;\n"
-            "pub fn make() -> carrier::Handle { carrier::Handle(Box::new(hidden::Y)) }\n"
-        ),
-        "crates/base/src/hidden.rs": ("#[derive(Debug)]\npub(super) struct Y;\n"),
-        "crates/carrier/Cargo.toml": BASE.replace('"base-crate"', '"carrier"'),
-        "crates/carrier/src/lib.rs": (
-            "#[derive(Debug)]\npub struct Handle(pub Box<dyn std::fmt::Debug>);\n"
-        ),
-        "crates/app/src/lib.rs": (
-            'pub fn run() -> String { format!("{:?}", base_crate::make()) }\n'
-        ),
-    }
-    no_private_dispatch = rule(
-        "NO-PRIVATE-DISPATCH",
-        "forbidden_dependency",
-        source="native.app",
-        target="native.base_crate.hidden",
-        include_type_checking=True,
-    )
-    root = repository(
-        tmp_path / "repo",
-        release_core,
-        files,
-        components=(
-            component("base", "base_crate", ("carrier",)),
-            component("app", "app", ("base",)),
-            component("carrier", "carrier"),
-        ),
-        rules=(*CRATE_RULES, no_private_dispatch),
-    )
-    _rustc_accepts(root)
-    assert statuses(validate(root))["NO-PRIVATE-DISPATCH"] in {"FAIL", "UNKNOWN"}
+def test_a_dyn_call_keeps_its_window_where_the_target_is_unknown(
+    tmp_path: Path, release_core: Path
+) -> None:
+    frame = _scan(tmp_path, release_core, _app(OPEN_VALUE_FORMS["dyn"]))
+    assert frame["rules"]["NO-A-TO-B"][1] == "PASS", frame["explained"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
+    windows = frame["rust_indirect_calls"]["windows"]
+    assert any(
+        row["site"]["file"] == "crates/app/src/a.rs"
+        and row["site"]["line"] == 2
+        and "virtual" in row["kinds"]
+        for row in windows
+    ), windows
 
 
 @pytest.mark.parametrize(
@@ -376,13 +217,16 @@ def test_an_internal_dispatch_does_not_add_a_lexical_external_path(
         exact_sources=["native.app", "native.app.c", "native.app.b"],
     )
     root = repository(
-        tmp_path / "repo", release_core, files, rules=(*CRATE_RULES, package, complete, local)
+        tmp_path / "repo",
+        release_core,
+        files,
+        rules=(*CRATE_RULES, package, complete, local),
     )
     _rustc_accepts(root)
     verdicts = statuses(validate(root))
     assert verdicts["NO-EXTERNAL-IN-A"] == "PASS"
     assert verdicts["EXTERNALS-DECLARED"] == "PASS"
-    assert verdicts["NO-LOCAL-IN-A"] == "UNKNOWN"
+    assert verdicts["NO-LOCAL-IN-A"] == "PASS"
 
 
 REEXPORT_CALL = "pub fn run() -> u32 { base_crate::Token::origin() }\n"

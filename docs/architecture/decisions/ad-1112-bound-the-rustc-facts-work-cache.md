@@ -1,11 +1,11 @@
 # AD-1112 Bound the rustc facts work cache
 
-**Status.** Accepted. Amends AD-1047.
+**Status.** Accepted. Amends AD-1047. AD-2601 replaces the lock scope.
 
-**Decision.** Keep at most three work directories, ordered by their last use.
-The producer removes the oldest directories when a scan needs another directory.
+**Decision.** Keep up to three work directories when no scan is active.
+The producer removes the oldest idle directories when the cache exceeds this limit.
 It logs a removal failure and continues the scan.
-A cache lock protects facts until the Rust collector has read them.
+A work key lock protects mutable work until the producer publishes private receipts.
 
 **Reason.** Each scanned path makes a separate Cargo work directory.
 One directory can use several GB. The reported cache used 268 GB.

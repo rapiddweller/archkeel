@@ -64,6 +64,20 @@ def test_a_held_route_names_its_cause_its_import_and_its_module(
     root.mkdir()
     result = verdict(release_core, build(root, PLANTS[cause]))
     reasons = usage_unknown(result)
+    if cause == "escaped_value":
+        frame = result["frame"]
+        assert reasons == []
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+        assert any(
+            window["cause"].startswith("escaped_value:")
+            and any(
+                {"path": "src/app/consumer.py", "line": 4}.items()
+                <= frame["locations"][id_].items()
+                for id_ in window["evidence"]
+            )
+            for window in frame["windows"]["WINDOWS-ACCEPTED"]
+        )
+        return
     assert len(reasons) == 1, result["frame"]["unsupported"]["rules"]
     text = reasons[0]
     # #2198: an import of the entry's own name with a stated cause is a held route.

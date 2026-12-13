@@ -1,0 +1,10 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "state",
+  "responsibilities": [
+    "Represent generic loading, empty, ready, and failed view state."
+  ],
+  "modules": [
+    "shop.state.async_state"
+  ]
+}

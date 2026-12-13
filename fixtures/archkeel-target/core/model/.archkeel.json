@@ -1,0 +1,69 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "model",
+  "responsibilities": [
+    "Assign ownership and derive observed topology."
+  ],
+  "forbidden_responsibilities": [
+    "Decide grant or rule conformance."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "assemble",
+          "binding": "archkeel_model:assemble"
+        },
+        {
+          "name": "owner_of",
+          "binding": "archkeel_model:owner_of"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Model",
+      "binding": "archkeel_model:Model"
+    },
+    {
+      "kind": "opaque",
+      "name": "Reason",
+      "binding": "archkeel_model:Reason"
+    }
+  ],
+  "requires": [
+    {
+      "component": "facts",
+      "rationale": "Read admitted observations.",
+      "through": [],
+      "uses": [
+        {
+          "type": "Fact",
+          "members": []
+        },
+        {
+          "type": "Reply",
+          "members": []
+        }
+      ]
+    },
+    {
+      "component": "contract",
+      "rationale": "Read validated intent.",
+      "through": [
+        "api.read"
+      ]
+    },
+    {
+      "component": "assembly",
+      "rationale": "Delegate internal model assembly.",
+      "through": [
+        "api.assemble",
+        "api.owner_of"
+      ]
+    }
+  ]
+}

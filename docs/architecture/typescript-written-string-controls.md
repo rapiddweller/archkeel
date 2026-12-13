@@ -16,6 +16,6 @@ Known occurrences can cause trace-valid FAIL under an independently authored for
 
 There is no imported/constant/alias/mutation/closure value propagation, type-checker inference or compiler/runtime authority. .includes, startsWith/endsWith and array/tuple membership require later explicitly scoped capabilities. Recognizing known value-preserving wrappers does not add imported value or nominal-erasure inference. JavaScript `in` checks property presence, rather than array membership. No browser-wide guard is enabled.
 
-Native JavaScript file selection uses existing allowJs/checkJs semantics; explicit allowJs=false wins. checkJs inclusion does not establish deep JSDoc type/member Target evidence. TypeScript 5.9.3 remains the pinned compiler reference.
+Native JavaScript file selection uses existing allowJs/checkJs semantics; explicit allowJs=false wins. checkJs inclusion does not establish deep JSDoc type/member Target evidence. The native collector pins the compiler in Cargo.toml.
 
 Independent Target intent names the lexical API and pins its Span/scope/tuple fields. Real source-widening mutations must fail against unchanged intent.

@@ -1,1 +1,1 @@
-{"compilerOptions": {"baseUrl": "src", "paths": {"@lib/*": ["lib/*", "shared/*"], "@only": ["lib/only.ts"], "@none/*": ["nowhere/*"], "*": ["fallback/*"]}}, "include": ["src"]}
+{"compilerOptions": {"paths": {"@lib/*": ["./src/lib/*", "./src/shared/*"], "@only": ["./src/lib/only.ts"], "@none/*": ["./src/nowhere/*"], "*": ["./src/fallback/*", "./src/*"]}}, "include": ["src"]}

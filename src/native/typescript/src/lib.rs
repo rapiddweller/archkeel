@@ -1,0 +1,108 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Translate one TypeScript compiler program into a measured ArchKeel reply.
+
+#![forbid(unsafe_code)]
+#![deny(unreachable_pub)]
+
+mod assembly;
+mod collect;
+mod compiler;
+mod http_get;
+mod imports;
+mod outside_page;
+mod page_loads;
+mod records;
+mod runtime;
+mod test_sources;
+
+use std::collections::HashMap;
+use std::io::Write;
+
+use archkeel_facts::Section;
+use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Provenance, Reply, test_features};
+use archkeel_facts::protocol::Version;
+use archkeel_facts::request::TypeScriptRequest;
+use serde::de::{DeserializeOwned, IgnoredAny};
+
+/// Test features read planted faults, so the core refuses a build with one (AD-406).
+pub const TEST_FEATURES: &[&str] = test_features(false);
+
+/// The provenance of this build: the collector of its profile with the code digest of the workspace.
+pub fn provenance() -> Provenance {
+    archkeel_facts::native_provenance!(TypeScript)
+}
+
+/// Git supplies test candidates. The compiler selects supported sources.
+pub fn is_test_source(path: &str) -> bool {
+    test_sources::is_test_source(path)
+        && path.rsplit_once('.').is_some_and(|(stem, suffix)| {
+            collect::source_suffix(suffix) && !(stem.ends_with(".d") && suffix.ends_with("ts"))
+        })
+}
+
+/// Write the import and coverage sections for the external wire oracle.
+pub fn reply(
+    request: &TypeScriptRequest,
+    provenance: Provenance,
+    version: Version,
+    out: impl Write,
+) -> Result<(), String> {
+    let collected = collect::gather::<IgnoredAny>(request, provenance, false, None)?;
+    archkeel_wire::stream::encode_stream(version, collected.head, out, |sink| {
+        collected.plan.write(sink)
+    })
+}
+
+/// Admit declarations and imports from the same run and the same measured source bytes.
+pub fn typed_reply<D: DeserializeOwned>(
+    request: &TypeScriptRequest,
+    provenance: Provenance,
+    version: Version,
+    exports: bool,
+    inventory: Option<&str>,
+    admit: impl FnOnce(&mut Reply, D, HashMap<String, Vec<String>>) -> Result<(), String>,
+) -> Result<Reply, String> {
+    if request.resolver.test_sources.is_some() != inventory.is_some() {
+        return Err("missing TypeScript compiler inventory".to_owned());
+    }
+    let collected = collect::gather(request, provenance, exports, inventory)?;
+    let mut reply =
+        archkeel_wire::typed::assemble(version, collected.head, |sink| collected.plan.write(sink))?;
+    reply.facts.excluded_sources = collected.excluded;
+    reply.facts.scope_premise = Some(records::premise(collected.bundler).to_owned());
+    reply.facts.profile_limits = Some(ProfileLimits {
+        dependency_symbols: LimitSupport::Unsupported,
+        interface_boundary: LimitSupport::Supported,
+        publication_surface: LimitSupport::Supported,
+    });
+    admit(&mut reply, collected.declarations, collected.sources)?;
+    collected.pages.record(&mut reply);
+    let facts = &mut reply.facts;
+    if let Some(symbols) = facts.sections.iter().find_map(|section| match section {
+        Section::Symbols(rows) => Some(rows.as_slice()),
+        _ => None,
+    }) {
+        for (module, runtime) in collected.runtime {
+            http_get::record(
+                &runtime.http_gets,
+                &module,
+                symbols,
+                &mut facts.evidence,
+                &mut facts.http_gets,
+            );
+        }
+    }
+    facts.evidence.sort_by(|a, b| a.id.cmp(&b.id));
+    facts.evidence.dedup_by(|a, b| a.id == b.id);
+    Ok(reply)
+}
+
+#[cfg(test)]
+mod assembly_identity_tests;
+#[cfg(test)]
+mod assembly_tests;
+#[cfg(test)]
+mod bound_names_tests;

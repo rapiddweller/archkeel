@@ -2,6 +2,8 @@
 
 **Status.** Accepted. Part of #880, Python slice 3.
 
+**Superseded** by the owner decision of 2026-12-01 (see AD-377): the proof dump and its code are deleted.
+
 **Reason.** Member convergence consumes stable bindings, property operations and class-body
 admission. Slice 2 measures these inputs with an empty alias map. That map cannot prove imported
 builtin decorators. Port the local proofs before the cross-module convergence loop.

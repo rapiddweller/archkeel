@@ -2,6 +2,7 @@
 
 Status: proposed. Extends [AD-1800](ad-1800-rules-decide-doors-and-the-frame-lists-open-windows.md)
 and [AD-1810](ad-1810-independent-approval-closes-one-runtime-window.md).
+See [AD-2451](ad-2451-approve-exact-outside-expressions.md) for the linked collector witnesses.
 
 ## Decision
 

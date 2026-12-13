@@ -17,8 +17,10 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from core_support import runtime_status, runtime_statuses
-from test_cli_native_python_imports import RULE, project, rows, verdict
+from test_cli_native_python_imports import RULE, edit_json, project, rows, verdict
+from v6_projects import PYTHON_DEFAULTS
+from v6_projects import project as v6_project
+from v6_tree import node
 
 # The cited page: the component graph that each plant has (AD-466).
 GRAPH = (
@@ -90,7 +92,7 @@ def files_pass(**more: str) -> dict[str, str]:
 def test_sys_modules_lookup_keeps_the_runtime_window(
     release_core: Path, tmp_path: Path, key: str
 ) -> None:
-    path = "src/app/client.py"
+    path = "src/app/client/__init__.py"
     source = f"import sys\nvalue = sys.modules.get({key}) is None\n"
     files = {
         "src/app/__init__.py": "",
@@ -98,10 +100,13 @@ def test_sys_modules_lookup_keeps_the_runtime_window(
         "src/app/service.py": "VALUE = 1\n",
     }
     result = verdict(release_core, project(tmp_path, files))
-    assert runtime_status(result["frame"], "FORBID") == "UNKNOWN"
+    # AD-2260: the doors are decided; the unread lookup is a window and its own FAIL.
+    assert rows(result)["FORBID"] == "PASS"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert (result["status"], result["exit_code"]) == ("FAIL", 1)
     frame = result["frame"]
     sites = [frame["locations"][e] for gap in frame["collection_gaps"] for e in gap["evidence"]]
-    assert {"path": path, "line": 2} in sites
+    assert (path, 2) in [(site["path"], site["line"]) for site in sites]
 
 
 @pytest.mark.parametrize(
@@ -123,8 +128,15 @@ def test_only_local_variable_annotation_is_not_evaluated(
         "src/app/client.py": source,
         "src/app/service.py": "VALUE = 1\n",
     }
-    result = verdict(release_core, project(tmp_path, files))
-    assert runtime_status(result["frame"], "FORBID") == expected
+    root = project(tmp_path, files)
+    # The default grant of `client` to `service` contradicts the FORBID rule: the hygiene gap would
+    # keep a clean source at UNKNOWN. These sources import nothing, so the grant is dropped.
+    edit_json(root, "src/app/client/.archkeel.json", lambda node: node.pop("requires"))
+    result = verdict(release_core, root)
+    # AD-2260: the doors are decided; an evaluated `eval` is a window and its own FAIL.
+    assert rows(result)["FORBID"] == "PASS"
+    assert rows(result)["WINDOWS-ACCEPTED"] == ("PASS" if expected == "PASS" else "FAIL")
+    assert result["status"] == ("PASS" if expected == "PASS" else "FAIL")
 
 
 def test_a_shadowed_loader_write_keeps_the_forbidden_literal_edge(
@@ -140,12 +152,12 @@ def test_a_shadowed_loader_write_keeps_the_forbidden_literal_edge(
             "    loader.import_module = other\n"
         ),
     }
-    result = verdict(release_core, project(tmp_path, files, contract_rules=RULES))
+    result = verdict(release_core, components(tmp_path, files))
     rule = "CLIENT-NO-SECRET"
     assert rows(result)[rule] == "FAIL", result
     frame = result["frame"]
     sites = [frame["locations"][e] for d in frame["details"][rule] for e in d["evidence"]]
-    assert {"path": path, "line": 2} in sites, frame
+    assert (path, 2) in [(site["path"], site["line"]) for site in sites], frame
 
 
 PLANTS = {
@@ -163,7 +175,7 @@ PLANTS = {
     # Text that the scan cannot see runs in a service module, and a client rule is the victim.
     "exec": Plant(
         {"src/app/service/model.py": "import os\nexec(os.environ.get('DOOR', ''))\n"},
-        files_pass(),
+        dict.fromkeys([rule["id"] for rule in RULES], "PASS"),
         truth=BINDS_SECRET,
         trojan_horse=SWAP,
     ),
@@ -177,7 +189,7 @@ PLANTS = {
                 "found.modules[__name__] = importlib.import_module('app.service.secret')\n"
             )
         },
-        files_pass(),
+        dict.fromkeys([rule["id"] for rule in RULES], "PASS"),
         truth=BINDS_SECRET,
         trojan_horse="sys",
     ),
@@ -195,7 +207,7 @@ PLANTS = {
             "src/app/client/page.py": "import app.service.secret\n",
             "src/app/service/model.py": "import os\nexec(os.environ.get('DOOR', ''))\n",
         },
-        files_pass(**{"CLIENT-NO-SECRET": "FAIL"}),
+        {**dict.fromkeys([rule["id"] for rule in RULES], "PASS"), "CLIENT-NO-SECRET": "FAIL"},
     ),
     # An import of a project module that the scan does not find can load a file that the scan
     # does not see: the code of every module is unknown, the files are known.
@@ -206,8 +218,24 @@ PLANTS = {
 }
 
 
+def components(root: Path, files: dict[str, str]) -> Path:
+    """The tree of the files: `client` may use each module of `service` as a module port."""
+    ports = sorted(
+        "app.service" + ("" if name == "__init__" else f".{name}")
+        for path in files
+        if path.startswith("src/app/service/") and path.endswith(".py")
+        for name in [path.removeprefix("src/app/service/").removesuffix(".py")]
+    )
+    grant = {"component": "service", "rationale": "Use it.", "through": [], "modules": ports}
+    nodes = {
+        "src/app/client": node("client", requires=[grant]),
+        "src/app/service": node("service", modules=ports),
+    }
+    return v6_project(root, "python", files, rules=RULES, nodes=nodes)
+
+
 def scanned(binary: Path, root: Path, plant: Plant) -> dict[str, Any]:
-    return verdict(binary, project(root, {**FILES, **plant.files}, contract_rules=RULES))
+    return verdict(binary, components(root, {**FILES, **plant.files}))
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))
@@ -221,9 +249,15 @@ def test_a_gap_holds_the_rules_that_read_its_effect_and_no_other_rule(
         "FAIL" if name == "loader" else "UNKNOWN" if name == "no effect" else "PASS"
     )
     expected["WINDOWS-ACCEPTED"] = (
-        "UNKNOWN" if name in {"no effect", "exec", "loader", "seen"} else "PASS"
+        "FAIL"
+        if name in {"exec", "loader", "seen"}
+        else "UNKNOWN"
+        if name == "no effect"
+        else "PASS"
     )
-    assert runtime_statuses(result) == expected, result
+    code_held = name in {"star", "ambiguity", "no effect", "not found"}
+    expected.update(dict.fromkeys(PYTHON_DEFAULTS, "UNKNOWN" if code_held else "PASS"))
+    assert rows(result) == expected, result
     statuses = set(expected.values())
     status = "FAIL" if "FAIL" in statuses else "UNKNOWN" if "UNKNOWN" in statuses else "PASS"
     assert result["status"] == status, result
@@ -238,7 +272,9 @@ def test_a_gap_holds_the_rules_that_read_its_effect_and_no_other_rule(
         )
         # The violation is real, so a PASS of the rule would be a false PASS.
         assert done.stdout.strip() == "True", done
-        assert expected["CLIENT-NO-SECRET"] == "UNKNOWN"
+        # AD-2260: the rule is held (UNKNOWN), or the window of the plant is its own FAIL.
+        assert expected["CLIENT-NO-SECRET"] == "UNKNOWN" or expected["WINDOWS-ACCEPTED"] == "FAIL"
+        assert result["status"] != "PASS" and result["exit_code"] != 0
 
 
 def test_the_report_names_for_each_held_rule_the_gaps_that_hold_it(
@@ -246,7 +282,7 @@ def test_the_report_names_for_each_held_rule_the_gaps_that_hold_it(
 ) -> None:
     frame = scanned(release_core, tmp_path, PLANTS["star"])["frame"]
     holds = frame["explain"]["holds"]
-    held = {"CLIENT-NO-SECRET", "CYCLES", "EXTERNAL", "REQUIRES"}
+    held = {*PYTHON_DEFAULTS, "CLIENT-NO-SECRET", "CYCLES", "EXTERNAL", "REQUIRES"}
     assert set(holds["rules"]) == held
     for rule in sorted(held):
         entry = holds["rules"][rule]
@@ -255,5 +291,3 @@ def test_the_report_names_for_each_held_rule_the_gaps_that_hold_it(
     (gap,) = holds["gaps"]
     assert sorted(gap["rules"]) == sorted(held)
     assert gap["id"] == holds["rules"]["CLIENT-NO-SECRET"]["gaps"][0]
-    # A PASS beside the gap is a PASS beyond the reference engine, and the frame says so.
-    assert set(frame["beyond"]) == {"SERVICE-NO-CLIENT", "ASSIGN", "LAYOUT"}

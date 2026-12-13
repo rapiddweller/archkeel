@@ -34,7 +34,8 @@ def _on_disk(root: Path, *folders: str) -> set[str]:
         path.relative_to(root).as_posix()
         for folder in folders
         for path in (root / folder).rglob("*")
-        if path.is_file()
+        # A contract node belongs to the fixture, not to the pinned upstream snapshot.
+        if path.is_file() and path.name != ".archkeel.json"
     }
 
 

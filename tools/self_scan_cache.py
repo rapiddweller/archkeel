@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """A result cache of the self-scan (AD-1450). It is not a comparison and not a gate.
 
-The result of `archkeel report --config docs/architecture/architecture-system.json` is a pure
+The result of `archkeel report --system` of the repository is a pure
 function of the files that the scan reads and of the core that reads them. This tool keys a
 saved result by a hash of exactly those inputs, so a pull request that changes none of them
 reuses the result of main. The gate then judges the reused result as it judges a fresh one
@@ -40,7 +40,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING or __package__:
+    from tools.system_parts import part_nodes
+else:  # the tool runs as a script from `tools/`: its sibling is a top-level module
+    from system_parts import part_nodes
 
 VERSION = 1
 # A collector walks the repository and reads many kinds of file: scripts, extensions, preload and
@@ -63,6 +68,19 @@ OUTPUT_DIRS = {
     "_native",
     ".digests",
 }
+# `studio-ui-generate` writes ignored JS/CSS/license build outputs under this prefix.
+OUTPUT_PREFIXES = ("src/archkeel/cli/assets/",)
+
+
+def _is_build_output(path: str) -> bool:
+    parts = path.split("/")
+    return (
+        bool(OUTPUT_DIRS.intersection(parts))
+        or parts[0].endswith(".egg-info")
+        or path.startswith(OUTPUT_PREFIXES)
+    )
+
+
 # The names that the TypeScript collector reads as a preload configuration (`preloads.rs`), whatever
 # their last suffix is. A test compares this tuple with that file.
 PRELOAD_PREFIXES = (
@@ -106,8 +124,7 @@ def tracked(root: Path) -> list[tuple[str, str]]:
         if path:
             rows.setdefault(path, "120000" if (root / path).is_symlink() else "100644")
     for path in ignored.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
-        parts = path.split("/")
-        if path and not OUTPUT_DIRS.intersection(parts) and not parts[0].endswith(".egg-info"):
+        if path and not _is_build_output(path):
             raise Uncovered(f"an ignored path is not build output: {path}")
     if len(rows) > MAX_FILES:
         raise Uncovered("the tree is larger than the limit")
@@ -187,7 +204,7 @@ def cited(root: Path, contracts: list[str]) -> set[str]:
 
 
 def normal(text: str) -> bool:
-    """A mirror of `normal()` in `native/core/src/provenance.rs`; a wider rule reads more files."""
+    """Mirror `normal()` in the native core; a wider rule reads more files."""
     return (
         bool(text)
         and not any(char in text for char in "\\:\0")
@@ -212,7 +229,7 @@ def documents(root: Path, result: dict[str, Any], files: list[tuple[str, str]]) 
     }
 
 
-def covered(result: dict[str, Any], files: list[tuple[str, str]]) -> None:
+def covered(root: Path, result: dict[str, Any], files: list[tuple[str, str]]) -> None:
     """Refuse a result whose inputs the key does not cover: the proof of what a part reads."""
     modes = {path: mode for mode, path in files}
     topology = result.get("topology")
@@ -225,16 +242,12 @@ def covered(result: dict[str, Any], files: list[tuple[str, str]]) -> None:
         path = module.get("path")
         if not isinstance(path, str) or not is_static(path, modes.get(path, "100644")):
             raise Uncovered(f"a scanned file is no static input: {path}")
-    system = result.get("system")
-    if not isinstance(system, dict) or not system.get("parts"):
-        raise Uncovered("the result is no system run")
-    for part in system["parts"]:
-        config = part.get("config")
-        if not isinstance(config, str) or not is_static(config, modes.get(config, "100644")):
-            raise Uncovered(f"the configuration of a part is no static input: {config}")
-    document = system.get("document")
-    if not isinstance(document, str) or not is_static(document, modes.get(document, "100644")):
-        raise Uncovered("the system document is no static input")
+    # Every part of the tree must be in the result: the parts are the directories that hold an
+    # `archkeel.toml` and a contract node, as the core finds them.
+    parts = set(part_nodes(root).values())
+    reported = {row.get("part") for row in result.get("coverage") or [] if isinstance(row, dict)}
+    if not parts or reported != parts:
+        raise Uncovered("the result is no run of every part of the tree")
     if not result.get("rules"):
         raise Uncovered("the result has no rules")
 
@@ -248,7 +261,7 @@ def save(root: Path, result_path: Path, directory: Path) -> str:
     if not isinstance(result, dict) or result.get("refusal"):
         raise Uncovered("the result is missing or a refusal")
     files = tracked(root)
-    covered(result, files)
+    covered(root, result, files)
     docs = documents(root, result, files)
     entry = {
         "version": VERSION,

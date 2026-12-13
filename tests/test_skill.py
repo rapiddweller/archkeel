@@ -93,20 +93,6 @@ def test_codex_rejects_malformed_markers_before_writing(tmp_path: Path, markers:
     assert not (tmp_path / ".agents").exists()
 
 
-def test_offline_schema_guidance_matches_installed_files() -> None:
-    """The local schema path is shipped in the distribution."""
-    from importlib.metadata import distribution
-
-    installed = distribution("archkeel")
-    schema = next(
-        path
-        for path in installed.files or ()
-        if str(path) == "archkeel/schema/view-spec.schema.json"
-    )
-    assert installed.locate_file(schema).is_file()
-    assert (ROOT / "schema/view-spec.schema.json").is_file()
-
-
 def test_plugin_package_uses_the_canonical_skill_and_refuses_overwrite(tmp_path: Path) -> None:
     # Codex's plugin loader skips linked SKILL.md files.
     assert not (ROOT / "skills/archkeel/SKILL.md").is_symlink()

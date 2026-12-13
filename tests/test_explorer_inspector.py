@@ -1,0 +1,132 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Check Inspector presentation rules without a browser."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.usefixtures("studio_assets")
+
+
+def test_inspector_presentation_rules() -> None:
+    root = Path(__file__).resolve().parents[1]
+    script = r"""
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const source = await readFile("src/archkeel/cli/assets/inspector/view-model.js", "utf8");
+const {
+  surface, surfaceCount, identity, unpublished, KIND_NOTE, sectionState, count,
+  mapConnections, groupConnections,
+} = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+const item = { id: "x", name: "x", kind: "component", public_names: [
+  { identity: "a:Alpha", display_name: "Alpha" },
+  { identity: "b:Beta", display_name: "Beta" },
+] };
+assert.equal(surface(item, "ALPHA", 50).items[0].identity, "a:Alpha");
+assert.equal(surface(item, "missing", 50).matches, 0);
+assert.equal(surface(item, "", 1).items.length, 1);
+assert.equal(surface(item, "", 1).total, 2);
+assert.equal(surfaceCount(1, 2), "1 of 2");
+const missing = identity({ id: "f", name: "f", kind: "method", language: "rust" });
+assert.deepEqual(missing.missing, ["layer", "path", "status"]);
+assert.equal(unpublished(missing.missing), "Not published: layer, path, status");
+assert.equal(unpublished([]), null);
+assert.equal(KIND_NOTE, "The kind of an exported symbol is not published.");
+assert.equal(missing.rows.some(row => ["Layer", "Path", "Status"].includes(row.label)), false);
+const published = identity({ id: "f", name: "f", kind: "method", layer: "core", path: "f.rs",
+  is_planned: true, module_count: null });
+assert.deepEqual(published.missing, ["language"]);
+assert.equal(published.rows.find(row => row.label === "Modules").value, "not measured");
+assert.equal(published.rows.find(row => row.label === "Status").value, "planned");
+const state = { loaded: true, loading: false, failed: false, count: 0,
+  hasMore: false, complete: true, reason: null };
+assert.equal(sectionState({ ...state, loaded: false }).label, "Not loaded");
+assert.equal(sectionState(state).label, "None (confirmed)");
+assert.equal(sectionState({ ...state, count: 1 }).label, "Available");
+assert.equal(sectionState({ ...state, complete: false }).label, "Unknown");
+assert.equal(sectionState({ ...state, count: null }).label, "Unknown");
+assert.equal(sectionState({ ...state, hasMore: true }).label, "Unknown");
+assert.equal(sectionState({ ...state, failed: true }).label, "Unknown");
+const reason = "Rust call resolution covers direct calls to local functions only.";
+assert.equal(sectionState({ ...state, reason }).label, "Unknown");
+assert.equal(count(null), "not measured");
+assert.equal(count(0), "0");
+const edge = { kind: "import", resolution: "resolved", origin: "observed_static" };
+const edges = [
+  { ...edge, source: "x", target: "y" },
+  { ...edge, source: "k", target: null, count: 2 },
+  { ...edge, source: "z", target: "x" },
+  { ...edge, source: "k", target: "j" },
+  { ...edge, source: "z", target: "m" },
+];
+const items = [{ id: "k", parent: "x" }, { id: "j", parent: "k" },
+  { id: "m", parent: "z" }, { id: "z", parent: "m" }];
+assert.deepEqual(mapConnections(edges, items, "x"), {
+  incoming: [edges[2]], outgoing: edges.slice(0, 2),
+});
+assert.deepEqual(mapConnections(edges, items, "missing"), { incoming: [], outgoing: [] });
+assert.deepEqual(groupConnections([]), []);
+const groups = groupConnections([
+  ...edges.slice(0, 2),
+  { ...edge, kind: "import_site" },
+  { ...edge, resolution: "unresolved", count: 0 },
+  { ...edge, origin: "unknown" },
+]);
+assert.deepEqual(groups.map(group => [group.label, group.resolution, group.count]), [
+  ["Import", "resolved", 3], ["Import · observed, static", "resolved", 1],
+  ["Import", "unresolved", 0], ["Import", "resolved", 1],
+]);
+assert.deepEqual(groups[0].relations, edges.slice(0, 2));
+assert.equal(groups[0].origin, "observed, static");
+assert.equal(groups[3].origin, "origin unknown");
+assert.equal(new Set(groups.map(group => group.id)).size, 4);
+assert.equal(groupConnections([{ ...edge, kind: "new-kind" }])[0].label, "new-kind");
+"""
+    subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, check=True)
+
+
+def test_review_distinguishes_trimmed_grants_from_empty_grants() -> None:
+    script = r"""
+const assert = require('node:assert/strict');
+const { RelationshipReview } = require('./src/inspector/RelationshipReview.tsx');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+function render(truncated, drilldown) {
+  const data = { contract_grants: [], findings: [], coverage_gaps: [], observed_accesses: [],
+    known_targets: [], unresolved_sites: [], planned_declarations: [], migration_candidates: [],
+    verification_evidence_present: true, counts: { underlying_sites: 0, unresolved_sites: null },
+    condition_counts: { covered: 0, uncovered: 0, planned_unobserved: 0, undecided: 0 },
+    truncated, drilldown };
+  return renderToStaticMarkup(createElement(RelationshipReview,
+    { review: { status: 'ready', data } }));
+}
+const trimmed = render(true, { contract_grants: { returned: 0, total: 1 },
+  findings: { returned: 0, total: 119 } });
+assert.doesNotMatch(trimmed, /No declared requires grant|No Eval findings/);
+assert.match(trimmed, /0 of 1 shown/);
+assert.match(trimmed, /0 of 119 shown/);
+for (const drilldown of [undefined, { coverage_gaps: { returned: 0, total: 3 } }]) {
+  const partial = render(true, drilldown);
+  assert.doesNotMatch(partial, /No declared requires grant|No Eval findings|None in scope/);
+  assert.doesNotMatch(partial, /<ul[^>]*><\/ul>/);
+  assert.match(partial, /Planned declarations \(0 shown · total unknown\)/);
+  assert.match(partial, /Known targets \(0 shown · total unknown\)/);
+  assert.match(partial, /The total is unknown/);
+}
+assert.match(render(false), /No declared requires grant matches this scope/);
+const emptyFindings = render(true, { findings: { returned: 0, total: 0 } });
+assert.match(emptyFindings, /No Eval findings in this scope/);
+"""
+    studio = Path(__file__).resolve().parents[1] / "src/studio"
+    bundle = subprocess.run(
+        ["node_modules/.bin/esbuild", "--bundle", "--platform=node", "--packages=external"],
+        cwd=studio,
+        input=script,
+        text=True,
+        stdout=subprocess.PIPE,
+        check=True,
+    )
+    subprocess.run(["node"], cwd=studio, input=bundle.stdout, text=True, check=True)

@@ -71,7 +71,7 @@ def test_a_git_url_of_this_repository_gives_a_gap(
     )
     _cargo(root, tmp_path / "home")
 
-    assert "PASS" not in _verdicts(root, capsys).values()
+    assert _verdicts(root, capsys) == {"REQUIRES": "UNKNOWN", "NO-APP-TO-BASE": "UNKNOWN"}
 
 
 def test_a_patch_in_a_cargo_config_outside_the_repository_gives_a_gap(
@@ -84,7 +84,7 @@ def test_a_patch_in_a_cargo_config_outside_the_repository_gives_a_gap(
     (home / "config.toml").write_text(_patch(root))
     _cargo(root, home, "--offline")
 
-    assert "PASS" not in _verdicts(root, capsys).values()
+    assert _verdicts(root, capsys) == {"REQUIRES": "UNKNOWN", "NO-APP-TO-BASE": "UNKNOWN"}
 
 
 def test_a_patch_on_the_command_line_gives_a_gap(
@@ -101,7 +101,7 @@ def test_a_patch_on_the_command_line_gives_a_gap(
         f'patch.crates-io.base-crate.path="{path}"',
     )
 
-    assert "PASS" not in _verdicts(root, capsys).values()
+    assert _verdicts(root, capsys) == {"REQUIRES": "UNKNOWN", "NO-APP-TO-BASE": "UNKNOWN"}
 
 
 def test_a_patch_in_the_repository_gives_a_gap(
@@ -115,7 +115,7 @@ def test_a_patch_in_the_repository_gives_a_gap(
     root = repository(root, core_binary, files, components=PARTS, rules=RULES)
     _cargo(root, tmp_path / "home", "--offline")
 
-    assert "PASS" not in _verdicts(root, capsys).values()
+    assert _verdicts(root, capsys) == {"REQUIRES": "FAIL", "NO-APP-TO-BASE": "FAIL"}
 
 
 # Cargo fetches `base-crate` from the registry unless a redirect exists, maybe outside the

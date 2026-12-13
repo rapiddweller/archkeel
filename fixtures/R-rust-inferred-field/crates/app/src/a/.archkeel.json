@@ -1,0 +1,1 @@
+{"schema": "archkeel-contract-6", "id": "a", "responsibilities": ["Own this directory."], "requires": [{"component": "c", "rationale": "The a crate calls into the c crate.", "through": ["api.make"]}]}

@@ -1,0 +1,20 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shared",
+  "responsibilities": [
+    "Shared request pipes."
+  ],
+  "modules": [
+    "nestjs.realworld.src.shared.pipes.validation_x2e_pipe_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "account",
+      "rationale": "Shared request infrastructure directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.user.user_x2e_entity_x2e_ts"
+      ]
+    }
+  ]
+}

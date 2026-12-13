@@ -1,0 +1,56 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "cart",
+  "responsibilities": [
+    "Edit cart quantities and submit one checkout while preserving the cart on failure."
+  ],
+  "modules": [
+    "shop.presentation.shopping.cart.cart_page",
+    "shop.presentation.shopping.cart.cart_view_model"
+  ],
+  "requires": [
+    {
+      "component": "domain-catalog",
+      "rationale": "Serve catalog, cart, checkout, and order journeys through domain APIs.",
+      "through": [],
+      "modules": [
+        "shop.domain.catalog.catalog_repository",
+        "shop.domain.catalog.product"
+      ]
+    },
+    {
+      "component": "domain-cart",
+      "rationale": "Serve catalog, cart, checkout, and order journeys through domain APIs.",
+      "through": [],
+      "modules": [
+        "shop.domain.cart.cart"
+      ]
+    },
+    {
+      "component": "domain-checkout",
+      "rationale": "Serve catalog, cart, checkout, and order journeys through domain APIs.",
+      "through": [],
+      "modules": [
+        "shop.domain.checkout.place_order",
+        "shop.domain.checkout.shop_status"
+      ]
+    },
+    {
+      "component": "domain-orders",
+      "rationale": "Serve catalog, cart, checkout, and order journeys through domain APIs.",
+      "through": [],
+      "modules": [
+        "shop.domain.orders.order",
+        "shop.domain.orders.order_repository"
+      ]
+    },
+    {
+      "component": "state",
+      "rationale": "Represent async presentation state.",
+      "through": [],
+      "modules": [
+        "shop.state.async_state"
+      ]
+    }
+  ]
+}

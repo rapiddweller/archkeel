@@ -1,0 +1,16 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "client",
+  "responsibilities": [
+    "Own the modules."
+  ],
+  "requires": [
+    {
+      "component": "service",
+      "rationale": "Use it.",
+      "through": [
+        "api.run"
+      ]
+    }
+  ]
+}

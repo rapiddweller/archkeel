@@ -1,0 +1,162 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "product-contracts",
+  "responsibilities": [
+    "Define shared identity, profile, publication, timestamp, serialization, and response contracts."
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Article",
+      "binding": "app.models.domain.articles:Article"
+    },
+    {
+      "kind": "opaque",
+      "name": "Comment",
+      "binding": "app.models.domain.comments:Comment"
+    },
+    {
+      "kind": "opaque",
+      "name": "Profile",
+      "binding": "app.models.domain.profiles:Profile"
+    },
+    {
+      "kind": "opaque",
+      "name": "User",
+      "binding": "app.models.domain.users:User"
+    },
+    {
+      "kind": "opaque",
+      "name": "UserInDB",
+      "binding": "app.models.domain.users:UserInDB"
+    },
+    {
+      "kind": "opaque",
+      "name": "ArticleForResponse",
+      "binding": "app.models.schemas.articles:ArticleForResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "ArticleInResponse",
+      "binding": "app.models.schemas.articles:ArticleInResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "ArticleInCreate",
+      "binding": "app.models.schemas.articles:ArticleInCreate"
+    },
+    {
+      "kind": "opaque",
+      "name": "ArticleInUpdate",
+      "binding": "app.models.schemas.articles:ArticleInUpdate"
+    },
+    {
+      "kind": "opaque",
+      "name": "ListOfArticlesInResponse",
+      "binding": "app.models.schemas.articles:ListOfArticlesInResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "ArticlesFilters",
+      "binding": "app.models.schemas.articles:ArticlesFilters"
+    },
+    {
+      "kind": "opaque",
+      "name": "ListOfCommentsInResponse",
+      "binding": "app.models.schemas.comments:ListOfCommentsInResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "CommentInResponse",
+      "binding": "app.models.schemas.comments:CommentInResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "CommentInCreate",
+      "binding": "app.models.schemas.comments:CommentInCreate"
+    },
+    {
+      "kind": "opaque",
+      "name": "ProfileInResponse",
+      "binding": "app.models.schemas.profiles:ProfileInResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "TagsInList",
+      "binding": "app.models.schemas.tags:TagsInList"
+    },
+    {
+      "kind": "opaque",
+      "name": "UserInLogin",
+      "binding": "app.models.schemas.users:UserInLogin"
+    },
+    {
+      "kind": "opaque",
+      "name": "UserInCreate",
+      "binding": "app.models.schemas.users:UserInCreate"
+    },
+    {
+      "kind": "opaque",
+      "name": "UserInUpdate",
+      "binding": "app.models.schemas.users:UserInUpdate"
+    },
+    {
+      "kind": "opaque",
+      "name": "UserWithToken",
+      "binding": "app.models.schemas.users:UserWithToken"
+    },
+    {
+      "kind": "opaque",
+      "name": "UserInResponse",
+      "binding": "app.models.schemas.users:UserInResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "JWTMeta",
+      "binding": "app.models.schemas.jwt:JWTMeta"
+    },
+    {
+      "kind": "opaque",
+      "name": "JWTUser",
+      "binding": "app.models.schemas.jwt:JWTUser"
+    }
+  ],
+  "modules": [
+    "app.models.domain.articles",
+    "app.models.domain.comments",
+    "app.models.domain.profiles",
+    "app.models.domain.users",
+    "app.models.schemas.articles",
+    "app.models.schemas.comments",
+    "app.models.schemas.jwt",
+    "app.models.schemas.profiles",
+    "app.models.schemas.tags",
+    "app.models.schemas.users"
+  ],
+  "constants": [
+    {
+      "name": "DEFAULT_ARTICLES_LIMIT",
+      "type": "integer",
+      "binding": "app.models.schemas.articles:DEFAULT_ARTICLES_LIMIT"
+    },
+    {
+      "name": "DEFAULT_ARTICLES_OFFSET",
+      "type": "integer",
+      "binding": "app.models.schemas.articles:DEFAULT_ARTICLES_OFFSET"
+    }
+  ],
+  "requires": [
+    {
+      "component": "product-policy",
+      "rationale": "Product and wire contracts directly imports these source modules.",
+      "through": [
+        "api.generate_salt",
+        "api.get_password_hash",
+        "api.verify_password"
+      ],
+      "modules": [
+        "app.services.security"
+      ]
+    }
+  ]
+}

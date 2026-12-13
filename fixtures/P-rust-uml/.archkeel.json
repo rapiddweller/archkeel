@@ -1,0 +1,52 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "inventory",
+  "responsibilities": [
+    "Own inventory."
+  ],
+  "declarations": {
+    "uml": {
+      "schema_version": "1.1.0",
+      "entities": [
+        {
+          "id": "reservation",
+          "kind": "module",
+          "qualified_name": "inventory.inventory.reservation",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Own reservations."
+          ],
+          "provenance": [
+            "docs/architecture/inventory.md"
+          ]
+        },
+        {
+          "id": "stock",
+          "kind": "module",
+          "qualified_name": "inventory.inventory.stock",
+          "language": "rust",
+          "presence": "planned",
+          "responsibilities": [
+            "Own stock."
+          ],
+          "provenance": [
+            "docs/architecture/inventory.md"
+          ]
+        }
+      ],
+      "relationships": [
+        {
+          "id": "reservation-imports-stock",
+          "kind": "imports",
+          "source_id": "reservation",
+          "target_id": "stock",
+          "provenance": [
+            "docs/architecture/inventory.md"
+          ]
+        }
+      ],
+      "scopes": []
+    }
+  }
+}

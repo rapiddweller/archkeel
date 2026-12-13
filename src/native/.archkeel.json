@@ -1,0 +1,11 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native",
+  "responsibilities": [
+    "Hold the Rust workspace of the core process: the collectors, the model, the evaluator, the report publication and the core."
+  ],
+  "decided_by": "agent",
+  "forbidden_responsibilities": [
+    "Hold the Python shell or the browser views: the shell part and the Studio part own them."
+  ]
+}

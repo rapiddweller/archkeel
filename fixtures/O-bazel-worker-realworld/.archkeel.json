@@ -1,0 +1,86 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "comp-core",
+  "responsibilities": [
+    "core"
+  ],
+  "modules": [
+    "bazel_worker.bazel_worker",
+    "bazel_worker.driver",
+    "bazel_worker.src.async_message_grouper",
+    "bazel_worker.src.constants",
+    "bazel_worker.src.message_grouper",
+    "bazel_worker.src.message_grouper_state",
+    "bazel_worker.src.sync_message_grouper",
+    "bazel_worker.src.utils",
+    "bazel_worker.src.worker_protocol_pb",
+    "bazel_worker.testing"
+  ],
+  "requires": [
+    {
+      "component": "comp-driver",
+      "rationale": "Observed import direction.",
+      "through": [],
+      "modules": [
+        "bazel_worker.src.driver.driver",
+        "bazel_worker.src.driver.driver_connection"
+      ]
+    },
+    {
+      "component": "comp-worker",
+      "rationale": "Observed import direction.",
+      "through": [],
+      "modules": [
+        "bazel_worker.src.worker.async_worker_loop",
+        "bazel_worker.src.worker.sync_worker_loop",
+        "bazel_worker.src.worker.worker_connection",
+        "bazel_worker.src.worker.worker_loop"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "ASSIGNMENT",
+      "kind": "complete_assignment",
+      "rationale": "Keep the layering of the project explicit.",
+      "provenance": [
+        "docs/architecture/bazel_worker.md"
+      ],
+      "decided_by": "architect",
+      "source": "bazel_worker"
+    },
+    {
+      "id": "REQUIRES",
+      "kind": "complete_requires",
+      "rationale": "Keep the layering of the project explicit.",
+      "provenance": [
+        "docs/architecture/bazel_worker.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "DRIVER-NO-WORKER",
+      "kind": "forbidden_dependency",
+      "rationale": "Keep the layering of the project explicit.",
+      "provenance": [
+        "docs/architecture/bazel_worker.md"
+      ],
+      "decided_by": "architect",
+      "source": "bazel_worker.src.driver",
+      "target": "bazel_worker.src.worker",
+      "include_type_checking": true
+    },
+    {
+      "id": "WORKER-NO-DRIVER",
+      "kind": "forbidden_dependency",
+      "rationale": "Keep the layering of the project explicit.",
+      "provenance": [
+        "docs/architecture/bazel_worker.md"
+      ],
+      "decided_by": "architect",
+      "source": "bazel_worker.src.worker",
+      "target": "bazel_worker.src.driver",
+      "include_type_checking": true
+    }
+  ]
+}

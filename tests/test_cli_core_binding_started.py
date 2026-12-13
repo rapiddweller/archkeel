@@ -105,3 +105,17 @@ def test_a_write_before_the_start_binds_and_a_write_after_it_is_refused(tmp_path
         assert before < started, "a write before the start must bind (#2212)"
         path.write_bytes(b"{} ")
         assert path.stat().st_ctime_ns >= started, "a write after the start must refuse (#2204)"
+
+
+def test_a_child_node_of_a_directory_contract_changed_after_the_start_is_refused(
+    tmp_path: Path,
+) -> None:
+    """Codex #2496: the frame now lists every node file, so the binding reads a child grant too."""
+    child = tmp_path / "src" / "data" / ".archkeel.json"
+    child.parent.mkdir(parents=True)
+    child.write_bytes(b"{}")
+    digest = hashlib.sha256(b"{}").hexdigest()
+    started = child.stat().st_ctime_ns
+    with pytest.raises(RequestMismatch, match="changed after the request started"):
+        _bind_inside(tmp_path, "src/data/.archkeel.json", digest, 1 << 20, started)
+    assert _bind_inside(tmp_path, "src/data/.archkeel.json", digest, 1 << 20, started + 1) > 0

@@ -1,0 +1,377 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-typescript",
+  "responsibilities": [
+    "Collect the TypeScript sources of one request: the imports, the exports, the constructs and the declarations, and write the typed reply (AD-406).",
+    "Resolve a TypeScript import with the compiler configuration of the project."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Rust, Python or Dart source.",
+    "Using the store, the decision components or the collector runner (AD-406).",
+    "Resolving which scanned code reads which global (TypeScript is supported at import level in 5.0)."
+  ],
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "reply",
+          "binding": "native.archkeel_typescript_collector:reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.TypeScriptRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              },
+              {
+                "name": "out",
+                "type": "bytes"
+              }
+            ],
+            "returns": {
+              "result": [
+                "unit",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_typescript_collector:typed_reply",
+          "signature": {
+            "parameters": [
+              {
+                "name": "request",
+                "type": "native-facts.TypeScriptRequest"
+              },
+              {
+                "name": "provenance",
+                "type": "native-facts.Provenance"
+              },
+              {
+                "name": "version",
+                "type": "native-facts.Version"
+              }
+            ],
+            "returns": {
+              "result": [
+                "native-facts.Reply",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_typescript_collector:provenance",
+          "signature": {
+            "parameters": [],
+            "returns": "native-facts.Provenance"
+          }
+        },
+        {
+          "name": "is_test_source",
+          "binding": "native.archkeel_typescript_collector:is_test_source",
+          "signature": {
+            "parameters": [
+              {
+                "name": "path",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "type": {
+        "list": "text"
+      },
+      "binding": "native.archkeel_typescript_collector:TEST_FEATURES"
+    }
+  ],
+  "decided_by": "architect",
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "typescript emits build provenance metadata through build-support: emit.",
+      "through": [
+        "public.emit"
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features. The architect approved access to HttpGet to publish connector evidence in 5.0 (AD-2415). Read identifier text for script and module identities.",
+      "decided_by": "agent",
+      "through": [
+        "public.inside",
+        "public.module_identity",
+        "public.native_provenance",
+        "public.outside_script_id",
+        "public.package_of",
+        "public.stable_id",
+        "public.test_features"
+      ],
+      "uses": [
+        {
+          "type": "AttributeDeclaration",
+          "members": []
+        },
+        {
+          "type": "CallableData",
+          "members": []
+        },
+        {
+          "type": "ClassData",
+          "members": []
+        },
+        {
+          "type": "ClassKind",
+          "members": []
+        },
+        {
+          "type": "CommonData",
+          "members": []
+        },
+        {
+          "type": "Declared",
+          "members": []
+        },
+        {
+          "type": "EvidenceId",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
+          "type": "FactData",
+          "members": []
+        },
+        {
+          "type": "Facts",
+          "members": []
+        },
+        {
+          "type": "Fields",
+          "members": []
+        },
+        {
+          "type": "GapData",
+          "members": []
+        },
+        {
+          "type": "GapEffect",
+          "members": []
+        },
+        {
+          "type": "GapFact",
+          "members": []
+        },
+        {
+          "type": "ImportData",
+          "members": []
+        },
+        {
+          "type": "ImportFact",
+          "members": []
+        },
+        {
+          "type": "IntoSection",
+          "members": []
+        },
+        {
+          "type": "InventoryStatus",
+          "members": []
+        },
+        {
+          "type": "Kind",
+          "members": []
+        },
+        {
+          "type": "MemberInventory",
+          "members": []
+        },
+        {
+          "type": "MemberKind",
+          "members": []
+        },
+        {
+          "type": "MethodKind",
+          "members": []
+        },
+        {
+          "type": "ModuleName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
+          "type": "Nullable",
+          "members": []
+        },
+        {
+          "type": "OperationAnchor",
+          "members": []
+        },
+        {
+          "type": "PackageName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
+          "type": "PageWrite",
+          "members": []
+        },
+        {
+          "type": "Parameter",
+          "members": []
+        },
+        {
+          "type": "Provenance",
+          "members": []
+        },
+        {
+          "type": "Record",
+          "members": [
+            "fact_id",
+            "payload"
+          ]
+        },
+        {
+          "type": "Reply",
+          "members": []
+        },
+        {
+          "type": "RuntimeSiteKind",
+          "members": []
+        },
+        {
+          "type": "SymbolCategory",
+          "members": []
+        },
+        {
+          "type": "SymbolFact",
+          "members": []
+        },
+        {
+          "type": "TrojanHorseForm",
+          "members": []
+        },
+        {
+          "type": "TrojanHorseSite",
+          "members": []
+        },
+        {
+          "type": "TypeScriptAssembly",
+          "members": []
+        },
+        {
+          "type": "TypeScriptRequest",
+          "members": []
+        },
+        {
+          "type": "ValueData",
+          "members": []
+        },
+        {
+          "type": "Version",
+          "members": []
+        },
+        {
+          "type": "VisibilityDetail",
+          "members": []
+        },
+        {
+          "type": "HttpGet",
+          "members": []
+        }
+      ]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "typescript reads the scanned snapshot only through the snapshot reader: basename, bounded, open_root, depth_limit, dirname, is_outside, join, normpath, refuse_depth, within.",
+      "decided_by": "architect",
+      "through": [
+        "public.basename",
+        "public.bounded",
+        "public.depth_limit",
+        "public.dirname",
+        "public.is_outside",
+        "public.join",
+        "public.normpath",
+        "public.refuse_depth",
+        "public.within"
+      ],
+      "uses": [
+        {
+          "type": "Hidden",
+          "members": []
+        },
+        {
+          "type": "Snapshot",
+          "members": [
+            "capture",
+            "entries",
+            "hidden_entries",
+            "input_digest",
+            "inputs",
+            "is_dir",
+            "is_file",
+            "new",
+            "open_root",
+            "problems",
+            "read",
+            "real",
+            "select",
+            "size_gap"
+          ]
+        }
+      ]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "typescript speaks the collector wire only through the wire crate: assemble, encode_stream.",
+      "decided_by": "agent",
+      "through": [
+        "public.assemble",
+        "public.encode_stream"
+      ],
+      "uses": [
+        {
+          "type": "Head",
+          "members": []
+        },
+        {
+          "type": "RecordWriter",
+          "members": []
+        },
+        {
+          "type": "SectionSink",
+          "members": []
+        },
+        {
+          "type": "Tail",
+          "members": []
+        }
+      ]
+    }
+  ]
+}

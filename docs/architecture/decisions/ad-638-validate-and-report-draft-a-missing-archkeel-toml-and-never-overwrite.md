@@ -1,5 +1,9 @@
 # AD-638: `validate` and `report` draft a missing `archkeel.toml` and never overwrite
 
+[AD-3020](ad-3020-verification-does-not-draft-its-inputs.md) supersedes only implicit drafting by
+`validate` and `report`, including its output and opt-out behavior. The explicit `init` decisions
+still apply.
+
 ## Context
 
 AD-626 gave `init`, but a user still had to know it. The owner order: a project without

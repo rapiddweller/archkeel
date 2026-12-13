@@ -39,6 +39,7 @@ from tools.fixture_tree import fixture_tree
 # `ru_maxrss` of the finished child: bytes on macOS, kibibytes elsewhere.
 _RSS_UNIT = 1 if sys.platform == "darwin" else 1024
 PHASES = ("prepare", "collect", "validate", "evaluate", "render", "join")
+PREPARE_BREAKDOWN = ("repository", "producer")
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ class Run:
     peak_rss_bytes: int
     core_seconds: float
     phases: Mapping[str, float]
+    prepare_breakdown: Mapping[str, float]
 
 
 def measure(argv: Sequence[str], timings: Path, stdout: Path, env: Mapping[str, str]) -> Run:
@@ -69,6 +71,9 @@ def measure(argv: Sequence[str], timings: Path, stdout: Path, env: Mapping[str, 
         peak_rss_bytes=usage.ru_maxrss * _RSS_UNIT,
         core_seconds=float(document["core_seconds"]),
         phases={name: float(document["phases"][name]) for name in PHASES},
+        prepare_breakdown={
+            name: float(document["prepare_breakdown"][name]) for name in PREPARE_BREAKDOWN
+        },
     )
 
 
@@ -78,6 +83,7 @@ def _figures(run: Run) -> dict[str, float]:
         "core_seconds": run.core_seconds,
         "outside_core_seconds": run.cli_wall_seconds - run.core_seconds,
         **{f"phase_{name}": run.phases[name] for name in PHASES},
+        **{f"prepare_{name}": run.prepare_breakdown[name] for name in PREPARE_BREAKDOWN},
         "peak_rss_bytes": float(run.peak_rss_bytes),
     }
 

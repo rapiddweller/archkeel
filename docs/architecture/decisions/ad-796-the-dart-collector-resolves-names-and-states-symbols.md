@@ -65,3 +65,10 @@ stay unresolved. A collection that stops on its work limit gives no symbol and n
 
 **Undo.** Make `Profile::symbol_facts` false for Dart and drop the `symbols` section in
 `import_survey/reply.rs`.
+
+**5.0 declaration evidence.** The Dart collector records a named mixin as
+`ClassKind::Mixin`. Its member inventory stays partial. An `on` constraint
+still leaves a gap. A function typedef with an explicit function type on
+the right of `=` supplies its declared name and physical source through
+`ValueData::declared`, `SymbolCategory::TypeAlias` and `SymbolFact::TypeAlias`.
+It proves no signature or target. Other alias forms retain a gap.

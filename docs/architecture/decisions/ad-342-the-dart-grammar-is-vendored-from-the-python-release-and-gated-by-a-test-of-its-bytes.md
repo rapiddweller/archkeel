@@ -6,7 +6,7 @@
 1. The crate `native/dart-grammar` (`archkeel-dart-grammar`) vendors the C parser of the sdist
    `tree_sitter_dart-0.1.0.tar.gz` (SHA-256 `5d1566e1…3fdd`, the hash in `uv.lock`). This is the
    fork of efrenbl that the Python collector loads. The crate copies `parser.c`, `scanner.c`, the
-   three headers, `grammar.js`, `tree-sitter.json` and `LICENSE` without change. The sdist has no
+   three headers, `tree-sitter.json` and `LICENSE` without change. The unused `grammar.js` is not retained. The sdist has no
    `node-types.json`, so the crate has none.
 2. Licence: the fork and its upstream (UserNobody14/tree-sitter-dart) are MIT. MIT allows
    vendoring in the MIT distribution of Archkeel. `vendor/LICENSE` keeps both copyright lines.
@@ -28,6 +28,7 @@
 6. `tools/dart_grammar_parity.py` stays as a manual check for a new vendoring. It compares full
    trees with the PyPI release (preorder, anonymous nodes, fields, byte ranges, flags). It is no
    gate: the Python collector is deleted (AD-432), so no decision path loads that grammar.
+   The owner removed `--demos` because its catalog modules are absent; use an explicit `--corpus`.
 
 **Problem.** crates.io `tree-sitter-dart` 0.3.0 gives the tree of the Python collector on 0 of
 4 029 files. A native collector on that grammar cannot equal the Python collector.

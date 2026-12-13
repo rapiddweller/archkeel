@@ -1,0 +1,21 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "presentation",
+  "responsibilities": [
+    "Present user-facing flows and translate user actions into domain operations."
+  ],
+  "modules": [
+    "shop.src.presentation.page_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "domain",
+      "rationale": "Show domain values.",
+      "through": [],
+      "modules": [
+        "shop.src.domain.index_x2e_ts",
+        "shop.src.domain.repository_x2e_ts"
+      ]
+    }
+  ]
+}

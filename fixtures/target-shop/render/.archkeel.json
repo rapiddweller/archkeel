@@ -1,0 +1,29 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "render",
+  "responsibilities": [
+    "Render orders."
+  ],
+  "forbidden_responsibilities": [],
+  "layer": "Edge",
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "order",
+          "binding": "shop.render:order"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "app",
+      "rationale": "Read orders.",
+      "through": [
+        "api.place_order"
+      ]
+    }
+  ]
+}

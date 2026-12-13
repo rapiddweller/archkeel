@@ -1,0 +1,86 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "entry",
+  "responsibilities": [
+    "Expose the order entry points `place_order` and `quote`."
+  ],
+  "provides": [
+    {
+      "id": "api",
+      "operations": [
+        {
+          "name": "place_order",
+          "binding": "orders.api:place_order"
+        },
+        {
+          "name": "quote",
+          "binding": "orders.api:quote"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "checkout",
+      "rationale": "Place an order and round the quote.",
+      "through": [
+        "api.place",
+        "api.round_cents"
+      ]
+    },
+    {
+      "component": "common",
+      "rationale": "Normalise the SKU text.",
+      "through": [
+        "api.slugify"
+      ]
+    },
+    {
+      "component": "pricing",
+      "rationale": "Price one order line.",
+      "through": [
+        "api.price"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "ASSIGNMENT-COMPLETE",
+      "kind": "complete_assignment",
+      "source": "orders",
+      "rationale": "Every module under orders has exactly one owner, so a review can name who answers for it.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "COMPONENT-NO-CYCLES",
+      "kind": "no_component_cycles",
+      "rationale": "Order placement flows one way: entry, checkout, then pricing and storage.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "agent"
+    },
+    {
+      "id": "INTERFACE-BOUNDARY",
+      "kind": "interface_boundary",
+      "rationale": "Callers use a component's declared API, never its internals.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "agent",
+      "include_type_checking": true
+    },
+    {
+      "id": "REQUIRES-COMPLETE",
+      "kind": "complete_requires",
+      "rationale": "Every cross-component import is a declared, reasoned dependency.",
+      "provenance": [
+        "docs/target.md"
+      ],
+      "decided_by": "agent"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shop",
+  "responsibilities": ["Hold a Python part and a TypeScript part."],
+  "rules": [
+    {"id": "REQUIRES", "kind": "complete_requires", "rationale": "Use only what is granted.", "provenance": ["docs/target.md"], "decided_by": "architect"},
+    {"id": "CYCLES", "kind": "no_component_cycles", "rationale": "No cycle between parts.", "provenance": ["docs/target.md"], "decided_by": "architect"},
+    {"id": "PY-NO-ASSERT", "kind": "forbidden_construct", "source": "p", "constructs": ["assert"], "rationale": "No assert in the Python part.", "provenance": ["docs/target.md"], "decided_by": "architect"}
+  ]
+}

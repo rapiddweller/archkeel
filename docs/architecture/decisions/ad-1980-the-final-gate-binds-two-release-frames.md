@@ -1,6 +1,6 @@
 # AD-1980: The final gate binds two release frames
 
-Status: proposed. Implements M0.2 and M5.2 for the final 5.0.0 tag (#2301).
+Status: superseded by [AD-2260](ad-2260-doors-and-windows-the-one-model.md): release condition A, the trusted-base comparison and the two-frame approval gate are deleted. Earlier status: proposed. Implements M0.2 and M5.2 for the final 5.0.0 tag (#2301).
 
 ## Decision
 

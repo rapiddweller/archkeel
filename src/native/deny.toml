@@ -1,0 +1,191 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+# AD-316: the dependency policy of the native collector. `make native-check` runs
+# `cargo deny check`. The binary reads untrusted source and writes one reply to stdout, so it
+# needs no network, no TLS and no child processes.
+
+[graph]
+# The six targets of the platform wheels (AD-317).
+targets = [
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "x86_64-pc-windows-msvc",
+]
+
+[advisories]
+# Each RustSec advisory fails the check, also for an unmaintained or unsound transitive crate.
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Only the licenses that the current crates need. A new license is a reviewed change.
+allow = ["Apache-2.0", "MIT"]
+confidence-threshold = 0.93
+
+# `serde_json` with `preserve_order` (the order of `paths` keys and `exports` conditions decides
+# resolution) needs `indexmap`, and its `hashbrown` needs `foldhash`, which has the Zlib license.
+# Zlib is permissive and OSI approved. The exception is for this one crate (AD-320).
+[[licenses.exceptions]]
+crate = "foldhash"
+allow = ["Zlib"]
+
+# AD-345 and AD-335: the serde and schemars derives of `archkeel-facts` and the `syn` parser of the
+# Rust collector need `proc-macro2`, and it needs `unicode-ident`, which carries the Unicode data license next to MIT or Apache-2.0. Unicode-3.0 is
+# permissive and OSI approved. The crate runs only in the compiler; the binary does not link it.
+[[licenses.exceptions]]
+crate = "unicode-ident"
+allow = ["Unicode-3.0"]
+
+# AD-334: the Python parser decodes `\N{...}` escapes with the Unicode name table of
+# `ruff_unicode_names2`, which carries the Unicode data license next to MIT or Apache-2.0.
+# Unicode-DFS-2016 is permissive and OSI approved. The exception is for this one crate.
+[[licenses.exceptions]]
+crate = "ruff_unicode_names2"
+allow = ["Unicode-DFS-2016"]
+
+# AD-334: the Python parser normalizes identifiers (NFKC) with `unicode-normalization`, which
+# carries the Unicode data license next to MIT or Apache-2.0, as `unicode-ident` does.
+[[licenses.exceptions]]
+crate = "unicode-normalization"
+allow = ["Unicode-3.0"]
+
+# TypeScript 7 compiler dependencies reviewed for 5.0. Review again on upgrade.
+[[licenses.exceptions]]
+crate = "dragonbox_ecma@=0.1.12"
+allow = ["BSL-1.0"]
+
+[[licenses.exceptions]]
+crate = "icu_collections@=2.3.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_locale_core@=2.4.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_normalizer@=2.3.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_normalizer_data@=2.3.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_provider@=2.4.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "litemap@=0.8.3"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "potential_utf@=0.1.6"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "tinystr@=0.8.5"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "unicode-id-start@=1.1.2"
+allow = ["Unicode-DFS-2016"]
+
+[[licenses.exceptions]]
+crate = "writeable@=0.6.4"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "xxhash-rust@=0.8.21"
+allow = ["BSL-1.0"]
+
+[[licenses.exceptions]]
+crate = "yoke@=0.8.4"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "yoke-derive@=0.8.4"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerofrom@=0.1.8"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerofrom-derive@=0.1.8"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerotrie@=0.2.5"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerovec@=0.11.9"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerovec-derive@=0.11.7"
+allow = ["Unicode-3.0"]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+# The workspace crates use path dependencies; they are not published.
+allow-wildcard-paths = true
+deny = [
+    { crate = "reqwest", reason = "network: the collector reads local files only" },
+    { crate = "hyper", reason = "network: the collector reads local files only" },
+    { crate = "h2", reason = "network: the collector reads local files only" },
+    { crate = "ureq", reason = "network: the collector reads local files only" },
+    { crate = "curl", reason = "network: the collector reads local files only" },
+    { crate = "curl-sys", reason = "network: the collector reads local files only" },
+    { crate = "isahc", reason = "network: the collector reads local files only" },
+    { crate = "socket2", reason = "network: the collector reads local files only" },
+    { crate = "mio", reason = "network: the collector reads local files only" },
+    { crate = "tokio", reason = "network and async runtime: the collector is synchronous" },
+    { crate = "async-std", reason = "network and async runtime: the collector is synchronous" },
+    { crate = "smol", reason = "network and async runtime: the collector is synchronous" },
+    { crate = "openssl", reason = "TLS: the collector has no network" },
+    { crate = "openssl-sys", reason = "TLS: the collector has no network" },
+    { crate = "native-tls", reason = "TLS: the collector has no network" },
+    { crate = "rustls", reason = "TLS: the collector has no network" },
+    { crate = "boring", reason = "TLS: the collector has no network" },
+    { crate = "subprocess", reason = "process: the collector starts no child process" },
+    { crate = "duct", reason = "process: the collector starts no child process" },
+    { crate = "command-group", reason = "process: the collector starts no child process" },
+    # AD-327: only a collector crate may use a parser. `wrappers` names the crates that may depend
+    # on the denied crate. The grammar crate depends on `tree-sitter-language`, not on `tree-sitter`.
+    # AD-342: `archkeel-dart-grammar` uses `tree-sitter` as a dev-dependency only, for its parity test.
+    # AD-369: `archkeel-dart-collector` parses Dart source with the vendored grammar.
+    { crate = "tree-sitter", wrappers = ["archkeel-dart-grammar", "archkeel-dart-collector"], reason = "only a collector crate parses source" },
+    { crate = "tree-sitter-language", wrappers = ["tree-sitter", "archkeel-dart-grammar"], reason = "every grammar crate depends on it: a new grammar crate fails here until it is listed and has an external_dependency_scope rule" },
+    { crate = "saphyr", wrappers = ["archkeel-dart-collector"], reason = "only the Dart collector parses pubspec YAML" },
+    # AD-334: the Python parser and its tree. Only the Python collector uses them; the parser uses
+    # the tree, and the helper crates of ruff use neither.
+    { crate = "ruff_python_parser", wrappers = ["archkeel-python-collector"], reason = "only a collector crate parses source" },
+    { crate = "ruff_python_ast", wrappers = ["archkeel-python-collector", "ruff_python_parser"], reason = "only a collector crate parses source" },
+    { crate = "ruff_python_trivia", wrappers = ["ruff_python_ast", "ruff_python_parser"], reason = "a part of the Python parser, not for a crate of the workspace" },
+    { crate = "archkeel-dart-grammar", wrappers = ["archkeel-dart-collector"], reason = "only the Dart collector parses Dart source" },
+]
+# Two versions are allowed only where a build-time dependency of a parser needs an older release.
+# Neither is linked into a binary.
+skip = [
+    # The `is-macro` derive of `ruff_python_ast` needs syn 2; the workspace uses syn 3 (AD-334).
+    { crate = "syn@2.0.119", reason = "a proc macro of ruff_python_ast needs syn 2; it runs in the compiler only" },
+    # The build script of `ruff_unicode_names2` hashes its table with `rand` 0.10, whose
+    # `chacha20` needs cpufeatures 0.3; `sha2` of the code digest needs 0.2 (AD-334).
+    { crate = "cpufeatures@0.3.1", reason = "a build script of ruff_unicode_names2 needs it; it runs at build time only" },
+]
+
+[sources]
+# crates.io only: no other registry and no Git dependency.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -1,5 +1,7 @@
 # AD-1800: Rules decide doors and the frame lists open windows
 
+Superseded in part by AD-2260 (window semantics).
+
 Status: accepted (owner decision D1, 2026-11-29). This implements [AD-1720](ad-1720-the-self-contract-states-the-evidence-first-target.md).
 
 ## Decision

@@ -42,7 +42,7 @@ def test_a_code_runner_on_an_unknown_value_cannot_hide_a_forbidden_import(
     root = tmp_path / "repo"
     root.mkdir()
     build(root, Plant("unknown provider", CONSUMER, ("app.lib",), FILES))
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     forbidden = rule(
         "NO-IMPORT",

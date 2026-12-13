@@ -13,7 +13,7 @@ scope completeness. Existing component IDs own architectural parents; declaratio
 cannot redeclare them or assert observed evidence. Planned entities need
 responsibility and provenance. See the independent example in
 Target tests and the
-[generated schema](../../schema/architecture-contract.schema.json).
+[generated schema](../../schema/archkeel-contract-6.schema.json).
 
 ## Conformance
 

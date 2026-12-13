@@ -1,8 +1,0 @@
-# Archkeel
-# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
-# SPDX-License-Identifier: MIT
-
-[toolchain]
-channel = "1.97.0"
-components = ["clippy", "rustfmt"]
-profile = "minimal"

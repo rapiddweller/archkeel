@@ -1,7 +1,16 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1970: a Debug root can close only if every build proves its formatter tree."""
+"""AD-2594, AD-2260: a Debug formatter that the scan cannot bound is a window, never a silent PASS.
+
+The reach projection of AD-1970 is retired (AD-2594): the driver emits no formatter tree
+(`fmt_origin`, `fmt_field`), and a pair gap `rust_dispatch` no longer exists. The guarantee stays,
+in the model of doors and windows: formatting a value through an erased `dyn Debug` hands the
+value to code that the scan cannot bound, so the site is a window and the row `WINDOWS-ACCEPTED`
+is FAIL. The rule that forbids a written dependency reads the doors alone: nothing in `caller`
+writes `item_fmt`, so it is PASS (AD-2260 rule 2: the formatter belongs to the door of the type).
+A formatter whose type is concrete has no window.
+"""
 
 import json
 import subprocess
@@ -9,8 +18,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from core_support import runtime_status
-from rust_repository import APP, assert_open_pair, repository, rule, validate
+from rust_repository import APP, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 
 pytestmark = needs_rustc_dev
@@ -95,7 +103,6 @@ pub fn marker() -> u32 { 8 }
 """,
         },
         rules=(RULE,),
-        type_reach=True,
     )
     subprocess.run(
         [
@@ -116,84 +123,116 @@ pub fn marker() -> u32 { 8 }
     return root
 
 
-def _field_types(cache: Path) -> dict[str, set[tuple[str, str | None]]]:
-    by_config: dict[str, set[tuple[str, str | None]]] = {}
-    for path in cache.glob("work/*/*/raw/app-*.jsonl"):
-        build, table, *records = (json.loads(line) for line in path.read_text().splitlines())
-        if build["test"] or build["crate_types"] != ["lib"]:
-            continue
-        names = table["v"]
-        fields = set()
-        for row in records:
-            if row["k"] != "fmt_field":
-                continue
-            assert names[row["unit"]] == build["unit"]
-            assert names[row["file"]] == "crates/app/src/caller.rs"
-            assert names[row["owner"]] and names[row["slot"]]
-            assert row["line"] > 0 and row["col"] >= 0
-            stop = row["stop"]
-            fields.add((names[row["ty"]], names[stop] if stop is not None else None))
-        by_config[build["cfg"]] = fields
-    return by_config
-
-
-@pytest.mark.parametrize("case", CONTROLS)
-def test_an_open_formatter_keeps_the_pair(tmp_path, release_core, monkeypatch, case):
-    root = _fixture(tmp_path, release_core, monkeypatch, CONTROLS[case])
-    frame = validate(root)["frame"]
-    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["explained"]
-    assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
-    [hold] = [
-        gap["rust_dispatch"]
-        for gap in frame["collection_gaps"]
-        if gap.get("rust_dispatch", {}).get("source") == SOURCE
-        and gap["rust_dispatch"]["target"] == TARGET
+def _windows(frame: dict) -> list[tuple[str, tuple[str, ...]]]:
+    return [
+        (row["site"]["file"], tuple(row["kinds"]))
+        for row in frame["rust_indirect_calls"]["windows"]
     ]
-    assert hold["cause"] == "Reached"
-    assert "Debug" in hold["detail"]
-    assert "crates/app/src/caller.rs:" in hold["detail"]
-    assert any(
-        row["diagnosis"] == "runtime_selection" and TARGET in row["cause"]
-        for row in frame["windows"]["WINDOWS-ACCEPTED"]
-    )
-    if case == "feature-field":
-        assert "all-features" in hold["detail"]
-        fields = _field_types(tmp_path / "facts")
-        assert all(stop is None for _, stop in fields["default"])
-        assert any("dyn" in ty and stop == "erased" for ty, stop in fields["all-features"])
+
+
+# The value that reaches `format!` is erased: the site hands it over, and any `Debug` can run.
+ERASED = {
+    "external-box": "callback_handover",
+    "drop": "callback_handover",
+    "dyn-reference": "callback_handover",
+    "nested-erasure": "callback_handover",
+    "callback": "fn_pointer",
+}
+
+
+@pytest.mark.parametrize("case", ERASED)
+def test_an_erased_formatter_is_a_window(tmp_path, release_core, monkeypatch, case):
+    frame = validate(_fixture(tmp_path, release_core, monkeypatch, CONTROLS[case]))["frame"]
+    doors = statuses({"frame": frame})
+    assert doors[RULE["id"]] == "PASS", frame["explained"]
+    assert doors["WINDOWS-ACCEPTED"] == "FAIL", frame["explained"]
+    if case == "callback":
+        [window] = [
+            row
+            for row in frame["windows"]["WINDOWS-ACCEPTED"]
+            if row["file"] == "crates/app/src/caller.rs" and row["line"] == 9
+        ]
+        assert "FnPointer" in window["cause"]
+    assert (
+        "crates/app/src/caller.rs",
+        (ERASED[case],),
+    ) in _windows(frame), frame["rust_indirect_calls"]
+    assert frame["status"] not in {"PASS", "CONDITIONAL_PASS"}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        'pub fn show<T: fmt::Debug>(value: T) -> String { format!("{value:?}") }\n'
+        "pub fn run(value: Concrete) -> (String, String) { (show(value), show(1u8)) }",
+        'pub fn use_item() -> String { format!("{:?}", crate::bridge::item()) }',
+    ],
+    ids=["two-instances", "static-item"],
+)
+def test_a_static_formatter_adds_no_edge_and_no_window(tmp_path, release_core, monkeypatch, extra):
+    # AD-2260 rule 2: `caller` writes no path of `item_fmt`; the type door is `bridge`.
+    frame = validate(_fixture(tmp_path, release_core, monkeypatch, extra))["frame"]
+    doors = statuses({"frame": frame})
+    assert doors[RULE["id"]] == "PASS", frame["explained"]
+    assert doors["WINDOWS-ACCEPTED"] == "PASS", frame["explained"]
+    assert _windows(frame) == []
+
+
+# AD-2260 rule 2 says WHERE a derived body is judged (the type door), not that it disappears. A
+# derive over `Box<dyn Debug>` runs whatever the value holds, as the manual impl does (AD-2616).
+DERIVED = {
+    "derive-dyn": "#[derive(Debug)]\npub struct P(pub Box<dyn fmt::Debug>);\n"
+    'pub fn run(v: P) -> String { format!("{v:?}") }',
+    "feature-field": CONTROLS["feature-field"],
+}
+
+
+@pytest.mark.parametrize("case", DERIVED)
+def test_a_derived_formatter_over_an_erased_field_is_a_window(
+    tmp_path, release_core, monkeypatch, case
+):
+    frame = validate(_fixture(tmp_path, release_core, monkeypatch, DERIVED[case]))["frame"]
+    doors = statuses({"frame": frame})
+    assert doors[RULE["id"]] == "PASS", frame["explained"]
+    assert doors["WINDOWS-ACCEPTED"] == "FAIL", frame["explained"]
+    sites = [(file, kinds) for file, kinds in _windows(frame) if file.endswith("/caller.rs")]
+    assert sites and all(kinds == ("callback_handover",) for _, kinds in sites), _windows(frame)
+
+
+def test_a_derived_formatter_over_a_concrete_field_has_no_window(
+    tmp_path, release_core, monkeypatch
+):
+    # The counter-control: the derive hands each field over as `&dyn Debug`, which erases nothing.
+    source = "#[derive(Debug)]\npub struct Q(pub Concrete, pub u8);\n"
+    source += 'pub fn run(v: Q) -> String { format!("{v:?}") }'
+    frame = validate(_fixture(tmp_path, release_core, monkeypatch, source))["frame"]
+    assert _windows(frame) == []
+    assert statuses({"frame": frame})["WINDOWS-ACCEPTED"] == "PASS"
 
 
 @pytest.mark.parametrize("extra", ["", LITERAL], ids=["derived", "literal-custom"])
-def test_a_concrete_formatter_removes_the_pair(tmp_path, release_core, monkeypatch, extra):
+def test_a_concrete_formatter_has_no_window(tmp_path, release_core, monkeypatch, extra):
     root = _fixture(tmp_path, release_core, monkeypatch, extra)
-    assert runtime_status(validate(root, allow_build=False)["frame"], RULE["id"]) == "UNKNOWN"
+    # AD-3426: without the permission to build the compiler facts are absent: UNKNOWN.
+    held = validate(root, allow_build=False)["frame"]
+    assert statuses({"frame": held})[RULE["id"]] == "UNKNOWN"
     frame = validate(root)["frame"]
-    assert runtime_status(frame, RULE["id"]) == "PASS", frame["explained"]
-    assert not any(
-        gap.get("rust_dispatch", {}).get("source") == SOURCE
-        and gap["rust_dispatch"]["target"] == TARGET
-        for gap in frame["collection_gaps"]
-    )
+    assert statuses({"frame": frame})[RULE["id"]] == "PASS", frame["explained"]
+    assert _windows(frame) == []
 
 
-def test_static_formatting_keeps_the_selected_implementation(tmp_path, release_core, monkeypatch):
-    source = 'pub fn use_item() -> String { format!("{:?}", crate::bridge::item()) }'
-    frame = validate(_fixture(tmp_path, release_core, monkeypatch, source))["frame"]
-    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["explained"]
-    assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
-
-
-def test_repeated_formatter_subtrees_finish_and_keep_receivers(tmp_path, release_core, monkeypatch):
+def test_a_deep_derive_tree_finishes_and_passes(tmp_path, release_core, monkeypatch):
+    # The driver follows no formatter tree any more (AD-2594): the scan must still finish in time
+    # on 9 levels of derives with 8 fields each.
     warm = _fixture(tmp_path / "warm", release_core, monkeypatch, "")
-    assert runtime_status(validate(warm)["frame"], RULE["id"]) == "PASS"
+    assert statuses(validate(warm))[RULE["id"]] == "PASS"
 
     source = "#[derive(Debug)] pub struct L0;\n"
     for level in range(1, 9):
         fields = ", ".join([f"L{level - 1}"] * 8)
         source += f"#[derive(Debug)] pub struct L{level}({fields});\n"
     root = _fixture(tmp_path, release_core, monkeypatch, source)
-    cache = tmp_path / "warm" / "facts"
-    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "warm" / "facts"))
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     run = subprocess.run(
         [sys.executable, "-m", "archkeel.cli", "validate", "--root", str(root), "--json"],
@@ -202,36 +241,4 @@ def test_repeated_formatter_subtrees_finish_and_keep_receivers(tmp_path, release
         timeout=20,
     )
     assert run.returncode in (0, 2), run.stderr
-    assert runtime_status(json.loads(run.stdout)["frame"], RULE["id"]) == "PASS"
-    expected = {f"app::caller::L{level}" for level in range(9)}
-    proofs = []
-    for path in cache.glob("work/*/default/raw/app-*.jsonl"):
-        build, table, *records = (json.loads(line) for line in path.read_text().splitlines())
-        if not build["test"]:
-            names = table["v"]
-            proofs.extend(
-                {names[i] for i in row["receivers"]}
-                for row in records
-                if row["k"] == "fmt_origin"
-                and row["stop"] is None
-                and names[row["ty"]].split("::")[-1] == "L8"
-            )
-    assert proofs and all(receivers == expected for receivers in proofs)
-
-
-def test_formatter_work_budget_keeps_the_pair_open(tmp_path, release_core, monkeypatch):
-    source = "#[derive(Debug)] pub struct Leaf;\n"
-    fields = ", ".join(["Leaf"] * 16)
-    for index in range(65):
-        source += f"#[derive(Debug)] pub struct Branch{index}({fields});\n"
-    branches = ", ".join(f"Branch{index}" for index in range(65))
-    source += f"#[derive(Debug)] pub struct Wide({branches});\n"
-    source += "#[derive(Debug)] pub struct Packet(Wide);\n"
-    frame = validate(_fixture(tmp_path, release_core, monkeypatch, source))["frame"]
-    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["explained"]
-    assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
-    fields = _field_types(tmp_path / "facts")
-    assert fields and all(
-        any(ty.removeprefix("&") == "caller::Wide" and stop == "limit" for ty, stop in typed)
-        for typed in fields.values()
-    )
+    assert statuses(json.loads(run.stdout))[RULE["id"]] == "PASS"

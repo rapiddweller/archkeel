@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from shop.app.catalog import OptionKey, read_option
 from shop.model.entities import Line, Money, Order
-from shop.store import OrderRepository
+from shop.store.repository import OrderRepository
 
 if TYPE_CHECKING:
     from shop.store.sqlite import Connection

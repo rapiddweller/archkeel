@@ -1,0 +1,25 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "publishing",
+  "responsibilities": [
+    "Article and comment publishing."
+  ],
+  "modules": [
+    "nestjs.realworld.src.article.article_x2e_entity_x2e_ts",
+    "nestjs.realworld.src.article.article_x2e_module_x2e_ts",
+    "nestjs.realworld.src.article.comment_x2e_entity_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "account",
+      "rationale": "Article and comment publishing directly imports this module.",
+      "through": [],
+      "modules": [
+        "nestjs.realworld.src.user.auth_x2e_middleware_x2e_ts",
+        "nestjs.realworld.src.user.user_x2e_decorator_x2e_ts",
+        "nestjs.realworld.src.user.user_x2e_entity_x2e_ts",
+        "nestjs.realworld.src.user.user_x2e_module_x2e_ts"
+      ]
+    }
+  ]
+}

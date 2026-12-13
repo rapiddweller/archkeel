@@ -50,7 +50,7 @@ def _collector_rows(binary: Path, root: Path) -> set[Row]:
     request = {
         "protocol_version": "9.0.0",
         "snapshot": {"root": str(root), "git_head": "0" * 40, "dirty": False},
-        "scope": {"roots": ["native"], "namespace": "native", "exclude_test_sources": True},
+        "scope": {"roots": ["src/native"], "namespace": "native", "exclude_test_sources": True},
         "resolver": {"language": "rust"},
     }
     done = subprocess.run([str(binary)], input=json.dumps(request).encode(), capture_output=True)
@@ -76,8 +76,7 @@ def _collector_rows(binary: Path, root: Path) -> set[Row]:
     return rows
 
 
-def _rustdoc(root: Path, target: Path, library: bool) -> dict[str, Any]:
-    selection = ["--lib"] if library else ["--bin", "archkeel-rust-collector"]
+def _rustdoc(root: Path, target: Path) -> dict[str, Any]:
     done = subprocess.run(
         [
             "cargo",
@@ -85,7 +84,7 @@ def _rustdoc(root: Path, target: Path, library: bool) -> dict[str, Any]:
             "--offline",
             "--package",
             "archkeel-rust-collector",
-            *selection,
+            "--lib",
             "--",
             "-Z",
             "unstable-options",
@@ -93,7 +92,7 @@ def _rustdoc(root: Path, target: Path, library: bool) -> dict[str, Any]:
             "json",
             "--document-private-items",
         ],
-        cwd=root / "native",
+        cwd=root / "src/native",
         capture_output=True,
         text=True,
         env={**os.environ, "RUSTC_BOOTSTRAP": "1", "CARGO_TARGET_DIR": str(target)},
@@ -147,7 +146,7 @@ class _Docs:
             if int(identifier) in members or item["crate_id"] != 0 or kind not in KINDS:
                 continue
             if item.get("span"):
-                file = "native/" + item["span"]["filename"]
+                file = "src/native/" + item["span"]["filename"]
                 found.add((file, item["name"], KINDS[kind], self.visibility(item), None))
         return found
 
@@ -167,7 +166,7 @@ class _Docs:
             if "function" not in item["inner"]:
                 continue
             visible = self.visibility(trait or item)
-            file = "native/" + item["span"]["filename"]
+            file = "src/native/" + item["span"]["filename"]
             rows.add((file, item["name"], "method", visible, holder))
         return rows
 
@@ -179,8 +178,7 @@ def compared(
     if shutil.which("cargo") is None:
         pytest.skip("cargo is not installed; install Rust to run the oracle.")
     target = tmp_path_factory.mktemp("rustdoc")
-    rows = _Docs(_rustdoc(frozen_root, target, library=True)).rows()
-    rows |= _Docs(_rustdoc(frozen_root, target, library=False)).rows()
+    rows = _Docs(_rustdoc(frozen_root, target)).rows()
     return _collector_rows(rust_binary, frozen_root), rows
 
 
@@ -188,7 +186,9 @@ def test_the_only_definition_that_rustdoc_lacks_is_the_build_script(
     compared: tuple[set[Row], set[Row]],
 ) -> None:
     collector, rustdoc = compared
-    assert collector - rustdoc <= {("native/rust/build.rs", "main", "function", "private", None)}
+    assert collector - rustdoc <= {
+        ("src/native/rust/build.rs", "main", "function", "private", None)
+    }
 
 
 def test_the_methods_that_the_collector_lacks_are_impls_in_another_module_than_their_type(

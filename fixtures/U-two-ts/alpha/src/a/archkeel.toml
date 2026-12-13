@@ -1,0 +1,5 @@
+[scan]
+language = "typescript"
+roots = ["alpha/src"]
+namespace = "ua"
+tsconfig = "alpha/tsconfig.json"

@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useState } from "react";
+import { fetchAtlas, type AtlasData, type AtlasModule } from "../api/studio-api.js";
+import { groupsFor, type Group, type Layer } from "./chart.js";
+import { CodeFingerprint } from "./CodeFingerprint.js";
+import { CodeSkyline } from "./CodeSkyline.js";
+import { ImportCurrents } from "./ImportCurrents.js";
+import "./atlas.css";
+
+const modes = ["Currents", "Skyline", "Fingerprint"] as const;
+type Mode = typeof modes[number];
+const titles = { Currents: "Import Currents", Skyline: "Code Skyline", Fingerprint: "Code Fingerprint" };
+const count = (n: number | null, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+function useAtlas(snapshot: string) {
+  const [result, setResult] = useState<AtlasData | string>();
+  useEffect(() => {
+    let active = true;
+    fetchAtlas(snapshot).then(data => {
+      if (active) setResult(data);
+    }, () => {
+      if (active) setResult("Cannot read this snapshot. Refresh Studio.");
+    });
+    return () => { active = false; };
+  }, [snapshot]);
+  return result;
+}
+
+export function Atlas({ snapshot, close }: { snapshot: string; close(): void }) {
+  const result = useAtlas(snapshot);
+  const [mode, setMode] = useState<Mode>("Currents");
+  return <section className="atlas" aria-label="Atlas">
+    <nav className="studio-seg" aria-label="Atlas views">
+      <button onClick={close}>← Back to Explore</button>
+      <strong>Atlas</strong>
+      {modes.map(name => <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)}>{name}</button>)}
+      <small title={snapshot}>Repository snapshot · {snapshot}</small>
+    </nav>
+    {typeof result === "object" ? <Scene data={result} mode={mode} /> :
+      <p role="status">{result ?? "Loading snapshot…"}</p>}
+  </section>;
+}
+
+function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
+  const groups = useMemo(() => groupsFor(data), [data]);
+  const hubs = useMemo(() => [...groups.values()].filter(g => g.volume)
+    .sort((a, b) => b.volume - a.volume), [groups]);
+  const owners = useMemo(() => [...groups.values()].filter(g => g.files.length)
+    .sort((a, b) => b.files.length - a.files.length), [groups]);
+  const [selection, select] = useState<Group | AtlasModule>();
+  const [layer, setLayer] = useState<Layer>("Windows");
+  const [labels, setLabels] = useState(true);
+  const [isolate, setIsolate] = useState(false);
+  const currents = mode === "Currents";
+  const choices = currents ? hubs : owners;
+  const chosen = selection && ("parent" in selection ? groups.get(selection.parent) : selection);
+  const focus = chosen && choices.includes(chosen) ? chosen : choices[0];
+  const file = selection && "parent" in selection ? selection : focus?.files[0];
+  const verified = data.total_violations !== null;
+  const missing = data.modules.filter(m => m.physical_lines === null).length;
+  const located = data.modules.reduce((n, m) => n + m.window_violations + m.gap_count, 0);
+  const unlocated = (data.total_window_violations ?? 0) + (data.total_gaps ?? 0) - located;
+  return <>
+    <div className="atlas-summary" role="status">
+      <span>{count(data.components.length, "component")} · {count(data.modules.length, "module")}</span>
+      {verified ? <>
+        <span className={data.total_violations ? "atlas-fail" : ""}>{count(data.total_violations, "violation")} · {count(data.total_window_violations, "window")}</span>
+        <span>{count(data.total_gaps, "gap")}</span>
+      </> : <strong>No verification · windows and gaps unavailable</strong>}
+      {data.partial_scope && <strong>Partial scope · results may be missing</strong>}
+      {data.capped_evidence && <strong>Evidence capped</strong>}
+      {missing > 0 && <strong>{missing} unmeasured</strong>}
+      {unlocated > 0 && <strong>{unlocated} windows or gaps without a unique module</strong>}
+    </div>
+    <div className="atlas-body">
+      <section className="atlas-stage">
+        <header className="studio-seg">
+          <h2>{titles[mode]}</h2>
+          {currents ? <>
+            <button aria-pressed={!isolate} onClick={() => setIsolate(false)}>All routes</button>
+            <button aria-pressed={isolate} onClick={() => setIsolate(true)}>Isolate</button>
+          </> : <>
+            {mode === "Fingerprint" && <button aria-pressed={labels} onClick={() => setLabels(!labels)}>Labels</button>}
+            {(["Windows", "Gaps"] as const).map(name =>
+              <button key={name} disabled={!verified} aria-pressed={verified && layer === name} onClick={() => setLayer(name)}>{name}</button>)}
+          </>}
+        </header>
+        {!focus ? <p>{currents ? "No measured component imports in this snapshot." : "No modules in this snapshot."}</p> :
+          currents ? <ImportCurrents hubs={hubs} routes={data.currents} focus={focus} isolate={isolate} select={select} /> :
+          mode === "Skyline" ? <CodeSkyline groups={owners} selected={file} layer={layer} select={select} /> :
+          <CodeFingerprint groups={owners} focus={focus} labels={labels} layer={layer} select={select} />}
+        <footer>{currents ? <>
+          Node size and line width show import counts
+          <span className="atlas-pass">● Inbound</span><span className="atlas-accent">● Outbound</span>
+        </> : <>
+          {mode === "Skyline" ? "Tower height = physical lines" : "One dot per module · grouped by owner"}
+          {verified && <span className={layer === "Windows" ? "atlas-fail" : "atlas-gap"}>● {layer}</span>}
+          <span className="atlas-accent">● Over 500 lines</span>
+          {missing > 0 && <span>○ Unmeasured</span>}
+        </>}</footer>
+      </section>
+      {focus && <aside aria-label="Atlas inspector">
+        <h3>Inspector</h3>
+        <select aria-label="Component" value={focus.id} onChange={event => select(groups.get(event.target.value))}>
+          {choices.map(g => <option key={g.id} value={g.id}>{g.label} · {currents ? g.volume : g.files.length}</option>)}
+        </select>
+        {currents ? <>
+          <h2>{focus.label}</h2>
+          <p>{count(focus.volume, "import")} {focus.volume === hubs[0].volume && <b className="atlas-accent">· Top hub</b>}</p>
+          {(["inbound", "outbound"] as const).map(direction => {
+            const routes = focus[direction];
+            const inbound = direction === "inbound";
+            return <section key={direction}>
+              <h3>{inbound ? "Inbound" : "Outbound"} · {count(routes.reduce((n, r) => n + r.count, 0), "import")}</h3>
+              {verified && <p>Access records<br />
+                <span className="atlas-pass">{routes.reduce((n, r) => n + r.covered, 0)} covered</span>
+                {" · "}<span className="atlas-gap">{routes.reduce((n, r) => n + r.undecided, 0)} undecided</span></p>}
+              <h4>{inbound ? "Top sources" : "Top destinations"}</h4>
+              {!routes.length && <p>No recorded routes</p>}
+              {routes.slice(0, 8).map(route => {
+                const id = inbound ? route.source : route.target;
+                return <button key={id} onClick={() => select(groups.get(id))}>{groups.get(id)?.label}<b>{route.count}</b></button>;
+              })}
+            </section>;
+          })}
+        </> : <>
+          <h2>{focus.label}</h2>
+          <p>{count(focus.files.length, "owned module")}</p>
+          {verified && <p>{count(focus.files.reduce((n, m) => n + m.window_violations, 0), "window")} · {count(focus.files.reduce((n, m) => n + m.gap_count, 0), "gap")}</p>}
+          {file && <section>
+            <h3>Selected module</h3>
+            <code>{file.path}</code>
+            <p className={(file.physical_lines ?? 0) > 500 ? "atlas-accent" : ""}>
+              {file.physical_lines === null ? "Size unmeasured" : `${file.physical_lines} physical lines`}</p>
+            {verified && <>
+              <span className="atlas-fail">{count(file.window_violations, "window")}</span> · <span className="atlas-gap">{count(file.gap_count, "gap")}</span>
+              {!!file.window_lines.length && <p>Window lines: {file.window_lines.join(", ")}</p>}
+            </>}
+          </section>}
+          <h3>Largest files first</h3>
+          {focus.files.map(m => <button key={m.id} aria-pressed={file === m} onClick={() => select(m)}>
+            {m.path}<b>{m.physical_lines ?? "—"}</b>
+          </button>)}
+        </>}
+      </aside>}
+    </div>
+  </>;
+}

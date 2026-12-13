@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 """The 40-line text of `make self-check` for an agent that changes ArchKeel (AD-1088).
 
-Run: `python tools/self_check_summary.py --status <make exit code> --log <file> [--dir D]`.
-`make self-check` calls it after `make self-validate`. It reads the frame from that run.
-Each group ends with one `next:` line. The exit code comes from `make self-validate` (AD-1260).
+Run: `python tools/self_check_summary.py --status <gate exit code> --log <file> [--dir D]`.
+`make self-check` calls it after the gate. It reads the frame from that run.
+Each group ends with one `next:` line (AD-1260).
 """
 
 from __future__ import annotations
@@ -18,9 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from file_size import sizes
-from self_check_gate import one
+from self_check_gate import EXIT_OF, one
 
-from archkeel.cli.core_exit import EXIT_TABLE
 from archkeel.cli.core_frame import Status
 from archkeel.cli.core_words import plain
 
@@ -28,7 +27,6 @@ MAX_LINES = 40
 LISTED = 5
 # A frame lists its rules as [kind, status]. This kind is the only rule kind that finds cycles.
 CYCLE_KIND = "no_component_cycles"
-EXIT_OF = {word: code for code, (word, _) in EXIT_TABLE.items()}
 # The one result: the frame of the system run, which holds the parts (AD-1380).
 RESULT = "validation-system"
 
@@ -95,6 +93,34 @@ def unknown_causes(frames: dict[str, dict[str, Any]]) -> list[str]:
         else "  next: none, no gap in the scan."
     )
     return lines
+
+
+def written_sites(frames: dict[str, dict[str, Any]]) -> list[str]:
+    """The distinct unresolved Rust written sites by cause, whatever the verdict (AD-2260).
+
+    A site uses its ID when it has no span of its own. Each rule that reads the site has its own
+    audit row.
+    """
+    sites: dict[tuple[tuple[str, ...], str], set[str]] = {}
+    for frame in frames.values():
+        for page in ((frame.get("explain") or {}).get("audit") or {}).get("pages") or ():
+            for row in page:
+                if cause := row.get("written_cause"):
+                    identity = (
+                        (row["id"],)
+                        if row.get("id")
+                        else tuple(sorted(row.get("evidence") or [row["blocker"]]))
+                    )
+                    key = (identity, cause)
+                    sites.setdefault(key, set()).add(row["rule"])
+    causes = Counter(cause for _, cause in sites)
+    distinct = {identity for identity, _ in sites}
+    rows = sum(len(rules) for rules in sites.values())
+    by_cause = ", ".join(f"{name} {count}" for name, count in sorted(causes.items())) or "none"
+    return [
+        f"unresolved written sites (measured, {len(distinct)} distinct): "
+        f"{by_cause} ({rows} rule rows)"
+    ]
 
 
 def top(counter: Counter[str]) -> str:
@@ -166,10 +192,11 @@ def summary(dir_: Path, status: int, log: str) -> list[str]:
     lines += violation_lines
     lines.append("  next: fix each violation." if found else "  next: none.")
     lines += unknown_causes(frames)
+    lines += written_sites(frames)
     lines += sizes(result.get("file_sizes", {}) if result else {})
     lines += hotspots(frames)
     lines += cycles(frames)
-    lines.append(f"self-validate exit {status} (the gate); full output: {log}")
+    lines.append(f"self-check gate exit {status}; full output: {log}")
     return lines
 
 

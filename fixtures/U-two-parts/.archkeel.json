@@ -1,0 +1,9 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shop",
+  "responsibilities": ["Hold the two parts of the system."],
+  "rules": [
+    {"id": "REQUIRES", "kind": "complete_requires", "rationale": "Use only what is granted.", "provenance": ["docs/target.md"], "decided_by": "architect"},
+    {"id": "CYCLES", "kind": "no_component_cycles", "rationale": "No cycle between parts.", "provenance": ["docs/target.md"], "decided_by": "architect"}
+  ]
+}

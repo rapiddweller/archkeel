@@ -8,11 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
 
+import pytest
 from corpus_support import commit_tree
 
 from archkeel.cli import core_explorer_http
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.cli.core_explorer_identity import fingerprint
 
 
 def test_story_output_does_not_invalidate_its_source(tmp_path: Path) -> None:
@@ -21,15 +22,17 @@ def test_story_output_does_not_invalidate_its_source(tmp_path: Path) -> None:
     commit_tree(tmp_path)
     project = ProjectRoot.top(tmp_path)
     binary = tmp_path / "unused"
-    before = _fingerprint(project, binary)
+    binary.write_text("core")
+    before = fingerprint(project, binary)
     folder = tmp_path / ".archkeel" / "stories"
     folder.mkdir(parents=True)
     (folder / "example.story.json").write_text("{}")
-    assert _fingerprint(project, binary) == before
+    assert fingerprint(project, binary) == before
     source.write_text("answer = 43\n")
-    assert _fingerprint(project, binary)[0] != before[0]
+    assert fingerprint(project, binary)[0] != before[0]
 
 
+@pytest.mark.usefixtures("studio_assets")
 def test_story_routes_require_local_origin_for_creation(tmp_path: Path, monkeypatch) -> None:
     result = {"id": "example", "title": "Create order"}
     calls = []
@@ -43,11 +46,11 @@ def test_story_routes_require_local_origin_for_creation(tmp_path: Path, monkeypa
     def confirm():
         calls.append("check")
 
-    monkeypatch.setattr(core_explorer_http, "_create_story", create)
+    monkeypatch.setattr(core_explorer_http, "create_story", create)
     monkeypatch.setattr(core_explorer_http, "list_stories", lambda root, db: [result])
     monkeypatch.setattr(core_explorer_http, "read_story", lambda root, db, key: result)
     with (
-        core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, None, 0, confirm) as server,
+        core_explorer_http._ExplorerServer(tmp_path / "db", tmp_path, 0, confirm) as server,
         ThreadPoolExecutor() as pool,
     ):
         running = pool.submit(server.serve_forever)

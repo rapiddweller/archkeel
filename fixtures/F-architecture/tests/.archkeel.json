@@ -1,0 +1,7 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "tests",
+  "responsibilities": [
+    "The test suite of the shop as its own part: shared builders, unit tests and integration tests."
+  ]
+}

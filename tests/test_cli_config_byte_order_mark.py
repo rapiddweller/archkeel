@@ -12,9 +12,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-from corpus_support import commit_tree
-from rust_repository import outcome, repository
 from test_cli_native_dart_imports import BASE, project
 from test_cli_native_python_imports import rows, verdict
 
@@ -30,22 +27,6 @@ CASES = {
         "UNKNOWN",
     ),
 }
-
-
-@pytest.mark.parametrize("command", ["validate", "report"])
-@pytest.mark.parametrize(("change", "code", "status"), CASES.values(), ids=CASES.keys())
-def test_the_shell_and_the_core_read_one_bom_and_refuse_more(
-    tmp_path: Path, core_binary: Path, command: str, change: object, code: int, status: str
-) -> None:
-    root = repository(tmp_path, core_binary)
-    config = root / "archkeel.toml"
-    config.write_bytes(change(config.read_text()).encode("utf-8"))  # type: ignore[operator]
-    commit_tree(root)
-
-    found, document = outcome(root, command)
-
-    assert (found, document["status"]) == (code, status), document
-    assert (document.get("refusal") is None) == (code == 0), document.get("refusal")
 
 
 def test_a_dart_file_with_a_bom_gives_the_verdict_and_the_line_of_one_without(

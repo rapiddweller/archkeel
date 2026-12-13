@@ -1,0 +1,136 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "data-api-models",
+  "responsibilities": [
+    "Define serialized request and response records for remote endpoints."
+  ],
+  "modules": [
+    "compass.data.services.api.model.booking.booking_api_model",
+    "compass.data.services.api.model.login_request.login_request",
+    "compass.data.services.api.model.login_response.login_response",
+    "compass.data.services.api.model.user.user_api_model"
+  ],
+  "requires": [
+    {
+      "component": "data-local-services",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.data.services.local.local_data_service"
+      ]
+    },
+    {
+      "component": "domain-models",
+      "rationale": "Exchange typed domain values through the repository and service adapters.",
+      "through": [],
+      "modules": [
+        "compass.domain.models.activity.activity",
+        "compass.domain.models.activity.activity.freezed",
+        "compass.domain.models.activity.activity.g",
+        "compass.domain.models.booking.booking",
+        "compass.domain.models.booking.booking.freezed",
+        "compass.domain.models.booking.booking.g",
+        "compass.domain.models.booking.booking_summary",
+        "compass.domain.models.booking.booking_summary.freezed",
+        "compass.domain.models.booking.booking_summary.g",
+        "compass.domain.models.continent.continent",
+        "compass.domain.models.continent.continent.freezed",
+        "compass.domain.models.continent.continent.g",
+        "compass.domain.models.destination.destination",
+        "compass.domain.models.destination.destination.freezed",
+        "compass.domain.models.destination.destination.g",
+        "compass.domain.models.itinerary_config.itinerary_config",
+        "compass.domain.models.itinerary_config.itinerary_config.freezed",
+        "compass.domain.models.itinerary_config.itinerary_config.g",
+        "compass.domain.models.user.user",
+        "compass.domain.models.user.user.freezed",
+        "compass.domain.models.user.user.g"
+      ]
+    },
+    {
+      "component": "application-composition",
+      "rationale": "Local data loading reads the app-owned bundled asset paths.",
+      "through": [],
+      "modules": [
+        "compass.config.assets"
+      ]
+    },
+    {
+      "component": "utilities-utilities",
+      "rationale": "Repository and service contracts use the shared Result type.",
+      "through": [],
+      "modules": [
+        "compass.utils.result"
+      ]
+    },
+    {
+      "component": "data-repository-activity",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.activity.activity_repository",
+        "compass.data.repositories.activity.activity_repository_local",
+        "compass.data.repositories.activity.activity_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-auth",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.auth.auth_repository",
+        "compass.data.repositories.auth.auth_repository_dev",
+        "compass.data.repositories.auth.auth_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-booking",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.booking.booking_repository",
+        "compass.data.repositories.booking.booking_repository_local",
+        "compass.data.repositories.booking.booking_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-continent",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.continent.continent_repository",
+        "compass.data.repositories.continent.continent_repository_local",
+        "compass.data.repositories.continent.continent_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-destination",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.destination.destination_repository",
+        "compass.data.repositories.destination.destination_repository_local",
+        "compass.data.repositories.destination.destination_repository_remote"
+      ]
+    },
+    {
+      "component": "data-repository-itinerary_config",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.itinerary_config.itinerary_config_repository",
+        "compass.data.repositories.itinerary_config.itinerary_config_repository_memory"
+      ]
+    },
+    {
+      "component": "data-repository-user",
+      "rationale": "The parent uses the modules that its child directory owns.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.user.user_repository",
+        "compass.data.repositories.user.user_repository_local",
+        "compass.data.repositories.user.user_repository_remote"
+      ]
+    }
+  ]
+}

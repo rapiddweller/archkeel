@@ -118,11 +118,8 @@ def _wheel(directory: Path, tag: str, *members: str, digest: str = "") -> Path:
 
 
 def _binaries(suffix: str = "") -> tuple[str, ...]:
-    return tuple(
-        base + suffix + end
-        for base in (release_core.MEMBER, *release_core.WORKERS)
-        for end in ("", ".sha256")
-    )
+    core = release_core.MEMBER + suffix
+    return core, core + ".sha256"
 
 
 def test_a_wheel_carries_the_core_only_with_the_binary_and_its_digest(tmp_path: Path) -> None:
@@ -132,7 +129,9 @@ def test_a_wheel_carries_the_core_only_with_the_binary_and_its_digest(tmp_path: 
     assert not release_core.carries_core(_wheel(tmp_path, "b", core))
     assert not release_core.carries_core(_wheel(tmp_path, "c", core + ".sha256"))
     assert not release_core.carries_core(_wheel(tmp_path, "d", core, core + ".exe.sha256"))
-    assert not release_core.carries_core(_wheel(tmp_path, "e", core, core + ".sha256"))
+    assert not release_core.carries_core(
+        _wheel(tmp_path, "e", *_binaries(), "archkeel/_native/extra")
+    )
     assert release_core.carries_core(_wheel(tmp_path, "py3-none-host", *_binaries()))
     assert release_core.carries_core(_wheel(tmp_path, "py3-none-win_amd64", *_binaries(".exe")))
     # A digest of other bytes makes the shell refuse the binary, so the wheel carries no core.

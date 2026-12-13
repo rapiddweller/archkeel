@@ -18,6 +18,7 @@ network (set `ARCHKEEL_FETCH_SOURCES=1` anyway). A cached checkout whose bytes a
 commit is refused, not fetched again and not deleted.
 """
 
+import json
 import os
 import platform
 import sys
@@ -44,10 +45,10 @@ CODE = (
 
 
 def reference_command(core: Path, verb: str, root: Path, timings: Path) -> list[str]:
-    """The command for one reference run. A report gets its own page beside its timings."""
+    """The command for one reference run. A report gets its own file beside its timings."""
     arguments = [verb, "--root", str(root), "--json", "--timings", str(timings)]
     if verb == "report":
-        arguments += ["--output", str(timings.with_suffix(".html"))]
+        arguments += ["--output", str(timings.with_suffix(".report.json"))]
     return [sys.executable, "-c", CODE, str(core), *arguments]
 
 
@@ -76,8 +77,8 @@ def test_the_phases_of_the_core_on_the_pinned_project(release_core: Path, verb: 
     assert all(sum(run.phases.values()) <= run.core_seconds + 1e-5 for run in runs)
     if verb == "report":
         for number, run in enumerate(runs, start=1):
-            page = folder / f"run-{number}.timings.html"
-            assert page.read_bytes().startswith(b"<!doctype html>"), "the core wrote an HTML report"
+            page = folder / f"run-{number}.timings.report.json"
+            assert json.loads(page.read_bytes()), "the report file is the JSON frame"
             assert run.phases["render"] > 0, "the report render phase was measured"
     ((code, digest),) = verdicts
     environment = {

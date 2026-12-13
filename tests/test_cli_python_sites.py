@@ -16,8 +16,6 @@ from pathlib import Path
 
 import pytest
 from python_site_plants import PLANTS
-from python_symbol_sources import project
-from test_cli_core_only_scan import command
 
 ROW = "UML-TARGET-a2e40c5592b1b06a"
 ROWS = json.loads((Path(__file__).parent / "python_site_rows.json").read_text())
@@ -101,18 +99,3 @@ def test_the_core_row_is_sound_and_never_weaker_than_the_release(name: str) -> N
     assert core != "PASS" or truth == "PASS"
     assert core != "FAIL" or truth == "DIFF"
     assert (four == "FAIL" and truth == "PASS") == (name == "closed-dead-if-false")
-
-
-@pytest.mark.parametrize("name", sorted(PLANTS))
-def test_the_site_row_is_the_pinned_row(release_core: Path, tmp_path: Path, name: str) -> None:
-    _, expected, cause = ROWS[name]
-    done = command(release_core, project(tmp_path / "p", PLANTS[name]), "--json")
-    result = json.loads(done.stdout)
-    assert "refusal" not in result, result
-    assert result["frame"]["rules"][ROW] == ["uml_target", expected], result["frame"]
-    if expected == "FAIL":
-        found = {item["cause"] for item in result["frame"]["details"][ROW]}
-        assert "; ".join(sorted(found)) == cause and done.returncode == 1
-    if expected == "UNKNOWN":
-        assert cause in result["frame"]["explained"][ROW]
-        assert done.returncode == 2

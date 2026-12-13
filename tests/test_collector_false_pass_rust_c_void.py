@@ -1,13 +1,14 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""An erased pointer keeps a route to the value's destructor."""
+
+"""An erased pointer does not move a written type door to its caller."""
 
 import subprocess
 
 import pytest
 from core_support import runtime_status
-from rust_repository import assert_open_pair, repository, rule, validate
+from rust_repository import repository, rule, validate
 from rustc_dev_support import needs_rustc_dev
 
 pytestmark = needs_rustc_dev
@@ -18,6 +19,13 @@ RULE = rule(
     "NO-ERASED-DROP",
     "forbidden_dependency",
     source=SOURCE,
+    target=TARGET,
+    include_type_checking=True,
+)
+BRIDGE_RULE = rule(
+    "NO-BRIDGE-TO-ITEM",
+    "forbidden_dependency",
+    source="native.app.bridge",
     target=TARGET,
     include_type_checking=True,
 )
@@ -33,7 +41,7 @@ RULE = rule(
     ],
     ids=["mut-c-void", "const-c-void", "alias-c-void", "unit-control"],
 )
-def test_erased_pointer_round_trip_keeps_the_destructor_gap(
+def test_erased_pointer_round_trip_keeps_the_type_door(
     tmp_path, release_core, monkeypatch, external_pointer, caller_pointer
 ):
     monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "facts"))
@@ -76,8 +84,7 @@ impl Drop for Payload {
 pub fn drops() -> usize { DROPS.load(Ordering::Relaxed) }
 """,
         },
-        rules=(RULE,),
-        type_reach=True,
+        rules=(RULE, BRIDGE_RULE),
     )
     subprocess.run(
         [
@@ -97,10 +104,6 @@ pub fn drops() -> usize { DROPS.load(Ordering::Relaxed) }
         check=True,
     )
     frame = validate(root)["frame"]
-    assert runtime_status(frame, RULE["id"]) == "UNKNOWN", frame["collection_gaps"]
-    assert_open_pair(frame, RULE["id"], SOURCE, TARGET)
-    assert any(
-        hold["source"] == SOURCE and hold["target"] == TARGET and hold["cause"] == "Reached"
-        for gap in frame["collection_gaps"]
-        if (hold := gap.get("rust_dispatch"))
-    )
+    # AD-2260 rule 2: the destructor belongs to Payload, which bridge names.
+    assert runtime_status(frame, RULE["id"]) == "PASS", frame["collection_gaps"]
+    assert runtime_status(frame, BRIDGE_RULE["id"]) == "FAIL", frame["collection_gaps"]

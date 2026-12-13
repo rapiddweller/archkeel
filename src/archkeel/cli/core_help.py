@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Final
 
 from .core_arguments import RELEASE
+from .core_edit_schema import edit_operations
 from .core_exit import table_lines
 from .core_frame import CoreCommand as Command
 
@@ -32,64 +33,58 @@ _COMMON: Final = """\
   --text          Print text also without a terminal.
   --summary       Print at most fifteen lines of text: for a CI log.
   --all           List every violation, rule and gap, not the first few of each group.
+  --no-color      Disable ANSI color in text output.
   --verbose       Also print the core binary, its engine and its code digest.
-  --no-init       Without archkeel.toml, write nothing (ARCHKEEL_NO_INIT=1 does the same).
-                  To inspect observed structure without a contract, use archkeel studio.
+  --no-init       Accepted for compatibility. Verification never drafts files.
+                  With an existing scan configuration, use archkeel studio --discovery
+                  (or archkeel explore --discovery) to inspect observed structure.
   --timings FILE  Write the seconds of the core phases (prepare, collect, validate, evaluate,
                   render, join) to this JSON file. The output and the verdict do not change.
                   It creates a new file and never replaces one: use a new name for each run."""
 _VALIDATE: Final = """\
-usage: archkeel validate [--root PATH] [--config PATH] [--baseline FILE | --write-baseline FILE]
-                         [--timings FILE] [--json | --text | --summary] [--all] [--verbose]
+usage: archkeel validate [--root PATH] [--config PATH] [--system] [--timings FILE]
+                         [--json | --text | --summary] [--all] [--no-color]
+                         [--verbose]
 
 Check the contract of a repository. The Rust core decides each run; this command prints it.
 
 options:
 {common}
-  --baseline FILE        Compare with this baseline file below the root, in both directions: a
-                         new gap or violation, and an accepted item that is gone, exit 1.
-  --write-baseline FILE  Write the baseline of this run to this file below the root.
-                         A baseline records UNKNOWN items; it does not decide them.
 
 {output}
 
-Without archkeel.toml, the command first drafts it, as `archkeel init` does, writes no existing
-file, says what it wrote, then checks with the new files (UNKNOWN with the open decisions is the
-honest first verdict). With --no-init, or ARCHKEEL_NO_INIT=1, or a folder that cannot be written,
-it writes nothing, says what the layout would give, and exits 2.
+Verification requires a contract. Use `archkeel init` to draft it, then review the draft.
 
 exit codes:
 {table}
-  With --baseline, the core decides the code: a difference exits 1 and an accepted UNKNOWN
-  exits 2. A scan or command that could not run, and a file that was not written, exit 1
-  with --baseline and 2 without it, because exit 2 with a baseline means that every UNKNOWN is
-  accepted.
+
+options of the system run:
+  --system   Check the contract tree as one system: --config names the archkeel.toml of any part,
+             and the core finds the other parts from the root (for example --config
+             alpha/src/a/archkeel.toml). It is no part of another system.
 
 examples:
   archkeel validate
   archkeel validate --summary     # in CI: a short log, the exit code decides the job
-  archkeel validate --baseline archkeel-baseline.json --text
+  archkeel validate --text
 """
 _REPORT: Final = """\
-usage: archkeel report [--root PATH] [--config PATH] [--output FILE [--format html|json|markdown]]
-                       [--part-of DOCUMENT [--system-href URL]]
-                       [--topology] [--timings FILE] [--json | --text | --summary] [--all]
-                       [--verbose]
+usage: archkeel report [--root PATH] [--config PATH] [--system]
+                       [--output FILE [--format json|markdown]] [--topology] [--timings FILE]
+                       [--json | --text | --summary] [--all] [--no-color] [--verbose]
 
 Print the frame of the core as a report. With --output, write one file and print one line.
+Verification requires a contract. Use `archkeel init` to draft it, then review the draft.
 
 options:
 {common}
+  --system        Check the contract tree as one system: --config names the archkeel.toml of
+                  any part, and the core finds the other parts from the root.
   --output FILE   Write the report to this file. No file is written by default.
-  --format FORMAT With --output: html (default, a page with the architecture), json, or
-                  markdown (a guide of the components, requirements and layer orders).
+  --format FORMAT With --output: json (default) or markdown (a guide of the components,
+                  requirements and layer orders).
   --topology      Add the bounded topology to the printed result (the JSON field `topology`,
-                  and a count line in text). The HTML page always draws the architecture.
-  --part-of DOCUMENT
-                  With an HTML --output: the system document that names this configuration as
-                  one part. The page then reads "<part> of <system>".
-  --system-href URL
-                  With --part-of: the link from this page to the page of the system.
+                  and a count line in text).
 
 {output}
 With --output and no --json or --text, the command prints one line: the verdict and the file.
@@ -98,27 +93,28 @@ exit codes (the same as validate):
 {table}
 
 examples:
-  archkeel report --output report.html
-  archkeel report --json --topology
+  archkeel report --output report.json
+  archkeel report --output report.md --format markdown
 """
 _EXPLORE: Final = """\
-usage: archkeel explore [PATH | --root PATH] [--config PATH] [--port PORT] [--no-open]
-                        [--scip PATH | --no-scip] [--json | --text]
+usage: archkeel explore [PATH | --root PATH] [--config PATH] [--system | --discovery | --target]
+                        [--port PORT] [--no-open] [--json | --text]
 
-Open the architecture whiteboard and native report for the same local snapshot.
+Open ArchKeel Studio for a local snapshot or contract target.
 `explore` is a compatibility alias. PATH and --root select the repository; use only one.
-Without a contract configuration, the whiteboard shows observed source and layout groups.
+Discovery requires a scan configuration and shows observed source and layout groups.
 The Explorer binds to 127.0.0.1 and reads a snapshot of the repository.
-When .archkeel/scip/rust.scip exists, Explorer checks and imports it automatically.
 Press Ctrl-C to stop the server.
 
   --root PATH    Read the project at PATH.
-  --config PATH  Select a project configuration or system document.
+  --config PATH  Select a project configuration (archkeel.toml).
   --port PORT    Use this local port. Default: choose a free port.
   --no-open      Print the local URL without opening a browser.
-  --scip PATH    Store Rust call evidence from a SCIP index in the snapshot (fail closed).
-  --no-scip      Skip automatic SCIP index discovery under .archkeel/scip/.
+  --system       Verify all parts of the contract tree as one system.
+  --discovery    Collect observations without reading a contract or giving a verdict.
+  --target       Show the declared contract tree without collecting source or giving a verdict.
   --json         Print one JSON object with the local URL.
+  --text         Print the local URL and snapshot path as plain text.
 
 The command exits 0 after the Explorer stops, or 2 if it cannot start.
 """
@@ -136,25 +132,25 @@ examples:
   archkeel skill install codex --root ../service
 """
 _INIT: Final = """\
-usage: archkeel init [--root PATH] [--json]
-                     [--preset layered --layers OUTER,...,INNER]
-                     [--preset hexagonal --layers OUTER,...,INNER --adapters A,B,...]
+usage: archkeel init [--out FOLDER] [--area FOLDER] [--root PATH] [--json]
+       archkeel init --from-snapshot SNAPSHOT --out FOLDER [--root PATH] [--json]
 
-Draft the files of a first contract below the root: archkeel.toml, a contract of open decisions
-(every decision is a TODO) and its provenance page. It reads the folder layout only: the
-top-level Python packages (or the subpackages of the one package), the crates of a Cargo workspace,
-the packages of a package.json workspace, a TypeScript or Dart project. A repository with
-several of these gets a system document with one part for each. It replaces no file and
-starts no scan. It prints text; --json prints JSON.
-Before drafting, use `archkeel studio` to inspect the observed structure without a contract.
+Draft a first contract of a Cargo workspace or Python project: archkeel.toml, and the draft
+intent through the Core's one writer (`init_contract`, then `add_component` for each crate or
+package directory; every responsibility is a TODO). The writer authorizes nothing: the review of
+the revision does. It replaces no file and starts no scan. TypeScript, Dart, and single-crate Rust
+layouts are refused by name for now. It prints text; --json prints JSON.
+If you already have a scan configuration, use `archkeel studio --discovery` to inspect
+the observed structure without a contract.
 
---preset adds rules of one shape to a draft of one language area. You name the components:
-  layered     --layers lists components from the outermost to the innermost layer. An inner layer
-              must not import an outer layer.
-  hexagonal   --layers lists the core components (outermost first). --adapters lists two or more
-              adapter components. The core must not import an adapter, and adapters must not
-              import each other.
-Each rule has a rationale. A name that the layout does not have refuses the draft.
+--out names the folder to write into (the root by default). The draft is one node for the
+repository and one for each crate folder of a Cargo workspace or physical package/subpackage folder
+of a Python project (--area names the folder when the repository has several areas). Each text
+that a person must write is TODO. The documents hold no grant and authorize nothing.
+--from-snapshot reads the snapshot of that run, collects nothing, and writes the sidecar
+.archkeel.draft.json into FOLDER: a proposed grant for each import across two components, a proposed
+operation only where the snapshot proves its route, and each gap. The Core never reads the sidecar.
+A file that exists in FOLDER stops the draft: it replaces nothing.
 
 exit codes:
   0  drafted
@@ -163,8 +159,8 @@ exit codes:
 examples:
   archkeel init
   archkeel init --root ../service
-  archkeel init --preset layered --layers infra,app,domain
-  archkeel init --preset hexagonal --layers app,domain --adapters db,web
+  archkeel init --out draft --area native
+  archkeel init --from-snapshot ~/.cache/archkeel/explorer/<repo>/<key>.sqlite3 --out draft
 """
 _CHECK: Final = """\
 usage: archkeel check
@@ -179,6 +175,22 @@ List the rule forms and language support of the installed core. This command nee
 project and starts no scan. It prints short text by default. Use --json for the fields,
 window kinds, built-in rules and declaration forms.
 """
+IDENTIFIER_FORMATS: Final = {
+    "ItemBinding (`binding`)": "module.path:Symbol (example: app.orders:create_order)",
+    "OperationRef (`through[]`)": "interface.operation (e.g. orders.create_order; [] for none)",
+}
+
+
+def contract_operations(initial_revision: str) -> str:
+    """Format the edit catalogue for both CLI help and MCP."""
+    rows = ["typed edit operations (`edit` JSON object; unknown fields are refused):"]
+    for entry in edit_operations(initial_revision):
+        rows.append(f"  {entry['op']:<32} {entry['shape']} {entry.get('note', '')}".rstrip())
+    rows.append("\nidentifier formats:")
+    rows.extend(f"  {key}: {value}" for key, value in IDENTIFIER_FORMATS.items())
+    return "\n".join(rows)
+
+
 _TOOL: Final = """\
 usage: archkeel <command> [options]
 
@@ -187,10 +199,11 @@ each run; this command line prints the result.
 
 commands:
   validate   Check the contract: PASS, FAIL or UNKNOWN. `archkeel validate --help` lists options.
-  report     Print the same result as a report; with --output, write an HTML page.
+  report     Print the same result as a report; with --output, write JSON or Markdown.
   rules      List the supported rule forms, built-in rules and declarations.
-  studio     Open the local architecture whiteboard and report.
+  studio     Open ArchKeel Studio for a local snapshot or contract target (--target).
   init       Draft archkeel.toml and a first contract from the folder layout.
+  contract   Edit the marker-6 contract through the Core: revision, edit (writes draft intent).
   skill      Install the agent skill: archkeel skill install {{claude,codex}}
 
 {output}

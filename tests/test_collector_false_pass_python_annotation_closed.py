@@ -23,8 +23,10 @@ from python_annotation_binding_plants import BINDING_PLANTS
 from python_annotation_class_plants import CLASS_PLANTS
 from python_interface_plants import Plant, build
 from rust_repository import rule
+from test_cli_exact_runtime_window_approval import _sites
 from test_collector_false_pass_python_annotation_routes import _counter
 from test_collector_false_pass_python_trojan_attribute import _verdict
+from v6_projects import approve
 
 pytestmark = pytest.mark.skipif(shutil.which("python3.12") is None, reason="Python is the oracle")
 
@@ -295,7 +297,7 @@ def _root_with(tmp: Path, source: str, files: dict[str, str]) -> Path:
     root.mkdir(parents=True)
     extra = {"src/app/lib/__init__.py": "value = 1\n", **files}
     build(root, Plant("trojan", source, ("app.lib",), extra))
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
     forbidden = rule("NO-LIB", "forbidden_dependency", source="app.consumer", target="app.lib")
     forbidden["include_type_checking"] = True
@@ -332,20 +334,41 @@ def _declaration(source: str) -> dict[str, object]:
 
 
 @pytest.mark.parametrize("name", sorted(CONTROLS))
-def test_a_clean_evaluation_is_unknown_and_pass_under_its_declaration(
+def test_a_declaration_does_not_close_a_clean_annotation_window(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     source, files = CONTROLS[name]
     root = _root_with(tmp_path / "a", source, files)
     assert _counter(root) == 0, "CPython must leave app.lib unloaded: the control is clean"
     frame = _verdict(root, release_core, monkeypatch)["frame"]
-    assert runtime_status(frame, "NO-LIB") == "UNKNOWN", frame
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
 
     root = _root_with(tmp_path / "b", source, files)
-    path = root / "architecture-contract.json"
+    path = root / ".archkeel.json"
     contract = json.loads(path.read_text())
-    contract["schema_version"] = "3.20.0"
     contract["declarations"] = {"trojan_horse_reach": [_declaration(source)]}
     path.write_text(json.dumps(contract))
     frame = _verdict(root, release_core, monkeypatch)["frame"]
     assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+
+
+def test_written_door_and_opaque_window_are_decided_separately(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    literal = _root_with(tmp_path / "literal", "__import__('app.lib')\n", {})
+    frame = _verdict(literal, release_core, monkeypatch)["frame"]
+    assert frame["rules"]["NO-LIB"][1] == "FAIL", frame
+
+    opaque = _root_with(tmp_path / "opaque", "def load(name):\n    return __import__(name)\n", {})
+    frame = _verdict(opaque, release_core, monkeypatch)["frame"]
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+    sites = _sites(frame, "src/app/consumer.py", "dynamic_import")
+    approve(opaque, "dynamic_import", sites)
+    frame = _verdict(opaque, release_core, monkeypatch)["frame"]
+    assert frame["rules"]["NO-LIB"][1] == "PASS", frame
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"

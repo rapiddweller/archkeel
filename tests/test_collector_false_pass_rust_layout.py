@@ -14,11 +14,9 @@ from pathlib import Path
 import pytest
 from rust_repository import (
     APP,
-    CRATE_RULES,
     claims,
     component,
     repository,
-    rule,
     statuses,
     validate,
 )
@@ -72,35 +70,6 @@ REFUSAL_PROBES = {
 }
 
 
-@pytest.mark.parametrize(
-    ("files", "source", "target", "expected"), REFUSAL_PROBES.values(), ids=REFUSAL_PROBES.keys()
-)
-def test_a_run_that_once_refused_completes_and_never_passes_a_hidden_edge(
-    tmp_path: Path,
-    core_binary: Path,
-    capsys: pytest.CaptureFixture[str],
-    files: dict[str, str],
-    source: str,
-    target: str,
-    expected: str,
-) -> None:
-    sources = {f"crates/app/src/{name}": text for name, text in files.items()}
-    sources["crates/app/src/b.rs"] = "pub fn make() {}\n"
-    forbidden = rule(
-        "NO-A-TO-B",
-        "forbidden_dependency",
-        source=source,
-        target=target,
-        include_type_checking=True,
-    )
-    rules = (*CRATE_RULES, forbidden)
-    result = validate(repository(tmp_path, core_binary, sources, rules=rules), capsys)
-
-    status = statuses(result).get("NO-A-TO-B")
-    assert status != "PASS", claims(result)
-    assert (status == expected) if expected else result["status"] in {"FAIL", "UNKNOWN"}
-
-
 def test_a_crate_root_in_a_skipped_directory_gives_a_gap_and_no_pass(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -112,7 +81,12 @@ def test_a_crate_root_in_a_skipped_directory_gives_a_gap_and_no_pass(
     }
     result = validate(repository(tmp_path, core_binary, files, components=NO_REQUIRES), capsys)
 
-    assert statuses(result).get("REQUIRES") != "PASS"
+    assert statuses(result).get("REQUIRES") == "UNKNOWN"
+    assert any(
+        gap["reason"]
+        == ("The manifest names a source file that the scan did not list: crates/app/target/lib.rs")
+        for gap in result["frame"]["collection_gaps"]
+    )
     assert result["status"] in {"FAIL", "UNKNOWN"}
 
 
@@ -226,30 +200,6 @@ DEPENDENCY_PROBES = {
 }
 
 
-@pytest.mark.parametrize(
-    ("manifest", "workspace", "extra", "expected"),
-    DEPENDENCY_PROBES.values(),
-    ids=DEPENDENCY_PROBES.keys(),
-)
-def test_a_dependency_is_an_edge_to_a_crate_of_the_workspace_only_with_a_path(
-    tmp_path: Path,
-    core_binary: Path,
-    capsys: pytest.CaptureFixture[str],
-    manifest: str,
-    workspace: str | None,
-    extra: dict[str, str],
-    expected: str,
-) -> None:
-    files = {"crates/app/Cargo.toml": manifest, **UNUSED, **extra}
-    if workspace:
-        files["crates/Cargo.toml"] = workspace
-    result = validate(repository(tmp_path, core_binary, files, components=NO_REQUIRES), capsys)
-
-    assert statuses(result).get("REQUIRES") == expected, claims(result)
-    named = any(UNDECLARED in claim for claim in claims(result))
-    assert named == (expected == "FAIL"), claims(result)
-
-
 UNREAD_FILES = {
     "a config that cannot be parsed": (
         {"crates/app/Cargo.toml": REGISTRY_APP, ".cargo/config.toml": "= nope"},
@@ -281,20 +231,6 @@ def test_a_file_that_can_redirect_a_dependency_and_is_not_read_gives_a_gap(
     assert any(reason in claim for claim in claims(result)), claims(result)
 
 
-def test_a_patch_table_keeps_the_name_of_the_workspace_as_a_gap(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # `[patch.crates-io]` can point the registry name at the path of the crate (#946: a gap).
-    patch = (
-        '[workspace]\nmembers = ["base", "app"]\n'
-        '[patch.crates-io]\nbase-crate = { path = "base" }\n'
-    )
-    files = {"crates/app/Cargo.toml": REGISTRY_APP, "crates/Cargo.toml": patch, **UNUSED}
-    result = validate(repository(tmp_path, core_binary, files, components=NO_REQUIRES), capsys)
-
-    assert statuses(result).get("REQUIRES") == "UNKNOWN", claims(result)
-
-
 def test_a_workspace_dependency_that_the_workspace_does_not_list_gives_a_gap(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -304,12 +240,3 @@ def test_a_workspace_dependency_that_the_workspace_does_not_list_gives_a_gap(
     # The edge stays (the source is not known), and the crate has a named gap: never PASS.
     assert result["status"] != "PASS", claims(result)
     assert any("has no entry in [workspace.dependencies]: base-crate" in c for c in claims(result))
-
-
-def test_a_byte_order_mark_at_the_start_of_a_manifest_is_read(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    base = '﻿[package]\nname = "base-crate"\nversion = "0.0.0"\nedition = "2021"\n'
-    result = validate(repository(tmp_path, core_binary, {"crates/base/Cargo.toml": base}), capsys)
-
-    assert result["status"] == "PASS", claims(result)

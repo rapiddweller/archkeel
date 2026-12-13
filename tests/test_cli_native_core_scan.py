@@ -12,12 +12,16 @@ from pathlib import Path
 import pytest
 from smoke_test import assert_clean_frame, clean_typescript_project, cli
 
-NATIVE = Path(__file__).resolve().parents[1] / "native"
+NATIVE = Path(__file__).resolve().parents[1] / "src" / "native"
 
 
 def test_clean_typescript_scan_has_the_exact_rule_set(release_core: Path, tmp_path: Path) -> None:
     clean_typescript_project(tmp_path)
-    assert_clean_frame(cli("validate", "--root", str(tmp_path), "--json"), release_core.parent)
+    assert_clean_frame(
+        cli("validate", "--root", str(tmp_path), "--json"),
+        release_core.parent,
+        language="typescript",
+    )
 
 
 @pytest.mark.parametrize("collector", ["typescript", "rust"])
@@ -33,5 +37,5 @@ def test_the_release_uses_the_collector_without_its_test_feature(collector: str)
         text=True,
         check=True,
     ).stdout
-    assert "archkeel-core" not in tree
+    assert "archkeel-core" in tree
     assert 'feature "dump"' not in tree

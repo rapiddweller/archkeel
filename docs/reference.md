@@ -12,10 +12,10 @@ The Python engine is deleted. The shell reads the arguments, starts the core and
 
 | Command | In this checkout |
 | --- | --- |
-| `validate`, `report` | Served by the core, as text or JSON. See [the core path](#the-core-path). |
+| `validate`, `report` | Verify with an existing configuration and Contract. Missing required input gives a refusal without a verdict. See [the core path](#the-core-path). |
 | `skill install claude\|codex` | Served by the shell. It writes the skill file. |
-| `init` | Served by the shell: drafts `archkeel.toml` and a contract from the folder layout ([guide](onboarding.md), AD-626, AD-638). `validate` and `report` do it when `archkeel.toml` is missing, unless `--no-init` or `ARCHKEEL_NO_INIT=1`. |
-| `studio` | Open the [local Explorer](explorer.md). Existing scripts can use `explore`. |
+| `init` | Drafts a configuration and Contract from the folder layout without running Verification or replacing files. See [onboarding](onboarding.md). |
+| `studio` | Opens the [local Explorer](explorer.md). `explore` is an alias. With `--discovery`, use an existing scan configuration to collect observations without a Contract or a verdict. |
 | `archkeel-mcp` | Start the [MCP stdio server](explorer.md) on a pinned snapshot. Requires the `mcp` extra. |
 
 The core supports Rust, TypeScript, Python and Dart. See [known limits](known-limits.md)
@@ -23,7 +23,7 @@ for the evidence each collector can provide.
 A config without `language` selects the Python profile. There is no partial PASS.
 The shell refuses legacy saved-report inputs, focused-report options, amendments and
 `--write-graph` by name with exit 2.
-Use `validate --baseline` and `validate --write-baseline` for [baselines](#baselines).
+`validate --baseline` and `validate --write-baseline` are retired: the shell refuses them by name with exit 2 ([baselines](#baselines)).
 
 Release 4.0.1 has the Python engine: `check`, `init`, full reports and baselines for Python,
 Dart and TypeScript projects. It has no Rust profile, `explore`, Studio, stories or views.
@@ -33,8 +33,12 @@ Its documents are at the [tag 4.0.1](https://github.com/rapiddweller/archkeel/tr
 
 [The schema](../schema/archkeel.schema.json) defines `archkeel.toml`. The source suffixes of the
 languages are one file, [`schema/archkeel-source-suffixes.txt`](../schema/archkeel-source-suffixes.txt),
-read by the core and by `archkeel init`
+read by the Core
 ([AD-738](architecture/decisions/ad-738-one-data-file-owns-the-source-suffixes-of-both-languages.md)).
+
+The Core and the onboarding draft use the same
+[Python test patterns](../schema/archkeel-python-tests.txt).
+A trailing slash names a directory. Other patterns match file names.
 
 The options of `archkeel.toml`:
 
@@ -42,8 +46,10 @@ The options of `archkeel.toml`:
 [scan]
 roots = ["src"]
 namespace = "app"
-contract = "architecture-contract.json"
 ```
+
+The contract tree is found from the root: the node files `.archkeel.json`. The key `contract` was
+removed in 5.0; a configuration that holds it is refused by name.
 
 Roots are repository-relative, nonoverlapping and not globs. With Python
 `namespace = ""`, module names are relative to their import roots. The
@@ -78,35 +84,19 @@ unless that root is a Dart package directory.
 It does not classify a nested Dart package directory as a test only because of its name.
 The result names each excluded file. A scope with only excluded Dart files stays UNKNOWN.
 
-`bundler = true` (TypeScript only, default false) treats imports that a bundler
-resolves as known: tsconfig `paths` aliases (not `baseUrl`-only matches), package
-`exports` and `typesVersions` (an external edge to the package), and asset and JSON
-imports whose file exists (an external edge to the reserved package `bundler:asset`;
-a bare-package asset is an edge to its package and must lie inside it, without `.` or
-`..` segments; `.` and `..` imports count as relative). It needs `compilerOptions.moduleResolution`
-`bundler`; otherwise the scan records a gap and stays UNKNOWN. An active scan carries
-the resolution feature `bundler-mode-v1`. The trade-off: it asserts that the bundler's aliases
-equal tsconfig `paths`, which is not verified. See
-[AD-260](architecture/decisions/ad-260-typescript-bundler-mode.md).
-
-For supported UMD vendors, the `tsconfig` extension `archkeel` declares
-`scriptHost: "classic-browser"` and `scriptProviders`, each with `source` and
-`provenance` paths relative to `--root`. See the
-[provenance example](https://github.com/rapiddweller/archkeel/blob/4.0.1/src/archkeel/render/assets/ELKJS-LICENSE.md).
-Provenance records the package, version, bundle SHA-256 and license; the hash binds
-the exact bundle bytes. The written publication can establish a vendor dependency.
-The runtime branch and factory effects stay open. A declared vendor can replace standard
-globals, so its written publication does not prove those reads. A declared provider with
-missing, invalid or unrecognized source evidence still opens a runtime window.
+Use `bundler = true` for TypeScript only if the bundler follows the tsconfig
+`paths` mapping. ArchKeel checks that TypeScript resolves the same target
+through that mapping. A different `moduleResolution` than `bundler` leaves
+a gap. The scan records the feature `bundler-mode-v1` when active.
+An existing relative style, image or font import can give a `bundler:asset`
+edge at its exact path. JSON inputs use the compiler settings.
 
 Named ES imports can prove exact local ports when the destination has one witnessed
 runtime declaration and a direct or same-name export. Import aliases retain that
 source identity. Defaults, namespaces, re-exports and ambiguous/missing bindings
 remain unproved for exact ports. Global reads in modules retain UNKNOWN when their
 binding cannot be established. This establishes a source dependency, not runtime
-immutability or dispatch. ArchKeel's [browser configuration](architecture/browser.tsconfig.json)
-uses these explicit ports; [AD-242](architecture/decisions/ad-242-explicit-browser-module-ports.md)
-describes its offline publication checks.
+immutability or dispatch.
 
 ### Root and configuration
 
@@ -115,7 +105,7 @@ Git work tree, and its folder is the root; without one it uses the top of the wo
 `--config PATH` is read from the current folder, as each command line tool reads a path; a file
 that is not there is refused with the path that was tried. Its folder is then the root, unless its
 `[scan]` names another with `root` (`"."` or a path of `..` parts, such as `root = "../.."` for
-`docs/architecture/shell.toml`). A system document names the top of its work tree. With `--root`,
+`src/archkeel/archkeel.toml`). A system run reads the contract tree from the root. With `--root`,
 a relative `--config` is read below that root. The first text line and the JSON result (`root`,
 `config`) name the root and the configuration of the run
 ([AD-776](architecture/decisions/ad-776-a-relative-config-is-read-from-the-current-folder.md)).
@@ -139,11 +129,22 @@ The collector deadline defaults to 300 seconds. A large repository that times ou
 than the platform's thread timeout limit. It changes only how long a collector may run; a
 timeout still exits without a complete observation.
 
-`rust_type_reach = true` in `[scan]` asks for compiler type-reach facts. Producing them runs `cargo check` on the
-scanned repository, and so its build scripts and procedural macros. The repository cannot allow that for itself:
-the operator must also set `ARCHKEEL_ALLOW_BUILD=1` in the environment of the run. Without it no cargo command
-starts and the scan reports the gap `type reach not allowed by the operator`; the trait-impl, destructor and receiver
-gaps stay. See [AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md).
+A Rust scan needs compiler facts when the rules of the contract need them (for example `complete_requires`,
+`interface_boundary` or a UML import relationship). The contract decides this; no key in `[scan]` asks for it. Producing
+the facts runs `cargo check` on the scanned repository, and so its build scripts and procedural macros. The repository
+cannot allow that for itself: the operator must set `ARCHKEEL_ALLOW_BUILD=1` in the environment of the run. Without it
+no cargo command starts, each rule that needs the facts is UNKNOWN with the cause `type reach not allowed by the
+operator`, and no such rule gives PASS. A key `rust_type_reach` in `[scan]` is refused. See
+[AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) and AD-3426.
+
+TypeScript scans and the [code index](explorer.md#find-callers-and-tests-for-a-change)
+use the embedded TypeScript 7 compiler and its standard library. No Node installation
+or project compiler is required. Supply a valid tsconfig. Unsupported options
+stop the scan. Use the diagnostic codes to update the project configuration.
+
+The compiler selects the project files. Set `typescript_declarations = true`
+in `[scan]` to request the exported declarations and re-export aliases.
+The code index also selects test sources outside the tsconfig selection.
 
 The host limits the memory of each collector to 4 GiB ([AD-319](architecture/decisions/ad-319-a-collector-process-has-a-memory-limit-and-a-checked-adapter-version.md)).
 Linux limits address space and Windows limits committed memory. A collector that runs out of
@@ -151,7 +152,9 @@ memory gives an `execution_error` that names the limit. macOS has no memory limi
 
 ## Results
 
-Read `observation_complete`, `declared_rules` and `expectation_fulfilled` separately.
+The `--json` result of a verdict is a frame of the generated schema
+[`archkeel-core-frame-2`](../schema/archkeel-core-frame-2.schema.json); a refusal follows
+[`archkeel-core-refusal-1`](../schema/archkeel-core-refusal-1.schema.json) (AD-3428).
 Rule PASS needs completed scope evaluation and sufficient evidence; permission
 rows are DECLARATION. Known violations remain FAIL alongside UNKNOWNs. Report
 expectations are n/a. Filtering and baseline display do not change canonical facts.
@@ -174,18 +177,19 @@ Each JSON result starts with `command`, `outcome`, `status` and `exit_code`
 In JSON, a refusal has the field `refusal` with `kind` and `message`. A command refusal has no frame. A collection refusal or a failed file write keeps its frame. In text, it starts with `REFUSED:`.
 The result of a run that gave a frame also has `refusals`, which lists each refusal in order;
 `refusal` is the first. A run that could not write a file keeps its frame.
-With `--baseline`, exit 2 means that every UNKNOWN is accepted, so only a verdict of the core gives it.
-A refusal, and a baseline file that was not written, exit 1 with `--baseline` and 2 without
-it ([AD-731](architecture/decisions/ad-731-under-a-baseline-only-a-verdict-exits-2.md)).
+A core verdict exits 0, 1 or 3. A refusal, and a file that was not written, exit 2.
 A gap has `kind`, `subject` and `reason`. A rule kind without a port is UNKNOWN with the gap `rule_kind_not_ported`.
 
 <a id="core-only-architecture-gate"></a>
 
 ## The core path
 
-`archkeel validate` and `archkeel report` use `archkeel-core scan` and nothing else (AD-432, AD-422).
+`archkeel validate` and `archkeel report` use `archkeel-core scan` for Verification (AD-432, AD-422).
+They never draft configuration or Contract files. Run `archkeel init` when you want a draft.
+`--no-init` is accepted for compatibility and has no effect.
 The core reads the configuration and the Git state, collects the source and decides the architecture rules.
-The shell prints the frame. PASS exits 0, FAIL exits 1, and UNKNOWN or a refusal exits 2.
+The shell prints the frame. PASS and CONDITIONAL PASS exit 0, FAIL exits 1, and UNKNOWN exits 3.
+A refusal, inconsistent result or failed delivery exits 2. UNKNOWN is not a pass.
 The shell also compares the root, the commit and the dirty state of the frame with its request.
 A difference is a refusal. The rule rows are trusted to the located core binary.
 
@@ -194,9 +198,10 @@ A difference is a refusal. The rule rows are trusted to the located core binary.
 `validate --timings FILE` and `report --timings FILE` write the seconds of the phases of the core as one JSON file
 (`prepare`, `collect`, `validate`, `evaluate`, `render`, `join` for a system run, and `core_seconds`, measured with a
 monotonic clock, AD-878). `core_seconds` is the time inside the core, not the time of the whole command.
+`prepare` includes compiler-facts preparation when the scan needs it.
 Standard output, the verdict and the report do not change. A scan that the core refuses, also in one part of a system
 run, writes no file. `--timings` creates a new file and never replaces one: a name that exists (also as a link) is
-refused before the scan, and so is a name that `--output` or `--write-baseline` also names. Give each run a new
+refused before the scan, and so is a name that `--output` also names. Give each run a new
 name, for example `--timings "timings-$(date +%s).json"`.
 `report --json` gives the verdict frame as JSON, and `--text` gives the text summary.
 Neither stdout form is a complete `architecture.json` or an HTML report.
@@ -236,49 +241,12 @@ This safe file output requires POSIX directory handles; other platforms refuse f
 
 ### Baselines
 
-`validate --baseline PATH` compares the run with a baseline file. `validate --write-baseline PATH`
-writes the baseline of the run (schema 1.5.0). `PATH` names a regular file below the root, not an
-absolute or parent path. The two options cannot name the same file. Run `--write-baseline` once,
-review the file, and keep it in the repository.
-
-| What the run has against the file | State | Exit code |
-|---|---|---|
-| A violation, a gap or a budget that the file does not have, or a higher count | `drift` | 1 |
-| An accepted entry that the run no longer has, or a lower count (the file is stale) | `drift` | 1 |
-| The file is absent, outside the repository, damaged or unsorted | `invalid` | 1 |
-| No difference, and the run has at least one UNKNOWN | `current` | 2 |
-| No difference, and no UNKNOWN | `current` | 0 |
-| A refused part of the run (reply, contract, section, report), or a refused scan | `not_compared` | 1 |
-| `--write-baseline` on a run with a refused part: no file is written | `not_written` | 1 with `--baseline`, else the exit code of the run |
-
-The file lists each accepted UNKNOWN as `kind`, `subject` and `reason`, with a `count` above 1.
-A rule row has the rule id as subject, so a new rule that is UNKNOWN for an accepted cause is a new
-entry: write the file again and review the diff. A rule can have several causes, and the file lists
-all of them (schema 1.5.0, [AD-1330](architecture/decisions/ad-1330-a-baseline-keys-every-cause-of-a-rule.md)):
-resolving the first cause is a `gone` entry, never a new one. A file of schema 1.4.0 lists the first
-cause only and is compared on that cause; write it again once to get the full list. A collector gap is
-matched by its exact kind, subject and reason.
-There is no line, evidence id or digest, so an unrelated edit does not change an entry. An accepted
-UNKNOWN stays UNKNOWN: the rule row, the run status and the exit code keep the word, and the text
-says `accepted UNKNOWN entries`. UNKNOWN never exits 0. Accepted violations are known debt: they do
-not make the exit code 1.
-A file of schema 1.4.0 compares the budgets `cycle_edges`, `private_crossings`, `calls_unresolved`,
-`typing_positions` and `untyped_private_accesses`. A budget above its ceiling is `drift`, exit 1.
-A budget that the contract declares and the file lacks is also `drift`, exit 1. A budget that the
-run does not measure is the gap `budget.unmeasured`, exit 2. A file of schema 1.0.0 to 1.3.0 is
-read; it accepts no UNKNOWN, and its three call and typing budgets give
-`baseline.budget_of_older_schema`, exit 2. The status can read `FAIL` with exit 2: the status names
-the worst verdict, the exit code names the gate, and each violation of such a run is accepted
-([AD-1090](architecture/decisions/ad-1090-baseline-1-4-0-compares-the-three-call-and-type-budgets.md)).
-A run that declares `measurement_budgets` and compares with no baseline gets the row `budget.unknown`. The JSON result has a
-`baseline` object with `state`, `exit_code`, `accepted_unknowns`, `new`, `gone` and `gaps`
-([AD-546](architecture/decisions/ad-546-a-baseline-accepts-an-unknown-by-what-it-is-and-the-core-compares-it-both-ways.md)).
-
-A baseline of schema 1.0.0 to 1.3.0 comes from release 4.0.1. The text names that, prints the one
-command that writes it again (`archkeel validate --write-baseline <file>`), and says which parts the
-core does not read: the budgets `calls_unresolved`, `typing_positions` and `untyped_private_accesses`,
-and the amendment file of the project. The text and the page also show the call measure: how many
-calls the core resolved, with the percentage, and how many targets remain open. A proven violation yields FAIL even if another call has an open target.
+The violation baseline is retired in 5.0 (`--baseline`, `--write-baseline`, the baseline file and the
+`baseline` object of the result). The shell refuses both options by name with exit 2, and the core
+refuses the request fields as unknown. A rising measure used to fail against the baseline. The
+replacement is the verdicts of the rules themselves: the cycle rules, `file_size` and the coupling and
+facade budgets (`max_names`). A numeric ratchet is not carried into 5.0. The measurement budgets
+`declarations.measurement_budgets` are retired with it, because they had no value of their own.
 
 `check` always refuses and names each check it cannot run: its expectation, lock, Git and host checks need #1103.
 No failure falls back to Python.

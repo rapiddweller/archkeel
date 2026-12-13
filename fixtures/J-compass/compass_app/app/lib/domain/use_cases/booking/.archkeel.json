@@ -1,0 +1,81 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "domain-use-cases",
+  "responsibilities": [
+    "Resolve selected itinerary references into a persisted booking or shareable summary."
+  ],
+  "modules": [
+    "compass.domain.use_cases.booking.booking_create_use_case",
+    "compass.domain.use_cases.booking.booking_share_use_case"
+  ],
+  "requires": [
+    {
+      "component": "domain-models",
+      "rationale": "Booking operations consume the typed activity, booking, destination and itinerary values.",
+      "through": [],
+      "modules": [
+        "compass.domain.models.activity.activity",
+        "compass.domain.models.activity.activity.freezed",
+        "compass.domain.models.activity.activity.g",
+        "compass.domain.models.booking.booking",
+        "compass.domain.models.booking.booking.freezed",
+        "compass.domain.models.booking.booking.g",
+        "compass.domain.models.booking.booking_summary",
+        "compass.domain.models.booking.booking_summary.freezed",
+        "compass.domain.models.booking.booking_summary.g",
+        "compass.domain.models.continent.continent",
+        "compass.domain.models.continent.continent.freezed",
+        "compass.domain.models.continent.continent.g",
+        "compass.domain.models.destination.destination",
+        "compass.domain.models.destination.destination.freezed",
+        "compass.domain.models.destination.destination.g",
+        "compass.domain.models.itinerary_config.itinerary_config",
+        "compass.domain.models.itinerary_config.itinerary_config.freezed",
+        "compass.domain.models.itinerary_config.itinerary_config.g",
+        "compass.domain.models.user.user",
+        "compass.domain.models.user.user.freezed",
+        "compass.domain.models.user.user.g"
+      ]
+    },
+    {
+      "component": "data-repository-activity",
+      "rationale": "Use repository ports to resolve destinations and activities and persist completed bookings.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.activity.activity_repository"
+      ]
+    },
+    {
+      "component": "data-repository-booking",
+      "rationale": "Use repository ports to resolve destinations and activities and persist completed bookings.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.booking.booking_repository"
+      ]
+    },
+    {
+      "component": "data-repository-destination",
+      "rationale": "Use repository ports to resolve destinations and activities and persist completed bookings.",
+      "through": [],
+      "modules": [
+        "compass.data.repositories.destination.destination_repository"
+      ]
+    },
+    {
+      "component": "presentation-shared-ui",
+      "rationale": "Booking sharing uses the sample\u2019s shared date formatter.",
+      "through": [],
+      "modules": [
+        "compass.ui.core.ui.date_format_start_end"
+      ]
+    },
+    {
+      "component": "utilities-utilities",
+      "rationale": "Booking operations return the shared Result type.",
+      "through": [],
+      "modules": [
+        "compass.utils.result"
+      ]
+    }
+  ]
+}

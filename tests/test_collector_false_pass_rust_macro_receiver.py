@@ -48,21 +48,5 @@ def test_a_macro_can_hide_a_written_type(
         param = "input: &S"
     files = _plant(setup + f"pub fn f({param}) -> u8 {{ {cases[form]} }}\n")
     result, verdict = _check(tmp_path, core_binary, capsys, files)
-    assert verdict == "UNKNOWN", claims(result)
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        ITEMS + "pub fn f(s: &crate::c::S) -> u8 { items! { let _x = 1; } s.m(1) }\n",
-        HIDE
-        + "pub fn f(input: &crate::c::S) -> u8 { hide!(); let s: &crate::c::S = input; s.m(1) }\n",
-        'use crate::c::S;\npub fn f(input: &S) -> u8 { println!("ok"); '
-        "let s: &S = input; s.m(1) }\n",
-    ],
-)
-def test_a_safe_macro_keeps_the_receiver_proof(
-    tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str], source: str
-) -> None:
-    result, verdict = _check(tmp_path, core_binary, capsys, _plant(source))
+    # AD-2190, AD-3426: rustc expands the macro and binds the call, so the edge `a -> b` is proved.
     assert verdict == "FAIL", claims(result)

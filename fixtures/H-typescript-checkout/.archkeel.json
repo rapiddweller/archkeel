@@ -1,0 +1,30 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "checkout",
+  "responsibilities": [
+    "Hold the checkout HTTP boundary."
+  ],
+  "rules": [
+    {
+      "id": "CHECKOUT-REQUIRES",
+      "kind": "complete_requires",
+      "rationale": "Only the HTTP component uses the domain component.",
+      "provenance": [
+        "README.md"
+      ],
+      "decided_by": "architect"
+    },
+    {
+      "id": "CHECKOUT-DOMAIN-NO-HTTP",
+      "kind": "forbidden_dependency",
+      "source": "checkout.src.domain",
+      "target": "checkout.src.http",
+      "include_type_checking": true,
+      "rationale": "An HTTP request change must not determine a domain type.",
+      "provenance": [
+        "README.md"
+      ],
+      "decided_by": "architect"
+    }
+  ]
+}

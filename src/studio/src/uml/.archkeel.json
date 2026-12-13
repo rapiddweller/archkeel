@@ -1,0 +1,41 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "uml",
+  "responsibilities": [
+    "Draw every UML diagram of Studio on one shared board with one ELK layout: measured, declared and Target data. Place the cards directly with `elkjs`."
+  ],
+  "forbidden_responsibilities": [
+    "Request data, edit contracts or decide a verdict."
+  ],
+  "layer": "presentation",
+  "modules": [
+    "studio.src.studio.src.uml.EntityCard_x2e_tsx",
+    "studio.src.studio.src.uml.UmlBoard_x2e_tsx",
+    "studio.src.studio.src.uml.board_x2d_actions_x2e_ts",
+    "studio.src.studio.src.uml.declared_x2d_drawing_x2e_ts",
+    "studio.src.studio.src.uml.layout_x2d_engine_x2e_ts",
+    "studio.src.studio.src.uml.placement_x2e_ts",
+    "studio.src.studio.src.uml.uml_x2d_elements_x2e_tsx",
+    "studio.src.studio.src.uml.uml_x2d_geometry_x2e_ts",
+    "studio.src.studio.src.uml.uml_x2d_layout_x2e_ts",
+    "studio.src.studio.src.uml.use_x2d_placement_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "design-model",
+      "rationale": "Draw the interface model with its signatures and its notices.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.design_x2d_model.contracts_x2e_ts"
+      ]
+    },
+    {
+      "component": "model",
+      "rationale": "Name the item records of a card.",
+      "through": [],
+      "modules": [
+        "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
+      ]
+    }
+  ]
+}

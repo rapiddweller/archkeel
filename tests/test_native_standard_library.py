@@ -10,12 +10,15 @@ each CI runner.
 
 from __future__ import annotations
 
+import fractions
 import platform
+import random
+import statistics
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLE = ROOT / "native" / "facts" / "src" / "standard_library.txt"
+TABLE = ROOT / "src" / "native" / "facts" / "src" / "standard_library.txt"
 PYTHON = "archkeel-python-analyzer"
 
 
@@ -32,3 +35,20 @@ def _pinned(owner: str) -> set[str]:
 
 def test_the_pinned_list_is_the_standard_library_of_the_running_interpreter() -> None:
     assert _pinned(f"{PYTHON}@{_minor()}") == set(sys.stdlib_module_names)
+
+
+def test_pinned_type_names_are_public_classes_of_the_exact_interpreter() -> None:
+    table = TABLE.with_name("standard_types.txt")
+    lines = table.read_text(encoding="utf-8").splitlines()
+    assert lines == sorted(set(lines))
+    owner = f"{PYTHON}@{_minor()}"
+    exported = set()
+    for module in (fractions, random, statistics):
+        for name in module.__all__:
+            value = vars(module)[name]
+            if isinstance(value, type) and (value.__module__, value.__qualname__) == (
+                module.__name__,
+                name,
+            ):
+                exported.add(f"{owner} {module.__name__}:{name}")
+    assert {line for line in lines if line.startswith(f"{owner} ")} == exported

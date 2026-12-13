@@ -6,8 +6,8 @@
 import re
 from typing import NotRequired, TypedDict, TypeGuard
 
-_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
-_SYSTEMS = {"redis", "relational_database", "mongodb", "object_storage", "kafka", "rabbitmq"}
+STORY_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+_SYSTEM = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 _DIRECTIONS = {"reads", "writes", "reads_writes", "touches"}
 _KINDS = {
     "imports",
@@ -24,12 +24,16 @@ _KINDS = {
 }
 
 
-class _ExternalClaim(TypedDict):
+class ExternalClaim(TypedDict):
+    """A claim about a relation to an external system."""
+
     system: str
     direction: str
 
 
-class _Step(TypedDict):
+class StoryStep(TypedDict):
+    """A step in a story."""
+
     node: str
     note: NotRequired[str | None]
     title: NotRequired[str | None]
@@ -38,10 +42,12 @@ class _Step(TypedDict):
     kind: NotRequired[str | None]
     claim: NotRequired[bool]
     transition: NotRequired[str]
-    external: NotRequired[list[_ExternalClaim]]
+    external: NotRequired[list[ExternalClaim]]
 
 
-class _Chapter(TypedDict):
+class StoryChapter(TypedDict):
+    """A chapter in a story."""
+
     id: str
     title: str
 
@@ -49,21 +55,25 @@ class _Chapter(TypedDict):
 class _Story(TypedDict):
     id: str
     title: str
-    chapters: NotRequired[list[_Chapter]]
+    chapters: NotRequired[list[StoryChapter]]
 
 
-class _StorySnapshot(TypedDict):
+class StorySnapshot(TypedDict):
+    """The snapshot digests a story names."""
+
     source_digest: str
     contract_digest: str
 
 
-class _StorySpec(TypedDict):
+class StorySpec(TypedDict):
+    """The checked story specification."""
+
     schema_version: str
     title: str
-    snapshot: _StorySnapshot
+    snapshot: StorySnapshot
     nodes: list[str]
     story: _Story
-    steps: NotRequired[list[_Step]]
+    steps: NotRequired[list[StoryStep]]
 
 
 def _object(value: object, required: set[str], optional: set[str]) -> dict[str, object]:
@@ -126,7 +136,7 @@ def _steps(steps: list[object], nodes: list[str], ids: list[str]) -> None:
             if (
                 not isinstance(item["system"], str)
                 or not isinstance(item["direction"], str)
-                or item["system"] not in _SYSTEMS
+                or not _SYSTEM.fullmatch(item["system"])
                 or item["direction"] not in _DIRECTIONS
             ):
                 raise ValueError("invalid external system")
@@ -145,7 +155,7 @@ def _metadata(spec: dict[str, object]) -> None:
         _text(note)
 
 
-def _checked_spec(value: object) -> TypeGuard[_StorySpec]:
+def _checked_spec(value: object) -> TypeGuard[StorySpec]:
     if not isinstance(value, dict):
         return False
     spec = _object(
@@ -160,7 +170,7 @@ def _checked_spec(value: object) -> TypeGuard[_StorySpec]:
     _text(snap["source_digest"])
     _text(snap["contract_digest"])
     story = _object(spec["story"], {"id", "title"}, {"chapters"})
-    if not isinstance(story["id"], str) or not _ID.fullmatch(story["id"]):
+    if not isinstance(story["id"], str) or not STORY_ID_PATTERN.fullmatch(story["id"]):
         raise ValueError("invalid story id")
     _text(story["title"])
     chapters = story.get("chapters", [])
@@ -213,7 +223,32 @@ def _checked_spec(value: object) -> TypeGuard[_StorySpec]:
     return True
 
 
-def _validate(value: object) -> _StorySpec:
+def validate_story_spec(value: object) -> StorySpec:
+    """Validate a saved story specification."""
     if not _checked_spec(value):
         raise ValueError("invalid story fields")
     return value
+
+
+def build_spec(
+    story_id: str,
+    title: str,
+    identity: dict[str, str] | StorySnapshot,
+    steps: list[dict[str, str]],
+    chapters: list[dict[str, str]],
+) -> dict[str, object]:
+    """Build the same checked view specification for chat and MCP."""
+    if not 1 <= len(steps) <= 1000:
+        raise ValueError("A story needs 1 to 1000 steps")
+    return dict(
+        validate_story_spec(
+            {
+                "schema_version": "1.2.0",
+                "title": title,
+                "snapshot": identity,
+                "nodes": list(dict.fromkeys(step["node"] for step in steps)),
+                "steps": steps,
+                "story": {"id": story_id, "title": title, "chapters": chapters},
+            }
+        )
+    )

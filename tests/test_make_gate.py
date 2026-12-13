@@ -13,12 +13,39 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
-from areas import AREAS, area_of
 from timeout_support import run_bounded
 
+from tools.areas import AREAS, area_of
 from tools.ci_failure_collection import report
 
 ROOT = Path(__file__).parents[1]
+
+
+@pytest.mark.parametrize(
+    ("output", "status", "expected"),
+    [
+        ("error: compilation failed", 101, None),
+        ("", 0, "indexing_slicing: 0"),
+        ("src/lib.rs:1: warning: test", 0, "indexing_slicing: 1"),
+    ],
+)
+def test_native_report_keeps_clippy_status(
+    tmp_path: Path, output: str, status: int, expected: str | None
+) -> None:
+    cargo = tmp_path / "cargo"
+    cargo.write_text(f"#!/bin/sh\nprintf '%s\\n' '{output}'\nexit {status}\n")
+    cargo.chmod(0o755)
+    env = os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    result = subprocess.run(
+        ["make", "native-report"], cwd=ROOT, env=env, text=True, capture_output=True, check=False
+    )
+    if expected is None:
+        assert result.returncode != 0
+        assert "error: compilation failed" in result.stderr
+        assert "indexing_slicing: 0" not in result.stdout
+    else:
+        assert result.returncode == 0
+        assert expected in result.stdout
 
 
 def _jobs(workflow: str) -> dict[str, str]:
@@ -29,12 +56,11 @@ def _jobs(workflow: str) -> dict[str, str]:
 
 def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
     expected = {
-        "area-checks.yml": {"pull_request", "workflow_call", "workflow_dispatch"},
+        "area-checks.yml": {"workflow_call", "workflow_dispatch"},
         "ci.yml": {"push", "schedule", "workflow_dispatch"},
         "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
         "main-build.yml": {"workflow_dispatch"},
         "native-wheels.yml": {"workflow_call"},
-        "pages.yml": {"schedule", "workflow_dispatch"},
         "pr-gate.yml": {"pull_request", "workflow_dispatch"},
         "release.yml": {"push"},
         "windows-cache.yml": {"schedule", "workflow_dispatch"},
@@ -56,9 +82,12 @@ def test_pr_and_manual_runs_keep_their_base_commit() -> None:
     areas = (ROOT / ".github/workflows/area-checks.yml").read_text()
     assert gate.count("github.event.pull_request.base.sha || inputs.base") == 5
     assert "required: true" in gate.split("\npermissions:", 1)[0]
-    assert areas.count("inputs.base || github.event.pull_request.base.sha") == 12
-    for workflow in (gate, areas):
-        assert "types: [opened, synchronize, reopened]" in workflow.split("\npermissions:", 1)[0]
+    # The job `native-compiler` (AD-3421) reads the base in four places, as the job `native`
+    # does: 12 + 4.
+    assert areas.count("inputs.base || github.event.pull_request.base.sha") == 16
+    assert "types: [opened, synchronize, reopened]" in gate.split("\npermissions:", 1)[0]
+    assert "uses: ./.github/workflows/area-checks.yml" in gate
+    assert "base: ${{ github.event.pull_request.base.sha || inputs.base }}" in gate
 
 
 def test_failure_collection_lists_all_jobs_and_tests(tmp_path: Path) -> None:
@@ -144,8 +173,8 @@ def test_each_aggregate_needs_every_job_and_fails_closed(workflow: str, aggregat
     needs = re.search(r"needs: \[(.+)\]|needs:\n((?:      - .+\n)+)", body)
     assert needs is not None
     listed = re.findall(r"\w[\w-]*", needs[1] or needs[2])
-    # AD-462, AD-1223: the gallery and the main build publication are not required.
-    assert set(listed) == set(jobs) - {aggregate, "publish-gallery", "publish-main-build"}
+    # AD-1223: the main build publication is not required.
+    assert set(listed) == set(jobs) - {aggregate, "publish-main-build"}
     script = dedent(body.split("        run: |\n", 1)[1])
     ok = " ".join(["success"] * len(listed))
 
@@ -226,10 +255,12 @@ def test_every_test_file_belongs_to_one_area_and_ci_runs_every_area() -> None:
 
 def test_an_area_selects_only_its_files_and_fails_closed_when_empty() -> None:
     result, selected = _collected(
-        "--area=reports", "tests/test_report_gallery.py", "tests/test_skill.py"
+        "--area=reports", "tests/test_explorer_verification_query.py", "tests/test_skill.py"
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert selected and all(test.startswith("tests/test_report_gallery.py::") for test in selected)
+    assert selected and all(
+        test.startswith("tests/test_explorer_verification_query.py::") for test in selected
+    )
     result, _ = _collected("--area=CLI and core", "tests/test_skill.py")
     assert result.returncode == pytest.ExitCode.USAGE_ERROR, result.stdout + result.stderr
     assert "selects no tests" in result.stderr

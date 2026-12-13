@@ -32,7 +32,7 @@ and a swap of one public item for another also gave no FAIL. #1075 holds the mea
    - (c) Each declared `requires` follows one crate order. A base crate requires only a base
      crate of a lower level (facts, pytext, build, dart-grammar < snapshot, wire, store). The
      contract crate requires nothing. A chain crate requires a base crate or a lower chain crate.
-     Nothing requires the core or model-barrier. A collector requires only base crates. No crate
+     Nothing requires the core. A collector requires only base crates. No crate
      requires a collector of another crate. A crate outside the order fails. A
      `forbidden_dependency` that names a collector or a base crate keeps 27 to 65 more pair gaps
      (AD-357 point 5), so this test holds those directions until #1075 item 1.
