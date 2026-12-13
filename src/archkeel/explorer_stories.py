@@ -19,7 +19,15 @@ from .explorer.snapshot.store import open_snapshot
 from .explorer_queries import query
 from .explorer_story_evidence import _Location, _relation
 from .explorer_story_external import _external, _ExternalRow
-from .explorer_story_spec import _ID, _Chapter, _Step, _StorySnapshot, _StorySpec, _validate
+from .explorer_story_spec import (
+    _ID,
+    _build_spec,
+    _Chapter,
+    _Step,
+    _StorySnapshot,
+    _StorySpec,
+    _validate,
+)
 
 _LIMIT = 1_000_000
 
@@ -363,6 +371,15 @@ def list_stories(root: Path, snapshot: Path) -> list[dict[str, object]]:
             except (OSError, ValueError):
                 rows.append({"id": name, "title": name, "error": "story unavailable"})
     return [dict(row) for row in rows]
+
+
+def story_template(
+    root: Path, snapshot: Path, story_id: str, title: str, functions: list[str]
+) -> dict[str, object]:
+    """Bind the proposed path to the snapshot without saving it or assigning evidence."""
+    with open_snapshot(snapshot) as db:
+        identity, _ = _identity(db, root)
+    return _build_spec(story_id, title, identity, [{"node": name} for name in functions], [])
 
 
 def save_story(root: Path, snapshot: Path, spec: object) -> dict[str, object]:

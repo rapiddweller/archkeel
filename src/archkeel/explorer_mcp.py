@@ -38,6 +38,7 @@ from .explorer_mcp_session import (
 )
 from .explorer_queries import Row, query
 from .explorer_stories import list_stories, read_story, save_story
+from .explorer_stories import story_template as template
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -303,19 +304,10 @@ def _verdict_tools(
         return _rescan_call(active, root, fingerprint)
 
     rescan.__doc__ = _freshness_reason(active.mode, active.can_rescan())[1]
-    for operation in (
-        verdict,
-        verify,
-        findings,
-        unknowns,
-        windows,
-        rules,
-        proposals,
-        verification,
-        relationship_review,
-        rescan,
-    ):
+    for operation in (verdict, verify, findings, unknowns, windows, rules, proposals, verification):
         server.tool(operation)
+    server.tool(relationship_review)
+    server.tool(rescan)
     if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.can_rescan():
         server.tool(active.comparison)
     server.tool(rule_catalog)
@@ -332,13 +324,21 @@ def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         """Read and check a saved story against the active snapshot."""
         return read_story(root, active.current()[0], id)
 
+    def story_template(id: str, title: str, functions: list[str]) -> Row:
+        """Start with the entry function. Use qualified names from search in path order.
+        Add step notes, claim=true for interpretations, and external entries such as
+        {"system":"postgresql","direction":"reads"}. Send the result to story_save(spec).
+        """
+        return template(root, active.current()[0], id, title, functions)
+
     def story_save(spec: Row) -> Row:
-        """Save a story candidate and return its checked playback."""
+        """Create a new story from story_template and return its checked playback."""
         return save_story(root, active.current()[0], spec)
 
     server.tool(stories)
     server.tool(story_read)
-    if active.mode != _Mode.PINNED_SNAPSHOT:
+    if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM, _Mode.DISCOVERY):
+        server.tool(story_template)
         server.tool(story_save)
 
 

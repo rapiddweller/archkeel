@@ -3,7 +3,7 @@ import { SOURCE_LINES, type SourcePage } from "../inspector/SourceExcerpt.js";
 import { draftStory, fetchSource, fetchStories, fetchStory } from "../api/studio-api.js";
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
 
-const stepDelay = 4400;
+type Playback = "idle" | "overview" | "reading" | "drawing" | "single" | "paused" | "paused-single";
 
 interface StoryError {
   /** A new id for each error, so a repeated message shows again. */
@@ -21,6 +21,12 @@ export interface Story {
   screen: StoryScreen | null;
   error: StoryError | null;
   playing: boolean;
+  overview: boolean;
+  motion: "moving" | "paused" | null;
+  arrive(): void;
+  next(): void;
+  back(): void;
+  toggleOverview(): void;
   /** The element that a drafted story explains, or null. */
   context: string | null;
   /** True while a draft is requested, and the reason the last draft failed, if it did. */
@@ -55,18 +61,22 @@ function setStoryLink(id: string | null) {
 export function useStory(initialStory: string | null): Story {
   const [screen, setScreen] = useState<StoryScreen | null>(null);
   const [error, setError] = useState<StoryError | null>(null);
-  const [playing, setPlaying] = useState(false);
+  const [playback, setPlayback] = useState<Playback>("idle");
+  const paused = playback === "paused" || playback === "paused-single";
+  const moving = playback === "drawing" || playback === "single";
+  const playing = playback === "reading" || moving;
+  const overview = playback === "overview";
   const [context, setContext] = useState<string | null>(null);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [draftFailure, setDraftFailure] = useState<string | null>(null);
 
   function ask(next: Intent) {
-    setPlaying(false);
+    setPlayback("idle");
     setIntent(next);
   }
 
   function openStory(story: CheckedStory) {
-    setPlaying(false);
+    setPlayback("idle");
     setError(null);
     setDraftFailure(null);
     setStoryLink(story.id);
@@ -129,15 +139,23 @@ export function useStory(initialStory: string | null): Story {
       ? { ...current, index, source: null } : current);
   }
 
+  function select(index: number) {
+    if (!overview) setPlayback("idle");
+    go(index);
+  }
+
+  function arrive() {
+    if (!moving || screen?.kind !== "story") return;
+    go(screen.index + 1);
+    setPlayback(playback === "drawing" && screen.index + 2 < screen.story.steps.length ? "reading" : "idle");
+  }
+
   useEffect(() => {
-    if (!playing || screen?.kind !== "story" || screen.source) return;
-    if (screen.index + 1 >= screen.story.steps.length) {
-      setPlaying(false);
-      return;
-    }
-    const timer = setTimeout(() => go(screen.index + 1), stepDelay);
+    if (playback !== "reading" || screen?.kind !== "story") return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = setTimeout(() => setPlayback("drawing"), reduced ? 4400 : 2100);
     return () => clearTimeout(timer);
-  }, [playing, screen]);
+  }, [playback, screen]);
 
   useEffect(() => {
     if (initialStory) setIntent({ kind: "story", id: initialStory });
@@ -147,13 +165,33 @@ export function useStory(initialStory: string | null): Story {
     screen, error, playing, context, drafting: intent?.kind === "draft", draftFailure,
     openLibrary: selection => ask({ kind: "library", selection }),
     loadStory: id => ask({ kind: "story", id }),
-    go,
-    stop: () => setPlaying(false),
+    overview,
+    motion: moving ? "moving" : paused ? "paused" : null,
+    arrive,
+    go: select,
+    stop: () => { if (!overview) setPlayback("idle"); },
+    toggleOverview: () => setPlayback(overview ? "idle" : "overview"),
+    next() {
+      if (screen?.kind !== "story" || screen.index + 1 >= screen.story.steps.length) return;
+      if (overview || moving || paused || matchMedia("(prefers-reduced-motion: reduce)").matches)
+        select(screen.index + 1);
+      else {
+        setIntent(null);
+        setPlayback("single");
+      }
+    },
+    back() {
+      if (screen?.kind === "story") select(moving || paused ? screen.index : screen.index - 1);
+    },
     togglePlay() {
-      if (playing) setPlaying(false);
-      else if (screen?.kind === "story" && screen.story.steps.length >= 2) {
-        if (screen.index + 1 === screen.story.steps.length) go(0);
-        setPlaying(true);
+      if (screen?.kind !== "story" || screen.story.steps.length < 2) return;
+      if (moving) setPlayback(playback === "single" ? "paused-single" : "paused");
+      else if (paused) setPlayback(playback === "paused-single" ? "single" : "drawing");
+      else if (playing) setPlayback("idle");
+      else {
+        setIntent(null);
+        if (overview || screen.index + 1 === screen.story.steps.length) go(0);
+        setPlayback("reading");
       }
     },
     showSource: (reference, start) => ask({ kind: "source", reference, start, snapshot: screen?.kind === "story" ? screen.story.snapshot : undefined }),
@@ -163,7 +201,7 @@ export function useStory(initialStory: string | null): Story {
     },
     close() {
       setIntent(null);
-      setPlaying(false);
+      setPlayback("idle");
       setScreen(null);
       setError(null);
       setStoryLink(null);

@@ -1,10 +1,10 @@
-import type { StoryExternal, StoryStep } from "../model/story-model.js";
+import type { StoryExternal, StorySite, StoryStep } from "../model/story-model.js";
 
 type ProofMark = readonly [string, string];
 const unknownMark: ProofMark = ["?", "Unknown"];
 const proofMarks = new Map<string, ProofMark>([
   ["proven", ["✓", "Proven"]], ["claim", ["✎", "Claim"]], ["declared", ["◇", "Declared"]],
-  ["recorded", ["◇", "Recorded"]], ["resolved", ["◇", "Resolved"]],
+  ["recorded", ["◇", "Recorded"]], ["resolved", ["✓", "Resolved"]],
   ["unknown", unknownMark], ["missing", ["×", "Missing"]],
 ]);
 
@@ -23,31 +23,60 @@ export function storyStatus(steps: readonly StoryStep[], index: number): string 
   return [...counts].map(([status, count]) => `${count} ${proofMark(status)[1].toLowerCase()}`).join(" · ");
 }
 
-export function systemIcon(system: string): string {
-  if (["relational_database", "mongodb", "redis", "postgresql", "sqlite"].includes(system)) return "⛁";
-  if (["kafka", "rabbitmq"].includes(system)) return "⇄";
-  return "◇";
+const serviceNames = new Map([
+  ["postgresql", "PostgreSQL"], ["postgres", "PostgreSQL"], ["mongodb", "MongoDB"],
+  ["redis", "Redis"], ["sqlite", "SQLite"], ["relational_database", "SQL database"],
+  ["kafka", "Kafka"], ["rabbitmq", "RabbitMQ"], ["object_storage", "Object storage"],
+]);
+
+export function serviceName(system: StoryExternal): string {
+  return system.label && system.label !== system.system
+    ? system.label : serviceNames.get(system.system) ?? system.system;
+}
+
+function located(site: StorySite): boolean {
+  return Boolean((site.path ?? site.file)?.trim()) && (site.line ?? 0) > 0;
+}
+
+export function routeStyle(step: StoryStep): string {
+  if (step.status !== "resolved" && step.status !== "proven") return proofClass(step.status);
+  const call = !step.transition || step.transition === "call";
+  const checked = step.calls?.some(edge => edge.kind === "call" && edge.resolution === "resolved" &&
+    edge.target && edge.evidence?.some(site => site.role !== "declaration" && located(site)));
+  return call && checked ? "resolved" : "unknown";
+}
+
+export function observed(system: StoryExternal): boolean {
+  return system.status === "observed_call" && system.evidence.some(located);
+}
+
+function directed(system: StoryExternal): boolean {
+  return observed(system) && Boolean(system.direction_evidence?.some(located)) &&
+    (system.direction === "reads" || system.direction === "writes" || system.direction === "reads_writes");
+}
+
+export function serviceStyle(system: StoryExternal) {
+  if (system.status === "claim") return "claim";
+  return directed(system) && system.binding === "external" ? "observed" : "unknown";
 }
 
 const directions = new Map([
-  ["reads", "Reads · static"], ["writes", "Writes · static"], ["reads_writes", "Reads and writes · static"],
+  ["reads", "Reads"], ["writes", "Writes"], ["reads_writes", "Reads and writes"], ["touches", "Uses"],
 ]);
 
 export function storyDirection(system: StoryExternal): string {
-  if (!system.direction_evidence?.length) return "Direction unknown";
-  return directions.get(system.direction ?? "") ?? "Direction unknown";
+  const action = directions.get(system.direction ?? "");
+  if (system.status === "claim") return action ? action + " · Claim" : "Claim";
+  if (!directed(system) || !action)
+    return "Direction unknown";
+  return action + " · static";
 }
 
 const transitions = new Map([["return", "return"], ["process_request", "request"], ["process_response", "response"]]);
 export const transitionLabel = (transition: string | undefined) => transitions.get(transition ?? "");
 
-// An external system counts as observed only with static evidence. A claim without evidence is not drawn.
-export function observedSystems(step: StoryStep): StoryExternal[] {
-  return (step.external ?? []).filter(system => system.status === "observed_call" && system.evidence.length > 0);
-}
-
 export function systemLabel(system: StoryExternal): string {
-  return (system.label ?? system.system) + (system.binding === "unknown" ? " · binding unknown" : "");
+  return serviceName(system) + (observed(system) && system.binding !== "external" ? " · binding unknown" : "");
 }
 
 export function stepName(step: StoryStep): string {

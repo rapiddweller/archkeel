@@ -7,7 +7,7 @@ import re
 from typing import NotRequired, TypedDict, TypeGuard
 
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
-_SYSTEMS = {"redis", "relational_database", "mongodb", "object_storage", "kafka", "rabbitmq"}
+_SYSTEM = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 _DIRECTIONS = {"reads", "writes", "reads_writes", "touches"}
 _KINDS = {
     "imports",
@@ -126,7 +126,7 @@ def _steps(steps: list[object], nodes: list[str], ids: list[str]) -> None:
             if (
                 not isinstance(item["system"], str)
                 or not isinstance(item["direction"], str)
-                or item["system"] not in _SYSTEMS
+                or not _SYSTEM.fullmatch(item["system"])
                 or item["direction"] not in _DIRECTIONS
             ):
                 raise ValueError("invalid external system")
@@ -217,3 +217,27 @@ def _validate(value: object) -> _StorySpec:
     if not _checked_spec(value):
         raise ValueError("invalid story fields")
     return value
+
+
+def _build_spec(
+    story_id: str,
+    title: str,
+    identity: dict[str, str] | _StorySnapshot,
+    steps: list[dict[str, str]],
+    chapters: list[dict[str, str]],
+) -> dict[str, object]:
+    """Build the same checked view specification for chat and MCP."""
+    if not 1 <= len(steps) <= 1000:
+        raise ValueError("A story needs 1 to 1000 steps")
+    return dict(
+        _validate(
+            {
+                "schema_version": "1.2.0",
+                "title": title,
+                "snapshot": identity,
+                "nodes": list(dict.fromkeys(step["node"] for step in steps)),
+                "steps": steps,
+                "story": {"id": story_id, "title": title, "chapters": chapters},
+            }
+        )
+    )

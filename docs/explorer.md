@@ -136,25 +136,52 @@ contain known members. The native report retains its own layout and rule verdict
 
 ## Play a story
 
-Open **Scenarios**. The ArchKeel checkout includes six examples you can play immediately.
-They follow validation to its exit code, report generation to its HTML file, initialization to the
-contract files, skill installation to the agent instructions, Studio startup to the browser map,
-and an MCP client request to the returned map.
+Open **Scenarios** and select a saved story. Studio shows the first step.
+Select **Play story**. An arrow traces the path to the next function. When the arrow
+arrives, Studio shows the function, its services and its evidence. Each lane identifies
+a module from the snapshot.
+
+Use **Pause** and **Resume** to inspect an arrow in motion. **Next** plays one link.
+During a transition, **Skip** goes directly to the destination and **Back** cancels
+the transition. The right and left arrow keys do the same. If your system requests
+reduced motion, Studio changes steps without animation.
+
+Select **Full path** to see all steps. Select a function or service to inspect it.
+Use **Evidence** to hide or show the details. **Play story** restarts from the first
+step when you are in the full view or at the last step.
+
+| Line | Meaning |
+| --- | --- |
+| Solid | The snapshot supplies a resolved static call and its location. |
+| Dashed | The author interprets this link or proposes a service access. |
+| Dotted | Evidence is missing. A recorded call cannot prove a return or a process boundary. |
+
+The order comes from the author. A checked link cannot establish runtime order or data values.
 
 To draft a story, install the Codex CLI and sign in with `codex login`.
 Enter the flow you want to follow. The model proposes an ordered story
 from snapshot facts. Studio checks each step and saves the story under
-`.archkeel/stories/<id>.story.json`. Select **Play** once to follow the calls.
-Each lane represents a module. Each step names the function. Pause on a step
-to read the explanation and open its source. The cold-cache example follows the
-request from Python to Rust, the response back to Python, and the SQLite write.
-A dashed transition marks an unresolved link. A follow-up creates
-a separate story. Existing stories can be opened without a model connection.
+`.archkeel/stories/<id>.story.json`. Select **Play story** to follow the calls.
+A follow-up creates a separate story. You can play saved stories without a model connection.
 
 You can share stories and an optional narrative template at `.archkeel/templates/story.md`
 with Git. SQLite snapshots stay in the bounded user cache.
 
 ## Write a story
+
+### Create a story with MCP
+
+1. In a live or discovery session, use `search` and `relations` to select one call path.
+2. Call `story_template(id="order", title="Place an order", functions=["shop.api.submit", "shop.store.save"])`.
+   Replace the example names with qualified names from the snapshot. Put the entry function first.
+   The template keeps repeated steps and lists each node once. It binds the active digests without writing a file.
+3. Add a short `title` or `note` per step. For a proposed write, add
+   `"external": [{"system": "postgresql", "direction": "writes"}]` to the relevant step.
+4. Call `story_save(spec=template)` with the edited result. It checks each step and creates a new file.
+   If the snapshot changed, check the path again and request a new template.
+5. Use `story_read(id="order")` to check the saved story against the active snapshot.
+
+### Use the example file
 
 Run `archkeel skill install codex` or `archkeel skill install claude` in the repository.
 It creates `.archkeel/templates/story.md` and `.archkeel/templates/example.story.json`.
@@ -215,7 +242,7 @@ at most 4096 characters. A story holds at most 1000 nodes, steps and chapters.
 | `kind` | relationship kind | no | `imports`, `calls`, `references`, `inherits`, `realizes`, `mixes_in`, `creates`, `instance_of`, `owns`, `requires` or `publishes`. Not on the first step. |
 | `claim` | boolean | no | `true` for a transition that is not proven. Not on the first step. |
 | `transition` | text | no | `call` (default), `return`, `process_request` or `process_response`. The first step is `call`. |
-| `external` | list of `{ system, direction }` | no | `system`: `redis`, `relational_database`, `mongodb`, `object_storage`, `kafka` or `rabbitmq`. `direction`: `reads`, `writes`, `reads_writes` or `touches`. |
+| `external` | list of `{ system, direction }` | no | Use a service ID matching `[a-z0-9][a-z0-9_.-]{0,63}`, such as `redis`, `postgresql` or `mongodb`. Use one direction from `reads`, `writes`, `reads_writes` or `touches`. |
 Open the saved story in Studio and inspect its checked statuses. A claim is not a proven call.
 
 ## Connect an agent
@@ -318,7 +345,7 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 ### Tools and query limits
 
 Call `session_info()` for the tools registered in this session. A pinned
-session has no `story_save`, `contract_edit` or `contract_edit_schema`.
+session has no `story_template`, `story_save`, `contract_edit` or `contract_edit_schema`.
 The read tools `contract_read` and `contract_revision` still read the live
 worktree. In writable sessions, inspect `contract_edit_schema(op="add_grant")`
 for the nested request fields. The Writer decides whether an edit is valid.
