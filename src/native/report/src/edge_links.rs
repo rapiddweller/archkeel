@@ -6,42 +6,49 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_eval::{CycleStep, Outcome, Violation};
+use archkeel_eval::{Cited, CycleStep, Outcome, Violation};
 
 pub(crate) type Links = BTreeMap<String, BTreeSet<String>>;
 
 pub(crate) fn add(links: &mut Links, outcome: &Outcome) {
     for violation in outcome.violations() {
-        let imports: Vec<&str> = match violation {
+        let rule = outcome.rule();
+        match violation {
             Violation::OutsideScope { cited, .. }
             | Violation::Undeclared { cited, .. }
             | Violation::Forbidden { cited, .. }
             | Violation::Peer { cited, .. }
             | Violation::Unrequired { cited, .. }
-            | Violation::PrivateImport { cited, .. } => cited.import().into_iter().collect(),
-            Violation::Publication(found) => found.cited.import().into_iter().collect(),
-            Violation::Cycle(cycle) => cycle.facts.iter().map(String::as_str).collect(),
+            | Violation::PrivateImport { cited, .. } => link_cited(links, cited, rule),
+            Violation::Publication(found) => link_cited(links, &found.cited, rule),
+            Violation::Cycle(cycle) => {
+                for import in &cycle.facts {
+                    link(links, import, rule);
+                }
+            }
             Violation::Unassigned { .. }
             | Violation::FileSize(_)
             | Violation::SignatureMismatch(_)
             | Violation::NotAllowedChild { .. }
             | Violation::OuterLayer(_)
             | Violation::Construct(_)
-            | Violation::UnusedPublic(_) => Vec::new(),
-        };
+            | Violation::UnusedPublic(_) => {}
+        }
         let hops: &[CycleStep] = match violation {
             Violation::Forbidden { chain, .. } => chain,
             _ => &[],
         };
-        let rule = outcome.rule();
-        for import in imports {
-            link(links, import, rule);
-        }
         for step in hops {
             for import in &step.imports {
                 link(links, import, rule);
             }
         }
+    }
+}
+
+fn link_cited(links: &mut Links, cited: &Cited, rule: &str) {
+    if let Some(import) = cited.import() {
+        link(links, import, rule);
     }
 }
 

@@ -556,7 +556,7 @@
     },
     {
       "component": "native-eval",
-      "rationale": "report reads rule shapes from eval metadata to build explain sections.",
+      "rationale": "report reads rule shapes from eval metadata to build explain sections. It reports violations and their cited imports and evidence through the read-only methods of Cited.",
       "decided_by": "agent",
       "through": [
         "metadata.shape"
