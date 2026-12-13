@@ -40,6 +40,8 @@ pub(super) fn one(
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
         comments: ignores::Comments::new(module.text(), crate::parse::comments(module.text())),
+        dispatch_tables: HashSet::new(),
+        dispatch_results: HashSet::new(),
     };
     walk.rows.hide_by_import(&walk.aliases);
     for comment in crate::parse::comments(module.text()) {
@@ -96,6 +98,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        self.dictionary_dispatch(stmt);
         if matches!(stmt, Stmt::Assert(_)) {
             self.rows.record(
                 stmt,
@@ -164,6 +167,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             _ => {}
         }
         if let Expr::Call(call) = expr {
+            self.dictionary_call(expr, call);
             self.call(expr, call);
         }
         if let Expr::Compare(node) = expr {

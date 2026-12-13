@@ -1,0 +1,120 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Check string-driven selection through the Python rule."""
+
+from pathlib import Path
+
+import pytest
+from test_cli_native_python_imports import rows
+from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'def dispatch(kind):\n    return 1 if kind == "client" else 0\n',
+        'def dispatch(mode):\n    match mode:\n        case "fast": return 1\n    return 0\n',
+        'def dispatch(value):\n    return 1 if value in {"a", "b"} else 0\n',
+        'def dispatch(value):\n    return 1 if value.value == "a" else 0\n',
+        (
+            'def dispatch(value):\n    table = {"a": 1, "b": 2}\n'
+            "    result = table.get(value)\n    if result: return result\n    return 0\n"
+        ),
+        (
+            'def dispatch(value):\n    table = {"a": 1, "b": 2}\n'
+            "    result = table[value]\n    if result: return result\n    return 0\n"
+        ),
+        (
+            'def dispatch(value):\n    table = {"a": 1, "b": 2}\n'
+            "    result = table.get(value)\n    if result == 1: return 1\n    return 0\n"
+        ),
+        (
+            'def dispatch(value):\n    table = {"a": lambda: 1, "b": lambda: 2}\n'
+            "    return table[value]()\n"
+        ),
+        (
+            'table = {"a": lambda: 1, "b": lambda: 2}\n'
+            "def dispatch(value):\n    return table[value]()\n"
+        ),
+        (
+            'def dispatch(value):\n    table = {"a": lambda: 1, "b": lambda: 2}\n'
+            "    handler = table[value]\n    return handler()\n"
+        ),
+    ],
+)
+def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, source: str) -> None:
+    compile(source, "counterexample.py", "exec")
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'data = {"a": 1, "b": 2}\n',
+        (
+            'def use(value):\n    table = {"a": 1}\n    table = {1: 1}\n'
+            "    if table.get(value): return 1\n"
+        ),
+    ],
+)
+def test_literal_dictionary_data_alone_is_not_dispatch(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "PASS"
+
+
+def test_a_registered_audit_hook_does_not_prove_its_caller(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = (
+        "import sys\n"
+        "def audit(event, args):\n    if event == 'open': return 1\n    return 0\n"
+        "sys.addaudithook(audit)\n"
+    )
+    compile(source, "counterexample.py", "exec")
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
+
+
+def test_dictionary_dispatch_with_repeated_local_names(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        'def first(value):\n    table = {"a": 1}\n    result = table.get(value)\n'
+        "    if result: return 1\n    return 0\n"
+        'def second(value):\n    table = {"b": 2}\n    result = table.get(value)\n'
+        "    if result: return 2\n    return 0\n"
+    )
+    compile(source, "counterexample.py", "exec")
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
+
+
+@pytest.mark.xfail(strict=True, reason="Conditional rebindings are not joined across branches")
+def test_dictionary_dispatch_after_conditional_rebinding(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = (
+        'def dispatch(value, flag):\n    table = {"a": 1}\n'
+        "    if flag:\n        table = {1: 1}\n"
+        "    result = table.get(value)\n    if result: return 1\n    return 0\n"
+    )
+    compile(source, "counterexample.py", "exec")
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] in {"FAIL", "UNKNOWN"}

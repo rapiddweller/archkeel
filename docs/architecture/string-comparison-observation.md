@@ -31,6 +31,10 @@ keeps the guard a site. Each pair of a chain is read alone. `"" == x == "foo"` i
 because of its second pair. `a == "" == b` has no site. There are no other exemptions for
 entry points, parsers or tests in scope.
 
+A literal-keyed dictionary can also select behavior without a comparison. The survey records
+a dynamic lookup that feeds a branch or a call when it can follow the written bindings.
+Conditional rebinding can hide such a selection; see [known limits](../known-limits.md).
+
 The survey does not execute code. A call such as `parse("ready")` alone
 contains no comparison. Unresolved comparisons with named constants,
 unresolved membership, and references to comparison methods can keep the

@@ -6,7 +6,8 @@
 
 use archkeel_facts::vocab::ConstructForm;
 use archkeel_facts::ConstructFact;
-use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement};
+use ruff_python_ast::visitor::{self, Visitor};
+use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt};
 use ruff_text_size::Ranged;
 
 use super::super::walk::Walk;
@@ -68,6 +69,102 @@ fn known_non_binding(expr: &Expr) -> bool {
 }
 
 impl Walk<'_> {
+    pub(super) fn dictionary_dispatch(&mut self, stmt: &Stmt) {
+        if let Stmt::Assign(assign) = stmt {
+            let [Expr::Name(target)] = assign.targets.as_slice() else {
+                return;
+            };
+            let key = (self.rows.owner.clone(), target.id.to_string());
+            let table = matches!(&*assign.value, Expr::Dict(_) if literal_member(&assign.value));
+            let result = self.dictionary_lookup(&assign.value);
+            self.dispatch_tables.remove(&key);
+            self.dispatch_results.remove(&key);
+            if table {
+                self.dispatch_tables.insert(key);
+            } else if result {
+                self.dispatch_results.insert(key);
+            }
+        } else if let Stmt::If(node) = stmt {
+            if self.dictionary_condition(&node.test) {
+                self.dictionary_site(node);
+            }
+        }
+    }
+
+    pub(super) fn dictionary_call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
+        if self.dictionary_lookup(&call.func)
+            || matches!(&*call.func, Expr::Name(name) if self.dispatch_results.contains(
+                &(self.rows.owner.clone(), name.id.to_string())
+            ))
+        {
+            self.dictionary_site(expr);
+        }
+    }
+
+    fn dictionary_site(&mut self, node: &impl Ranged) {
+        let name = Construct::StringLiteralCompare.word();
+        self.rows.record(
+            node,
+            name,
+            name,
+            ConstructFact::StringLiteralCompare(self.rows.data(name)),
+        );
+    }
+
+    fn dictionary_condition(&self, condition: &Expr) -> bool {
+        struct Selection<'a, 'b> {
+            walk: &'a Walk<'b>,
+            found: bool,
+        }
+        impl<'a> Visitor<'a> for Selection<'_, '_> {
+            fn visit_expr(&mut self, expr: &'a Expr) {
+                self.found |= self.walk.dictionary_lookup(expr)
+                    || matches!(expr, Expr::Name(name) if self.walk.dispatch_results.contains(
+                        &(self.walk.rows.owner.clone(), name.id.to_string())
+                    ));
+                visitor::walk_expr(self, expr);
+            }
+        }
+        let mut selection = Selection {
+            walk: self,
+            found: false,
+        };
+        selection.visit_expr(condition);
+        selection.found
+    }
+
+    fn dictionary_lookup(&self, expr: &Expr) -> bool {
+        let (table, key) = match expr {
+            Expr::Subscript(node) => (&*node.value, &*node.slice),
+            Expr::Call(node) => {
+                let Expr::Attribute(attr) = &*node.func else {
+                    return false;
+                };
+                let Some(key) = node.arguments.args.first() else {
+                    return false;
+                };
+                if attr.attr.as_str() != "get" {
+                    return false;
+                }
+                (&*attr.value, key)
+            }
+            _ => return false,
+        };
+        !text(key)
+            && match table {
+                Expr::Dict(_) => literal_member(table),
+                Expr::Name(name) => {
+                    self.dispatch_tables
+                        .contains(&(self.rows.owner.clone(), name.id.to_string()))
+                        || (self.binders.count(name.id.as_str()) == Some(1)
+                            && self
+                                .dispatch_tables
+                                .contains(&(self.rows.module.name.clone(), name.id.to_string())))
+                }
+                _ => false,
+            }
+    }
+
     fn written_comparison(&mut self, node: &impl Ranged, form: ConstructForm) {
         let name = Construct::StringLiteralCompare.word();
         let mut data = self.rows.data(name);

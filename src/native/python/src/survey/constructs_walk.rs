@@ -20,4 +20,6 @@ pub(super) struct Walk<'a> {
     /// The callee of each recorded site has no hidden use (#1537).
     pub(super) consumed: HashSet<(usize, usize)>,
     pub(super) comments: ignores::Comments,
+    pub(super) dispatch_tables: HashSet<(String, String)>,
+    pub(super) dispatch_results: HashSet<(String, String)>,
 }

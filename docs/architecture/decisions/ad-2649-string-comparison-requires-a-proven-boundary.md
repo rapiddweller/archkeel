@@ -1,0 +1,32 @@
+# AD-2649: String comparison requires a proven boundary
+
+Status: accepted. Addresses #2649. Updates AD-3910.
+
+## Decision
+
+The Python string comparison rule finds written string-driven selection. A literal value alone
+does not establish that a comparison belongs to a protocol rather than a domain.
+
+| Candidate | Decision | Reason |
+|---|---|---|
+| `__name__ == "__main__"` | Accept the existing entry guard. | It names Python's module entry point when the module has no binder for `__name__`. Other comparisons remain findings. |
+| `sys.platform` or `os.name` | Reject an automatic exemption. | A written attribute does not prove that the name still refers to the standard module or that the attribute is unchanged. |
+| An audit hook's event parameter | Reject an automatic exemption. | Registration does not prove that every call to the function comes from the audit system. |
+| `"-"`, paths and JSON keys | Reject a new automatic exemption. | The same value can select a domain case. |
+
+Consumers change code or use an exact window approval for protocol comparisons the survey cannot
+prove safe. A variable named `platform` is not proof of a standard-library value. A comparison
+of `__name__` with `"worker"` remains a finding.
+
+The existing empty-string exemption in AD-3910 is unchanged. Whether an empty string can select a
+domain case is an open question for a separate decision.
+
+Literal-keyed dictionaries can also select behavior without a written comparison. The rule must
+not report PASS when such a selection drives a branch.
+
+## Checks and limits
+
+The Python collector and `tests/test_cli_python_profile_limits.py` exercise the boundary and
+`tests/test_cli_python_string_dispatch.py` checks dictionary dispatch. The collector does not
+execute Python or establish arbitrary run-time value flow. Conditional rebinding can still hide
+dispatch; `docs/known-limits.md` records the probe. This decision does not change TypeScript.
