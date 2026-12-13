@@ -335,6 +335,14 @@ of a kind that the collector proves only in part reports nothing while it judges
 
 See the [language recipes](recipes.md) for ports, launch wiring and dispatch limits.
 
+`signature_conformity` compares the declared signature of an operation with the written annotation
+text. It compares builtin types, `optional`, `list`, `map` and `tuple`. It does not compare a
+declared named type (`opaque`, `record`, `alias`) with the annotation. A named type in a
+signature is `UNKNOWN` for Python, and the `binding` of that type is not read. A wrong `binding`
+therefore gives the same verdict as a right one. Without the rule, the gap
+`hygiene:S8 signature conformity` holds the run. See
+[a type binding is not checked against signatures](known-limits.md#a-type-binding-is-not-checked-against-signatures).
+
 Contract **3.6.0** adds exact caller-scoped `interface_boundary.module_object_grants`.
 A grant permits only a proven module-object import; named symbols still use the
 component's existing `public` list. See [module-object grants](architecture/module-object-grants.md)
