@@ -349,7 +349,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &imports,
         (&sole_binders, &ambiguous),
         read,
-        &outside.shadows,
+        (&outside.shadows, &stdlib),
         &mut evidence,
     );
     let (source_call_candidates, navigation_complete) = if prepared.navigation {

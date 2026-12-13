@@ -4,6 +4,7 @@
 
 //! The written `Any` names in an annotation.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::module::builtin_roles::{self, Role};
@@ -63,14 +64,42 @@ struct Walk<'a> {
 type Bound = (String, String, Option<TextRange>);
 
 pub(super) struct Types<'a> {
-    pub(super) checked: HashSet<String>,
+    /// The qualified names that the project proves are no `Any`: classes, aliases, type variables.
+    pub(super) checked: &'a RefCell<HashSet<String>>,
+    pub(super) stdlib: &'a HashSet<&'a str>,
     pub(super) names: Names<'a>,
     pub(super) context: &'a crate::survey::declared::Context<'a>,
     pub(super) shadows: &'a crate::survey::hazards_split::RootShadows,
 }
 
+/// The names of two packages that the CE reads often and whose objects are classes or aliases
+/// without `Any`. No other third-party name is read: the survey does not read the package.
+const THIRD_PARTY: &[&str] = &[
+    "pydantic.BaseModel",
+    "pydantic.RootModel",
+    "pydantic.ConfigDict",
+    "pydantic.FieldInfo",
+    "pydantic.fields.FieldInfo",
+    "pydantic.StrictStr",
+    "pydantic.StrictInt",
+    "pydantic.StrictFloat",
+    "pydantic.StrictBool",
+    "pydantic.StrictBytes",
+    "pydantic.JsonValue",
+    "pydantic.TypeAdapter",
+    "pydantic.ValidationError",
+    "pydantic.SerializationInfo",
+    "pydantic.SerializerFunctionWrapHandler",
+    "pydantic_core.ErrorDetails",
+    "pydantic_core.PydanticCustomError",
+    "pydantic_core.ValidationError",
+    "lxml.etree._Element",
+    "lxml.etree._ElementTree",
+    "lxml.etree.XMLSyntaxError",
+];
+
 impl Types<'_> {
-    fn binding(&self, expr: &Expr, binders: &Binders) -> Option<String> {
+    pub(super) fn binding(&self, expr: &Expr, binders: &Binders) -> Option<String> {
         let root = match expr {
             Expr::Attribute(attr) => &*attr.value,
             _ => expr,
@@ -102,21 +131,29 @@ impl Types<'_> {
         let Some(target) = self.binding(expr, binders) else {
             return false;
         };
-        if self.checked.contains(&target) {
+        if self.checked.borrow().contains(&target) {
             return true;
         }
         let Some((module, symbol)) = target.rsplit_once('.') else {
             return false;
         };
-        if self
-            .context
-            .resolve(symbol, module, &HashSet::new())
-            .is_some_and(|(_, sym)| sym.plain_class)
+        if let Some((defined, sym)) = self.context.resolve(symbol, module, &HashSet::new()) {
+            if sym.plain_class || self.checked.borrow().contains(&defined) {
+                return true;
+            }
+        }
+        let root = crate::module::first_part(&target);
+        if self.shadows.shadows(root) {
+            return false;
+        }
+        // No name of the standard library is `Any`, but the modules that declare or re-export it.
+        if self.stdlib.contains(root)
+            && !matches!(root, "typing" | "typing_extensions" | "_typeshed")
         {
             return true;
         }
-        if self.shadows.shadows(crate::module::first_part(&target)) {
-            return false;
+        if THIRD_PARTY.contains(&target.as_str()) {
+            return true;
         }
         if shapes::collection(&target).is_some() {
             return true;
@@ -142,6 +179,9 @@ impl Types<'_> {
                     | "TypeIs"
                     | "Concatenate"
                     | "LiteralString"
+                    | "SupportsIndex"
+                    | "SupportsInt"
+                    | "SupportsFloat"
             ) | (
                 "collections.abc",
                 "Callable"

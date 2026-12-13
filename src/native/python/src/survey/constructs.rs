@@ -26,6 +26,11 @@ mod imports;
 mod nodes;
 #[path = "constructs_placeholder.rs"]
 mod placeholder;
+#[path = "constructs_proven.rs"]
+mod proven;
+#[cfg(test)]
+#[path = "constructs_proven_tests.rs"]
+mod proven_tests;
 #[path = "constructs_records.rs"]
 mod records;
 #[path = "constructs_walk.rs"]
@@ -40,7 +45,7 @@ pub(super) fn collect(
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     all_inputs_read: bool,
-    shadows: &super::hazards_split::RootShadows,
+    (shadows, stdlib): (&super::hazards_split::RootShadows, &HashSet<&str>),
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut records = Vec::new();
@@ -48,15 +53,22 @@ pub(super) fn collect(
     let mut support = Support::start();
     let by_module = shapes::imports_by_module(imports);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
-    for ((module, binders), bound) in modules.iter().zip(binders).zip(bounds) {
-        let names = shapes::module_names(module, binders, bound, &by_module, sets);
-        let decisions = declarations::decisions(module, binders, &names);
-        let types = annotation::Types {
-            names,
+    let checked = std::cell::RefCell::new(HashSet::new());
+    let types: Vec<_> = modules
+        .iter()
+        .zip(binders)
+        .zip(bounds)
+        .map(|((module, binders), bound)| annotation::Types {
+            names: shapes::module_names(module, binders, bound, &by_module, sets),
             context,
             shadows,
-            checked: HashSet::new(),
-        };
+            checked: &checked,
+            stdlib,
+        })
+        .collect();
+    proven::prove(modules, binders, &types);
+    for ((module, binders), types) in modules.iter().zip(binders).zip(types) {
+        let decisions = declarations::decisions(module, binders, &types.names);
         let mut found = nodes::one(module, binders, types, evidence);
         let (placeholders, coverage) = placeholder::collect(module, evidence, &decisions);
         found.records.extend(placeholders);
