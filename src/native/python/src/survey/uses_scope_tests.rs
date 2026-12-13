@@ -340,15 +340,21 @@ fn a_third_module_can_reach_the_class_through_another_binding() {
     }));
 }
 
+/// True when the last attribute write of the text (`x.name ...`) is a window: the gap sits on
+/// that line, so a gap on another line cannot stand in for it.
 fn writer_window(writer: &str) -> bool {
+    let at = writer.rfind(".x ").expect("a write on the attribute x");
+    let line = i64::try_from(writer[..at].matches('\n').count() + 1).unwrap();
     let found = surveyed(&[
         ("src/app/lib.py", "class Store: pass\n"),
         ("src/app/writer.py", writer),
     ]);
     found.unknowns.iter().any(|gap| {
+        let data = gap.data.data();
         (gap.title.contains("module namespace can change")
             || gap.title.contains("own-state not proven"))
-            && gap.data.data().file.as_deref() == Some("src/app/writer.py")
+            && data.file.as_deref() == Some("src/app/writer.py")
+            && data.line == Some(line)
     })
 }
 
@@ -374,7 +380,7 @@ fn a_write_on_a_fresh_local_instance_is_own_state() {
         ),
         // The write sits in a nested scope: the receiver is a closure variable.
         ("def f():\n    box = Local()\n    def g():\n        box.x = 1\n    g()\n", true),
-        ("def f():\n    box = Local()\n    return lambda: setattr(box, 'x', 1)\n", true),
+        ("def f():\n    box = Local()\n    return [0 for box.x in [1]]\n", true),
         ("box = Local()\nbox.x = 1\n", true),
         ("def f():\n    global box\n    box = Local()\n    box.x = 1\n", true),
         // The class name is shadowed in the function.
@@ -440,5 +446,67 @@ fn a_foreign_receiver_in_a_method_keeps_the_window() {
         "from app.lib import Store\nclass Local:\n    def __new__(cls):\n        obj = Store()\n        obj.x = 1\n        return obj\n",
     ] {
         assert!(writer_window(writer), "{writer}");
+    }
+}
+
+// The class or the receiver can be replaced without a visible store (AD-3647).
+#[test]
+fn a_hidden_rebind_of_the_class_or_the_receiver_keeps_the_write_open() {
+    let head = "from app.lib import Store\nclass Local: pass\n";
+    let write = "def f():\n    box = Local()\n    box.x = 1\n";
+    for (before, after) in [
+        // A namespace store replaces the class name.
+        ("", "globals()[\"Local\"] = Store\n"),
+        ("", "vars()[\"Local\"] = Store\n"),
+        ("", "exec(\"Local = Store\")\n"),
+        (
+            "",
+            "import sys\nsys.modules[__name__].__dict__[\"Local\"] = Store\n",
+        ),
+    ] {
+        let writer = format!("{head}{before}{write}{after}");
+        assert!(writer_window(&writer), "{writer}");
+    }
+    // A default or an annotation of a method runs in the class body: `x` becomes a class
+    // attribute that another module computes.
+    for method in [
+        "def m(self, v=(x := Store())): pass",
+        "def m(self, *, v=(x := Store())): pass",
+    ] {
+        let writer = format!("from app.lib import Store\nclass Local:\n    {method}\n{write}");
+        assert!(writer_window(&writer), "{writer}");
+    }
+    // Inside a class, `__box` and `_C__box` are one local.
+    for body in [
+        "__box = Local()\n        _C__box = Store()\n        __box.x = 1\n",
+        "_C__box = Local()\n        __box = Store()\n        _C__box.x = 1\n",
+        "__box = Local()\n        __box.x = 1\n",
+    ] {
+        let writer = format!("{head}class C:\n    def m(self):\n        {body}");
+        assert!(writer_window(&writer), "{writer}");
+    }
+}
+
+// The collector already refuses a module whose annotation binds a name: the class stays unread.
+#[test]
+fn an_annotation_that_binds_a_class_attribute_is_not_analyzed() {
+    for method in [
+        "def m(self, v: (x := Store())): pass",
+        "def m(self) -> (x := Store()): pass",
+    ] {
+        let writer = format!(
+            "from app.lib import Store\nclass Local:\n    {method}\ndef f():\n    box = Local()\n    box.x = 1\n"
+        );
+        let found = surveyed(&[
+            ("src/app/lib.py", "class Store: pass\n"),
+            ("src/app/writer.py", &writer),
+        ]);
+        assert!(
+            found
+                .unknowns
+                .iter()
+                .any(|gap| gap.title.contains("could not be analyzed")),
+            "{writer}"
+        );
     }
 }

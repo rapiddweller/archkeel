@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Comprehension, ExceptHandler, Expr, Parameters, Pattern, Stmt};
 
-use super::module_rebinds::nonlocal_names;
+use super::module_names::{nonlocal_names, parameter_names, private};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -68,7 +68,7 @@ impl Scope {
         for stmt in body {
             binds.visit_stmt(stmt);
         }
-        if kind == Kind::Function {
+        if kind == Kind::Function && !binds.built.is_empty() {
             binds.rebound = nonlocal_names(body);
         }
         if let Some(parameters) = parameters {
@@ -277,17 +277,6 @@ fn owner(stack: &[Scope], name: &str) -> Option<usize> {
     None
 }
 
-fn parameter_names(parameters: &Parameters) -> impl Iterator<Item = String> + '_ {
-    let plain = (parameters.posonlyargs.iter())
-        .chain(&parameters.args)
-        .chain(&parameters.kwonlyargs)
-        .map(|p| p.parameter.name.to_string());
-    let star = (parameters.vararg.iter())
-        .chain(&parameters.kwarg)
-        .map(|p| p.name.to_string());
-    plain.chain(star)
-}
-
 /// The names that the statements of one scope bind; a nested scope is not read.
 #[derive(Default)]
 struct Binds {
@@ -314,11 +303,21 @@ impl Binds {
     }
 
     fn scope(self, kind: Kind) -> Scope {
+        // One private spelling in the scope can name any other local of it.
+        let spelled = (self.stores.keys().chain(&self.global).chain(&self.nonlocal)).chain(
+            self.imported
+                .keys()
+                .chain(&self.rebound)
+                .chain(&self.parameters),
+        );
+        let mangled = spelled.into_iter().any(|name| private(name));
         let constructed = self
             .built
             .into_iter()
-            .filter(|(name, _)| {
+            .filter(|(name, class)| {
                 kind == Kind::Function
+                    && !mangled
+                    && !private(class)
                     && self.stores.get(name) == Some(&1)
                     && !self.imported.contains_key(name)
                     && !self.parameters.contains(name)

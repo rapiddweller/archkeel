@@ -9,6 +9,9 @@ a loop target or a walrus must not bind `box` again. A nested function or a comp
 `Class` must be a plain class at the module level that the scan proves bounded (AD-2260 rule 6).
 It must also be constructible: no decorator, metaclass or foreign base, and no `__new__`.
 The class body holds only plain methods and literal values. This leaves no descriptor of another module.
+A method header has no default value, and its annotations are only names or texts, because a header runs in the class body.
+The module must not read `globals()`, `vars()` or `locals()`, run `exec`, `eval` or `compile`, or store through a namespace.
+A function with a private spelling (`__name` without a trailing `__`) has no fresh instance, because the class can mangle two spellings into one local.
 The module must not store `__new__`, `__class__`, `__setattr__`, `__delattr__` or `__bases__` on any value.
 
 Every other write stays a window. This rule leaves these classes open: dataclasses,

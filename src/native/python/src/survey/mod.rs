@@ -45,7 +45,7 @@ mod http_routes;
 mod imports;
 mod layout;
 mod literal;
-mod module_rebinds;
+mod module_names;
 mod module_scopes;
 mod module_uses;
 mod namespace;
