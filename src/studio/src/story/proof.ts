@@ -19,7 +19,10 @@ export function proofClass(status: string): string {
 
 export function storyStatus(steps: readonly StoryStep[], index: number): string {
   const counts = new Map<string, number>();
-  for (const step of steps.slice(0, index + 1)) counts.set(step.status, (counts.get(step.status) ?? 0) + 1);
+  steps.slice(0, index + 1).forEach((step, position) => {
+    const status = stepProof(step, position);
+    counts.set(status, (counts.get(status) ?? 0) + 1);
+  });
   return [...counts].map(([status, count]) => `${count} ${proofMark(status)[1].toLowerCase()}`).join(" · ");
 }
 
@@ -44,6 +47,11 @@ export function routeStyle(step: StoryStep): string {
   const checked = step.calls?.some(edge => edge.kind === "call" && edge.resolution === "resolved" &&
     edge.target && edge.evidence?.some(site => site.role !== "declaration" && located(site)));
   return call && checked ? "resolved" : "unknown";
+}
+
+// The first step describes a definition. Later steps describe the incoming connection.
+export function stepProof(step: StoryStep, index: number): string {
+  return index === 0 ? proofClass(step.status) : routeStyle(step);
 }
 
 export function observed(system: StoryExternal): boolean {

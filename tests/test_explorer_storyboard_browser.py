@@ -210,6 +210,59 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
         assert "1 / 2" in page.evaluate("document.getElementById('story-position').innerText")
 
 
+def test_story_presentation_tracks_checked_evidence(tmp_path: Path, monkeypatch) -> None:
+    steps = [
+        {
+            "node": "app.run",
+            "status": "recorded",
+            "title": "Start",
+            "function": "run",
+            "defined_at": {"path": "src/app.py", "line": 12},
+        },
+        {"node": "core.main", "status": "unknown", "transition": "process_request"},
+        {"node": "core.save", "status": "resolved", "calls": []},
+        {"node": "core.end", "status": "claim"},
+    ]
+    story = {"id": "demo", "title": "Demo", "chapters": [], "coverage": {}, "steps": steps}
+    monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
+    monkeypatch.setattr(
+        core_explorer_http, "query", lambda *args, **kw: {"artifact": {"kind": "verification"}}
+    )
+    with studio(tmp_path, tmp_path / "db") as (page, url):
+
+        def key(value: str) -> None:
+            page.send("Input.dispatchKeyEvent", type="keyDown", key=value)
+            page.send("Input.dispatchKeyEvent", type="keyUp", key=value)
+
+        reduced = {"name": "prefers-reduced-motion", "value": "reduce"}
+        page.send("Emulation.setEmulatedMedia", features=[reduced])
+        page.send("Page.navigate", url=url + "?story=demo")
+        page.wait("document.querySelector('.story-node') !== null")
+        toggle = "document.querySelector('#story-present')"
+        card = "document.querySelector('.story-caption').innerText"
+        page.evaluate(toggle + ".click()")
+        first = page.evaluate(card)
+        assert all(text in first for text in ("Start", "run", "src/app.py:12", "Recorded"))
+        assert page.evaluate("document.querySelector('#viewport').clientHeight > 300")
+        assert not page.evaluate("document.querySelector('#details').checkVisibility()")
+        key(" ")
+        page.wait("document.querySelector('#story-play').innerText === 'Pause'")
+        key(" ")
+        assert page.evaluate("document.querySelector('#story-play').innerText") == "Play story"
+        key("ArrowRight")
+        assert "Boundary" in page.evaluate(card) and "Unknown" in page.evaluate(card)
+        assert "No indexed source location" in page.evaluate(card)
+        key("ArrowRight")
+        assert "Unknown" in page.evaluate(card) and "Resolved" not in page.evaluate(card)
+        key("ArrowRight")
+        assert "Claim" in page.evaluate(card)
+        key("ArrowLeft")
+        key("Escape")
+        assert page.evaluate(toggle + ".innerText") == "Present"
+        assert page.evaluate("document.querySelector('#details').checkVisibility()")
+        assert page.evaluate("document.querySelector('#story-position').innerText") == "Step 3 / 4"
+
+
 def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch) -> None:
     source = "#" + "x" * 4095
     (tmp_path / "app.py").write_text(source + "!\ndef first():\n")
