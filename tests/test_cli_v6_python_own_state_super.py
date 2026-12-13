@@ -72,7 +72,8 @@ def test_a_method_reached_through_super_with_a_foreign_receiver_is_a_window(
     line = next(
         n for n, text in enumerate(source.splitlines(), 1) if text.strip() == "self.page = v"
     )
-    assert windows(release_core, tmp_path / "core", {"m": source}) == [line], name
+    call = next(n for n, text in enumerate(source.splitlines(), 1) if "super(" in text)
+    assert windows(release_core, tmp_path / "core", {"m": source}) == [line, call], name
 
 
 def test_a_subclass_in_another_module_exposes_the_base(release_core: Path, tmp_path: Path) -> None:

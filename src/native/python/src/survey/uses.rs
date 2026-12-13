@@ -230,6 +230,7 @@ fn read(
         in_class: false,
         scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
         assignment_target: None,
+        callee: None,
         bounded_classes: Default::default(),
         constructible_classes: Default::default(),
         class_writes: {

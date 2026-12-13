@@ -4,10 +4,11 @@
 
 //! Visible class operations remain independent of receiver approvals (AD-3941).
 
-use ruff_python_ast::{Expr, Stmt};
+use ruff_python_ast::{Expr, ExprAttribute, Stmt};
+use ruff_text_size::Ranged;
 use std::collections::HashSet;
 
-use super::super::module_scopes::{owner, resolve, Resolved};
+use super::super::module_scopes::{instance_receiver, owner, resolve, Resolved, Scope};
 use super::state::{Binding, Uses};
 
 impl Uses<'_, '_> {
@@ -30,6 +31,13 @@ impl Uses<'_, '_> {
                 _ => false,
             },
             Expr::Attribute(access) => {
+                if access.ctx.is_load()
+                    && (access.attr.as_str() == "__func__"
+                        || self.unbound_super(&access.value)
+                        || self.method_value(access))
+                {
+                    return true;
+                }
                 if !access.ctx.is_load() && reflective(&access.value) {
                     return true;
                 }
@@ -42,6 +50,69 @@ impl Uses<'_, '_> {
             }
             _ => false,
         }
+    }
+
+    fn unbound_super(&self, value: &Expr) -> bool {
+        let Expr::Call(call) = value else {
+            return false;
+        };
+        if !matches!(&*call.func, Expr::Name(n) if n.id.as_str() == "super") {
+            return false;
+        }
+        let receiver = match call.arguments.args.as_ref() {
+            [] => self.scopes.last().and_then(Scope::receiver),
+            [_, Expr::Name(n)] => Some(n.id.as_str()),
+            _ => None,
+        };
+        !receiver.is_some_and(|name| instance_receiver(&self.scopes, name))
+    }
+
+    fn method_value(&self, access: &ExprAttribute) -> bool {
+        if self.callee == Some(access.range())
+            || !matches!(&*access.value, Expr::Name(n)
+            if instance_receiver(&self.scopes, n.id.as_str()))
+        {
+            return false;
+        }
+        let Some(class) = self.current_class.as_deref() else {
+            return false;
+        };
+        let mut pending = vec![((self.module.name.as_str(), class), true)];
+        let mut seen = HashSet::new();
+        while let Some((key, descend)) = pending.pop() {
+            if !seen.insert((key, descend)) {
+                continue;
+            }
+            let Some(node) = self.scan.classes.get(&key) else {
+                continue;
+            };
+            if node
+                .body
+                .iter()
+                .filter_map(Stmt::as_function_def_stmt)
+                .any(|m| m.name.id == access.attr.id && m.decorator_list.is_empty())
+            {
+                return true;
+            }
+            // An override can come from a descendant, but not from a sibling.
+            if descend {
+                pending.extend(
+                    self.scan
+                        .children
+                        .get(&key)
+                        .into_iter()
+                        .flatten()
+                        .map(|&child| (child, true)),
+                );
+            }
+            pending.extend(
+                node.bases()
+                    .iter()
+                    .filter_map(|base| self.scan.class_key(key.0, base))
+                    .map(|parent| (parent, false)),
+            );
+        }
+        false
     }
 
     fn class_binding(&self, value: &Expr) -> Option<(&str, &str)> {
@@ -99,6 +170,62 @@ impl Uses<'_, '_> {
             );
         }
         bound
+    }
+}
+
+#[test]
+fn a_child_can_pass_on_an_inherited_method() {
+    use crate::survey::targets::tests::surveyed;
+    let found = surveyed(&[
+        (
+            "src/app/base.py",
+            "class Base:\n    def write(self): self.x = 1\n",
+        ),
+        (
+            "src/app/client.py",
+            "from app.base import Base\nclass Child(Base):\n    def run(self): send(self.write)\n",
+        ),
+    ]);
+    assert!(found.unknowns.iter().any(|gap| {
+        let data = gap.payload().data();
+        data.file.as_deref() == Some("src/app/client.py")
+            && data.line == Some(3)
+            && gap.title.contains("bypass instance ownership")
+    }));
+}
+
+#[test]
+fn inherited_foreign_calls_stay_at_the_call_site() {
+    use crate::survey::targets::tests::surveyed;
+    for (body, threat) in [
+        ("self.write.__func__(Other())", true),
+        ("f = self.write; f.__func__(Other())", true),
+        ("type(self).write(Other())", true),
+        ("send(self.write)", true),
+        ("self.write()", false),
+        ("super().__init__()", false),
+    ] {
+        let base =
+            format!("from app.other import Other\nclass Base:\n    def __init__(self): {body}\n");
+        let found = surveyed(&[
+            ("src/app/other.py", "class Other:\n    def __setattr__(self, k, v): raise RuntimeError\n"),
+            ("src/app/base.py", &base),
+            ("src/app/writer.py", "from app.base import Base\nclass Child(Base):\n    def write(self): self.x = 1\nChild()\n"),
+        ]);
+        assert_eq!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.payload().data();
+                data.file.as_deref() == Some("src/app/base.py")
+                    && data.line == Some(3)
+                    && data
+                        .runtime_site
+                        .as_ref()
+                        .is_some_and(|site| !site.receiver_write)
+                    && gap.title.contains("bypass instance ownership")
+            }),
+            threat,
+            "{body}"
+        );
     }
 }
 

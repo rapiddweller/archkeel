@@ -363,7 +363,10 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
             };
             self.escape(bare, exact, kind, expr);
         }
+        let outer = self.callee;
+        self.callee = expr.as_call_expr().map(|call| call.func.range());
         visitor::walk_expr(self, expr);
+        self.callee = outer;
     }
 }
 

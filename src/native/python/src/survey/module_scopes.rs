@@ -62,6 +62,10 @@ pub(super) enum Resolved {
 }
 
 impl Scope {
+    pub(super) fn receiver(&self) -> Option<&str> {
+        self.receiver.as_deref()
+    }
+
     /// The scope of a module, a function (with its parameters) or a class body.
     pub(super) fn of(kind: Kind, body: &[Stmt], parameters: Option<&Parameters>) -> Self {
         let mut binds = Binds::default();

@@ -165,6 +165,7 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) in_class: bool,
     pub(super) scopes: Vec<Scope>,
     pub(super) assignment_target: Option<TextRange>,
+    pub(super) callee: Option<TextRange>,
     /// The classes of the module level that satisfy `bounded_class`, in source order.
     pub(super) bounded_classes: HashSet<String>,
     /// The bounded classes whose construction `Class(...)` returns an instance that only the class
