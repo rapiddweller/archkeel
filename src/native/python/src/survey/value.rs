@@ -6,6 +6,14 @@
 
 use ruff_python_ast::{Expr, Stmt};
 
+pub(super) fn sequence_elts(expr: &Expr) -> Option<&[Expr]> {
+    match expr {
+        Expr::Tuple(node) => Some(&node.elts),
+        Expr::List(node) => Some(&node.elts),
+        _ => None,
+    }
+}
+
 /// The targets and the value of a plain or annotated assignment; `None` for any other statement.
 pub(super) fn assignment_parts(stmt: &Stmt) -> Option<(Vec<&Expr>, Option<&Expr>)> {
     match stmt {
