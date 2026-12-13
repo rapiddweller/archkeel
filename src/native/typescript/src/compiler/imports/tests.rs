@@ -51,6 +51,30 @@ fn detached_installed_js_uses_its_package_module_format() {
 }
 
 #[test]
+fn a_module_tag_in_installed_jsdoc_is_not_a_loader_escape() {
+    let scan = scan(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"allowJs":true,"module":"nodenext","noEmit":true}}"#,
+        ),
+        ("app.ts", "import 'pkg';"),
+        (
+            "node_modules/pkg/package.json",
+            r#"{"name":"pkg","version":"1.0.0","type":"module","exports":"./index.js"}"#,
+        ),
+        (
+            "node_modules/pkg/index.js",
+            "/**\n * @module pkg\n */\nexport const x = 1;",
+        ),
+    ]);
+    assert!(
+        scan.gaps
+            .iter()
+            .all(|gap| !gap.reason.contains("CommonJS loader"))
+    );
+}
+
+#[test]
 fn jsdoc_keeps_the_owning_type_and_explicit_import_once() {
     let scan = scan(&[
         (

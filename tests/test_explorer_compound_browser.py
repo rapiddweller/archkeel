@@ -144,6 +144,12 @@ def test_compound_diagram_follows_published_layers(
                     "Door:open"
                 )
                 page.select_map_card(bell)
+                # The inspector closes its sections; innerText skips closed content.
+                page.wait("document.querySelector('#selection-details details') !== null")
+                page.evaluate(
+                    "document.querySelectorAll('#selection-details details')"
+                    ".forEach(section => { section.open = true; })"
+                )
                 page.wait(
                     "document.querySelector('#selection-details').innerText.includes('Door:open')"
                 )

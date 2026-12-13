@@ -316,7 +316,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
             {refusal ? <span id={`mode-${id}-reason`} className="studio-mode-reason" role="tooltip">{refusal}</span> : null}
           </span>;
         })}
-        <button type="button" id="story" className="studio-control" aria-pressed={storyActive}
+        <button type="button" id="story" className="studio-control" aria-pressed={storyActive} hidden={artifact.kind === "target"}
           onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Scenarios</button>
       </div>
       <span className="studio-artifact" id="artifact-banner" title={targetLabel} hidden={!target || storyActive}>{targetLabel}</span>

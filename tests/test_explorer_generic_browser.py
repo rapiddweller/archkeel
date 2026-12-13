@@ -13,6 +13,7 @@ from studio_dataset import open_scope, open_studio, publish, studio, topology
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
+READABLE_ZOOM = 0.79  # The fit floor of MapDiagram.tsx, with a margin for rounding.
 DATASETS = {
     "two-layers": dict(layers=["Hazel", "Cedar"], per_layer=3),
     "five-layers": dict(layers=["Workroom", "Workshop", "Depot", "Street", "Garden"], per_layer=2),
@@ -104,7 +105,8 @@ def measure(tmp_path: Path, name: str, facet: str | None = None) -> dict:
 @pytest.mark.parametrize("name", DATASETS)
 def test_any_dataset_fits_without_overlap_or_cut_labels(tmp_path: Path, name: str) -> None:
     result = measure(tmp_path, name)
-    assert result["zoom"] >= 0.70 and result["within"], result["zoom"]
+    # A fit stops at the readable zoom; what lies outside is reached with pan and zoom.
+    assert result["within"] or result["zoom"] >= READABLE_ZOOM, result["zoom"]
     for index, tile in enumerate(result["tiles"]):
         assert not any(overlap(tile, other) for other in result["tiles"][index + 1 :]), tile["id"]
     assert [label["text"] for label in result["labels"] if label["cut"]] == []
@@ -119,7 +121,7 @@ def test_eighty_components_collapse_into_bands(tmp_path: Path) -> None:
     result = measure(tmp_path, "eighty-components")
     assert len(result["frames"]) == 4
     assert result["tiles"] == []
-    assert result["zoom"] >= 0.70 and result["within"]
+    assert result["within"] or result["zoom"] >= READABLE_ZOOM, result["zoom"]
 
 
 @pytest.mark.parametrize("name", ["two-layers", "five-layers"])

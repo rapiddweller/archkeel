@@ -139,7 +139,7 @@ def test_studio_target_refusal_prints_structured_header_and_fix(
     assert "Problem: " in out and "Fix: " in out
 
 
-def test_real_fixture_f_architecture_holds_truncate_and_expand_with_all(
+def test_real_fixture_f_architecture_window_rules_truncate_and_expand_with_all(
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -158,14 +158,18 @@ def test_real_fixture_f_architecture_holds_truncate_and_expand_with_all(
     assert core_only.run(base_args) == 1
     summary_out = capsys.readouterr().out
     assert not ANSI_ESCAPE.search(summary_out)
-    assert "... and 7 more holds; run with --all" in summary_out
-    assert "shop.store.sqlite" not in summary_out
+    # The core reports one hold for each reason, so the real fixture has no hold to cut.
+    # The list of window rules is the real list that the summary cuts.
+    assert "more holds" not in summary_out
+    assert "and 17 more window rules; use --all or --json" in summary_out
+    assert "DEP-RENDER-NO-CLI" in summary_out
+    assert "TESTS-CONSTRUCT-NO-ANY: windows" not in summary_out
 
     assert core_only.run([*base_args, "--all"]) == 1
     full_out = capsys.readouterr().out
     assert not ANSI_ESCAPE.search(full_out)
-    assert "more holds" not in full_out
-    assert "shop.store.sqlite" in full_out
+    assert "more window rules" not in full_out
+    assert "TESTS-CONSTRUCT-NO-ANY: windows" in full_out
 
 
 def test_real_cli_init_edit_and_validate_lifecycle(

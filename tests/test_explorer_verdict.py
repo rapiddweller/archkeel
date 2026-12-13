@@ -235,10 +235,15 @@ def test_no_gap_is_ever_proven(dynamic: Scan) -> None:  # item 5
     assert [b for b in bodies if "proven" in b.replace("own-state not proven", "")] == []
 
 
-def _synthetic(tmp_path: Path, rows: VerdictRows | None) -> Scan:
+def _synthetic(tmp_path: Path, rows: VerdictRows | None, components: tuple[str, ...] = ()) -> Scan:
     identity = SnapshotIdentity("revision", "contract", "source")
     path = cache_path(tmp_path / "cache", tmp_path, identity)
-    topology = {"version": 1, "components": [], "modules": [], "edges": []}
+    topology = {
+        "version": 1,
+        "components": [{"id": c, "name": c, "parent": None} for c in components],
+        "modules": [],
+        "edges": [],
+    }
     publish_snapshot(path, identity, lambda db: populate(db, topology, tmp_path, rows), "UNKNOWN")
 
     def fingerprint() -> SnapshotIdentity:
@@ -376,7 +381,9 @@ def test_finding_evidence_and_gap_parts_survive_the_snapshot(tmp_path: Path) -> 
         subjects=("a,b", "c"),
         detail="original detail",
     )
-    scan = _synthetic(tmp_path, _rows(tmp_path, findings=(finding,), unknowns=(gap,)))
+    scan = _synthetic(
+        tmp_path, _rows(tmp_path, findings=(finding,), unknowns=(gap,)), ("COMP-source",)
+    )
     assert scan.ask("findings", component="COMP-source")["items"][0]["detail"] == detail
     [item] = scan.ask("unknowns")["items"]
     assert (item["fact_id"], item["evidence_ids"], item["part"]) == (

@@ -90,9 +90,6 @@ def _classify_sites(
             )
             entry = site | {"condition": "undecided", "gap_ids": mgaps, "reason": reason}
             counts["undecided"] += 1
-            classified.append(entry)
-            if is_unres:
-                unresolved.append(entry)
         elif mf:
             counts["uncovered"] += 1
             entry = site | dict(condition="uncovered", finding_ids=[f.get("id") for f in mf])
@@ -107,15 +104,16 @@ def _classify_sites(
                     causes=sorted({str(f.get("cause") or "") for f in mf}),
                     contract_declarations=[d for f in mf if (d := f.get("contract_declaration"))],
                 )
-            classified.append(entry)
         elif mgaps:
             counts["undecided"] += 1
             reason = "Site has relevant coverage gaps; conformance is not proven by Eval."
-            classified.append(site | {"condition": "undecided", "gap_ids": mgaps, "reason": reason})
+            entry = site | {"condition": "undecided", "gap_ids": mgaps, "reason": reason}
         else:
             cond, entry = project_conformance_site(site, ac, grant_by_decl, mgaps)
             counts[cond] += 1
-            classified.append(entry)
+        classified.append(entry)
+        if is_unres and entry["condition"] == "undecided":
+            unresolved.append(entry)
     return classified, unresolved, known_targets, counts
 
 

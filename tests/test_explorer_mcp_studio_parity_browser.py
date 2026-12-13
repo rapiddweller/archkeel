@@ -211,7 +211,10 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                     30,
                 )
                 assert count("/api/v1/verification") == 1, requests
-                assert count("/api/v1/contract") == 0, requests
+                # A verified view reads the live contract once, to compare its revision.
+                contract_url = "location.origin + '/api/v1/contract'"
+                page.wait(f"performance.getEntriesByName({contract_url}).length === 1", 15)
+                assert count("/api/v1/contract") == 1, requests
                 assert frame_loads == 1
 
                 # Story <-> Explore toggle: +0 verification requests.
@@ -234,9 +237,9 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                     )
                 assert count("/api/v1/verification") == 1, requests
 
-                # Focus event before Edit/Changes never triggers /api/v1/contract revision polling.
+                # A focus event never triggers /api/v1/contract revision polling.
                 page.evaluate("window.dispatchEvent(new Event('focus'))")
-                assert count("/api/v1/contract") == 0, requests
+                assert count("/api/v1/contract") == 1, requests
 
                 # Open comp-a and select src.a so Inspector mounts <Relations> and loads relations.
                 comp_sel = (
@@ -262,35 +265,13 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                 )
                 relations_before = count("/api/v1/relations")
                 assert relations_before >= 1, requests
-                assert count("/api/v1/contract") == 0
+                assert count("/api/v1/contract") == 1
 
-                # Switching to Edit triggers deferred GET /api/v1/contract once; tabs never refetch.
-                page.evaluate("""(() => {
-                    const realFetch = window.fetch;
-                    window.contractAttempts = 0;
-                    window.fetch = (...args) => {
-                      if (args[0] !== "/api/v1/contract") return realFetch(...args);
-                      window.contractAttempts++;
-                      return new Promise(resolve => { window.releaseContract = () => {
-                        window.fetch = realFetch;
-                        resolve(realFetch(...args));
-                      }; });
-                    };
-                })()""")
+                # The tabs reuse the one Contract read; Edit never refetches it.
                 page.evaluate("document.getElementById('studio-tab-edit').click()")
-                page.wait("typeof window.releaseContract === 'function'", 15)
-                assert page.evaluate(
-                    "document.getElementById('ce-load-error')?.textContent"
-                    ".includes('Reading the Contract')"
-                )
-                assert count("/api/v1/contract") == 0, requests
-                assert page.evaluate("window.contractAttempts") == 1
-                page.evaluate("window.releaseContract()")
                 page.wait(
                     "document.getElementById('ce-revision') !== null || "
-                    "(document.getElementById('ce-load-error') !== null && "
-                    "!document.getElementById('ce-load-error').textContent"
-                    ".includes('Reading the Contract'))",
+                    "document.getElementById('ce-load-error') !== null",
                     15,
                 )
                 assert count("/api/v1/contract") == 1, requests

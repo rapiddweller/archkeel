@@ -61,7 +61,7 @@ def test_previous_snapshot_is_refused_after_frame_upgrade(tmp_path: Path, versio
             pass
     publish_snapshot(path, identity, _populate, "UNKNOWN")
     with open_snapshot(path, identity) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 23
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 24
 
 
 @pytest.mark.parametrize("version", [20, 21, 22])

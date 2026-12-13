@@ -80,9 +80,11 @@ def test_checked_rust_call_path(
                     "relations", element=can_reserve["id"], direction="out", kind="call"
                 )["items"]
                 # The written callee name differs from the declaration name, so the renamed
-                # import has no target witness at this call.
+                # import has no target witness at this call. The compiler resolved the name,
+                # but the call binds no endpoint, so the relation stays unresolved.
                 assert alias_call["expression"] == "check_stock"
-                assert alias_call["resolution"] == "resolved"
+                assert alias_call["status"] == "resolved"
+                assert alias_call["resolution"] == "unresolved"
                 assert alias_call["candidates"] == ["inventory.inventory.stock.available"]
                 assert alias_call["target"] is None
                 site = alias_call["evidence"][0]

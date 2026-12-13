@@ -920,6 +920,9 @@
             "null"
           ]
         },
+        "call_coverage_partial": {
+          "type": "boolean"
+        },
         "total": {
           "type": [
             "object",

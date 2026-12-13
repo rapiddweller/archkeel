@@ -404,9 +404,12 @@ def test_real_rust_compiler_site_survives_shared_relations(
                     observed_section = (
                         """document.querySelector('[data-review-section="observed-accesses"]')"""
                     )
+                    # A component scope renders the section closed; innerText skips closed content.
+                    page.evaluate(f"void ({observed_section}.open = true)")
                     assert "import_site" in page.evaluate(f"{observed_section}.innerText")
                     page.evaluate(f"{back}.click()")
                     page.wait(f"{toggle} !== undefined")
+                    page.evaluate(f"void ({observed_section}.open = true)")
                     assert "written_access" in page.evaluate(f"{observed_section}.innerText")
 
             finally:
