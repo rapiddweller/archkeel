@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// What a 4.x repository needs to read when the 5.0 contract is missing or its key is retired.
-pub(crate) const MIGRATION_HINT: &str =
+pub const MIGRATION_HINT: &str =
     "a 4.x contract file such as `architecture-contract.json` is not read and no \
      command converts it: see docs/migration-4-to-5.md section 7";
 
