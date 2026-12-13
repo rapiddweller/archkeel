@@ -223,7 +223,7 @@ impl Uses<'_, '_> {
             let receiver = matches!(&*node.value, Expr::Name(name) if instance_receiver(&self.scopes, name.id.as_str()));
             let cause = receiver.then(|| own_state_cause(&self.scopes)).flatten();
             let safe = receiver && self.safe_store(node.attr.as_str());
-            if safe && (cause.is_none() || self.receiver_proven(node.attr.as_str())) {
+            if safe && self.receiver_proven(node.attr.as_str(), cause.is_none()) {
                 return;
             }
             let cause = cause.or_else(|| receiver.then_some("the attribute store is not proven"));

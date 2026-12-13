@@ -116,6 +116,42 @@ fn a_foreign_receiver_in_a_method_keeps_the_window() {
 }
 
 #[test]
+fn inherited_code_can_call_a_child_method_on_a_foreign_receiver() {
+    let other = "class Other:\n    def __setattr__(self, k, v): raise RuntimeError\n";
+    for (body, open) in [
+        ("self.write.__func__(Other())", true),
+        ("f = self.write; f.__func__(Other())", true),
+        ("type(self).write(Other())", true),
+        ("send(self.write)", true),
+        ("send(self)", true),
+        ("super().__getattribute__('write').__func__(Other())", true),
+        ("self.ready = True", false),
+        ("self.write()", false),
+    ] {
+        let base =
+            format!("from app.other import Other\nclass Base:\n    def __init__(self): {body}\n");
+        for parent in ["Base", "Middle"] {
+            let writer = format!("from app.base import Base\nclass Middle(Base): pass\nclass Child({parent}):\n    def write(self): self.x = 1\nChild()\n");
+            let found = surveyed(&[
+                ("src/app/other.py", other),
+                ("src/app/base.py", &base),
+                ("src/app/writer.py", &writer),
+            ]);
+            assert_eq!(
+                found.unknowns.iter().any(|gap| {
+                    let data = gap.payload().data();
+                    data.file.as_deref() == Some("src/app/writer.py")
+                        && data.line == Some(4)
+                        && gap.title.contains("own-state not proven")
+                }),
+                open,
+                "{parent}: {body}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_patch_of_a_scanned_base_in_another_module_blocks_the_store_proof() {
     for patch in [
         "Alias.x = Descriptor()",

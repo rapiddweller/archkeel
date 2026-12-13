@@ -15,6 +15,7 @@ use super::uses::proof::{Origin, Unproven};
 /// The facts that the visitor reads about the scan.
 pub(super) struct Scan<'m> {
     pub(super) writes: &'m super::class_writes::ClassWrites,
+    pub(super) exposed_receivers: HashSet<(&'m str, &'m str)>,
     pub(super) complete: bool,
     pub(super) classes: HashMap<(&'m str, &'m str), &'m ruff_python_ast::StmtClassDef>,
     pub(super) children: HashMap<(&'m str, &'m str), Vec<(&'m str, &'m str)>>,

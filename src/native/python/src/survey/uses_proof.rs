@@ -265,6 +265,58 @@ fn plain_class(body: &[Stmt]) -> bool {
     })
 }
 
+pub(super) fn exposes_receiver(method: &StmtFunctionDef) -> bool {
+    let Some(first) = method
+        .parameters
+        .posonlyargs
+        .first()
+        .or(method.parameters.args.first())
+    else {
+        return true;
+    };
+    let mut walk = Exposure {
+        receiver: first.parameter.name.as_str(),
+        exposed: false,
+    };
+    walk.visit_body(&method.body);
+    !method.decorator_list.is_empty() || walk.exposed
+}
+
+struct Exposure<'a> {
+    receiver: &'a str,
+    exposed: bool,
+}
+
+impl Exposure<'_> {
+    fn own(&self, field: &ruff_python_ast::ExprAttribute) -> bool {
+        !field.attr.as_str().starts_with("__")
+            && matches!(&*field.value, Expr::Name(name) if name.id.as_str() == self.receiver)
+    }
+}
+
+impl<'a> Visitor<'a> for Exposure<'_> {
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if self.exposed {
+            return;
+        }
+        match expr {
+            Expr::Attribute(field) if !field.ctx.is_load() && self.own(field) => return,
+            // Direct dispatch keeps the binding. A method read as a value can lose it.
+            Expr::Call(call) if matches!(&*call.func, Expr::Attribute(field) if self.own(field)) => {
+                self.visit_arguments(&call.arguments);
+                return;
+            }
+            Expr::Name(name) => {
+                self.exposed = name.id.as_str() == self.receiver
+                    || matches!(name.id.as_str(), "super" | "locals" | "vars" | "__class__");
+            }
+            Expr::Attribute(field) if field.attr.as_str() == "__func__" => self.exposed = true,
+            _ => {}
+        }
+        visitor::walk_expr(self, expr);
+    }
+}
+
 fn plain_method(method: &StmtFunctionDef) -> bool {
     let [receiver] = method.parameters.args.as_slice() else {
         return false;

@@ -38,6 +38,23 @@ impl<'m> Scan<'m> {
                 children.entry(parent).or_default().push(key);
             }
         }
+        // A base can extract an override from an instance of any descendant.
+        let mut pending: Vec<_> = self
+            .classes
+            .iter()
+            .filter_map(|(&key, node)| {
+                node.body
+                    .iter()
+                    .filter_map(Stmt::as_function_def_stmt)
+                    .any(super::proof::exposes_receiver)
+                    .then_some(key)
+            })
+            .collect();
+        while let Some(key) = pending.pop() {
+            if self.exposed_receivers.insert(key) {
+                pending.extend(children.get(&key).into_iter().flatten().copied());
+            }
+        }
         self.children = children;
     }
 
@@ -156,12 +173,17 @@ impl<'m> Scan<'m> {
 }
 
 impl Uses<'_, '_> {
-    pub(super) fn receiver_proven(&self, attr: &str) -> bool {
-        self.scan.writes.sole_store(attr)
-            && self
-                .current_class
-                .as_ref()
-                .is_some_and(|name| self.scan.unproven.cause(&self.module.name, name).is_none())
+    pub(super) fn receiver_proven(&self, attr: &str, bounded: bool) -> bool {
+        let Some(name) = self.current_class.as_deref() else {
+            return false;
+        };
+        !self
+            .scan
+            .exposed_receivers
+            .contains(&(self.module.name.as_str(), name))
+            && (bounded
+                || (self.scan.writes.sole_store(attr)
+                    && self.scan.unproven.cause(&self.module.name, name).is_none()))
     }
 
     pub(super) fn safe_store(&self, attr: &str) -> bool {

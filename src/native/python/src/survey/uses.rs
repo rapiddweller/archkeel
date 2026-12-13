@@ -91,6 +91,7 @@ pub(super) fn escaped(
     );
     let mut scan = Scan {
         writes,
+        exposed_receivers: Default::default(),
         complete,
         classes: Default::default(),
         children: Default::default(),
