@@ -53,7 +53,7 @@ pub(crate) fn records<'m>(
     module: &'m Module,
     binders: &Binders,
     bound: &Bound,
-    writes: Option<&'m ClassWrites>,
+    writes: Option<(&'m ClassWrites, bool)>,
     (evidence, project, pytest): (&mut EvidenceMap, &Project, Option<&pytest::Imports<'_>>),
 ) -> Found<'m> {
     let mut scratch = EvidenceMap::new();
@@ -62,8 +62,9 @@ pub(crate) fn records<'m>(
             module,
             evidence_map: &mut scratch,
             shadowed: Reader::shadowed(binders),
-            writes,
+            writes: writes.and_then(|(stores, late)| late.then_some(stores)),
         },
+        no_member_writes: writes.is_some_and(|(stores, _)| stores.no_member_writes()),
         binders,
         bound,
         project,
@@ -95,6 +96,7 @@ pub(crate) fn records<'m>(
 
 struct Writer<'m, 'b> {
     scan: Reader<'m, 'b>,
+    no_member_writes: bool,
     binders: &'b Binders,
     bound: &'b Bound,
     project: &'b Project,
@@ -231,7 +233,7 @@ impl<'m> Writer<'m, '_> {
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
         let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
-        let closed = members::closed(&self.scan, node, &attributes, methods.len());
+        let closed = self.no_member_writes && members::closed(node, &attributes, methods.len());
         if !attributes.annotations.is_empty() {
             self.fields.push(found::ClassFields {
                 owner: qualname.clone(),
