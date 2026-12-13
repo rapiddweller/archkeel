@@ -27,6 +27,7 @@ ci-pr-static: lint typecheck
 
 studio-ui-install:
 	npm ci --prefix src/studio --no-audit --no-fund
+	npm ci --prefix tools/browser-runtime --no-audit --no-fund
 
 studio-typecheck: studio-ui-install
 	cd src/native && cargo test --locked -p archkeel-typescript-collector studio_typecheck -- --ignored
