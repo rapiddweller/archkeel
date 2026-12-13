@@ -357,6 +357,7 @@ def test_mutated_module_does_not_prove_a_receiver(
         ("def use(s: str): return s.internal_reset()", "FAIL"),
         ("def get() -> str: ...\ndef use(): return get().internal_reset()", "FAIL"),
         ("def use(s: 'str'): return s.internal_reset()", "UNKNOWN"),
+        ("def use(s: str | None): return s.create_tables()", "UNKNOWN"),
         (
             "def use(other):\n    str = other\n    x: str = other\n    return x.create_tables()",
             "UNKNOWN",
@@ -410,6 +411,14 @@ OVERLOAD_IMPLEMENTATION = "def select(value: str | None) -> str | None:\n    ret
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, False, True, "PASS"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, True, True, "PASS"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, False, False, "FAIL"),
+        (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, True, False, "FAIL"),
+        (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION * 2, True, True, "UNKNOWN"),
+        (
+            OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n",
+            True,
+            True,
+            "UNKNOWN",
+        ),
         (OVERLOAD_DECLARATIONS, False, True, "UNKNOWN"),
         (OVERLOAD_DECLARATIONS, True, True, "UNKNOWN"),
         ("@overload\n@staticmethod\ndef select(value: str) -> str: ...\n", False, True, "UNKNOWN"),
@@ -487,3 +496,5 @@ def test_overloaded_operation_import_uses_written_binding(
     assert entry["verdict"] == ("covered" if status == "PASS" else "undecided")
     assert entry["observed_binding"] == f"{target}:select"
     assert entry["evidence"]
+    if status == "UNKNOWN":
+        assert entry["reason"] == "the import has no proven unique binding or origin"

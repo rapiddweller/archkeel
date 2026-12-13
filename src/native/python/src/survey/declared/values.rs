@@ -12,13 +12,31 @@ use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, SymbolCategory};
 use archkeel_facts::{Record, SymbolFact};
-use ruff_python_ast::helpers::any_over_expr;
-use ruff_python_ast::{Expr, Stmt};
+use ruff_python_ast::{Expr, Operator, Stmt};
 use ruff_text_size::Ranged;
 
 use super::kind::{imported, Reading};
 use super::reader::{header, Reader};
 use crate::survey::bound::Bound;
+
+/// Keep the facade's own evidence. Only the kind comes from the unique import target.
+pub(in crate::survey) fn classify_reexports(
+    found: &mut [super::Found<'_>],
+    context: &super::Context<'_>,
+) {
+    let hidden = std::collections::HashSet::new();
+    for record in found.iter_mut().flat_map(|item| &mut item.records) {
+        let SymbolFact::Alias(data) = &mut record.data else {
+            continue;
+        };
+        if context
+            .resolve(&data.name, data.module.as_str(), &hidden)
+            .is_some_and(|(_, sym)| sym.type_alias)
+        {
+            data.symbol_category = Some(SymbolCategory::TypeAlias);
+        }
+    }
+}
 
 /// Accept a builtin frozen set only when its input names closed local enum literals.
 fn constant(value: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>]) -> bool {
@@ -91,6 +109,52 @@ fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
     })
 }
 
+/// Check the written form only. A call inside a type argument can compute a different alias.
+fn alias_expression(expr: &Expr, reading: &Reading<'_>) -> bool {
+    let valid = |item: &Expr| alias_expression(item, reading);
+    match expr {
+        Expr::Name(_) => true,
+        Expr::Attribute(attr) => valid(&attr.value),
+        Expr::BinOp(op) => {
+            let operand = |item: &Expr| match item {
+                Expr::NoneLiteral(_) => true,
+                Expr::List(_) | Expr::Tuple(_) => false,
+                _ => valid(item),
+            };
+            op.op == Operator::BitOr && operand(&op.left) && operand(&op.right)
+        }
+        Expr::Subscript(sub) if valid(&sub.value) => {
+            let Expr::Tuple(args) = &*sub.slice else {
+                return valid(&sub.slice);
+            };
+            match args.elts.as_slice() {
+                [item, Expr::EllipsisLiteral(_)] => {
+                    valid(item)
+                        && (plain_name(&sub.value) == Some("tuple")
+                            && reading.bound.unbound("tuple")
+                            || imported(&sub.value, reading).is_some_and(|(module, name)| {
+                                matches!(module.as_str(), "typing" | "typing_extensions")
+                                    && name == "Tuple"
+                            }))
+                }
+                [Expr::EllipsisLiteral(_), result] => {
+                    valid(result)
+                        && imported(&sub.value, reading).is_some_and(|(module, name)| {
+                            matches!(
+                                module.as_str(),
+                                "collections.abc" | "typing" | "typing_extensions"
+                            ) && name == "Callable"
+                        })
+                }
+                _ => args.elts.iter().all(valid),
+            }
+        }
+        Expr::List(items) => items.elts.iter().all(valid),
+        Expr::Tuple(items) => items.elts.iter().all(valid),
+        _ => false,
+    }
+}
+
 /// The records of one module-body assignment: one for each of its names that it binds alone.
 pub(super) fn records(
     scan: &mut Reader<'_, '_>,
@@ -128,22 +192,12 @@ fn admitted<'s>(
             if !type_alias(&node.annotation, reading) {
                 return Some((vec![name], None, None, !constant(value, reading, stated)));
             }
-            // The unparser also writes executable expressions nested inside type arguments.
-            if any_over_expr(value, |expr| {
-                !matches!(
-                    expr,
-                    Expr::Name(_)
-                        | Expr::Attribute(_)
-                        | Expr::Subscript(_)
-                        | Expr::Tuple(_)
-                        | Expr::List(_)
-                )
-            }) {
+            if !alias_expression(value, reading) {
                 return Some((vec![name], None, None, true));
             }
             let text = match value {
                 Expr::Name(_) | Expr::Attribute(_) => scan.text(Some(value)),
-                Expr::Subscript(_) => scan.written_text(Some(value)),
+                Expr::Subscript(_) | Expr::BinOp(_) => scan.written_text(Some(value)),
                 _ => return Some((vec![name], None, None, true)),
             }
             .ok()

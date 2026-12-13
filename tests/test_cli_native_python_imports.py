@@ -478,3 +478,23 @@ def test_type_import_needs_one_written_binding_and_an_exact_grant(
     assert rows(result)["REQUIRES"] == expected
     if expected == "PASS":
         assert f"{api}:Session" in covered_bindings(result)
+
+
+def test_facade_member_references_keep_sites(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "from app.io.api import Session\n"
+        "def use(s: Session): return s.create_tables, s.internal_reset, s.missing\n"
+        "def local():\n"
+        "    items = []\n"
+        "    return items.append\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "FAIL"
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)
+    frame = result["frame"]
+    [denied] = frame["details"]["REQUIRES"]
+    assert denied["target"] == "app.io.session:uses:Session.internal_reset"
+    items = frame["verification"]["access_conformance"]["items"]
+    [held] = [row for row in items if row["verdict"] == "undecided"]
+    assert held["source_component"] == "runtime" and held["fact_id"] and held["reason"]
+    assert frame["locations"][held["evidence"][0]]["line"] == 2
