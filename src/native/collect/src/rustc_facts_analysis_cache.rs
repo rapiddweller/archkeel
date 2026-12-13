@@ -439,6 +439,7 @@ pub(super) fn seal_check_raw(
     config: &str,
     units: &[String],
     manifests_sha: &str,
+    verification: &mut VerificationCache,
 ) -> Option<()> {
     if manifests_sha.is_empty() || units.is_empty() {
         return None;
@@ -449,13 +450,11 @@ pub(super) fn seal_check_raw(
         excludes_tests: job.excludes_tests,
         analysis: false,
     };
-    // Fresh cache after `cargo check` completes so concurrent source edits are never masked.
-    let mut post_cache = VerificationCache::default();
     let ScannedRaw {
         held,
         units: found_units,
         ..
-    } = scan_raw_dir(raw, &expect, job, &mut post_cache)?;
+    } = scan_raw_dir(raw, &expect, job, verification)?;
     let mut sorted_units = units.to_vec();
     sorted_units.sort_unstable();
     if found_units != sorted_units {
