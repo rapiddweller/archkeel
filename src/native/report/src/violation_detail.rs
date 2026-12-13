@@ -355,12 +355,13 @@ impl ViolationDetail {
             Violation::Unrequired {
                 cited,
                 has_grant,
+                denied_member,
                 symbol,
                 source_component,
                 target_component,
                 ..
             } => Self::component_cited(
-                Violation::requires_cause(*has_grant),
+                Violation::requires_cause(*has_grant, *denied_member),
                 cited,
                 (*has_grant).then_some(symbol.as_deref()).flatten(),
                 [source_component, target_component],

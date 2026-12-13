@@ -129,6 +129,8 @@ pub enum Violation {
         target_component: String,
         /// A component grant exists, but no port permits this use.
         has_grant: bool,
+        /// A granted type or port does not permit the accessed member.
+        denied_member: bool,
         /// The written entry or operation owner, when known.
         symbol: Option<String>,
     },
@@ -355,10 +357,11 @@ impl Cited {
 
 impl Violation {
     /// State which permission is missing for a requires violation.
-    pub fn requires_cause(has_grant: bool) -> &'static str {
-        match has_grant {
-            true => "missing dependency port",
-            false => "undeclared component dependency",
+    pub fn requires_cause(has_grant: bool, denied_member: bool) -> &'static str {
+        match (has_grant, denied_member) {
+            (_, true) => "dependency member access not granted",
+            (true, false) => "missing dependency port",
+            (false, false) => "undeclared component dependency",
         }
     }
     pub(crate) fn unassigned(rule: &str, source: &str, module: ModuleId, row: &Module) -> Self {

@@ -268,7 +268,7 @@ fn transport_of_a_nested_type_does_not_grant_its_members() {
     assert_eq!(crate::tree_tests::verdict(&outcomes, "REQ").0, "FAIL");
     assert!(
         matches!(req.violations(), [crate::violation::Violation::Unrequired {
-        symbol: Some(symbol), ..
+        symbol: Some(symbol), denied_member: true, ..
     }] if symbol == "uses:Amount.value")
     );
     assert!(req.access_decisions().is_empty());

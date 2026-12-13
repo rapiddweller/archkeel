@@ -77,7 +77,16 @@ def _classify_sites(
         )
         if not is_unres and isinstance(tmod := site.get("target_module"), str) and tmod:
             known_targets.add(tmod)
-        if not is_verified or is_unres:
+        mf = match_indexed_findings(site, finding_index) if is_verified else []
+        ac = match_access_conformance(site, ac_index) if is_verified else None
+        if is_unres:
+            mf = [f for f in mf if site.get("fact_id") in _str_list(f.get("fact_ids"))]
+        exact_ac = (
+            ac is not None
+            and site.get("fact_id") is not None
+            and (site["fact_id"] == ac.get("fact_id"))
+        )
+        if not is_verified or (is_unres and not mf and not exact_ac):
             reason = site.get("reason") or (
                 "No contract verdict in discovery snapshot."
                 if not is_verified
@@ -88,7 +97,7 @@ def _classify_sites(
             classified.append(entry)
             if is_unres:
                 unresolved.append(entry)
-        elif mf := match_indexed_findings(site, finding_index):
+        elif mf:
             counts["uncovered"] += 1
             entry = site | dict(condition="uncovered", finding_ids=[f.get("id") for f in mf])
             if compact:
@@ -108,7 +117,6 @@ def _classify_sites(
             reason = "Site has relevant coverage gaps; conformance is not proven by Eval."
             classified.append(site | {"condition": "undecided", "gap_ids": mgaps, "reason": reason})
         else:
-            ac = match_access_conformance(site, ac_index)
             cond, entry = project_conformance_site(site, ac, grant_by_decl, mgaps)
             counts[cond] += 1
             classified.append(entry)
