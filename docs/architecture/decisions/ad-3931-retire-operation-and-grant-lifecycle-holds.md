@@ -1,7 +1,9 @@
-# AD-3930 Retire operation and grant lifecycle holds
+# AD-3931 Retire operation and grant lifecycle holds
 
 The owner retires the operation and grant lifecycle obligations in AD-3636. This decision
 supersedes its open disposition for those fields. It also applies to methods.
+The marker-6 projection now gives `Operation.lifecycle` and `Grant.lifecycle` the fate
+`Projected`. No other path reports them, so no hold and no finding remains for these fields.
 
 An operation or grant marked `planned` expresses declared intent. ArchKeel does not verify
 its absence from code and does not report `lifecycle.planned_built` for it. A planned
