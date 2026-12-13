@@ -29,16 +29,15 @@ const CLASS_KEEPING: &[&str] = &[
     "enum.unique",
 ];
 
-/// The callables that bind a name to a type variable or a new type.
+/// The callables that bind a name to a type variable. A call with a type argument (`bound=`,
+/// a constraint, `default=`) is not read: only the name of the variable may be written.
 const TYPE_MAKERS: &[&str] = &[
     "typing.TypeVar",
     "typing.ParamSpec",
     "typing.TypeVarTuple",
-    "typing.NewType",
     "typing_extensions.TypeVar",
     "typing_extensions.ParamSpec",
     "typing_extensions.TypeVarTuple",
-    "typing_extensions.NewType",
 ];
 
 /// Fill `Types::checked` of every module. `types` and `binders` follow `modules`.
@@ -127,6 +126,15 @@ impl Proof<'_> {
             })
     }
 
+    /// `TypeVar("T")`: one string and nothing that holds a type.
+    fn bare_type_variable(&self, value: &Expr) -> bool {
+        value.as_call_expr().is_some_and(|call| {
+            self.is_one_of(&call.func, TYPE_MAKERS)
+                && call.arguments.keywords.is_empty()
+                && matches!(&*call.arguments.args, [Expr::StringLiteral(_)])
+        })
+    }
+
     fn alias(&self, name: &str, value: &Expr) -> bool {
         let qualified = format!("{}.{name}", self.module.name);
         if self.binders.annotation_count(name) != Some(1)
@@ -134,10 +142,7 @@ impl Proof<'_> {
         {
             return false;
         }
-        if value
-            .as_call_expr()
-            .is_some_and(|call| self.is_one_of(&call.func, TYPE_MAKERS))
-        {
+        if self.bare_type_variable(value) {
             return self.insert(name);
         }
         // An alias may name itself (`"Json"` inside the value of `Json`): the walk assumes the name.

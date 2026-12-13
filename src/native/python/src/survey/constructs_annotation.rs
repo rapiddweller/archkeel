@@ -98,6 +98,12 @@ impl Types<'_> {
         }
     }
 
+    /// A written generic that the survey reads: its `__class_getitem__` is no code of the project.
+    pub(super) fn library_binding(&self, expr: &Expr, binders: &Binders) -> bool {
+        self.binding(expr, binders)
+            .is_some_and(|target| self.library(&target))
+    }
+
     pub(super) fn type_alias(&self, expr: &Expr, binders: &Binders) -> bool {
         annotation_forms::alias_marker(expr, |marker| {
             matches!(
@@ -122,14 +128,22 @@ impl Types<'_> {
                 return true;
             }
         }
-        let root = crate::module::first_part(&target);
+        self.library(&target)
+    }
+
+    /// A name of another package that the survey reads: never a class of the project.
+    fn library(&self, target: &str) -> bool {
+        let Some((module, symbol)) = target.rsplit_once('.') else {
+            return false;
+        };
+        let root = crate::module::first_part(target);
         if self.supplied(root) {
             return false;
         }
-        if super::read_names::contains(&target) {
+        if super::read_names::contains(target) {
             return true;
         }
-        if shapes::collection(&target).is_some() {
+        if shapes::collection(target).is_some() {
             return true;
         }
         matches!(
@@ -275,6 +289,10 @@ impl Walk<'_> {
             self.result.unread = true;
             return false;
         }
+        // A class of the project can return `Any` from `__class_getitem__`.
+        if !annotated && !self.generic(&node.value) {
+            self.result.unread = true;
+        }
         true
     }
 
@@ -300,6 +318,19 @@ impl Walk<'_> {
                 && self.binders.annotation_count(id) == Some(0);
             self.result.unread |= !plain && !self.types.known(expr, self.binders);
         }
+    }
+
+    fn generic(&self, value: &Expr) -> bool {
+        if let Expr::Name(name) = value {
+            let id = name.id.as_str();
+            let plain = (builtin_roles::has(id, Role::ANNOTATION)
+                || crate::survey::call_count::builtin_exception(id))
+                && self.binders.annotation_count(id) == Some(0);
+            if plain && !self.parameter(id) {
+                return true;
+            }
+        }
+        self.types.library_binding(value, self.binders)
     }
 
     fn any_attribute(&mut self, attr: &ExprAttribute) {
