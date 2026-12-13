@@ -37,6 +37,7 @@ pub(crate) struct Scope {
     pub(crate) holds: Vec<Reason>,
     pub(crate) unread: Vec<Part>,
     contract_holds: Vec<Reason>,
+    pub(crate) binding_holds: Vec<Reason>,
     callbacks: BTreeMap<String, BTreeSet<String>>,
     pub(crate) browser_reads: BTreeSet<String>,
 }
@@ -238,14 +239,8 @@ fn profile_state(contract: &Contract, graph: &Graph) -> (Vec<Reason>, Vec<Part>)
 fn state_with(model: &Model, graph: &Graph) -> Scope {
     let contract = model.contract();
     let (mut holds, unread) = profile_state(contract, graph);
-    let mut contract_holds = Vec::new();
-    // Keep foreign contract references as run holds (AD-450). The rule receipt
-    // decides which holds can affect its evidence (AD-2534).
-    contract_holds.extend(
-        outside_namespace(contract, graph.settings())
-            .into_iter()
-            .map(|reference| Cause::OutsideNamespace(reference).into()),
-    );
+    let foreign = outside_namespace(contract, graph.settings());
+    let mut contract_holds = foreign.modules;
     let all = names(model);
     contract_holds.extend(rule_failures(contract, &all));
     holds.extend(contract_holds.iter().cloned());
@@ -253,6 +248,7 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
         holds,
         unread,
         contract_holds,
+        binding_holds: foreign.bindings,
         callbacks: BTreeMap::new(),
         browser_reads: BTreeSet::new(),
     }
@@ -342,80 +338,76 @@ fn hold(limit: Limit, holds: &mut Vec<Reason>, unread: &mut Vec<Part>) {
     }
 }
 
-/// A foreign module named as part of the component scope remains a hold. A typed binding
-/// to the profile's standard library names an external signature dependency instead.
+#[derive(Default)]
+pub(crate) struct Foreign {
+    pub(crate) modules: Vec<Reason>,
+    pub(crate) bindings: Vec<Reason>,
+}
+
+/// Keep the origin of each reference: one module can supply both a type and an operation.
 pub(crate) fn outside_namespace(
     contract: &Contract,
     settings: &archkeel_model::Settings,
-) -> Vec<String> {
-    let foreign_module = |entry: &str| {
+) -> Foreign {
+    let mut foreign = Foreign::default();
+    let record = |entry: &str, holds: &mut Vec<Reason>| {
         let module = entry.split(':').next().unwrap_or(entry);
-        (!settings.in_namespace(module)).then(|| module.to_owned())
+        if !settings.in_namespace(module) {
+            holds.push(Cause::OutsideNamespace(module.to_owned()).into());
+        }
     };
     let standard_binding = |entry: &str| {
         entry.split_once(':').is_some_and(|(module, _)| {
             settings.standard(module.split('.').next().unwrap_or(module))
         })
     };
-    let mut standard_types = BTreeMap::new();
+    let mut type_counts = BTreeMap::new();
     for ty in contract.declared_types().iter().filter(|ty| {
         ty.lifecycle.is_none() && ty.kind != archkeel_contract::DeclaredTypeKind::External
     }) {
-        if let Some(binding) = ty
-            .binding
-            .as_deref()
-            .filter(|entry| standard_binding(entry))
-        {
-            *standard_types
+        if let Some(binding) = ty.binding.as_deref() {
+            *type_counts
                 .entry(ty.component.as_str())
                 .or_insert_with(BTreeMap::new)
                 .entry(binding)
                 .or_insert(0_u32) += 1;
         }
     }
-    contract
-        .components()
-        .iter()
-        .flat_map(|component| {
-            let mut types = standard_types
-                .remove(component.id().as_text())
-                .unwrap_or_default();
-            let public = component
-                .public()
-                .iter()
-                .flatten()
-                .map(|e| e.as_text())
-                .filter(move |entry| {
-                    // A flattened selector can also name an operation or constant at the same binding.
-                    // Exclude only the occurrences contributed by type declarations.
-                    let Some(count) = types.get_mut(entry) else {
-                        return true;
-                    };
-                    let Some(remaining) = count.checked_sub(1) else {
-                        return true;
-                    };
-                    *count = remaining;
-                    false
-                });
-            let through = component.requires().iter().flatten().flat_map(|required| {
-                required.through().iter().map(|e| e.as_text()).chain(
-                    required
-                        .type_bindings()
-                        .iter()
-                        .map(String::as_str)
-                        .filter(|entry| !standard_binding(entry)),
-                )
-            });
-            component
-                .exact_modules()
-                .iter()
-                .map(|entry| entry.as_text())
-                .chain(public)
-                .chain(component.planned().iter().flatten().map(|e| e.as_text()))
-                .chain(through)
-                .filter_map(foreign_module)
-        })
-        .collect()
+    let mut binding = |entry: &str| {
+        if !standard_binding(entry) {
+            record(entry, &mut foreign.bindings);
+        }
+    };
+    for component in contract.components() {
+        for module in component.exact_modules() {
+            record(module.as_text(), &mut foreign.modules);
+        }
+        let mut types = type_counts
+            .remove(component.id().as_text())
+            .unwrap_or_default();
+        for selector in component.public().iter().flatten() {
+            let entry = selector.as_text();
+            // Only the occurrences contributed by types are binding holds.
+            if let Some(count) = types.get_mut(entry).filter(|count| **count > 0) {
+                *count -= 1;
+                binding(entry);
+            } else {
+                record(entry, &mut foreign.modules);
+            }
+        }
+        for planned in component.planned().iter().flatten() {
+            record(planned.as_text(), &mut foreign.modules);
+        }
+        for required in component.requires().iter().flatten() {
+            for entry in required.through() {
+                record(entry.as_text(), &mut foreign.modules);
+            }
+            for entry in required.type_bindings() {
+                binding(entry);
+            }
+        }
+    }
+    foreign
 }
 
 /// The rule failures of one contract, `rule_subject_failures`. Layer metadata gaps belong to each
