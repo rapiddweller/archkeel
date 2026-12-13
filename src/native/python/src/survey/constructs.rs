@@ -58,6 +58,7 @@ pub(super) fn collect(
             names,
             context,
             proof,
+            postponed: super::class_writes::future_annotations(&module.tree),
             shadows,
             checked: HashSet::new(),
         };

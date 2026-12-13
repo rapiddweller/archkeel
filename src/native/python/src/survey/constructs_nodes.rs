@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use super::super::binders::{handler_name, pattern_name, Binders};
 use super::super::support::Construct;
 use super::aliases::{builtin_construct, named_calls, Aliases};
+use super::annotation::Position;
 use super::ignores;
 use super::records::{Findings, Records};
 use super::walk::Walk;
@@ -80,7 +81,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_type_param(&mut self, param: &'a ruff_python_ast::TypeParam) {
         for expr in crate::survey::annotation_forms::parameter_types(param) {
-            self.annotation(expr);
+            self.annotation(expr, Position::Value);
             self.visit_expr(expr);
         }
     }
@@ -108,7 +109,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             Stmt::Assign(_) | Stmt::Return(_) => self.type_ignore(stmt),
             Stmt::AnnAssign(node) => {
                 self.type_ignore(stmt);
-                self.annotation(&node.annotation);
+                self.annotation(&node.annotation, Position::Annotation);
                 if let Some(value) = node
                     .value
                     .as_deref()
@@ -341,7 +342,7 @@ impl Walk<'_> {
             visitor::walk_type_params(self, params);
         }
         if let Some(annotation) = &node.returns {
-            self.annotation(annotation);
+            self.annotation(annotation, Position::Annotation);
         }
         // Annotation signals belong to the signature. The expressions above execute outside it.
         for param in node.parameters.iter().map(|p| p.as_parameter()) {
@@ -349,7 +350,7 @@ impl Walk<'_> {
                 let length = self.rows.owner.len();
                 self.rows.owner.push(':');
                 self.rows.owner.push_str(param.name.as_str());
-                self.annotation(annotation);
+                self.annotation(annotation, Position::Annotation);
                 self.rows.owner.truncate(length);
             }
         }
@@ -385,7 +386,7 @@ impl Walk<'_> {
     }
 
     fn type_alias(&mut self, target: &Expr, value: &Expr) {
-        let result = self.annotation(value);
+        let result = self.annotation(value, Position::Value);
         if !result.found && !result.unread && self.rows.owner == self.rows.module.name {
             if let Expr::Name(name) = target {
                 self.types
@@ -395,15 +396,14 @@ impl Walk<'_> {
         }
     }
 
-    fn annotation(&mut self, annotation: &Expr) -> super::annotation::Result {
+    fn annotation(&mut self, annotation: &Expr, position: Position) -> super::annotation::Result {
         let owner = self
             .rows
             .owner
-            .split(':')
-            .next()
-            .unwrap_or(&self.rows.owner);
+            .split_once(':')
+            .map_or(self.rows.owner.as_str(), |(name, _)| name);
         let result = super::annotation::inspect(
-            annotation,
+            (annotation, position),
             owner,
             &self.rows.module.name,
             &self.aliases,
