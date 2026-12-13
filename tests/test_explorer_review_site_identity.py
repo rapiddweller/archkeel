@@ -146,6 +146,33 @@ def test_unresolved_site_needs_exact_eval_fact_for_a_decision() -> None:
         assert rows[0]["condition"] == expected
 
 
+@pytest.mark.parametrize(("fact_id", "expected"), [("SITE-1", "covered"), ("SITE-2", "undecided")])
+def test_unresolved_site_conformance_needs_exact_fact(fact_id: str, expected: str) -> None:
+    from archkeel.explorer_review import _classify_sites
+
+    site: dict[str, object] = {
+        "source_component": "a",
+        "target_component": "b",
+        "resolution": "unresolved",
+        "target_module": "pkg",
+        "fact_id": fact_id,
+        "evidence_ids": ["EVD-1"],
+        "binding": "pkg:run",
+    }
+    covered: dict[str, object] = {
+        "source_component": "a",
+        "target_component": "b",
+        "fact_id": "SITE-1",
+        "evidence": ["EVD-1"],
+        "observed_binding": "pkg:run",
+        "verdict": "covered",
+    }
+    rows, _, _, _ = _classify_sites(
+        [site], [], [], [], True, 0, build_access_conformance_index([covered])
+    )
+    assert rows[0]["condition"] == expected
+
+
 def test_classify_sites_keeps_eval_covered_site_separate_from_failing_site() -> None:
     from archkeel.explorer_review import _classify_sites
 
