@@ -14,6 +14,7 @@ from collections import Counter
 from collections.abc import Mapping
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
+from threading import Lock
 
 from .cli.core_explorer_identity import Stamp, settled, stamp
 from .cli.impact_git import open_regular
@@ -28,6 +29,7 @@ _SEARCH_BYTES = 4 << 20
 # or renamed file has a new stamp, so it is read and checked again.
 _VERIFIED: dict[Path, tuple[Stamp, str, bytes]] = {}
 _VERIFIED_BYTES = 0
+_VERIFIED_LOCK = Lock()
 _VERIFIED_LIMIT = 128 << 20
 _MAX_HITS = 10_000
 _SELECTED = "selected_files"
@@ -256,7 +258,8 @@ def read_snapshot_bytes(root: Path, path: str, digest: str | None) -> bytes | No
     if info.st_size > _SEARCH_BYTES:
         return None
     mark = stamp(info)
-    hit = _VERIFIED.get(file)
+    with _VERIFIED_LOCK:
+        hit = _VERIFIED.get(file)
     if hit and hit[0] == mark and hit[1] == digest:
         return hit[2]
     with open_regular(file, info) as stream:
@@ -271,12 +274,13 @@ def read_snapshot_bytes(root: Path, path: str, digest: str | None) -> bytes | No
 def _remember(file: Path, entry: tuple[Stamp, str, bytes]) -> None:
     """Keep verified bytes for the next search of this session, within a fixed memory budget."""
     global _VERIFIED_BYTES
-    if _VERIFIED_BYTES + len(entry[2]) > _VERIFIED_LIMIT:
-        _VERIFIED.clear()
-        _VERIFIED_BYTES = 0
-    old = _VERIFIED.get(file)
-    _VERIFIED_BYTES += len(entry[2]) - (len(old[2]) if old else 0)
-    _VERIFIED[file] = entry
+    with _VERIFIED_LOCK:
+        if _VERIFIED_BYTES + len(entry[2]) > _VERIFIED_LIMIT:
+            _VERIFIED.clear()
+            _VERIFIED_BYTES = 0
+        old = _VERIFIED.get(file)
+        _VERIFIED_BYTES += len(entry[2]) - (len(old[2]) if old else 0)
+        _VERIFIED[file] = entry
 
 
 def search_code(

@@ -72,6 +72,10 @@ _DIGESTS: dict[Path, tuple[Stamp, str]] = {}
 # Like Git, never trust a stamp that is younger than this. A later write in the same clock tick
 # would keep the stamp and change the content.
 _SETTLE_NS = 2_000_000_000
+# Only POSIX `st_ctime_ns` is the inode change time, which a user cannot set. On Windows it is the
+# creation time, so a write keeps it and no stamp proves that a file is unchanged.
+_POSIX = os.name == "posix"
+_now_ns: Callable[[], int] = time.time_ns
 
 
 def stamp(info: os.stat_result) -> Stamp:
@@ -80,8 +84,8 @@ def stamp(info: os.stat_result) -> Stamp:
 
 
 def settled(info: os.stat_result) -> bool:
-    """Only a stamp that is old enough proves that no later write keeps it."""
-    return time.time_ns() - info.st_ctime_ns > _SETTLE_NS
+    """Only a POSIX stamp that is old enough proves that no later write keeps it."""
+    return _POSIX and _now_ns() - info.st_ctime_ns > _SETTLE_NS
 
 
 def _digest_of(
@@ -102,6 +106,7 @@ def fingerprint(
     project: ProjectRoot, binary: Path, *, discovery: bool = False, system: bool = False
 ) -> tuple[SnapshotIdentity, dict[str, str]]:
     """Identify the scanned inputs and return their file digests."""
+    global _DIGESTS
     # Saving a checked story or the sidecar of proposals does not change the architecture that
     # they describe; the sidecar names the identity of the measurement and cannot be inside it.
     inputs = (
@@ -124,16 +129,13 @@ def fingerprint(
     digests: dict[str, str] = {}
     known = _DIGESTS
     kept: dict[Path, tuple[Stamp, str]] = {}
-    plain_parents: set[Path] = set()
     total = 0
     for name in sorted(files):
         file = project.path / name
         if name.is_absolute() or ".." in name.parts:
             raise CoreError("an Explorer snapshot path leaves the project root")
-        if file.parent not in plain_parents:
-            if file.parent.resolve() != file.parent:
-                raise CoreError("an Explorer snapshot path has a linked parent")
-            plain_parents.add(file.parent)
+        if file.parent.resolve() != file.parent:
+            raise CoreError("an Explorer snapshot path has a linked parent")
         try:
             info = file.lstat()
         except FileNotFoundError:
@@ -152,9 +154,9 @@ def fingerprint(
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
     core = _digest_of(binary, binary.lstat(), known, kept)
+    # Publish the finished table in one step, so a parallel call never reads a half-built one.
     # Only the files of this call stay, so the table cannot outgrow the work tree.
-    _DIGESTS.clear()
-    _DIGESTS.update(kept)
+    _DIGESTS = kept
     # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = hashlib.sha256(
         json.dumps([project.config, core, discovery, allow_build, system]).encode()
