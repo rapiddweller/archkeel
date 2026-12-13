@@ -310,7 +310,8 @@ def _launch_snapshot(
     pinned = [snapshot]
     active = [path]
     shape = _shape(options, project)
-    token = new_token()
+    # An explicit `--port` Studio is never reused, so it must not own or replace the record.
+    token = None if options.port_given else new_token()
 
     def rescan_tracked(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
         new_path, new_snapshot = rescan(stack)
@@ -344,14 +345,15 @@ def _launch_snapshot(
         # Startup already bracketed the scan with pre-scan + post-scan fingerprints in `_publish`;
         # `confirm_snapshot` remains wired on the HTTP server for mutation gates (story-chat).
         url = f"http://127.0.0.1:{server.server_port}/"
-        marker = record(project.path, shape, server.server_port, token)
+        marker = None if token is None else record(project.path, shape, server.server_port, token)
         _announce(options, mode, project, url, path, code)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
-            forget(marker)
+            if marker is not None:
+                forget(marker)
     return code
 
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from http.client import HTTPConnection
 from pathlib import Path
 
@@ -27,6 +27,7 @@ from archkeel.cli.core_explorer_instance import (
     stop_running,
 )
 from archkeel.cli.core_frame import CoreError
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 SHAPE = "default:archkeel.toml"
 
@@ -177,3 +178,47 @@ def test_restart_fails_when_the_studio_stays_live(
 def test_restart_with_an_explicit_port_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="omit --port"):
         parse(["studio", "--restart", "--port", "0", "--root", str(tmp_path)])
+
+
+def test_an_explicit_port_studio_leaves_the_default_record_intact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_root(tmp_path, "repo")
+    options = parse(["studio", "--no-open", "--json", "--root", str(root)])
+    shape = core_explorer._shape(options, project(root))
+    forced = parse(["studio", "--no-open", "--json", "--port", "9", "--root", str(root)])
+    seen: list[str | None] = []
+
+    class Forced:
+        server_port = 9
+
+        def __init__(self, *args: object) -> None:
+            seen.append(args[-1] if isinstance(args[-1], str) else None)  # the token argument
+
+        def __enter__(self) -> Forced:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def serve_forever(self) -> None:
+            assert running_url(root, shape) is not None  # intact while the forced server runs
+
+    monkeypatch.setattr(core_explorer, "_open_server", Forced)
+    monkeypatch.setattr(core_explorer, "open_snapshot", lambda *_a: nullcontext())
+    monkeypatch.setattr(core_explorer, "attach_rescan", lambda *_a: None)
+    with studio(root, recorded=shape):
+        before = core_explorer_instance._record_path(root, shape).read_text()
+        snapshot = SnapshotIdentity("r", "c", "s")
+        core_explorer._launch_snapshot(
+            forced,
+            core_explorer.OutputMode.JSON,
+            project(root),
+            tmp_path / "core",
+            snapshot,
+            tmp_path / "snapshot.sqlite3",
+            lambda _lease: (tmp_path / "snapshot.sqlite3", snapshot),
+        )
+        assert seen == [None]  # no token: the forced server has no shutdown endpoint
+        assert core_explorer_instance._record_path(root, shape).read_text() == before
+        assert running_url(root, shape) is not None
