@@ -46,7 +46,7 @@ mod values;
 pub(crate) use found::{Found, Source};
 pub(crate) use shapes::attach as attach_shapes;
 pub(crate) use sites::{site_records, Context};
-pub(super) use values::classify_reexports;
+pub(super) use values::{classify_reexports, with_aliases};
 
 /// The declarations of one module. A module that native cannot read completely has none.
 pub(crate) fn records<'m>(

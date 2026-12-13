@@ -80,14 +80,15 @@ pub(super) struct Class<'a> {
 pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
     routes: HashMap<(String, String), (String, String)>,
-    external: HashSet<String>,
+    pub(super) external: HashSet<String>,
+    pub(super) imported_types: HashSet<(String, String)>,
 }
 
 /// The hops that one name follows through re-exports.
 const HOPS: usize = 8;
 
 /// The rounds of the fixpoint. A round only adds classes, so a stop before the end only loses some.
-const ROUNDS: usize = 16;
+pub(super) const ROUNDS: usize = 16;
 
 impl Project {
     pub(super) fn empty() -> Project {
@@ -95,40 +96,8 @@ impl Project {
             classes: HashMap::new(),
             routes: HashMap::new(),
             external: HashSet::new(),
+            imported_types: HashSet::new(),
         }
-    }
-
-    pub(in crate::survey) fn index_imports(
-        &mut self,
-        imports: &[archkeel_facts::Record<archkeel_facts::ImportFact>],
-        targets: &[archkeel_facts::envelope::Target],
-    ) {
-        use archkeel_facts::envelope::Target;
-        for (record, target) in imports.iter().zip(targets) {
-            let data = record.payload().data();
-            match (target, &data.binding, &data.symbol) {
-                (Target::Builtin { .. } | Target::External { .. }, _, _) => {
-                    self.external.insert(data.target_module.as_str().to_owned());
-                }
-                (Target::Local { .. }, Some(name), Some(symbol))
-                    if data.relative_level > 0
-                        && data.module_level_import
-                        && !data.under_type_checking
-                        && data.written_binding == Some(true)
-                        && data.source_binding_unique == Some(true) =>
-                {
-                    self.routes.insert(
-                        (data.source_module.as_str().to_owned(), name.clone()),
-                        (data.target_module.as_str().to_owned(), symbol.clone()),
-                    );
-                }
-                _ => {}
-            }
-        }
-    }
-
-    pub(super) fn external(&self, module: &str) -> bool {
-        self.external.contains(module)
     }
 
     /// The module that defines `name` of `module`, and the kind of the class, when each hop is a

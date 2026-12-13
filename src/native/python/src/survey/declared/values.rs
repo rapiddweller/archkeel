@@ -6,20 +6,106 @@
 //! (`NAME = 1`) and a type alias (`NAME: TypeAlias = other`). Release 4.0.1 admits these two as
 //! `static_constant` and `type_alias`. AD-3523 adds closed frozen sets of enum literals.
 
+use std::collections::{HashMap, HashSet};
+
 use archkeel_facts::data::ValueData;
+use archkeel_facts::envelope::Target;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, SymbolCategory};
-use archkeel_facts::{Record, SymbolFact};
+use archkeel_facts::{ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Operator, Stmt};
 use ruff_text_size::Ranged;
 
-use super::kind::{imported, Reading};
+use super::kind::{imported, Project, Reading, ROUNDS};
 use super::reader::{header, Reader};
+use super::Found;
 use crate::module::builtin_roles::{self, Role};
 use crate::module::plain_name;
 use crate::survey::bound::Bound;
+
+type Name = (String, String);
+
+/// Only a proven declaration can supply a type to a different module.
+fn index_imports(
+    project: &mut Project,
+    imports: &[Record<ImportFact>],
+    targets: &[Target],
+) -> HashMap<Name, Vec<Name>> {
+    let mut pending = HashMap::new();
+    for (record, target) in imports.iter().zip(targets) {
+        let data = record.payload().data();
+        let module = data.target_module.as_str();
+        if matches!(target, Target::Builtin { .. } | Target::External { .. }) {
+            project.external.insert(module.to_owned());
+            continue;
+        }
+        let (Target::Local { .. }, Some(name), Some(symbol)) =
+            (target, &data.binding, &data.symbol)
+        else {
+            continue;
+        };
+        if !data.module_level_import
+            || data.under_type_checking
+            || data.written_binding != Some(true)
+            || data.source_binding_unique != Some(true)
+        {
+            continue;
+        }
+        let local = (data.source_module.as_str().to_owned(), name.clone());
+        if project.class(module, symbol).is_some() {
+            project.imported_types.insert(local);
+        } else {
+            pending
+                .entry((module.to_owned(), symbol.clone()))
+                .or_insert_with(Vec::new)
+                .push(local);
+        }
+    }
+    pending
+}
+
+/// Retry only readers of newly proven aliases. Cycles without a declaration stay open.
+pub(in crate::survey) fn with_aliases<'a>(
+    mut project: Project,
+    modules: &'a [crate::module::Module],
+    imports: &[Record<ImportFact>],
+    targets: &[Target],
+    mut read: impl FnMut(usize, &Project) -> Found<'a>,
+) -> Vec<Found<'a>> {
+    let mut pending = index_imports(&mut project, imports, targets);
+    let mut found: Vec<_> = (0..modules.len())
+        .map(|index| read(index, &project))
+        .collect();
+    for _ in 0..ROUNDS {
+        let mut changed = HashSet::new();
+        for record in found.iter().flat_map(|item| &item.records) {
+            let SymbolFact::TypeAlias(data) = record.payload() else {
+                continue;
+            };
+            let key = (data.module.as_str().to_owned(), data.name.clone());
+            for binding in pending.remove(&key).into_iter().flatten() {
+                changed.insert(binding.0.clone());
+                project.imported_types.insert(binding);
+            }
+        }
+        if changed.is_empty() {
+            break;
+        }
+        for (module, item) in modules.iter().zip(&mut found) {
+            if changed.contains(&module.name)
+                && item
+                    .records
+                    .iter()
+                    .any(|r| matches!(r.payload(), SymbolFact::Binding(_)))
+            {
+                *item = read(item.index, &project);
+            }
+        }
+    }
+    found
+}
 
 /// Keep the facade's own evidence. Only the kind comes from the unique import target.
 pub(in crate::survey) fn classify_reexports(
@@ -100,7 +186,7 @@ type Admitted<'s> = (Vec<&'s str>, Option<SymbolCategory>, Option<String>, bool)
 /// The annotation is `TypeAlias` of `typing`, read through its one plain import.
 fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
     imported(annotation, reading).is_some_and(|(module, symbol)| {
-        reading.project.external(&module)
+        reading.project.external.contains(&module)
             && matches!(module.as_str(), "typing" | "typing_extensions")
             && symbol == "TypeAlias"
     })
@@ -109,14 +195,17 @@ fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
 fn alias_operand(expr: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>]) -> bool {
     if let Some(name) = plain_name(expr) {
         if reading.local.contains_key(name)
-            || builtin_roles::has(name, Role::WRITTEN_TYPE) && reading.binders.builtin_visible(name)
+            || builtin_alias_type(name) && reading.binders.builtin_visible(name)
             || stated
                 .iter()
                 .any(|r| matches!(r.payload(), SymbolFact::TypeAlias(data) if data.name == name))
         {
             return true;
         }
-        if reading.project.class(reading.module, name).is_some()
+        if reading
+            .project
+            .imported_types
+            .contains(&(reading.module.to_owned(), name.to_owned()))
             && reading
                 .body
                 .iter()
@@ -129,7 +218,7 @@ fn alias_operand(expr: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact
         }
     }
     if let Some((module, symbol)) = imported(expr, reading) {
-        if reading.project.external(&module) {
+        if reading.project.external.contains(&module) {
             return !matches!(module.as_str(), "typing" | "typing_extensions") || symbol != "Any";
         }
         return matches!(expr, Expr::Attribute(_))
@@ -137,8 +226,26 @@ fn alias_operand(expr: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact
     }
     // A package can export a submodule, as in `from lxml import etree`.
     matches!(expr, Expr::Attribute(attr) if imported(&attr.value, reading)
-        .is_some_and(|(module, _)| reading.project.external(&module)
+        .is_some_and(|(module, _)| reading.project.external.contains(&module)
             && !matches!(module.as_str(), "typing" | "typing_extensions")))
+}
+
+fn builtin_alias_type(name: &str) -> bool {
+    builtin_roles::has(name, Role::ANNOTATION)
+        || crate::survey::call_count::builtin_exception(name)
+        || matches!(
+            name,
+            "BaseExceptionGroup"
+                | "ExceptionGroup"
+                | "classmethod"
+                | "enumerate"
+                | "filter"
+                | "map"
+                | "reversed"
+                | "staticmethod"
+                | "super"
+                | "zip"
+        )
 }
 
 fn alias_expression(expr: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>]) -> bool {

@@ -264,20 +264,21 @@ fn an_unproven_operand_withholds_the_alias_kind_at_both_ports() {
         }
     }
     for facade in [false, true] {
-        check_alias_import(
-            "relative-class",
-            "from .models import X as Model\nElement: TypeAlias = Model | str",
-            "Element",
-            "PASS",
-            facade,
-        );
-        check_alias_import(
-            "relative-missing",
-            "from .models import Missing\nElement: TypeAlias = Missing | str",
-            "Element",
-            "UNKNOWN",
-            facade,
-        );
+        for module in [".models", "shop.provider.models"] {
+            let union = format!("from {module} import X\nElement: TypeAlias = X | str");
+            check_alias_import("imported-union", &union, "Element", "PASS", facade);
+            for (name, expected) in [
+                ("X", "PASS"),
+                ("Missing", "UNKNOWN"),
+                ("Earlier", "PASS"),
+                ("Hidden", "UNKNOWN"),
+            ] {
+                let source = format!(
+                    "from {module} import {name} as Model\nElement: TypeAlias = tuple[Model, ...]"
+                );
+                check_alias_import("imported-class", &source, "Element", expected, facade);
+            }
+        }
         check_alias_import(
             "missing-import",
             "from shop.provider import Absent\nElement: TypeAlias = str | Absent",
@@ -292,6 +293,21 @@ fn an_unproven_operand_withholds_the_alias_kind_at_both_ports() {
             "PASS",
             facade,
         );
+    }
+}
+
+#[test]
+fn builtin_alias_operands_need_visible_type_names() {
+    for (root, operand) in [
+        ("type", "type[Model]"),
+        ("range", "range"),
+        ("memoryview", "memoryview"),
+        ("ValueError", "ValueError"),
+    ] {
+        let definition = format!("class Model: pass\nElement: TypeAlias = {operand}");
+        check_alias_import("builtin", &definition, "Element", "PASS", false);
+        let shadowed = format!("{root} = 42\n{definition}");
+        check_alias_import("shadowed", &shadowed, "Element", "UNKNOWN", false);
     }
 }
 
@@ -410,7 +426,7 @@ fn check_alias_import(
 ) -> serde_json::Value {
     let repo = fixture_repository(name, "S-python-open-contract");
     fs::create_dir_all(repo.join("shop/provider")).unwrap();
-    fs::write(repo.join("shop/provider/models.py"), "class X: pass\n").unwrap();
+    fs::write(repo.join("shop/provider/models.py"), "from typing import Any, TypeAlias\nclass X: pass\nEarlier: TypeAlias = str\nHidden: TypeAlias = Any\n").unwrap();
     let mut root = root();
     root["requires"] = json!([]);
     let mut provider = node("provider");
