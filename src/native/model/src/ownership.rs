@@ -103,14 +103,14 @@ pub(crate) fn owner_of_table(
 }
 
 /// Repository paths from the file up to the root, independent of the host OS.
-pub(crate) fn ancestors(file: &str) -> impl Iterator<Item = &str> + Clone {
+pub(crate) fn ancestors(file: &str) -> impl Iterator<Item = &str> {
     std::iter::successors(Some(file), |path| {
         (!path.is_empty()).then(|| path.rsplit_once('/').map_or("", |(dir, _)| dir))
     })
 }
 
-/// Resolve explicit files and trees, then implicit directory boundaries. SM21 excludes
-/// overlapping explicit claims. Only collected files supply exact module names.
+/// The nearest claim or directory boundary decides ownership. Only collected files
+/// supply exact module names.
 pub(crate) fn with_directory_claims<'m>(
     components: Table<ComponentId, Component>,
     modules: impl Iterator<Item = &'m Module>,
@@ -134,17 +134,17 @@ pub(crate) fn with_directory_claims<'m>(
     }
     let mut held: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     for module in modules.filter(|module| !module.file().is_empty()) {
-        let paths = ancestors(module.file());
-        let owner = paths
-            .clone()
-            .find_map(|path| explicit.get(path).copied())
-            .or_else(|| {
-                paths
-                    .skip(1)
-                    .find_map(|dir| directories.get(dir).copied())
-                    .flatten()
-            });
-        if let Some(at) = owner {
+        // Keep Some(None) until the walk stops: a restricted directory has no default owner.
+        let owner = ancestors(module.file()).find_map(|path| {
+            if let Some(&at) = explicit.get(path) {
+                return Some(Some(at));
+            }
+            if path == module.file() {
+                return None;
+            }
+            directories.get(path).copied()
+        });
+        if let Some(at) = owner.flatten() {
             held.entry(at).or_default().push(module.name().to_owned());
         }
     }

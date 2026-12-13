@@ -208,6 +208,28 @@ fn sibling_files_keep_their_ports_and_their_component_cycle() {
 }
 
 #[test]
+fn an_explicit_parent_cannot_take_files_below_a_restricted_child() {
+    use archkeel_contract::testing::{node, LOCAL, REMOTE};
+
+    let mut root = node("root");
+    root["owns"] = json!(["src"]);
+    root["rules"] = json!([rule(
+        "ASSIGN",
+        "complete_assignment",
+        json!({"source": "shop"})
+    )]);
+    let mut data = node("data");
+    data["owns"] = json!([]);
+    let nodes = [("", root), ("src/data", data)];
+    let model = crate::directory_tree_tests::model_scanning(&nodes, "src");
+    let outcomes = crate::evaluate(&model, None);
+    assert_eq!(crate::tree_tests::verdict(&outcomes, "ASSIGN").0, "FAIL");
+    let mut unowned = crate::tree_tests::rows(&outcomes, "ASSIGN");
+    unowned.sort();
+    assert_eq!(unowned, [LOCAL, REMOTE]);
+}
+
+#[test]
 fn a_published_but_unclaimed_sibling_is_not_taken_by_the_parent() {
     let mut nodes = authorized();
     nodes[0].1["rules"].as_array_mut().unwrap().push(rule(
