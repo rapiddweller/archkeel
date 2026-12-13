@@ -141,7 +141,22 @@ def test_component_shows_its_declared_interface_before_drilldown(
             page.wait(READY, timeout=30)
             core = """document.querySelector('[data-id="component:core"] button')"""
             page.wait(f"!!{core}", timeout=15)
+            scope = "document.querySelector('#scope-breadcrumbs').textContent"
+            before = page.evaluate(scope)
             page.evaluate(f"{core}.click()")
+            page.wait("document.querySelector('.inspector h2')?.textContent === 'core'")
+            assert page.evaluate(scope) == before
+            assert (
+                page.evaluate(f"{core}.parentElement.querySelector('.ak-card-open').innerText")
+                == "Open"
+            )
+            sections = (
+                "document.querySelectorAll('.inspector :is("
+                '[aria-label="Consumer components"], [aria-label="Required dependencies"]'
+                ") > details')"
+            )
+            assert page.evaluate(f"[...{sections}].map(d => d.open)") == [False] * 6
+            page.evaluate(f"{core}.dispatchEvent(new MouseEvent('dblclick', {{bubbles:true}}))")
             page.wait(
                 """document.querySelector('[data-id="component:engine"]') !== null""", timeout=15
             )
@@ -213,7 +228,7 @@ def test_provider_choice_excludes_context_and_keeps_each_interface_separate(
             page.wait(READY, timeout=30)
             core = """document.querySelector('[data-id="component:core"] button')"""
             page.wait(f"!!{core}")
-            page.evaluate(f"{core}.click()")
+            page.evaluate(f"{core}.dispatchEvent(new MouseEvent('dblclick', {{bubbles:true}}))")
             page.wait("""!!document.querySelector('[data-id="component:engine"]')""")
             page.wait("document.getElementById('explore-declared-interfaces')?.disabled === false")
             page.evaluate("document.getElementById('explore-declared-interfaces').click()")
@@ -240,6 +255,31 @@ def test_provider_choice_excludes_context_and_keeps_each_interface_separate(
             assert page.evaluate("document.querySelector('.di-title').innerText") == "records"
             assert page.evaluate("""!!document.querySelector('[aria-label="store, provider"]')""")
             assert page.evaluate("""!document.querySelector('[aria-label="web, consumer"]')""")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def test_changed_contract_blocks_evaluated_interfaces(tmp_path: Path, release_core: Path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    _write_project(root)
+    commit_tree(root)
+    proc, url = _start_studio(root, tmp_path / "cache")
+    try:
+        contract = root / "src/core/engine/.archkeel.json"
+        doc = json.loads(contract.read_text())
+        doc["responsibilities"] = ["Handle changed requests."]
+        contract.write_text(json.dumps(doc))
+        with browser(tmp_path / "chrome", width=1440, height=900) as page:
+            page.send("Page.navigate", url=url)
+            page.wait(READY, timeout=30)
+            page.wait(
+                "document.querySelector('.studio-workspace-tabs').innerText.includes("
+                "'Contract changed. Rescan to view evaluated interfaces.')"
+            )
+            assert page.evaluate("document.getElementById('explore-declared-interfaces').disabled")
+            assert page.evaluate("!document.querySelector('.studio-interface-names')")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

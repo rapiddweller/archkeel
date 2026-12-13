@@ -7,7 +7,7 @@ export function Surface({ item }: { item: StudioItem }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const result = surface(item, query, limit);
   if (item.public_names === undefined && item.public === undefined) return <details><summary>Declared public surface</summary><p>Unknown: Public names are not published.</p></details>;
-  return <details open><summary>Declared public surface ({result.total})</summary>
+  return <details><summary>Declared public surface ({result.total})</summary>
     <label>Search exported symbols <input aria-label="Search exported symbols" value={query} onChange={event => {
       setQuery(event.target.value); setLimit(PAGE_SIZE);
     }} /></label>

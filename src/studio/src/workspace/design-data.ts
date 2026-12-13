@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { contractsFromSnapshot, forEachPublished, matchesEvaluatedContract, validContractDocuments, type ArchitectureTree } from "./architecture-tree.js";
 import { fetchContractNode } from "../api/contract-overview.js";
-import type { DesignData, StudioMode } from "./contracts.js";
+import type { DesignData, StudioMode, VerificationSummary } from "./contracts.js";
 import type { ContractDocumentSnapshot, ContractNodeView, UmlView } from "../design-model/contracts.js";
 import { fetchRelations } from "../api/studio-api.js";
 import type { ArtifactKind, MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
@@ -22,12 +22,15 @@ export function useDesignData(input: {
   tree: ArchitectureTree | null; treeError: string | null; view: UmlView; revision: string | undefined;
   contractSnapshot: ContractDocumentSnapshot | null;
   exploreOwner?: string;
-  evaluated: string | null;
+  verificationSummary: VerificationSummary | null;
+  contractFailed: boolean;
   contractIssues: readonly unknown[];
   interfaceProvider: string | null;
 }): DesignData {
   const { artifact, mode, response, scope, tree, treeError, revision, contractSnapshot,
-    exploreOwner, evaluated, contractIssues, interfaceProvider } = input;
+    exploreOwner, verificationSummary, contractIssues, interfaceProvider, contractFailed } = input;
+  const evaluated = verificationSummary?.contractRevision;
+  const changed = verificationSummary?.contractChanged;
   const view = mode === "design" ? input.view : "interface";
   const owner = scope.at(-1) ?? tree?.root;
   const snapshot = response?.snapshot;
@@ -90,15 +93,21 @@ export function useDesignData(input: {
 
   // Only a matching evaluated revision can supply declarations in Explore.
   const ownerId = exploreOwner ?? [...scope].reverse().find(item => item.kind === "component" || item.kind === "system")?.id;
-  const providers = useMemo(() => {
-    if (mode !== "explore" || !liveOnly || !contractSnapshot || !contracts || !tree || !ownerId ||
-        !matchesEvaluatedContract(contractSnapshot.architectureRevision, evaluated, contractIssues) ||
-        !validContractDocuments(contractSnapshot)) return null;
+  const { providers, interfaceNotice } = useMemo(() => {
+    const unavailable = { providers: [], interfaceNotice: "Evaluated interfaces are unavailable." };
+    const empty = { providers: [], interfaceNotice: "No declared interfaces in this scope." };
+    if (mode !== "explore" || !liveOnly || contractFailed || treeError) return unavailable;
+    if (!contractSnapshot || !contracts || !tree || evaluated === undefined) return { providers: [], interfaceNotice: "Loading evaluated interfaces…" };
+    const live = contractSnapshot.architectureRevision;
+    if (changed || (evaluated && live && live !== evaluated)) {
+      return { providers: [], interfaceNotice: "Contract changed. Rescan to view evaluated interfaces." };
+    }
+    if (!ownerId || !matchesEvaluatedContract(live, evaluated, contractIssues) || !validContractDocuments(contractSnapshot)) return unavailable;
     const root = ownerId === "system" ? tree.root : tree.items.get(ownerId);
-    if (!root) return null;
+    if (!root) return unavailable;
     const members = tree.children.get(root.id) ?? [];
     const declarations = interfacesForScope({ owner: root, members, context: [], view: "components", contracts });
-    if (!("items" in declarations)) return declarations.state === "empty" ? [] : null;
+    if (!("items" in declarations)) return declarations.state === "empty" ? empty : unavailable;
     const byProvider = new Map<string, string[]>();
     for (const { providerId, name, proposal } of declarations.items) {
       if (!providerId) continue;
@@ -106,14 +115,14 @@ export function useDesignData(input: {
       names.push(proposal ? name + " (planned)" : name);
       byProvider.set(providerId, names);
     }
-    if (!byProvider.size && declarations.state === "partial") return null;
-    return [root, ...members].flatMap(item => {
+    const providers = [root, ...members].flatMap(item => {
       const names = byProvider.get(item.id);
       return names ? [{ item, names }] : [];
     });
-  }, [mode, liveOnly, tree, ownerId, contractSnapshot, evaluated, contractIssues, contracts]);
+    return providers.length ? { providers, interfaceNotice: null } : unavailable;
+  }, [mode, liveOnly, tree, treeError, ownerId, contractSnapshot, evaluated, contractIssues, contracts, changed, contractFailed]);
 
-  const selectedOwner = mode === "design" ? owner : providers?.find(({ item }) => item.id === interfaceProvider)?.item;
+  const selectedOwner = mode === "design" ? owner : providers.find(({ item }) => item.id === interfaceProvider)?.item;
   const liveProjection = useMemo<PublishedScope | null>(() => {
     if (!liveOnly || !liveContracts || !tree || !selectedOwner) return null;
     const resolved = selectedOwner.id === "system" ? tree.root : tree.items.get(selectedOwner.id);
@@ -146,7 +155,7 @@ export function useDesignData(input: {
   }, [projection, result, contracts, tree, liveOnly]);
   const exported = useMemo(() => mode === "design" && contracts ? contractExport(contracts, components) : null, [mode, contracts, components]);
   return {
-    scope: published, providers,
+    scope: published, providers, interfaceNotice,
     dropped: projection?.dropped ?? 0,
     loading: mode === "design" && !error && !treeError && (
       liveOnly

@@ -145,8 +145,9 @@ def test_diagram_shows_measured_counts_and_lower_bounds(tmp_path: Path) -> None:
             " === '5 interfaces'"
         )
         page.evaluate(
-            "document.querySelector('[data-id=\"component:io\"] .ak-wb-card-button').click()"
+            "document.querySelector('[data-id=\"component:io\"] .ak-wb-card-button').focus()"
         )
+        page.press("Enter")
         page.wait(
             "document.querySelector('.ak-measures [data-level=high]')?.textContent === '501 lines'"
         )

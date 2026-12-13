@@ -86,3 +86,37 @@ assert.equal(new Set(groups.map(group => group.id)).size, 4);
 assert.equal(groupConnections([{ ...edge, kind: "new-kind" }])[0].label, "new-kind");
 """
     subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, check=True)
+
+
+def test_review_distinguishes_trimmed_grants_from_empty_grants() -> None:
+    script = r"""
+const assert = require('node:assert/strict');
+const { RelationshipReview } = require('./src/inspector/RelationshipReview.tsx');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+function render(total) {
+  const data = { contract_grants: [], findings: [], coverage_gaps: [], observed_accesses: [],
+    known_targets: [], unresolved_sites: [], planned_declarations: [], migration_candidates: [],
+    verification_evidence_present: true, counts: { underlying_sites: 0, unresolved_sites: 0 },
+    condition_counts: { covered: 0, uncovered: 0, planned_unobserved: 0, undecided: 0 },
+    truncated: total > 0, drilldown: total ? { contract_grants: { returned: 0, total },
+      findings: { returned: 0, total: 119 } } : undefined };
+  return renderToStaticMarkup(createElement(RelationshipReview,
+    { review: { status: 'ready', data } }));
+}
+const trimmed = render(1);
+assert.doesNotMatch(trimmed, /No declared requires grant|No Eval findings/);
+assert.match(trimmed, /0 of 1 shown/);
+assert.match(trimmed, /0 of 119 shown/);
+assert.match(render(0), /No declared requires grant matches this scope/);
+"""
+    studio = Path(__file__).resolve().parents[1] / "src/studio"
+    bundle = subprocess.run(
+        ["node_modules/.bin/esbuild", "--bundle", "--platform=node", "--packages=external"],
+        cwd=studio,
+        input=script,
+        text=True,
+        stdout=subprocess.PIPE,
+        check=True,
+    )
+    subprocess.run(["node"], cwd=studio, input=bundle.stdout, text=True, check=True)

@@ -114,6 +114,8 @@ export function decodeReviewResponse(value: unknown): ReviewResponse {
       !isFreshness(value.input_freshness) || !isFreshness(value.freshness) ||
       typeof value.stored_integrity !== "string" || typeof value.stored_integrity_reason !== "string" ||
       !isNullableString(value.consumer) || !isNullableString(value.provider) ||
+      (value.drilldown !== undefined && (!isRecord(value.drilldown) || !Object.values(value.drilldown).every(entry =>
+        isRecord(entry) && isCount(entry.total) && isCount(entry.returned) && entry.returned <= entry.total))) ||
       !Array.isArray(value.contract_grants) || !value.contract_grants.every(isContractGrant) ||
       !Array.isArray(value.planned_declarations) || !value.planned_declarations.every(isPlannedDeclaration) ||
       !Array.isArray(value.migration_candidates) || !value.migration_candidates.every(isMigrationCandidate) ||

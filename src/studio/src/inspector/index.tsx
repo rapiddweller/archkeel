@@ -51,7 +51,9 @@ export function Inspector({
   const typeDefinition = item ? isTypeDefinition(item) : false;
   const error = errorType(item?.returns_shape, item?.returns_error_index);
   const known = [...response.items, ...response.groups, ...response.stubs, ...response.scope_chain];
-  const relationProps = { snapshot: response.snapshot, onOpenRelated, coverage: response.coverage, artifact };
+  const coverage = response.coverage;
+  const complete = coverage?.complete === true && coverage.truncated !== true;
+  const relationProps = { snapshot: response.snapshot, onOpenRelated, parts: coverage?.parts, complete, artifact };
   const scoped = item && (item.kind === "component" || item.kind === "part" ||
     response.groups.some(group => group.id === item.id));
   const connections = item && scoped ? mapConnections(response.edges, known, item.id) : null;
@@ -96,7 +98,7 @@ export function Inspector({
       <pre>{JSON.stringify(entity, null, 2)}</pre>
     </aside> : isRelationship ? <div key={`${response.snapshot}:${relationshipContext?.consumer ?? ""}:${relationshipContext?.provider ?? ""}:${edge?.id ?? ""}`}>
       {review ? <RelationshipReview review={review} mode="pair" /> : null}
-      {bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} snapshot={response.snapshot} complete={response.scope_complete && response.coverage?.complete === true && response.coverage.truncated !== true} /> : null}
+      {bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} snapshot={response.snapshot} complete={response.scope_complete && complete} /> : null}
       {!bundle && edge ? <div key={`${response.snapshot}:${edge.id}`}>
         <Edge edge={edge} snapshot={response.snapshot} origin={edge.origin} />
         {edge.aggregate_id && <AggregateDisclosure id={edge.aggregate_id} snapshot={response.snapshot} />}
@@ -170,6 +172,12 @@ export function Inspector({
         <Surface item={item} />
         {Array.isArray(item.planned) && <Planned names={item.planned} />}
       </section>}
+      {(item.kind === "component" || item.kind === "part") && review ? (
+        <section aria-label="Relevant verification findings"><h3>Relevant verification findings</h3>
+          <RelationshipReview review={review} mode="component" />
+        </section>
+      ) : null}
+      {!typeDefinition && !complete && <p className="inspector-muted" role="status">Unknown: Coverage is incomplete or not published.</p>}
       {!callable && !typeDefinition ? <section aria-label="Consumer components"><h3>Consumer components</h3>
         <Relations item={item} kind="requires" direction="in" title="Permitted consumers" projected={connections?.incoming} {...relationProps} />
         <Relations item={item} kind="import" direction="in" title="Observed importers" projected={connections?.incoming} {...relationProps} />
@@ -180,11 +188,6 @@ export function Inspector({
         <Relations item={item} kind="import" direction="out" title="Observed imports" projected={connections?.outgoing} {...relationProps} />
         <Relations item={item} kind="call" direction="out" title="Observed calls" projected={connections?.outgoing} {...relationProps} />
       </section> : null}
-      {(item.kind === "component" || item.kind === "part") && review ? (
-        <section aria-label="Relevant verification findings"><h3>Relevant verification findings</h3>
-          <RelationshipReview review={review} mode="component" />
-        </section>
-      ) : null}
       <ObservedSurface item={item} artifact={artifact} response={response} onSelect={onSelect} onLink={onOpenDefinition} />
       {!definition ? <details><summary>Exchanged types</summary>
         <p className="inspector-muted">Unknown: Member types are not published.</p>

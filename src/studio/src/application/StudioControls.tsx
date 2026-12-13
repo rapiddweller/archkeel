@@ -54,22 +54,24 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
 export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap }: {
   workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(id: string): void; onMap(): void;
 }) {
-  const { relationships, design: { providers, scope } } = workspace;
-  const first = providers?.[0];
-  const names = providers?.flatMap(provider => provider.names) ?? [];
+  const { relationships, design: { providers, interfaceNotice, scope } } = workspace;
+  const first = providers[0];
+  const names = providers.flatMap(provider => provider.names);
   const dependencyView = !interfaces && workspace.facet !== "structure";
   const blocked = workspace.neighborRefusal;
   return <nav className="studio-workspace-nav" aria-label="Explore workspace">
     <div className="studio-workspace-tabs">
       <button type="button" id="explore-architecture" aria-pressed={!interfaces} onClick={onMap}>Architecture</button>
-      {workspace.artifact === "verification" && !observedOnly && (interfaces || first || providers === null) &&
+      {workspace.artifact === "verification" && !observedOnly && <>
         <button type="button" id="explore-declared-interfaces" disabled={!first || workspace.status !== "ready"}
           aria-pressed={interfaces} onClick={() => first && onInterfaces(first.item.id)}
-          title={first ? "Show declared interfaces from the evaluated contract" : "No matching evaluated contract is available"}>
+          title={interfaceNotice ?? "Show declared interfaces from the evaluated contract"}>
           Interfaces{first && <span className="studio-interface-names"> · {names.length === 1 ? names[0] : names.length}</span>}
-        </button>}
+        </button>
+        {interfaceNotice && <small role="status">{interfaceNotice}</small>}
+      </>}
     </div>
-    {interfaces && providers && providers.length > 1 && <label className="studio-provider">
+    {interfaces && providers.length > 1 && <label className="studio-provider">
       Provider <select aria-label="Interface provider" value={scope?.owner.id ?? ""}
         onChange={event => onInterfaces(event.currentTarget.value)}>
         {providers.map(({ item, names }) => <option key={item.id} value={item.id}>

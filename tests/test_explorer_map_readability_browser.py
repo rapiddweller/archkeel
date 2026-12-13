@@ -59,6 +59,10 @@ def test_a_large_system_map_keeps_card_text_readable_and_frames_apart(tmp_path: 
         view = page.evaluate(PROBE)
         print("VIEW", view, flush=True)
         assert view["frames"] >= 3 and view["cards"] >= 3, view
+        assert page.evaluate(
+            "[...document.querySelectorAll('.ak-wb-group')].every(g => "
+            "getComputedStyle(g).backgroundColor !== 'rgba(0, 0, 0, 0)')"
+        )
         assert view["overlaps"] == [], view
         assert view["smallest"] >= READABLE_PX, view
         # The scope is larger than the view at the readable zoom. The view starts at its top-left.

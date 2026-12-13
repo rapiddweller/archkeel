@@ -5,9 +5,9 @@ import { Relation } from "./Edge.js";
 import { groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 
 type Kind = "requires" | "import" | "call" | "interface";
-export function Relations({ item, kind, direction, title, onOpenRelated, coverage, artifact, projected, snapshot }: {
+export function Relations({ item, kind, direction, title, onOpenRelated, parts, complete, artifact, projected, snapshot }: {
   item: StudioItem; kind: Kind; direction: "in" | "out"; title: string;
-  onOpenRelated(id: string, name: string): void; coverage?: StudioCoverage | null; artifact: ArtifactKind;
+  onOpenRelated(id: string, name: string): void; parts: StudioCoverage["parts"]; complete: boolean; artifact: ArtifactKind;
   projected?: StudioEdge[]; snapshot: string;
 }) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
@@ -23,7 +23,8 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
   const mapEdges = projected?.filter(matches);
   const onMap = Boolean(mapEdges?.length);
   const observed = artifact !== "target" && !declared;
-  const initiallyOpen = onMap || (item.kind === "module" && observed && kind === "import" && direction === "out");
+  const initiallyOpen = item.kind !== "component" && item.kind !== "part" &&
+    (onMap || (item.kind === "module" && observed && kind === "import" && direction === "out"));
   const load = (next?: string) => {
     setLoading(true); setError(null);
     setRequest({ cursor: next });
@@ -56,10 +57,10 @@ export function Relations({ item, kind, direction, title, onOpenRelated, coverag
     }, 0)
     : 0;
   const state = sectionState({ loaded: onMap || loaded, loading, failed: error !== null, count: listed.length,
-    hasMore: cursor !== null, complete: coverage?.complete === true && coverage.truncated !== true,
+    hasMore: cursor !== null, complete,
     reason: artifact === "target" && kind !== "requires" && kind !== "interface" ? "Target has no source verification." :
       kind === "call" && item.language === "rust" ? "Rust call resolution covers direct calls to local functions only." :
-      kind === "call" && (!item.language || !coverage?.parts?.some(part => part.language === item.language && part.facts?.calls != null)) ?
+      kind === "call" && (!item.language || !parts?.some(part => part.language === item.language && part.facts?.calls != null)) ?
         "Call coverage is not published." : null });
   function relatedItem(edge: StudioEdge) {
     const id = direction === "in" ? edge.source : edge.target;

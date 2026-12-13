@@ -208,13 +208,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const verified = artifact.kind === "verification" && !observedOnly;
 
   useEffect(() => { onModeChange(mode); }, [mode, onModeChange]);
-  // The snapshot tree identifies providers. Only then load the contract and check its revision.
   const { ensureLoaded } = contractDraft;
   useEffect(() => {
-    if (!verified || target || !workspace.tree) return;
-    for (const item of workspace.tree.items.values()) {
-      if (item.declared_interfaces?.count) { ensureLoaded(); break; }
-    }
+    if (verified && !target && workspace.tree) ensureLoaded();
   }, [verified, target, workspace.tree, ensureLoaded]);
 
   const liveRevision = (
@@ -319,10 +315,10 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
             {refusal ? <span id={`mode-${id}-reason`} className="studio-mode-reason" role="tooltip">{refusal}</span> : null}
           </span>;
         })}
+        <button type="button" id="story" className="studio-control" aria-pressed={storyActive}
+          onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Scenarios</button>
       </div>
-          <button type="button" id="story" hidden={target} aria-pressed={storyActive}
-            onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Scenarios</button>
-      <span className="studio-artifact" id="artifact-banner" title={targetLabel} hidden={!target}>{targetLabel}</span>
+      <span className="studio-artifact" id="artifact-banner" title={targetLabel} hidden={!target || storyActive}>{targetLabel}</span>
       <div className="studio-provenance" hidden={target}>
         <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
           {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
@@ -332,7 +328,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           source commit {sourceCommit ?? "not published"} · contract digest {contractDigest ?? "not published"}
         </span>
       </div>
-      {target ? <>
+      {target && !storyActive ? <>
         <ActivityButton draft={contractDraft} open={showChanges} />
         <LiveRefreshButton draft={contractDraft} />
         <button type="button" id="studio-check-revision" className="studio-control"

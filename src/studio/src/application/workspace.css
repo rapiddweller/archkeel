@@ -2,13 +2,10 @@
 
 /* Workspace chrome leaves the measured architecture in the foreground. */
 .studio-top { min-height: 46px; gap: 12px; padding: 5px 16px; }
-.studio-top #story { border: 0; background: transparent; padding: 5px; }
 .studio-top .studio-mode { margin: 0; }
 .studio-sub { justify-content: start; gap: 12px 24px; min-height: 58px; padding: 7px 16px; background: var(--studio-panel); }
 .studio-scope-heading { display: grid; align-content: center; min-width: 128px; }
 .studio-scope-heading h1 { margin: 0; font-size: 21px; line-height: 1.15; font-weight: 650; letter-spacing: -.5px; }
-.studio-scope-heading .studio-crumb { gap: 4px; min-height: 0; font-size: 11px; }
-.studio-scope-heading .studio-crumb button { padding: 0 2px; min-height: 0; }
 .studio-scope-heading .studio-crumb:has(:only-child) { display: none; }
 .studio-workspace-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 .studio-workspace-tabs, .ak-scope-views { display: inline-flex; gap: 2px; align-items: center; padding: 3px; border-radius: 8px; background: var(--studio-bg); }
@@ -70,7 +67,7 @@
 .ak-wb-card[data-component-card] { position: relative; border-inline-start: 3px solid var(--studio-accent); }
 .ak-wb-card[data-component-card] .ak-wb-card-button { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 11px; }
 .ak-wb-card[data-component-card] .ak-wb-stereotype { padding: 0; font-size: 9px; letter-spacing: .07em; text-transform: uppercase; color: var(--studio-muted); }
-.ak-wb-card[data-component-card] .ak-wb-name { padding: 0 23px 0 0; font-size: 15px; font-weight: 650; letter-spacing: -.3px; }
+.ak-wb-card[data-component-card] .ak-wb-name { padding: 0 52px 0 0; font-size: 15px; font-weight: 650; letter-spacing: -.3px; }
 .ak-wb-purpose { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--studio-muted); font: 12px/1.35 system-ui,sans-serif; }
 .ak-wb-card[data-component-card] .ak-wb-compartment { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: auto; padding: 4px 0 0; font: 11px/1.2 system-ui,sans-serif; }
 .di-access { min-width: 0; }
@@ -110,6 +107,7 @@
 .ak-language-marks [data-language=rust] { background: #99472e; color: white; border-radius: 5px; padding: 0 5px; }
 .ak-language-marks [data-language=dart] { background: #176f78; color: white; border-radius: 2px 7px; }
 .ak-wb-card-button > .ak-language-marks { position: absolute; top: 5px; inset-inline-end: 7px; }
+.ak-wb-card[data-component-card] .ak-language-marks { inset-inline-end: 60px; }
 .ak-wb-card-button:has(.ak-language-marks:not(:empty)) .ak-wb-name { padding-inline-end: 52px; }
 .ak-inventory-item .ak-language-marks { justify-self: end; }
 .studio-shell .hljs-keyword, .studio-shell .hljs-literal { color: #a55292; }
@@ -230,7 +228,6 @@
   .studio-top .studio-mode { order: 0; }
   .studio-top .studio-brand { flex: 1 0 calc(100% - 88px); }
   .studio-top .studio-provenance { order: 1; }
-  .studio-top #story { margin-right: auto; }
   .studio-sub { gap: 4px; }
   .studio-workspace-tabs button { padding-inline: 5px; }
   .studio-structure-search > summary { list-style: none; }

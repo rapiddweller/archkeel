@@ -151,7 +151,7 @@ def test_module_groups_symbols_and_opens_members_at_their_source(tmp_path: Path)
     }
     with studio(tmp_path, publish(tmp_path, data)) as (page, url):
         open_studio(page, url)
-        for selector in (".ak-wb-card-button", "[data-kind=module] .ak-wb-card-button"):
+        for selector in (".ak-card-open", "[data-kind=module] .ak-wb-card-button"):
             page.wait(f"!!document.querySelector('{selector}')")
             page.evaluate(f"document.querySelector('{selector}').click()")
         port = """document.querySelector('[data-id="definition:Port"] .ak-wb-card-button')"""
@@ -209,11 +209,11 @@ def test_mixed_owner_separates_layers_and_files_and_restores_the_route(tmp_path:
             page.evaluate(f"{button}.click()")
             page.wait(READY, timeout=10)
 
-        click(".ak-wb-card-button")
+        click(".ak-card-open")
         page.wait("!!document.querySelector('.ak-wb-group-name')", timeout=10)
         assert not page.evaluate("document.querySelector('[data-kind=module]') !== null")
         click(".ak-wb-group-name")
-        click(".ak-wb-card-button")
+        click(".ak-card-open")
         page.wait("!!document.querySelector('[data-kind=module]')", timeout=10)
         crumbs = "document.querySelector('#scope-breadcrumbs').innerText"
         assert "presentation" in page.evaluate(crumbs)
@@ -354,7 +354,7 @@ def test_component_uses_its_own_card_to_reach_files_and_declarations(tmp_path: P
             }""",
         )
         open_studio(page, url)
-        owner = """document.querySelector('[data-id="component:shop"] .ak-wb-card-button')"""
+        owner = """document.querySelector('[data-id="component:shop"] .ak-card-open')"""
         page.wait(f"!!{owner}")
         page.evaluate(f"{owner}.click()")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=8)
