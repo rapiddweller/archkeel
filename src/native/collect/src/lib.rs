@@ -19,6 +19,11 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
+/// What a 4.x repository needs to read when the 5.0 contract is missing or its key is retired.
+pub const MIGRATION_HINT: &str =
+    "a 4.x contract file such as `architecture-contract.json` is not read and no \
+     command converts it: see docs/migration-4-to-5.md section 7";
+
 mod config;
 mod config_resolve;
 mod config_scope;
@@ -75,9 +80,7 @@ pub use crate::phase_clock::PhaseClock;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
-pub use crate::repository::{
-    ContractDirectories, ContractFiles, DirectoryReadError, Over, MIGRATION_HINT,
-};
+pub use crate::repository::{ContractDirectories, ContractFiles, DirectoryReadError, Over};
 pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;

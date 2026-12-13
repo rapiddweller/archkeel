@@ -85,7 +85,7 @@
     {
       "component": "native-collect",
       "rationale": "Core invokes Collect, prepares Rust compiler facts, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
-      "decided_by": "architect",
+      "decided_by": "agent",
       "constants": ["MIGRATION_HINT"],
       "through": [
         "public.check",
