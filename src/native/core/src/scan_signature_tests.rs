@@ -259,6 +259,8 @@ fn a_binding_missing_in_clean_module_fails_and_unscanned_stays_unknown() {
         .contains("no observed definition"));
 }
 
+#[path = "scan_lifecycle_tests.rs"]
+mod lifecycle;
 #[path = "scan_method_tests.rs"]
 mod methods;
 

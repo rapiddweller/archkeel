@@ -46,6 +46,8 @@ class GapKind(StrEnum):
     INTERFACE_UNDECLARED = "interface.undeclared"
     INTERFACE_USAGE_UNKNOWN = "interface.usage_unknown"
     INTERFACE_PLANNED_BUILT = "interface.planned_built"
+    LIFECYCLE_PLANNED_BUILT = "lifecycle.planned_built"
+    LIFECYCLE_PLANNED_REFERENCED = "lifecycle.planned_referenced"
     BOUNDARY_TYPE_POSITION = "boundary_type_position"
     BOUNDARY_TYPE_ALLOWANCE_STALE = "boundary_type_allowance_stale"
     UNUSED_ALLOWANCE = "unused_allowance"

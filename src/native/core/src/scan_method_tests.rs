@@ -69,9 +69,10 @@ fn python_planned_type_and_active_method_and_constant_have_separate_evidence() {
     put(&root, "src/app/lib/.archkeel.json", &constants);
     let ok = scan(valid);
     check_rule(&ok, "SIG", "PASS");
+    // The planned `Row` states no binding, so the lifecycle check decides it and its hold retires.
     assert!(ok["unsupported"]["rules"]
         .get("hygiene:S6 lifecycle:.archkeel.json")
-        .is_some());
+        .is_none());
     put(&root, "src/app/lib/.archkeel.json", &lib);
     let partial = scan(valid);
     check_rule(&partial, "SIG", "UNKNOWN");
