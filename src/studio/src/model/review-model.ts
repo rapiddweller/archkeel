@@ -114,6 +114,10 @@ export interface ReviewFinding {
   readonly observed_binding?: string | null;
   readonly contract_declaration?: string | null;
   readonly cause: string;
+  /** Set on `REQUIRES` findings: the one typed cause of Eval. `cause` holds its text. */
+  readonly requires_cause?:
+    | { readonly kind: "undeclared" | "missing_port" | "unused_required_grant" }
+    | { readonly kind: "denied_member"; readonly type_name: string; readonly member: string };
   readonly evidence: readonly string[];
   readonly locations: readonly ReviewLocation[];
   readonly source_references?: readonly (string | null)[];

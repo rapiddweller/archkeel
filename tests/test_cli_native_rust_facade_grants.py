@@ -63,6 +63,11 @@ def _frame(
     return validate(repo)["frame"]
 
 
+def _kinds(frame: dict[str, Any]) -> set[str]:
+    """The typed cause of each row: the one value of Eval, never read back from its text."""
+    return {row["requires_cause"]["kind"] for row in frame["details"]["REQUIRES"]}
+
+
 def _rows(frame: dict[str, Any]) -> set[tuple[str, str, str]]:
     return {(row["source"], row["target"], row["cause"]) for row in frame["details"]["REQUIRES"]}
 
@@ -85,6 +90,7 @@ def test_a_facade_that_a_has_no_grant_for_is_judged_and_never_passes(
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
     # The grant of `b` is whole: the judged edge is `a -> c`, and nothing is judged against `b`.
     assert _rows(frame) == {("native.app.a", "native.app.c", "undeclared component dependency")}
+    assert _kinds(frame) == {"undeclared"}
 
 
 def test_a_grant_for_another_trait_of_the_facade_does_not_cover_the_owner(
@@ -111,6 +117,7 @@ def test_a_grant_for_another_trait_of_the_facade_does_not_cover_the_owner(
     frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
     assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["explained"]
     assert _rows(frame) == {("native.app.a", "native.app.b:Run", "missing dependency port")}
+    assert _kinds(frame) == {"missing_port"}
 
 
 def test_a_grant_for_one_of_two_modules_that_bind_a_trait_run_does_not_cover_the_other(

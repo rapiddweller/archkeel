@@ -228,6 +228,57 @@ def test_findings_group_by_rule_component_and_cause_with_counts_and_rationale() 
     assert "(20 shown)" not in full_text
 
 
+def test_a_denied_member_names_the_member_and_the_grant_to_edit() -> None:
+    row = {
+        "id": "VIO-1",
+        "rule": "REQUIRES",
+        "status": "FAIL",
+        "source_component": "app",
+        "target_component": "store",
+        "source": "app.main",
+        "target": "app.store.repo:uses:Repo.drop",
+        "cause": "dependency member access not granted",
+        "requires_cause": {"kind": "denied_member", "type_name": "Repo", "member": "drop"},
+        "guidance": (
+            "Add the member `drop` of the type `Repo` to `uses` in the grant `requires.store` "
+            "of the component `app`."
+        ),
+        "evidence": [],
+        "locations": [{"path": "src/app/main.py", "line": 3, "column": 1}],
+        "origin": "observed",
+    }
+    text = render({**RESULT, "findings_count": 1, "findings": [row]}, Style.PLAIN, show_all=False)
+    assert "reason: dependency member access not granted" in text
+    assert "guidance: Add the member `drop` of the type `Repo` to `uses` in the grant" in text
+    assert "missing dependency port" not in text
+
+
+def test_an_unused_required_grant_does_not_ask_for_a_port() -> None:
+    row = {
+        "id": "VIO-2",
+        "rule": "REQUIRES",
+        "status": "FAIL",
+        "source_component": "app",
+        "target_component": "store",
+        "source": "app",
+        "target": None,
+        "cause": "required dependency grant has no observed use",
+        "requires_cause": {"kind": "unused_required_grant"},
+        "guidance": (
+            "The grant `requires.store` of the component `app` is required, but no use was "
+            "observed. Use it, or drop `obligation`."
+        ),
+        "evidence": [],
+        "locations": [],
+        "origin": "observed",
+    }
+    text = render({**RESULT, "findings_count": 1, "findings": [row]}, Style.PLAIN, show_all=False)
+    assert "reason: required dependency grant has no observed use" in text
+    assert "Use it, or drop `obligation`." in text
+    assert "missing dependency port" not in text
+    assert "Add a port" not in text
+
+
 def test_unknown_uses_core_words_and_omits_duplicate_single_hold() -> None:
     data = {
         **RESULT,

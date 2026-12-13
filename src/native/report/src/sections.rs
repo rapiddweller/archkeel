@@ -288,7 +288,7 @@ fn direction_record(violation: &Violation) -> Value {
             cited,
             "complete_requires",
             json!({"source_component": source_component, "target_component": target_component,
-                   "symbol": symbol, "has_grant": cause.has_grant()}),
+                   "symbol": symbol, "cause": cause}),
         ),
         _ => row(violation),
     }

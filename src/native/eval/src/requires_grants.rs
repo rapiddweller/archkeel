@@ -22,7 +22,10 @@ use crate::violation::Violation;
 /// The cause of one crossing that no `requires` entry covers, with its provider `target`.
 pub(crate) fn cause_of(crossing: &Crossing<'_>, target: &Component) -> RequiresCause {
     match crossing.permission {
-        Permission::DeniedMember(..) => RequiresCause::DeniedMember,
+        Permission::DeniedMember(_, type_name, member) => RequiresCause::DeniedMember {
+            type_name: (*type_name).to_owned(),
+            member: (*member).to_owned(),
+        },
         _ if super::has_grant(crossing.source, target) => RequiresCause::MissingPort,
         _ => RequiresCause::Undeclared,
     }
@@ -180,7 +183,7 @@ fn obligation_violation(
         },
         source_component: source.label().as_text().to_owned(),
         target_component: target.label().as_text().to_owned(),
-        cause: RequiresCause::MissingPort,
+        cause: RequiresCause::UnusedRequiredGrant,
         symbol: Some("required obligation: zero observed usage".to_owned()),
     }
 }

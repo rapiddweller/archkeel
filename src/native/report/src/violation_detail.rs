@@ -4,7 +4,7 @@
 
 //! The evidence of a failed rule, copied from its evaluated violation without a second verdict.
 
-use archkeel_eval::{Cited, CycleStep, EvidenceOrigin, Violation};
+use archkeel_eval::{Cited, CycleStep, EvidenceOrigin, RequiresCause, Violation};
 use archkeel_model::Model;
 use serde::Serialize;
 
@@ -47,6 +47,12 @@ pub(crate) struct ViolationDetail {
     /// last step ends at the first member. Empty only when the members have no closed path.
     #[serde(skip_serializing_if = "Option::is_none")]
     path: Option<Vec<PathStep>>,
+    /// Which permission a `complete_requires` violation lacks: the one value of Eval.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    requires_cause: Option<RequiresCause>,
+    /// The contract edit that removes `requires_cause`, carried to `verification.findings`.
+    #[serde(skip)]
+    fix: Option<String>,
     /// The exact observed symbol or module binding, carried to `verification.findings`.
     #[serde(skip)]
     observed_binding: Option<String>,
@@ -104,6 +110,12 @@ impl ViolationDetail {
     }
     pub(crate) fn cause(&self) -> &'static str {
         self.cause
+    }
+    pub(crate) fn requires_cause(&self) -> Option<&RequiresCause> {
+        self.requires_cause.as_ref()
+    }
+    pub(crate) fn fix(&self) -> Option<&str> {
+        self.fix.as_deref()
     }
     pub(crate) fn evidence(&self) -> &[String] {
         &self.evidence
@@ -319,6 +331,27 @@ impl ViolationDetail {
         row
     }
 
+    /// A `complete_requires` violation: its typed cause, the text of it and the edit that removes it.
+    fn unrequired(
+        cause: &RequiresCause,
+        cited: &Cited,
+        symbol: Option<&str>,
+        [src, dst]: [&str; 2],
+        model: &Model,
+    ) -> Self {
+        Self {
+            requires_cause: Some(cause.clone()),
+            fix: Some(cause.fix(src, dst)),
+            ..Self::component_cited(
+                cause.label(),
+                cited,
+                symbol.filter(|_| cause.has_grant()),
+                [src, dst],
+                model,
+            )
+        }
+    }
+
     fn observed_fact(
         fact_ids: Vec<String>,
         source: String,
@@ -359,10 +392,10 @@ impl ViolationDetail {
                 source_component,
                 target_component,
                 ..
-            } => Self::component_cited(
-                cause.label(),
+            } => Self::unrequired(
+                cause,
                 cited,
-                cause.has_grant().then_some(symbol.as_deref()).flatten(),
+                symbol.as_deref(),
                 [source_component, target_component],
                 model,
             ),

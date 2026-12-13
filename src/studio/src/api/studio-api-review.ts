@@ -21,7 +21,8 @@ function isCondition(value: unknown): value is ReviewCondition {
 }
 
 function isReviewLocation(value: unknown): value is ReviewLocation {
-  return isRecord(value) && typeof value.path === "string" && isLineNumber(value.line) &&
+  // Line 0 is whole-file evidence, such as the module that an unused required grant cites.
+  return isRecord(value) && typeof value.path === "string" && (value.line === 0 || isLineNumber(value.line)) &&
     (value.reference === undefined || isNullableString(value.reference));
 }
 

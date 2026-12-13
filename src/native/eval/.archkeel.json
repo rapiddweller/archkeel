@@ -1630,14 +1630,9 @@
       ]
     },
     {
-      "kind": "enumeration",
+      "kind": "opaque",
       "name": "RequiresCause",
       "binding": "native.archkeel_eval:RequiresCause",
-      "values": [
-        "Undeclared",
-        "MissingPort",
-        "DeniedMember"
-      ],
       "methods": [
         {
           "name": "has_grant",
@@ -1658,6 +1653,26 @@
               {
                 "name": "self",
                 "type": "RequiresCause"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "fix",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "RequiresCause"
+              },
+              {
+                "name": "source",
+                "type": "text"
+              },
+              {
+                "name": "target",
+                "type": "text"
               }
             ],
             "returns": "text"

@@ -91,7 +91,7 @@ fn kind_rows(out: &[crate::Outcome]) -> Vec<(String, String)> {
             crate::Violation::Unrequired { symbol, cause, .. } => symbol
                 .as_deref()
                 .filter(|symbol| symbol.starts_with("uses:ColumnKind."))
-                .map(|symbol| (symbol.to_owned(), format!("{cause:?}"))),
+                .map(|symbol| (symbol.to_owned(), cause.label().to_owned())),
             _ => None,
         })
         .collect();
@@ -106,7 +106,7 @@ fn pagination_grant_never_changes_unrelated_enum_member_verdicts() {
         .map(|member| {
             (
                 format!("uses:ColumnKind.{member}"),
-                "DeniedMember".to_owned(),
+                "dependency member access not granted".to_owned(),
             )
         })
         .collect();

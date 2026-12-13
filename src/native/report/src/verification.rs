@@ -48,7 +48,7 @@
 //! declaration reference), `cause` (string), `evidence` (array of evidence ids),
 //! `locations` (array of `{path: string, line: integer, column: integer, end_line: integer}`,
 //! resolved from the frame key `locations`), `origin` (the evidence origin word),
-//! `rationale` (string or null, as in `rules`), `guidance` (string or null; the `first_action` of the audit row of the finding's window, null where the rule kind gives none today), `from_declared_reach` (boolean), `declared_by` (array of declaration ids, from `fail_from_declared_reach`), `members` (array of string or null, the sorted members of a cycle), `path` (array of Step; empty without a cycle or a chain).
+//! `rationale` (string or null, as in `rules`), `requires_cause` (only on `REQUIRES`: `{kind: undeclared|missing_port|denied_member}`, and `type_name` and `member` for `denied_member`; `cause` is its text), `guidance` (string or null; the `first_action` of the audit row of the finding's window, or for `REQUIRES` the contract edit that removes `requires_cause`; null where the rule kind gives none today), `from_declared_reach` (boolean), `declared_by` (array of declaration ids, from `fail_from_declared_reach`), `members` (array of string or null, the sorted members of a cycle), `path` (array of Step; empty without a cycle or a chain).
 //!
 //! Step: `{from, to, imports, evidence, locations, possible, declared: [{source, target, declaration}]}`; `declared` comes from `explain.cycles`.
 //!
@@ -328,6 +328,7 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         observed_binding: row.observed_binding().map(str::to_owned),
         contract_declaration: row.contract_declaration().map(str::to_owned),
         cause: row.cause().to_owned(),
+        requires_cause: row.requires_cause().cloned(),
         evidence: row.evidence().to_vec(),
         fact_ids: Some(row.fact_ids().to_vec()),
         locations: row
@@ -337,12 +338,15 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
             .map(Located::of)
             .collect(),
         origin: row.origin(),
-        guidance: row.window_id().and_then(|window| {
-            audit
-                .iter()
-                .find(|row| row.id.as_deref() == Some(window))
-                .map(|row| row.first_action.clone())
-        }),
+        guidance: row
+            .window_id()
+            .and_then(|window| {
+                audit
+                    .iter()
+                    .find(|row| row.id.as_deref() == Some(window))
+                    .map(|row| row.first_action.clone())
+            })
+            .or_else(|| row.fix().map(str::to_owned)),
         rationale: rationales.get(rule).cloned(),
         from_declared_reach: declared.contains_key(rule),
         declared_by: declared.get(rule).cloned().unwrap_or_default(),

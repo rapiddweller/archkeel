@@ -68,6 +68,12 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
         sig["contract_declaration"],
         "component:billing#provides.api.charge"
     );
+}
+
+#[test]
+fn finding_publishes_requires_binding_cause_and_declaration() {
+    use archkeel_eval::Violation;
+
     let granted = publish_finding(
         "REQUIRES",
         "complete_requires",
@@ -85,6 +91,11 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
     assert_eq!(granted["target_component"], "billing");
     assert_eq!(granted["observed_binding"], "billing.api:refund");
     assert_eq!(granted["cause"], "missing dependency port");
+    assert_eq!(granted["requires_cause"], json!({"kind": "missing_port"}));
+    assert_eq!(
+        granted["guidance"],
+        "Add a port of `billing` that covers this use to the grant `requires.billing` of the component `checkout`."
+    );
     assert_eq!(granted["fact_ids"], json!(["IMP-1"]));
     assert_eq!(
         granted["contract_declaration"],
@@ -104,7 +115,41 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
         },
     );
     assert_eq!(ungranted["observed_binding"], "billing.api");
+    assert_eq!(ungranted["requires_cause"], json!({"kind": "undeclared"}));
+    assert_eq!(
+        ungranted["guidance"],
+        "Add a `requires` entry for `billing` to the component `checkout`, or remove the dependency."
+    );
     assert_eq!(ungranted["contract_declaration"], Value::Null);
+}
+
+#[test]
+fn finding_names_an_unused_required_grant() {
+    let finding = publish_finding(
+        "REQUIRES",
+        "complete_requires",
+        &archkeel_eval::Violation::Unrequired {
+            id: "VIO-UNUSED".to_owned(),
+            rule: "REQUIRES".to_owned(),
+            cited: sample_cited("checkout.app", "billing.api"),
+            source_component: "checkout".to_owned(),
+            target_component: "billing".to_owned(),
+            cause: archkeel_eval::RequiresCause::UnusedRequiredGrant,
+            symbol: Some("required obligation: zero observed usage".to_owned()),
+        },
+    );
+    assert_eq!(
+        finding["requires_cause"],
+        json!({"kind": "unused_required_grant"})
+    );
+    assert_eq!(
+        finding["cause"],
+        "required dependency grant has no observed use"
+    );
+    assert_eq!(
+        finding["guidance"],
+        "The grant `requires.billing` of the component `checkout` is required, but no use was observed. Use it, or drop `obligation`."
+    );
 }
 
 #[test]
@@ -118,11 +163,22 @@ fn finding_distinguishes_a_denied_member_from_a_missing_port() {
             cited: sample_cited("checkout.app", "billing.api"),
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
-            cause: archkeel_eval::RequiresCause::DeniedMember,
+            cause: archkeel_eval::RequiresCause::DeniedMember {
+                type_name: "Invoice".to_owned(),
+                member: "total".to_owned(),
+            },
             symbol: Some("uses:Invoice.total".to_owned()),
         },
     );
     assert_eq!(finding["cause"], "dependency member access not granted");
+    assert_eq!(
+        finding["requires_cause"],
+        json!({"kind": "denied_member", "type_name": "Invoice", "member": "total"})
+    );
+    assert_eq!(
+        finding["guidance"],
+        "Add the member `total` of the type `Invoice` to `uses` in the grant `requires.billing` of the component `checkout`."
+    );
     assert_eq!(
         finding["observed_binding"],
         "billing.api:uses:Invoice.total"

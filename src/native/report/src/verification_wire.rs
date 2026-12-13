@@ -175,6 +175,9 @@ pub(super) struct Finding {
     pub(super) observed_binding: Option<String>,
     pub(super) contract_declaration: Option<String>,
     pub(super) cause: String,
+    /// The typed cause of a `REQUIRES` finding; `cause` holds its text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) requires_cause: Option<archkeel_eval::RequiresCause>,
     pub(super) evidence: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) fact_ids: Option<Vec<String>>,
