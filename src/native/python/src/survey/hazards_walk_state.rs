@@ -13,7 +13,7 @@ use super::super::super::bound::Bound;
 use super::super::super::bound_kind::Kind as BoundKind;
 use super::super::super::hazards_names as names;
 use super::super::super::literal::{Loader, Proof};
-use super::super::super::module_scopes::{Kind, Scope};
+use super::super::super::module_scopes::{imports, Kind, Scope};
 use super::super::reexport::Reexports;
 use super::super::trojan_horse::Site;
 use super::super::{annotation, bind, reflect, trojan_horse};
@@ -130,7 +130,13 @@ impl<'r> Walk<'r> {
     /// Mark the last site when its root name `id` is not one unique module-scope import, or when a
     /// function or a lambda binds it (AD-3926). The walk reads such a name as the module still.
     fn mark_receiver(&mut self, id: &str) {
-        let unique = self.unique_imports.contains(id);
+        // The lexical scope that owns the name binds it by imports of one origin only: a local
+        // `import other as sys` or a class-body `sys = other` is no such binding.
+        let lexical = self
+            .origins(id)
+            .iter()
+            .all(|origin| imports(&self.loader_scopes, id, origin));
+        let unique = lexical && self.unique_imports.contains(id);
         let shadowed =
             self.locals
                 .iter()
