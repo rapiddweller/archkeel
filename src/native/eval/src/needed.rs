@@ -4,8 +4,28 @@
 
 //! The scan evidence that the semantics of each rule kind need (`receipts::coverage` checks it).
 
-use archkeel_contract::{Rule, SelectorMatch, TargetKind};
+use archkeel_contract::{Rule, RuleKind, SelectorMatch, TargetKind};
 use archkeel_model::Authority;
+
+/// Contract types enter grants, signatures and the provider's public surface (AD-3930).
+pub(crate) fn reads_type_bindings(kind: RuleKind) -> bool {
+    match kind {
+        RuleKind::CompleteRequires
+        | RuleKind::SignatureConformity
+        | RuleKind::InterfaceBoundary
+        | RuleKind::UnusedPublic => true,
+        RuleKind::CompleteAssignment
+        | RuleKind::CompleteExternalScope
+        | RuleKind::ExternalDependencyScope
+        | RuleKind::FileSize
+        | RuleKind::ForbiddenConstruct
+        | RuleKind::ForbiddenDependency
+        | RuleKind::LayerOrder
+        | RuleKind::NoComponentCycles
+        | RuleKind::RootLayout
+        | RuleKind::SiblingIsolation => false,
+    }
+}
 
 /// The scan evidence that the semantics of a rule kind need. `Whole` is every component domain: the rule can be
 /// broken by a module of any component (an importer, a cycle member, a user). `Under` is exact when the rule judges

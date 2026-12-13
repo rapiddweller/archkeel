@@ -291,6 +291,9 @@ fn state(model: &Model, subject: Subject<'_>, carry: &mut Carry, scope: &Scope) 
         Subject::Rule(rule) => {
             let reads_edges_or_code = crate::gap_effects::reads_edges_or_code(model, rule);
             let (holds, unread) = scope.rule_state(model, rule, reads_edges_or_code);
+            if crate::needed::reads_type_bindings(archkeel_contract::kind_of(rule)) {
+                carry.holds.extend(scope.binding_holds.iter().cloned());
+            }
             for reason in holds {
                 // A foreign contract reference cannot change the measured children of a local root.
                 // Keep the hold on the run and rules that can read the reference.
@@ -305,6 +308,7 @@ fn state(model: &Model, subject: Subject<'_>, carry: &mut Carry, scope: &Scope) 
         }
         Subject::Run(_) => {
             carry.holds.extend(scope.holds.iter().cloned());
+            carry.holds.extend(scope.binding_holds.iter().cloned());
             carry.unread.extend(scope.unread.iter().cloned());
         }
     }

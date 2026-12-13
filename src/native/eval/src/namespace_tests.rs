@@ -5,12 +5,13 @@
 //! A component that names a module outside the namespaces of ALL parts is flagged in a joined system exactly as in
 //! one part. The namespace of the joined system is a SET: an empty namespace would hide the finding.
 
+use archkeel_model::{Cause, Reason};
 use serde_json::json;
 
 use crate::proof::outside_namespace;
 use crate::tests::{contract, shop_settings};
 
-fn flagged(package: &str, namespaces: Option<Vec<&str>>) -> Vec<String> {
+fn flagged(package: &str, namespaces: Option<Vec<&str>>) -> Vec<Reason> {
     let contract = contract(|value| {
         value[2].1["modules"] = json!([package]);
     })
@@ -19,21 +20,22 @@ fn flagged(package: &str, namespaces: Option<Vec<&str>>) -> Vec<String> {
         Some(set) => shop_settings().with_namespaces(set.into_iter().map(str::to_owned).collect()),
         None => shop_settings(),
     };
-    outside_namespace(&contract, &settings)
+    outside_namespace(&contract, &settings).modules
 }
 
 #[test]
 fn a_package_outside_every_namespace_is_flagged_in_one_part_and_in_a_joined_system() {
-    assert_eq!(flagged("other.thing", None), ["other.thing"]);
-    assert_eq!(
-        flagged("other.thing", Some(vec!["shop", "lib"])),
-        ["other.thing"]
-    );
+    let expected = [Reason::from(Cause::OutsideNamespace("other.thing".into()))];
+    assert_eq!(flagged("other.thing", None), expected);
+    assert_eq!(flagged("other.thing", Some(vec!["shop", "lib"])), expected);
 }
 
 #[test]
 fn a_package_of_another_part_is_foreign_alone_and_inside_when_joined() {
-    assert_eq!(flagged("lib.thing", None), ["lib.thing"]);
+    assert_eq!(
+        flagged("lib.thing", None),
+        [Reason::from(Cause::OutsideNamespace("lib.thing".into()))]
+    );
     assert!(flagged("lib.thing", Some(vec!["shop", "lib"])).is_empty());
 }
 
@@ -57,30 +59,34 @@ fn standard_type_bindings_do_not_claim_scope() {
     }]);
     let built = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
     let settings = Settings::new("shop".into(), "python".into(), vec!["random".into()]);
-    assert!(outside_namespace(built.comparison(), &settings).is_empty());
+    let standard = outside_namespace(built.comparison(), &settings);
+    assert!(standard.modules.is_empty() && standard.bindings.is_empty());
     let unknown = Settings::new("shop".into(), "python".into(), vec![]);
-    assert_eq!(
-        outside_namespace(built.comparison(), &unknown),
-        ["random", "random"]
-    );
+    let random = Reason::from(Cause::OutsideNamespace("random".into()));
+    let foreign = outside_namespace(built.comparison(), &unknown);
+    assert!(foreign.modules.is_empty());
+    assert_eq!(foreign.bindings, vec![random.clone(); 2]);
     root["provides"] = json!([{
         "id":"api", "operations":[{"name":"create","binding":"random:Random"}]
     }]);
     let operation = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
     assert_eq!(
-        outside_namespace(operation.comparison(), &settings),
-        ["random"]
+        outside_namespace(operation.comparison(), &settings).modules,
+        std::slice::from_ref(&random)
     );
     consumer["requires"][0]["through"] = json!(["api.create"]);
     let granted = tree(&[("", root.clone()), ("consumer", consumer.clone())]).unwrap();
     assert_eq!(
-        outside_namespace(granted.comparison(), &settings),
-        ["random", "random"]
+        outside_namespace(granted.comparison(), &settings).modules,
+        vec![random.clone(); 2]
     );
     root["modules"] = json!(["random"]);
     let claimed = tree(&[("", root), ("consumer", consumer)]).unwrap();
+    let foreign = outside_namespace(claimed.comparison(), &unknown);
+    assert_eq!(foreign.bindings, vec![random.clone(); 2]);
+    assert_eq!(foreign.modules, vec![random.clone(); 3]);
     assert_eq!(
-        outside_namespace(claimed.comparison(), &settings),
-        ["random", "random", "random"]
+        outside_namespace(claimed.comparison(), &settings).modules,
+        foreign.modules
     );
 }
