@@ -160,3 +160,16 @@ def test_a_stale_approval_leaves_the_window_open_and_says_why() -> None:
     assert guidance["state"] == "open"
     assert "approval_draft" not in guidance
     assert "review it again" in guidance["existing_approvals"][0]["meaning"]
+
+
+def test_a_hold_with_many_gap_ids_stays_bounded_and_reports_the_total() -> None:
+    db = sqlite3.connect(":memory:")
+    ids = [f"UNKNOWN-{n:016x}" for n in range(300)]
+    frame = {"explained": {}, "rule_holds": {"R": [{"kind": "k", "reason": "r", "gap_ids": ids}]}}
+    db.execute("CREATE TABLE frame(document TEXT)")
+    db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+    [item] = with_causes(db, [{"rule": "R"}])
+    [hold] = item["holds"]
+    assert hold["gap_ids"] == ids[:5]
+    assert hold["gap_ids_total"] == 300 and hold["gap_ids_truncated"] is True
+    assert len(json.dumps(item).encode()) < ANSWER_BYTES // 8

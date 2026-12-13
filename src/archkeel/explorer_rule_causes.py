@@ -11,6 +11,7 @@ import sqlite3
 from .explorer_source import Row
 
 _HOLDS_SHOWN = 5
+_GAP_IDS_SHOWN = 5
 
 
 def with_causes(db: sqlite3.Connection, items: list[Row]) -> list[Row]:
@@ -29,10 +30,22 @@ def with_causes(db: sqlite3.Connection, items: list[Row]) -> list[Row]:
             key: value
             for key, value in (
                 ("why_undecided", explained.get(item["rule"])),
-                ("holds", held.get(item["rule"], [])[:_HOLDS_SHOWN]),
+                ("holds", [_bounded(h) for h in held.get(item["rule"], [])[:_HOLDS_SHOWN]]),
                 ("holds_total", len(held.get(item["rule"], []))),
             )
             if value
         }
         for item in items
     ]
+
+
+def _bounded(hold: Row) -> Row:
+    """One hold can name hundreds of gaps. Show a few and say how many exist."""
+    ids = hold.get("gap_ids")
+    if not isinstance(ids, list) or len(ids) <= _GAP_IDS_SHOWN:
+        return hold
+    return hold | {
+        "gap_ids": ids[:_GAP_IDS_SHOWN],
+        "gap_ids_total": len(ids),
+        "gap_ids_truncated": True,
+    }
