@@ -39,7 +39,8 @@ enum Form {
     Generic,
 }
 
-// CPython 3.10–3.13. The last column names dependencies whose replacement invalidates the proof.
+// CPython 3.10–3.13. Check the named object, its module and all additional dependencies.
+const ENUM: &[&str] = &["Enum", "EnumMeta", "EnumType"];
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("abc", "ABC", 10, Form::Base, &["ABCMeta"]),
     (
@@ -62,52 +63,68 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::Dataclass,
         &["_process_class", "_add_slots", "__code__", "type"],
     ),
-    ("enum", "Enum", 10, Form::Enum, &["EnumMeta", "EnumType"]),
-    ("enum", "StrEnum", 11, Form::Enum, &["EnumMeta", "EnumType"]),
-    ("enum", "IntEnum", 10, Form::Enum, &["EnumMeta", "EnumType"]),
+    ("enum", "Enum", 10, Form::Enum, ENUM),
+    ("enum", "StrEnum", 11, Form::Enum, ENUM),
+    ("enum", "IntEnum", 10, Form::Enum, ENUM),
     ("enum", "unique", 10, Form::Unique, &["__code__"]),
     (
         "typing",
         "TypedDict",
         10,
         Form::TypedDict,
-        &["_TypedDictMeta"],
+        &["_TypedDictMeta", "_TypedDict"],
     ),
     (
         "typing",
         "runtime_checkable",
         10,
         Form::RuntimeCheckable,
-        &["__code__"],
+        &["Protocol", "_ProtocolMeta", "ABCMeta", "__code__"],
     ),
-    ("typing", "TypeVar", 10, Form::TypeVar, &[]),
+    (
+        "typing",
+        "TypeVar",
+        10,
+        Form::TypeVar,
+        &["_BoundVarianceMixin", "_Final"],
+    ),
     (
         "typing",
         "Literal",
         10,
         Form::Literal,
-        &["_LiteralGenericAlias"],
+        &[
+            "_LiteralSpecialForm",
+            "_SpecialForm",
+            "_LiteralGenericAlias",
+            "_GenericAlias",
+        ],
     ),
     (
         "typing",
         "Annotated",
         10,
         Form::Annotated,
-        &["_AnnotatedAlias"],
+        &["_AnnotatedAlias", "_GenericAlias", "_SpecialForm"],
     ),
     (
         "typing",
         "Callable",
         10,
         Form::Callable,
-        &["_CallableGenericAlias"],
+        &[
+            "_CallableType",
+            "_CallableGenericAlias",
+            "_GenericAlias",
+            "ABCMeta",
+        ],
     ),
     (
         "collections.abc",
         "Callable",
         10,
         Form::Callable,
-        &["_CallableGenericAlias"],
+        &["_CallableGenericAlias", "ABCMeta", "_collections_abc"],
     ),
     (
         "decimal",
@@ -119,18 +136,29 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("contextvars", "Token", 10, Form::Generic, &["_contextvars"]),
     ("pathlib", "Path", 10, Form::Leaf, &["PurePath", "PathBase"]),
     ("os", "stat_result", 10, Form::Leaf, &["posix", "nt"]),
-    ("os", "PathLike", 10, Form::Generic, &["GenericAlias"]),
+    (
+        "os",
+        "PathLike",
+        10,
+        Form::Generic,
+        &["GenericAlias", "ABCMeta", "ABC"],
+    ),
     ("logging", "Logger", 10, Form::Leaf, &[]),
     ("logging", "LogRecord", 10, Form::Leaf, &[]),
 ];
 
 #[derive(Default)]
 pub(in crate::survey) struct Proof {
+    invalidated: HashSet<String>,
     forms: HashMap<String, Form>,
     leaves: HashSet<String>,
 }
 
 impl Proof {
+    pub(in crate::survey) fn invalidated(&self, target: &str) -> bool {
+        self.invalidated.contains(target)
+    }
+
     pub(in crate::survey) fn reads(&self, target: &str, head: bool) -> bool {
         matches!(self.forms.get(target), Some(Form::Generic))
             || !head
@@ -224,15 +252,18 @@ pub(in crate::survey) fn standard(
     let by_module = shapes::imports_by_module(imports);
     let verified = verified_modules(modules, &by_module, targets);
     for &(module, name, since, form, dependencies) in VERIFIED {
+        let target = format!("{module}.{name}");
+        if writes.mutates(name) || dependencies.iter().any(|dep| writes.mutates(dep)) {
+            proof.invalidated.insert(target);
+            continue;
+        }
         if minor.number() < since
             || !stable(first_part(module))
-            || writes.can_write(name)
             || !dependencies.iter().all(|dep| stable(dep))
             || !verified.contains(module)
         {
             continue;
         }
-        let target = format!("{module}.{name}");
         if matches!(form, Form::Base | Form::Protocol) {
             bases.insert(target.clone());
         }

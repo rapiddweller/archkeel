@@ -136,18 +136,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(|name| (*name).to_owned())
         .collect();
     namespace_packages.sort();
-    let mut writes = class_writes::ClassWrites::default();
-    let mut outside = outside::inspect(
-        &mut snapshot,
-        (roots, &scope.selected),
-        excluded_paths,
-        &mut writes,
-    );
+    let mut outside = outside::inspect(&mut snapshot, (roots, &scope.selected), excluded_paths);
     let settings = &request.resolver;
     let lazy_314 = crate::requirement::lazy_annotations(&mut snapshot, settings, minor.number());
-    for module in &parsed.modules {
-        writes.add(&module.tree);
-    }
     let modules = &parsed.modules;
     let binders: Vec<Binders> = modules
         .iter()
@@ -168,6 +159,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &lookup,
         namespace,
         &mut EvidenceMap::new(),
+    );
+    let writes = class_writes::ClassWrites::scan(
+        modules.iter().chain(&outside.modules),
+        collected.records.iter().chain(&outside_imports.records),
     );
     outside.add_hazards(modules, &mut outside_imports.written);
     let (escapes, outside_escapes) = uses::escaped(

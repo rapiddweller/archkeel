@@ -8,6 +8,12 @@ of each operation. Stop after 3.13. The collector does not accept a 3.10 request
 Require complete inputs, standard resolution, known roots and stable bindings.
 Use `Names` and the existing class proof. Eval still decides the verdict.
 
+A stable binding can still refer to a changed object. `ClassWrites` records
+the receiver of a store or deletion, including calls through writer aliases.
+Follow possible receiver aliases across the scan. A write to any attribute
+of a listed object invalidates all dependent entries. A matching name can
+withhold evidence for an unrelated object. It never grants evidence.
+
 A leaf supports a reference or a union. It does not prove subscription.
 An enum lookup reads a member. Even `Union[E]` can return `E` itself.
 Check every type in a collection, callable signature or union. Accept only

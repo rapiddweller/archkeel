@@ -105,6 +105,9 @@ impl Types<'_> {
         let Some(target) = self.binding(expr, binders) else {
             return false;
         };
+        if self.proof.invalidated(&target) {
+            return false;
+        }
         if self.proof.reads(&target, head) || (!head && self.checked.contains(&target)) {
             return true;
         }
@@ -247,6 +250,14 @@ impl Walk<'_> {
 
     fn subscript(&mut self, node: &ExprSubscript) {
         let (literal, annotated) = self.special(&node.value);
+        if (literal || annotated)
+            && self
+                .types
+                .binding(&node.value, self.binders)
+                .is_some_and(|target| self.types.proof.invalidated(&target))
+        {
+            self.result.unread = true;
+        }
         if literal {
             return;
         }

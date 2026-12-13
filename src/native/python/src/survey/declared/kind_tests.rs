@@ -10,6 +10,9 @@ use archkeel_facts::{FactData, SymbolFact};
 use super::super::*;
 use crate::module::Module;
 
+#[path = "standard_write_tests.rs"]
+mod standard_writes;
+
 fn annotation_held(version: &str, source: &str, use_site: &str, extra: &[(&str, &str)]) -> bool {
     use crate::survey::targets::tests::survey_version;
     use archkeel_facts::ConstructFact;
