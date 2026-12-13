@@ -354,16 +354,15 @@ impl ViolationDetail {
             Violation::Peer { cited, .. } => Self::cited("sibling isolation violation", cited),
             Violation::Unrequired {
                 cited,
-                has_grant,
-                denied_member,
+                cause,
                 symbol,
                 source_component,
                 target_component,
                 ..
             } => Self::component_cited(
-                Violation::requires_cause(*has_grant, *denied_member),
+                cause.label(),
                 cited,
-                (*has_grant).then_some(symbol.as_deref()).flatten(),
+                cause.has_grant().then_some(symbol.as_deref()).flatten(),
                 [source_component, target_component],
                 model,
             ),

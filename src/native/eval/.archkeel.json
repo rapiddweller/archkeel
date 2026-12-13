@@ -1420,12 +1420,8 @@
               "type": "text"
             },
             {
-              "name": "has_grant",
-              "type": "bool"
-            },
-            {
-              "name": "denied_member",
-              "type": "bool"
+              "name": "cause",
+              "type": "RequiresCause"
             },
             {
               "name": "symbol",
@@ -1573,6 +1569,16 @@
           "name": "pattern_id",
           "type": "text"
         }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RequiresCause",
+      "binding": "native.archkeel_eval:RequiresCause",
+      "values": [
+        "Undeclared",
+        "MissingPort",
+        "DeniedMember"
       ]
     },
     {

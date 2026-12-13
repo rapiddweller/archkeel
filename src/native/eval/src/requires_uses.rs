@@ -17,6 +17,7 @@ use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
 pub(super) mod audit;
 
 use crate::requires::requires_aliases::ReexportAliases;
+use crate::requires_cause::RequiresCause;
 use crate::violation::{Cited, Violation};
 use audit::{entity_module_of, entity_owner, short_name_of, UsesAudit};
 
@@ -185,7 +186,7 @@ fn check_symbol_edges(
                     reason,
                 );
             }
-            Permission::Denied(reason_sym, denied_member) => {
+            Permission::Denied(reason_sym, cause) => {
                 violations.push(symbol_edge_violation(
                     rule_id,
                     symbols,
@@ -195,8 +196,8 @@ fn check_symbol_edges(
                         &edge.evidence,
                         edge.fact_id.as_deref(),
                     ),
-                    (source_comp, target_comp, req.is_some()),
-                    (member, reason_sym, denied_member),
+                    (source_comp, target_comp),
+                    (member, reason_sym, cause),
                 ));
             }
         }
@@ -223,7 +224,7 @@ fn resolve_member_target<'a, 'm>(
 enum Permission {
     Allowed,
     Ambiguous,
-    Denied(String, bool),
+    Denied(String, RequiresCause),
 }
 
 enum UseMatch {
@@ -240,6 +241,12 @@ fn check_member_permission(
     opaque_types: &HashMap<&str, Vec<String>>,
     aliases: &ReexportAliases,
 ) -> Permission {
+    // Without a `requires` entry the whole dependency is undeclared, not one port.
+    let unlisted = if requirement.is_some() {
+        RequiresCause::MissingPort
+    } else {
+        RequiresCause::Undeclared
+    };
     let member_short = short_name_of(&member.name);
     let owner_short = short_name_of(&owner_entity.name);
     if member.kind == EntityKind::Method {
@@ -251,7 +258,10 @@ fn check_member_permission(
             aliases,
         ) {
             Some(true) => {
-                return Permission::Denied(format!("planned:{owner_short}.{member_short}"), false)
+                return Permission::Denied(
+                    format!("planned:{owner_short}.{member_short}"),
+                    unlisted,
+                )
             }
             None => return Permission::Ambiguous,
             Some(false) => {}
@@ -286,7 +296,10 @@ fn check_member_permission(
         if ambiguous || through_match.is_none() {
             return Permission::Ambiguous;
         }
-        return Permission::Denied(format!("uses:{owner_short}.{member_short}"), true);
+        return Permission::Denied(
+            format!("uses:{owner_short}.{member_short}"),
+            RequiresCause::DeniedMember,
+        );
     }
     if member.kind == EntityKind::Attribute {
         let opaque_bindings = opaque_types
@@ -294,7 +307,9 @@ fn check_member_permission(
             .into_iter()
             .flatten();
         return match any_equivalent(aliases, opaque_bindings, &owner_entity.name) {
-            Some(true) => Permission::Denied(format!("opaque:{owner_short}.{member_short}"), false),
+            Some(true) => {
+                Permission::Denied(format!("opaque:{owner_short}.{member_short}"), unlisted)
+            }
             None => Permission::Ambiguous,
             Some(false) => Permission::Allowed,
         };
@@ -306,8 +321,8 @@ fn symbol_edge_violation(
     rule_id: &str,
     symbols: &Symbols,
     (src_id, dst_id, ev, fact_id): (&str, &str, &[String], Option<&str>),
-    (source_comp, target_comp, has_grant): (&Component, &Component, bool),
-    (member, symbol, denied_member): (&SymbolEntity, String, bool),
+    (source_comp, target_comp): (&Component, &Component),
+    (member, symbol, cause): (&SymbolEntity, String, RequiresCause),
 ) -> Violation {
     let src_mod =
         entity_module_of(symbols, src_id).unwrap_or_else(|| source_comp.label().as_text());
@@ -336,8 +351,7 @@ fn symbol_edge_violation(
         },
         source_component: source_comp.label().as_text().to_owned(),
         target_component: target_comp.label().as_text().to_owned(),
-        has_grant,
-        denied_member,
+        cause,
         symbol: Some(symbol),
     }
 }

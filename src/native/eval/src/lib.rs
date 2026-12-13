@@ -100,6 +100,7 @@ mod provider_door;
 mod published;
 mod receipts;
 mod requires;
+mod requires_cause;
 mod requires_written;
 mod run;
 mod run_proof;
@@ -150,6 +151,7 @@ pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
 pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
+pub use requires_cause::RequiresCause;
 pub use run::{
     decide_run, Evaluated, RunDecisionRequest, RunOutcome, RunRows, RunScope, VerificationRequest,
 };

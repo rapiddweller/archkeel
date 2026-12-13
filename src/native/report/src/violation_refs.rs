@@ -28,14 +28,14 @@ pub(super) fn of(
         ),
         Violation::Unrequired {
             cited,
-            has_grant,
+            cause,
             symbol,
             source_component,
             target_component,
             ..
         } => (
             Some(binding_of(&cited.target_module, symbol.as_deref())),
-            has_grant.then(|| {
+            cause.has_grant().then(|| {
                 format!(
                     "component:{}#requires.{}",
                     src_id(source_component),

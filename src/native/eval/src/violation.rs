@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Evaluated violations with stable identities and evidence.
+use crate::requires_cause::RequiresCause;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::{Import, Module, ModuleId, Reason};
 
@@ -127,10 +128,8 @@ pub enum Violation {
         source_component: String,
         /// The component of the imported module.
         target_component: String,
-        /// A component grant exists, but no port permits this use.
-        has_grant: bool,
-        /// A granted type or port does not permit the accessed member.
-        denied_member: bool,
+        /// Why no `requires` entry covers the import.
+        cause: RequiresCause,
         /// The written entry or operation owner, when known.
         symbol: Option<String>,
     },
@@ -356,14 +355,6 @@ impl Cited {
 }
 
 impl Violation {
-    /// State which permission is missing for a requires violation.
-    pub fn requires_cause(has_grant: bool, denied_member: bool) -> &'static str {
-        match (has_grant, denied_member) {
-            (_, true) => "dependency member access not granted",
-            (true, false) => "missing dependency port",
-            (false, false) => "undeclared component dependency",
-        }
-    }
     pub(crate) fn unassigned(rule: &str, source: &str, module: ModuleId, row: &Module) -> Self {
         // Keep the existing finding ID when its citation uses the original file record.
         let subject = stable_id("MOD", &[Part::Text(row.name())]);

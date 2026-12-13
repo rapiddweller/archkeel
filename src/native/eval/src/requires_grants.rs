@@ -15,6 +15,7 @@ mod requires_uses;
 
 use crate::crossing::Crossing;
 use crate::decide::{AccessDecision, AccessVerdict};
+use crate::requires_cause::RequiresCause;
 use crate::violation::{Cited, Violation};
 
 pub(super) fn check(
@@ -169,8 +170,7 @@ fn obligation_violation(
         },
         source_component: source.label().as_text().to_owned(),
         target_component: target.label().as_text().to_owned(),
-        has_grant: true,
-        denied_member: false,
+        cause: RequiresCause::MissingPort,
         symbol: Some("required obligation: zero observed usage".to_owned()),
     }
 }

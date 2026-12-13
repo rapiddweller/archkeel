@@ -85,8 +85,7 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
             cited: sample_cited("checkout.app", "billing.api"),
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
-            has_grant: true,
-            denied_member: false,
+            cause: archkeel_eval::RequiresCause::MissingPort,
             symbol: Some("refund".to_owned()),
         },
     );
@@ -108,8 +107,7 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
             cited: sample_cited("checkout.app", "billing.api"),
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
-            has_grant: false,
-            denied_member: false,
+            cause: archkeel_eval::RequiresCause::Undeclared,
             symbol: None,
         },
     );
@@ -128,8 +126,7 @@ fn finding_distinguishes_a_denied_member_from_a_missing_port() {
             cited: sample_cited("checkout.app", "billing.api"),
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
-            has_grant: true,
-            denied_member: true,
+            cause: archkeel_eval::RequiresCause::DeniedMember,
             symbol: Some("uses:Invoice.total".to_owned()),
         },
     );
@@ -212,8 +209,7 @@ fn a_failing_member_without_a_site_keeps_fail_and_has_no_fact_id() {
             cited,
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
-            has_grant: true,
-            denied_member: false,
+            cause: archkeel_eval::RequiresCause::MissingPort,
             symbol: Some("uses:Item.secret".to_owned()),
         },
     );

@@ -23,6 +23,7 @@ use crate::dependency_match::{
     forbidden as matching_imports, forbidden_chains, named_imports, peers, target_symbol_observed,
     unused_dependency_allowances,
 };
+use crate::requires_cause::RequiresCause;
 use crate::selection::{dependency_sides, UnusedAllowance};
 use crate::violation::{Cited, CycleStep, Layered, Violation};
 
@@ -243,18 +244,14 @@ pub(crate) fn requires(
                 }
                 _ => (crossing.target, crossing.import.symbol().map(str::to_owned)),
             };
-            let has_grant = crate::requires::has_grant(crossing.source, target);
+            let cause = RequiresCause::of(crossing, target);
             Violation::Unrequired {
                 id,
                 rule,
                 cited,
                 source_component: crossing.source.label().as_text().to_owned(),
                 target_component: target.label().as_text().to_owned(),
-                has_grant,
-                denied_member: matches!(
-                    crossing.permission,
-                    crate::crossing::Permission::DeniedMember(..)
-                ),
+                cause,
                 symbol,
             }
         })
