@@ -60,6 +60,14 @@ def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
     )
     assert review["contract_grants"][0]["uses"] == [{"type": "Item", "members": ["ok"]}]
     assert any(":uses:Item.secret" in str(f.get("observed_binding")) for f in review["findings"])
+    denied = [f for f in review["findings"] if f["cause"] == "dependency member access not granted"]
+    assert [f["requires_cause"] for f in denied] == [
+        {"kind": "denied_member", "type_name": "Item", "member": "secret"}
+    ]
+    assert denied[0]["guidance"] == (
+        "Add the member `secret` of the type `Item` to `uses` in the grant `requires.provider` "
+        "of the component `consumer`."
+    )
     assert any(
         f["cause"] == "dependency member access not granted"
         and f["observed_binding"].endswith(":uses:Item.secret")
@@ -108,3 +116,8 @@ def test_real_core_missing_port_keeps_its_distinct_cause(
     )
     assert any(f["cause"] == "missing dependency port" for f in review["findings"])
     assert all(f["cause"] != "dependency member access not granted" for f in review["findings"])
+    assert [f["requires_cause"] for f in review["findings"]] == [{"kind": "missing_port"}]
+    assert review["findings"][0]["guidance"] == (
+        "Add a port of `provider` that covers this use to the grant `requires.provider` "
+        "of the component `consumer`."
+    )

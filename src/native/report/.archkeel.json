@@ -633,6 +633,7 @@
         {
           "type": "RequiresCause",
           "members": [
+            "fix",
             "has_grant",
             "label"
           ]

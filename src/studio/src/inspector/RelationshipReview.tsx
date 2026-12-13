@@ -161,7 +161,7 @@ export function RelationshipReview({
         ) : !data.findings.length ? emptyPage(findings) : (
           <ul className="inspector-review-list">
             {data.findings.map((finding, idx) => (
-              <li key={finding.id ?? `${finding.rule}:${idx}`} className="inspector-review-item" data-finding-id={finding.id ?? ""}>
+              <li key={finding.id ?? `${finding.rule}:${idx}`} className="inspector-review-item" data-finding-id={finding.id ?? ""} data-requires-cause={finding.requires_cause?.kind ?? ""}>
                 <div>
                   <strong>{finding.id ?? "finding"}</strong> · <code>{finding.rule}</code> · {finding.cause}
                 </div>
@@ -171,6 +171,7 @@ export function RelationshipReview({
                 {finding.contract_declaration ? (
                   <div className="inspector-muted">Contract declaration: <code>{finding.contract_declaration}</code></div>
                 ) : null}
+                {finding.guidance ? <div className="inspector-muted" data-finding-guidance="">Fix: {finding.guidance}</div> : null}
                 <LocationButtons snapshot={data.snapshot} locations={finding.locations} references={finding.source_references} prefix={`finding-${finding.id ?? idx}`} />
               </li>
             ))}

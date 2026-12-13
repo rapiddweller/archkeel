@@ -192,7 +192,7 @@ struct CompleteRequires {
     source_component: String,
     target_component: String,
     symbol: Option<String>,
-    has_grant: bool,
+    cause: archkeel_eval::RequiresCause,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

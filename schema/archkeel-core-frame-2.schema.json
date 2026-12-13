@@ -1143,6 +1143,17 @@
             "$ref": "#/$defs/PathStep"
           },
           "description": "The closed path of a cycle in import order (AD-484): each step imports the next, and the\nlast step ends at the first member. Empty only when the members have no closed path."
+        },
+        "requires_cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequiresCause"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which permission a `complete_requires` violation lacks: the one value of Eval."
         }
       },
       "required": [
@@ -1225,6 +1236,63 @@
       ],
       "description": "One step of the closed path of a cycle: the importing member, the imported member, the number\nof imports that make the step and the evidence of the first of them (one import site).",
       "additionalProperties": false
+    },
+    "RequiresCause": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "undeclared"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "No component grant exists.",
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "missing_port"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "A component grant exists, but no port permits this use.",
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "denied_member"
+            },
+            "type_name": {
+              "type": "string",
+              "description": "The name of the type that owns the member."
+            },
+            "member": {
+              "type": "string",
+              "description": "The short name of the member."
+            }
+          },
+          "required": [
+            "kind",
+            "type_name",
+            "member"
+          ],
+          "description": "A granted type or port does not permit the accessed member.",
+          "additionalProperties": false
+        }
+      ],
+      "description": "Which permission a `complete_requires` violation lacks. Every surface publishes this value."
     },
     "WhyUnknown": {
       "oneOf": [
@@ -7520,8 +7588,8 @@
             "null"
           ]
         },
-        "has_grant": {
-          "type": "boolean"
+        "cause": {
+          "$ref": "#/$defs/RequiresCause"
         }
       },
       "required": [
@@ -7530,7 +7598,7 @@
         "source_component",
         "target_component",
         "symbol",
-        "has_grant"
+        "cause"
       ]
     },
     "ForbiddenDependency": {
@@ -17653,6 +17721,17 @@
         },
         "cause": {
           "type": "string"
+        },
+        "requires_cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequiresCause"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The typed cause of a `REQUIRES` finding; `cause` holds its text."
         },
         "evidence": {
           "type": "array",

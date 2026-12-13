@@ -151,6 +151,7 @@ export function ComponentPanel({
                 <strong>{finding.id ?? "finding"}</strong> · <code>{finding.rule}</code>
                 <small className="di-note">{finding.cause}</small>
                 {finding.observed_binding ? <code className="di-mono">{finding.observed_binding}</code> : null}
+                {finding.guidance ? <small className="di-note">{finding.guidance}</small> : null}
               </li>
             ))}
           </ul>

@@ -299,7 +299,10 @@ fn check_member_permission(
         }
         return Permission::Denied(
             format!("uses:{owner_short}.{member_short}"),
-            RequiresCause::DeniedMember,
+            RequiresCause::DeniedMember {
+                type_name: owner_short.to_owned(),
+                member: member_short.to_owned(),
+            },
         );
     }
     if member.kind == EntityKind::Attribute {
