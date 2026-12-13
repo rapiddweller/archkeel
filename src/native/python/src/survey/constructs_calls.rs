@@ -4,6 +4,9 @@
 
 //! Which construct a call names: a loader, a cast or a builtin, by its written callee.
 
+use archkeel_facts::sections::SignalFact;
+use archkeel_facts::vocab::Signal;
+use archkeel_facts::ConstructFact;
 use ruff_python_ast::{Expr, ExprCall};
 use ruff_text_size::Ranged;
 
@@ -13,6 +16,90 @@ use crate::survey::binders::named_call;
 use crate::survey::support::Construct;
 
 impl Walk<'_> {
+    pub(super) fn call(&mut self, expr: &Expr, call: &ExprCall) {
+        let imported = self.imported_callable(expr, call);
+        let span = (call.func.start().to_usize(), call.func.end().to_usize());
+        if self.is_loader(call, imported) {
+            self.consumed.insert(span);
+            self.rows.signal(
+                expr,
+                "dynamic_import",
+                "dynamic_import",
+                SignalFact::DynamicImport(self.rows.call_data(&call.func, Signal::DynamicImport)),
+            );
+        }
+        if self.is_cast(call, imported) {
+            self.consumed.insert(span);
+            self.rows.signal(
+                expr,
+                "cast_call",
+                "cast",
+                SignalFact::CastCall(self.rows.call_data(&call.func, Signal::CastCall)),
+            );
+        }
+        let Some(builtin) = self
+            .builtin_callee(call, imported)
+            .filter(|construct| *construct != Construct::StringLiteralCompare)
+        else {
+            return;
+        };
+        self.consumed.insert(span);
+        if matches!(
+            builtin,
+            Construct::Getattr | Construct::Setattr | Construct::Delattr
+        ) {
+            self.dunder_dict_argument(call);
+        }
+        self.builtin_site(expr, builtin);
+    }
+
+    fn builtin_site(&mut self, expr: &Expr, builtin: Construct) {
+        match builtin {
+            Construct::Vars => self.rows.record(
+                expr,
+                "vars_call",
+                builtin.word(),
+                ConstructFact::VarsCall(self.rows.data(builtin.word())),
+            ),
+            Construct::Getattr => self.rows.getattr(expr),
+            Construct::Setattr => {
+                self.rows.record(
+                    expr,
+                    "setattr_call",
+                    builtin.word(),
+                    ConstructFact::SetattrCall(self.rows.data(builtin.word())),
+                );
+            }
+            Construct::Delattr => {
+                self.rows.record(
+                    expr,
+                    "delattr_call",
+                    builtin.word(),
+                    ConstructFact::DelattrCall(self.rows.data(builtin.word())),
+                );
+            }
+            Construct::Hasattr => self.rows.signal(
+                expr,
+                "hasattr_call",
+                "hasattr",
+                SignalFact::HasattrCall(self.rows.signal_data(Signal::HasattrCall, None)),
+            ),
+            Construct::Eval => self.rows.signal(
+                expr,
+                "eval_call",
+                "eval",
+                SignalFact::EvalCall(self.rows.signal_data(Signal::EvalCall, None)),
+            ),
+            Construct::Exec => self.rows.signal(
+                expr,
+                "exec_call",
+                "exec",
+                SignalFact::ExecCall(self.rows.signal_data(Signal::ExecCall, None)),
+            ),
+            _ => {}
+        }
+    }
+
     /// The construct of a callable that an import of this module binds and that is in sight here.
     pub(super) fn imported_callable(&self, expr: &Expr, call: &ExprCall) -> Option<Construct> {
         let Expr::Name(name) = &*call.func else {

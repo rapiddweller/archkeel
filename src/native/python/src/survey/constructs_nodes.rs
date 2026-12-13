@@ -9,7 +9,9 @@ use archkeel_facts::sections::SignalFact;
 use archkeel_facts::vocab::Signal;
 use archkeel_facts::ConstructFact;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{ExceptHandler, Expr, Pattern, Stmt};
+use ruff_python_ast::{
+    Comprehension, ElifElseClause, ExceptHandler, Expr, MatchCase, Pattern, Stmt,
+};
 use ruff_text_size::{Ranged, TextRange};
 use std::collections::HashSet;
 
@@ -101,12 +103,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        self.dictionary_dispatch(stmt);
-        let prior_condition = if let Stmt::If(node) = stmt {
-            self.dispatch_condition.replace((node.test.range(), false))
-        } else {
-            None
-        };
         if matches!(stmt, Stmt::Assert(_)) {
             self.rows.record(
                 stmt,
@@ -146,19 +142,62 @@ impl<'a> Visitor<'a> for Walk<'_> {
         }
         match stmt {
             Stmt::FunctionDef(node) => self.function(node),
+            Stmt::If(node) => {
+                self.branch(&node.test);
+                self.visit_body(&node.body);
+                node.elif_else_clauses
+                    .iter()
+                    .for_each(|clause| self.visit_elif_else_clause(clause));
+            }
+            Stmt::While(node) => {
+                self.branch(&node.test);
+                self.visit_body(&node.body);
+                self.visit_body(&node.orelse);
+            }
+            Stmt::Assert(node) => {
+                self.branch(&node.test);
+                if let Some(msg) = &node.msg {
+                    self.visit_expr(msg);
+                }
+            }
+            Stmt::Assign(node) if self.dictionary_rebinding_call(stmt) => {
+                self.branch(&node.value);
+                node.targets
+                    .iter()
+                    .for_each(|target| self.visit_expr(target));
+            }
+            Stmt::AnnAssign(node) if self.dictionary_rebinding_call(stmt) => {
+                if let Some(value) = &node.value {
+                    self.branch(value);
+                }
+                self.visit_annotation(&node.annotation);
+                self.visit_expr(&node.target);
+            }
             _ => visitor::walk_stmt(self, stmt),
         }
-        if let Stmt::If(node) = stmt {
-            if self
-                .dispatch_condition
-                .take()
-                .is_some_and(|(_, found)| found)
-            {
-                self.dictionary_site(node);
-            }
-            self.dispatch_condition = prior_condition;
-        }
+        self.dictionary_dispatch(stmt);
         self.rows.owner.truncate(length);
+    }
+
+    fn visit_elif_else_clause(&mut self, clause: &'a ElifElseClause) {
+        if let Some(test) = &clause.test {
+            self.branch(test);
+        }
+        self.visit_body(&clause.body);
+    }
+
+    fn visit_match_case(&mut self, case: &'a MatchCase) {
+        self.visit_pattern(&case.pattern);
+        if let Some(guard) = &case.guard {
+            self.branch(guard);
+        }
+        self.visit_body(&case.body);
+    }
+
+    fn visit_comprehension(&mut self, node: &'a Comprehension) {
+        self.visit_expr(&node.iter);
+        self.visit_expr(&node.target);
+        node.ifs.iter().for_each(|test| self.branch(test));
     }
 
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
@@ -180,6 +219,12 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         self.dictionary_observe(expr);
+        if let Expr::If(node) = expr {
+            self.branch(&node.test);
+            self.visit_expr(&node.body);
+            self.visit_expr(&node.orelse);
+            return;
+        }
         let comprehension = match expr {
             Expr::ListComp(node) => Some((node.generators.as_slice(), [Some(&*node.elt), None])),
             Expr::SetComp(node) => Some((node.generators.as_slice(), [Some(&*node.elt), None])),
@@ -195,7 +240,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.visit_expr(&first.iter);
                 self.dispatch_scopes.push(Scope::comprehension(generators));
                 self.visit_expr(&first.target);
-                first.ifs.iter().for_each(|test| self.visit_expr(test));
+                first.ifs.iter().for_each(|test| self.branch(test));
                 rest.iter()
                     .for_each(|generator| self.visit_comprehension(generator));
                 values
@@ -241,6 +286,21 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn branch<'a>(&mut self, expr: &'a Expr) {
+        let prior = self.dispatch_condition.replace((expr.range(), false));
+        self.visit_expr(expr);
+        let direct_call = matches!(expr, Expr::Call(call) if self.dictionary_lookup(&call.func));
+        if self
+            .dispatch_condition
+            .take()
+            .is_some_and(|(_, found)| found)
+            && !direct_call
+        {
+            self.dictionary_site(expr);
+        }
+        self.dispatch_condition = prior;
+    }
+
     fn function(&mut self, node: &ruff_python_ast::StmtFunctionDef) {
         // Decorators and parameter defaults execute in the enclosing scope.
         node.decorator_list
@@ -334,89 +394,6 @@ impl Walk<'_> {
             SignalFact::AnyAnnotation(self.rows.signal_data(Signal::AnyAnnotation, Some(text))),
         );
         result
-    }
-
-    fn call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
-        let imported = self.imported_callable(expr, call);
-        if self.is_loader(call, imported) {
-            self.consumed.insert(span(&*call.func));
-            self.rows.signal(
-                expr,
-                "dynamic_import",
-                "dynamic_import",
-                SignalFact::DynamicImport(self.rows.call_data(&call.func, Signal::DynamicImport)),
-            );
-        }
-        if self.is_cast(call, imported) {
-            self.consumed.insert(span(&*call.func));
-            self.rows.signal(
-                expr,
-                "cast_call",
-                "cast",
-                SignalFact::CastCall(self.rows.call_data(&call.func, Signal::CastCall)),
-            );
-        }
-        let Some(builtin) = self
-            .builtin_callee(call, imported)
-            .filter(|construct| *construct != Construct::StringLiteralCompare)
-        else {
-            return;
-        };
-        self.consumed.insert(span(&*call.func));
-        if matches!(
-            builtin,
-            Construct::Getattr | Construct::Setattr | Construct::Delattr
-        ) {
-            self.dunder_dict_argument(call);
-        }
-        self.builtin_site(expr, builtin);
-    }
-
-    fn builtin_site(&mut self, expr: &Expr, builtin: Construct) {
-        match builtin {
-            Construct::Vars => self.rows.record(
-                expr,
-                "vars_call",
-                builtin.word(),
-                ConstructFact::VarsCall(self.rows.data(builtin.word())),
-            ),
-            Construct::Getattr => self.rows.getattr(expr),
-            Construct::Setattr => {
-                self.rows.record(
-                    expr,
-                    "setattr_call",
-                    builtin.word(),
-                    ConstructFact::SetattrCall(self.rows.data(builtin.word())),
-                );
-            }
-            Construct::Delattr => {
-                self.rows.record(
-                    expr,
-                    "delattr_call",
-                    builtin.word(),
-                    ConstructFact::DelattrCall(self.rows.data(builtin.word())),
-                );
-            }
-            Construct::Hasattr => self.rows.signal(
-                expr,
-                "hasattr_call",
-                "hasattr",
-                SignalFact::HasattrCall(self.rows.signal_data(Signal::HasattrCall, None)),
-            ),
-            Construct::Eval => self.rows.signal(
-                expr,
-                "eval_call",
-                "eval",
-                SignalFact::EvalCall(self.rows.signal_data(Signal::EvalCall, None)),
-            ),
-            Construct::Exec => self.rows.signal(
-                expr,
-                "exec_call",
-                "exec",
-                SignalFact::ExecCall(self.rows.signal_data(Signal::ExecCall, None)),
-            ),
-            _ => {}
-        }
     }
 
     /// A name that is no callee of a recorded site. A form that binds the name again, or passes it

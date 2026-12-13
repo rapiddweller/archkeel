@@ -24,6 +24,7 @@ domain case is an open question for a separate decision.
 Literal-keyed dictionaries can also select behavior without a written comparison. The rule must
 not report PASS when such a selection drives a branch.
 An explicitly written fixed key does not select among string cases.
+The survey reads branch conditions and assignment values before it changes the binding state.
 
 ## Checks and limits
 

@@ -6,7 +6,9 @@
 
 use archkeel_facts::vocab::ConstructForm;
 use archkeel_facts::ConstructFact;
-use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt, UnaryOp};
+use ruff_python_ast::{
+    CmpOp, Expr, ExprCompare, ExprName, InterpolatedStringElement, Stmt, UnaryOp,
+};
 use ruff_text_size::Ranged;
 
 use super::super::walk::Walk;
@@ -77,20 +79,33 @@ fn known_non_binding(expr: &Expr) -> bool {
         || matches!(expr, Expr::Attribute(attr) if matches!(&*attr.value, Expr::Call(_)))
 }
 
-impl Walk<'_> {
-    pub(super) fn dictionary_dispatch(&mut self, stmt: &Stmt) {
-        let binding = match stmt {
-            Stmt::Assign(assign) => match assign.targets.as_slice() {
-                [Expr::Name(target)] => Some((target, &*assign.value)),
-                _ => None,
-            },
-            Stmt::AnnAssign(assign) => match (&*assign.target, assign.value.as_deref()) {
-                (Expr::Name(target), Some(value)) => Some((target, value)),
-                _ => None,
-            },
+fn assignment(stmt: &Stmt) -> Option<(&ExprName, &Expr)> {
+    match stmt {
+        Stmt::Assign(assign) => match assign.targets.as_slice() {
+            [Expr::Name(target)] => Some((target, &assign.value)),
             _ => None,
+        },
+        Stmt::AnnAssign(assign) => match (&*assign.target, assign.value.as_deref()) {
+            (Expr::Name(target), Some(value)) => Some((target, value)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+impl Walk<'_> {
+    pub(super) fn dictionary_rebinding_call(&self, stmt: &Stmt) -> bool {
+        let Some((target, value)) = assignment(stmt) else {
+            return false;
         };
-        if let Some((target, value)) = binding {
+        matches!(value, Expr::Call(call) if !self.dictionary_lookup(&call.func))
+            && self
+                .dispatch_tables
+                .contains(&(self.rows.owner.clone(), target.id.to_string()))
+    }
+
+    pub(super) fn dictionary_dispatch(&mut self, stmt: &Stmt) {
+        if let Some((target, value)) = assignment(stmt) {
             let key = (self.rows.owner.clone(), target.id.to_string());
             let table = matches!(value, Expr::Dict(_) if literal_member(value));
             let result = self.dictionary_lookup(value);
@@ -147,7 +162,7 @@ impl Walk<'_> {
             .any(|scope| scope.defines(name))
     }
 
-    fn dictionary_lookup(&self, expr: &Expr) -> bool {
+    pub(super) fn dictionary_lookup(&self, expr: &Expr) -> bool {
         let (table, key) = match expr {
             Expr::Subscript(node) => (&*node.value, &*node.slice),
             Expr::Call(node) => {

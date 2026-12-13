@@ -45,6 +45,27 @@ from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
         'def dispatch(k):\n    t = {"a": 0, 1: 1}\n    if t[k]: return 1\n    return 0\n',
         'def dispatch(k):\n    t = {"a": 0, 1: 1}\n    if t[f"{k}"]: return 1\n    return 0\n',
         (
+            'def dispatch(k, flag):\n    t = {"a": 1}\n'
+            "    if flag: return 0\n    elif t.get(k): return 1\n"
+        ),
+        'def dispatch(k):\n    t = {"a": 1}\n    while t.get(k): return 1\n',
+        'def dispatch(k):\n    t = {"a": 1}\n    return 1 if t.get(k) else 0\n',
+        'def dispatch(k):\n    t = {"a": 1}\n    assert t.get(k)\n',
+        'def dispatch(k, items):\n    t = {"a": 1}\n    return [v for v in items if t.get(k)]\n',
+        (
+            'def dispatch(k, value):\n    t = {"a": 1}\n'
+            "    match value:\n        case _ if t.get(k): return 1\n"
+        ),
+        'def dispatch(k):\n    t = {"a": int}\n    t = t[k]()\n    return t\n',
+        'def dispatch(k):\n    t = {"a": int}\n    if t[k](): return 1\n    return 0\n',
+        'def dispatch(k):\n    t = {"a": int}\n    handler = t[k]\n    handler = handler()\n',
+        'def dispatch(k, pick):\n    t = {"a": 1}\n    t = pick(t[k])\n    return t\n',
+        'def dispatch(k, pick):\n    t = {"a": 1}\n    t: dict = pick(t[k])\n    return t\n',
+        (
+            'def dispatch(k, y):\n    t = {"a": 1}\n'
+            "    x = t.get(k) if t.get(k) else y\n    return x\n"
+        ),
+        (
             'def dispatch(k, items):\n    t = {"a": 1}\n    result = t.get(k)\n'
             "    if any(result for item in items): return 1\n    return 0\n"
         ),
