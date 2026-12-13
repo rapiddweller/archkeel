@@ -144,6 +144,22 @@ fn f2_projects_grant_uses_and_obligation_onto_requirement() {
 #[test]
 fn f2_projects_declared_types() {
     let built = f2_fixture_tree();
+    assert_eq!(
+        built.comparison().signatures(),
+        &[DeclaredSignature {
+            component: "provider".to_owned(),
+            operation: "Order.total".to_owned(),
+            binding: Some("app.provider.order:total".to_owned()),
+            parameters: vec![DeclaredParameter {
+                name: "tax".to_owned(),
+                ty: DeclaredType::Name("number".to_owned()),
+                omittable: true,
+            }],
+            returns: DeclaredType::Name("number".to_owned()),
+            is_async: true,
+            errors: Vec::new(),
+        }]
+    );
     assert_eq!(built.declared_types(), built.comparison().declared_types());
     assert_eq!(
         built.comparison().declared_types(),
@@ -166,19 +182,7 @@ fn f2_projects_declared_types() {
                     },
                 ],
                 variants: Vec::new(),
-                methods: vec![DeclaredSignature {
-                    component: "provider".to_owned(),
-                    operation: "Order.total".to_owned(),
-                    binding: Some("app.provider.order:total".to_owned()),
-                    parameters: vec![DeclaredParameter {
-                        name: "tax".to_owned(),
-                        ty: DeclaredType::Name("number".to_owned()),
-                        omittable: true,
-                    }],
-                    returns: DeclaredType::Name("number".to_owned()),
-                    is_async: true,
-                    errors: Vec::new(),
-                }],
+                methods: vec!["total".to_owned()],
                 lifecycle: None,
             },
             DeclaredTypeSpec {

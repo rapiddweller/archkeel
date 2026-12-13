@@ -7,6 +7,77 @@
 use super::*;
 
 #[test]
+fn members_without_a_rule() {
+    let record = json!({"kind":"record","name":"Row","binding":"app.lib.impl:Row",
+        "fields":[{"name":"size","type":"integer"}],"methods":[{"name":"read"}]});
+    let valid = "class Row:\n    size: int\n    def read(self): pass\n";
+    let mut unbound = record.clone();
+    unbound.as_object_mut().unwrap().remove("binding");
+    let state = json!({"kind":"enumeration","name":"State","binding":"app.lib.impl:State","values":["Open"]});
+    let enumeration = "from enum import Enum\nclass State(Enum):\n    Open = 1\n";
+    for (tag, spec, code, want, reason) in [
+        ("match", record.clone(), valid.to_owned(), "PASS", ""),
+        (
+            "type",
+            record.clone(),
+            valid.replace("int", "str"),
+            "FAIL",
+            "declared integer, measured str",
+        ),
+        (
+            "field",
+            record.clone(),
+            valid.replace("size", "count"),
+            "FAIL",
+            "field size",
+        ),
+        (
+            "method",
+            record.clone(),
+            valid.replace("read", "write"),
+            "FAIL",
+            "method read",
+        ),
+        (
+            "any",
+            record.clone(),
+            format!("from typing import Any\n{}", valid.replace("int", "Any")),
+            "UNKNOWN",
+            "",
+        ),
+        (
+            "partial",
+            record.clone(),
+            valid.replace("size: int", "size = int('1')"),
+            "UNKNOWN",
+            "",
+        ),
+        ("unbound", unbound, valid.to_owned(), "UNKNOWN", ""),
+        ("enum", state.clone(), enumeration.to_owned(), "PASS", ""),
+        (
+            "variant",
+            state,
+            enumeration.replace("Open", "Closed"),
+            "FAIL",
+            "variant Open",
+        ),
+    ] {
+        let mut lib = node("lib");
+        lib["types"] = json!([spec]);
+        let root = python_repo(&format!("members-{tag}"), json!([]), lib, "");
+        put(&root, "src/app/cli/.archkeel.json", &node("cli"));
+        fs::write(root.join("src/app/lib/impl.py"), code).unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "S8-CONFORMITY", want);
+        assert_eq!(f["status"], want, "{tag}: {}", summary(&f));
+        if want == "FAIL" {
+            let detail = f["details"]["S8-CONFORMITY"].to_string();
+            assert!(detail.contains(reason), "{detail}");
+        }
+    }
+}
+
+#[test]
 fn python_receivers_methods_static_class_and_decorators() {
     let at = "app.lib.impl.Service:decide";
     let wrapped = format!(
@@ -73,12 +144,17 @@ fn python_planned_type_and_active_method_and_constant_have_separate_evidence() {
         .get("hygiene:S6 lifecycle:.archkeel.json")
         .is_some());
     put(&root, "src/app/lib/.archkeel.json", &lib);
-    let partial = scan(valid);
+    check_rule(&scan(valid), "SIG", "PASS");
+    let partial = scan(&valid.replace("class Page:", "class Page(object):"));
     check_rule(&partial, "SIG", "UNKNOWN");
     assert!(partial["rule_holds"]["SIG"]
         .to_string()
         .contains("member inventory is partial"));
-    let missing = scan(&valid.replace("read(self)", "other(self)"));
+    let missing = scan(
+        &valid
+            .replace("class Page:", "class Page(object):")
+            .replace("read(self)", "other(self)"),
+    );
     check_rule(&missing, "SIG", "UNKNOWN");
     assert!(missing["rule_holds"]["SIG"]
         .to_string()

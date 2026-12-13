@@ -228,6 +228,10 @@ impl<'m> Writer<'m, '_> {
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
         let attributes = members::attributes(&mut self.scan, node, &bound, class_kind)?;
+        let test_class =
+            self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
+        let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
+        let closed = members::closed(&self.scan, node, &attributes, methods.len());
         if !attributes.annotations.is_empty() {
             self.fields.push(found::ClassFields {
                 owner: qualname.clone(),
@@ -235,9 +239,6 @@ impl<'m> Writer<'m, '_> {
                 annotations: attributes.annotations,
             });
         }
-        let test_class =
-            self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
-        let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
         let word = match class_kind {
@@ -258,6 +259,7 @@ impl<'m> Writer<'m, '_> {
                     .iter()
                     .map(|item| item.definition_id.clone())
                     .collect(),
+                closed,
             ),
             inventory(
                 MemberKind::Method,
@@ -265,6 +267,7 @@ impl<'m> Writer<'m, '_> {
                     .iter()
                     .map(|(_, id)| FactId::new(id.as_str()))
                     .collect(),
+                closed,
             ),
         ];
         data.attribute_declarations = attributes.declarations;

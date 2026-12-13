@@ -53,6 +53,11 @@ const MUTATORS: [&str; 7] = [
 const RUNNERS: [&str; 3] = ["exec", "eval", "compile"];
 
 impl ClassWrites {
+    /// No observed attribute store or dynamic namespace can extend a class body.
+    pub(super) fn no_member_writes(&self) -> bool {
+        self.names.is_empty() && !self.opens_namespace()
+    }
+
     /// Add the stores of one file.
     pub(super) fn add(&mut self, tree: &ModModule) {
         Walk(self).visit_body(&tree.body);

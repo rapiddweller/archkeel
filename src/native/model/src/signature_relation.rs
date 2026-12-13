@@ -154,12 +154,7 @@ fn relation_of<'a>(
     };
     // `module:Name` names the entity `module.Name`; a binding with no module part names it as written.
     let qualified = binding.replacen(':', ".", 1);
-    let found: Vec<&Entity> = symbols
-        .matching(&qualified)
-        .into_iter()
-        .map(|index| &symbols.entities[index])
-        .filter(|entity| entity.defined)
-        .collect();
+    let found: Vec<&Entity> = symbols.definitions(&qualified).collect();
     match found.as_slice() {
         [] => {
             let (complete_coverage, ev) = evidence
