@@ -103,11 +103,11 @@ impl Walk<'_> {
         }
         for origin in self.origins(id) {
             if let Some(kind) = hazard(&origin) {
-                return self.push(kind, &origin, expr);
+                return self.push_from(id, kind, &origin, expr);
             }
             let value = self.bound.contains_key(id) && reexport::value(self.reexports, &origin);
             if above(&origin) || value {
-                return self.push(DYNAMIC, &origin, expr);
+                return self.push_from(id, DYNAMIC, &origin, expr);
             }
         }
     }
@@ -287,15 +287,15 @@ impl Walk<'_> {
         for origin in self.origins(id) {
             let hit = reexport::find_from(self.reexports, self.bound.get(id), &origin, &attributes);
             if let Some((kind, name)) = hit {
-                return self.push(kind, &name, expr);
+                return self.push_from(id, kind, &name, expr);
             }
             let trojan_horse = dunder && (hazard(&origin).is_some() || above(&origin));
             if let Some((kind, name)) = first_hazard(origin.clone(), &attributes) {
-                return self.push(kind, &name, expr);
+                return self.push_from(id, kind, &name, expr);
             }
             if trojan_horse {
                 // A dunder attribute of a trojan horse module, such as `sys.__getattribute__`.
-                return self.push(DYNAMIC, &origin, expr);
+                return self.push_from(id, DYNAMIC, &origin, expr);
             }
         }
         self.reexported(&attributes, expr);
