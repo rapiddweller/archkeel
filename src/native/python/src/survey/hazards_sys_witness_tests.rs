@@ -82,8 +82,15 @@ fn a_function_that_binds_sys_changes_the_witness() {
 fn a_lexical_rebind_by_import_or_class_body_changes_the_witness() {
     let clean = "import sys\n\ndef f():\n    return sys.modules.get(\"x\")\n";
     let control = "import sys\n\ndef f():\n    import sys\n    return sys.modules.get(\"x\")\n";
-    // A local re-import binds the same module: the witness stays.
+    // A local re-import binds the same module: the whole witness stays, and it is the clean one.
     assert_eq!(one(control), one(clean));
+    assert_eq!(
+        one("import sys\n\ndef f():\n    import sys\n    return sys.modules.get(\"pandas\")\n"),
+        one("import sys\n\ndef f():\n    return sys.modules.get(\"pandas\")\n"),
+    );
+    let mixed =
+        "import sys\n\ndef f(o):\n    import sys\n    sys = o\n    return sys.modules.get(\"x\")\n";
+    assert_ne!(one(mixed), one(clean));
     let other =
         "import sys\n\ndef f():\n    import other as sys\n    return sys.modules.get(\"x\")\n";
     assert_ne!(one(other), one(clean));

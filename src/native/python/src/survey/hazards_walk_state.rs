@@ -127,8 +127,9 @@ impl<'r> Walk<'r> {
         self.mark_receiver(id);
     }
 
-    /// Mark the last site when its root name `id` is not one unique module-scope import, or when a
-    /// function or a lambda binds it (AD-3926). The walk reads such a name as the module still.
+    /// Mark the last site when its root name `id` is not one unique module-scope import, or when the
+    /// lexical scope that owns it binds it by anything but imports of the same origin (AD-3926).
+    /// A function that only re-imports the module keeps its clean witness.
     fn mark_receiver(&mut self, id: &str) {
         // The lexical scope that owns the name binds it by imports of one origin only: a local
         // `import other as sys` or a class-body `sys = other` is no such binding.
@@ -137,16 +138,8 @@ impl<'r> Walk<'r> {
             .iter()
             .all(|origin| imports(&self.loader_scopes, id, origin));
         let unique = lexical && self.unique_imports.contains(id);
-        let shadowed =
-            self.locals
-                .iter()
-                .rev()
-                .enumerate()
-                .any(|(depth, (names, globals, class))| {
-                    !(*class && depth > 0) && names.contains(id) && !globals.contains(id)
-                });
         if let Some(site) = self.found.last_mut() {
-            site.receiver_rebound = !unique || shadowed;
+            site.receiver_rebound = !unique;
         }
     }
 
