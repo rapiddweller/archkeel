@@ -33,6 +33,7 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for
 from .core_explorer_http import _open_server
 from .core_explorer_identity import fingerprint, snapshot_identity
+from .core_explorer_instance import forget, new_token, record, running_url, stop_running
 from .core_explorer_verdict import _verdict_rows as _verdict_rows
 from .core_frame import CoreError, CoreFrame
 from .core_json import as_object, as_text
@@ -253,6 +254,8 @@ def prepare_target(
 
 def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, binary: Path) -> int:
     """Publish a target and serve it through the existing Explorer."""
+    if (reused := reuse_running(options, mode, project)) is not None:
+        return reused
     with ExitStack() as lease:
         path, snapshot = prepare_target(project.path, lease, binary)
         return _launch_snapshot(
@@ -275,6 +278,8 @@ def launch(
     verified: bool,
 ) -> int:
     """Scan and publish a new snapshot, then start the local Explorer."""
+    if (reused := reuse_running(options, mode, project)) is not None:
+        return reused
     with ExitStack() as lease:
         path, snapshot = prepare_snapshot(
             project, binary, scan, observed=not verified, system=options.system, lease=lease
@@ -304,6 +309,9 @@ def _launch_snapshot(
     """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
     pinned = [snapshot]
     active = [path]
+    shape = _shape(options, project)
+    # An explicit `--port` Studio is never reused, so it must not own or replace the record.
+    token = None if options.port_given else new_token()
 
     def rescan_tracked(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
         new_path, new_snapshot = rescan(stack)
@@ -329,32 +337,75 @@ def _launch_snapshot(
             confirm_snapshot,
             None if options.target else lambda: snapshot_identity(active[0], project.path, binary),
             lambda: binary,
+            None,
+            token,
         ) as server,
     ):
         attach_rescan(server, rescan_tracked, later)
         # Startup already bracketed the scan with pre-scan + post-scan fingerprints in `_publish`;
         # `confirm_snapshot` remains wired on the HTTP server for mutation gates (story-chat).
         url = f"http://127.0.0.1:{server.server_port}/"
-        if mode is OutputMode.JSON:
-            result = envelope(options.command, Outcome.COMPLETED, None, code) | {
-                "url": url,
-                "snapshot": str(path),
-                "root": str(project.path),
-            }
-            print(json.dumps(result), flush=True)
-        else:
-            print(
-                f"ArchKeel Explorer: {url} (Ctrl-C to stop)\n"
-                f"Snapshot: {path}\nRoot: {project.path}",
-                flush=True,
-            )
-        if not options.no_open:
-            try:
-                webbrowser.open(url)
-            except (OSError, webbrowser.Error) as error:
-                print(f"Open {url} in your browser: {error}", file=sys.stderr)
+        marker = None if token is None else record(project.path, shape, server.server_port, token)
+        _announce(options, mode, project, url, path, code)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            if marker is not None:
+                forget(marker)
+    return code
+
+
+def _shape(options: Options, project: ProjectRoot) -> str:
+    """Mode flags and scan configuration. A running Studio is reused only for the same shape."""
+    flags = (
+        ("target", options.target),
+        ("discovery", options.discovery),
+        ("system", options.system),
+    )
+    names = [name for name, on in flags if on] or ["default"]
+    config = "" if options.target else f":{project.config}"
+    return "-".join(names) + config
+
+
+def _announce(
+    options: Options, mode: OutputMode, project: ProjectRoot, url: str, path: Path | None, code: int
+) -> None:
+    """Print the Studio URL, then open the browser unless `--no-open` is set."""
+    if mode is OutputMode.JSON:
+        result = envelope(options.command, Outcome.COMPLETED, None, code) | {
+            "url": url,
+            "snapshot": None if path is None else str(path),
+            "root": str(project.path),
+            "reused": path is None,
+        }
+        print(json.dumps(result), flush=True)
+    else:
+        detail = "Reusing the running Studio" if path is None else f"Snapshot: {path}"
+        print(
+            f"ArchKeel Explorer: {url} (Ctrl-C to stop)\n{detail}\nRoot: {project.path}", flush=True
+        )
+    if not options.no_open:
+        try:
+            webbrowser.open(url)
+        except (OSError, webbrowser.Error) as error:
+            print(f"Open {url} in your browser: {error}", file=sys.stderr)
+
+
+def reuse_running(options: Options, mode: OutputMode, project: ProjectRoot) -> int | None:
+    """Return the exit code after showing a live Studio for this root, or None to start one.
+
+    An explicit `--port` always starts a server. `--restart` stops the live one first."""
+    if options.port_given:
+        return None
+    shape = _shape(options, project)
+    if options.restart:
+        stop_running(project.path, shape)
+        return None
+    url = running_url(project.path, shape)
+    if url is None:
+        return None
+    code = exit_for(Outcome.COMPLETED, None)
+    _announce(options, mode, project, url, None, code)
     return code

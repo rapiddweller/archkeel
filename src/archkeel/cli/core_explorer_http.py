@@ -10,7 +10,7 @@ import sqlite3
 from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from archkeel.explorer.snapshot.runs import Run
@@ -24,10 +24,16 @@ from archkeel.explorer_verification import VerificationProjectionCache
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
 from .core_explorer_identity import FingerprintResult, unpack_fingerprint
+from .core_explorer_instance import (
+    IDENTITY_PATH,
+    SHUTDOWN_PATH,
+    TOKEN_HEADER,
+    identity,
+    token_ok,
+)
 from .core_frame import CoreError
 
 _COMPARISON = "comparison"
-
 _ASSETS = Path(__file__).with_name("assets")
 _ROUTES = {
     "/": ("explorer.html", "text/html; charset=utf-8"),
@@ -39,40 +45,14 @@ _ROUTES = {
     "/explorer-tokens.css": ("explorer-tokens.css", "text/css; charset=utf-8"),
 }
 _OPERATIONS = frozenset(
-    {
-        "overview",
-        "atlas",
-        "children",
-        "search",
-        "relations",
-        "evidence",
-        "source",
-        "story",
-        "map",
-        "rules",
-        "findings",
-        "verdict",
-        "verify",
-        "unknowns",
-        "windows",
-        "proposals",
-        "verification",
-        _COMPARISON,
-    }
-)
+    (
+        "overview atlas children search relations evidence source story map rules "
+        "findings verdict verify unknowns windows proposals verification"
+    ).split()
+) | {_COMPARISON}
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
 _FINGERPRINTED = frozenset(
-    {
-        "verdict",
-        "verify",
-        "findings",
-        "unknowns",
-        "rules",
-        "windows",
-        "proposals",
-        "verification",
-        "review",
-    }
+    "verdict verify findings unknowns rules windows proposals verification review".split()
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
@@ -91,7 +71,9 @@ class _ExplorerState:
         fingerprint: Callable[[], FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
         assets_dir: Path | None = None,
+        token: str | None = None,
     ) -> None:
+        self.token = token  # the secret of `--restart`; None when the Studio is not recorded
         self._snapshot_lock = Lock()
         self.snapshot = path
         self.map_pages = MapScopePages()
@@ -166,9 +148,10 @@ class _ExplorerServer(ThreadingHTTPServer):
         fingerprint: Callable[[], FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
         assets_dir: Path | None = None,
+        token: str | None = None,
     ) -> None:
         # Isolate mutable server state from ThreadingHTTPServer inheritance.
-        self._state = _ExplorerState(path, root, confirm, fingerprint, core, assets_dir)
+        self._state = _ExplorerState(path, root, confirm, fingerprint, core, assets_dir, token)
         super().__init__(("127.0.0.1", port), _Browse)
 
     @property
@@ -209,9 +192,10 @@ def _open_server(
     fingerprint: Callable[[], FingerprintResult] | None = None,
     core: Callable[[], Path] | None = None,
     assets_dir: Path | None = None,
+    token: str | None = None,
 ) -> _ExplorerServer:
     """Create the local loopback HTTP server without exposing the private server class."""
-    return _ExplorerServer(path, root, port, confirm, fingerprint, core, assets_dir)
+    return _ExplorerServer(path, root, port, confirm, fingerprint, core, assets_dir, token)
 
 
 class _Browse(BaseHTTPRequestHandler):
@@ -325,6 +309,13 @@ class _Browse(BaseHTTPRequestHandler):
                 self._json(200, {"snapshot": snapshot})
 
     def do_POST(self) -> None:
+        if self.path == SHUTDOWN_PATH:
+            held = token_ok(self.server.state.token, self.headers.get(TOKEN_HEADER, ""))
+            stopping = held and self._local(write=True)
+            self._json(200 if stopping else 403, {"stopping": stopping})
+            if stopping:
+                Thread(target=self.server.shutdown, daemon=True).start()
+            return
         if self.path == "/api/v1/contract/edit":
             self._contract_edit()
             return
@@ -392,6 +383,8 @@ class _Browse(BaseHTTPRequestHandler):
             operation = url.path.removeprefix("/api/").removeprefix("v1/")
             if url.path in self.server.state.assets:
                 self._reply(200, *self.server.state.assets[url.path])
+            elif url.path == IDENTITY_PATH:
+                self._json(200, identity(self.server.state.root))
             elif url.path == "/api/v1/contract":
                 self._contract_read()
             elif url.path == "/api/v1/contract/revision":

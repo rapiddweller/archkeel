@@ -106,9 +106,14 @@ run `make core` to build the core binary first.
   (`--format markdown`): `archkeel report --output report.json` or
   `archkeel report --output report.md --format markdown`. Without `--output`, `--format` is
   refused.
-- `archkeel studio [PATH | --root PATH] [--config PATH] [--system | --discovery | --target]`
-  opens ArchKeel Studio (`explore` is an alias). Use `--target` for declared contracts without
-  collecting source, `--discovery` for observed source without a contract, or `--system` for all parts.
+- `archkeel studio [PATH | --root PATH] [--restart]` opens ArchKeel Studio (`explore` is an alias).
+  This is the one standard command: Explore, Design, Scenarios and Atlas are in one tab on one port.
+  Never start two Studio instances, for example one for Explore and one for Design. A second run for
+  the same repository, mode and configuration reuses the running Studio and prints its URL.
+  `--restart` asks that Studio to stop with its private token, then starts a new one; it fails if
+  the old Studio stays live. `--port` always starts a new server and cannot combine with `--restart`.
+  Use `--discovery` (observed source, no contract), `--target` (declared contract only) or
+  `--system` (all parts) only when a repository has no usable scan configuration.
 - `archkeel contract revision [--root PATH]` and
   `archkeel contract edit --expected-revision REV (--edit JSON | --edit-file FILE)` expose the same
   Core Writer as MCP `contract_revision` and `contract_edit` for non-MCP scripts.
