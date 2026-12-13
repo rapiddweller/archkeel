@@ -409,12 +409,12 @@ fn writes_to_imported_values_keep_a_window_at_the_writer() {
 }
 
 #[test]
-fn an_in_module_plain_class_write_is_not_a_window() {
+fn an_in_module_plain_class_write_is_a_visible_threat() {
     let found = surveyed(&[(
         "src/app/lib.py",
         "class Store: pass\nStore.page = lambda self: 1\n",
     )]);
-    assert!(!found
+    assert!(found
         .unknowns
         .iter()
         .any(|gap| gap.payload().data().runtime_hazard));

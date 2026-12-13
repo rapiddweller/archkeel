@@ -196,6 +196,9 @@ impl RuleResult {
 
 fn unapproved_premise(kind: PremiseKind) -> &'static str {
     match kind {
+        PremiseKind::Declared(archkeel_contract::PremiseName::PythonReceiverDiscipline) => {
+            "python_receiver_discipline is declared but has no approved decision"
+        }
         PremiseKind::Declared(
             archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
         ) => "static_pages_served_from_their_directory is declared but has no approved decision",

@@ -72,7 +72,14 @@ def test_a_form_that_changes_a_foreign_class_stays_a_window(
     )
     assert done.returncode == 0, (name, done.stderr)
     line = next(n for n, t in enumerate(source.splitlines(), 1) if t.strip() == "self.page = v")
-    assert windows(release_core, tmp_path / "core", {"m": source}) == [line], name
+    # A class write and a method reference can share one line.
+    threats = [
+        n
+        for n, text in enumerate(source.splitlines(), 1)
+        for operation in ("Local.patch", "Local.__dict__", "Sub.patch", "Other.patch", "Sub.go")
+        if operation in text
+    ]
+    assert windows(release_core, tmp_path / "core", {"m": source}) == [line, *threats], name
 
 
 def test_the_ordinary_instance_control_is_no_window(release_core: Path, tmp_path: Path) -> None:

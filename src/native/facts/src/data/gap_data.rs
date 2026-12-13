@@ -114,6 +114,9 @@ fn omit_effect(effect: &Option<GapEffect>) -> bool {
     ::schemars::JsonSchema,
 )]
 pub struct RuntimeSite {
+    /// Only a live Python survey can certify the store independently of its receiver.
+    #[serde(skip)]
+    pub receiver_write: bool,
     /// The repository-relative path.
     pub path: String,
     /// The enclosing callable or source module that owns the site.
@@ -170,6 +173,7 @@ impl RuntimeSite {
                 anchor: anchor.0,
             },
             ambiguous: false,
+            receiver_write: false,
         })
     }
 
@@ -190,6 +194,7 @@ impl RuntimeSite {
                 modules,
             },
             ambiguous: false,
+            receiver_write: false,
         }
     }
 }

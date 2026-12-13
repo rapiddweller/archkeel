@@ -6062,6 +6062,10 @@
           "type": "RuntimeWitness"
         },
         {
+          "name": "receiver_write",
+          "type": "bool"
+        },
+        {
           "name": "ambiguous",
           "type": "bool"
         }

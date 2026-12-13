@@ -122,7 +122,13 @@ def test_a_class_that_a_method_can_reach_without_an_instance_stays_a_window(
     line = next(
         n for n, text in enumerate(source.splitlines(), 1) if text.strip().startswith("self.page")
     )
-    assert windows(release_core, tmp_path, files) == [line], name
+    threats = {
+        "unbound call in the module": [7],
+        "the class of an instance": [6],
+        "the __class__ of an instance": [6],
+        "a subclass reaches the base": [10],
+    }
+    assert windows(release_core, tmp_path, files) == [line, *threats.get(name, [])], name
 
 
 @pytest.mark.parametrize("name", BOUNDED)

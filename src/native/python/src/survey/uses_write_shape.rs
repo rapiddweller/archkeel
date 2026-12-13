@@ -46,7 +46,11 @@ impl<'m> Scan<'m> {
             Expr::Attribute(attr) => (self.module_expr(module, &attr.value)?, attr.attr.as_str()),
             _ => return None,
         };
-        let mut key = (owner.as_str(), name);
+        self.class_origin(&owner, name)
+    }
+
+    pub(super) fn class_origin(&self, owner: &str, name: &str) -> Option<Class<'m>> {
+        let mut key = (owner, name);
         for _ in 0..=self.modules.len() {
             if let Some(&node) = self.classes.get(&key) {
                 return Some((*self.modules.get(key.0)?, node.name.as_str()));

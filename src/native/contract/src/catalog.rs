@@ -94,7 +94,7 @@ pub fn declaration_forms() -> Vec<DeclarationForm> {
                 .into_iter()
                 .chain(crate::premises::FIELDS)
                 .collect(),
-            optional: Vec::new(),
+            optional: crate::premises::REVIEW.into_iter().collect(),
         },
         DeclarationForm {
             id: "public_api",

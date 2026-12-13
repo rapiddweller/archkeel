@@ -227,6 +227,11 @@ impl Uses<'_, '_> {
                 return;
             }
             let cause = cause.or_else(|| receiver.then_some("the attribute store is not proven"));
+            if safe {
+                self.found
+                    .receiver_writes
+                    .insert(self.module.evidence_id(expr));
+            }
             let detail = cause.map(|cause| format!("own-state not proven: {cause}"));
             self.record_detailed(expr, RouteWithheld::EscapedWrite, Vec::new(), detail);
         }
@@ -309,6 +314,14 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        if self.receiver_threat(expr) {
+            self.record_detailed(
+                expr,
+                RouteWithheld::EscapedWrite,
+                Vec::new(),
+                Some("a class operation can bypass instance ownership".to_owned()),
+            );
+        }
         match expr {
             Expr::ListComp(node) => {
                 self.comprehension(&node.generators, [Some(&node.elt), None]);

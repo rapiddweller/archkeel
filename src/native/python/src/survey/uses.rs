@@ -41,6 +41,8 @@ use state::{Binding, Site, Uses, NAMESPACE};
 mod own_state;
 #[path = "uses_proof.rs"]
 pub(super) mod proof;
+#[path = "uses_receiver_threat.rs"]
+mod receiver_threat;
 #[path = "uses_state.rs"]
 mod state;
 #[path = "uses_visit.rs"]

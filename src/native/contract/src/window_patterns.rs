@@ -129,17 +129,21 @@ impl WindowPattern {
 
     /// Whether the entry and premise still match the recorded digest.
     pub fn digest_matches(&self) -> bool {
-        let Ok(mut value) = serde_json::to_value(self) else {
-            return false;
-        };
-        let Some(entry) = value.as_object_mut() else {
-            return false;
-        };
-        entry.remove("entry_digest");
-        value.sort_all_objects();
-        serde_json::to_vec(&value)
-            .is_ok_and(|bytes| ContractDigest::of_bytes(&bytes).as_text() == self.entry_digest)
+        digest_matches(self, &self.entry_digest)
     }
+}
+
+pub(crate) fn digest_matches(entry: &impl Serialize, expected: &str) -> bool {
+    let Ok(mut value) = serde_json::to_value(entry) else {
+        return false;
+    };
+    let Some(entry) = value.as_object_mut() else {
+        return false;
+    };
+    entry.remove("entry_digest");
+    value.sort_all_objects();
+    serde_json::to_vec(&value)
+        .is_ok_and(|bytes| ContractDigest::of_bytes(&bytes).as_text() == expected)
 }
 
 pub(crate) fn read(raw: &Json, label: &str) -> Parsed<WindowPattern> {
@@ -227,7 +231,7 @@ fn literal(text: &str) -> bool {
     !text.contains(['*', '?', '[', ']', '{', '}'])
 }
 
-fn sha(text: &str) -> bool {
+pub(crate) fn sha(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(lower_hex)
 }
 

@@ -1048,6 +1048,49 @@
           "items": {
             "type": "string"
           }
+        },
+        "components": {
+          "description": "Component IDs whose instance writes can use this premise.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "authored_by": {
+          "description": "The role that wrote this scoped premise.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeDocumentDecidedBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decided_by": {
+          "description": "The role responsible for the decision.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeDocumentDecidedBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "approved_by": {
+          "description": "The expected independent reviewer.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entry_digest": {
+          "description": "The reviewed digest of the entry.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1173,6 +1216,11 @@
           "description": "Each scanned HTML page is served statically from its own directory.",
           "type": "string",
           "const": "static_pages_served_from_their_directory"
+        },
+        {
+          "description": "Instance methods receive instances and no code patches scanned classes outside their bodies.",
+          "type": "string",
+          "const": "python_receiver_discipline"
         }
       ]
     },

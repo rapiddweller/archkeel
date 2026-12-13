@@ -32,6 +32,7 @@ pub(super) enum Binding<'a> {
 /// The modules that escape and the written sites that expose their namespaces.
 #[derive(Default)]
 pub(crate) struct Escapes {
+    pub(super) receiver_writes: HashSet<String>,
     pub(in crate::survey) modules: HashSet<String>,
     pub(in crate::survey) unmeasured: HashSet<String>,
     pub(super) sites: BTreeMap<(String, String, RouteWithheld), Affected>,
@@ -121,7 +122,7 @@ impl Escapes {
                 if let (Some(operation), Some(location)) = (operation, evidence.get(&id)) {
                     data.file = Some(location.file.clone());
                     data.line = Some(location.line);
-                    let (site_kind, site) = statement::namespace_site(
+                    let (site_kind, mut site) = statement::namespace_site(
                         kind == RouteWithheld::EscapedWrite && outside_caller.is_none(),
                         &location.file,
                         outside_caller.unwrap_or(&source),
@@ -129,6 +130,8 @@ impl Escapes {
                         &targets,
                     );
                     data.runtime_site_kind = site.as_ref().map(|_| site_kind);
+                    let receiver = outside_caller.is_none() && self.receiver_writes.contains(&id);
+                    site.iter_mut().for_each(|s| s.receiver_write = receiver);
                     data.runtime_site = site;
                 }
                 data.runtime_hazard = data.runtime_site.is_some();

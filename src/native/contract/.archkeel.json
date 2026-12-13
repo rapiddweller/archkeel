@@ -1209,7 +1209,8 @@
       "values": [
         "StandardLibraryUnchanged",
         "UserCodeOutsideProduct",
-        "StaticPagesServedFromTheirDirectory"
+        "StaticPagesServedFromTheirDirectory",
+        "PythonReceiverDiscipline"
       ]
     },
     {

@@ -14,8 +14,8 @@ use serde::Serialize;
 
 use crate::error::{invalid, Parsed};
 use crate::json::{Json, Object};
-use crate::model::ItemId;
-use crate::read::{declared_items, nonempty_field, record};
+use crate::model::{DecidedBy, ItemId};
+use crate::read::{decided_by, declared_items, nonempty_field, present, record, strings_field};
 
 /// A premise that a contract can declare by name. A new premise is a new variant, with its word
 /// here and the place that reads it in the model.
@@ -32,10 +32,13 @@ pub enum PremiseName {
     UserCodeOutsideProduct,
     /// Each scanned HTML page is served statically from its own directory.
     StaticPagesServedFromTheirDirectory,
+    /// Instance methods receive instances and no code patches scanned classes outside their bodies.
+    PythonReceiverDiscipline,
 }
 
 /// Each premise name, in the order of the frame.
-const PREMISE_NAMES_INTERNAL: [PremiseName; 3] = [
+const PREMISE_NAMES_INTERNAL: [PremiseName; 4] = [
+    PremiseName::PythonReceiverDiscipline,
     PremiseName::StandardLibraryUnchanged,
     PremiseName::UserCodeOutsideProduct,
     PremiseName::StaticPagesServedFromTheirDirectory,
@@ -44,6 +47,7 @@ const PREMISE_NAMES_INTERNAL: [PremiseName; 3] = [
 /// The word of a premise in the contract and in the frame.
 pub fn premise_word(name: PremiseName) -> &'static str {
     match name {
+        PremiseName::PythonReceiverDiscipline => "python_receiver_discipline",
         PremiseName::StandardLibraryUnchanged => "standard_library_unchanged",
         PremiseName::UserCodeOutsideProduct => "user_code_outside_product",
         PremiseName::StaticPagesServedFromTheirDirectory => {
@@ -70,6 +74,21 @@ record!(
         rationale: String,
         /// Where the item comes from.
         provenance: Vec<String>,
+        /// Component IDs whose instance writes can use this premise.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        components: Vec<String>,
+        /// The role that wrote this scoped premise.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        authored_by: Option<DecidedBy>,
+        /// The role responsible for the decision.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        decided_by: Option<DecidedBy>,
+        /// The expected independent reviewer.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        approved_by: Option<String>,
+        /// The reviewed digest of the entry.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        entry_digest: Option<String>,
     }
 );
 
@@ -99,9 +118,25 @@ pub(crate) fn premises(object: &Object) -> Parsed<Vec<DeclaredPremise>> {
 }
 
 pub(crate) const FIELDS: [&str; 2] = ["name", "rationale"];
+pub(crate) const REVIEW: [&str; 5] = [
+    "components",
+    "authored_by",
+    "decided_by",
+    "approved_by",
+    "entry_digest",
+];
+
+impl DeclaredPremise {
+    /// Whether the digest covers the current premise, component set and decision.
+    pub fn digest_matches(&self) -> bool {
+        self.entry_digest
+            .as_ref()
+            .is_some_and(|digest| crate::window_patterns::digest_matches(self, digest))
+    }
+}
 
 fn one(raw: &Json, label: &str) -> Parsed<DeclaredPremise> {
-    let (item, id, provenance) = record(raw, &FIELDS, &[], label)?;
+    let (item, id, provenance) = record(raw, &FIELDS, &REVIEW, label)?;
     let text: String = nonempty_field(item, "name", label)?;
     crate::removed::refuse(crate::removed::Kind::PremiseName, label, |word| {
         text == word
@@ -113,12 +148,35 @@ fn one(raw: &Json, label: &str) -> Parsed<DeclaredPremise> {
             known.join(", ")
         )));
     };
-    Ok(DeclaredPremise {
+    let mut premise = DeclaredPremise {
         id,
         name,
         rationale: nonempty_field(item, "rationale", label)?,
         provenance,
-    })
+        components: Vec::new(),
+        authored_by: None,
+        decided_by: None,
+        approved_by: None,
+        entry_digest: None,
+    };
+    if name == PremiseName::PythonReceiverDiscipline {
+        premise.components = strings_field(item, "components", label, true)?;
+        if REVIEW[1..].iter().any(|key| crate::json::has(item, key)) {
+            premise.authored_by = Some(decided_by(present(item, "authored_by", label)?, label)?);
+            premise.decided_by = Some(decided_by(present(item, "decided_by", label)?, label)?);
+            premise.approved_by = Some(nonempty_field(item, "approved_by", label)?);
+            let digest: String = nonempty_field(item, "entry_digest", label)?;
+            if !crate::window_patterns::sha(&digest) {
+                return Err(invalid(format!("{label}: invalid entry_digest")));
+            }
+            premise.entry_digest = Some(digest);
+        }
+    } else if REVIEW.iter().any(|key| crate::json::has(item, key)) {
+        return Err(invalid(format!(
+            "{label}: only python_receiver_discipline has a scoped review"
+        )));
+    }
+    Ok(premise)
 }
 
 #[cfg(test)]

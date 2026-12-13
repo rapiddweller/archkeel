@@ -27,7 +27,8 @@ fn import_and_local_bindings_are_decided_in_the_write_scope() {
             ("src/app/writer.py", writer),
         ]);
         let writer_window = found.unknowns.iter().any(|gap| {
-            (gap.title.contains("module namespace can change")
+            (gap.title.contains("class operation can bypass")
+                || gap.title.contains("module namespace can change")
                 || gap.title.contains("own-state not proven"))
                 && gap.payload().data().file.as_deref() == Some("src/app/writer.py")
         });
@@ -55,7 +56,7 @@ fn a_second_assignment_keeps_the_window_at_the_write() {
 #[test]
 fn another_binding_or_a_decorator_opens_a_local_definition() {
     for (binding, expected) in [
-        ("", false),
+        ("", true),
         ("Local = Store\n", true),
         ("for Local in [Store]: pass\n", true),
         ("(Local := Store)\n", true),
@@ -115,8 +116,8 @@ fn a_global_or_nonlocal_declaration_opens_the_receiver() {
 #[test]
 fn class_construction_must_not_hide_a_metaclass() {
     for (definition, expected) in [
-        ("class Local: pass\n", false),
-        ("class Local(object): pass\n", false),
+        ("class Local: pass\n", true),
+        ("class Local(object): pass\n", true),
         ("object = Other\nclass Local(object): pass\n", true),
         ("class Local(metaclass=Meta): pass\n", true),
         (

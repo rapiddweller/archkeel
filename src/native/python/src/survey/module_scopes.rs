@@ -251,7 +251,7 @@ pub(super) fn unbound(stack: &[Scope], name: &str) -> bool {
         && stack.iter().all(|scope| !scope.imported.contains_key("*"))
 }
 
-fn owner(stack: &[Scope], name: &str) -> Option<usize> {
+pub(super) fn owner(stack: &[Scope], name: &str) -> Option<usize> {
     let innermost = stack.len().saturating_sub(1);
     for (at, scope) in stack.iter().enumerate().rev() {
         if scope.kind == Kind::Class && at != innermost {

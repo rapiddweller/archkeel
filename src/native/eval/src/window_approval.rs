@@ -14,6 +14,9 @@ use serde::Serialize;
 
 use crate::{WindowDecision, WindowReviews};
 
+#[path = "receiver_approval.rs"]
+mod receiver;
+
 /// Why an approval candidate does not apply to a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -91,6 +94,7 @@ impl WindowApprovals {
                 );
             }
         }
+        decisions.review_receivers(model, reviews);
         decisions
     }
 
@@ -247,6 +251,7 @@ mod tests {
             serde_json::from_value(raw.clone()).map_err(|why| why.to_string())?;
         let entries = [&entry];
         let site = |ambiguous, digest| RuntimeSite {
+            receiver_write: false,
             path: path.to_owned(),
             caller: caller.to_owned(),
             witness: RuntimeWitness::ExactOperation {
