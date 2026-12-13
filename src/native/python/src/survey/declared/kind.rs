@@ -80,6 +80,7 @@ pub(super) struct Class<'a> {
 pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
     routes: HashMap<(String, String), (String, String)>,
+    external: HashSet<String>,
 }
 
 /// The hops that one name follows through re-exports.
@@ -93,7 +94,25 @@ impl Project {
         Project {
             classes: HashMap::new(),
             routes: HashMap::new(),
+            external: HashSet::new(),
         }
+    }
+
+    pub(in crate::survey) fn index_external(
+        &mut self,
+        targets: &[archkeel_facts::envelope::Target],
+    ) {
+        use archkeel_facts::envelope::Target;
+        self.external
+            .extend(targets.iter().filter_map(|target| match target {
+                Target::Builtin { name, .. } => Some(crate::module::first_part(name).to_owned()),
+                Target::External { package, .. } => Some(package.as_str().to_owned()),
+                _ => None,
+            }));
+    }
+
+    pub(super) fn external(&self, module: &str) -> bool {
+        self.external.contains(crate::module::first_part(module))
     }
 
     /// The module that defines `name` of `module`, and the kind of the class, when each hop is a
@@ -428,7 +447,11 @@ pub(super) fn imported(base: &Expr, reading: &Reading<'_>) -> Option<(String, St
     {
         return None;
     }
-    reading.body.iter().find_map(|statement| {
+    let mut before = reading
+        .body
+        .iter()
+        .take_while(|stmt| stmt.end() <= base.start());
+    before.find_map(|statement| {
         let start = statement.range().start();
         match (statement, attribute) {
             (Stmt::ImportFrom(node), None) if node.level == 0 => {

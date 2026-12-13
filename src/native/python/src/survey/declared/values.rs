@@ -17,6 +17,8 @@ use ruff_text_size::Ranged;
 
 use super::kind::{imported, Reading};
 use super::reader::{header, Reader};
+use crate::module::builtin_roles::{self, Role};
+use crate::module::plain_name;
 use crate::survey::bound::Bound;
 
 /// Keep the facade's own evidence. Only the kind comes from the unique import target.
@@ -95,26 +97,42 @@ fn enum_literal(item: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>
 /// The names of an admitted assignment, its category and its alias text.
 type Admitted<'s> = (Vec<&'s str>, Option<SymbolCategory>, Option<String>, bool);
 
-fn plain_name(target: &Expr) -> Option<&str> {
-    match target {
-        Expr::Name(name) => Some(name.id.as_str()),
-        _ => None,
-    }
-}
-
 /// The annotation is `TypeAlias` of `typing`, read through its one plain import.
 fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
     imported(annotation, reading).is_some_and(|(module, symbol)| {
-        matches!(module.as_str(), "typing" | "typing_extensions") && symbol == "TypeAlias"
+        reading.project.external(&module)
+            && matches!(module.as_str(), "typing" | "typing_extensions")
+            && symbol == "TypeAlias"
     })
 }
 
-/// Check the written form only. A call inside a type argument can compute a different alias.
-fn alias_expression(expr: &Expr, reading: &Reading<'_>) -> bool {
-    let valid = |item: &Expr| alias_expression(item, reading);
+fn alias_operand(expr: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>]) -> bool {
+    if let Some(name) = plain_name(expr) {
+        if reading.local.contains_key(name)
+            || builtin_roles::has(name, Role::WRITTEN_TYPE) && reading.binders.builtin_visible(name)
+            || stated
+                .iter()
+                .any(|r| matches!(r.payload(), SymbolFact::TypeAlias(data) if data.name == name))
+        {
+            return true;
+        }
+    }
+    if let Some((module, symbol)) = imported(expr, reading) {
+        if reading.project.external(&module) {
+            return !matches!(module.as_str(), "typing" | "typing_extensions") || symbol != "Any";
+        }
+        return reading.project.class(&module, &symbol).is_some();
+    }
+    // A package can export a submodule, as in `from lxml import etree`.
+    matches!(expr, Expr::Attribute(attr) if imported(&attr.value, reading)
+        .is_some_and(|(module, _)| reading.project.external(&module)
+            && !matches!(module.as_str(), "typing" | "typing_extensions")))
+}
+
+fn alias_expression(expr: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>]) -> bool {
+    let valid = |item: &Expr| alias_expression(item, reading, stated);
     match expr {
-        Expr::Name(_) => true,
-        Expr::Attribute(attr) => valid(&attr.value),
+        Expr::Name(_) | Expr::Attribute(_) => alias_operand(expr, reading, stated),
         Expr::BinOp(op) => {
             let operand = |item: &Expr| match item {
                 Expr::NoneLiteral(_) => true,
@@ -192,7 +210,7 @@ fn admitted<'s>(
             if !type_alias(&node.annotation, reading) {
                 return Some((vec![name], None, None, !constant(value, reading, stated)));
             }
-            if !alias_expression(value, reading) {
+            if !alias_expression(value, reading, stated) {
                 return Some((vec![name], None, None, true));
             }
             let text = match value {

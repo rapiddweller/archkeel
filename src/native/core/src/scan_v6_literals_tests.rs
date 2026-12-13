@@ -236,6 +236,52 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
 }
 
 #[test]
+fn an_unproven_operand_withholds_the_alias_kind_at_both_ports() {
+    for (name, expression) in [
+        ("hidden-any", "tuple[Opaque, ...]"),
+        ("qualified-any", "Callable[..., t.Any]"),
+        ("alias-of-any", "X | Hidden"),
+        ("missing-arm", "X | Missing"),
+        ("missing-attribute", "X | X.Missing"),
+        ("late-import", "X | Late\nfrom pathlib import Path as Late"),
+        ("rebound-arm", "X | str\nX = Opaque"),
+        ("shadowed-arm", "tuple[str, ...]\nstr = Opaque"),
+    ] {
+        let definition = format!(
+            "import typing as t\nfrom typing import Any as Opaque\n\
+             Hidden: TypeAlias = Opaque\nclass X: pass\nElement: TypeAlias = {expression}"
+        );
+        for facade in [false, true] {
+            let frame = check_alias_import(name, &definition, "Element", "UNKNOWN", facade);
+            let entry = frame["verification"]["access_conformance"]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["observed_binding"] == "shop.provider.values:Element")
+                .unwrap();
+            assert_eq!(entry["verdict"], "undecided");
+            assert_eq!(entry["reason"], "incomplete import or port evidence");
+        }
+    }
+    for facade in [false, true] {
+        check_alias_import(
+            "missing-import",
+            "from shop.provider import Absent\nElement: TypeAlias = str | Absent",
+            "Element",
+            "UNKNOWN",
+            facade,
+        );
+        check_alias_import(
+            "prior-alias",
+            "Earlier: TypeAlias = str\nElement: TypeAlias = tuple[Earlier, ...]",
+            "Element",
+            "PASS",
+            facade,
+        );
+    }
+}
+
+#[test]
 fn alias_grants_cover_only_proven_local_bindings() {
     for (name, definition, imported, expected) in [
         (
