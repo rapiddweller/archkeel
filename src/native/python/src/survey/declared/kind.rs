@@ -80,23 +80,19 @@ pub(super) struct Class<'a> {
 pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
     routes: HashMap<(String, String), (String, String)>,
-    pub(super) external: HashSet<String>,
-    pub(super) imported_types: HashSet<(String, String)>,
 }
 
 /// The hops that one name follows through re-exports.
 const HOPS: usize = 8;
 
 /// The rounds of the fixpoint. A round only adds classes, so a stop before the end only loses some.
-pub(super) const ROUNDS: usize = 16;
+const ROUNDS: usize = 16;
 
 impl Project {
     pub(super) fn empty() -> Project {
         Project {
             classes: HashMap::new(),
             routes: HashMap::new(),
-            external: HashSet::new(),
-            imported_types: HashSet::new(),
         }
     }
 
@@ -432,11 +428,7 @@ pub(super) fn imported(base: &Expr, reading: &Reading<'_>) -> Option<(String, St
     {
         return None;
     }
-    let mut before = reading
-        .body
-        .iter()
-        .take_while(|stmt| stmt.end() <= base.start());
-    before.find_map(|statement| {
+    reading.body.iter().find_map(|statement| {
         let start = statement.range().start();
         match (statement, attribute) {
             (Stmt::ImportFrom(node), None) if node.level == 0 => {

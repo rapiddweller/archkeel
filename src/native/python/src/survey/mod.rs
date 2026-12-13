@@ -448,22 +448,22 @@ fn declarations<'a>(
 ) -> Symbols<'a> {
     let kinds = declared::project(modules, binders, bounds, |_, _| true);
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
-    let mut found = declared::with_aliases(kinds, modules, imports, targets, |index, kinds| {
-        let module = &modules[index];
+    let mut found = Vec::new();
+    for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
         // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
         // reads it for a string annotation on every version (AD-802).
         let late = lazy_314 || class_writes::future_annotations(&module.tree);
         let lazy = late.then_some(writes);
         let mut item = declared::records(
             module,
-            &binders[index],
-            &bounds[index],
+            binders,
+            bound,
             lazy,
-            (evidence, kinds, pytest.as_ref()),
+            (evidence, &kinds, pytest.as_ref()),
         );
         item.index = index;
-        item
-    });
+        found.push(item);
+    }
     let context = declared::Context::collect(
         (modules, binders),
         &found,
