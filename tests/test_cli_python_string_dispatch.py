@@ -50,6 +50,10 @@ from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
         ),
         'def dispatch(k):\n    t = {"a": int}\n    alias = t\n    return alias[k]()\n',
         'def dispatch(k):\n    t = {"a": int}\n    f = t[k]\n    g = f\n    return g()\n',
+        (
+            'def dispatch(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    def handler(value=handler()): return value\n"
+        ),
         'def dispatch(k):\n    t = {"a": 1}\n    return ready or t[k] or action()\n',
         'def dispatch(k):\n    t = {"a": 1}\n    if ready and t[k]: return 1\n',
         'def outer():\n    def inner(k): return t[k]()\n    t = {"a": int}\n    return inner\n',
@@ -111,6 +115,22 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
     [
         'data = {"a": 1, "b": 2}\n',
         (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    def handler(): return 1\n    return handler()\n"
+        ),
+        (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    class handler: pass\n    return handler()\n"
+        ),
+        (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    from builtins import bool as handler\n    return handler()\n"
+        ),
+        (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    import math as handler\n    if handler: return 1\n"
+        ),
+        (
             'def use(value):\n    table = {"a": 1}\n    table = {1: 1}\n'
             "    if table.get(value): return 1\n"
         ),
@@ -145,6 +165,7 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
 def test_literal_dictionary_data_alone_is_not_dispatch(
     release_core: Path, tmp_path: Path, source: str
 ) -> None:
+    compile(source, "counterexample.py", "exec")
     rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
     result = scanned(
         release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
@@ -200,15 +221,43 @@ def test_call_and_comparison_at_one_position_keep_both_locations(
     assert {location["end_line"] for location in locations} == {3, 5}
 
 
-@pytest.mark.xfail(strict=True, reason="Conditional rebindings are not joined across branches")
-def test_dictionary_dispatch_after_conditional_rebinding(
-    release_core: Path, tmp_path: Path
-) -> None:
-    source = (
-        'def dispatch(value, flag):\n    table = {"a": 1}\n'
-        "    if flag:\n        table = {1: 1}\n"
-        "    result = table.get(value)\n    if result: return 1\n    return 0\n"
-    )
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(
+            'def dispatch(value, flag):\n    table = {"a": 1}\n'
+            "    if flag:\n        table = {1: 1}\n"
+            "    result = table.get(value)\n    if result: return 1\n    return 0\n",
+            id="conditional-rebinding",
+        ),
+        pytest.param(
+            'def dispatch(k):\n    t = {"a": int}\n    return (handler := t[k])()\n',
+            id="walrus-immediate",
+        ),
+        pytest.param(
+            'def dispatch(k):\n    t = {"a": int}\n    (handler := t[k])\n    return handler()\n',
+            id="walrus-later",
+        ),
+        pytest.param(
+            't = {"a": int}\ndef dispatch(k): return t[k]()\n'
+            'result = dispatch("a")\nt = {1: int}\n',
+            id="call-before-rebinding",
+        ),
+        pytest.param(
+            't = {"a": int}\nk = "a"\nclass C:\n    result = t[k]()\n    t = {1: int}\n',
+            id="class-before-local",
+        ),
+        pytest.param(
+            'def dispatch(k):\n    t = {"a": 1, "b": 2}\n'
+            "    match t[k]:\n        case 1: return 1\n        case 2: return 2\n",
+            id="match-subject",
+        ),
+    ],
+)
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError, reason="Unobserved dictionary dispatch #2705"
+)
+def test_unobserved_dictionary_dispatch(release_core: Path, tmp_path: Path, source: str) -> None:
     compile(source, "counterexample.py", "exec")
     rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
     result = scanned(

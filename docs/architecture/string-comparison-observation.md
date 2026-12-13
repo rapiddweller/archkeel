@@ -33,7 +33,7 @@ entry points, parsers or tests in scope.
 
 A literal-keyed dictionary can also select behavior without a comparison. The survey records
 a dynamic lookup that feeds a branch or a call when it can follow the written bindings.
-Conditional rebinding can hide such a selection; see [known limits](../known-limits.md).
+Some bindings and `match` subjects can hide a selection; see [known limits](../known-limits.md).
 
 The survey does not execute code. A call such as `parse("ready")` alone
 contains no comparison. Unresolved comparisons with named constants,

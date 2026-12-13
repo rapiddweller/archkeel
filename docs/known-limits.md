@@ -5,7 +5,12 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 | Limit | Evidence | Owner |
 |---|---|---|
 | Python fixed-load detection leaves non-empty `fromlist` and nonzero `level` calls as windows. These forms can load more modules or need package context. | `tests/test_collector_false_pass_python_literal_loader.py` | Python collector |
-| Python dictionary dispatch can pass after a conditional rebinding of the dictionary. | `test_dictionary_dispatch_after_conditional_rebinding` in `tests/test_cli_python_string_dispatch.py` (strict xfail) | Python collector |
+| A conditional assignment can hide a dictionary that still drives a branch on another path. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[conditional-rebinding]` (strict xfail) | Python collector #2705 |
+| An assignment expression can hide an immediate call to the selected handler. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[walrus-immediate]` (strict xfail) | Python collector #2705 |
+| An assignment expression can hide a later call to the selected handler. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[walrus-later]` (strict xfail) | Python collector #2705 |
+| A later assignment can hide the table that a function reads before that assignment. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[call-before-rebinding]` (strict xfail) | Python collector #2705 |
+| A class body can read a global table before a local assignment hides it. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[class-before-local]` (strict xfail) | Python collector #2705 |
+| A dictionary lookup that supplies a `match` subject can pass with numeric cases. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[match-subject]` (strict xfail) | Python collector #2705 |
 
 ## Supported projects on main
 

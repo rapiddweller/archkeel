@@ -172,6 +172,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             _ => visitor::walk_stmt(self, stmt),
         }
         self.rows.owner.truncate(length);
+        self.bind_definition(stmt);
     }
 
     fn visit_elif_else_clause(&mut self, clause: &'a ElifElseClause) {

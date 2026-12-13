@@ -10,6 +10,7 @@ use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt,
 use ruff_text_size::Ranged;
 
 use super::super::walk::{Binding, Bindings, Walk};
+use crate::module::import_bindings;
 use crate::survey::bound_kind::scalar_literal;
 use crate::survey::module_scopes::{owner, Scope};
 use crate::survey::support::Construct;
@@ -94,8 +95,12 @@ impl Walk<'_> {
         self.dispatch_scopes.push(scope);
         self.dispatch_bindings.push(Bindings::default());
         // A nested function can run after the enclosing body has finished.
-        for (targets, value) in body.iter().filter_map(assignment) {
-            self.bind_targets(targets, self.binding(value));
+        for stmt in body {
+            if let Some((targets, value)) = assignment(stmt) {
+                self.bind_targets(targets, self.binding(value));
+            } else {
+                self.bind_definition(stmt);
+            }
         }
         if let Some(frame) = self.dispatch_bindings.last_mut() {
             frame.deferred = std::mem::take(&mut frame.current);
@@ -105,6 +110,20 @@ impl Walk<'_> {
     pub(super) fn leave_scope(&mut self) {
         self.dispatch_bindings.pop();
         self.dispatch_scopes.pop();
+    }
+
+    pub(super) fn bind_definition(&mut self, stmt: &Stmt) {
+        let Some(frame) = self.dispatch_bindings.last_mut() else {
+            return;
+        };
+        let names = match stmt {
+            Stmt::FunctionDef(node) => vec![node.name.to_string()],
+            Stmt::ClassDef(node) => vec![node.name.to_string()],
+            _ => import_bindings(stmt),
+        };
+        for name in names {
+            frame.current.insert(name, Binding::Other);
+        }
     }
 
     fn visible(&self, name: &str) -> Option<Binding> {

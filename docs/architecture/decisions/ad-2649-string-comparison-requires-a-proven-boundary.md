@@ -28,11 +28,14 @@ The survey reads branch conditions and assignment values before it changes the b
 It reads each tested operand of `and` and `or` as a condition. The last operand supplies the result.
 The lexical scope decides which binding a lookup reads. A module-wide name count cannot do this.
 The survey collects direct assignments before it reads nested functions. It reads local writes in execution order.
+Function definitions, class definitions and named imports replace the previous binding in their scope.
+The visitor reads the definition header before it replaces the binding.
 The collector keeps one comparison fact per start position and retains each distinct evidence range.
 
 ## Checks and limits
 
 The Python collector and `tests/test_cli_python_profile_limits.py` exercise the boundary and
 `tests/test_cli_python_string_dispatch.py` checks dictionary dispatch. The collector does not
-execute Python or establish arbitrary run-time value flow. Conditional rebinding can still hide
-dispatch. `docs/known-limits.md` records the probe. This decision does not change TypeScript.
+execute Python or establish arbitrary run-time value flow. Issue #2705 tracks missed selections
+in assignment expressions, match subjects, class bodies and code that changes a binding.
+`docs/known-limits.md` lists each strict xfail. This decision does not change TypeScript.
