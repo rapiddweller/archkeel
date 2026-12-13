@@ -41,19 +41,9 @@ fn rule(kind_and_fields: &str) -> Option<Contract> {
 }
 
 fn gap(observed: bool, external: bool) -> PairGap {
-    PairGap {
-        id: String::new(),
-        source: "x.a.m".to_owned(),
-        target: "x.b.n".to_owned(),
-        observed,
-        owners: [None, None],
-        target_external: external,
-        dispatch: false,
-        execution: false,
-        no_name_route: false,
-        module_cycle: None,
-        component_cycle: None,
-    }
+    archkeel_model::testing::pair_gap("x.a.m", "x.b.n")
+        .with_observed(observed)
+        .with_target_external(external)
 }
 
 /// True when the dropped gap holds the rule, read with the components of its contract.
@@ -65,8 +55,9 @@ fn held(gap: &PairGap, contract: &Contract) -> bool {
     assert!(model.is_some(), "derive model for pair coverage");
     let Some(model) = model else { return false };
     let rule = &contract.rules()[0];
-    let mut gap = gap.clone();
-    gap.owners = ["a", "b"].map(|label| model.component(label));
+    let gap = gap
+        .clone()
+        .with_owners(["a", "b"].map(|label| model.component(label)));
     holds(&model, &gap, rule, &reads(rule, &model))
 }
 

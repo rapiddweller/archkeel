@@ -19,19 +19,10 @@ fn known_owner() -> archkeel_model::ComponentId {
 }
 
 fn kept(source: &str, target: &str, observed: bool, owned: [bool; 2], external: bool) -> PairGap {
-    PairGap {
-        id: String::new(),
-        source: source.to_owned(),
-        target: target.to_owned(),
-        observed,
-        owners: owned.map(|known| known.then(known_owner)),
-        target_external: external,
-        dispatch: false,
-        execution: false,
-        no_name_route: false,
-        module_cycle: None,
-        component_cycle: None,
-    }
+    archkeel_model::testing::pair_gap(source, target)
+        .with_observed(observed)
+        .with_owners(owned.map(|known| known.then(known_owner)))
+        .with_target_external(external)
 }
 
 const OWNED: [bool; 2] = [true, true];
@@ -123,8 +114,7 @@ fn selected(contract: &archkeel_contract::Contract) -> Option<[Selection<'_>; 2]
 
 #[test]
 fn an_internal_dispatch_can_only_hold_an_external_rule_that_names_its_target() {
-    let mut dispatch = kept("a.x", "b.y", true, OWNED, true);
-    dispatch.dispatch = true;
+    let dispatch = kept("a.x", "b.y", true, OWNED, true).with_dispatch(true);
     assert!(!intersects(&dispatch, &Reads::ExternalImports(None)));
     assert!(!intersects(&dispatch, &Reads::ExternalImports(Some("pkg"))));
     assert!(intersects(&dispatch, &Reads::ExternalImports(Some("b"))));
@@ -132,21 +122,21 @@ fn an_internal_dispatch_can_only_hold_an_external_rule_that_names_its_target() {
 
     let lexical = kept("a.x", "b.y", true, OWNED, true);
     assert!(intersects(&lexical, &Reads::ExternalImports(Some("pkg"))));
-    dispatch.observed = false;
+    let dispatch = dispatch.with_observed(false);
     assert!(intersects(&dispatch, &Reads::ExternalImports(None)));
 }
 
 #[test]
 fn only_a_witnessed_execution_pair_leaves_the_named_interface_known() {
-    let mut gap = kept("a.x", "b.y", true, OWNED, false);
-    gap.dispatch = true;
+    let gap = kept("a.x", "b.y", true, OWNED, false);
+    let gap = gap.with_dispatch(true);
     assert!(intersects(&gap, &Reads::Interface));
 
-    gap.execution = true;
+    let gap = gap.with_execution(true);
     assert!(!intersects(&gap, &Reads::Interface));
     assert!(intersects(&gap, &Reads::Every));
 
-    gap.owners[1] = None;
+    let gap = gap.clone().with_owners([gap.owners()[0], None]);
     assert!(intersects(&gap, &Reads::Interface));
 }
 
@@ -155,18 +145,18 @@ fn source_names_keep_unread_routes_but_not_proven_execution() -> Result<(), Stri
     let contract = dependency("a", "b").ok_or("dependency contract")?;
     let selected = selected(&contract).ok_or("one dependency rule")?;
     let reading = Reads::SourceNames(selected);
-    let mut gap = kept("a.x", "b.y", true, OWNED, false);
-    gap.dispatch = true;
+    let gap = kept("a.x", "b.y", true, OWNED, false);
+    let gap = gap.with_dispatch(true);
     assert!(intersects(&gap, &reading));
 
-    gap.no_name_route = true;
+    let gap = gap.with_no_name_route(true);
     assert!(!intersects(&gap, &reading));
     assert!(intersects(&gap, &Reads::Sides(selected)));
     assert!(intersects(&gap, &Reads::Every));
 
-    gap.owners[1] = None;
+    let gap = gap.clone().with_owners([gap.owners()[0], None]);
     assert!(intersects(&gap, &reading));
-    gap.observed = false;
+    let gap = gap.with_observed(false);
     assert!(intersects(&gap, &reading));
     Ok(())
 }

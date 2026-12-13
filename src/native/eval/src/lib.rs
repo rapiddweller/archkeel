@@ -69,6 +69,9 @@
 mod annotation_core;
 mod assignment;
 mod builtin;
+mod cited;
+#[cfg(feature = "test-support")]
+pub mod cited_testing;
 #[cfg(test)]
 mod conformity;
 mod construct_match;
@@ -146,6 +149,7 @@ use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_model::{ComponentCycle, Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
+pub use cited::Cited;
 pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
@@ -163,7 +167,7 @@ pub use uml_assessment::UmlDiff;
 #[cfg(test)]
 pub(crate) use verdict::{Decision, Verdict};
 pub use violation::{
-    Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
+    ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
     Violation,
 };
 pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals};

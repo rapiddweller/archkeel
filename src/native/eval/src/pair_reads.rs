@@ -78,31 +78,30 @@ pub(crate) fn reads_dispatch_windows(kind: RuleKind) -> bool {
 }
 
 pub(crate) fn intersects(gap: &PairGap, reads: &Reads<'_>) -> bool {
-    let ends = [gap.source.as_str(), gap.target.as_str()];
-    let owned = gap.owners.map(|owner| owner.is_some());
+    let ends = [gap.source(), gap.target()];
+    let owned = gap.owners().map(|owner| owner.is_some());
     match reads {
         // AD-2260: an unresolved edge cannot change a rule that does not read edges.
         Reads::NoEdge | Reads::Modules(_) => false,
-        _ if !gap.observed => true,
-        Reads::ExternalImports(dependency) if gap.dispatch => {
+        _ if !gap.observed() => true,
+        Reads::ExternalImports(dependency) if gap.dispatch() => {
             dependency.is_some_and(|name| in_scope(ends[1], name))
         }
-        Reads::ExternalImports(_) => gap.target_external,
+        Reads::ExternalImports(_) => gap.target_external(),
         Reads::Sides(sides) => sides_match(sides, ends, owned),
         Reads::SourceNames(sides) => {
-            (!gap.no_name_route || owned != [true; 2]) && sides_match(sides, ends, owned)
+            (!gap.no_name_route() || owned != [true; 2]) && sides_match(sides, ends, owned)
         }
         Reads::Members(members) => members
             .iter()
             .any(|member| ends.iter().any(|end| in_scope(end, member))),
-        Reads::Interface => !gap.execution || owned != [true; 2],
+        Reads::Interface => !gap.execution() || owned != [true; 2],
         Reads::Cycles(CycleLevel::Module, scope) => gap
-            .module_cycle
-            .as_ref()
+            .module_cycle()
             .is_some_and(|members| module_cycle_selected(members, scope.as_deref())),
         Reads::Cycles(CycleLevel::Component, scope) => {
             owned != [true; 2]
-                || gap.component_cycle.as_ref().is_some_and(|members| {
+                || gap.component_cycle().is_some_and(|members| {
                     scope
                         .as_ref()
                         .is_none_or(|selected| selected.iter().any(|(id, _)| members.contains(id)))
@@ -123,11 +122,11 @@ fn module_cycle_selected(members: &[String], scope: Option<&[(ComponentId, &Comp
 }
 
 pub(crate) fn missing_assignment(model: &Model, gap: &PairGap, scope: &str) -> bool {
-    !gap.execution
-        && !gap.observed
-        && [&gap.source, &gap.target]
+    !gap.execution()
+        && !gap.observed()
+        && [gap.source(), gap.target()]
             .into_iter()
-            .zip(gap.owners)
+            .zip(gap.owners())
             .any(|(name, owner)| {
                 owner.is_none()
                     && in_scope(name, scope)
@@ -150,9 +149,9 @@ pub(crate) fn hold<'a>(
     let interface = matches!(reading, Reads::Interface);
     let gaps = gaps.map(|gap| {
         (
-            gap.source.as_str(),
-            gap.target.as_str(),
-            Some(gap.id.as_str()),
+            gap.source(),
+            gap.target(),
+            Some(gap.id()),
             interface.then(|| gap.origin()),
         )
     });

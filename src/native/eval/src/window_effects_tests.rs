@@ -27,7 +27,7 @@ fn an_execution_pair_with_an_unseen_target_holds_edges_but_not_layout_or_assignm
     let [gap] = model.pairs() else {
         return Err("one execution pair".into());
     };
-    assert!(gap.execution && !gap.observed);
+    assert!(gap.execution() && !gap.observed());
     let outcomes = crate::evaluate(&model, None);
     for (id, verdict) in [
         ("LAYOUT", crate::Conformity::Pass),
@@ -196,8 +196,8 @@ fn execution_pair_holds_coverage(
     let [gap] = model.pairs() else {
         return Err("one observed execution pair".into());
     };
-    assert!(gap.observed && gap.execution);
-    assert!(gap.no_name_route);
+    assert!(gap.observed() && gap.execution());
+    assert!(gap.no_name_route());
     assert!(!crate::requires::pair_dropped(&model, gap));
     let rows = crate::evaluate_verification(crate::VerificationRequest {
         model: Ok(&model),

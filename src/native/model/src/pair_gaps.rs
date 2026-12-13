@@ -21,30 +21,85 @@ use crate::ownership::owner_of_table;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PairGap {
     /// The gap fact ID.
-    pub id: String,
+    pub(crate) id: String,
     /// The source module.
-    pub source: String,
+    pub(crate) source: String,
     /// The target module.
-    pub target: String,
+    pub(crate) target: String,
     /// Both ends are modules of the reply.
-    pub observed: bool,
+    pub(crate) observed: bool,
     /// The one owner of each end, or `None` for zero or many.
-    pub owners: [Option<ComponentId>; 2],
+    pub(crate) owners: [Option<ComponentId>; 2],
     /// The target module imports an external package: it can re-export it.
-    pub target_external: bool,
+    pub(crate) target_external: bool,
     /// The gap is about internal dispatch only.
-    pub dispatch: bool,
+    pub(crate) dispatch: bool,
     /// The gap leaves only the effects of executing an impl unknown.
-    pub execution: bool,
+    pub(crate) execution: bool,
     /// The gap does not hide a written source name.
-    pub no_name_route: bool,
+    pub(crate) no_name_route: bool,
     /// Observed members of the possible module cycle through this pair, if one exists.
-    pub module_cycle: Option<Arc<[String]>>,
+    pub(crate) module_cycle: Option<Arc<[String]>>,
     /// Members of the possible component cycle through this pair, if one exists.
-    pub component_cycle: Option<Arc<[ComponentId]>>,
+    pub(crate) component_cycle: Option<Arc<[ComponentId]>>,
 }
 
 impl PairGap {
+    /// The gap fact ID.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// The source module.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// The target module.
+    pub fn target(&self) -> &str {
+        &self.target
+    }
+
+    /// Whether both ends are modules of the reply.
+    pub fn observed(&self) -> bool {
+        self.observed
+    }
+
+    /// The one owner of each end, or `None` for zero or many.
+    pub fn owners(&self) -> [Option<ComponentId>; 2] {
+        self.owners
+    }
+
+    /// Whether the target module imports an external package and can re-export it.
+    pub fn target_external(&self) -> bool {
+        self.target_external
+    }
+
+    /// Whether the gap is about internal dispatch only.
+    pub fn dispatch(&self) -> bool {
+        self.dispatch
+    }
+
+    /// Whether the gap leaves only the effects of executing an impl unknown.
+    pub fn execution(&self) -> bool {
+        self.execution
+    }
+
+    /// Whether the gap hides no written source name.
+    pub fn no_name_route(&self) -> bool {
+        self.no_name_route
+    }
+
+    /// The observed members of the possible module cycle through this pair, if one exists.
+    pub fn module_cycle(&self) -> Option<&[String]> {
+        self.module_cycle.as_deref()
+    }
+
+    /// The members of the possible component cycle through this pair, if one exists.
+    pub fn component_cycle(&self) -> Option<&[ComponentId]> {
+        self.component_cycle.as_deref()
+    }
+
     /// The observed kind of this unresolved pair.
     pub fn origin(&self) -> PairOrigin {
         origin(self.observed, self.execution, self.dispatch)

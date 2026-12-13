@@ -13,6 +13,8 @@ publish.workspace = true
 
 [features]
 test-rule-count = []
+# Test builders for types whose fields are private.
+test-support = []
 
 # AD-359: eval uses the model and the contract; it reads the record identity of the typed facts.
 # It names no language.
@@ -25,6 +27,7 @@ serde.workspace = true
 
 [dev-dependencies]
 archkeel-contract = { path = "../contract", features = ["test-support"] }
+archkeel-model = { path = "../model", features = ["test-support"] }
 archkeel-store = { path = "../store" }
 flate2.workspace = true
 serde_json.workspace = true

@@ -200,20 +200,20 @@ impl ViolationDetail {
 
     fn cited(cause: &'static str, cited: &Cited) -> Self {
         let mut row = detail(
-            cited.source_module.clone(),
-            Some(cited.target_module.clone()),
+            cited.source_module().to_owned(),
+            Some(cited.target_module().to_owned()),
             cause,
-            &cited.evidence,
+            cited.evidence(),
         );
-        row.possible = cited.possible;
-        row.evidence_origin = if cited.possible {
+        row.possible = cited.possible();
+        row.evidence_origin = if cited.possible() {
             FindingOrigin::Declared
         } else {
             FindingOrigin::Observed
         };
-        row.fact_ids.extend(cited.import.iter().cloned());
-        row.source_component = cited.source_component.clone();
-        row.target_component = cited.target_component.clone();
+        row.fact_ids.extend(cited.import().map(str::to_owned));
+        row.source_component = cited.source_component().map(str::to_owned);
+        row.target_component = cited.target_component().map(str::to_owned);
         row
     }
 
@@ -314,7 +314,7 @@ impl ViolationDetail {
         row.source_component = component_id(model, src);
         row.target_component = component_id(model, dst);
         if let Some(name) = symbol {
-            row.target = Some(format!("{}:{name}", cited.target_module));
+            row.target = Some(format!("{}:{name}", cited.target_module()));
         }
         row
     }
@@ -427,7 +427,7 @@ impl ViolationDetail {
             ),
             // AD-608: the target is the published name in the selector form `module:name`.
             Violation::Publication(found) => Self {
-                target: Some(format!("{}:{}", found.cited.source_module, found.name)),
+                target: Some(format!("{}:{}", found.cited.source_module(), found.name)),
                 source_component: component_id(model, &found.component),
                 ..Self::cited("publication outside the public interface", &found.cited)
             },

@@ -165,7 +165,7 @@ fn row(violation: &Violation) -> Value {
         Violation::Construct(row) => crate::construct::construct_row(row),
         Violation::UnusedPublic(found) => {
             let data = json!({"module": found.module, "name": found.name, "item_kind": found.kind});
-            let subjects = [&found.module, &found.name];
+            let subjects = [found.module.as_str(), found.name.as_str()];
             record(
                 [&found.id, &found.rule],
                 Some(found.fact_id.as_str()),
@@ -236,7 +236,7 @@ fn direction_record(violation: &Violation) -> Value {
                 name,
                 component,
             } = found.as_ref();
-            let target = format!("{}:{name}", cited.source_module);
+            let target = format!("{}:{name}", cited.source_module());
             named_record(
                 [id, rule],
                 cited,
@@ -322,7 +322,7 @@ fn layer_record(layered: &Layered) -> Value {
     })
 }
 fn target_name(cited: &Cited, symbol: Option<&str>) -> String {
-    [cited.target_module.as_str(), symbol.unwrap_or("")]
+    [cited.target_module(), symbol.unwrap_or("")]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
@@ -348,18 +348,18 @@ fn named_record(
     ids: [&str; 2],
     cited: &Cited,
     names: [&str; 2],
-    target: &String,
+    target: &str,
     mut data: Value,
 ) -> Value {
-    data["source_module"] = json!(cited.source_module);
-    data["target_module"] = json!(cited.target_module);
+    data["source_module"] = json!(cited.source_module());
+    data["target_module"] = json!(cited.target_module());
     let [id, rule] = ids;
     record(
         [id, rule],
-        cited.import.as_deref(),
-        &cited.evidence,
+        cited.import(),
+        cited.evidence(),
         names,
-        &[&cited.source_module, target],
+        &[cited.source_module(), target],
         data,
     )
 }
@@ -368,7 +368,7 @@ fn import_record(ids: [&str; 2], cited: &Cited, kind: &str, data: Value) -> Valu
         ids,
         cited,
         ["dependency_violations", kind],
-        &cited.target_module,
+        cited.target_module(),
         data,
     )
 }
@@ -377,7 +377,7 @@ fn record(
     fact_id: Option<&str>,
     evidence: &[String],
     names: [&str; 2],
-    subjects: &[&String],
+    subjects: &[&str],
     data: Value,
 ) -> Value {
     let [id, rule] = ids;
@@ -396,10 +396,10 @@ fn record(
     })
 }
 /// `classified` drops an empty subject and sorts the others.
-fn sorted_subjects<'a>(names: &[&'a String]) -> Vec<&'a str> {
+fn sorted_subjects<'a>(names: &[&'a str]) -> Vec<&'a str> {
     let mut found: Vec<&str> = names
         .iter()
-        .map(|name| name.as_str())
+        .copied()
         .filter(|name| !name.is_empty())
         .collect();
     found.sort_unstable();

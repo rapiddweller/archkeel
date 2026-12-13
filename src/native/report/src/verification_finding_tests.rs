@@ -39,15 +39,7 @@ fn publish_finding(rule: &str, kind: &str, violation: &archkeel_eval::Violation)
 }
 
 fn sample_cited(src: &str, dst: &str) -> archkeel_eval::Cited {
-    archkeel_eval::Cited {
-        possible: false,
-        import: Some("IMP-1".to_owned()),
-        source_module: src.to_owned(),
-        target_module: dst.to_owned(),
-        source_component: None,
-        target_component: None,
-        evidence: vec!["EVD-1".to_owned()],
-    }
+    archkeel_eval::cited_testing::cited(Some("IMP-1"), (src, dst), (None, None), &["EVD-1"])
 }
 
 #[test]
@@ -198,8 +190,12 @@ fn finding_publishes_boundary_and_file_size_binding_and_declaration() {
 fn a_failing_member_without_a_site_keeps_fail_and_has_no_fact_id() {
     use archkeel_eval::Violation;
 
-    let mut cited = sample_cited("checkout.app", "billing.api");
-    cited.import = None;
+    let cited = archkeel_eval::cited_testing::cited(
+        None,
+        ("checkout.app", "billing.api"),
+        (None, None),
+        &["EVD-1"],
+    );
     let finding = publish_finding(
         "REQUIRES",
         "complete_requires",

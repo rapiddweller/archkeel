@@ -18,14 +18,14 @@ use archkeel_contract::{CompleteRequires, ForbiddenDependency, LayerOrder, Sibli
 use archkeel_facts::identity::{stable_id, Part as IdPart};
 use archkeel_model::{Cause, Import, Input, Model, Part, Reason};
 
-use crate::crossing::PortQuery;
 use crate::dependency_match::{
     forbidden as matching_imports, forbidden_chains, named_imports, peers, target_symbol_observed,
     unused_dependency_allowances,
 };
 use crate::requires_cause::RequiresCause;
 use crate::selection::{dependency_sides, UnusedAllowance};
-use crate::violation::{Cited, CycleStep, Layered, Violation};
+use crate::violation::{CycleStep, Layered, Violation};
+use crate::{cited::Cited, crossing::PortQuery};
 
 /// The unresolved publication route cited by this import.
 pub(crate) fn item_route_hold(import: &Import) -> Reason {

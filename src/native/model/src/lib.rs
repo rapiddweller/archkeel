@@ -131,6 +131,8 @@ pub use written_doors::{WrittenCrossing, WrittenRoute};
 mod component_cycles;
 mod pair_gaps;
 mod roots;
+#[cfg(feature = "test-support")]
+pub mod testing;
 
 pub use closed_path::{cycle_path, Link, Step as CycleStep};
 pub use component_cycles::{cycles_of_components, ComponentCycle};

@@ -18,7 +18,7 @@ use archkeel_model::{
 };
 
 pub(crate) fn identity(gap: &PairGap) -> (&str, &str, &str) {
-    (&gap.source, &gap.target, &gap.id)
+    (gap.source(), gap.target(), gap.id())
 }
 
 /// True when `gap` belongs to a profile in `evidence` (or has an unobserved source module that
@@ -36,9 +36,9 @@ pub(crate) fn pair_in_evidence(model: &Model, evidence: &[&Graph], gap: &PairGap
             .iter()
             .any(|g| g.settings().profile_name() == profile)
     };
-    match graph.profile_of(&gap.source) {
+    match graph.profile_of(gap.source()) {
         Some(source_profile) => {
-            in_ev(source_profile) || graph.profile_of(&gap.target).is_some_and(in_ev)
+            in_ev(source_profile) || graph.profile_of(gap.target()).is_some_and(in_ev)
         }
         None => true,
     }
@@ -52,22 +52,22 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
     let has_observed_dispatch = matches!(rule, Rule::UnusedPublic(_))
         && pairs
             .iter()
-            .any(|gap| pair_in_evidence(model, &evidence, gap) && gap.observed && gap.dispatch);
+            .any(|gap| pair_in_evidence(model, &evidence, gap) && gap.observed() && gap.dispatch());
     let pairs_read = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
     let held = pairs
         .iter()
         .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| !pair_dropped(model, gap))
         .filter(|gap| {
-            if gap.execution {
+            if gap.execution() {
                 return intersects(gap, &reading);
             }
             // An empty target can be any module, but a measured source is still the source.
             if let Reads::Sides(sides) | Reads::SourceNames(sides) = &reading {
-                if gap.target.is_empty()
-                    && gap.owners[0].is_some()
-                    && model.graph().profile_of(&gap.source).is_some()
-                    && !sides[0].matches(&gap.source)
+                if gap.target().is_empty()
+                    && gap.owners()[0].is_some()
+                    && model.graph().profile_of(gap.source()).is_some()
+                    && !sides[0].matches(gap.source())
                 {
                     return false;
                 }
@@ -75,7 +75,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
             if let Reads::Modules(scope) = &reading {
                 return missing_assignment(model, gap, scope);
             }
-            pairs_read.reads(gap.observed, gap.dispatch, (&gap.source, &gap.target))
+            pairs_read.reads(gap.observed(), gap.dispatch(), (gap.source(), gap.target()))
                 && (!matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
                 && intersects(gap, &reading)
         });
@@ -88,7 +88,9 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         .iter()
         .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| pair_dropped(model, gap))
-        .filter(|gap| pairs_read.reads(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
+        .filter(|gap| {
+            pairs_read.reads(gap.observed(), gap.dispatch(), (gap.source(), gap.target()))
+        })
         .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
         .map(identity);
     kept.into_iter()

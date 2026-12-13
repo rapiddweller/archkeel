@@ -12,22 +12,22 @@ pub(crate) type Links = BTreeMap<String, BTreeSet<String>>;
 
 pub(crate) fn add(links: &mut Links, outcome: &Outcome) {
     for violation in outcome.violations() {
-        let imports = match violation {
+        let imports: Vec<&str> = match violation {
             Violation::OutsideScope { cited, .. }
             | Violation::Undeclared { cited, .. }
             | Violation::Forbidden { cited, .. }
             | Violation::Peer { cited, .. }
             | Violation::Unrequired { cited, .. }
-            | Violation::PrivateImport { cited, .. } => cited.import.as_slice(),
-            Violation::Publication(found) => found.cited.import.as_slice(),
-            Violation::Cycle(cycle) => cycle.facts.as_slice(),
+            | Violation::PrivateImport { cited, .. } => cited.import().into_iter().collect(),
+            Violation::Publication(found) => found.cited.import().into_iter().collect(),
+            Violation::Cycle(cycle) => cycle.facts.iter().map(String::as_str).collect(),
             Violation::Unassigned { .. }
             | Violation::FileSize(_)
             | Violation::SignatureMismatch(_)
             | Violation::NotAllowedChild { .. }
             | Violation::OuterLayer(_)
             | Violation::Construct(_)
-            | Violation::UnusedPublic(_) => &[],
+            | Violation::UnusedPublic(_) => Vec::new(),
         };
         let hops: &[CycleStep] = match violation {
             Violation::Forbidden { chain, .. } => chain,

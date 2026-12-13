@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Evaluated violations with stable identities and evidence.
+use crate::cited::Cited;
 use crate::requires_cause::RequiresCause;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::{Import, Module, ModuleId, Reason};
@@ -316,42 +317,6 @@ pub struct Layered {
     pub target_layer: String,
     /// Why the rule exists, as the contract states it.
     pub rationale: String,
-}
-
-/// The import record that a violation cites.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cited {
-    /// True when the dependency is possible by declaration, not observed.
-    pub possible: bool,
-    /// The import that the violation cites.
-    pub import: Option<String>,
-    /// The module that holds the import.
-    pub source_module: String,
-    /// The module that the import reaches.
-    pub target_module: String,
-    /// The contract ID assigned to the source module in the evaluated model.
-    pub source_component: Option<String>,
-    /// The contract ID assigned to the target module in the evaluated model.
-    pub target_component: Option<String>,
-    /// The evidence rows that back the violation.
-    pub evidence: Vec<String>,
-}
-
-impl Cited {
-    /// The violation id (`stable_id("VIO", rule, import id)`), the rule and the cited import.
-    pub(crate) fn of(rule: &str, import: &Import) -> (String, String, Self) {
-        let id = stable_id("VIO", &[Part::Text(rule), Part::Text(import.id())]);
-        let cited = Cited {
-            possible: import.declared(),
-            import: Some(import.id().to_owned()),
-            source_module: import.source_module().to_owned(),
-            target_module: import.target_module().to_owned(),
-            source_component: None,
-            target_component: None,
-            evidence: import.evidence().to_vec(),
-        };
-        (id, rule.to_owned(), cited)
-    }
 }
 
 impl Violation {

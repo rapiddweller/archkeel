@@ -13,10 +13,11 @@ use archkeel_model::{Cause, ComponentId, Graph, Model, Reason};
 #[path = "requires_uses.rs"]
 mod requires_uses;
 
+use crate::cited::Cited;
 use crate::crossing::Crossing;
 use crate::decide::{AccessDecision, AccessVerdict};
 use crate::requires_cause::RequiresCause;
-use crate::violation::{Cited, Violation};
+use crate::violation::Violation;
 
 pub(super) fn check(
     rule_id: &str,
@@ -211,7 +212,7 @@ fn consumer_coverage_complete(model: &Model, source_id: ComponentId, source_mods
         || model
             .pairs()
             .iter()
-            .any(|pg| pg.owners[0] == Some(source_id))
+            .any(|pg| pg.owners()[0] == Some(source_id))
     {
         return false;
     }

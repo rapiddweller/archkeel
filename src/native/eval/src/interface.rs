@@ -12,8 +12,9 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{owner_of, Hygiene, Import, Model, Module, ModuleId, PublicItem, Reason};
 
+use crate::cited::Cited;
 use crate::crossing::{published_names, published_path, publishes_nothing};
-use crate::violation::{Check, Cited, Published, Violation};
+use crate::violation::{Check, Published, Violation};
 
 pub(crate) fn check(
     id: &str,

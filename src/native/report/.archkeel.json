@@ -572,7 +572,15 @@
         },
         {
           "type": "Cited",
-          "members": []
+          "members": [
+            "evidence",
+            "import",
+            "possible",
+            "source_component",
+            "source_module",
+            "target_component",
+            "target_module"
+          ]
         },
         {
           "type": "Conformity",

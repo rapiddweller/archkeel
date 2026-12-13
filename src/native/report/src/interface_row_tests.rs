@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_eval::{Cited, Violation};
+use archkeel_eval::Violation;
 use serde_json::json;
 
 #[test]
@@ -10,15 +10,12 @@ fn an_interface_failure_keeps_its_import_evidence_and_components() {
     let violation = Violation::PrivateImport {
         id: "VIO".into(),
         rule: "INTERFACE".into(),
-        cited: Cited {
-            possible: false,
-            import: Some("IMP".into()),
-            source_module: "app.client".into(),
-            target_module: "app.api".into(),
-            source_component: Some("COMP-CLIENT".into()),
-            target_component: Some("COMP-SERVICE".into()),
-            evidence: vec!["EVIDENCE".into()],
-        },
+        cited: archkeel_eval::cited_testing::cited(
+            Some("IMP"),
+            ("app.client", "app.api"),
+            (Some("COMP-CLIENT"), Some("COMP-SERVICE")),
+            &["EVIDENCE"],
+        ),
         symbol: Some("_hidden".into()),
         source_component: "client".into(),
         target_component: "service".into(),

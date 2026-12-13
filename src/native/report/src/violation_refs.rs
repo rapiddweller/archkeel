@@ -34,7 +34,7 @@ pub(super) fn of(
             target_component,
             ..
         } => (
-            Some(binding_of(&cited.target_module, symbol.as_deref())),
+            Some(binding_of(cited.target_module(), symbol.as_deref())),
             cause.has_grant().then(|| {
                 format!(
                     "component:{}#requires.{}",
@@ -50,7 +50,7 @@ pub(super) fn of(
             target_has_public,
             ..
         } => (
-            Some(binding_of(&cited.target_module, symbol.as_deref())),
+            Some(binding_of(cited.target_module(), symbol.as_deref())),
             if *target_has_public {
                 Some(format!("component:{}#provides", dst_id(target_component)))
             } else {
@@ -58,19 +58,19 @@ pub(super) fn of(
             },
         ),
         Violation::Publication(found) => (
-            Some(format!("{}:{}", found.cited.source_module, found.name)),
+            Some(format!("{}:{}", found.cited.source_module(), found.name)),
             Some(format!("component:{}#provides", src_id(&found.component))),
         ),
         Violation::UnusedPublic(item) => {
             (Some(format!("{}:{}", item.module, item.name)), rule_ref())
         }
         Violation::Forbidden { cited, symbol, .. } => (
-            Some(binding_of(&cited.target_module, symbol.as_deref())),
+            Some(binding_of(cited.target_module(), symbol.as_deref())),
             rule_ref(),
         ),
         Violation::OutsideScope { cited, .. }
         | Violation::Undeclared { cited, .. }
-        | Violation::Peer { cited, .. } => (Some(cited.target_module.clone()), rule_ref()),
+        | Violation::Peer { cited, .. } => (Some(cited.target_module().to_owned()), rule_ref()),
         Violation::Unassigned { name, .. } => (Some(name.clone()), rule_ref()),
         Violation::NotAllowedChild { child, .. } => (Some(child.clone()), rule_ref()),
         Violation::OuterLayer(layer) => (

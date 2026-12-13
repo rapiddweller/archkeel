@@ -8,15 +8,12 @@ fn private_import(symbol: Option<&str>) -> Violation {
     Violation::PrivateImport {
         id: "VIO-1".to_owned(),
         rule: "INTERFACE".to_owned(),
-        cited: Cited {
-            possible: false,
-            import: Some("IMP-1".to_owned()),
-            source_module: "app.client".to_owned(),
-            target_module: "app.impl".to_owned(),
-            source_component: Some("COMP-CLIENT".to_owned()),
-            target_component: Some("COMP-SERVICE".to_owned()),
-            evidence: vec!["EVD-1".to_owned()],
-        },
+        cited: archkeel_eval::cited_testing::cited(
+            Some("IMP-1"),
+            ("app.client", "app.impl"),
+            (Some("COMP-CLIENT"), Some("COMP-SERVICE")),
+            &["EVD-1"],
+        ),
         symbol: symbol.map(str::to_owned),
         source_component: "shop".to_owned(),
         target_component: "COMP-SERVICE".to_owned(),

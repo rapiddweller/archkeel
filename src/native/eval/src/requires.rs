@@ -271,21 +271,21 @@ fn operand_port(
 /// Whether an observed pair gap cannot change the decision of `complete_requires`.
 pub(crate) fn pair_permitted(model: &Model, gap: &PairGap) -> bool {
     let [Some(source), Some(target)] = gap
-        .owners
+        .owners()
         .map(|owner| owner.and_then(|id| model.component_by_id(id)))
     else {
         return false;
     };
-    gap.observed
+    gap.observed()
         && (source == target
-            || (gap.no_name_route
-                && published_path(target, &gap.target, None, false, false)
+            || (gap.no_name_route()
+                && published_path(target, gap.target(), None, false, false)
                 && grant_covers(
                     model,
                     source,
                     target,
                     None,
-                    PortQuery::Import(&gap.target, None, false),
+                    PortQuery::Import(gap.target(), None, false),
                 ) == Some(true)))
 }
 
@@ -294,30 +294,30 @@ pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
     use archkeel_contract::CycleLevel;
     use archkeel_facts::profile_traits::PairGapDrop;
     let contract = model.contract();
-    if gap.execution
+    if gap.execution()
         || model
             .graph()
-            .analysis_of(&gap.source)
+            .analysis_of(gap.source())
             .is_none_or(|analysis| analysis.pair_gap_drop != PairGapDrop::Allowed)
-        || named(contract, [&gap.source, &gap.target])
+        || named(contract, [gap.source(), gap.target()])
         || contract.rules().iter().any(|rule| {
             matches!(rule, Rule::NoComponentCycles(cycle)
             if match cycle.level() {
-                CycleLevel::Module => gap.module_cycle.is_some(),
-                CycleLevel::Component => gap.component_cycle.is_some(),
+                CycleLevel::Module => gap.module_cycle().is_some(),
+                CycleLevel::Component => gap.component_cycle().is_some(),
             })
         })
     {
         return false;
     }
-    let [Some(from), Some(to)] = gap.owners else {
+    let [Some(from), Some(to)] = gap.owners() else {
         return false;
     };
     // A gap without a path cannot prove any cross-component grant.
     from == to
 }
 
-fn named(contract: &Contract, ends: [&String; 2]) -> bool {
+fn named(contract: &Contract, ends: [&str; 2]) -> bool {
     contract.rules().iter().any(|rule| {
         let names: Vec<&str> = match rule {
             Rule::ForbiddenDependency(rule) => [rule.source(), rule.target()]

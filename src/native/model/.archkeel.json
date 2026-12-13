@@ -2192,56 +2192,164 @@
       ]
     },
     {
-      "kind": "record",
+      "kind": "opaque",
       "name": "PairGap",
       "binding": "native.archkeel_model:PairGap",
-      "fields": [
+      "methods": [
         {
           "name": "id",
-          "type": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "text"
+          }
         },
         {
           "name": "source",
-          "type": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "text"
+          }
         },
         {
           "name": "target",
-          "type": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "text"
+          }
         },
         {
           "name": "observed",
-          "type": "bool"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "bool"
+          }
         },
         {
           "name": "owners",
-          "type": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": {
+              "list": {
+                "optional": "ComponentId"
+              }
+            }
+          }
         },
         {
           "name": "target_external",
-          "type": "bool"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "bool"
+          }
         },
         {
           "name": "dispatch",
-          "type": "bool"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "bool"
+          }
         },
         {
           "name": "execution",
-          "type": "bool"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "bool"
+          }
         },
         {
           "name": "no_name_route",
-          "type": "bool"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "bool"
+          }
         },
         {
           "name": "module_cycle",
-          "type": {
-            "optional": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": {
+              "optional": {
+                "list": "text"
+              }
+            }
           }
         },
         {
           "name": "component_cycle",
-          "type": {
-            "optional": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": {
+              "optional": {
+                "list": "ComponentId"
+              }
+            }
+          }
+        },
+        {
+          "name": "origin",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "PairGap"
+              }
+            ],
+            "returns": "PairOrigin"
           }
         }
       ]

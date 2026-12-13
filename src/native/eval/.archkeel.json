@@ -262,42 +262,100 @@
       ]
     },
     {
-      "kind": "record",
+      "kind": "opaque",
       "name": "Cited",
       "binding": "native.archkeel_eval:Cited",
-      "fields": [
+      "methods": [
         {
           "name": "possible",
-          "type": "bool"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Cited"
+              }
+            ],
+            "returns": "bool"
+          }
         },
         {
           "name": "import",
-          "type": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Cited"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
+          }
         },
         {
           "name": "source_module",
-          "type": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Cited"
+              }
+            ],
+            "returns": "text"
+          }
         },
         {
           "name": "target_module",
-          "type": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Cited"
+              }
+            ],
+            "returns": "text"
+          }
         },
         {
           "name": "source_component",
-          "type": {
-            "optional": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Cited"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
           }
         },
         {
           "name": "target_component",
-          "type": {
-            "optional": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Cited"
+              }
+            ],
+            "returns": {
+              "optional": "text"
+            }
           }
         },
         {
           "name": "evidence",
-          "type": {
-            "list": "text"
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Cited"
+              }
+            ],
+            "returns": {
+              "list": "text"
+            }
           }
         }
       ]
@@ -2205,7 +2263,20 @@
         },
         {
           "type": "PairGap",
-          "members": []
+          "members": [
+            "component_cycle",
+            "dispatch",
+            "execution",
+            "id",
+            "module_cycle",
+            "no_name_route",
+            "observed",
+            "origin",
+            "owners",
+            "source",
+            "target",
+            "target_external"
+          ]
         },
         {
           "type": "PairOrigin",

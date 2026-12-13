@@ -36,7 +36,7 @@ pub(crate) fn rule_windows(model: &Model, rule: &Rule) -> Vec<String> {
         .pairs()
         .iter()
         .filter(|gap| pair_in_evidence(model, &evidence, gap) && intersects(gap, &reading))
-        .map(|gap| gap.id.as_str());
+        .map(|gap| gap.id());
     let declared = gap_effects::assumed(model, rule)
         .into_iter()
         .map(|reach| reach.gap.as_str());

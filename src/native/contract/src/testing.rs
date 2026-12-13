@@ -75,7 +75,7 @@ pub fn tree(nodes: &[(&str, Value)]) -> Result<ContractTree, TreeError> {
 // of `fixtures/H-typescript` is TypeScript with the scan root `src` and the namespace `shop`.
 
 /// The root node of the shop: it grants every crossing by the rule `complete_requires` and owns what no child owns.
-pub fn root() -> Value {
+fn root() -> Value {
     let mut root = node("shop");
     root["rules"] = json!([{"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.",
         "provenance": ["docs/a.md"], "decided_by": "architect"},
@@ -101,7 +101,7 @@ pub fn publishing(id: &str, modules: &[&str]) -> Value {
 }
 
 /// A grant of the modules of a component, with the reason.
-pub fn module_grant(component: &str, modules: &[&str]) -> Value {
+fn module_grant(component: &str, modules: &[&str]) -> Value {
     json!({"component": component, "rationale": "Use it.", "through": [], "modules": modules})
 }
 
