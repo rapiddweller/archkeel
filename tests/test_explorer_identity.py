@@ -9,10 +9,28 @@ from pathlib import Path
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_records import ContractRevision
+from archkeel.explorer_records import ContractRevision, frame_revision
 
 TOPOLOGY = {"version": 1, "components": [], "modules": [], "edges": []}
 HEAD = "a" * 40
+
+
+def test_verdict_reads_the_revision_without_transferring_the_findings() -> None:
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+    revision = {"contract_revision": "r" * 64, "git_head": HEAD}
+    verification = {"revision": revision, "findings": ["x" * 100_000]}
+    db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"verification": verification}),))
+    sizes: list[int] = []
+
+    def measure(_cursor: sqlite3.Cursor, row: tuple) -> tuple:
+        sizes.append(len(json.dumps(row)))
+        return row
+
+    db.row_factory = measure
+    assert frame_revision(db) == ("r" * 64, HEAD)
+    assert sum(sizes) < 1000
+    db.close()
 
 
 def _part(part: str, digest: str, *, head: str = HEAD, dirty: bool = False) -> dict:

@@ -166,7 +166,14 @@ def frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | No
     ).fetchone()
     if not has_frame:
         return None, None
-    stored = connection.execute("SELECT document FROM frame").fetchone()
+    # Keep the verification object even without a revision: only Discovery can use coverage.
+    stored = connection.execute(
+        """SELECT CASE WHEN json_type(document,'$.verification')='object'
+               THEN json_object('verification',json_object(
+                   'revision',json_extract(document,'$.verification.revision')))
+               ELSE json_object('coverage',json_extract(document,'$.coverage'))
+           END FROM frame"""
+    ).fetchone()
     if stored is None:
         return None, None
     document = json.loads(stored[0])
