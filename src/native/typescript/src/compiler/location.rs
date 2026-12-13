@@ -5,6 +5,7 @@
 //! Convert compiler byte spans at the boundary of each ArchKeel record format.
 
 use super::inputs::{Result, relative};
+pub(in crate::compiler) use crate::records::Place;
 use serde::Serialize;
 use tsrs_ast::{Diagnostic, Node, SourceFile, get_source_file_of_node};
 use tsrs_core::P;
@@ -13,16 +14,7 @@ use tsrs_scanner::{
     get_ecma_line_of_position, get_token_pos_of_node,
 };
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Hash)]
-pub(in crate::compiler) struct Place {
-    pub(in crate::compiler) file: String,
-    pub(in crate::compiler) line: i64,
-    pub(in crate::compiler) column: i64,
-    pub(in crate::compiler) end_line: i64,
-    pub(in crate::compiler) excerpt: String,
-}
-
-fn span(node: P<Node>) -> Result<(P<SourceFile>, u32, u32)> {
+pub(in crate::compiler) fn span(node: P<Node>) -> Result<(P<SourceFile>, u32, u32)> {
     let source = get_source_file_of_node(node).ok_or("missing source")?;
     node.pos().source_offset().ok_or("synthetic start")?;
     Ok((
@@ -90,16 +82,16 @@ fn location(source: P<SourceFile>, start: u32, end: u32, utf16: bool) -> Result<
 
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Kind {
+pub(crate) enum Kind {
     Collection,
     Resolution,
 }
 
 #[derive(Serialize)]
-pub(super) struct Gap {
-    kind: Kind,
-    pub(super) reason: String,
-    pub(super) at: Option<Place>,
+pub(crate) struct Gap {
+    pub(crate) kind: Kind,
+    pub(crate) reason: String,
+    pub(crate) at: Option<Place>,
 }
 
 impl Gap {

@@ -6,31 +6,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
 use tsrs_ast::Node;
 use tsrs_core::P;
 
 use crate::compiler::inputs::Result;
 
-use super::operation::{Operation, describe_operation};
-
-#[derive(Serialize)]
-pub(in crate::compiler) struct Effect {
-    pub(in crate::compiler) kind: EffectKind,
-    pub(in crate::compiler) operation: Operation,
-    pub(in crate::compiler) exact: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(in crate::compiler) enum EffectKind {
-    Write,
-    Dynamic,
-    Export,
-    Unresolved,
-    UnresolvedDispatch,
-    GlobalRead,
-}
+use super::operation::describe_operation;
+use crate::runtime::Effect;
+pub(super) use crate::runtime::Kind as EffectKind;
 
 /// How far a read of a global object can leave the project: a bare object can escape, a
 /// plain member read cannot load a module, and a browser member read is also measured.

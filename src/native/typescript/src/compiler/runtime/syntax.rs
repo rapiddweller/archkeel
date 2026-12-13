@@ -34,10 +34,7 @@ pub(super) fn member(node: P<Node>) -> Option<&'static str> {
 }
 
 pub(super) fn receiver(node: P<Node>) -> Option<P<Node>> {
-    match node.kind() {
-        Kind::PropertyAccessExpression | Kind::ElementAccessExpression => {
-            node.expression().map(unwrap)
-        }
-        _ => None,
-    }
+    tsrs_ast::is_access_expression(node)
+        .then(|| node.expression().map(unwrap))
+        .flatten()
 }

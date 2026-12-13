@@ -25,6 +25,10 @@ pub(super) fn relative(file: &str) -> &str {
     file.strip_prefix("/work/").unwrap_or(file)
 }
 
+pub(super) fn installed(file: &str) -> bool {
+    file.split('/').any(|part| part == "node_modules")
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Mode {
     CodeIndex,
@@ -70,9 +74,9 @@ impl Request {
 }
 
 #[derive(Serialize)]
-pub(super) struct Measured {
-    pub(super) path: String,
-    pub(super) sha256: String,
+pub(crate) struct Measured {
+    pub(crate) path: String,
+    pub(crate) sha256: String,
 }
 
 pub(in crate::compiler) struct Inputs {

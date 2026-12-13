@@ -96,10 +96,7 @@ fn value_symbol(checker: &mut Checker, mut expression: P<Node>) -> Option<P<Symb
     if checker.get_type_only_alias_declaration(symbol).is_some() {
         return None;
     }
-    while matches!(
-        expression.kind(),
-        Kind::PropertyAccessExpression | Kind::ElementAccessExpression
-    ) {
+    while tsrs_ast::is_access_expression(expression) {
         expression = expression.expression()?;
         if checker
             .get_symbol_at_location_exported(expression)

@@ -4,7 +4,7 @@
 
 //! Compiler state and symbol operations for a file's declaration collection.
 
-use tsrs_ast::{Kind, Node, NodeFlags, SourceFile, Symbol, SymbolFlags};
+use tsrs_ast::{Node, NodeFlags, SourceFile, Symbol, SymbolFlags};
 use tsrs_checker::Checker;
 use tsrs_core::P;
 
@@ -47,7 +47,7 @@ impl FileDeclarations<'_, '_> {
 }
 
 pub(super) fn inline_function(node: Option<P<Node>>) -> Option<P<Node>> {
-    node.filter(|n| matches!(n.kind(), Kind::ArrowFunction | Kind::FunctionExpression))
+    node.filter(|&n| tsrs_ast::is_function_expression_or_arrow_function(n))
 }
 
 pub(super) fn is_const(node: P<Node>) -> bool {

@@ -12,14 +12,14 @@ use archkeel_facts::identity::{Part, module_identity, package_of, stable_id};
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::vocab::{Area, EvidenceClass, Kind};
 use archkeel_facts::{GapFact, ImportFact, Record};
-use serde::Deserialize;
+use serde::Serialize;
 
 use crate::records::{Place, Plan};
 use crate::runtime::Operation;
 
-#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Form {
+pub(crate) enum Form {
     Import,
     Reexport,
     ImportEquals,
@@ -29,6 +29,14 @@ enum Form {
 }
 
 impl Form {
+    pub(crate) fn name(self) -> &'static str {
+        self.as_str()
+    }
+
+    pub(crate) fn runtime_call(self) -> bool {
+        matches!(self, Self::DynamicImport | Self::Require)
+    }
+
     /// The record kind of the form (archkeel-facts, AD-345).
     fn kind(self) -> Kind {
         match self {
@@ -58,15 +66,15 @@ fn fact(form: Form, data: ImportData) -> ImportFact {
     }
 }
 
-#[derive(Deserialize)]
-struct Hop {
-    file: String,
-    symbol: String,
+#[derive(Clone, Serialize)]
+pub(crate) struct Hop {
+    pub(crate) file: String,
+    pub(crate) symbol: String,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum Resolution {
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum Resolution {
     Local {
         file: String,
         runtime_file: Option<String>,
@@ -114,22 +122,22 @@ impl Resolution {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize)]
 pub(crate) struct Import {
-    form: Form,
-    site: Place,
-    specifier: Option<String>,
-    type_only: bool,
-    module_level: bool,
-    fixed_runtime_load: bool,
-    target: Resolution,
-    symbol: Option<String>,
-    binding: Option<String>,
-    symbols_known: bool,
-    reexport_chain: Option<Vec<Hop>>,
-    route_complete: Option<bool>,
-    operation: Option<Operation>,
+    pub(crate) form: Form,
+    pub(crate) site: Place,
+    pub(crate) specifier: Option<String>,
+    pub(crate) type_only: bool,
+    pub(crate) module_level: bool,
+    pub(crate) fixed_runtime_load: bool,
+    pub(crate) target: Resolution,
+    pub(crate) symbol: Option<String>,
+    pub(crate) binding: Option<String>,
+    pub(crate) symbols_known: bool,
+    pub(crate) reexport_chain: Option<Vec<Hop>>,
+    pub(crate) route_complete: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) operation: Option<Operation>,
 }
 
 impl Import {

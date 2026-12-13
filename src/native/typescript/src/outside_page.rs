@@ -20,7 +20,7 @@ pub(crate) enum PageScript {
     },
     Inline {
         module: bool,
-        code: Vec<u8>,
+        prefix_lines: usize,
         body: std::ops::Range<usize>,
     },
 }
@@ -324,15 +324,10 @@ fn script_element(
             url: url.to_owned(),
         }
     } else {
-        let mut code: Vec<_> = data[start..=close]
-            .iter()
-            .copied()
-            .filter(|b| *b == b'\n')
-            .collect();
-        code.extend_from_slice(&data[close + 1..end]);
+        let prefix_lines = data[start..=close].iter().filter(|&&b| b == b'\n').count();
         PageScript::Inline {
             module,
-            code,
+            prefix_lines,
             body: close + 1..end,
         }
     };

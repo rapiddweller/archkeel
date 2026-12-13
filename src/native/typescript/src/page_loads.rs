@@ -10,7 +10,8 @@ use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 use archkeel_facts::request::TypeScriptAssembly;
 use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::Snapshot;
-use serde::Deserialize;
+use serde::Serialize;
+use std::sync::Arc;
 
 use crate::assembly::{self, Assembly, ManifestInput};
 use crate::outside_page::{PageScript, is_html, script_sources};
@@ -105,10 +106,11 @@ fn states(path: &str, data: &[u8]) -> PageState {
         .map(|(offset, script)| {
             let (module, code) = match script {
                 PageScript::Source { module, url } => (module, ScriptCode::Url { url }),
-                PageScript::Inline { module, code, body } => {
-                    let prefix_lines = code.len() - body.len();
-                    (module, ScriptCode::Inline { body, prefix_lines })
-                }
+                PageScript::Inline {
+                    module,
+                    prefix_lines,
+                    body,
+                } => (module, ScriptCode::Inline { body, prefix_lines }),
             };
             Script {
                 offset,
@@ -174,26 +176,24 @@ fn markup_with_code(text: &[u8], script_element: bool) -> bool {
         })
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize)]
 pub(crate) struct Pages {
-    loads: Vec<Load>,
-    assembly: Option<Assembly>,
+    pub(crate) loads: Vec<Load>,
+    pub(crate) assembly: Option<Assembly>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Load {
-    page: String,
-    source: String,
-    line: i64,
-    url: Option<String>,
-    target: Target,
+#[derive(Serialize)]
+pub(crate) struct Load {
+    pub(crate) page: String,
+    pub(crate) source: String,
+    pub(crate) line: i64,
+    pub(crate) url: Option<String>,
+    pub(crate) target: Arc<Target>,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum Target {
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum Target {
     File {
         path: String,
         identity: String,
@@ -207,12 +207,11 @@ enum Target {
     },
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Write {
-    position: [usize; 3],
-    line: i64,
-    operation: Option<Operation>,
+#[derive(Serialize)]
+pub(crate) struct Write {
+    pub(crate) position: [usize; 3],
+    pub(crate) line: i64,
+    pub(crate) operation: Option<Operation>,
 }
 
 impl Write {
@@ -253,7 +252,7 @@ impl Pages {
             self.loads
                 .into_iter()
                 .map(|load| {
-                    let target = match load.target {
+                    let target = match load.target.as_ref() {
                         Target::File {
                             path,
                             identity,
@@ -261,9 +260,9 @@ impl Pages {
                         } => PageLoadTarget::File {
                             outside_writes: writes
                                 .iter()
-                                .map(|write| write.fact(&path, &identity))
+                                .map(|write| write.fact(path, identity))
                                 .collect(),
-                            path,
+                            path: path.clone(),
                         },
                         Target::Inline { writes } => PageLoadTarget::Inline {
                             writes: writes
@@ -271,7 +270,7 @@ impl Pages {
                                 .map(|write| write.fact(&load.page, &load.page))
                                 .collect(),
                         },
-                        Target::Unresolved { reason } => PageLoadTarget::Unresolved(reason),
+                        Target::Unresolved { reason } => PageLoadTarget::Unresolved(reason.clone()),
                     };
                     PageLoad {
                         page: load.page,

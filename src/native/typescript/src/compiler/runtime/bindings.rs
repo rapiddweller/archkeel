@@ -261,7 +261,7 @@ fn variable_value(node: P<Node>) -> Option<P<Node>> {
 }
 
 pub(super) fn is_inline_function(node: P<Node>) -> bool {
-    matches!(node.kind(), Kind::FunctionExpression | Kind::ArrowFunction)
+    tsrs_ast::is_function_expression_or_arrow_function(node)
 }
 
 pub(super) fn is_fresh(node: P<Node>) -> bool {

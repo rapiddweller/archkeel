@@ -7,6 +7,14 @@ use archkeel_snapshot::test_tree::Tree;
 use tsrs_core::{CompilerOptions, ModuleResolutionKind, ScriptTarget};
 
 #[test]
+fn output_size_accepts_the_limit_and_refuses_more() {
+    use std::io::Write;
+    let mut size = OutputSize((64 << 20) - 1);
+    assert!(size.write_all(b"a").is_ok());
+    assert!(size.write_all(b"b").is_err());
+}
+
+#[test]
 fn removed_node10_setting_is_not_equivalent_to_default_resolution() {
     // Suppressing TS5108 would silently substitute a different resolver for Zod.
     let options = CompilerOptions {
