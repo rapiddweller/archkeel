@@ -41,6 +41,16 @@ NO_CORE = (
 )
 
 
+ASSETS = Path("src/archkeel/cli/assets")
+# The same files as `[tool.hatch.build].artifacts`; tools/studio_ui.py writes them (#2639).
+STUDIO_ASSETS = (
+    "explorer-app.js",
+    "explorer-app.css",
+    "explorer-react-flow-licenses.txt",
+    "api/studio-api.js",
+)
+
+
 def _wheel_platform(platform: str) -> str | None:
     macos = re.fullmatch(r"macosx_\d+_\d+_(\w+)", platform)
     if macos and macos[1] in MACOS:
@@ -81,6 +91,41 @@ def _platform_tags() -> Iterator[str]:
     from packaging.tags import platform_tags
 
     return platform_tags()
+
+
+def ensure_studio_assets(root: Path) -> None:
+    """Build the Studio assets when a clean checkout lacks them, or refuse the wheel (#2639).
+
+    Git ignores the assets, but the wheel must carry them: `archkeel studio` needs them. The
+    one owner of the build is tools/studio_ui.py.
+    """
+    missing = [name for name in STUDIO_ASSETS if not (root / ASSETS / name).is_file()]
+    if not missing:
+        return
+    studio, builder = root / "src" / "studio", root / "tools" / "studio_ui.py"
+    if (studio / "package.json").is_file() and builder.is_file():
+        npm, node = shutil.which("npm"), shutil.which("node")
+        if npm is None or node is None:
+            raise ValueError(
+                f"The wheel needs the Studio assets {', '.join(missing)}. Install Node.js 22 "
+                "to build them, or build the wheel from a checkout that has them."
+            )
+        if not (studio / "node_modules").is_dir():
+            subprocess.run(
+                [npm, "ci", "--prefix", str(studio), "--no-audit", "--no-fund"],
+                stdout=sys.stderr,
+                check=True,
+            )
+        environment = {**os.environ, "PYTHONPATH": str(root / "src")}
+        subprocess.run(
+            [sys.executable, str(builder)], env=environment, stdout=sys.stderr, check=True
+        )
+    missing = [name for name in STUDIO_ASSETS if not (root / ASSETS / name).is_file()]
+    if missing:
+        raise ValueError(
+            f"A wheel of archkeel must carry the Studio assets, and {root / ASSETS} lacks "
+            f"{', '.join(missing)}. Run `make studio-ui-generate` in a checkout, then build again."
+        )
 
 
 def bundle(
@@ -293,8 +338,10 @@ def get_build_hook() -> type:
             if version != "editable":
                 request = os.environ.get(REQUEST, "")
                 try:
+                    if request:
+                        ensure_studio_assets(Path(self.root))
                     bundle(Path(self.root), self.metadata.version, request, build_data)
-                except ValueError as error:
+                except (ValueError, subprocess.CalledProcessError) as error:
                     # One line for the user: a traceback of the hook helps nobody (#1313).
                     raise SystemExit(f"archkeel: {error}") from None
 

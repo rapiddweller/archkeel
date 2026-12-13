@@ -429,3 +429,52 @@ def test_the_build_hook_reads_cargo_output_as_utf8_on_any_locale() -> None:
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == ascii("é‏")
+
+
+def _studio_checkout(root: Path, *, assets: bool) -> Path:
+    (root / "src/studio").mkdir(parents=True)
+    (root / "src/studio/package.json").write_text("{}")
+    (root / "src/studio/node_modules").mkdir()
+    (root / "tools").mkdir()
+    # A stand-in for tools/studio_ui.py that writes every asset into its own checkout.
+    (root / "tools/studio_ui.py").write_text(
+        "from pathlib import Path\n"
+        f"for name in {hook.STUDIO_ASSETS!r}:\n"
+        "    target = Path(__file__).parents[1] / 'src/archkeel/cli/assets' / name\n"
+        "    target.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    target.write_text('built')\n"
+    )
+    if assets:
+        for name in hook.STUDIO_ASSETS:
+            (root / hook.ASSETS / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / hook.ASSETS / name).write_text("old")
+    return root
+
+
+def test_missing_studio_assets_are_built_by_the_one_studio_builder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #2639: a clean Git checkout has no assets, because Git ignores them.
+    root = _studio_checkout(tmp_path / "clean", assets=False)
+    monkeypatch.setattr(hook.shutil, "which", lambda name: name)
+    hook.ensure_studio_assets(root)
+    assert all((root / hook.ASSETS / name).read_text() == "built" for name in hook.STUDIO_ASSETS)
+    # Present assets are not built again.
+    kept = _studio_checkout(tmp_path / "kept", assets=True)
+    hook.ensure_studio_assets(kept)
+    assert (kept / hook.ASSETS / "explorer-app.js").read_text() == "old"
+
+
+def test_a_wheel_without_studio_assets_and_without_a_builder_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match=r"must carry the Studio assets.*explorer-app\.js"):
+        hook.ensure_studio_assets(tmp_path)
+
+
+def test_a_missing_node_refuses_the_wheel_with_the_remedy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _studio_checkout(tmp_path, assets=False)
+    monkeypatch.setattr(hook.shutil, "which", lambda name: None)
+    with pytest.raises(ValueError, match="Install Node.js 22"):
+        hook.ensure_studio_assets(root)
+    assert not (root / hook.ASSETS / "explorer-app.js").exists()
