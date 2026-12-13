@@ -77,6 +77,30 @@ Use `--format json` with `--output` to write the JSON frame to a file.
    `archkeel report --output architecture.html` for the page.
 4. Read the keys of section 2 in the gate script.
 
+## 7. Migrate a 4.x contract (`architecture-contract.json`)
+
+No command converts a 4.x contract to 5.0. 5.0 reads only the node files `.archkeel.json`
+(the contract tree). It never reads `architecture-contract.json` or `scan.contract`. Do the steps
+by hand:
+
+1. Keep `architecture-contract.json` in the working tree as a reference. 5.0 ignores it.
+2. Delete the line `contract = "..."` from the `[scan]` table of `archkeel.toml`. The refusal
+   `RETIRED FORMAT: scan.contract was removed` ends with this step.
+3. Draft the nodes in a new, empty folder: `archkeel init --out /absolute/path/draft`. The path must
+   be absolute and canonical. Use `--area FOLDER` when the repository has more than one language
+   area (the message `the repository has 2 language areas` names them). `init` replaces no file.
+4. Copy the `.archkeel.json` files from the draft folder into the repository, in the same
+   relative places. Do not copy its `archkeel.toml` over yours.
+5. Move the intent of the 4.x file into the nodes. Use `archkeel contract edit` or MCP
+   `contract_edit` ([onboarding](onboarding.md#3-decide-mcp-first-for-coding-agents)): the
+   responsibilities (`add_responsibility`), the allowed dependencies (`add_grant`) and the rules
+   (`add_rule`). The 4.x file lists the old values.
+6. Run `archkeel validate --json`. The first verdict is UNKNOWN until a person has decided each
+   `TODO`.
+
+Without step 3 and 4, a run says `the core cannot read the contract .archkeel.json`: the root
+node does not exist yet.
+
 ## Commands the guide runs
 
 The test runs each line of the next block in a new fixture folder, in the order of the lines. The

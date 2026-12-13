@@ -450,6 +450,13 @@
       "binding": "native.archkeel_collect:SystemPart"
     }
   ],
+  "constants": [
+    {
+      "name": "MIGRATION_HINT",
+      "type": "text",
+      "binding": "native.archkeel_collect.migration:MIGRATION_HINT"
+    }
+  ],
   "decided_by": "architect",
   "requires": [
     {

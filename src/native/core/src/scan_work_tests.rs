@@ -42,7 +42,11 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     let before = COLLECTION_STARTS.get();
     let request = request(&root);
     std::fs::rename(root.join(".archkeel.json"), root.join("unused.json")).unwrap();
-    assert_refusal(&request, "contract", "cannot read the contract");
+    let reason = assert_refusal(&request, "contract", "cannot read the contract");
+    assert!(
+        reason.contains(archkeel_collect::migration::MIGRATION_HINT),
+        "{reason}"
+    );
 
     let mut discovery = request;
     discovery["mode"] = json!("discovery");

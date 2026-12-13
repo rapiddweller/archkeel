@@ -94,6 +94,10 @@ fn the_removed_contract_key_is_refused_by_name_and_its_absence_is_fine() {
                 message.contains("removed in 5.0: the contract tree is found from the root"),
                 "{message}"
             );
+            assert!(
+                message.contains("docs/migration-4-to-5.md section 7"),
+                "{message}"
+            );
         }
         assert!(parse(BASE.as_bytes(), "archkeel.toml", verification).is_ok());
     }

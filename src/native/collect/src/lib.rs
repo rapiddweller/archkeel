@@ -29,6 +29,7 @@ mod file_sizes;
 mod git;
 mod identity;
 mod implicit_scope;
+pub mod migration;
 mod outside_reach;
 mod phase_clock;
 #[cfg(feature = "test-prep-count")]
