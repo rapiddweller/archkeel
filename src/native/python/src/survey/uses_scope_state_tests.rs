@@ -117,21 +117,31 @@ fn a_foreign_receiver_in_a_method_keeps_the_window() {
 
 #[test]
 fn a_patch_of_a_scanned_base_in_another_module_blocks_the_store_proof() {
-    let found = surveyed(&[
-        ("src/app/lib.py", "class Base: pass\n"),
-        (
-            "src/app/client.py",
-            "from app.lib import Base as Alias\nAlias.x = descriptor\n",
-        ),
-        (
-            "src/app/writer.py",
-            "from app.lib import Base\nclass Child(Base):\n    def write(self): self.x = 1\n",
-        ),
-    ]);
-    assert!(found.unknowns.iter().any(|gap| {
-        let data = gap.payload().data();
-        data.file.as_deref() == Some("src/app/writer.py") && data.line == Some(3)
-    }));
+    for patch in [
+        "Alias.x = Descriptor()",
+        "setattr(Alias, 'x', Descriptor())",
+        "import builtins as b\nb.setattr(Alias, 'x', Descriptor())",
+        "put = object.__setattr__\nput(Alias, 'x', Descriptor())",
+        "put = type.__setattr__\nput(Alias, 'x', Descriptor())",
+        "from builtins import setattr as put\nput(Alias, 'x', Descriptor())",
+    ] {
+        let client = format!("from app.lib import Base as Alias\nclass Descriptor:\n    def __set__(self, obj, value): raise RuntimeError\n{patch}\n");
+        let found = surveyed(&[
+            ("src/app/lib.py", "class Base: pass\n"),
+            ("src/app/client.py", &client),
+            (
+                "src/app/writer.py",
+                "from app.lib import Base\nclass Child(Base):\n    def write(self): self.x = 1\n",
+            ),
+        ]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.payload().data();
+                data.file.as_deref() == Some("src/app/writer.py") && data.line == Some(3)
+            }),
+            "{patch}"
+        );
+    }
 }
 
 #[test]

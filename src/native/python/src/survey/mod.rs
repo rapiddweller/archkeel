@@ -169,6 +169,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut EvidenceMap::new(),
     );
     outside.add_hazards(modules, &mut outside_imports.written);
+    writes.include_imports(collected.records.iter().chain(&outside_imports.records));
     let (escapes, outside_escapes) = uses::escaped(
         (modules, &binders, &collected),
         (&outside.modules, &outside.binders, &outside_imports),

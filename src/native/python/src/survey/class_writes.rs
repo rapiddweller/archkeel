@@ -53,6 +53,17 @@ const MUTATORS: [&str; 7] = [
 const RUNNERS: [&str; 3] = ["exec", "eval", "compile"];
 
 impl ClassWrites {
+    /// The syntax walk cannot count calls through renamed imports or their re-exports.
+    pub(super) fn include_imports<'a>(
+        &mut self,
+        records: impl Iterator<Item = &'a Record<ImportFact>>,
+    ) {
+        self.any |= writer_aliases(records)
+            .values()
+            .flatten()
+            .any(|name| !WRITERS[..2].contains(&name.as_str()));
+    }
+
     /// Add the stores of one file.
     pub(super) fn add(&mut self, tree: &ModModule) {
         Walk(self).visit_body(&tree.body);
@@ -337,7 +348,9 @@ impl Walk<'_> {
 
 /// A possible write matters even through ambiguous or function-local imports.
 /// Follow each import edge at most once, including cycles and renamed re-exports.
-pub(super) fn writer_aliases(records: &[Record<ImportFact>]) -> HashMap<String, HashSet<String>> {
+pub(super) fn writer_aliases<'a>(
+    records: impl IntoIterator<Item = &'a Record<ImportFact>>,
+) -> HashMap<String, HashSet<String>> {
     let mut consumers = HashMap::new();
     for record in records {
         let data = record.payload().data();
