@@ -11,34 +11,12 @@ from pathlib import Path
 import pytest
 from collector_wire import collect, request_bytes
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 ROOT = Path(__file__).parents[1]
 FIXTURES = (
     ("fixtures/H-typescript", "shop", "tsconfig.json"),
     ("fixtures/F-typescript-story", "demo", "tsconfig.json"),
     ("fixtures/L-nest-realworld", "nestjs.realworld", "tsconfig.build.json"),
 )
-
-
-CONFIGS = {
-    "node10": (
-        '{"compilerOptions":{"baseUrl":".","paths":{"@app/*":["src/app/*"],"@lib":["src/lib/index.ts"]},'
-        '"resolveJsonModule":true,"module":"commonjs"},"include":["src"]}'
-    ),
-    "bundler": (
-        '{"compilerOptions":{"module":"esnext","moduleResolution":"bundler",'
-        '"paths":{"~/*":["./src/*"]}},"include":["src"]}'
-    ),
-    "nodenext": (
-        '{"compilerOptions":{"module":"nodenext","moduleResolution":"nodenext"},"include":["src"]}'
-    ),
-    "blocked": '{"compilerOptions":{"rootDirs":["a"]},"include":["src"]}',
-    "partial": '{"compilerOptions":{"nope":1},"include":["src"]}',
-    "classic": (
-        '{"compilerOptions":{"module":"es2015","moduleResolution":"classic"},"include":["src"]}'
-    ),
-}
 
 
 def _write(root: Path, files: dict[str, str]) -> None:

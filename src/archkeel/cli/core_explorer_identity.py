@@ -19,20 +19,12 @@ from .core_binding import ProjectRoot
 from .core_frame import CoreError
 from .native_scan import identity, tracked_and_unignored
 
-# The name of the switch in `src/native/typescript/src/compiler.rs` (AD-3420).
-_ALLOW_TYPESCRIPT = "ARCHKEEL_ALLOW_TYPESCRIPT"
 CONNECTORS = ".archkeel.connectors.json"
 # The name of the switch in `src/native/collect/src/rustc_facts_preparation.rs` (AD-1130).
 _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 CARGO_MANIFEST = "Cargo.toml"
 CARGO_LOCK = "Cargo.lock"
 _ENABLED = "1"
-_NON_TYPESCRIPT_SCANS = frozenset({"python", "rust"})
-
-
-def typescript_allowed() -> bool:
-    """Only the operator can permit execution of the project compiler (AD-3420)."""
-    return os.environ.get(_ALLOW_TYPESCRIPT) == _ENABLED
 
 
 def build_allowed() -> bool:
@@ -119,34 +111,11 @@ def _fingerprint(
         else:
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
-    # The operator switch of the TypeScript provider changes the facts of the same inputs (AD-3420).
-    typescript: str | bool = typescript_allowed()
-    if typescript:
-        scan = project.configured_scan() if discovery and not system else None
-        if not scan or scan.get("language") not in _NON_TYPESCRIPT_SCANS:
-            typescript = _compiler_version(project)
-        else:
-            typescript = False
     # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = hashlib.sha256(
-        json.dumps(
-            [project.config, _file_digest(binary), discovery, typescript, allow_build, system]
-        ).encode()
+        json.dumps([project.config, _file_digest(binary), discovery, allow_build, system]).encode()
     ).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
-
-
-def _compiler_version(project: ProjectRoot) -> str:
-    """Bind the selected compiler and its standard library to the snapshot."""
-    compiler = project.typescript_compiler()
-    if compiler is None:
-        return "none"
-    manifest = compiler.parent.parent / "package.json"
-    files = [compiler, manifest, *sorted(compiler.parent.glob("lib*.d.ts"))]
-    observed = [
-        (str(file), _file_digest(file.resolve()) if file.is_file() else "missing") for file in files
-    ]
-    return hashlib.sha256(json.dumps(observed).encode()).hexdigest()
 
 
 def current_identity(

@@ -68,7 +68,6 @@ def test_a_rust_expression_below_the_work_limit_keeps_a_frame(
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_oversized_source_names_the_gap(release_core: Path, tmp_path: Path, language: str) -> None:
     root = tmp_path / "project"
     request = project(root, 1, 0, language)
@@ -90,7 +89,6 @@ def test_oversized_source_names_the_gap(release_core: Path, tmp_path: Path, lang
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_two_hundred_thousand_tiny_files_hit_the_survey_budget(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
@@ -176,7 +174,6 @@ def honest_source(language: str, shape: str, size: int) -> str:
 @pytest.mark.parametrize("size", [100_000, 1_000_000, (4 << 20) - 1])
 @pytest.mark.parametrize("shape", ["functions", "table"])
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_large_honest_source_keeps_a_decided_frame(
     release_core: Path,
     tmp_path: Path,
@@ -200,7 +197,6 @@ def test_large_honest_source_keeps_a_decided_frame(
     assert frame["rules"]["LARGE-COMPLETE"][1] == "PASS"
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_repeated_package_reads_do_not_refuse_a_small_distinct_project(
     release_core: Path, tmp_path: Path
 ) -> None:
@@ -282,7 +278,6 @@ def chain_source(language: str, shape: str, count: int) -> str:
         ("methods", 2000, True),
     ],
 )
-@pytest.mark.usefixtures("typescript_compiler")
 def test_flat_chains_respect_the_parse_budget(
     release_core: Path,
     tmp_path: Path,
@@ -308,7 +303,6 @@ def test_flat_chains_respect_the_parse_budget(
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_six_hundred_brackets_still_refuse_without_a_frame(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
@@ -326,7 +320,6 @@ def test_six_hundred_brackets_still_refuse_without_a_frame(
 @pytest.mark.parametrize(
     ("links", "depth_exceeded"), [(100, False), (20_000, True), (200_000, True)]
 )
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_call_chain_without_an_import_respects_the_depth_budget(
     release_core: Path, tmp_path: Path, links: int, depth_exceeded: bool
 ) -> None:
@@ -361,7 +354,6 @@ def test_a_call_chain_without_an_import_respects_the_depth_budget(
         (20_000, "middle", "require", True),
     ],
 )
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_call_chain_with_an_import_respects_the_depth_budget(
     release_core: Path, tmp_path: Path, links: int, where: str, call: str, depth_exceeded: bool
 ) -> None:
@@ -369,7 +361,9 @@ def test_a_call_chain_with_an_import_respects_the_depth_budget(
     root = tmp_path / "project"
     request = project(root, 1, 0, "typescript")
     chain = [".b()"] * links
-    chain[links - 1 if where == "last" else links // 2] = f".b({call}('./other'))"
+    # Node16 resolves dynamic import as ESM, which requires the emitted extension.
+    specifier = "./other.js" if call == "import" else "./other"
+    chain[links - 1 if where == "last" else links // 2] = f".b({call}('{specifier}'))"
     (root / "src/deep0.ts").write_text("export const v = a" + "".join(chain) + ";\n")
     (root / "src/other.ts").write_text("import './deep0';\nexport const o = 1;\n")
     restrict_to_cycles(root)

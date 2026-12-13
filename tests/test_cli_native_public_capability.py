@@ -21,7 +21,6 @@ from archkeel.cli import core_only
 @pytest.mark.parametrize("language", ["typescript", "dart"])
 @pytest.mark.parametrize("symbol", [False, True])
 @pytest.mark.parametrize("interface", [False, True])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_public_capability_at_load(
     tmp_path: Path,
     release_core: Path,

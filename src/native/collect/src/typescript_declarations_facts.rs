@@ -33,8 +33,6 @@ pub(crate) struct Document {
 #[derive(Deserialize)]
 pub(crate) struct Provider {
     pub(crate) typescript: String,
-    pub(crate) node: String,
-    pub(crate) script_sha256: String,
     pub(crate) tsconfig_sha256: String,
     pub(crate) diagnostics: Option<std::collections::BTreeMap<String, u64>>,
 }

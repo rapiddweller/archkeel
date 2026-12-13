@@ -132,7 +132,6 @@ def _core(
     return done.returncode, json.loads(done.stdout)
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_failed_report_write_exits_2(built: Path) -> None:
     with case_root(HONEST) as root:
         code, control = _core(built, root)
@@ -151,7 +150,6 @@ def test_a_failed_report_write_exits_2(built: Path) -> None:
 
 
 @pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_failed_delivery_keeps_real_frame_as_diagnostic(built: Path, status: str) -> None:
     with case_root(HONEST) as root:
         if status == "FAIL":

@@ -426,12 +426,17 @@ fn state_premise(reply: &mut Reply, document: &Document, provider: &Provider) {
     note(
         reply,
         &format!(
-            "the TypeScript declarations are those of TypeScript {} on Node {} (script {}, tsconfig {}){}",
+            "the TypeScript declarations are those of TypeScript {} (native tsrs, tsconfig {}){}",
             provider.typescript,
-            provider.node,
-            provider.script_sha256.get(..12).unwrap_or(&provider.script_sha256),
-            provider.tsconfig_sha256.get(..12).unwrap_or(&provider.tsconfig_sha256),
-            if gaps.is_empty() { String::new() } else { format!("; not stated: {}", gaps.join(", ")) }
+            provider
+                .tsconfig_sha256
+                .get(..12)
+                .unwrap_or(&provider.tsconfig_sha256),
+            if gaps.is_empty() {
+                String::new()
+            } else {
+                format!("; not stated: {}", gaps.join(", "))
+            }
         ),
     );
 }

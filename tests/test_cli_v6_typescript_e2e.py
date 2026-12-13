@@ -20,8 +20,6 @@ from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_identity import current_identity
 from archkeel.explorer_queries import query
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 PROVIDER_TS = "app.src.provider.api_x2e_ts"
 PROVIDER_TSX = "app.src.provider.api_x2e_tsx"
 CONSUMER_TS = "app.src.consumer.main_x2e_ts"

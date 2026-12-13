@@ -17,8 +17,6 @@ from ts_validate import _validate
 from v6_projects import rule
 from v6_tree import node
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 USE = 'import * as ns from "../b/public";\nexport const a = ns;\n'
 NAMED = 'import { visible } from "../b/public";\nexport const a = visible;\n'
 

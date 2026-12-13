@@ -10,23 +10,20 @@ use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 use archkeel_facts::request::TypeScriptAssembly;
 use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::Snapshot;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::assembly::{self, Assembly, ManifestInput};
-use crate::outside_page::{is_html, script_sources, PageScript};
+use crate::outside_page::{PageScript, is_html, script_sources};
 use crate::runtime::Operation;
 
-#[derive(Serialize)]
 pub(crate) struct PageInput {
-    path: String,
-    digest: Option<String>,
-    state: PageState,
-    assembly: Option<ManifestInput>,
+    pub(crate) path: String,
+    pub(crate) digest: Option<String>,
+    pub(crate) state: PageState,
+    pub(crate) assembly: Option<ManifestInput>,
 }
 
-#[derive(Serialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-enum PageState {
+pub(crate) enum PageState {
     Observed {
         loads: Vec<Script>,
         gaps: Vec<i64>,
@@ -42,18 +39,15 @@ enum PageState {
     Undecodable,
 }
 
-#[derive(Serialize)]
-struct Script {
-    offset: usize,
-    line: i64,
-    module: bool,
-    #[serde(flatten)]
-    code: ScriptCode,
+pub(crate) struct Script {
+    pub(crate) offset: usize,
+    pub(crate) line: i64,
+    pub(crate) module: bool,
+
+    pub(crate) code: ScriptCode,
 }
 
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum ScriptCode {
+pub(crate) enum ScriptCode {
     Url {
         url: String,
     },

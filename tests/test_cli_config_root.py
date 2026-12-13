@@ -141,7 +141,6 @@ def test_a_system_document_names_the_top_of_its_work_tree(
     assert (sent["root"], sent["config"]) == (str(top), "docs/system.json")
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_the_header_and_the_json_name_the_root_and_the_config(
     built: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

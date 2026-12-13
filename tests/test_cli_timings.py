@@ -6,7 +6,6 @@
 import json
 from pathlib import Path
 
-import pytest
 from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only_scan import command
 
@@ -21,7 +20,6 @@ def _timings(path: Path) -> dict[str, object]:
     return document
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_validate_writes_the_phases_and_the_output_stays_the_same(
     built: Path, tmp_path: Path
 ) -> None:
@@ -39,7 +37,6 @@ def test_validate_writes_the_phases_and_the_output_stays_the_same(
     assert sum(seconds) <= document["core_seconds"] + 1e-5
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_report_writes_the_frame_and_the_phases(built: Path, tmp_path: Path) -> None:
     binary = built / f"archkeel-core{SUFFIX}"
     page, target = tmp_path / "report.json", tmp_path / "timings.json"

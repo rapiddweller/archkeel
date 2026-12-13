@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli import core_explorer, core_only, init_areas, init_binding
-from archkeel.cli.core_binding import ProjectRoot, RootMode
+from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.init_areas import NothingToDraft
 from archkeel.explorer_queries import query
 
@@ -340,44 +340,6 @@ def test_contractless_refusals_do_not_claim_discovery_needs_config(
     assert "archkeel explore --discovery" in text_validate
     assert "Discovery needs a scan configuration" not in text_validate
     assert "--discovery --config" not in text_validate
-
-
-def test_project_root_tsconfig_checks_root_contract_when_toml_absent(tmp_path: Path) -> None:
-    project = ProjectRoot(tmp_path, RootMode.EXPLICIT)
-    assert project.tsconfig() == "tsconfig.json"
-
-    # Root `.archkeel.json` with exclude-only `scan` does not declare a measuring area.
-    (tmp_path / ".archkeel.json").write_text(
-        json.dumps({"schema": "archkeel-contract-6", "id": "root", "scan": {"exclude": ["dist"]}}),
-        encoding="utf-8",
-    )
-    assert project.root_contract_scan() is None
-    assert project.tsconfig() == "tsconfig.json"
-
-    # Root `.archkeel.json` declaring `scan.tsconfig` is used when `archkeel.toml` is absent.
-    (tmp_path / ".archkeel.json").write_text(
-        json.dumps(
-            {
-                "schema": "archkeel-contract-6",
-                "id": "web",
-                "scan": {
-                    "language": "typescript",
-                    "roots": ["src"],
-                    "namespace": "web",
-                    "tsconfig": "web/tsconfig.app.json",
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert project.root_contract_scan() is not None
-    assert project.tsconfig() == "web/tsconfig.app.json"
-
-    # `archkeel.toml` takes precedence over `.archkeel.json` when present.
-    (tmp_path / "archkeel.toml").write_text(
-        '[scan]\ntsconfig = "override/tsconfig.json"\n', encoding="utf-8"
-    )
-    assert project.tsconfig() == "override/tsconfig.json"
 
 
 def test_init_cargo_toml_uses_tomllib_for_workspaces_and_crates(tmp_path: Path) -> None:

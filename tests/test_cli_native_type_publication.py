@@ -7,12 +7,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from tests.test_native_interface_boundary import run_core, scan
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_proven_type_cannot_hide_a_source_of_the_root_component(
     release_core: Path, tmp_path: Path
 ) -> None:

@@ -201,7 +201,6 @@ def _unexplained(moved: set[str], node: str) -> set[str]:
 
 
 @pytest.mark.parametrize("name", NAMES)
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_uml_target_changes_only_its_rows_and_the_identity_of_its_node(
     tmp_path: Path, name: str
 ) -> None:
@@ -236,7 +235,6 @@ def test_a_uml_target_changes_only_its_rows_and_the_identity_of_its_node(
 
 
 @pytest.mark.parametrize("name", NAMES)
-@pytest.mark.usefixtures("typescript_compiler")
 def test_an_edit_of_a_node_without_a_target_leaves_the_uml_row_and_the_other_nodes_alone(
     tmp_path: Path, name: str
 ) -> None:

@@ -19,8 +19,6 @@ from pathlib import Path
 import pytest
 from test_cli_native_global_writes import MODULE, _project, _requires, _verdict
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 DECLARE = "declare const k: string, x: any, g: any;\n"
 USE = "window.dispatchEvent(new Event('audit'));\n"
 SET = "{ value: () => true }"

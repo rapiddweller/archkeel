@@ -14,7 +14,6 @@ from test_cli_core_only_scan import command
 from archkeel.cli.core_frame import CoreError, read_frame
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_small_typescript_topology_links_the_existing_fail(release_core: Path) -> None:
     with case_root(HONEST) as root:
         (root / "src/a/a.ts").write_text(
@@ -78,7 +77,6 @@ def topology_frame(binary: Path, root: Path) -> dict:
     return result["frame"]
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_incomplete_scope_and_unresolved_edges_are_explicit(release_core: Path) -> None:
     with case_root(HONEST) as root:
         (root / "src/a/a.ts").write_text(
@@ -93,7 +91,6 @@ def test_incomplete_scope_and_unresolved_edges_are_explicit(release_core: Path) 
 
 
 @pytest.mark.parametrize("kind", ["modules", "edges", "evidence_per_edge"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_hard_budgets_name_the_exact_total(release_core: Path, kind: str) -> None:
     with case_root(HONEST) as root:
         contract = root / ".archkeel.json"
@@ -129,7 +126,6 @@ def test_hard_budgets_name_the_exact_total(release_core: Path, kind: str) -> Non
             assert len(topology[kind]) == topology["budgets"][kind]
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_topology_is_byte_stable_and_text_names_its_limits(release_core: Path) -> None:
     with case_root(HONEST) as root:
         first = topology_frame(release_core, root)["topology"]
@@ -143,7 +139,6 @@ def test_topology_is_byte_stable_and_text_names_its_limits(release_core: Path) -
 @pytest.mark.parametrize(
     "fault", ["absent", "version", "extra", "complete", "count", "budget", "resolution", "rule"]
 )
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_requested_old_or_forged_topology_is_refused(release_core: Path, fault: str) -> None:
     with case_root(HONEST) as root:
         import_b(root)
@@ -171,7 +166,6 @@ def test_a_requested_old_or_forged_topology_is_refused(release_core: Path, fault
             read_frame(wire(frame), 0, scan=True)
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_requested_but_absent_section_is_refused(release_core: Path) -> None:
     with case_root(HONEST) as root:
         frame = topology_frame(release_core, root)
@@ -209,7 +203,6 @@ def topology_after(binary: Path, change: Callable[[Path], None]) -> dict:
         return topology_frame(binary, root)
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_planned_owner_is_listed_as_planned_and_owns_no_module(release_core: Path) -> None:
     frame = topology_after(release_core, planned_owner)
     topology = frame["topology"]
@@ -224,14 +217,12 @@ def test_a_planned_owner_is_listed_as_planned_and_owns_no_module(release_core: P
     assert frame["status"] == "UNKNOWN" and topology["complete"] and not topology["gaps"]
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_builtin_import_is_a_module_edge_and_no_component_edge(release_core: Path) -> None:
     topology = topology_after(release_core, node_import)["topology"]
     assert [(e["target"], e["resolution"]) for e in topology["edges"]] == [("node:fs", "builtin")]
     assert topology["component_edges"] == []
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_module_language_can_be_unknown_in_a_frame(release_core: Path) -> None:
     with case_root(HONEST) as root:
         frame = topology_frame(release_core, root)
@@ -245,7 +236,6 @@ def test_module_language_can_be_unknown_in_a_frame(release_core: Path) -> None:
         read_frame(wire(frame), 0, scan=True)
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_module_names_are_unique_in_a_real_frame_and_a_repeat_is_refused(
     release_core: Path,
 ) -> None:
@@ -261,7 +251,6 @@ def test_module_names_are_unique_in_a_real_frame_and_a_repeat_is_refused(
 
 @pytest.mark.parametrize("level", ["edges", "component_edges"])
 @pytest.mark.parametrize("end", ["source", "target"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_an_edge_that_names_no_listed_row_is_refused(
     release_core: Path, level: str, end: str
 ) -> None:
@@ -273,7 +262,6 @@ def test_an_edge_that_names_no_listed_row_is_refused(
         read_frame(wire(frame), 0, scan=True)
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_an_edge_may_name_a_row_beyond_a_truncated_list(release_core: Path) -> None:
     with case_root(HONEST) as root:
         import_b(root)

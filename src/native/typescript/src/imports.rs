@@ -8,7 +8,7 @@ use archkeel_facts::data::{
     GapEffect, ImportData, RuntimeSiteKind, TrojanHorseForm, TrojanHorseSite,
 };
 use archkeel_facts::envelope::Target;
-use archkeel_facts::identity::{module_identity, package_of, stable_id, Part};
+use archkeel_facts::identity::{Part, module_identity, package_of, stable_id};
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::vocab::{Area, EvidenceClass, Kind};
 use archkeel_facts::{GapFact, ImportFact, Record};

@@ -31,8 +31,6 @@ from test_cli_core_uml_review import (
 )
 from v6_tree import grants, node, operations, provides
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 LAZY = {
     "t-dyn-mod": "export const one = import('../b/t');\n",
     "t-dyn-nobind-mod": "import('../b/t');\nexport const one = 1;\n",
@@ -122,7 +120,7 @@ def test_commonjs_require_needs_the_loader_binding(
     files = {
         "src/a/one.ts": source,
         "tsconfig.json": json.dumps(
-            {"compilerOptions": {"module": "CommonJS", "moduleResolution": "Node10"}}
+            {"compilerOptions": {"module": "NodeNext", "moduleResolution": "NodeNext"}}
         ),
     }
     plant = ts(TS_MODULES, [imports("one", "t")], files=files)
@@ -152,7 +150,7 @@ def test_a_computed_runtime_loader_is_a_window_of_the_fixed_rule(
         files={
             "src/a/one.ts": f"export function one(name: string) {{ return {loader}(name); }}\n",
             "tsconfig.json": json.dumps(
-                {"compilerOptions": {"module": "CommonJS", "moduleResolution": "Node10"}}
+                {"compilerOptions": {"module": "NodeNext", "moduleResolution": "NodeNext"}}
             ),
         },
     )

@@ -19,7 +19,7 @@ from tests.plant_project import plant
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]
 CRATE = '[package]\nname = "{}"\nversion = "0.1.0"\nedition = "2021"\n'
 IMPORT = 'import {a} from "../../api-core/src/index";\nexport const w = a;\n'
-CONFIG = '{"compilerOptions": {"strict": true, "noEmit": true, "moduleResolution": "Node"}, '
+CONFIG = '{"compilerOptions": {"strict": true, "noEmit": true}, '
 
 
 def commit(root: Path) -> Path:

@@ -71,7 +71,6 @@ def test_a_valid_system_passes_with_exit_0_and_names_the_parts(
     assert NOT_MEASURED in text.splitlines()
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_typescript_import_across_the_parts_holds_the_run_by_its_named_gap(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

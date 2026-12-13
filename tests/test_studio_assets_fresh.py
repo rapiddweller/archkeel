@@ -21,8 +21,8 @@ def _tree(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         *studio_ui.generator_inputs(),
         studio / "tsconfig.json",
         studio / "package-lock.json",
-        root / "tools/browser-runtime/package-lock.json",
         studio / "src/app.ts",
+        studio / "src/styles.d.ts",
     ):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x", encoding="utf-8")

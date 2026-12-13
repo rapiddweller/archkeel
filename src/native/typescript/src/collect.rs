@@ -13,10 +13,10 @@ use archkeel_facts::identity::module_identity;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record};
-use archkeel_snapshot::paths::{join, within};
 use archkeel_snapshot::Snapshot;
+use archkeel_snapshot::paths::{join, within};
 use archkeel_wire::stream::Head;
-use serde::{de::DeserializeOwned, Deserialize};
+use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::imports::Import;
 use crate::page_loads::{self, Pages};
@@ -69,17 +69,10 @@ struct Scan {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-enum Output<D> {
-    Failure {
-        error: String,
-        depth: Option<String>,
-    },
-    Success {
-        scan: Scan,
-        inputs: Vec<Measured>,
-        declarations: D,
-    },
+struct Output<D> {
+    scan: Scan,
+    inputs: Vec<Measured>,
+    declarations: D,
 }
 
 pub(crate) struct Collected<D> {
@@ -203,7 +196,7 @@ fn read_input(
     snapshot: &mut Snapshot,
     sources: &mut HashMap<String, Vec<String>>,
     path: &str,
-) -> Result<Vec<u8>, String> {
+) -> Result<(), String> {
     let bytes = snapshot.read(path).ok_or_else(|| {
         snapshot
             .size_gap(path)
@@ -221,12 +214,17 @@ fn read_input(
             .map(str::to_owned)
             .collect()
     });
-    Ok(bytes)
+    Ok(())
 }
 
-fn verify(snapshot: &Snapshot, inputs: Vec<Measured>) -> Result<(), String> {
+fn verify(
+    snapshot: &mut Snapshot,
+    sources: &mut HashMap<String, Vec<String>>,
+    inputs: Vec<Measured>,
+) -> Result<(), String> {
     let mut seen = BTreeSet::new();
     for input in inputs {
+        read_input(snapshot, sources, &input.path)?;
         if snapshot.input_digest(&input.path) != Some(input.sha256.as_str()) {
             return Err(format!("input_changed: {}", input.path));
         }
@@ -288,41 +286,22 @@ fn observe<D: DeserializeOwned>(
 ) -> Result<(Scan, D), String> {
     let page_inputs =
         page_loads::page_inputs(snapshot, &paths.pages, request.resolver.assembly.as_ref());
-    let scope = serde_json::to_vec(&serde_json::json!({
-        "roots":roots,"tests":request.resolver.test_sources.as_deref().unwrap_or_default(),
-        "excluded":paths.excluded,"snapshot":true,"page_inputs":page_inputs,
-        "assembly":request.resolver.assembly,"bundler":request.resolver.bundler,
-        "depth":archkeel_snapshot::work::depth_limit(),
-    }))
-    .map_err(|e| e.to_string())?;
-    let prefix = if inventory.is_some() {
-        "TypeScript code index requires the compiler"
-    } else {
-        "TypeScript analysis requires the compiler"
+    let scope = compiler::Scope {
+        roots: roots.to_vec(),
+        tests: request.resolver.test_sources.clone().unwrap_or_default(),
+        excluded: paths.excluded.clone(),
+        page_inputs,
+        assembly: request.resolver.assembly.clone(),
+        bundler: request.resolver.bundler,
     };
-    let bytes = compiler::run(request, &scope, exports, inventory, |path| {
-        read_input(snapshot, sources, path)
-    })
-    .map_err(|e| format!("{prefix}: {e}"))?;
-    match serde_json::from_slice(&bytes)
-        .map_err(|e| format!("{prefix}: invalid provider output: {e}"))?
-    {
-        Output::Success {
-            scan,
-            inputs,
-            declarations,
-        } => {
-            verify(snapshot, inputs)?;
-            Ok((scan, declarations))
-        }
-        Output::Failure { error, depth } => {
-            if let Some(path) = depth {
-                archkeel_snapshot::work::refuse_depth(&path);
-                return Err(format!("parse_work_limit: {path}"));
-            }
-            Err(format!("{prefix}: {error}"))
-        }
-    }
+    let bytes = compiler::run(request, scope, exports, inventory)?;
+    let Output {
+        scan,
+        inputs,
+        declarations,
+    } = serde_json::from_slice(&bytes).map_err(|e| format!("invalid compiler output: {e}"))?;
+    verify(snapshot, sources, inputs)?;
+    Ok((scan, declarations))
 }
 
 pub(crate) fn gather<D: DeserializeOwned>(

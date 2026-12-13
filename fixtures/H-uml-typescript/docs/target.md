@@ -22,7 +22,7 @@ Python core and are gone. As-Is and Diff show only recorded facts.
 
 `make typescript-compiler-check` checks this strict project with `--noEmit` and
 runs the native compiler tests. The project uses Node16 module semantics.
-The installed collector requires Node and the pinned TypeScript compiler.
+The installed collector includes the compiler.
 
 Tracked in #339 (demos) and #340 (complete ArchKeel Target).
 

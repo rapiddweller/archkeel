@@ -29,7 +29,6 @@ UNBOUND = {
 }
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 @pytest.mark.parametrize("name", sorted(UNBOUND))
 def test_an_import_that_cannot_be_bound_is_named_and_never_pass(
     tmp_path: Path, release_core: Path, name: str

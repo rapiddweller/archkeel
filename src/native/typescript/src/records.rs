@@ -57,9 +57,11 @@ pub(crate) fn validation() -> Validation {
     use SectionName::{Calls, Imports, Symbols, Unknowns};
     Validation {
         // AD-3420: the declarations of the project compiler are an optional section of the reply.
-        registered: vec![Registered::of(&[Imports, Unknowns], &NATIVE_IMPORTS)
-            .with_optional_sections(&[Symbols, Calls])
-            .with_optional_features(&["bundler-mode-v1"])],
+        registered: vec![
+            Registered::of(&[Imports, Unknowns], &NATIVE_IMPORTS)
+                .with_optional_sections(&[Symbols, Calls])
+                .with_optional_features(&["bundler-mode-v1"]),
+        ],
         interface: InterfaceNeed::Nothing,
         standard_library: Profile::TypeScript.as_str().to_owned(),
     }

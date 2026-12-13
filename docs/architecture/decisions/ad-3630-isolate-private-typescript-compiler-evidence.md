@@ -1,9 +1,9 @@
 # AD-3630: Isolate private TypeScript compiler evidence
 
-**Status.** Proposed for 5.0.
+**Status.** Superseded by AD-3631 for 5.0.
 
 Use the public compiler types in the provider. Keep checks for private
-evidence in [one module](../../../src/native/typescript/provider/compiler.cjs).
+evidence in one module.
 A missing capability refuses the affected analysis. An absent resolver
 field cannot prove an empty result. The checker can confirm a module
 declared in the same file without a file lookup.
@@ -18,5 +18,5 @@ the package format for each file. The tests cover the pinned compiler.
 Other project compiler versions can lack the required evidence.
 
 Run `make typescript-compiler-check` for the public types and the
-[resolution](../../../src/native/typescript/provider/imports.test.cjs) and
-[refusal](../../../src/native/typescript/provider/provider.test.cjs) cases.
+resolution and
+refusal cases.

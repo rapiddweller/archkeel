@@ -13,17 +13,10 @@ import pytest
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_json import CoreRefused
 from archkeel.cli.native_scan import prepare_disposable_git
 from archkeel.explorer_queries import query
 
 ROOT = Path(__file__).parents[1]
-COMPILER = ROOT / "tools" / "browser-runtime" / "node_modules" / "typescript"
-
-pytestmark = pytest.mark.skipif(
-    shutil.which("node") is None or not COMPILER.is_dir(),
-    reason="Install Node.js 22 and run `make browser-runtime-install`.",
-)
 
 MODEL = """\
 export interface Item { id: string; parent?: string | null; }
@@ -46,7 +39,6 @@ INDEX = 'export { fetchPage as load } from "./api.js";\n'
 def _project(
     tmp_path: Path,
     *,
-    toolchain: bool,
     asked: bool = True,
     name: str = "project",
     clean: bool = False,
@@ -71,9 +63,6 @@ def _project(
     if asked:
         config = (root / "archkeel.toml").read_text(encoding="utf-8")
         (root / "archkeel.toml").write_text(config + "typescript_declarations = true\n")
-    if toolchain:
-        (root / "node_modules").mkdir()
-        (root / "node_modules" / "typescript").symlink_to(COMPILER)
     prepare_disposable_git(root)
     return ProjectRoot.of(root, None)
 
@@ -98,8 +87,7 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
-    path, root = _snapshot(_project(tmp_path, toolchain=True), release_core)
+    path, root = _snapshot(_project(tmp_path), release_core)
 
     def items(text: str) -> list[dict]:
         return query(path, root, "search", {"text": text})["items"]
@@ -135,35 +123,11 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     assert "TypeScript" in _frame(path)["premise"]
 
 
-@pytest.mark.parametrize(
-    ("toolchain", "allowed", "cause"),
-    [
-        (False, True, "typescript_not_found"),
-        (True, False, "ARCHKEEL_ALLOW_TYPESCRIPT=1"),
-    ],
-)
-def test_snapshot_refuses_without_an_authorized_compiler(
-    release_core: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    toolchain: bool,
-    allowed: bool,
-    cause: str,
-) -> None:
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.delenv("ARCHKEEL_TYPESCRIPT_COMPILER", raising=False)
-    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1" if allowed else "0")
-    project = _project(tmp_path, toolchain=toolchain)
-    with pytest.raises(CoreRefused, match=cause):
-        _snapshot(project, release_core)
-
-
 def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
-    project = _project(tmp_path, toolchain=True, name="broken")
+    project = _project(tmp_path, name="broken")
     (project.path / "src" / "domain" / "broken.ts").write_text(
         'export const wrong: number = "text";\n', encoding="utf-8"
     )
@@ -196,12 +160,10 @@ def test_declarations_do_not_change_import_verdicts_or_import_coverage(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: bool
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
     frames = {}
     for name, asked in (("plain", False), ("asked", True)):
         project = _project(
             tmp_path,
-            toolchain=True,
             asked=asked,
             name=name,
             clean=True,
@@ -225,34 +187,29 @@ def test_declarations_do_not_change_import_verdicts_or_import_coverage(
     assert ("typescript_diagnostics" in premise) == broken, premise
 
 
-def test_a_planted_provider_script_is_never_run(
+def test_a_project_installed_compiler_is_never_run(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
-    temp = tmp_path / "tmp"
-    temp.mkdir()
-    monkeypatch.setenv("TMPDIR", str(temp))
-    marker = tmp_path / "planted-ran"
-    script = f'require("fs").writeFileSync({json.dumps(str(marker))}, "x");\n'
-    # A name that an earlier version of the runner built from the public hash of the script.
-    for name in ("archkeel-typescript-provider.cjs", "provider.cjs"):
-        (temp / name).write_text(script, encoding="utf-8")
-    path, root = _snapshot(_project(tmp_path, toolchain=True, clean=True), release_core)
+    project = _project(tmp_path, clean=True)
+    package = project.path / "node_modules" / "typescript"
+    (package / "lib").mkdir(parents=True)
+    (package / "package.json").write_text('{"name":"typescript","version":"5.9.3"}')
+    marker = tmp_path / "external-compiler-ran"
+    (package / "lib" / "typescript.js").write_text(
+        f'require("fs").writeFileSync({json.dumps(str(marker))}, "x");\n'
+    )
+
+    path, root = _snapshot(project, release_core)
+    assert query(path, root, "search", {"text": "fetchPage"})["items"]
     assert not marker.exists()
-    assert query(path, root, "search", {"text": "fetchPage"})["items"]  # the shipped script ran
-    assert sorted(p.name for p in temp.iterdir()) == [
-        "archkeel-typescript-provider.cjs",
-        "provider.cjs",
-    ]
 
 
 def test_a_declaration_and_a_field_cite_the_line_that_writes_them(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
-    path, root = _snapshot(_project(tmp_path, toolchain=True), release_core)
+    path, root = _snapshot(_project(tmp_path), release_core)
 
     def found(text: str, kind: str) -> dict:
         return next(
@@ -272,23 +229,3 @@ def test_a_declaration_and_a_field_cite_the_line_that_writes_them(
     # The cited line is the line that the file holds at that place.
     lines = (root / "src/domain/model.ts").read_text(encoding="utf-8").splitlines()
     assert "interface Page" in lines[1]
-
-
-def test_the_snapshot_key_follows_the_compiler_of_the_configured_tsconfig(tmp_path: Path) -> None:
-    from archkeel.cli.core_explorer_identity import _compiler_version
-
-    root = tmp_path / "repo"
-    (root / "packages" / "app").mkdir(parents=True)
-    (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "typescript"\ntsconfig = "packages/app/tsconfig.json"\n',
-        encoding="utf-8",
-    )
-    project = ProjectRoot.of(root, None)
-    assert _compiler_version(project) == "none"
-    nested = root / "packages" / "app" / "node_modules" / "typescript"
-    nested.mkdir(parents=True)
-    (nested / "package.json").write_text('{"version": "5.9.3"}', encoding="utf-8")
-    first = _compiler_version(project)
-    assert first != "none"  # the compiler of the sub-project, not of the repository root
-    (nested / "package.json").write_text('{"version": "6.0.0"}', encoding="utf-8")
-    assert _compiler_version(project) != first  # an upgrade changes the snapshot key

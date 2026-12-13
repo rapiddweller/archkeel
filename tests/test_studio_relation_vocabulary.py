@@ -13,10 +13,9 @@ import ast
 from pathlib import Path
 
 import pytest
-from ts_runner import read_syntax, toolchain_missing
+from ts_runner import read_syntax
 
 ROOT = Path(__file__).resolve().parents[1]
-pytestmark = pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
 
 
 def _text(path: str) -> str:
@@ -67,14 +66,39 @@ def python_kinds(source: str) -> set[str]:
     return kinds
 
 
+def _call_resolution(tree: ast.AST) -> str:
+    """Read the literal call fallback and confirm that the other branch forwards Rust status."""
+    assignments = {
+        node.targets[0].id: node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+    }
+    fallback = assignments.get("resolution")
+    status = assignments.get("status")
+    if (
+        isinstance(fallback, ast.IfExp)
+        and isinstance(fallback.orelse, ast.Name)
+        and fallback.orelse.id == "status"
+        and _literal(status, "a resolution") is None
+        and (value := _str(fallback.body)) is not None
+    ):
+        return value
+    raise CannotRead("cannot read the call resolution fallback")
+
+
 def python_resolutions(records: str, queries: str) -> set[str]:
     """The `"resolution"` entries of a dict, and the default of `row.get("resolution", d)`."""
     found: set[str] = set()
-    for node in ast.walk(ast.parse(records)):
+    record_tree = ast.parse(records)
+    for node in ast.walk(record_tree):
         if isinstance(node, ast.Dict):
             for key, value in zip(node.keys, node.values, strict=True):
                 if _str(key) == "resolution":
-                    if (text := _literal(value, "a resolution")) is not None:
+                    if isinstance(value, ast.Name) and value.id == "resolution":
+                        found.add(_call_resolution(record_tree))
+                    elif (text := _literal(value, "a resolution")) is not None:
                         found.add(text)
     for node in ast.walk(ast.parse(queries)):
         if (
@@ -240,14 +264,14 @@ def publisher_resolutions() -> set[str]:
     )
 
 
-def studio_values(type_name: str, record_name: str, work: Path) -> tuple[set[str], set[str]]:
+def studio_values(type_name: str, record_name: str) -> tuple[set[str], set[str]]:
     """The union in `studio-model.ts` and the record in `studio-api-source.ts`."""
     sides = []
     for command, file, name in (
         ("union", "src/studio/src/model/studio-model.ts", type_name),
         ("record", "src/studio/src/api/studio-api-source.ts", record_name),
     ):
-        result = read_syntax(command, ROOT / file, work, name)
+        result = read_syntax(command, ROOT / file, name)
         assert result["unreadable"] == 0, f"{file}: {name} cannot be read"
         names = result["names"]
         assert isinstance(names, list)
@@ -260,25 +284,25 @@ def differences(publisher: set[str], studio: set[str]) -> tuple[set[str], set[st
     return publisher - studio, studio - publisher
 
 
-def test_studio_relation_kinds_equal_the_publisher_kinds(tmp_path: Path) -> None:
-    union, record = studio_values("RelationKind", "relationKinds", tmp_path)
+def test_studio_relation_kinds_equal_the_publisher_kinds() -> None:
+    union, record = studio_values("RelationKind", "relationKinds")
     assert union == record
     assert len(publisher_kinds()) >= 6
     assert differences(publisher_kinds(), union) == (set(), set())
 
 
-def test_studio_resolutions_equal_the_publisher_resolutions(tmp_path: Path) -> None:
-    union, record = studio_values("Resolution", "resolutions", tmp_path)
+def test_studio_resolutions_equal_the_publisher_resolutions() -> None:
+    union, record = studio_values("Resolution", "resolutions")
     assert union == record
     assert len(publisher_resolutions()) >= 10
     assert differences(publisher_resolutions(), union) == (set(), set())
 
 
-def test_a_value_on_one_side_only_fails(tmp_path: Path) -> None:
-    kinds, _ = studio_values("RelationKind", "relationKinds", tmp_path)
+def test_a_value_on_one_side_only_fails() -> None:
+    kinds, _ = studio_values("RelationKind", "relationKinds")
     assert differences(publisher_kinds() | {"reexport"}, kinds) == ({"reexport"}, set())
     assert differences(publisher_kinds(), kinds | {"calls"}) == (set(), {"calls"})
-    values, _ = studio_values("Resolution", "resolutions", tmp_path)
+    values, _ = studio_values("Resolution", "resolutions")
     assert differences(publisher_resolutions() | {"maybe"}, values) == ({"maybe"}, set())
     assert differences(publisher_resolutions() - {"decided"}, values) == (set(), {"decided"})
 

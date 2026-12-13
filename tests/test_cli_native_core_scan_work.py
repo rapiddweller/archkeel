@@ -156,7 +156,6 @@ def measured_scan(
 
 @pytest.mark.parametrize(("files", "depth"), [(6, 1_992_294), (1, 1_500_000), (400, 0)])
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_release_scans_refuse_without_a_verdict_under_the_rss_bound(
     release_core: Path, tmp_path: Path, files: int, depth: int, language: str
 ) -> None:
@@ -211,7 +210,6 @@ def input_measurement(root: Path, manifest: Path) -> dict:
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_release_scan_at_64_mib_keeps_a_full_frame_under_300_mib(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
@@ -234,7 +232,6 @@ def test_release_scan_at_64_mib_keeps_a_full_frame_under_300_mib(
 
 
 @pytest.mark.parametrize("shape", ["template", "jsx", "type"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_nested_grammar_constructs_stay_under_300_mib(
     release_core: Path, tmp_path: Path, shape: str
 ) -> None:
@@ -259,7 +256,6 @@ def test_nested_grammar_constructs_stay_under_300_mib(
 
 
 @pytest.mark.parametrize("command", ["validate", "report"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_real_scan_work_refusal_has_no_verdict_on_the_default_path(
     core_binary: Path, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
@@ -278,7 +274,6 @@ def test_a_real_scan_work_refusal_has_no_verdict_on_the_default_path(
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_the_shell_refuses_a_stopped_frame_without_a_verdict(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:

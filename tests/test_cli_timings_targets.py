@@ -98,7 +98,6 @@ def test_an_output_and_a_timings_file_cannot_be_one_new_file(built: Path, tmp_pa
     assert not (tmp_path / "same.html").exists()
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_new_file_is_created_once_and_a_second_run_does_not_replace_it(
     built: Path, tmp_path: Path
 ) -> None:
@@ -116,7 +115,6 @@ def test_a_new_file_is_created_once_and_a_second_run_does_not_replace_it(
 
 
 @pytest.mark.parametrize("racer", ["file", "link"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_file_that_appears_during_the_run_is_not_replaced(
     tmp_path: Path, core_binary: Path, monkeypatch: pytest.MonkeyPatch, racer: str
 ) -> None:

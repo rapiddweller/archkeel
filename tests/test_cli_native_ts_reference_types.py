@@ -22,8 +22,6 @@ from test_collector_false_pass_sources import BASE, ROOT_NODE
 
 from archkeel.cli import core_only
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 DIRECTIVE = '/// <reference types="vite/client" />\nexport const a = 1;\n'
 INSTALLED = {
     "node_modules/vite/client.d.ts": "declare const v: number;\n",
@@ -39,10 +37,7 @@ TYPE_ROOTS_NODE_MODULES = (
     '{"compilerOptions":{"allowJs":true,"typeRoots":["./node_modules/custom"]},"include":["src"]}'
 )
 TYPE_ROOTS_EMPTY = '{"compilerOptions":{"allowJs":true,"typeRoots":[]},"include":["src"]}'
-PATHS = (
-    '{"compilerOptions":{"allowJs":true,"baseUrl":".","paths":{"vite/*":["src/b/*"]}},'
-    '"include":["src"]}'
-)
+PATHS = '{"compilerOptions":{"allowJs":true,"paths":{"vite/*":["./src/b/*"]}},"include":["src"]}'
 TYPE_ROOTS = '{"compilerOptions":{"allowJs":true,"typeRoots":["./src"]},"include":["src"]}'
 
 # Explicit type roots select custom/foo ahead of the default @types folder.

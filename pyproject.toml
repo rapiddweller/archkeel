@@ -64,7 +64,7 @@ pattern = '\]\(((?:docs|fixtures)/[^)]+)\)'
 replacement = '](https://github.com/rapiddweller/archkeel/blob/main/\1)'
 
 [tool.hatch.build]
-# The TypeScript compiler also emits modules for checkout tests. Studio loads the bundle and client.
+# Standalone JavaScript modules are for checkout tests. Studio loads the bundle and client.
 exclude = [
     "/src/archkeel/cli/assets/SKILL.md",
     "/src/archkeel/cli/assets/**/*.js",
@@ -100,7 +100,7 @@ path = "src/native/hatch_build.py"
 only-include = [
     "src/archkeel", "schema", "README.md", "skills", "src/native/hatch_build.py",
     "src/studio",
-    "tools/studio_ui.py", "tools/browser-runtime/package.json", "tools/browser-runtime/package-lock.json",
+    "tools/studio_ui.py",
 ]
 
 [dependency-groups]

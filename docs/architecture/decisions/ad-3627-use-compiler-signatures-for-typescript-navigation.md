@@ -22,5 +22,5 @@ Refuse the code index if the compiler cannot identify erased aliases.
 Verification keeps its field inventory and does not use navigation
 candidates for verdicts.
 
-Check [compiler evidence](../../../src/native/typescript/provider/provider.test.cjs)
+Check [compiler evidence](../../../src/native/typescript/src/compiler/current.rs)
 and [MCP candidate status](../../../tests/test_mcp_code_analysis.py).

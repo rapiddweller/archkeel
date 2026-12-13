@@ -307,7 +307,6 @@ def explorer_scan(
                 "scan",
                 json.dumps(request).encode(),
                 max_output_bytes=SCAN_RESPONSE_BYTES,
-                compiler=target.compiler if code_index else None,
             )
         return stdout, read_discovery(stdout, status_code, request)
     return _exchange_scan(report, target, binary, [])

@@ -76,7 +76,6 @@ with _lock(_lease(Path(sys.argv[1])), exclusive=True, timeout=1):
 
 @pytest.mark.parametrize("mode", ["normal", "exception"])
 @pytest.mark.usefixtures("studio_assets")
-@pytest.mark.usefixtures("typescript_compiler")
 def test_process_holds_lease_until_launch_finishes(
     release_core: Path, tmp_path: Path, mode: str
 ) -> None:

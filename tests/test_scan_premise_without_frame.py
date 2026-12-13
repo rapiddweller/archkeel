@@ -33,8 +33,8 @@ def _ask(db: sqlite3.Connection) -> dict:
 
 
 def test_the_unknowns_answer_carries_the_premise_of_the_frame() -> None:
-    answer = _ask(_snapshot(frame={"premise": "typescript_not_found: no compiler"}))
-    assert answer["scope_premise"]["text"] == "typescript_not_found: no compiler"
+    answer = _ask(_snapshot(frame={"premise": "typescript_diagnostics: TS2322"}))
+    assert answer["scope_premise"]["text"] == "typescript_diagnostics: TS2322"
     assert answer["scope_premise"]["frame"] is True
     assert len(answer["items"]) == 1
 

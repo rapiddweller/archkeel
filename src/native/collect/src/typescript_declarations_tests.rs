@@ -41,16 +41,3 @@ fn a_provider_document_without_a_toolchain_admits_no_symbol() {
     .unwrap();
     assert!(document.provider.is_none() && document.symbols.is_empty());
 }
-
-#[test]
-fn no_analysis_without_the_compiler() {
-    assert_ne!(
-        std::env::var("ARCHKEEL_ALLOW_TYPESCRIPT").as_deref(),
-        Ok("1")
-    );
-    let root = crate::tests::repository("H-typescript-checkout");
-    let refusal = crate::tests::scan(&crate::tests::identity(root.to_str().unwrap()), 1 << 26)
-        .err()
-        .expect("import analysis must require the compiler");
-    assert!(refusal.to_string().contains("not_allowed"), "{refusal}");
-}

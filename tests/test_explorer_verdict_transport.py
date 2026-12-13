@@ -81,7 +81,6 @@ def test_source_marks_only_lines_with_omitted_bytes(tmp_path: Path, tail: bytes)
         query(path, tmp_path, "source", {"reference": "ref"})
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_discovery_explorer_keeps_observations_without_a_contract(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

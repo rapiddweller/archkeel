@@ -15,8 +15,6 @@ from matrix_support import ROOT, showcase_runs
 from archkeel.cli import core_only
 from tools.fixture_tree import fixture_tree
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 
 def _at(location: dict, site: dict) -> bool:
     """A site names the keys that it states; the location may add its range and its evidence id."""

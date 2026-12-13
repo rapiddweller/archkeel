@@ -28,8 +28,6 @@ from test_cli_native_python_imports import command, verdict
 from v6_tree import node as v6_node
 from v6_tree import write_tree
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    a --> b\n```\n"
 CYCLE_GRAPH = GRAPH.replace("a --> b\n", "a --> b\n    b --> a\n")
 STAMP = "B-LOADED"

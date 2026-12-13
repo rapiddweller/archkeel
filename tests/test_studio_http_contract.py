@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The declared Studio and Shell HTTP contract equals the Shell, the asset build and the client.
 
-The TypeScript side is read with the TypeScript compiler API, the Python side with `ast`.
+The TypeScript side is read with the native TypeScript parser, the Python side with `ast`.
 No spelling of a quote can hide an operation or an import.
 """
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 from test_explorer_review_query import make_repo, provider_ops, req, scan_repo
-from ts_runner import read_syntax, toolchain_missing
+from ts_runner import read_syntax
 
 from archkeel.cli import core_explorer_http
 from archkeel.cli.core_contract import read_tree
@@ -26,7 +26,6 @@ from archkeel.cli.core_contract import read_tree
 ROOT = Path(__file__).resolve().parents[1]
 STUDIO = ROOT / "src/studio"
 _SCOPE_CLASSES = ("internal", "boundary", "external", "untargeted")
-pytestmark = pytest.mark.skipif(toolchain_missing() is not None, reason=toolchain_missing() or "")
 
 
 def _declared(block: str) -> set[str]:
@@ -36,11 +35,11 @@ def _declared(block: str) -> set[str]:
     return set(re.findall(r"^\| `([^`]+)`", body.group(1), re.M))
 
 
-def _names(command: str, file: Path, work: Path) -> set[str]:
-    """The names that the compiler API reads from `file`. An unreadable construct fails the test."""
-    result = read_syntax(command, file, work)
+def _operation_names(file: Path) -> set[str]:
+    """Read literal operation names and fail on an unreadable operation."""
+    result = read_syntax("operations", file)
     assert result["unreadable"] == 0, (
-        f"{file.name}: {result['unreadable']} {command} that cannot be read"
+        f"{file.name}: {result['unreadable']} operations that cannot be read"
     )
     names = result["names"]
     assert isinstance(names, list)
@@ -136,8 +135,8 @@ def test_the_page_admits_only_scripts_of_its_own_origin_and_holds_no_inline_scri
     assert "onclick=" not in page and "javascript:" not in page
 
 
-def test_every_operation_the_client_sends_is_declared(tmp_path: Path) -> None:
-    operations = _names("operations", STUDIO / "src/api/studio-api.ts", tmp_path)
+def test_every_operation_the_client_sends_is_declared() -> None:
+    operations = _operation_names(STUDIO / "src/api/studio-api.ts")
     assert len(operations) >= 9
     assert operations <= _declared("studio-operations") | {"stories"}
     source = (ROOT / "src/archkeel/cli/core_explorer_http.py").read_text(encoding="utf-8")
@@ -165,7 +164,7 @@ def test_a_route_that_is_not_declared_fails() -> None:
 def test_an_operation_in_any_quote_style_is_found(tmp_path: Path, call: str) -> None:
     client = tmp_path / "client.ts"
     client.write_text(f"export const fetchBogus = () => {call};\n", encoding="utf-8")
-    assert _names("operations", client, tmp_path) == {"bogus"}
+    assert _operation_names(client) == {"bogus"}
 
 
 def test_an_operation_that_cannot_be_read_fails(tmp_path: Path) -> None:
@@ -174,12 +173,12 @@ def test_an_operation_that_cannot_be_read_fails(tmp_path: Path) -> None:
         "const name = 'x';\nexport const fetchBogus = () => request(name);\n", encoding="utf-8"
     )
     with pytest.raises(AssertionError, match="cannot be read"):
-        _names("operations", client, tmp_path)
+        _operation_names(client)
     client.write_text(
         "export const fetchBogus = (n: string) => request(`op-${n}`);\n", encoding="utf-8"
     )
     with pytest.raises(AssertionError, match="cannot be read"):
-        _names("operations", client, tmp_path)
+        _operation_names(client)
 
 
 def test_the_wheel_artifact_list_names_every_built_module() -> None:

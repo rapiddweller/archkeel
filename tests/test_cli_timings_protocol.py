@@ -122,7 +122,6 @@ def test_a_line_that_breaks_the_protocol_is_an_error(stderr: bytes) -> None:
         (_line(phases={**PHASES, "prepare": 10**400}), "too large"),
     ],
 )
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
     tmp_path: Path,
     core_binary: Path,
@@ -147,7 +146,6 @@ def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
     assert not target.exists()
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_run_that_did_not_ask_for_timings_reads_no_standard_error(
     core_binary: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

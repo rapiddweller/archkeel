@@ -7,7 +7,6 @@ import shutil
 import stat
 from collections.abc import Mapping
 from contextlib import ExitStack
-from dataclasses import replace
 from pathlib import Path
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity
@@ -20,7 +19,6 @@ from .core_explorer_identity import (
     CARGO_MANIFEST,
     build_allowed,
     current_identity,
-    typescript_allowed,
 )
 from .core_frame import CoreFrame
 from .core_only import explorer_scan
@@ -58,9 +56,6 @@ def prepare_code_index(
     project: ProjectRoot, binary: Path, lease: ExitStack, *, cache: Path, system: bool = False
 ) -> tuple[Path, SnapshotIdentity]:
     """Collect and publish the source index using the Explorer snapshot lifecycle."""
-    original = project
-    if typescript_allowed() and project.compiler is None:
-        project = replace(project, compiler=project.typescript_compiler())
     options = Options(
         config_given=(project.path / project.config).is_file(),
         discovery=True,
@@ -73,7 +68,6 @@ def prepare_code_index(
     path, built = _prepare_snapshot(
         project, binary, scan, observed=True, system=system, lease=lease, code_cache=cache
     )
-    # Re-resolve the live compiler after publication, including changes in ignored directories.
-    if current_identity(original, binary, discovery=True, system=system) != built:
+    if current_identity(project, binary, discovery=True, system=system) != built:
         raise ValueError("sources changed while preparing the code index")
     return path, built

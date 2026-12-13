@@ -154,26 +154,30 @@ fn selected_page_assembly_keeps_fragment_evidence_and_real_global_write() {
         "shared = 2;\nwindow.actual = 1;\n",
         "src/index.html",
     );
-    assert!(!facts
-        .coverage
-        .gaps
-        .iter()
-        .any(|gap| gap.title == "The declared assembly context is incomplete"));
+    assert!(
+        !facts
+            .coverage
+            .gaps
+            .iter()
+            .any(|gap| gap.title == "The declared assembly context is incomplete")
+    );
     assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
             && gap.data.data().window_inventory_incomplete
     }));
-    assert!(facts
-        .page_loads
-        .as_ref()
-        .unwrap()
-        .iter()
-        .any(|load| match &load.target {
-            archkeel_facts::page_load::PageLoadTarget::Inline { writes } => {
-                load.page == "src/index.html" && writes.iter().any(|write| write.site.is_some())
-            }
-            _ => false,
-        }));
+    assert!(
+        facts
+            .page_loads
+            .as_ref()
+            .unwrap()
+            .iter()
+            .any(|load| match &load.target {
+                archkeel_facts::page_load::PageLoadTarget::Inline { writes } => {
+                    load.page == "src/index.html" && writes.iter().any(|write| write.site.is_some())
+                }
+                _ => false,
+            })
+    );
     let writes: Vec<_> = facts
         .coverage
         .gaps
@@ -183,12 +187,12 @@ fn selected_page_assembly_keeps_fragment_evidence_and_real_global_write() {
     assert_eq!(writes.len(), 1);
     let site = writes[0].data.data().runtime_site.as_ref().unwrap();
     assert_eq!(site.path, "src/b.js");
-    assert!(writes[0]
-        .evidence_ids
-        .iter()
-        .any(|id| facts.evidence.iter().any(|evidence| &evidence.id == id
-            && evidence.file == "src/b.js"
-            && evidence.line == 2)));
+    assert!(writes[0].evidence_ids.iter().any(|id| {
+        facts
+            .evidence
+            .iter()
+            .any(|evidence| &evidence.id == id && evidence.file == "src/b.js" && evidence.line == 2)
+    }));
 }
 
 #[test]
@@ -239,11 +243,13 @@ fn missing_ambiguous_stale_or_opaque_context_is_incomplete() {
             "shared = 2;\nwindow.actual = 1;\n",
             selected_page,
         );
-        assert!(facts
-            .coverage
-            .gaps
-            .iter()
-            .any(|gap| gap.title == "The declared assembly context is incomplete"));
+        assert!(
+            facts
+                .coverage
+                .gaps
+                .iter()
+                .any(|gap| gap.title == "The declared assembly context is incomplete")
+        );
     }
 }
 
@@ -278,7 +284,7 @@ fn changed_input_is_refused_before_any_facts_are_admitted() {
         sha256: "0".repeat(64),
     };
     assert_eq!(
-        verify(&snapshot, vec![measured]).unwrap_err(),
+        verify(&mut snapshot, &mut HashMap::new(), vec![measured]).unwrap_err(),
         "input_changed: src/a.ts"
     );
 }

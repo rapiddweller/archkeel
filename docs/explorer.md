@@ -495,11 +495,9 @@ RETURN a.qualified_name, b.qualified_name, r.count
 
 ### Compiler requirements
 
-TypeScript code queries require Node, a valid tsconfig and the TypeScript compiler.
-Set `ARCHKEEL_ALLOW_TYPESCRIPT=1` only for a trusted compiler. Install TypeScript
-in the project or set `ARCHKEEL_TYPESCRIPT_COMPILER` to the absolute path of
-`typescript/lib/typescript.js`. Use the explicit path for a shared system toolchain.
-Both Git revisions use the active compiler. The code index reads project inputs
+Both Git revisions use the TypeScript compiler built into the core.
+Supply a valid tsconfig. Removed options such as `moduleResolution: "node"`
+stop indexing before publication. The code index reads project inputs
 visible to Git and the compiler standard library. Ignored dependencies can leave
 unresolved calls. Test sources are included even when tsconfig excludes them.
 The architecture scan requires the same compiler. Its [declaration option](reference.md) selects the exported surface.

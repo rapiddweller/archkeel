@@ -1,6 +1,5 @@
 .DEFAULT_GOAL := check
 MAKEFILE_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
-TS_COMPILER := tools/browser-runtime/node_modules/typescript/lib/typescript.js
 include $(MAKEFILE_DIR)tools/full.mk
 UV ?= uv
 DART_EXECUTABLE ?= dart
@@ -13,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check browser-runtime-install studio-ui-install studio-ui-generate studio-ui-check studio-ui-assets typescript-libs-check core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
+.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
@@ -26,13 +25,16 @@ ci-pr-check: pr-gate
 
 ci-pr-static: lint typecheck
 
-studio-ui-install: browser-runtime-install
+studio-ui-install:
 	npm ci --prefix src/studio --no-audit --no-fund
 
-studio-ui-generate: studio-ui-install
+studio-typecheck: studio-ui-install
+	cd src/native && cargo test --locked -p archkeel-typescript-collector studio_typecheck -- --ignored
+
+studio-ui-generate: studio-typecheck
 	$(UV) run --locked python tools/studio_ui.py
 
-studio-ui-check: studio-ui-install
+studio-ui-check: studio-typecheck
 	$(UV) run --locked python tools/studio_ui.py --check
 
 # Linux wheel jobs build the platform-independent assets before entering the wheel image.
@@ -52,21 +54,15 @@ decision-index:
 FAST_TEST = ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked python -m pytest -n 4 --dist=loadgroup --max-worker-restart=0 \
 	-q --tb=short -rfEs --durations=10 --junitxml=test-artifacts/pytest/fast.xml
 
-fast-test: core browser-runtime-install
+fast-test: core
 	$(FAST_TEST) -m 'not native_wheel and not slow' $(if $(AREA),--area="$(AREA)",)
 
 
-.PHONY: test-mcp-httpx test-mcp-code tsrs-compiler-check
-test-mcp-code: core $(TS_COMPILER)
-	ARCHKEEL_REQUIRE_PREBUILT=1 ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" ARCHKEEL_ALLOW_BUILD=1 \
+.PHONY: test-mcp-httpx test-mcp-code
+test-mcp-code: core
+	ARCHKEEL_REQUIRE_PREBUILT=1 ARCHKEEL_ALLOW_BUILD=1 \
 	$(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_code_analysis.py tests/test_mcp_files.py tests/test_mcp_graph.py \
 		tests/test_mcp_connectors.py tests/test_impact_git.py tests/test_impact_dependency.py tests/test_explorer_call_paths.py
-
-tsrs-compiler-check: export CARGO_TARGET_DIR ?= $(CURDIR)/src/native/target/tsrs-facts
-tsrs-compiler-check:
-	cd src/native && cargo fmt --manifest-path ../../tools/tsrs-facts/Cargo.toml -- --check
-	cd src/native && cargo test --release --locked --manifest-path ../../tools/tsrs-facts/Cargo.toml
-	cd src/native && cargo clippy --locked --manifest-path ../../tools/tsrs-facts/Cargo.toml --all-targets -- -D warnings
 
 test-mcp-httpx: core
 	ARCHKEEL_TEST_HTTPX=1 ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_httpx.py
@@ -86,7 +82,7 @@ pr-precheck:
 	$(UV) run --locked python tools/pr_report.py --mode precheck --base "$(PR_BASE)"
 
 # AD-756: every step of the gate, cheap ones first, with one summary of all failures.
-pr-gate-report: core browser-runtime-install
+pr-gate-report: core
 	$(UV) run --locked python tools/pr_report.py --mode report --base "$(PR_BASE)"
 
 # AD-756: Rust format and lint in the PR gate when the change touches src/native/: `cargo fmt --check` for the
@@ -106,7 +102,7 @@ pr-native-lint:
 		(cd src/native && cargo clippy --locked --all-targets $$crates -- -D warnings) || status=1; \
 	fi; exit $$status
 
-pr-selected-test: core browser-runtime-install
+pr-selected-test: core
 	$(UV) run --locked python tools/rule_catalog.py
 	@if [ -n "$(PR_PARALLEL)" ]; then echo "tests run in parallel jobs"; exit 0; fi; \
 	parallel=$$($(UV) run --locked python -m tools.select_areas --job "CLI and core" "$(PR_BASE)") || exit $$?; \
@@ -192,16 +188,12 @@ rustc-facts-clippy:
 # The core and the collector tests that run the compiler facts (AD-1047) need `rustc-dev` and
 # `ARCHKEEL_ALLOW_BUILD=1`: `native-test-compiler` runs them in their own CI job with its own timeout, so the
 # 15-minute budget of `native-check` stays. `native-test` runs the other packages.
-native-test: $(TS_COMPILER)
-	cd src/native && ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
+native-test:
+	cd src/native && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
 
-$(TS_COMPILER): tools/browser-runtime/package-lock.json
-	$(MAKE) browser-runtime-install
-
-native-test-compiler: $(TS_COMPILER)
-	cd src/native && ARCHKEEL_ALLOW_TYPESCRIPT=0 cargo test --locked -p archkeel-collect no_analysis_without_the_compiler
-	cd src/native && ARCHKEEL_ALLOW_BUILD=1 ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" cargo test --locked --no-fail-fast -p archkeel-collect -- --skip no_analysis_without_the_compiler
-	cd src/native && ARCHKEEL_ALLOW_BUILD=1 ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" cargo test --locked --no-fail-fast -p archkeel-core
+native-test-compiler:
+	cd src/native && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-collect
+	cd src/native && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-core
 
 # AD-754: the gate builds the core with a fast profile: no LTO, 16 codegen units, opt-level 1. The verdicts do not depend
 # on it; the shipped wheel, the nightly run and a build without ARCHKEEL_CORE_PROFILE keep the release profile.
@@ -238,8 +230,6 @@ core-run:
 # scanned workspace. Only the operator allows that, by the environment: this is the one place that does it
 # for the self-check.
 self-check-run: export ARCHKEEL_ALLOW_BUILD = 1
-self-check-run: export ARCHKEEL_ALLOW_TYPESCRIPT = 1
-self-check-run: export ARCHKEEL_TYPESCRIPT_COMPILER = $(CURDIR)/$(TS_COMPILER)
 
 # ArchKeel as one system: one core run reads the contract tree, collects each part with its own
 # `archkeel.toml`, joins the parts and evaluates the whole contract once. The gate (AD-1260) fails
@@ -249,7 +239,7 @@ self-check-run: export ARCHKEEL_TYPESCRIPT_COMPILER = $(CURDIR)/$(TS_COMPILER)
 SYSTEM_RESULT := test-artifacts/validation-system/result.json
 SYSTEM_LOG := test-artifacts/selfcheck/self-validate.log
 # AD-1088: read the frame for the summary and keep the gate's exit code.
-self-check-run: $(TS_COMPILER)
+self-check-run:
 	@mkdir -p $(dir $(SYSTEM_RESULT)) $(dir $(SYSTEM_LOG))
 	@rm -f $(SYSTEM_RESULT)
 	@status=0; \
@@ -329,7 +319,3 @@ plugin-release:
 	@test -n "$(VERSION)" || { echo "VERSION is required"; exit 2; }
 	$(UV) run --locked python -m tools.package_plugin --release-version "$(VERSION)" --expected-version "$(VERSION)" "build/plugin-release/archkeel-plugin-$(VERSION)"
 	$(UV) run --locked python -m tools.package_plugin --check --release-version "$(VERSION)" --expected-version "$(VERSION)" "build/plugin-release/archkeel-plugin-$(VERSION).zip"
-
-# The pinned TypeScript compiler: the standard-library catalog check and the compiler check read it.
-browser-runtime-install:
-	npm ci --prefix tools/browser-runtime --ignore-scripts --no-audit --no-fund

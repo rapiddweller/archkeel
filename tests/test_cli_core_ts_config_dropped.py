@@ -48,7 +48,7 @@ def test_a_missing_extended_config_refuses_and_names_the_package() -> None:
 
 
 @pytest.fixture(autouse=True)
-def release(release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path) -> None:
+def release(release_core: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
 
 
@@ -282,9 +282,7 @@ REVIEW: dict[str, tuple[Files, list[str]]] = {
     ),
     "B3-paths-alias": (
         {
-            "tsconfig.json": _options(
-                {"baseUrl": ".", "paths": {"@local/*": ["src/b/node_modules/local/*"]}}
-            ),
+            "tsconfig.json": _options({"paths": {"@local/*": ["./src/b/node_modules/local/*"]}}),
             "src/b/node_modules/local/index.ts": IMPORT3,
             "src/b/t.ts": "import { hidden } from '@local/index';\nexport const t = hidden;\n",
         },
@@ -292,18 +290,16 @@ REVIEW: dict[str, tuple[Files, list[str]]] = {
     ),
     "B3-paths-alias-beside-manifest": (
         {
-            "tsconfig.json": _options(
-                {"baseUrl": ".", "paths": {"@local/*": ["src/b/node_modules/local/*"]}}
-            ),
+            "tsconfig.json": _options({"paths": {"@local/*": ["./src/b/node_modules/local/*"]}}),
             "src/b/package.json": "{}",
             "src/b/node_modules/local/index.ts": IMPORT3,
             "src/b/t.ts": "import { hidden } from '@local/index';\nexport const t = hidden;\n",
         },
         ["src/b/node_modules/local/index.ts"],
     ),
-    "B3-base-url-beside-manifest": (
+    "B3-wildcard-paths-beside-manifest": (
         {
-            "tsconfig.json": _options({"baseUrl": "src/b/node_modules"}),
+            "tsconfig.json": _options({"paths": {"*": ["./src/b/node_modules/*"]}}),
             "src/b/package.json": "{}",
             "src/b/node_modules/local/index.ts": IMPORT3,
             "src/b/t.ts": "import { hidden } from 'local/index';\nexport const t = hidden;\n",
@@ -356,26 +352,18 @@ REVIEW.update(
             },
             ["src/b/node_modules/local/index.ts"],
         ),
-        "R1-paths-through-parent-base-with-base-url": (
+        "R1-wildcard-paths-above-the-package": (
             {
                 **MANIFEST,
-                "tsconfig.json": _options({"baseUrl": ".", "paths": {"@b/*": ["./src/b/*"]}}),
-                "src/b/t.ts": _reaches("@b/node_modules/local/index"),
-            },
-            ["src/b/node_modules/local/index.ts"],
-        ),
-        "R1-base-url-above-the-package": (
-            {
-                **MANIFEST,
-                "tsconfig.json": _options({"baseUrl": "src/b"}),
+                "tsconfig.json": _options({"paths": {"*": ["./src/b/*"]}}),
                 "src/b/t.ts": _reaches("node_modules/local/index"),
             },
             ["src/b/node_modules/local/index.ts"],
         ),
-        "R1-base-url-at-the-root": (
+        "R1-wildcard-paths-at-the-root": (
             {
                 **MANIFEST,
-                "tsconfig.json": _options({"baseUrl": "."}),
+                "tsconfig.json": _options({"paths": {"*": ["./*"]}}),
                 "src/b/t.ts": _reaches("src/b/node_modules/local/index"),
             },
             ["src/b/node_modules/local/index.ts"],
@@ -390,11 +378,13 @@ REVIEW.update(
             },
             ["src/b/node_modules/@types/local/index.d.ts"],
         ),
-        "R2-type-roots-without-types": (
+        "R2-type-roots-with-wildcard-types": (
             {
                 "src/b/package.json": "{}",
                 "src/b/node_modules/@types/local/index.d.ts": DECLARED,
-                "tsconfig.json": _options({"typeRoots": ["src/b/node_modules/@types"]}),
+                "tsconfig.json": _options(
+                    {"typeRoots": ["src/b/node_modules/@types"], "types": ["*"]}
+                ),
             },
             ["src/b/node_modules/@types/local/index.d.ts"],
         ),

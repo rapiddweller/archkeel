@@ -27,7 +27,6 @@ from archkeel.explorer_queries import query
 
 
 @pytest.mark.usefixtures("studio_assets")
-@pytest.mark.usefixtures("typescript_compiler")
 def test_real_local_asset_import_survives_shared_queries(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -340,7 +339,6 @@ def test_real_rust_compiler_site_survives_shared_relations(
                 running.result(timeout=3)
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_shell_accepts_honest_truncated_totals_and_rejects_lost_totals(
     release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

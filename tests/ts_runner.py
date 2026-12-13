@@ -12,15 +12,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ESBUILD = ROOT / "src/studio/node_modules/.bin/esbuild"
-TYPESCRIPT = ROOT / "tools/browser-runtime/node_modules/typescript/lib/typescript.js"
 TS_TESTS = Path(__file__).parent / "ts"
 
 
 def toolchain_missing() -> str | None:
     """The reason the TypeScript tests cannot run here, or None."""
-    if not ESBUILD.exists():
-        return "src/studio/node_modules is not installed"
-    return None if TYPESCRIPT.exists() else "tools/browser-runtime/node_modules is not installed"
+    return None if ESBUILD.exists() else "src/studio/node_modules is not installed"
 
 
 def run_ts_tests(test_file: Path, work: Path) -> subprocess.CompletedProcess[str]:
@@ -43,25 +40,29 @@ def run_ts_tests(test_file: Path, work: Path) -> subprocess.CompletedProcess[str
     )
 
 
-def read_syntax(command: str, file: Path, work: Path, name: str = "") -> dict[str, object]:
-    """Run `tests/ts/studio_syntax.ts` on one file with the TypeScript compiler API."""
-    bundle = work / "studio_syntax.cjs"
-    if not bundle.exists():
-        subprocess.run(
-            [
-                str(ESBUILD),
-                str(TS_TESTS / "studio_syntax.ts"),
-                "--bundle",
-                "--platform=node",
-                "--format=cjs",
-                "--log-level=warning",
-                f"--alias:typescript={TYPESCRIPT}",
-                f"--outfile={bundle}",
-            ],
-            check=True,
-        )
+def read_syntax(command: str, file: Path, name: str = "") -> dict[str, object]:
+    """Read Studio source with the native TypeScript parser."""
     done = subprocess.run(
-        ["node", str(bundle), command, str(file), name], capture_output=True, text=True, check=True
+        [
+            "cargo",
+            "run",
+            "--quiet",
+            "--locked",
+            "-p",
+            "archkeel-typescript-collector",
+            "--example",
+            "studio_syntax",
+            "--",
+            command,
+            str(file),
+            name,
+        ],
+        cwd=ROOT / "src/native",
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=1200,
     )
+    assert done.returncode == 0, done.stderr
     result: dict[str, object] = json.loads(done.stdout)
     return result

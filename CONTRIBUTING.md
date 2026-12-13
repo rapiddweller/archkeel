@@ -17,11 +17,9 @@ uv sync --locked
 The Rust core decides each run (AD-432), so you need a Rust toolchain: `src/native/rust-toolchain.toml`
 pins it. Run `make core` to build `archkeel-core`. Without the core binary, `archkeel validate`
 refuses with exit 2. The tests build their own core; without `cargo` they are skipped locally.
-Browser code checks, Mermaid rendering and the UML TypeScript compiler check require
-Node.js 22 and npm; CI installs them. `make typescript-compiler-check` runs pinned
-TypeScript 5.9.3 against `fixtures/H-uml-typescript/tsconfig.json` with `--noEmit`.
-It also runs the [native TypeScript acceptance tests](tools/tsrs-facts/README.md).
-Use `make tsrs-compiler-check` to run only the native checks.
+Browser checks and Mermaid rendering require Node.js 22 and npm.
+Run `make typescript-compiler-check` for the native collector and strict UML project.
+Run `make studio-ui-check` to install Studio dependencies, check types and verify the bundle.
 Main supports Rust and TypeScript projects and the import rules of Python (AD-450) and Dart
 (AD-468) projects. Use archkeel 4.0.1 for the other Python and Dart rules.
 Native Python and Dart unit tests stay under `src/native/`. The tests that compared them with the
@@ -140,7 +138,7 @@ A red job means its command failed: run the command in the third column to repro
 `tools/areas.py` puts each test file in exactly one area. The main tier runs `make fast-test`;
 Full runs all tests, on `main` nightly, by dispatch, or when a release calls it. No PR runs Full. Full covers changes to these paths, and a PR that changes them gets no run before its merge:
 `.github/workflows/**`, `.github/actions/**`, `.python-version`, `pyproject.toml`, `uv.lock`,
-`tools/browser-runtime/package*.json`, `tests/conftest.py` and `tools/full.mk`. `tools/full.mk`
+`tests/conftest.py` and `tools/full.mk`. `tools/full.mk`
 holds each Make recipe that CI does not run, such as `full-test` and `shell-compat`. The `Makefile`, the
 `tools/areas.py` do not start Full. Tests in CI check that `tools/areas.py`
 still gives each area its files and matches the Full job matrix. A change to a `Makefile` variable

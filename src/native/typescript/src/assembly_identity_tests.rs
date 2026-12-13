@@ -121,16 +121,18 @@ fn parent_alias_of_fragment_is_not_an_outside_script() {
         page: "src/index.html".to_owned(),
     });
     let facts = reply(&request).unwrap().facts;
-    assert!(facts
-        .page_loads
-        .as_ref()
-        .unwrap()
-        .iter()
-        .any(|load| matches!(
-            &load.target,
-            archkeel_facts::page_load::PageLoadTarget::File { path, outside_writes }
-                if path == "alias.js" && outside_writes.is_empty()
-        )));
+    assert!(
+        facts
+            .page_loads
+            .as_ref()
+            .unwrap()
+            .iter()
+            .any(|load| matches!(
+                &load.target,
+                archkeel_facts::page_load::PageLoadTarget::File { path, outside_writes }
+                    if path == "alias.js" && outside_writes.is_empty()
+            ))
+    );
     assert!(facts.evidence.iter().any(|evidence| {
         evidence.file == "src/b.js"
             && evidence.excerpt == "shared = 2"

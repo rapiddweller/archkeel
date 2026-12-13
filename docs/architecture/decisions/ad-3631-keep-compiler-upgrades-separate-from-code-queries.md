@@ -7,13 +7,14 @@ crate metadata. Keep that interface in the pinned driver. Match Cargo
 build scripts to the artifacts Cargo emits. A successful build alone
 does not establish that each unit supplied evidence.
 
-Use `make tsrs-compiler-check` to exercise the [native TypeScript
-candidate](../../../tools/tsrs-facts/README.md) on bounded snapshot inputs.
+The TypeScript collector owns the ten pinned tsrs crates. The architect
+approved these dependencies and snapshot access through `bounded` and
+`Snapshot::open_root` for 5.0. The core includes the compiler and libraries.
+Run `make typescript-compiler-check` for the [acceptance tests](../../../src/native/typescript/src/compiler/current.rs).
 Use current TypeScript configuration semantics. Keep Zod
 3.24.2 with its original options as a refusal test. Ignoring diagnostics
 changes module resolution. Compare project inputs, locations, bindings and
-gaps on supported projects. Keep one production compiler and remove the old
-provider when the replacement passes acceptance. Never retry a failed
+gaps on supported projects. Use only the embedded compiler. Never retry a failed
 analysis with a different compiler.
 
 The [code tools](../../explorer.md#search-files-and-query-the-code-graph)

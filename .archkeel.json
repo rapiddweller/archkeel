@@ -325,6 +325,136 @@
       ]
     },
     {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-VFS",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_vfs.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_vfs",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-TSOPTIONS",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_tsoptions.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_tsoptions",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-SCANNER",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_scanner.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_scanner",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-MODULESPECIFIERS",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_modulespecifiers.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_modulespecifiers",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-MODULE",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_module.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_module",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-DIAGNOSTICS",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_diagnostics.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_diagnostics",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-CORE",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_core.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_core",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-COMPILER",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_compiler.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_compiler",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-CHECKER",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_checker.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_checker",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TSRS-AST",
+      "rationale": "Only the TypeScript collector reads compiler evidence from tsrs_ast.",
+      "provenance": [
+        "docs/architecture/native.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "tsrs_ast",
+      "allowed_sources": [
+        "native.archkeel_typescript_collector"
+      ]
+    },
+    {
       "kind": "complete_external_scope",
       "id": "EXTERNAL-COMPLETE",
       "rationale": "Every external crate imported by the Native workspace must be governed by an explicit external dependency rule.",

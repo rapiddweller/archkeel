@@ -180,7 +180,6 @@ def test_changed_body_reaches_only_direct_and_indirect_tests(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
-    typescript_compiler: Path,
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root = tmp_path / "repo"
@@ -210,10 +209,6 @@ mod tests {
 }
 """
     else:
-        monkeypatch.delenv("ARCHKEEL_TYPESCRIPT_COMPILER")
-        (root / ".gitignore").write_text("node_modules/\n")
-        (root / "node_modules").mkdir()
-        (root / "node_modules/typescript").symlink_to(typescript_compiler.parent.parent)
         name = "src/logic.ts"
         scan = 'language="typescript"\nroots=["src"]\nnamespace="app"\ntsconfig="tsconfig.json"\n'
         (root / "tsconfig.json").write_text(
@@ -252,8 +247,8 @@ test('unrelated', () => 1);
             assert cases == {"direct": 1, "indirect": 2}, result
 
 
-def test_compiler_binding_requires_current_authorized_evidence(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path
+def test_compiler_binding_requires_current_configuration(
+    tmp_path: Path, release_core: Path
 ) -> None:
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
@@ -279,19 +274,11 @@ def test_compiler_binding_requires_current_authorized_evidence(
             assert lookup["coverage"]["unlinked_calls"] == 0
             (site,) = lookup["items"]
             assert site["resolution"] == "source_candidate", site
-        monkeypatch.delenv("ARCHKEEL_ALLOW_TYPESCRIPT")
-        with pytest.raises(CoreRefused, match="ARCHKEEL_ALLOW_TYPESCRIPT"):
-            api.code_search("invoke")
-        monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "1")
-        monkeypatch.setenv("ARCHKEEL_TYPESCRIPT_COMPILER", str(tmp_path / "typescript.js"))
-        with pytest.raises(CoreRefused, match="typescript_not_found"):
-            api.code_search("invoke")
-        monkeypatch.setenv("ARCHKEEL_TYPESCRIPT_COMPILER", str(typescript_compiler))
         config.write_text('{"compilerOptions":{"importsNotUsedAsValues":"preserve"}}')
-        with pytest.raises(CoreRefused, match="TS5102"):
+        with pytest.raises(CoreRefused, match="TS5023.*importsNotUsedAsValues"):
             api.code_search("invoke")
         config.write_text('{"extends":"./missing.json"}')
-        with pytest.raises(CoreRefused, match="tsconfig"):
+        with pytest.raises(CoreRefused, match=r"TS5083.*\./missing\.json"):
             api.code_search("invoke")
 
 
@@ -356,7 +343,6 @@ def test_hook():
     asyncio.run(drive())
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 @pytest.mark.parametrize("allow_js", [False, True])
 def test_compiler_selects_siblings_and_git_tests(
     tmp_path: Path, release_core: Path, allow_js: bool
@@ -389,7 +375,6 @@ def test_compiler_selects_siblings_and_git_tests(
         assert {v["path"] for v in api.code_search("entry", scope="calls")["items"]} == expected
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_compiler_gap_is_stable_across_git_copies(tmp_path: Path, release_core: Path) -> None:
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
@@ -428,7 +413,7 @@ def test_cargo_refusal_reaches_code_tools(
 
 
 def test_code_index_hashes_inputs_at_publication_and_reuse(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "repo"
     logic = python_project(root)
@@ -440,7 +425,6 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
         assert sum(c.args[0] == release_core for c in reads) == 2
         assert api.code_search("helper")["snapshot"] == first["snapshot"]
         assert sum(c.args[0] == release_core for c in reads) == 3
-        assert all(c.args[0] != typescript_compiler.resolve() for c in reads)
         writer = core_explorer.repository_writer
 
         @contextmanager

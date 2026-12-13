@@ -10,8 +10,7 @@ can still answer a query.
 
 Use one evidence index for Python call counts and navigation. Store query
 counts when the snapshot is complete. Reuse its identity after the publication
-check. Keep both checks around a Git comparison. Only omit the compiler digest
-for an explicit single Python or Rust scan. An unknown scope still needs it.
+check. Keep both checks around a Git comparison. The core digest covers the embedded compiler.
 
 Check [selection, gaps and reuse](../../../tests/test_mcp_code_analysis.py)
 and [paths with missing evidence](../../../tests/test_explorer_call_paths.py).

@@ -7,26 +7,25 @@
 use archkeel_facts::envelope::Evidence;
 use archkeel_facts::identity::{inside, module_identity};
 use archkeel_facts::{GapFact, Record};
-use archkeel_snapshot::paths::normpath;
 use archkeel_snapshot::Snapshot;
-use serde::{Deserialize, Serialize};
+use archkeel_snapshot::paths::normpath;
+use serde::Deserialize;
 
 use crate::runtime::{self, Effect};
 
-#[derive(Serialize)]
 pub(crate) struct ManifestInput {
-    digest: String,
-    manifest: Manifest,
+    pub(crate) digest: String,
+    pub(crate) manifest: Manifest,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Manifest {
-    artifact: String,
-    prefix: String,
-    separator: String,
-    suffix: String,
-    parts: Vec<String>,
+pub(crate) struct Manifest {
+    pub(crate) artifact: String,
+    pub(crate) prefix: String,
+    pub(crate) separator: String,
+    pub(crate) suffix: String,
+    pub(crate) parts: Vec<String>,
 }
 
 fn safe_path(path: &str) -> bool {

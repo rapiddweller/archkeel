@@ -9,12 +9,12 @@ import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .cli.core_binding import ProjectRoot
-from .cli.core_explorer_identity import CONNECTORS, current_identity, typescript_allowed
+from .cli.core_explorer_identity import CONNECTORS, current_identity
 from .cli.impact_dependency import DependencyImpact, SourcePath, dependency_impact
 from .cli.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
 from .cli.impact_scope import prepare_code_index, stage_local_lock
@@ -153,8 +153,6 @@ class _CodeAnalysis:
         mode: str,
         revision: str,
     ) -> Path:
-        if typescript_allowed():
-            project = replace(project, compiler=self.project.typescript_compiler())
         previous = self._comparison.get(side)
         if previous is not None:
             old_mode, old_revision, path = previous

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Build the Studio assets, or type-check and verify a clean build with --check."""
+"""Build the Studio assets, or verify a clean build with --check."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tomllib
+from collections.abc import Iterable
 from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,7 +23,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "src/archkeel/cli/assets"
 STUDIO = ROOT / "src/studio"
 MODULES = STUDIO / "node_modules"
-COMPILER = ROOT / "tools/browser-runtime/node_modules/typescript/bin/tsc"
 BUNDLE = Path("explorer-app.js")
 BUNDLE_CSS = BUNDLE.with_suffix(".css")
 LICENSES = Path("explorer-react-flow-licenses.txt")
@@ -32,7 +32,7 @@ def toolchain() -> tuple[str, list[str]]:
     node = shutil.which("node")
     # On Windows, call the Node entry directly to preserve quotes in the esbuild define.
     esbuild = MODULES / ("esbuild/bin/esbuild" if os.name == "nt" else ".bin/esbuild")
-    if node is None or not COMPILER.is_file() or not esbuild.is_file():
+    if node is None or not esbuild.is_file():
         raise FileNotFoundError("Install Node.js 22, then run `make studio-ui-generate`.")
     return node, [node, str(esbuild)] if os.name == "nt" else [str(esbuild)]
 
@@ -59,6 +59,15 @@ def generated_outputs() -> list[Path]:
     ]
 
 
+def module_sources(sources: Iterable[Path]) -> list[Path]:
+    """Select the source files that have standalone JavaScript outputs."""
+    return sorted(
+        file
+        for file in sources
+        if file.suffix in {".ts", ".tsx"} and not file.name.endswith(".d.ts")
+    )
+
+
 def assets_are_current() -> bool:
     """Compare each product with what it comes from, never with a sibling product.
 
@@ -78,13 +87,10 @@ def assets_are_current() -> bool:
     builders = (
         STUDIO / "tsconfig.json",
         STUDIO / "package-lock.json",
-        ROOT / "tools/browser-runtime/package-lock.json",
     )
     outputs = [ASSETS / file for file in (BUNDLE, BUNDLE_CSS, LICENSES)]
     outputs.extend(
-        ASSETS / file.relative_to(source).with_suffix(".js")
-        for file in sources
-        if file.suffix in {".ts", ".tsx"} and not file.name.endswith(".d.ts")
+        ASSETS / file.relative_to(source).with_suffix(".js") for file in module_sources(sources)
     )
     latest = max(file.stat().st_mtime_ns for file in (*sources, *builders, *generators))
     return all(file.is_file() and file.stat().st_mtime_ns >= latest for file in outputs)
@@ -199,8 +205,19 @@ def stale_generated(node: str) -> list[Path]:
 def compile_into(output: Path) -> None:
     node, esbuild = toolchain()
     generate_into(node, generated_outputs())
+    # Checkout tests import standalone ESM modules at their original relative paths.
+    source = STUDIO / "src"
+    modules = module_sources(file for file in source.rglob("*") if file.is_file())
     subprocess.run(
-        [node, str(COMPILER), "--project", str(STUDIO), "--outDir", str(output)],
+        [
+            *esbuild,
+            *(path.relative_to(STUDIO).as_posix() for path in modules),
+            "--format=esm",
+            "--target=es2022",
+            "--outbase=src",
+            f"--outdir={output}",
+        ],
+        cwd=STUDIO,
         check=True,
     )
     # The client module is one bundle: the generated validators need installed helper packages.

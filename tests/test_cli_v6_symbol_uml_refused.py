@@ -41,7 +41,6 @@ def _entity(kind: str, language: str, identity: str, parent: str | None = None) 
 
 
 @pytest.mark.parametrize("language", ["typescript", "dart"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_symbol_level_uml_target_is_refused_for_dart_and_decided_for_typescript(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, language: str
 ) -> None:

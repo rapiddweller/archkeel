@@ -153,7 +153,6 @@ PLANTS = {
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_gap_holds_the_rules_that_read_its_effect(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
@@ -170,7 +169,6 @@ def test_a_gap_holds_the_rules_that_read_its_effect(
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a file that cannot be read")
-@pytest.mark.usefixtures("typescript_compiler")
 def test_an_unreadable_typescript_source_refuses_without_a_verdict(
     release_core: Path, tmp_path: Path
 ) -> None:

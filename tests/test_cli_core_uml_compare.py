@@ -231,7 +231,6 @@ def project(root: Path, files: dict[str, str], uml: dict | None) -> Path:
 
 
 @pytest.mark.parametrize("name", sorted(PLANTS))
-@pytest.mark.usefixtures("typescript_compiler")
 def test_the_uml_row_is_the_release_row_or_stricter(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
@@ -251,7 +250,6 @@ def test_the_uml_row_is_the_release_row_or_stricter(
         assert "UNKNOWN" not in others.values(), others
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_missing_provenance_file_holds_hygiene_without_hiding_a_uml_failure(
     release_core: Path, tmp_path: Path
 ) -> None:

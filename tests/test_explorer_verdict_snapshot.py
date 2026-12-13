@@ -34,7 +34,6 @@ CONFIG = "archkeel.toml"  # the config of the honest corpus project
 
 
 @pytest.mark.usefixtures("studio_assets")
-@pytest.mark.usefixtures("typescript_compiler")
 def test_mutated_snapshot_never_verifies_and_explore_scans_again(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -112,7 +111,6 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
 
 
 @pytest.mark.parametrize("pinned", [False, True])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_snapshot_handoff_under_budget_pressure(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pinned: bool
 ) -> None:
@@ -165,7 +163,6 @@ def test_snapshot_handoff_under_budget_pressure(
 
 
 @pytest.mark.parametrize("observed_break", [False, True])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_explorer_keeps_a_proven_failure_an_independent_hold_and_a_disjoint_rule(
     release_core: Path, tmp_path: Path, observed_break: bool
 ) -> None:
@@ -224,7 +221,6 @@ def test_explorer_keeps_a_proven_failure_an_independent_hold_and_a_disjoint_rule
         assert "source_resolution_gap" in kinds
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_an_implicit_scope_includes_the_test_source_in_both_runs(
     release_core: Path, tmp_path: Path
 ) -> None:
@@ -239,7 +235,6 @@ def test_an_implicit_scope_includes_the_test_source_in_both_runs(
         assert view["excluded_sources"] == 0 and view["excluded_paths"] == []
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_stated_test_scope_gives_the_view_the_ruling_of_validate(
     release_core: Path, tmp_path: Path
 ) -> None:
@@ -259,7 +254,6 @@ def test_a_stated_test_scope_gives_the_view_the_ruling_of_validate(
             assert view["excluded_sources"] == len(excluded)
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(
     release_core: Path, tmp_path: Path
 ) -> None:

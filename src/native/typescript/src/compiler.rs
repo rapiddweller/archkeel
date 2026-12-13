@@ -2,184 +2,307 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Run the compiler provider only with explicit operator consent.
+//! One compiler program per measured TypeScript project.
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::time::{Duration, Instant};
+#[cfg(test)]
+mod current;
+mod declarations;
+mod imports;
+mod inputs;
+mod location;
+mod pages;
+mod project;
+mod runtime;
+#[cfg(test)]
+mod tests;
 
 use archkeel_facts::request::TypeScriptRequest;
+use archkeel_snapshot::work;
+use location::{Place, place, place_at, site, site_range, text};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+use tsrs_ast::{Diagnostic, SourceFile};
+use tsrs_compiler::{Context, Program};
+use tsrs_core::P;
 
-const SCRIPTS: &[(&str, &str)] = &[
-    ("provider.cjs", include_str!("../provider/provider.cjs")),
-    ("compiler.cjs", include_str!("../provider/compiler.cjs")),
-    ("project.cjs", include_str!("../provider/project.cjs")),
-    ("installed.cjs", include_str!("../provider/installed.cjs")),
-    ("imports.cjs", include_str!("../provider/imports.cjs")),
-    ("runtime.cjs", include_str!("../provider/runtime.cjs")),
-    ("pages.cjs", include_str!("../provider/pages.cjs")),
-];
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// The first `node` of the `PATH` of this process, as an absolute path.
-fn node() -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(if cfg!(windows) { "node.exe" } else { "node" }))
-        .find(|path| path.is_file())
+const ROOT: &str = "/work";
+
+fn relative(file: &str) -> &str {
+    file.strip_prefix("/work/").unwrap_or(file)
 }
 
-/// A new directory that only this user can open. The name is never reused and the create call
-/// fails if it exists, so no other local user can plant the script that `node` runs (AD-3420).
-struct PrivateDir(PathBuf);
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Mode {
+    CodeIndex,
+    Verification,
+    Exports,
+}
 
-impl PrivateDir {
-    fn create() -> Result<Self, String> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |time| time.as_nanos());
-        let path = std::env::temp_dir().join(format!(
-            "archkeel-typescript-{}-{nanos}-{serial}",
-            std::process::id()
-        ));
-        let mut builder = std::fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder
-            .create(&path)
-            .map_err(|error| format!("provider_failed: private directory: {error}"))?;
-        Ok(Self(path))
+pub(super) struct Scope {
+    pub(super) roots: Vec<String>,
+    pub(super) tests: Vec<String>,
+    pub(super) excluded: BTreeSet<String>,
+    pub(super) bundler: bool,
+    pub(super) page_inputs: Vec<crate::page_loads::PageInput>,
+    pub(super) assembly: Option<archkeel_facts::request::TypeScriptAssembly>,
+}
+
+struct Request {
+    root: String,
+    config: String,
+    mode: Mode,
+    scope: Scope,
+    inventory: Option<BTreeSet<String>>,
+}
+
+#[cfg(test)]
+impl Request {
+    fn new(root: String) -> Self {
+        Self {
+            root,
+            config: "tsconfig.json".to_owned(),
+            mode: Mode::CodeIndex,
+            inventory: None,
+            scope: Scope {
+                roots: vec![".".into()],
+                tests: vec![],
+                excluded: BTreeSet::new(),
+                bundler: false,
+                page_inputs: vec![],
+                assembly: None,
+            },
+        }
     }
 }
 
-impl Drop for PrivateDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+struct Project<'a> {
+    installed: std::cell::RefCell<imports::Installed>,
+    root: &'static str,
+    inputs: std::sync::Arc<inputs::Inputs>,
+    input_errors: Vec<String>,
+
+    context: &'a Context,
+    program: &'static Program,
+    files: Vec<P<SourceFile>>,
+    selected: BTreeSet<String>,
+    excluded: BTreeSet<String>,
+    bundler: bool,
+    mode: Mode,
+}
+
+impl Project<'_> {
+    fn identity(&self, name: &str) -> String {
+        let real = self.program.host().fs().realpath(&format!("{ROOT}/{name}"));
+        relative(&real).to_owned()
+    }
+    fn page_text(&self, name: &str) -> Option<String> {
+        String::from_utf8(self.inputs.bytes(name)?).ok()
     }
 }
 
-pub(crate) fn run(
+#[derive(Serialize)]
+struct Measured {
+    path: String,
+    sha256: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Collection,
+    Resolution,
+}
+
+#[derive(Serialize)]
+struct Gap {
+    kind: Kind,
+    reason: String,
+    at: Option<Place>,
+}
+
+impl Gap {
+    fn resolution(reason: impl Into<String>, at: Option<Place>) -> Self {
+        Self {
+            kind: Kind::Resolution,
+            reason: reason.into(),
+            at,
+        }
+    }
+    fn collection(reason: impl Into<String>, at: Option<Place>) -> Self {
+        Self {
+            kind: Kind::Collection,
+            reason: reason.into(),
+            at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Source {
+    path: String,
+    imports: Vec<imports::Import>,
+    runtime: runtime::Runtime,
+}
+
+#[derive(Serialize)]
+struct Scan {
+    files: Vec<Source>,
+    installed_sources: BTreeSet<String>,
+    gaps: Vec<Gap>,
+    pages: pages::Pages,
+    bundler: bool,
+}
+
+#[derive(Serialize)]
+struct Provider {
+    typescript: &'static str,
+    tsconfig: String,
+    tsconfig_sha256: String,
+    diagnostics: BTreeMap<String, usize>,
+}
+
+#[derive(Serialize)]
+struct Document {
+    provider: Provider,
+    #[serde(flatten)]
+    facts: declarations::Declarations,
+}
+
+#[derive(Serialize)]
+struct Output {
+    scan: Scan,
+    inputs: Vec<Measured>,
+    declarations: Document,
+}
+
+fn diagnostic(d: P<Diagnostic>) -> String {
+    let mut bytes = Vec::new();
+    tsrs_compiler::diagnosticwriter::write_flattened_diagnostic_message(&mut bytes, d, "\n");
+    format!(
+        "TS{}: {}",
+        d.code(),
+        String::from_utf8_lossy(&bytes).replace("/work/", "./")
+    )
+}
+
+fn inspect(mut request: Request) -> Result<Output> {
+    let ctx = Context::background();
+    let (context, _cancel) = ctx.with_timeout(Duration::from_secs(120));
+    let mut gaps = Vec::new();
+    let (project, installed_sources) = project::compile(&context, &mut request, &mut gaps)?;
+    let program = project.program;
+    // The CLI stops at the first failing phase. ArchKeel also needs independent errors.
+    let mut errors = program.get_syntactic_diagnostics(&context, None);
+    for &d in &errors {
+        if let Some(source) = d
+            .file()
+            .filter(|s| project.selected.contains(relative(s.file_name())))
+        {
+            let path = relative(source.file_name());
+            let at = d
+                .pos()
+                .map(|pos| site_range(source, pos, pos))
+                .transpose()?;
+            gaps.push(Gap::collection(
+                format!("Syntax error in {path}: {}", diagnostic(d)),
+                at,
+            ));
+        }
+    }
+    errors.extend(program.get_program_diagnostics());
+    errors.extend(program.get_semantic_diagnostics(&context, None));
+    errors.extend(program.get_global_diagnostics(&context));
+    if program.options().get_emit_declarations() {
+        errors.extend(program.get_declaration_diagnostics(&context, None));
+    }
+    let mut diagnostics = BTreeMap::new();
+    for d in tsrs_compiler::sort_and_deduplicate_diagnostics(&errors) {
+        *diagnostics.entry(format!("TS{}", d.code())).or_default() += 1;
+    }
+    let mut files = Vec::new();
+    for &source in &project.files {
+        let path = relative(source.file_name()).to_owned();
+        files.push(Source {
+            path,
+            imports: imports::collect(&project, source, &mut gaps)?,
+            runtime: runtime::collect(&project, source)?,
+        });
+    }
+    imports::finish(&project, &mut gaps)?;
+    let facts = declarations::collect(&project, &mut gaps)?;
+    let pages = pages::collect(&project, &request.scope, &mut gaps)?;
+    let inputs = project.inputs.checked()?;
+    if context.is_canceled() {
+        return Err("compiler timeout".into());
+    }
+    let provider = Provider {
+        typescript: tsrs_core::version(),
+        tsconfig_sha256: inputs
+            .iter()
+            .find(|f| f.path == request.config)
+            .ok_or("unmeasured configuration")?
+            .sha256
+            .clone(),
+        tsconfig: request.config,
+        diagnostics,
+    };
+    Ok(Output {
+        scan: Scan {
+            files,
+            installed_sources,
+            gaps,
+            pages,
+            bundler: project.bundler,
+        },
+        inputs,
+        declarations: Document { provider, facts },
+    })
+}
+
+pub(super) fn run(
     request: &TypeScriptRequest,
-    scope: &[u8],
+    scope: Scope,
     exports: bool,
     inventory: Option<&str>,
-    read: impl FnMut(&str) -> Result<Vec<u8>, String>,
-) -> Result<Vec<u8>, String> {
-    if std::env::var_os("ARCHKEEL_ALLOW_TYPESCRIPT").is_none_or(|value| value != "1") {
-        return Err("not_allowed: set ARCHKEEL_ALLOW_TYPESCRIPT=1 to run TypeScript".to_owned());
+) -> std::result::Result<Vec<u8>, String> {
+    let request = Request {
+        root: request.snapshot.root.clone(),
+        config: request.resolver.tsconfig.clone(),
+        scope,
+        inventory: inventory.map(|paths| paths.split_terminator('\0').map(str::to_owned).collect()),
+        mode: if inventory.is_some() {
+            Mode::CodeIndex
+        } else if exports {
+            Mode::Exports
+        } else {
+            Mode::Verification
+        },
+    };
+    compile(request)
+}
+
+fn compile(request: Request) -> std::result::Result<Vec<u8>, String> {
+    // Keep the host's thread-local scan budget and typed refusals. Standalone callers
+    // have no collector thread and need a bounded stack of their own.
+    if work::depth_limit().is_some() {
+        return encode(request);
     }
-    let root = Path::new(&request.snapshot.root)
-        .canonicalize()
-        .map_err(|error| error.to_string())?;
-    let node = node().ok_or("node_not_found: node is not on the PATH")?;
-    let dir = PrivateDir::create()?;
-    for (name, script) in SCRIPTS {
-        std::fs::write(dir.0.join(name), script)
-            .map_err(|error| format!("provider_failed: {name}: {error}"))?;
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || work::bounded(|| encode(request)).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?
+        .join()
+        .map_err(|_| "TypeScript compiler stopped".to_owned())?
+}
+
+fn encode(request: Request) -> std::result::Result<Vec<u8>, String> {
+    let output = inspect(request).map_err(|e| e.to_string())?;
+    let bytes = serde_json::to_vec(&output).map_err(|e| e.to_string())?;
+    if bytes.len() > 64 << 20 {
+        return Err("provider_output_limit: excessive TypeScript output".to_owned());
     }
-    let listing = dir.0.join("scope.json");
-    std::fs::write(&listing, scope).map_err(|error| error.to_string())?;
-    let mut command = Command::new(node);
-    command
-        // Bound V8 growth for large projects while keeping the compiler diagnostics.
-        .arg("--optimize-for-size")
-        .arg(dir.0.join("provider.cjs"))
-        .arg("--scope")
-        .arg(listing);
-    if let Some(inventory) = inventory {
-        let inputs = dir.0.join("inputs");
-        std::fs::write(&inputs, inventory).map_err(|error| error.to_string())?;
-        command.arg("--code-index").arg("--inputs").arg(inputs);
-    } else if !exports {
-        command.arg("--verification");
-    }
-    if let Some(compiler) = std::env::var_os("ARCHKEEL_TYPESCRIPT_COMPILER") {
-        if !Path::new(&compiler).is_absolute() {
-            return Err("ARCHKEEL_TYPESCRIPT_COMPILER must be absolute".to_owned());
-        }
-        command.arg("--compiler").arg(compiler);
-    }
-    let mut child = command
-        .arg("--tsconfig")
-        .arg(root.join(&request.resolver.tsconfig))
-        .arg("--root")
-        .arg(&root)
-        .arg("--diagnostics")
-        .env_clear()
-        .current_dir(root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| format!("provider_failed: provider did not start: {error}"))?;
-    let stdout = child.stdout.take().ok_or("provider has no output")?;
-    let stdin = child.stdin.take().ok_or("provider has no input")?;
-    // The scan budget belongs to this thread. Only the child wait can move.
-    let (cancel, stop) = mpsc::channel();
-    let watcher = std::thread::spawn(move || supervise(child, stop));
-    let output = exchange(BufReader::new(stdout), stdin, read);
-    if output.is_err() {
-        let _ = cancel.send(());
-    }
-    let status = watcher.join().map_err(|_| "provider wait failed")?;
-    let bytes = output?;
-    status?;
     Ok(bytes)
-}
-
-fn supervise(mut child: Child, stop: Receiver<()>) -> Result<(), String> {
-    let deadline = Instant::now() + Duration::from_secs(120);
-    loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            return if status.success() {
-                Ok(())
-            } else {
-                Err(format!("provider stopped: {status}"))
-            };
-        }
-        let cancelled = !matches!(
-            stop.recv_timeout(Duration::from_millis(10)),
-            Err(RecvTimeoutError::Timeout)
-        );
-        if cancelled || Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("provider_timeout: the TypeScript provider timed out".to_owned());
-        }
-    }
-}
-
-// A JSON string and newline request one file. The final JSON object ends at EOF.
-fn exchange(
-    mut output: impl BufRead,
-    mut input: impl Write,
-    mut read: impl FnMut(&str) -> Result<Vec<u8>, String>,
-) -> Result<Vec<u8>, String> {
-    let mut remaining = 64_u64 << 20;
-    let mut line = Vec::new();
-    loop {
-        line.clear();
-        let size = (&mut output)
-            .take(remaining + 1)
-            .read_until(b'\n', &mut line)
-            .map_err(|e| format!("provider output: {e}"))?;
-        remaining = remaining
-            .checked_sub(size as u64)
-            .ok_or("provider_output_limit: excessive TypeScript output")?;
-        if !line.ends_with(b"\n") {
-            return Ok(line);
-        }
-        let path: String =
-            serde_json::from_slice(&line).map_err(|e| format!("provider path: {e}"))?;
-        let data = read(&path)?;
-        let len = u32::try_from(data.len()).map_err(|_| "snapshot input too large")?;
-        input
-            .write_all(&len.to_le_bytes())
-            .and_then(|()| input.write_all(&data))
-            .map_err(|e| format!("provider input: {e}"))?;
-    }
 }

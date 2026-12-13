@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::{script_sources, PageScript};
+use super::{PageScript, script_sources};
 
 fn loaded(page: &[u8]) -> Vec<PageScript> {
     script_sources(page)
@@ -38,9 +38,11 @@ fn incomplete_script_is_unresolved() {
 
 #[test]
 fn a_script_in_a_comment_is_a_gap() {
-    assert!(!script_sources(b"<!-- <script src='x.js'></script> -->")
-        .gaps
-        .is_empty());
+    assert!(
+        !script_sources(b"<!-- <script src='x.js'></script> -->")
+            .gaps
+            .is_empty()
+    );
 }
 
 #[test]
@@ -63,9 +65,11 @@ fn a_script_in_noscript_is_a_gap() {
 
 #[test]
 fn a_script_in_foreign_content_is_a_gap() {
-    assert!(!script_sources(b"<svg><script src='x.js'></script></svg>")
-        .gaps
-        .is_empty());
+    assert!(
+        !script_sources(b"<svg><script src='x.js'></script></svg>")
+            .gaps
+            .is_empty()
+    );
     assert!(
         !script_sources(b"<math><script src='x.js'></script></math>")
             .gaps

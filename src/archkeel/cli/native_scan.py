@@ -208,7 +208,6 @@ def exchange(
     arguments: tuple[str, ...] = (),
     output: BinaryIO | None = None,
     max_output_bytes: int | None = None,
-    compiler: Path | None = None,
 ) -> tuple[bytes, int]:
     """Run the core with one encoded request and a time limit, and give its standard output and exit
     code. Exit 2 (no frame) is a `CoreError`. A caller that wants the standard error of a run that
@@ -220,9 +219,6 @@ def exchange(
     try:
         process = subprocess.Popen(
             [binary, kind, *arguments],
-            env=None
-            if compiler is None
-            else {**os.environ, "ARCHKEEL_TYPESCRIPT_COMPILER": str(compiler)},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE if output is None else output,
             stderr=subprocess.PIPE,

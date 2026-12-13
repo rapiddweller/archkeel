@@ -25,7 +25,6 @@ ASSIGN = v6_rule("ASSIGN", "complete_assignment", source="app")
 
 
 @pytest.mark.parametrize("language", ["python", "dart", "rust", "typescript"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_core_alone_collects_each_language(
     release_core: Path, tmp_path: Path, language: str
 ) -> None:
@@ -55,7 +54,6 @@ def test_core_alone_collects_each_language(
 
 
 @pytest.mark.parametrize("partial", [False, True])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_failed_execution_cannot_publish_frame_bytes(
     release_core: Path, monkeypatch: pytest.MonkeyPatch, partial: bool
 ) -> None:
@@ -75,7 +73,6 @@ def test_a_failed_execution_cannot_publish_frame_bytes(
 
 
 @pytest.mark.slow
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_release_collector_panic_fails_the_whole_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

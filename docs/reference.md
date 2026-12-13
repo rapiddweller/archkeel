@@ -137,12 +137,10 @@ no cargo command starts, each rule that needs the facts is UNKNOWN with the caus
 operator`, and no such rule gives PASS. A key `rust_type_reach` in `[scan]` is refused. See
 [AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) and AD-3426.
 
-All TypeScript scans and the [code index](explorer.md#find-callers-and-tests-for-a-change)
-require Node, a valid tsconfig and a TypeScript compiler. Set
-`ARCHKEEL_ALLOW_TYPESCRIPT=1` only if you trust the compiler package. Node runs
-its code. Install TypeScript in the project or set `ARCHKEEL_TYPESCRIPT_COMPILER`
-to the absolute path of a trusted `typescript/lib/typescript.js`. A missing or
-forbidden compiler stops the scan. No other parser supplies import facts.
+TypeScript scans and the [code index](explorer.md#find-callers-and-tests-for-a-change)
+use the embedded TypeScript 7 compiler and its standard library. No Node installation
+or project compiler is required. Supply a valid tsconfig. Unsupported options
+stop the scan. Use the diagnostic codes to update the project configuration.
 
 The compiler selects the project files. Set `typescript_declarations = true`
 in `[scan]` to request the exported declarations and re-export aliases.

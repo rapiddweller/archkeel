@@ -18,9 +18,6 @@ fixtures/D-self/architecture.json
 **/.dart_tool/
 **/build/
 
-# Locked development-only Flow publication dependencies.
-/tools/browser-runtime/node_modules/
-
 # The Studio build writes these assets from TypeScript and the pinned dependencies.
 /src/archkeel/cli/assets/**/*.js
 /src/archkeel/cli/assets/explorer-app.css
@@ -35,4 +32,3 @@ fixtures/D-self/architecture.json
 /src/native/.digests/
 /src/archkeel/_native/
 /src/archkeel/_version.py
-/tools/tsrs-facts/target/

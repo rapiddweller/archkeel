@@ -56,6 +56,83 @@ allow = ["Unicode-DFS-2016"]
 crate = "unicode-normalization"
 allow = ["Unicode-3.0"]
 
+# TypeScript 7 compiler dependencies reviewed for 5.0. Review again on upgrade.
+[[licenses.exceptions]]
+crate = "dragonbox_ecma@=0.1.12"
+allow = ["BSL-1.0"]
+
+[[licenses.exceptions]]
+crate = "icu_collections@=2.3.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_locale_core@=2.4.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_normalizer@=2.3.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_normalizer_data@=2.3.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_provider@=2.4.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "litemap@=0.8.3"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "potential_utf@=0.1.6"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "tinystr@=0.8.5"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "unicode-id-start@=1.1.2"
+allow = ["Unicode-DFS-2016"]
+
+[[licenses.exceptions]]
+crate = "writeable@=0.6.4"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "xxhash-rust@=0.8.21"
+allow = ["BSL-1.0"]
+
+[[licenses.exceptions]]
+crate = "yoke@=0.8.4"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "yoke-derive@=0.8.4"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerofrom@=0.1.8"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerofrom-derive@=0.1.8"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerotrie@=0.2.5"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerovec@=0.11.9"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "zerovec-derive@=0.11.7"
+allow = ["Unicode-3.0"]
+
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"

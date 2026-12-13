@@ -31,9 +31,7 @@ def test_parallel_area_jobs_replace_the_base_area_tests(
     )
     uv.chmod(0o755)
     overrides = tmp_path / "Makefile"
-    overrides.write_text(
-        ".PHONY: core browser-runtime-install\ncore browser-runtime-install:\n\t@:\n"
-    )
+    overrides.write_text(".PHONY: core\ncore:\n\t@:\n")
     command = [
         "make",
         "-f",

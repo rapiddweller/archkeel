@@ -59,16 +59,20 @@ fn computed_constructor_stays_unresolved() {
     let page = format!("<script>{artifact}</script>");
     let facts = assembled_facts(&page, &artifact, "assembly.json", part, "src/index.html");
     assert!(!has_eval_site(&facts));
-    assert!(facts
-        .coverage
-        .gaps
-        .iter()
-        .any(|gap| gap.title == "global access not decided"));
-    assert!(facts
-        .coverage
-        .gaps
-        .iter()
-        .any(|gap| gap.data.data().window_inventory_incomplete));
+    assert!(
+        facts
+            .coverage
+            .gaps
+            .iter()
+            .any(|gap| gap.title == "global access not decided")
+    );
+    assert!(
+        facts
+            .coverage
+            .gaps
+            .iter()
+            .any(|gap| gap.data.data().window_inventory_incomplete)
+    );
 }
 
 #[test]
@@ -106,9 +110,15 @@ fn direct_eval_is_a_site_in_modules_and_admitted_assemblies() {
         ),
         ("function f() { const local = {}; local.x = 1; }\n", false),
         ("function f() { const local = {}; local.x.y = 1; }\n", true),
-        ("function f(shared) { const local = { ref: shared }; local.ref.y = 1; }\n", true),
+        (
+            "function f(shared) { const local = { ref: shared }; local.ref.y = 1; }\n",
+            true,
+        ),
         ("function f(local) { local.x.y = 1; }\n", true),
-        ("function f() { const local = {}; local.x = 1; } function g() { let local; local = other; }\n", false),
+        (
+            "function f() { const local = {}; local.x = 1; } function g() { let local; local = other; }\n",
+            false,
+        ),
         ("function f() { const local = []; local.x = 1; }\n", false),
         ("function f() { class Local {} Local.x = 1; }\n", false),
         ("function f() { const local = other; local.x = 1; }\n", true),
@@ -127,7 +137,7 @@ fn direct_eval_is_a_site_in_modules_and_admitted_assemblies() {
             "assembly.json",
             &assembled_part,
             "src/index.html",
-    );
+        );
         let tree = Tree::new(&[
             (
                 "tsconfig.json",
@@ -255,11 +265,13 @@ fn report_like_page_keeps_unrelated_gaps_and_observes_inline_bytes() {
         "shared = 2;\nwindow.actual = 1;\n",
         "src/index.html",
     );
-    assert!(!facts
-        .coverage
-        .gaps
-        .iter()
-        .any(|gap| gap.title == "The declared assembly context is incomplete"));
+    assert!(
+        !facts
+            .coverage
+            .gaps
+            .iter()
+            .any(|gap| gap.title == "The declared assembly context is incomplete")
+    );
     let holds = facts
         .page_loads
         .as_ref()
@@ -406,11 +418,13 @@ fn unsafe_inline_marker_keeps_the_context_incomplete() {
         let artifact = format!("(function () {{\nlet shared = 0;\n\n{part_b}}})();\n");
         let page = format!("<script>{artifact}</script>");
         let facts = assembled_facts(&page, &artifact, "assembly.json", part_b, "src/index.html");
-        assert!(facts
-            .coverage
-            .gaps
-            .iter()
-            .any(|gap| gap.title == "The declared assembly context is incomplete"));
+        assert!(
+            facts
+                .coverage
+                .gaps
+                .iter()
+                .any(|gap| gap.title == "The declared assembly context is incomplete")
+        );
     }
 }
 
@@ -436,11 +450,13 @@ fn computed_constructor_must_not_make_context_complete() {
     let artifact = format!("(function () {{\nlet shared = 0;\n\n{part_b}}})();\n");
     let page = format!("<script>{artifact}</script>");
     let facts = assembled_facts(&page, &artifact, "assembly.json", part_b, "src/index.html");
-    assert!(!facts
-        .coverage
-        .gaps
-        .iter()
-        .any(|gap| gap.title == "Global write in a scanned module"));
+    assert!(
+        !facts
+            .coverage
+            .gaps
+            .iter()
+            .any(|gap| gap.title == "Global write in a scanned module")
+    );
     assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
             && gap.data.data().window_inventory_incomplete

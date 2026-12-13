@@ -11,33 +11,32 @@ import pytest
 from test_collector_false_pass_sources import BASE
 from ts_validate import _validate
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 
 @pytest.mark.parametrize(
-    ("resolution", "opt_in", "paths", "generated", "held"),
+    ("resolution", "opt_in", "generated", "held"),
     [
-        ("bundler", False, True, False, True),
-        ("bundler", True, True, False, False),
-        ("node", True, True, False, True),
-        ("bundler", True, False, False, True),
-        ("bundler", True, True, True, False),
-        ("bundler", False, True, True, True),
+        ("bundler", False, False, True),
+        ("bundler", True, False, False),
+        ("nodenext", True, False, True),
+        ("bundler", True, True, False),
+        ("bundler", False, True, True),
     ],
-    ids=["default", "opt-in", "incompatible", "base-url-only", "bundled-copy", "default-copy"],
+    ids=["default", "opt-in", "incompatible", "bundled-copy", "default-copy"],
 )
 def test_alias_runtime_premise(
     tmp_path: Path,
     release_core: Path,
     resolution: str,
     opt_in: bool,
-    paths: bool,
     generated: bool,
     held: bool,
 ) -> None:
-    options = {"module": "esnext", "moduleResolution": resolution, "baseUrl": "./src"}
-    specifier = "@b/b" if paths else "b/b"
-    compiler = {**options, "paths": {"@b/*": ["b/*"]}} if paths else options
+    compiler = {
+        "module": "esnext" if resolution == "bundler" else resolution,
+        "moduleResolution": resolution,
+        "paths": {"@b/*": ["./src/b/*"]},
+    }
+    specifier = "@b/b"
     config = BASE["archkeel.toml"] + ("bundler = true\n" if opt_in else "")
     source = f'import {{hidden}} from "{specifier}";\nhidden();\n'
     copies = {}
@@ -101,20 +100,15 @@ def test_package_tsconfig_paths_resolve_a_re_export(tmp_path: Path, release_core
     )
 
 
-@pytest.mark.parametrize(
-    ("allowed", "cause"),
-    [(False, "ARCHKEEL_ALLOW_TYPESCRIPT=1"), (True, "typescript_not_found")],
-    ids=["operator-denied", "compiler-absent"],
-)
-def test_validate_refuses_without_an_authorized_compiler(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, allowed: bool, cause: str
+def test_removed_base_url_refuses_before_reporting_a_verdict(
+    tmp_path: Path, release_core: Path
 ) -> None:
-    if allowed:
-        monkeypatch.setenv("ARCHKEEL_TYPESCRIPT_COMPILER", str(tmp_path / "absent/typescript.js"))
-    else:
-        monkeypatch.setenv("ARCHKEEL_ALLOW_TYPESCRIPT", "0")
-    result = _validate(tmp_path, release_core, {"src/a/a.ts": "export const valid = 1;\n"})
+    result = _validate(
+        tmp_path,
+        release_core,
+        {"tsconfig.json": '{"compilerOptions":{"baseUrl":"./src"},"include":["src"]}'},
+    )
     assert result["outcome"] == "command_refused", result
     assert result["status"] is None and result["exit_code"] == 2, result
     assert "frame" not in result, result
-    assert cause in result["refusal"]["message"], result
+    assert "TS5102" in result["refusal"]["message"] and "baseUrl" in result["refusal"]["message"]

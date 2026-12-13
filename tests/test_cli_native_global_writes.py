@@ -20,8 +20,6 @@ from test_collector_false_pass_sources import BASE
 
 from archkeel.cli import core_only
 
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
-
 # A module file: `export {}` makes the file a module, so its top-level names stay local.
 MODULE = "export {};\n"
 

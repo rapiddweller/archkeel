@@ -286,10 +286,11 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "typescript reads the scanned snapshot only through the snapshot reader: basename, depth_limit, dirname, is_outside, join, normpath, refuse_depth, within.",
-      "decided_by": "agent",
+      "rationale": "typescript reads the scanned snapshot only through the snapshot reader: basename, bounded, open_root, depth_limit, dirname, is_outside, join, normpath, refuse_depth, within.",
+      "decided_by": "architect",
       "through": [
         "public.basename",
+        "public.bounded",
         "public.depth_limit",
         "public.dirname",
         "public.is_outside",
@@ -314,6 +315,7 @@
             "is_dir",
             "is_file",
             "new",
+            "open_root",
             "problems",
             "read",
             "real",

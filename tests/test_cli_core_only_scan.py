@@ -47,7 +47,6 @@ def command(
     )
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_discovery_without_contract_and_verification_refusal(release_core: Path) -> None:
     with case_root(HONEST) as root:
         (root / ".archkeel.json").rename(root / "unused-contract.json")
@@ -90,7 +89,6 @@ def test_discovery_without_contract_and_verification_refusal(release_core: Path)
         ("check", "--json"),
     ],
 )
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_real_pass_has_no_python_collector_ir_or_checker(
     built: Path, verb: str, form: str
 ) -> None:
@@ -101,7 +99,6 @@ def test_a_real_pass_has_no_python_collector_ir_or_checker(
     assert "not ported" in done.stdout if verb == "check" else "PASS" in done.stdout
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_a_real_failure_names_its_edge_and_source_location(built: Path) -> None:
     with case_root(HONEST) as root:
         (root / "src/a/a.ts").write_text(
@@ -113,7 +110,6 @@ def test_a_real_failure_names_its_edge_and_source_location(built: Path) -> None:
         assert text in done.stdout
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_an_unknown_source_gap_names_its_collector_cause_and_file(built: Path) -> None:
     with case_root(HONEST) as root:
         (root / "src/b/t.ts").write_text("export type T = ;\n")
@@ -123,7 +119,6 @@ def test_an_unknown_source_gap_names_its_collector_cause_and_file(built: Path) -
     assert "Coverage gaps (not violations)" in done.stdout
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> None:
     with case_root(HONEST) as root:
         contract_path = root / ".archkeel.json"
@@ -267,7 +262,6 @@ def test_a_mount_reference_is_refused_by_name(built: Path) -> None:
     assert "frame" not in result
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_subdirectory_and_selected_config_use_the_repository_root(built: Path) -> None:
     with case_root(HONEST) as root:
         config = root / "selected.toml"
@@ -289,7 +283,6 @@ def test_subdirectory_and_selected_config_use_the_repository_root(built: Path) -
         assert derived["snapshot"]["dirty"] is True
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_an_explicit_project_root_inside_a_repository_keeps_its_own_config(built: Path) -> None:
     with case_root(HONEST) as root:
         project = root / "project"
@@ -333,7 +326,6 @@ def test_an_unreadable_config_names_no_contract_parse_gap(built: Path) -> None:
 
 
 @pytest.mark.parametrize("verb", ["validate", "report"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_unknown_keeps_native_fail_when_another_rule_is_unknown(release_core, verb):
     with case_root(HONEST) as root:
         (root / "src/a/a.ts").write_text(
@@ -349,7 +341,6 @@ def test_unknown_keeps_native_fail_when_another_rule_is_unknown(release_core, ve
 
 
 @pytest.mark.parametrize("verb", ["validate", "report"])
-@pytest.mark.usefixtures("typescript_compiler")
 def test_unknown_names_a_native_unknown_without_approving_it(release_core, verb):
     with case_root(HONEST) as root:
         (root / "src/b/t.ts").write_text("export type T = ;\n")

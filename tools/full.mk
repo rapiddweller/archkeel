@@ -9,13 +9,13 @@ gate: release-check
 
 release-check: check sdist smoke
 
-ci-core-check: gate typescript-compiler-check typescript-libs-check studio-ui-check
+ci-core-check: gate typescript-compiler-check studio-ui-check
 
 # One area of the full suite (tools/areas.py); Full verification runs every area in parallel.
 full-test: TEST_WORKERS = 4
-full-test: core browser-runtime-install test
+full-test: core test
 
-test: core $(TS_COMPILER)
+test: core
 	ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked $(PYTEST_EXTRA) python -m pytest -n $(TEST_WORKERS) --dist=loadgroup --max-worker-restart=0 \
 		-q --tb=short -rfEs --durations=20 --junitxml=test-artifacts/pytest/results.xml \
 		$(if $(AREA),--area="$(AREA)",)
@@ -41,10 +41,8 @@ shell-compat:
 		tests/test_cli_core_only.py tests/test_cli_core_only_boundary.py tests/test_cli_core_only_exit_table.py \
 		tests/test_cli_core_only_review.py tests/test_cli_core_only_scan.py tests/test_skill.py
 
-typescript-compiler-check: $(TS_COMPILER) tsrs-compiler-check
-	node tools/browser-runtime/node_modules/typescript/bin/tsc -p tools/browser-runtime/tsconfig.provider.json
-	node --test src/native/typescript/provider/*.test.cjs
-	node tools/browser-runtime/node_modules/typescript/bin/tsc --noEmit --project fixtures/H-uml-typescript/tsconfig.json
+typescript-compiler-check:
+	cd src/native && cargo test --locked -p archkeel-typescript-collector
 
 # Twine validates PyPI metadata; it is a build-only tool. `make sdist` is the sdist, the only
 # distribution without a platform: it is what the release job builds (AD-436).
@@ -61,7 +59,3 @@ smoke: core studio-ui-assets
 	$(UV) run --isolated --no-project --with build/smoke/*.whl tests/smoke_test.py
 	ARCHKEEL_BUNDLE_NATIVE="$(SMOKE_CORE)" $(UV) run --isolated --no-project \
 		--refresh-package archkeel --with dist/*.tar.gz tests/smoke_test.py
-
-typescript-libs-check: browser-runtime-install
-	$(UV) run --locked mypy --strict tools/typescript_libs.py
-	$(UV) run --locked python -m tools.typescript_libs --check

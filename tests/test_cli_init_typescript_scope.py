@@ -5,11 +5,8 @@
 
 from pathlib import Path
 
-import pytest
 from discovery_support import discover
 from ts_validate import _validate
-
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
 
 
 def test_an_import_outside_the_roots_is_not_silently_accepted(
@@ -24,7 +21,7 @@ def test_an_import_outside_the_roots_is_not_silently_accepted(
         release_core,
         {
             "archkeel.toml": config,
-            "tsconfig.json": '{"compilerOptions":{"moduleResolution":"node"},"include":["src/a"]}',
+            "tsconfig.json": '{"include":["src/a"]}',
             "src/a/a.ts": 'import { hidden } from "../b/b";\nexport const x = hidden;\n',
         },
     )

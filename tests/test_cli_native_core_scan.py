@@ -15,7 +15,6 @@ from smoke_test import assert_clean_frame, clean_typescript_project, cli
 NATIVE = Path(__file__).resolve().parents[1] / "src" / "native"
 
 
-@pytest.mark.usefixtures("typescript_compiler")
 def test_clean_typescript_scan_has_the_exact_rule_set(release_core: Path, tmp_path: Path) -> None:
     clean_typescript_project(tmp_path)
     assert_clean_frame(

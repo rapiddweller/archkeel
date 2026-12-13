@@ -21,10 +21,10 @@ mod test_sources;
 use std::collections::HashMap;
 use std::io::Write;
 
-use archkeel_facts::envelope::{test_features, LimitSupport, ProfileLimits, Provenance, Reply};
+use archkeel_facts::Section;
+use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Provenance, Reply, test_features};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::TypeScriptRequest;
-use archkeel_facts::Section;
 use serde::de::{DeserializeOwned, IgnoredAny};
 
 /// Test features read planted faults, so the core refuses a build with one (AD-406).

@@ -6,8 +6,8 @@
 Consumer: `archkeel validate` on a TypeScript project: the default path through the core. The
 contract lets `a` use nothing, so any edge from `a` to `b` fails it. Each probe is a source that
 reaches `b` from `a` by a construct that a collector once read as no dependency: a `/// <reference
-types>` line, a `declare module` augmentation (by a relative name, by a bare name that `paths` or
-`baseUrl` maps to a project file, or by the own package name, #1632), and a use of `self.x` or
+types>` line, a `declare module` augmentation (by a relative name, by a bare name mapped by
+`paths`, or by its own package name, #1632), and a use of `self.x` or
 `frames.x` for a global that a script of `b` publishes through `window.x` (also through `this`,
 which is the global object in a classic script). The honest cases (no such line, and a bare name
 that no alias maps) must still give PASS, so that the probes test the contract and not a broken
@@ -25,8 +25,6 @@ from core_support import EMPTY_GRAPH, run, runtime_status
 from corpus_support import commit_tree
 
 from archkeel.cli import core_only
-
-pytestmark = pytest.mark.usefixtures("typescript_compiler")
 
 CONTRACT = {
     "schema_version": "2.2.0",
@@ -105,13 +103,13 @@ BASE = {
     "README.md": EMPTY_GRAPH,
     "src/b/t.ts": "export type T = number;\n",
 }
-ALIASES = '{"compilerOptions":{"allowJs":true,"baseUrl":".","paths":{"@b/*":["src/b/*"]}}}'
+ALIASES = '{"compilerOptions":{"allowJs":true,"paths":{"@b/*":["./src/b/*"]}}}'
 TYPE_ROOTS = '{"compilerOptions":{"allowJs":true,"typeRoots":["./src"]},"include":["src"]}'
 SELF_NAME = (
     '{"compilerOptions":{"allowJs":true,"module":"nodenext","moduleResolution":"nodenext",'
     '"allowImportingTsExtensions":true,"noEmit":true},"include":["src"]}'
 )
-BASE_URL = '{"compilerOptions":{"allowJs":true,"baseUrl":"."},"include":["src"]}'
+WILDCARD = '{"compilerOptions":{"allowJs":true,"paths":{"*":["./*"]}},"include":["src"]}'
 AUGMENT = 'export {};\ndeclare module "NAME" { interface Q {} }\n'
 CASES = {
     "honest": {"src/a/a.ts": "export const a = 1;\n"},
@@ -170,13 +168,13 @@ CASES = {
         "src/a/a.js": "frames.x();\n",
         "src/b/b.js": "window.x = 1;\n",
     },
-    # tsc resolves the name of an augmentation through `paths` and `baseUrl` (#976).
+    # tsc resolves the name of an augmentation through explicit or wildcard `paths` (#976).
     "augmentation-through-paths": {
         "tsconfig.json": ALIASES,
         "src/a/a.ts": AUGMENT.replace("NAME", "@b/t"),
     },
-    "augmentation-through-base-url": {
-        "tsconfig.json": BASE_URL,
+    "augmentation-through-wildcard-paths": {
+        "tsconfig.json": WILDCARD,
         "src/a/a.ts": AUGMENT.replace("NAME", "src/b/t"),
     },
     # A package that declares `exports` can name itself: tsc resolves the augmentation of its own

@@ -80,8 +80,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
     for git in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
         subprocess.run(["git", *git], cwd=tmp_path, env=env, check=True, capture_output=True)
     result = run_bounded(
-        ["make", "-f", str(ROOT / "Makefile"), "-o", "core", "-o", "browser-runtime-install"]
-        + ["self-check", f"UV={uv}"],
+        ["make", "-f", str(ROOT / "Makefile"), "-o", "core", "self-check", f"UV={uv}"],
         cwd=tmp_path,
         env=env,
         capture_output=True,

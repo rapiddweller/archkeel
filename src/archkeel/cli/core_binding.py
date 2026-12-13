@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import stat
 import sys
 import time
@@ -49,7 +48,6 @@ def _work_tree_top(path: Path) -> Path | None:
 
 
 _CONFIG = "archkeel.toml"
-_DEFAULT_TSCONFIG = "tsconfig.json"
 
 
 class RootMode(StrEnum):
@@ -75,26 +73,6 @@ class ProjectRoot:
     mode: RootMode
     config: str = _CONFIG
     given_root: Path | None = None
-    # A disposable Git tree uses the active workspace's toolchain.
-    compiler: Path | None = None
-
-    def typescript_compiler(self) -> Path | None:
-        """Select one compiler for the live workspace and its Git revisions."""
-        if self.compiler is not None:
-            return self.compiler
-        explicit = os.environ.get("ARCHKEEL_TYPESCRIPT_COMPILER")
-        if explicit is not None:
-            if not Path(explicit).is_absolute():
-                raise ValueError("ARCHKEEL_TYPESCRIPT_COMPILER must be absolute")
-            return Path(explicit)
-        start = (self.path / self.tsconfig()).parent
-        if not start.resolve().is_relative_to(self.path):
-            raise ValueError("tsconfig leaves the project")
-        for folder in (start, *start.parents):
-            package = folder / "node_modules" / "typescript"
-            if (package / "package.json").is_file():
-                return package / "lib" / "typescript.js"
-        return None
 
     @classmethod
     def top(cls, root: Path | None) -> ProjectRoot:
@@ -198,29 +176,6 @@ class ProjectRoot:
         ):
             return scan
         return None
-
-    def configured_scan(self) -> Mapping[str, object] | None:
-        """Read only the explicit scan table. The Core owns automatic discovery."""
-        config = self.path / self.config
-        if not config.is_file():
-            return None
-        try:
-            scan = parse_scan_toml(config.read_bytes()).get("scan")
-        except (OSError, UnicodeError, tomllib.TOMLDecodeError):
-            return None
-        return scan if isinstance(scan, dict) else None
-
-    def tsconfig(self) -> str:
-        """The TS configuration of the scan or root contract, else its default."""
-        if (scan := self.configured_scan()) is not None:
-            value = scan.get("tsconfig")
-            if isinstance(value, str) and value:
-                return value
-        if (contract_scan := self.root_contract_scan()) is not None:
-            value = contract_scan.get("tsconfig")
-            if isinstance(value, str) and value:
-                return value
-        return _DEFAULT_TSCONFIG
 
 
 def parse_scan_toml(raw: bytes) -> dict[str, object]:
