@@ -297,6 +297,7 @@ def read_windows(
     if args.get("draft_own_state") is True:
         render, remaining = class_page(document, component, cursor, result | freshness)
         return bounded(_shrink_to_budget(render, min(limit, remaining)))
+    total = 0
     matches: list[tuple[str, Row]] = []
     for rule, windows in record_object(document.get("windows", {})).items():
         for window in _records(windows):
@@ -304,6 +305,7 @@ def read_windows(
             if not component or (
                 assignment.get("kind") == "assigned" and assignment.get("component_id") == component
             ):
+                total += 1
                 key = json.dumps([rule, _text(window, "id")], separators=(",", ":"))
                 if key > cursor:
                     matches.append((key, {"rule": rule, "window": window}))
@@ -338,7 +340,7 @@ def read_windows(
                 "rust_indirect_calls": _bound_aux(
                     document.get("rust_indirect_calls"), page_ids, ANSWER_BYTES // 4
                 ),
-                "total": len(matches),
+                "total": total,
                 "truncated": cut,
                 "next_cursor": matches[shown - 1][0] if cut and shown else None,
             }
