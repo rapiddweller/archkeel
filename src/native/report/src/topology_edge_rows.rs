@@ -75,7 +75,7 @@ pub(super) struct Bucket {
     pub(super) facts: BTreeMap<String, Option<String>>,
     pub(super) parts_required: bool,
     pub(super) origin_unknown: bool,
-    pub(super) origins: Option<BTreeMap<String, Vec<String>>>,
+    pub(super) origins: Option<BTreeMap<String, BTreeSet<String>>>,
     pub(super) origins_complete: Option<bool>,
     pub(super) rules: BTreeSet<String>,
 }
@@ -165,7 +165,7 @@ pub(super) fn finish(buckets: BTreeMap<Key, Bucket>, level: &str) -> Vec<Edge> {
                             part: bucket.facts.get(&id).cloned().flatten(),
                             id,
                             provenance: OriginProvenance::Compiler,
-                            evidence_ids,
+                            evidence_ids: evidence_ids.into_iter().collect(),
                         })
                         .collect()
                 }),

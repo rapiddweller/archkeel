@@ -163,7 +163,8 @@ fn origin_facts_keep_all_evidence_and_count_each_site_once() {
     let origins = edge.origin_facts.unwrap();
     assert_eq!(origins.len(), 2);
     assert_eq!(origins[0].id, "SITE-1");
-    assert_eq!(origins[0].evidence_ids.len(), 7);
+    // Adding SITE-1 twice must not repeat "e1": 6 distinct IDs, none lost.
+    assert_eq!(origins[0].evidence_ids, ids);
     assert_eq!(origins[1].id, "SITE-2");
 }
 
