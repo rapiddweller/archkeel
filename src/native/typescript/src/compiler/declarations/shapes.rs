@@ -4,80 +4,15 @@
 
 //! Record written type shapes and the compiler's binding for a type reference.
 
-use serde::Serialize;
 use tsrs_ast::{Kind, Node, SymbolFlags, get_source_file_of_node};
 use tsrs_core::P;
 use tsrs_modulespecifiers::get_node_module_path_parts;
 
-use super::{Citation, FileDeclarations, in_project, unalias};
-use crate::compiler::{Result, relative, text};
-
-#[derive(Serialize)]
-#[serde(tag = "shape", rename_all = "snake_case")]
-pub(super) enum Shape {
-    Nothing,
-    Primitive {
-        text: String,
-        name: &'static str,
-    },
-    Dynamic {
-        text: String,
-        name: &'static str,
-    },
-    Literal {
-        text: String,
-        plain: bool,
-    },
-    Union {
-        text: String,
-        arms: Vec<Shape>,
-    },
-    Collection {
-        text: String,
-        family: &'static str,
-        name: &'static str,
-        args: Vec<Shape>,
-        open_end: bool,
-    },
-    Named {
-        text: String,
-        binding: Binding,
-    },
-    Applied {
-        text: String,
-        head: Box<Shape>,
-        args: Vec<Shape>,
-    },
-}
-
-#[derive(Serialize)]
-#[serde(tag = "binding", rename_all = "snake_case")]
-pub(super) enum Binding {
-    Defined {
-        target: String,
-        definition: Citation,
-    },
-    Builtin {
-        target: &'static str,
-    },
-    Imported {
-        target: String,
-    },
-    Unproven {
-        cause: &'static str,
-    },
-}
-
-impl Shape {
-    pub(super) fn unsupported(text: String) -> Self {
-        Shape::Named {
-            text,
-            binding: Binding::Unproven {
-                cause: "unsupported_form",
-            },
-        }
-    }
-}
+use super::model::{Binding, Shape};
+use super::session::{FileDeclarations, unalias};
+use crate::compiler::inputs::{Result, relative};
+use crate::compiler::location::text;
+use crate::compiler::project::in_project;
 
 impl FileDeclarations<'_, '_> {
     pub(super) fn shape(&mut self, node: P<Node>, depth: usize) -> Result<Shape> {

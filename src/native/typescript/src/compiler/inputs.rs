@@ -4,18 +4,76 @@
 
 //! Expose only compiler-requested snapshot inputs through a read-only virtual root.
 
-use crate::compiler::{Measured, ROOT, Request, Result};
 use archkeel_snapshot::{
     Snapshot,
     paths::{join, normpath},
     work,
 };
+use serde::Serialize;
 use std::{
     collections::BTreeSet,
     sync::{Mutex, MutexGuard},
     time::SystemTime,
 };
 use tsrs_vfs::{Entries, FS, FileInfo, FileMode};
+
+pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+pub(super) const ROOT: &str = "/work";
+
+pub(super) fn relative(file: &str) -> &str {
+    file.strip_prefix("/work/").unwrap_or(file)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Mode {
+    CodeIndex,
+    Verification,
+    Exports,
+}
+
+pub(crate) struct Scope {
+    pub(crate) roots: Vec<String>,
+    pub(crate) tests: Vec<String>,
+    pub(crate) excluded: BTreeSet<String>,
+    pub(crate) bundler: bool,
+    pub(crate) page_inputs: Vec<crate::page_loads::PageInput>,
+    pub(crate) assembly: Option<archkeel_facts::request::TypeScriptAssembly>,
+}
+
+pub(super) struct Request {
+    pub(super) root: String,
+    pub(super) config: String,
+    pub(super) mode: Mode,
+    pub(super) scope: Scope,
+    pub(super) inventory: Option<BTreeSet<String>>,
+}
+
+#[cfg(test)]
+impl Request {
+    pub(super) fn new(root: String) -> Self {
+        Self {
+            root,
+            config: "tsconfig.json".to_owned(),
+            mode: Mode::CodeIndex,
+            inventory: None,
+            scope: Scope {
+                roots: vec![".".into()],
+                tests: vec![],
+                excluded: BTreeSet::new(),
+                bundler: false,
+                page_inputs: vec![],
+                assembly: None,
+            },
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct Measured {
+    pub(super) path: String,
+    pub(super) sha256: String,
+}
 
 pub(in crate::compiler) struct Inputs {
     snapshot: Mutex<Snapshot>,

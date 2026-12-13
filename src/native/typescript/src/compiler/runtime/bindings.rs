@@ -13,7 +13,7 @@ use tsrs_ast::{
 use tsrs_checker::Checker;
 use tsrs_core::P;
 
-use super::{identifier, member, of_kind, receiver, unwrap};
+use super::syntax::{identifier, member, of_kind, receiver, unwrap};
 
 pub(super) enum Eval {
     Direct,

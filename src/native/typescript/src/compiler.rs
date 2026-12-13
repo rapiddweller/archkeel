@@ -18,127 +18,13 @@ mod tests;
 
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_snapshot::work;
-use location::{Place, place, place_at, site, site_range, text};
+pub(super) use inputs::Scope;
+use inputs::{Measured, Mode, Request, Result, relative};
+use location::{Gap, diagnostic, site_range};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
-use tsrs_ast::{Diagnostic, SourceFile};
-use tsrs_compiler::{Context, Program};
-use tsrs_core::P;
-
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-
-const ROOT: &str = "/work";
-
-fn relative(file: &str) -> &str {
-    file.strip_prefix("/work/").unwrap_or(file)
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Mode {
-    CodeIndex,
-    Verification,
-    Exports,
-}
-
-pub(super) struct Scope {
-    pub(super) roots: Vec<String>,
-    pub(super) tests: Vec<String>,
-    pub(super) excluded: BTreeSet<String>,
-    pub(super) bundler: bool,
-    pub(super) page_inputs: Vec<crate::page_loads::PageInput>,
-    pub(super) assembly: Option<archkeel_facts::request::TypeScriptAssembly>,
-}
-
-struct Request {
-    root: String,
-    config: String,
-    mode: Mode,
-    scope: Scope,
-    inventory: Option<BTreeSet<String>>,
-}
-
-#[cfg(test)]
-impl Request {
-    fn new(root: String) -> Self {
-        Self {
-            root,
-            config: "tsconfig.json".to_owned(),
-            mode: Mode::CodeIndex,
-            inventory: None,
-            scope: Scope {
-                roots: vec![".".into()],
-                tests: vec![],
-                excluded: BTreeSet::new(),
-                bundler: false,
-                page_inputs: vec![],
-                assembly: None,
-            },
-        }
-    }
-}
-
-struct Project<'a> {
-    installed: std::cell::RefCell<imports::Installed>,
-    root: &'static str,
-    inputs: std::sync::Arc<inputs::Inputs>,
-    input_errors: Vec<String>,
-
-    context: &'a Context,
-    program: &'static Program,
-    files: Vec<P<SourceFile>>,
-    selected: BTreeSet<String>,
-    excluded: BTreeSet<String>,
-    bundler: bool,
-    mode: Mode,
-}
-
-impl Project<'_> {
-    fn identity(&self, name: &str) -> String {
-        let real = self.program.host().fs().realpath(&format!("{ROOT}/{name}"));
-        relative(&real).to_owned()
-    }
-    fn page_text(&self, name: &str) -> Option<String> {
-        String::from_utf8(self.inputs.bytes(name)?).ok()
-    }
-}
-
-#[derive(Serialize)]
-struct Measured {
-    path: String,
-    sha256: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Kind {
-    Collection,
-    Resolution,
-}
-
-#[derive(Serialize)]
-struct Gap {
-    kind: Kind,
-    reason: String,
-    at: Option<Place>,
-}
-
-impl Gap {
-    fn resolution(reason: impl Into<String>, at: Option<Place>) -> Self {
-        Self {
-            kind: Kind::Resolution,
-            reason: reason.into(),
-            at,
-        }
-    }
-    fn collection(reason: impl Into<String>, at: Option<Place>) -> Self {
-        Self {
-            kind: Kind::Collection,
-            reason: reason.into(),
-            at,
-        }
-    }
-}
+use tsrs_compiler::Context;
 
 #[derive(Serialize)]
 struct Source {
@@ -178,16 +64,6 @@ struct Output {
     declarations: Document,
 }
 
-fn diagnostic(d: P<Diagnostic>) -> String {
-    let mut bytes = Vec::new();
-    tsrs_compiler::diagnosticwriter::write_flattened_diagnostic_message(&mut bytes, d, "\n");
-    format!(
-        "TS{}: {}",
-        d.code(),
-        String::from_utf8_lossy(&bytes).replace("/work/", "./")
-    )
-}
-
 fn inspect(mut request: Request) -> Result<Output> {
     let ctx = Context::background();
     let (context, _cancel) = ctx.with_timeout(Duration::from_secs(120));
@@ -223,15 +99,16 @@ fn inspect(mut request: Request) -> Result<Output> {
         *diagnostics.entry(format!("TS{}", d.code())).or_default() += 1;
     }
     let mut files = Vec::new();
+    let mut installed = imports::Installed::default();
     for &source in &project.files {
         let path = relative(source.file_name()).to_owned();
         files.push(Source {
             path,
-            imports: imports::collect(&project, source, &mut gaps)?,
+            imports: imports::collect(&project, source, &mut installed, &mut gaps)?,
             runtime: runtime::collect(&project, source)?,
         });
     }
-    imports::finish(&project, &mut gaps)?;
+    imports::finish(&project, &mut installed, &mut gaps)?;
     let facts = declarations::collect(&project, &mut gaps)?;
     let pages = pages::collect(&project, &request.scope, &mut gaps)?;
     let inputs = project.inputs.checked()?;

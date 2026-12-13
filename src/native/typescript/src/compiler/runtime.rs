@@ -5,8 +5,10 @@
 //! Measure runtime effects and bounded HTTP calls from compiler nodes.
 
 mod bindings;
+mod effects;
 mod http;
 mod operation;
+mod syntax;
 mod writes;
 
 #[cfg(test)]
@@ -17,19 +19,23 @@ use std::ops::Range;
 
 use serde::Serialize;
 use tsrs_ast::{
-    Kind, ModifierFlags, Node, OuterExpressionKinds, SourceFile, get_combined_modifier_flags,
-    is_declaration_name, is_external_module, is_function_like, is_string_literal_like,
-    skip_outer_expressions,
+    Kind, ModifierFlags, Node, SourceFile, get_combined_modifier_flags, is_declaration_name,
+    is_external_module, is_function_like,
 };
 use tsrs_checker::Checker;
 use tsrs_core::P;
 use tsrs_scanner::get_token_pos_of_node;
 
-use crate::compiler::{Project, Result, text};
+use crate::compiler::inputs::Result;
+use crate::compiler::location::text;
+use crate::compiler::project::Project;
 
 use bindings::{Bindings, Eval, is_fresh};
+pub(in crate::compiler) use effects::Effect;
+use effects::{EffectKind, Facts, Host, Opacity, Site};
 use http::HttpGet;
-pub(in crate::compiler) use operation::{Operation, operation};
+pub(in crate::compiler) use operation::{Operation, describe_operation};
+use syntax::{identifier, member, of_kind, receiver, unwrap};
 use writes::{Write, assignment};
 
 #[derive(Default, Serialize)]
@@ -41,23 +47,6 @@ pub(in crate::compiler) struct Runtime {
 pub(in crate::compiler) struct PageRuntime {
     pub(in crate::compiler) valid: bool,
     pub(in crate::compiler) effects: Vec<Effect>,
-}
-
-#[derive(Serialize)]
-pub(in crate::compiler) struct Effect {
-    pub(in crate::compiler) kind: EffectKind,
-    pub(in crate::compiler) operation: Operation,
-    pub(in crate::compiler) exact: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(in crate::compiler) enum EffectKind {
-    Write,
-    Dynamic,
-    Export,
-    Unresolved,
-    UnresolvedDispatch,
 }
 
 pub(in crate::compiler) fn collect(ctx: &Project<'_>, source: P<SourceFile>) -> Result<Runtime> {
@@ -146,25 +135,6 @@ fn bounded_wrapper(source: P<SourceFile>, ranges: &[Range<u32>]) -> bool {
     })
 }
 
-#[derive(Clone, Copy)]
-enum Host {
-    Project,
-    Page { module: bool, ranged: bool },
-}
-
-impl Host {
-    fn exact_dynamic(self) -> bool {
-        matches!(self, Self::Project | Self::Page { ranged: true, .. })
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Site {
-    node: P<Node>,
-    scope: P<Node>,
-    in_with: bool,
-}
-
 #[derive(Default)]
 struct Candidates {
     writes: Vec<(Site, Write)>,
@@ -223,57 +193,6 @@ impl Candidates {
     }
 }
 
-struct Facts {
-    host: Host,
-    observations: Vec<Effect>,
-    covered: Vec<P<Node>>,
-}
-
-impl Facts {
-    fn effect(
-        &mut self,
-        kind: EffectKind,
-        node: P<Node>,
-        target: P<Node>,
-        exact: bool,
-    ) -> Result<()> {
-        self.observations.push(Effect {
-            kind,
-            operation: operation(node)?,
-            exact,
-        });
-        self.covered.push(match self.host {
-            Host::Project => target,
-            Host::Page { .. } => node,
-        });
-        Ok(())
-    }
-
-    fn reads(mut self, reads: Vec<P<Node>>) -> Result<Vec<Effect>> {
-        // Sweep sorted intervals to avoid a search for each read.
-        self.covered.sort_unstable_by_key(|n| n.pos());
-        let mut covered = self.covered.into_iter().peekable();
-        let mut end = None;
-        let kind = match self.host {
-            Host::Page { ranged: true, .. } => EffectKind::UnresolvedDispatch,
-            _ => EffectKind::Unresolved,
-        };
-        for node in reads {
-            while let Some(at) = covered.next_if(|at| at.pos() <= node.pos()) {
-                end = Some(end.map_or(at.end(), |old| std::cmp::max(old, at.end())));
-            }
-            if end.is_none_or(|end| end < node.end()) {
-                self.observations.push(Effect {
-                    kind,
-                    operation: operation(node)?,
-                    exact: false,
-                });
-            }
-        }
-        Ok(self.observations)
-    }
-}
-
 fn effects(checker: &mut Checker, source: P<SourceFile>, host: Host) -> Result<Vec<Effect>> {
     let mut bindings = Bindings::new(checker, source);
     let script = !matches!(host, Host::Page { module: true, .. }) && !is_external_module(source);
@@ -284,16 +203,8 @@ fn effects(checker: &mut Checker, source: P<SourceFile>, host: Host) -> Result<V
         enclosing,
         eval,
     } = Candidates::collect(&mut bindings, source, script);
-    let mut facts = Facts {
-        host,
-        observations: Vec::new(),
-        covered: Vec::new(),
-    };
-    let mut opacity = Opacity {
-        eval,
-        enclosing,
-        cached: HashMap::new(),
-    };
+    let mut facts = Facts::new(host);
+    let mut opacity = Opacity::new(eval, enclosing);
     writes::publish_top_level(&mut facts, &mut bindings, source, script)?;
     for (site, write) in writes {
         writes::record(&mut facts, &mut bindings, &mut opacity, site, write)?;
@@ -302,38 +213,6 @@ fn effects(checker: &mut Checker, source: P<SourceFile>, host: Host) -> Result<V
         record_call(&mut facts, &mut bindings, &mut opacity, site, eval)?;
     }
     facts.reads(reads)
-}
-
-struct Opacity {
-    eval: HashSet<P<Node>>,
-    enclosing: HashMap<P<Node>, P<Node>>,
-    cached: HashMap<P<Node>, bool>,
-}
-
-impl Opacity {
-    fn opaque(&mut self, entry: Site) -> bool {
-        if entry.in_with || self.eval.is_empty() {
-            return entry.in_with;
-        }
-        let mut visited = Vec::new();
-        let mut scope = Some(entry.scope);
-        let mut opaque = false;
-        while let Some(node) = scope {
-            if self.eval.contains(&node) {
-                opaque = true;
-                break;
-            }
-            if let Some(previous) = self.cached.get(&node) {
-                opaque = *previous;
-                break;
-            }
-            visited.push(node);
-            scope = self.enclosing.get(&node).copied();
-        }
-        self.cached
-            .extend(visited.into_iter().map(|node| (node, opaque)));
-        opaque
-    }
 }
 
 fn is_global_read(node: P<Node>) -> bool {
@@ -442,39 +321,4 @@ fn reflective_write(
         return None;
     }
     Some((target, false))
-}
-
-fn unwrap(node: P<Node>) -> P<Node> {
-    skip_outer_expressions(
-        node,
-        OuterExpressionKinds::Parentheses | OuterExpressionKinds::Assertions,
-    )
-}
-
-fn of_kind(node: Option<P<Node>>, kind: Kind) -> Option<P<Node>> {
-    node.filter(|n| n.kind() == kind)
-}
-
-fn identifier(node: P<Node>) -> Option<&'static str> {
-    (node.kind() == Kind::Identifier).then(|| node.text())
-}
-
-fn member(node: P<Node>) -> Option<&'static str> {
-    match node.kind() {
-        Kind::PropertyAccessExpression => node.name().map(|name| name.text()),
-        Kind::ElementAccessExpression => {
-            let argument = node.as_element_access_expression().argument_expression();
-            is_string_literal_like(argument).then(|| argument.text())
-        }
-        _ => None,
-    }
-}
-
-fn receiver(node: P<Node>) -> Option<P<Node>> {
-    match node.kind() {
-        Kind::PropertyAccessExpression | Kind::ElementAccessExpression => {
-            node.expression().map(unwrap)
-        }
-        _ => None,
-    }
 }

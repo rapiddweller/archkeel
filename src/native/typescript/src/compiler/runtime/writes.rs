@@ -10,9 +10,11 @@ use tsrs_ast::{
 };
 use tsrs_core::P;
 
-use crate::compiler::Result;
+use crate::compiler::inputs::Result;
 
-use super::{Bindings, EffectKind, Facts, Host, Opacity, Site, member, receiver, unwrap};
+use super::bindings::Bindings;
+use super::effects::{EffectKind, Facts, Host, Opacity, Site};
+use super::syntax::{member, receiver, unwrap};
 
 pub(super) struct Write {
     pub(super) target: P<Node>,

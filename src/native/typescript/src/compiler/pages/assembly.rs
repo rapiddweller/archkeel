@@ -4,7 +4,12 @@
 
 //! Publish fragment sites only when the page contains the exact measured assembly.
 
-use super::{AssemblyRequest, Code, Effect, PageInput, Project, Result, State, inspect};
+use super::script::inspect;
+use crate::compiler::inputs::Result;
+use crate::compiler::project::Project;
+use crate::compiler::runtime::Effect;
+use crate::page_loads::{PageInput, PageState as State, ScriptCode as Code};
+use archkeel_facts::request::TypeScriptAssembly as AssemblyRequest;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -157,7 +162,7 @@ pub(super) fn observe(
         else {
             return Ok(incomplete());
         };
-        op.place = crate::compiler::site_range(source, op.start, op.end)?;
+        op.place = crate::compiler::location::site_range(source, op.start, op.end)?;
         fragments
             .get_mut(part.name)
             .ok_or("missing measured fragment")?

@@ -9,7 +9,8 @@ use std::collections::HashSet;
 use tsrs_ast::{Kind, Node, NodeFlags, SourceFile, is_string_literal_like};
 use tsrs_core::P;
 
-use super::{Form, loader};
+use super::loader;
+use super::model::Form;
 
 pub(super) struct Binding {
     pub symbol: Option<&'static str>,

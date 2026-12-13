@@ -6,29 +6,21 @@
 
 use std::collections::HashMap;
 
-use serde::Serialize;
 use tsrs_ast::{Kind, Node, SourceFile, Symbol};
 use tsrs_checker::{Checker, TypeFlags};
 use tsrs_core::P;
 use tsrs_scanner::get_token_pos_of_node;
 
-use super::{Citation, Declaration, is_const, unalias};
-use crate::compiler::{Place, Project, Result, place, place_at, text};
+use super::model::{Call, Citation, Declaration};
+use super::session::{is_const, unalias};
+use crate::compiler::inputs::Result;
+use crate::compiler::location::{Place, place, place_at, text};
+use crate::compiler::project::Project;
 
 pub(super) struct Pending {
     pub(super) source: P<SourceFile>,
     pub(super) node: P<Node>,
     pub(super) caller: usize,
-}
-
-#[derive(Serialize)]
-pub(super) struct Call {
-    caller: Place,
-    target: Option<Place>,
-    site: Place,
-    expression: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    import_site: Option<Place>,
 }
 
 pub(super) fn collect(

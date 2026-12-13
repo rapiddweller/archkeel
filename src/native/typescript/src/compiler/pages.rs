@@ -5,21 +5,18 @@
 //! Resolve exact browser URLs and measure each script in its own compiler context.
 
 mod assembly;
+mod script;
+use script::inspect;
 
-use crate::compiler::{Gap, Project, ROOT, Result, Scope, imports, runtime};
+use super::inputs::{Result, Scope};
+use super::location::Gap;
+use super::project::Project;
+use super::runtime::{Effect, Operation};
+use crate::page_loads::{PageInput, PageState as State, ScriptCode as Code};
 use archkeel_snapshot::paths::{dirname, is_outside, join, within};
-use runtime::{Effect, Operation};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 use std::sync::Arc;
-use tsrs_compiler::{ProgramOptions, new_compiler_host, new_program};
-use tsrs_core::{CompilerOptions, ModuleDetectionKind, P, Tristate};
-use tsrs_tsoptions::new_parsed_command_line;
-use tsrs_vfs::vfstest;
-
-use crate::page_loads::{PageInput, PageState as State, ScriptCode as Code};
-use archkeel_facts::request::TypeScriptAssembly as AssemblyRequest;
 
 #[derive(Serialize)]
 pub(in crate::compiler) struct Pages {
@@ -72,60 +69,6 @@ fn writes(effects: Vec<Effect>, offset: usize, line: i64, file: &str) -> Result<
             })
         })
         .collect()
-}
-
-struct ScriptFacts {
-    effects: Vec<Effect>,
-    routes: Vec<(i64, Option<String>)>,
-}
-
-fn inspect(
-    project: &Project<'_>,
-    code: &str,
-    module: bool,
-    ranges: Option<&[Range<u32>]>,
-) -> Result<Option<ScriptFacts>> {
-    let name = "/work/script.js";
-    let fs = vfstest::from_map([(name, code.as_bytes().to_vec())], true);
-    let options = CompilerOptions {
-        allow_js: Tristate::True,
-        no_lib: Tristate::True,
-        no_resolve: Tristate::True,
-        module_detection: ModuleDetectionKind::Legacy,
-        types: Some(Vec::new()),
-        ..Default::default()
-    };
-    let config = new_parsed_command_line(
-        P::new(options),
-        vec![name.to_owned()],
-        Vec::new(),
-        Default::default(),
-    );
-    let host = new_compiler_host(ROOT, Arc::new(fs), "", None, None, None);
-    let mut opts = ProgramOptions::new(P::new(config), host);
-    opts.single_threaded = Tristate::True;
-    opts.skip_module_resolution = true;
-    let program = new_program(project.context, opts).map_err(|e| e.to_string())?;
-    let source = program
-        .get_source_file(name)
-        .ok_or("missing script source")?;
-    crate::compiler::project::depth(
-        source,
-        archkeel_snapshot::work::depth_limit().ok_or("missing script budget")?,
-    )?;
-    let mut checker = program.get_type_checker_for_file_exclusive(project.context, source);
-    let observed = runtime::collect_page(&mut checker, source, module, ranges)?;
-    if !observed.valid {
-        return Ok(None);
-    }
-    Ok(Some(ScriptFacts {
-        effects: observed.effects,
-        routes: if ranges.is_none() {
-            imports::routes(source)?
-        } else {
-            Vec::new()
-        },
-    }))
 }
 
 struct Route {

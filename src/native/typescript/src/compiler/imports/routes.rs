@@ -13,9 +13,10 @@ use tsrs_ast::{
 use tsrs_checker::Checker;
 use tsrs_core::P;
 
-use crate::compiler::{Project, relative};
+use crate::compiler::inputs::relative;
+use crate::compiler::project::Project;
 
-use super::Hop;
+use super::model::Hop;
 use super::resolution::{in_project, installed};
 
 struct Module {
@@ -106,7 +107,7 @@ impl<'a, 'p> Routes<'a, 'p> {
                 Link::Unknown
             };
         }
-        if in_project(crate::compiler::ROOT, file)
+        if in_project(crate::compiler::inputs::ROOT, file)
             && !self.project.excluded.contains(relative(file))
             && !installed(file)
         {

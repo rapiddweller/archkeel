@@ -7,81 +7,23 @@
 mod calls;
 mod exports;
 mod inventory;
+mod model;
 mod runners;
+mod session;
 mod shapes;
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
-use tsrs_ast::{Kind, Node, NodeFlags, SourceFile, Symbol, SymbolFlags};
-use tsrs_checker::Checker;
+use tsrs_ast::{Kind, Node, Symbol};
 use tsrs_core::P;
 
-use crate::compiler::project::in_project;
-use crate::compiler::{Gap, Mode, Place, Project, Result, place, text};
-use calls::Call;
-use inventory::Record;
+use crate::compiler::inputs::{Mode, Result};
+use crate::compiler::location::{Gap, Place, place, text};
+use crate::compiler::project::Project;
+pub(in crate::compiler) use model::Declarations;
+use model::{Access, Citation, Declaration, DeclarationGap};
 use runners::Runners;
-
-#[derive(Serialize)]
-pub(in crate::compiler) struct Declarations {
-    symbols: Vec<Declaration>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    calls: Option<Vec<Call>>,
-    gaps: Vec<DeclarationGap>,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(untagged)]
-enum Citation {
-    Span(Place),
-    Line { file: String, line: i64 },
-}
-
-#[derive(Serialize)]
-struct DeclarationGap {
-    cause: &'static str,
-    reason: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    at: Option<Citation>,
-}
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum Access {
-    Public,
-    Protected,
-    Private,
-}
-
-#[derive(Serialize)]
-struct Declaration {
-    module: String,
-    name: String,
-    declared_name: String,
-    declaration: Citation,
-    exported: bool,
-    alias: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    alias_site: Option<Citation>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    parent: Option<Citation>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    visibility: Option<Access>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    is_test: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    is_static: Option<bool>,
-    #[serde(flatten)]
-    record: Record,
-}
-
-struct FileDeclarations<'a, 'project> {
-    project: &'a Project<'project>,
-    source: P<SourceFile>,
-    checker: &'a mut Checker,
-    output: &'a mut Declarations,
-}
+use session::{FileDeclarations, inline_function, is_const, unalias};
 
 pub(in crate::compiler) fn collect(
     project: &Project<'_>,
@@ -127,30 +69,6 @@ pub(in crate::compiler) fn collect(
 }
 
 impl FileDeclarations<'_, '_> {
-    fn citation(&self, node: P<Node>) -> Result<Citation> {
-        let at = place(node)?;
-        Ok(if self.project.mode == Mode::Exports {
-            Citation::Line {
-                file: at.file,
-                line: at.line,
-            }
-        } else {
-            Citation::Span(at)
-        })
-    }
-
-    fn gap(&mut self, cause: &'static str, reason: String, at: Option<Citation>) {
-        self.output.gaps.push(DeclarationGap { cause, reason, at });
-    }
-
-    fn module_exports(&mut self) -> Vec<P<Symbol>> {
-        self.checker
-            .get_symbol_at_location_exported(self.source.as_node())
-            .map_or_else(Vec::new, |module| {
-                self.checker.get_exports_of_module_exported(module)
-            })
-    }
-
     fn selected(
         &mut self,
         anchors: &mut HashMap<P<Node>, Place>,
@@ -384,21 +302,4 @@ fn child_scope(
         return None;
     }
     caller
-}
-
-fn inline_function(node: Option<P<Node>>) -> Option<P<Node>> {
-    node.filter(|n| matches!(n.kind(), Kind::ArrowFunction | Kind::FunctionExpression))
-}
-
-fn is_const(node: P<Node>) -> bool {
-    node.parent()
-        .is_some_and(|n| n.flags().contains(NodeFlags::Const))
-}
-
-fn unalias(checker: &mut Checker, symbol: P<Symbol>) -> P<Symbol> {
-    if symbol.flags().contains(SymbolFlags::Alias) {
-        checker.get_aliased_symbol(symbol)
-    } else {
-        symbol
-    }
 }

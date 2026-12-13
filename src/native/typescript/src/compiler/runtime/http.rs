@@ -9,9 +9,10 @@ use tsrs_ast::{Kind, Node, SourceFile, Symbol};
 use tsrs_checker::Checker;
 use tsrs_core::P;
 
-use crate::compiler::{Place, Result, site};
+use crate::compiler::inputs::Result;
+use crate::compiler::location::{Place, site};
 
-use super::of_kind;
+use super::syntax::of_kind;
 
 #[derive(Serialize)]
 pub(super) struct HttpGet {

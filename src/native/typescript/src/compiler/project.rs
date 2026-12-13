@@ -4,8 +4,8 @@
 
 //! Load the measured project and let the compiler select and resolve its inputs.
 
-use super::{Gap, Project, ROOT, Request, Result, Scope, diagnostic, relative};
-use crate::compiler::inputs::Inputs;
+use super::inputs::{Inputs, Mode, ROOT, Request, Result, Scope, relative};
+use super::location::{Gap, diagnostic};
 use archkeel_snapshot::{
     paths::{join, within},
     work,
@@ -13,13 +13,37 @@ use archkeel_snapshot::{
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use tsrs_ast::{Diagnostic, SourceFile, is_json_source_file};
-use tsrs_compiler::{Context, ProgramOptions, new_compiler_host, new_program};
+use tsrs_compiler::{Context, Program, ProgramOptions, new_compiler_host, new_program};
 use tsrs_core::{ModuleResolutionKind, P};
 use tsrs_tsoptions::{
     ParseConfigHost, ParsedCommandLine, get_parsed_command_line_of_config_file,
     get_supported_extensions,
 };
 use tsrs_vfs::{FS, bundled};
+
+pub(super) struct Project<'a> {
+    pub(super) root: &'static str,
+    pub(super) inputs: std::sync::Arc<Inputs>,
+    pub(super) input_errors: Vec<String>,
+
+    pub(super) context: &'a Context,
+    pub(super) program: &'static Program,
+    pub(super) files: Vec<P<SourceFile>>,
+    pub(super) selected: BTreeSet<String>,
+    pub(super) excluded: BTreeSet<String>,
+    pub(super) bundler: bool,
+    pub(super) mode: Mode,
+}
+
+impl Project<'_> {
+    pub(super) fn identity(&self, name: &str) -> String {
+        let real = self.program.host().fs().realpath(&format!("{ROOT}/{name}"));
+        relative(&real).to_owned()
+    }
+    pub(super) fn page_text(&self, name: &str) -> Option<String> {
+        String::from_utf8(self.inputs.bytes(name)?).ok()
+    }
+}
 
 impl ParseConfigHost for Inputs {
     fn fs(&self) -> &dyn FS {
@@ -163,7 +187,6 @@ pub(super) fn compile<'a>(
             root: ROOT,
             input_errors,
             inputs: input,
-            installed: Default::default(),
         },
         installed,
     ))

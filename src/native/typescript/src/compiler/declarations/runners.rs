@@ -14,8 +14,10 @@ use tsrs_ast::{
 };
 use tsrs_core::P;
 
-use super::{FileDeclarations, inline_function, unalias};
-use crate::compiler::{Gap, Result, place};
+use super::session::{FileDeclarations, inline_function, unalias};
+use crate::compiler::inputs::Result;
+use crate::compiler::location::{Gap, place};
+use crate::compiler::project::in_project;
 
 #[derive(Default)]
 pub(super) struct Runners(HashMap<String, Option<Manifest>>);
@@ -131,7 +133,7 @@ impl Runners {
             let fs = file.project.program.host().fs();
             let path = Path::new(directory).ancestors()
                 .filter_map(Path::to_str)
-                .take_while(|dir| *dir == file.project.root || super::in_project(dir))
+                .take_while(|dir| *dir == file.project.root || in_project(dir))
                 .map(|dir| format!("{dir}/package.json"))
                 .find(|path| fs.file_exists(path))?;
             serde_json::from_str(&fs.read_file(&path)?).ok()

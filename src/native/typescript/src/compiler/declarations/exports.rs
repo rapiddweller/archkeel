@@ -7,8 +7,10 @@
 use tsrs_ast::{Kind, Node, Symbol, SymbolFlags, get_source_file_of_node};
 use tsrs_core::P;
 
-use super::{Citation, Declaration, FileDeclarations, in_project, inline_function, unalias};
-use crate::compiler::{Result, relative};
+use super::model::{Citation, Declaration};
+use super::session::{FileDeclarations, inline_function, unalias};
+use crate::compiler::inputs::{Result, relative};
+use crate::compiler::project::in_project;
 
 impl FileDeclarations<'_, '_> {
     pub(super) fn exports(&mut self) -> Result<()> {

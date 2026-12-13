@@ -6,6 +6,7 @@
 
 mod installed;
 mod loader;
+mod model;
 mod resolution;
 mod routes;
 #[cfg(test)]
@@ -20,65 +21,16 @@ use tsrs_checker::Checker;
 use tsrs_core::{ModuleKind, P, tspath};
 use tsrs_module::DefaultResolver;
 
-use crate::compiler::{Gap, Place, Project, ROOT, Result, relative, runtime, site, site_range};
+use crate::compiler::inputs::{ROOT, Result, relative};
+use crate::compiler::location::{Gap, Place, site, site_range};
+use crate::compiler::project::Project;
+use crate::compiler::runtime;
 
 use self::installed::{Resolvers, RuntimeEntry};
+use self::model::{Form, Hop, Target};
 use self::resolution::{Host, WrittenTarget, directive_package, in_project};
 use self::routes::{Route, Routes};
 use self::written::{Observation, Reference};
-
-#[derive(Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Form {
-    Import,
-    Reexport,
-    ImportEquals,
-    DynamicImport,
-    ImportType,
-    Require,
-}
-
-impl Form {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Import => "import",
-            Self::Reexport => "reexport",
-            Self::ImportEquals => "import_equals",
-            Self::DynamicImport => "dynamic_import",
-            Self::ImportType => "import_type",
-            Self::Require => "require",
-        }
-    }
-
-    fn runtime_call(self) -> bool {
-        matches!(self, Self::DynamicImport | Self::Require)
-    }
-}
-
-#[derive(Clone, Serialize)]
-struct Hop {
-    file: String,
-    symbol: String,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum Target {
-    Local {
-        file: String,
-        runtime_file: Option<String>,
-        declaration_file: Option<String>,
-    },
-    External {
-        package: String,
-    },
-    Builtin {
-        name: String,
-    },
-    Unresolved {
-        reason: String,
-    },
-}
 
 #[derive(Serialize)]
 pub(in crate::compiler) struct Import {
@@ -103,6 +55,7 @@ struct Rows<'a, 'p> {
     source: P<SourceFile>,
     items: Vec<Import>,
     routes: Routes<'a, 'p>,
+    installed: &'a mut Installed,
     gaps: &'a mut Vec<Gap>,
 }
 
@@ -153,7 +106,7 @@ impl Rows<'_, '_> {
         if let Some(file) = installed {
             let runtime =
                 RuntimeEntry::from_reference(file, source, &reference, target_evidence.type_only);
-            self.project.installed.borrow_mut().add(file, &at, runtime);
+            self.installed.add(file, &at, runtime);
         }
         let target_source = match target {
             Target::Local { .. } => {
@@ -170,7 +123,7 @@ impl Rows<'_, '_> {
                 .is_some_and(|specifier| !specifier.is_empty())
             && !source.is_declaration_file();
         let operation = (form.runtime_call() && specifier.is_none())
-            .then(|| runtime::operation(reference.node))
+            .then(|| runtime::describe_operation(reference.node))
             .transpose()?;
         let base = Import {
             form,
@@ -331,7 +284,7 @@ impl Rows<'_, '_> {
                     ))
                 });
             if let Some((file, package)) = found {
-                self.project.installed.borrow_mut().add(file, &at, None);
+                self.installed.add(file, &at, None);
                 self.directive(at, package.clone(), Target::External { package });
             } else {
                 self.gaps.push(Gap::resolution(
@@ -421,6 +374,7 @@ fn excerpt(mut at: Place) -> Place {
 pub(in crate::compiler) fn collect(
     project: &Project<'_>,
     source: P<SourceFile>,
+    installed: &mut Installed,
     gaps: &mut Vec<Gap>,
 ) -> Result<Vec<Import>> {
     let host = Host(project.program.host().as_ref());
@@ -430,6 +384,7 @@ pub(in crate::compiler) fn collect(
         source,
         items: Vec::new(),
         routes: Routes::new(project),
+        installed,
         gaps,
     };
     rows.directives()?;
@@ -459,20 +414,23 @@ pub(in crate::compiler) fn collect(
 }
 
 /// Check the installed closure once after collecting all project import sites.
-pub(in crate::compiler) fn finish(project: &Project<'_>, gaps: &mut Vec<Gap>) -> Result<()> {
+pub(in crate::compiler) fn finish(
+    project: &Project<'_>,
+    installed: &mut Installed,
+    gaps: &mut Vec<Gap>,
+) -> Result<()> {
     let host = Host(project.program.host().as_ref());
     let resolvers = Resolvers {
         syntax: resolution::fallback(project.program, &host),
         implementation: resolution::implementation_resolver(project.program, &host),
     };
-    project
-        .installed
-        .borrow_mut()
-        .finish(project, &resolvers, gaps)
+    installed.finish(project, &resolvers, gaps)
 }
 
 /// Read written browser route candidates from the same compiler syntax visitor.
-pub(in crate::compiler) fn routes(source: P<SourceFile>) -> Result<Vec<(i64, Option<String>)>> {
+pub(in crate::compiler) fn script_routes(
+    source: P<SourceFile>,
+) -> Result<Vec<(i64, Option<String>)>> {
     written::references(source)
         .into_iter()
         .filter_map(|observation| match observation {

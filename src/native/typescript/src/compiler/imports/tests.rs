@@ -4,7 +4,10 @@
 
 use archkeel_snapshot::test_tree::Tree;
 
-use crate::compiler::{Mode, Output, Request, Scan, inspect, work};
+use crate::compiler::inputs::{Mode, Request};
+use crate::compiler::{Output, Scan, inspect, work};
+
+use super::model::Target;
 
 fn scan(files: &[(&str, &str)]) -> Scan {
     let project = Tree::new(files);
@@ -78,7 +81,7 @@ fn jsdoc_keeps_the_owning_type_and_explicit_import_once() {
     assert!(
         imports
             .iter()
-            .all(|row| row.type_only && matches!(row.target, super::Target::Local { .. }))
+            .all(|row| row.type_only && matches!(row.target, Target::Local { .. }))
     );
 }
 
@@ -131,7 +134,9 @@ fn wrapped_and_escaped_commonjs_loaders_remain_visible() {
         .unwrap()
         .imports;
     assert_eq!(imports.len(), 2);
-    assert!(imports.iter().all(|i| matches!(&i.target, super::Target::Local{runtime_file: Some(path),..} if path == "hidden.cjs")));
+    assert!(imports.iter().all(
+        |i| matches!(&i.target, Target::Local{runtime_file: Some(path),..} if path == "hidden.cjs")
+    ));
     assert!(
         scan.gaps
             .iter()
@@ -153,7 +158,7 @@ fn compiler_substitution_does_not_prove_a_different_runtime_file() {
     ]);
     let entry = scan.files.iter().find(|f| f.path == "entry.mjs").unwrap();
     assert!(
-        matches!(&entry.imports[0].target, super::Target::Local{file, runtime_file: None,..} if file=="impl.mts")
+        matches!(&entry.imports[0].target, Target::Local{file, runtime_file: None,..} if file=="impl.mts")
     );
     assert!(scan.gaps.iter().any(|g| {
         g.reason
@@ -275,6 +280,6 @@ fn a_package_with_only_declarations_has_no_runtime_dependency_to_follow() {
     ]);
     assert!(scan.gaps.is_empty());
     assert!(
-        matches!(&scan.files[0].imports[0].target, super::Target::External{package} if package=="pkg")
+        matches!(&scan.files[0].imports[0].target, Target::External{package} if package=="pkg")
     );
 }

@@ -4,9 +4,9 @@
 
 //! Convert compiler byte spans at the boundary of each ArchKeel record format.
 
-use crate::compiler::{Result, relative};
+use super::inputs::{Result, relative};
 use serde::Serialize;
-use tsrs_ast::{Node, SourceFile, get_source_file_of_node};
+use tsrs_ast::{Diagnostic, Node, SourceFile, get_source_file_of_node};
 use tsrs_core::P;
 use tsrs_scanner::{
     get_ecma_line_and_byte_offset_of_position, get_ecma_line_and_utf16_character_of_position,
@@ -86,4 +86,45 @@ fn location(source: P<SourceFile>, start: u32, end: u32, utf16: bool) -> Result<
             String::new()
         },
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Collection,
+    Resolution,
+}
+
+#[derive(Serialize)]
+pub(super) struct Gap {
+    kind: Kind,
+    pub(super) reason: String,
+    pub(super) at: Option<Place>,
+}
+
+impl Gap {
+    pub(super) fn resolution(reason: impl Into<String>, at: Option<Place>) -> Self {
+        Self {
+            kind: Kind::Resolution,
+            reason: reason.into(),
+            at,
+        }
+    }
+    pub(super) fn collection(reason: impl Into<String>, at: Option<Place>) -> Self {
+        Self {
+            kind: Kind::Collection,
+            reason: reason.into(),
+            at,
+        }
+    }
+}
+
+pub(super) fn diagnostic(d: P<Diagnostic>) -> String {
+    let mut bytes = Vec::new();
+    tsrs_compiler::diagnosticwriter::write_flattened_diagnostic_message(&mut bytes, d, "\n");
+    format!(
+        "TS{}: {}",
+        d.code(),
+        String::from_utf8_lossy(&bytes).replace("/work/", "./")
+    )
 }

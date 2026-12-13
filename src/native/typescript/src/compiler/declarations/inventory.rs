@@ -4,7 +4,6 @@
 
 //! Read the written callable and member inventories of declarations.
 
-use serde::Serialize;
 use tsrs_ast::{
     Kind, ModifierFlags, Node, get_combined_modifier_flags, is_decorator,
     is_parameter_property_declaration, is_string_literal_like,
@@ -12,81 +11,10 @@ use tsrs_ast::{
 use tsrs_checker::{TypeDataTag, TypeFlags, TypeFormatFlags};
 use tsrs_core::P;
 
-use super::shapes::Shape;
-use super::{Access, Citation, FileDeclarations, inline_function};
-use crate::compiler::{Mode, Result, text};
-
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum Record {
-    Function(Operation),
-    Method(Operation),
-    Class(Members),
-    Enum(Members),
-    Interface {
-        generic: Vec<&'static str>,
-        extends: Vec<Shape>,
-        #[serde(flatten)]
-        members: Members,
-    },
-    TypeAlias {
-        written: String,
-        shape: Shape,
-    },
-    Const {
-        written: Option<String>,
-    },
-}
-
-#[derive(Default, Serialize)]
-pub(super) struct Members {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    fields: Option<Vec<Field>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    fields_complete: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    methods_complete: Option<bool>,
-}
-
-#[derive(Serialize)]
-struct Field {
-    name: String,
-    written: Option<String>,
-    optional: bool,
-    shape: Option<Shape>,
-    declaration: Citation,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    visibility: Option<Access>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    is_static: Option<bool>,
-}
-
-#[derive(Serialize)]
-pub(super) struct Operation {
-    #[serde(rename = "async")]
-    is_async: bool,
-    generic: Vec<&'static str>,
-    parameters: Vec<Parameter>,
-    signature_complete: bool,
-    returns: Returns,
-}
-
-#[derive(Serialize)]
-struct Parameter {
-    name: String,
-    written: Option<String>,
-    optional: bool,
-    rest: bool,
-    default: Option<String>,
-    shape: Option<Shape>,
-}
-
-#[derive(Serialize)]
-struct Returns {
-    written: Option<String>,
-    shape: Option<Shape>,
-    inferred: Option<String>,
-}
+use super::model::{Access, Field, Members, Operation, Parameter, Record, Returns, Shape};
+use super::session::{FileDeclarations, inline_function};
+use crate::compiler::inputs::{Mode, Result};
+use crate::compiler::location::text;
 
 impl FileDeclarations<'_, '_> {
     pub(super) fn record(

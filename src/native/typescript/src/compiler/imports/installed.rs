@@ -12,11 +12,14 @@ use tsrs_ast::{
 use tsrs_core::{P, tspath};
 use tsrs_module::{DefaultResolver, ResolvedModule, Resolver};
 
-use crate::compiler::{Gap, Place, Project, Result, relative, site};
+use crate::compiler::inputs::{Result, relative};
+use crate::compiler::location::{Gap, Place, site};
+use crate::compiler::project::Project;
 
+use super::loader;
+use super::model::Form;
 use super::resolution::{builtin, implementation, installed, resolve};
 use super::written::{LoaderBindings, Observation, Reference, references};
-use super::{Form, loader};
 
 const MAX_FILES: usize = 20_000;
 

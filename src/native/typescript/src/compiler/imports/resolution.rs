@@ -17,10 +17,12 @@ use tsrs_module::{
 };
 use tsrs_vfs::FS;
 
-use crate::compiler::{Gap, Place, Project, Result, relative};
+use crate::compiler::inputs::{Result, relative};
+use crate::compiler::location::{Gap, Place};
+use crate::compiler::project::Project;
 
+use super::model::{Form, Target};
 use super::written::Reference;
-use super::{Form, Target};
 
 pub(super) struct Host<'a>(pub &'a dyn CompilerHost);
 
@@ -265,7 +267,7 @@ impl WrittenTarget<'_> {
             if resolved.is_external_library_import || installed(file) {
                 return Ok(self.external(project, resolved, gaps));
             }
-            if in_project(crate::compiler::ROOT, file) {
+            if in_project(crate::compiler::inputs::ROOT, file) {
                 return Ok((self.local(project, literal, resolved, gaps)?, None));
             }
         } else if self.asset(project, specifier) {
@@ -443,7 +445,8 @@ impl WrittenTarget<'_> {
             return false;
         }
         let path = self.path(specifier);
-        in_project(crate::compiler::ROOT, &path) && project.program.host().fs().file_exists(&path)
+        in_project(crate::compiler::inputs::ROOT, &path)
+            && project.program.host().fs().file_exists(&path)
     }
 
     fn path(&self, specifier: &str) -> String {

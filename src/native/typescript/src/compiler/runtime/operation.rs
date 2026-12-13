@@ -9,7 +9,8 @@ use tsrs_ast::{Kind, Node, get_source_file_of_node};
 use tsrs_core::P;
 use tsrs_scanner::get_token_pos_of_node;
 
-use crate::compiler::{Place, Result, site_range, text};
+use crate::compiler::inputs::Result;
+use crate::compiler::location::{Place, site_range, text};
 
 #[derive(Serialize)]
 pub(in crate::compiler) struct Operation {
@@ -20,7 +21,7 @@ pub(in crate::compiler) struct Operation {
     pub(in crate::compiler) end: u32,
 }
 
-pub(in crate::compiler) fn operation(node: P<Node>) -> Result<Operation> {
+pub(in crate::compiler) fn describe_operation(node: P<Node>) -> Result<Operation> {
     let source = get_source_file_of_node(node).ok_or("runtime operation has no source")?;
     let mut items = Vec::new();
     let mut current = Some(node);
