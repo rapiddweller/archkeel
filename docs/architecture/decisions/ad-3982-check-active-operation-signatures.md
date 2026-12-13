@@ -1,4 +1,4 @@
-# AD-3979 Check active operation signatures by default
+# AD-3982 Check active operation signatures by default
 
 The absence of an authored rule hid signature drift (#2617). The check of AD-3977 now
 includes active, explicitly declared operation and method signatures. It uses the same

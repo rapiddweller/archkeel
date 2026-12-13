@@ -173,6 +173,50 @@ fn members_without_a_rule() {
 }
 
 #[test]
+fn field_expressions_can_bind_unlisted_class_members() {
+    let mut lib = node("lib");
+    lib["types"] = json!([{"kind":"record","name":"Row","binding":"app.lib.impl:Row",
+        "fields":[{"name":"label","type":"integer"},{"name":"size","type":"integer"}]}]);
+    let root = python_repo("field-effects", json!([]), lib, "");
+    put(&root, "src/app/cli/.archkeel.json", &node("cli"));
+    let config = root.join("archkeel.toml");
+    let scan = fs::read_to_string(&config).unwrap();
+    fs::write(config, scan + "python = \"3.12\"\n").unwrap();
+    for (imports, field, expected) in [
+        ("", "label: ((size := 1) and int) = 1", "UNKNOWN"),
+        ("", "label: int = (size := 1)", "UNKNOWN"),
+        ("", "label: (lambda: int)() = 1", "UNKNOWN"),
+        (
+            "from __future__ import annotations\n",
+            "label: (lambda: int)() = 1",
+            "FAIL",
+        ),
+        (
+            "from __future__ import annotations\n",
+            "label: int = (size := 1)",
+            "UNKNOWN",
+        ),
+    ] {
+        fs::write(
+            root.join("src/app/lib/impl.py"),
+            format!("{imports}class Row:\n    {field}\n"),
+        )
+        .unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "S8-CONFORMITY", expected);
+        if expected == "FAIL" {
+            assert!(f["details"]["S8-CONFORMITY"]
+                .to_string()
+                .contains("field size: declared integer, measured missing"));
+        } else {
+            assert!(f["rule_holds"]["S8-CONFORMITY"]
+                .to_string()
+                .contains("partial"));
+        }
+    }
+}
+
+#[test]
 fn method_headers_can_bind_unlisted_class_members() {
     for (tag, header, declares_size) in [
         ("extra", "read(self, default=(size := 1))", false),

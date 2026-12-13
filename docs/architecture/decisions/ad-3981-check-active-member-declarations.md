@@ -1,4 +1,4 @@
-# AD-3978 Check active member declarations
+# AD-3981 Check active member declarations
 
 The method projection lost names when a method had no signature (#2617).
 Keep each active method name on its type. Keep signatures only in the signature projection.
@@ -8,10 +8,12 @@ An authored rule retains its additional opaque field and alias checks.
 
 The Python producer can close a plain annotated class or a measured enum when it accounts
 for every statement and sees no possible member writes. Unread bases, decorators, dynamic
-writes and skipped definitions keep the inventory partial. A method header can bind
-class names. Accept only constant defaults and simple annotations (AD-3647).
-A measured method can prove
-presence. Only a complete inventory can prove absence. A missing owner binding stays UNKNOWN.
+writes and skipped definitions keep the inventory partial. Field and method expressions
+can bind class names. Accept only constant values and defaults, and simple evaluated
+annotations (AD-3647). Future annotations do not run in the class body. Python rejects
+assignment expressions in these postponed annotations before the survey.
+A measured method can prove presence. Only a complete inventory can prove absence.
+A missing owner binding stays UNKNOWN.
 Keep the separate holds for omittable fields, planned items and opaque access (SM15).
 
 Treating a partial inventory as empty gives false findings. Requiring a signature to check

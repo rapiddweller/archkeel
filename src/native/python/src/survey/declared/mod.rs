@@ -21,7 +21,7 @@ use ruff_text_size::Ranged;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::class_writes::ClassWrites;
+use super::class_writes::{future_annotations, ClassWrites};
 use crate::declare::definition_id;
 use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
@@ -57,13 +57,16 @@ pub(crate) fn records<'m>(
     (evidence, project, pytest): (&mut EvidenceMap, &Project, Option<&pytest::Imports<'_>>),
 ) -> Found<'m> {
     let mut scratch = EvidenceMap::new();
+    // A project that permits 3.14 can still evaluate annotations eagerly on earlier versions.
+    let postponed = future_annotations(&module.tree);
     let mut writer = Writer {
         scan: Reader {
             module,
             evidence_map: &mut scratch,
             shadowed: Reader::shadowed(binders),
-            writes: writes.and_then(|(stores, late)| late.then_some(stores)),
+            writes: writes.and_then(|(stores, lazy_314)| (lazy_314 || postponed).then_some(stores)),
         },
+        postponed,
         no_member_writes: writes.is_some_and(|(stores, _)| stores.no_member_writes()),
         binders,
         bound,
@@ -96,6 +99,7 @@ pub(crate) fn records<'m>(
 
 struct Writer<'m, 'b> {
     scan: Reader<'m, 'b>,
+    postponed: bool,
     no_member_writes: bool,
     binders: &'b Binders,
     bound: &'b Bound,
@@ -240,11 +244,13 @@ impl<'m> Writer<'m, '_> {
         let qualname = format!("{holder}.{name}");
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
-        let attributes = members::attributes(&mut self.scan, node, &bound, class_kind)?;
+        let attributes =
+            members::attributes(&mut self.scan, node, &bound, class_kind, self.postponed)?;
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
         let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
-        let closed = self.no_member_writes && members::closed(node, &attributes, methods.len());
+        let closed = self.no_member_writes
+            && members::closed(node, &attributes, methods.len(), self.postponed);
         if !attributes.annotations.is_empty() {
             self.fields.push(found::ClassFields {
                 owner: qualname.clone(),

@@ -455,11 +455,8 @@ fn declarations<'a>(
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
     let mut found = Vec::new();
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
-        // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
-        // reads it for a string annotation on every version (AD-802).
-        let late = lazy_314 || class_writes::future_annotations(&module.tree);
         let scan = (&mut *evidence, &kinds, pytest.as_ref());
-        let mut item = declared::records(module, binders, bound, Some((writes, late)), scan);
+        let mut item = declared::records(module, binders, bound, Some((writes, lazy_314)), scan);
         item.index = index;
         found.push(item);
     }

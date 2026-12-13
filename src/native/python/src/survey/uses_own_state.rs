@@ -102,7 +102,7 @@ impl Uses<'_, '_> {
             && node.body.iter().all(|stmt| match stmt {
                 Stmt::FunctionDef(method) => {
                     method.name.as_str() != "__new__"
-                        && inert_header(method, |default| default.is_none())
+                        && inert_header(method, false, |default| default.is_none())
                 }
                 Stmt::Assign(item) => item.value.is_literal_expr(),
                 Stmt::AnnAssign(item) => {

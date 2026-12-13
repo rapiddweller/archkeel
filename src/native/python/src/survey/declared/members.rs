@@ -25,7 +25,7 @@ use crate::module::builtin_roles::{self, Role};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
-use crate::survey::value::{assignment_parts, inert_header};
+use crate::survey::value::{assignment_parts, inert_annotation, inert_header};
 
 /// The attributes of a class and, for an enum, the names of its literals.
 pub(super) struct Attributes<'m> {
@@ -41,6 +41,7 @@ pub(super) fn attributes<'m>(
     node: &'m StmtClassDef,
     bound: &Bound,
     kind: Kind,
+    postponed: bool,
 ) -> Result<Attributes<'m>, Unwritable> {
     let mut annotations = Vec::new();
     let enumeration = kind == Kind::Enum;
@@ -88,7 +89,7 @@ pub(super) fn attributes<'m>(
                 (names, None)
             }
             other => {
-                if enumeration && !inert(other) {
+                if enumeration && !inert(other, postponed) {
                     return Ok(open());
                 }
                 continue;
@@ -185,12 +186,25 @@ fn plain_name(target: &Expr) -> Option<&str> {
     }
 }
 
-/// A statement of an enum body that binds no member and no other name.
-fn inert(statement: &Stmt) -> bool {
+/// Only evaluated expressions can bind extra names in the class namespace.
+fn inert(statement: &Stmt, postponed: bool) -> bool {
     match statement {
         Stmt::Pass(_) => true,
         Stmt::Expr(node) => matches!(&*node.value, Expr::StringLiteral(_)),
-        Stmt::FunctionDef(node) => inert_header(node, |default| default.is_none_or(constant)),
+        Stmt::FunctionDef(node) => {
+            inert_header(node, postponed, |default| default.is_none_or(constant))
+        }
+        Stmt::AnnAssign(node) => {
+            matches!(&*node.target, Expr::Name(_))
+                && (postponed || inert_annotation(Some(&node.annotation)))
+                && node.value.as_deref().is_none_or(constant)
+        }
+        Stmt::Assign(node) => {
+            node.targets
+                .iter()
+                .all(|target| plain_name(target).is_some())
+                && constant(&node.value)
+        }
         _ => false,
     }
 }
@@ -341,7 +355,12 @@ fn slot_names(value: &Expr) -> Option<Vec<String>> {
 }
 
 /// Only a closed body with every declaration accounted for can prove absence.
-pub(super) fn closed(node: &StmtClassDef, attributes: &Attributes<'_>, methods: usize) -> bool {
+pub(super) fn closed(
+    node: &StmtClassDef,
+    attributes: &Attributes<'_>,
+    methods: usize,
+    postponed: bool,
+) -> bool {
     if !slots(&node.body).is_some_and(|names| names.is_empty())
         || !node.keywords().is_empty()
         || !node.decorator_list.is_empty()
@@ -353,10 +372,13 @@ pub(super) fn closed(node: &StmtClassDef, attributes: &Attributes<'_>, methods: 
     let mut fields = 0;
     let mut functions = 0;
     for stmt in &node.body {
+        if !inert(stmt, postponed) {
+            return false;
+        }
         match stmt {
             Stmt::AnnAssign(_) => fields += 1,
             Stmt::Assign(_) if attributes.literals.is_some() => fields += 1,
-            other if !inert(other) => return false,
+            Stmt::Assign(_) => return false,
             Stmt::FunctionDef(_) => functions += 1,
             _ => {}
         }

@@ -9,15 +9,15 @@ use ruff_python_ast::{Expr, Stmt, StmtFunctionDef};
 /// A method header can bind class attributes before the method runs (AD-3647).
 pub(super) fn inert_header(
     method: &StmtFunctionDef,
+    postponed: bool,
     default_allowed: impl Fn(Option<&Expr>) -> bool,
 ) -> bool {
     method.decorator_list.is_empty()
         && method.type_params.is_none()
-        && inert_annotation(method.returns.as_deref())
-        && method
-            .parameters
-            .iter()
-            .all(|param| default_allowed(param.default()) && inert_annotation(param.annotation()))
+        && (postponed || inert_annotation(method.returns.as_deref()))
+        && method.parameters.iter().all(|param| {
+            default_allowed(param.default()) && (postponed || inert_annotation(param.annotation()))
+        })
 }
 
 pub(super) fn inert_annotation(annotation: Option<&Expr>) -> bool {

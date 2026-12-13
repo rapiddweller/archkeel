@@ -21,6 +21,16 @@ fn a_compiler_refusal_never_reaches_the_tree_consumer() {
 }
 
 #[test]
+fn future_annotations_forbid_a_class_field_assignment_expression() {
+    let source = "class Row:\n    label: ((size := 1) and int) = 1";
+    let postponed = format!("from __future__ import annotations\n{source}");
+    for minor in 11..=13 {
+        assert!(crate::parse::parse(source, crate::test_minor(minor)).is_ok());
+        assert!(crate::parse::parse(&postponed, crate::test_minor(minor)).is_err());
+    }
+}
+
+#[test]
 fn every_new_input_loop_has_an_exact_work_charge() {
     for (source, expected) in [
         ("@decorator\ndef f(a=1, *, b=2):\n with a as x, b as y:\n  try: f(x, y, z=1, t=2)\n  except E: pass\n  except F as e: pass", 42),
