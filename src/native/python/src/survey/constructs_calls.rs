@@ -18,7 +18,7 @@ use crate::survey::support::Construct;
 impl Walk<'_> {
     pub(super) fn call(&mut self, expr: &Expr, call: &ExprCall) {
         let imported = self.imported_callable(expr, call);
-        let span = (call.func.start().to_usize(), call.func.end().to_usize());
+        let span = call.func.range();
         if self.is_loader(call, imported) {
             self.consumed.insert(span);
             self.rows.signal(

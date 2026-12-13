@@ -6,7 +6,6 @@
 
 use archkeel_facts::vocab::ConstructForm;
 use archkeel_facts::ConstructFact;
-use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt, UnaryOp};
 use ruff_text_size::Ranged;
 
@@ -79,7 +78,7 @@ fn known_non_binding(expr: &Expr) -> bool {
         || matches!(expr, Expr::Attribute(attr) if matches!(&*attr.value, Expr::Call(_)))
 }
 
-fn assignment(stmt: &Stmt) -> Option<(&[Expr], &Expr)> {
+pub(super) fn assignment(stmt: &Stmt) -> Option<(&[Expr], &Expr)> {
     match stmt {
         Stmt::Assign(assign) => Some((&assign.targets, &assign.value)),
         Stmt::AnnAssign(assign) => assign
@@ -126,7 +125,7 @@ impl Walk<'_> {
         frame.current.get(name).copied()
     }
 
-    fn binding(&self, value: &Expr) -> Binding {
+    pub(super) fn binding(&self, value: &Expr) -> Binding {
         match value {
             Expr::Dict(_) if literal_member(value) => Binding::Table,
             Expr::Name(name) => self.visible(name.id.as_str()).unwrap_or(Binding::Other),
@@ -135,7 +134,7 @@ impl Walk<'_> {
         }
     }
 
-    fn bind_targets(&mut self, targets: &[Expr], binding: Binding) {
+    pub(super) fn bind_targets(&mut self, targets: &[Expr], binding: Binding) {
         let Some(frame) = self.dispatch_bindings.last_mut() else {
             return;
         };
@@ -144,28 +143,11 @@ impl Walk<'_> {
         }
     }
 
-    pub(super) fn assignment(&mut self, stmt: &Stmt) {
-        let Some((targets, value)) = assignment(stmt) else {
-            ruff_python_ast::visitor::walk_stmt(self, stmt);
-            return;
-        };
-        let binding = self.binding(value);
-        if matches!(value, Expr::Call(_))
+    pub(super) fn rebinding_call(&self, targets: &[Expr], value: &Expr) -> bool {
+        matches!(value, Expr::Call(_))
             && targets
                 .iter()
                 .any(|target| self.binding(target) == Binding::Table)
-        {
-            self.branch(value);
-        } else {
-            self.visit_expr(value);
-        }
-        if let Stmt::AnnAssign(node) = stmt {
-            self.visit_annotation(&node.annotation);
-        }
-        for target in targets {
-            self.visit_expr(target);
-        }
-        self.bind_targets(targets, binding);
     }
 
     pub(super) fn dictionary_call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {

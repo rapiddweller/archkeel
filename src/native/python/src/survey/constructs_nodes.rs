@@ -63,11 +63,9 @@ pub(super) fn one(
             }
         }
     }
-    walk.enter_scope(
-        Scope::of(Kind::Module, &module.tree.body, None),
-        &module.tree.body,
-    );
-    walk.visit_body(&module.tree.body);
+    let body = &module.tree.body;
+    walk.enter_scope(Scope::of(Kind::Module, body, None), body);
+    walk.visit_body(body);
     if !walk.comments.complete() {
         // A module of comments only has no statement: the comment range stands for the module.
         let at = module
@@ -78,10 +76,6 @@ pub(super) fn one(
         walk.rows.hide(Construct::TypeIgnore, &at);
     }
     walk.rows.finish(walk.aliases.exports(module, binders))
-}
-
-fn span(node: &impl Ranged) -> (usize, usize) {
-    (node.start().to_usize(), node.end().to_usize())
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
@@ -174,7 +168,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             Stmt::AnnAssign(node) if node.value.is_none() && node.target.is_name_expr() => {
                 self.visit_annotation(&node.annotation);
             }
-            Stmt::Assign(_) | Stmt::AnnAssign(_) => self.assignment(stmt),
+            Stmt::Assign(_) | Stmt::AnnAssign(_) => self.visit_assignment(stmt),
             _ => visitor::walk_stmt(self, stmt),
         }
         self.rows.owner.truncate(length);
@@ -298,6 +292,23 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn visit_assignment(&mut self, stmt: &Stmt) {
+        let Some((targets, value)) = comparisons::assignment(stmt) else {
+            return visitor::walk_stmt(self, stmt);
+        };
+        let binding = self.binding(value);
+        if self.rebinding_call(targets, value) {
+            self.branch(value);
+            if let Stmt::AnnAssign(node) = stmt {
+                self.visit_annotation(&node.annotation);
+            }
+            targets.iter().for_each(|target| self.visit_expr(target));
+        } else {
+            visitor::walk_stmt(self, stmt);
+        }
+        self.bind_targets(targets, binding);
+    }
+
     fn short_circuit(&mut self, values: &[Expr]) {
         if let Some((last, tests)) = values.split_last() {
             tests.iter().for_each(|test| self.branch(test));
@@ -345,10 +356,8 @@ impl Walk<'_> {
                 self.rows.owner.truncate(length);
             }
         }
-        self.enter_scope(
-            Scope::of(Kind::Function, &node.body, Some(&node.parameters)),
-            &node.body,
-        );
+        let scope = Scope::of(Kind::Function, &node.body, Some(&node.parameters));
+        self.enter_scope(scope, &node.body);
         self.visit_body(&node.body);
         self.leave_scope();
     }
@@ -421,7 +430,7 @@ impl Walk<'_> {
     /// A name that is no callee of a recorded site. A form that binds the name again, or passes it
     /// as a value, can call it where the survey does not look (#1537).
     fn name(&mut self, expr: &Expr, id: &str) {
-        if self.consumed.contains(&span(expr)) {
+        if self.consumed.contains(&expr.range()) {
             return;
         }
         if let Some(construct) = builtin_construct(id) {
@@ -460,19 +469,17 @@ impl Walk<'_> {
             // `__getattribute__`) reads the namespace by a name, so the module stays a hidden use.
             let dunder = node.attr.as_str().starts_with("__") && node.attr.as_str().ends_with("__");
             if namespace && !dunder {
-                self.consumed.insert(span(&*node.value));
+                self.consumed.insert(node.value.range());
             }
         }
         let attr = node.attr.as_str();
-        if !self.consumed.contains(&span(expr)) {
+        if !self.consumed.contains(&expr.range()) {
             if attr == "cast" {
                 self.rows.hide(Construct::Cast, expr);
             }
             if matches!(attr, "import_module" | "__import__") {
                 self.rows.hide(Construct::DynamicImport, expr);
             }
-        }
-        if !self.consumed.contains(&span(expr)) {
             if let Some(construct) = builtin_construct(attr) {
                 self.rows.hide(construct, expr);
             }
