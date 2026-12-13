@@ -341,13 +341,9 @@ fn slot_names(value: &Expr) -> Option<Vec<String>> {
 }
 
 /// Only a closed body with every declaration accounted for can prove absence.
-pub(super) fn closed(
-    scan: &Reader<'_, '_>,
-    node: &StmtClassDef,
-    attributes: &Attributes<'_>,
-    methods: usize,
-) -> bool {
-    if !scan.writes.is_some_and(ClassWrites::no_member_writes)
+pub(super) fn closed(node: &StmtClassDef, attributes: &Attributes<'_>, methods: usize) -> bool {
+    if !slots(&node.body).is_some_and(|names| names.is_empty())
+        || !node.keywords().is_empty()
         || !node.decorator_list.is_empty()
         || node.type_params.is_some()
         || !(node.bases().is_empty() || (node.bases().len() == 1 && attributes.literals.is_some()))

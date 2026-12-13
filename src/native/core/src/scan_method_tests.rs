@@ -18,6 +18,13 @@ fn members_without_a_rule() {
     for (tag, spec, code, want, reason) in [
         ("match", record.clone(), valid.to_owned(), "PASS", ""),
         (
+            "slots",
+            record.clone(),
+            valid.replace("size: int", "__slots__: tuple = ('size',)"),
+            "FAIL",
+            "field __slots__",
+        ),
+        (
             "type",
             record.clone(),
             valid.replace("int", "str"),
@@ -70,9 +77,21 @@ fn members_without_a_rule() {
         let f = frame(&request(&root)).0;
         check_rule(&f, "S8-CONFORMITY", want);
         assert_eq!(f["status"], want, "{tag}: {}", summary(&f));
+        if tag == "match" || tag == "enum" {
+            let config = root.join("archkeel.toml");
+            let scan = fs::read_to_string(&config).unwrap();
+            fs::write(config, scan + "python = \"3.11\"\n").unwrap();
+            check_rule(&frame(&request(&root)).0, "S8-CONFORMITY", "PASS");
+        }
         if want == "FAIL" {
             let detail = f["details"]["S8-CONFORMITY"].to_string();
             assert!(detail.contains(reason), "{detail}");
+            if tag == "slots" {
+                assert!(!detail.contains("field size"), "{detail}");
+                assert!(f["rule_holds"]["S8-CONFORMITY"]
+                    .to_string()
+                    .contains("partial"));
+            }
         }
     }
 }

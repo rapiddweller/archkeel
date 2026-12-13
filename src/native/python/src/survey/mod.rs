@@ -458,9 +458,8 @@ fn declarations<'a>(
         // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
         // reads it for a string annotation on every version (AD-802).
         let late = lazy_314 || class_writes::future_annotations(&module.tree);
-        let lazy = late.then_some(writes);
         let scan = (&mut *evidence, &kinds, pytest.as_ref());
-        let mut item = declared::records(module, binders, bound, lazy, scan);
+        let mut item = declared::records(module, binders, bound, Some((writes, late)), scan);
         item.index = index;
         found.push(item);
     }
