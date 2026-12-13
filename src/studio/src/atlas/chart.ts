@@ -1,0 +1,60 @@
+import type { KeyboardEvent } from "react";
+import type { AtlasData, AtlasModule } from "../api/studio-api.js";
+
+export type Layer = "Windows" | "Gaps";
+export interface Group {
+  id: string;
+  label: string;
+  files: AtlasModule[];
+  inbound: AtlasData["currents"];
+  outbound: AtlasData["currents"];
+  volume: number;
+}
+
+export function groupsFor(data: AtlasData) {
+  const groups = new Map<string, Group>();
+  function group(id: string, label: string) {
+    let item = groups.get(id);
+    if (!item) {
+      item = { id, label, files: [], inbound: [], outbound: [], volume: 0 };
+      groups.set(id, item);
+    }
+    return item;
+  }
+  for (const c of data.components) group(c.id, c.label);
+  for (const file of data.modules) group(file.parent, "Owner unavailable").files.push(file);
+  for (const route of data.currents) {
+    const source = groups.get(route.source);
+    const target = groups.get(route.target);
+    if (!source || !target) throw new Error("Missing Atlas endpoint");
+    source.outbound.push(route);
+    target.inbound.push(route);
+    source.volume += route.count;
+    target.volume += route.count;
+  }
+  for (const item of groups.values()) {
+    item.files.sort((a, b) => (b.physical_lines ?? -1) - (a.physical_lines ?? -1));
+    item.inbound.sort((a, b) => b.count - a.count);
+    item.outbound.sort((a, b) => b.count - a.count);
+  }
+  return groups;
+}
+
+export function mark(file: AtlasModule, layer: Layer) {
+  if (layer === "Windows" && file.window_violations) return "var(--fail)";
+  if (layer === "Gaps" && file.gap_count) return "var(--unknown)";
+  if (file.physical_lines === null) return "var(--line-strong)";
+  return file.physical_lines > 500 ? "var(--accent)" : "var(--atlas-module)";
+}
+
+export function pick(label: string, select: () => void) {
+  return {
+    role: "button", tabIndex: 0, "aria-label": label, onClick: select,
+    onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        select();
+      }
+    },
+  };
+}

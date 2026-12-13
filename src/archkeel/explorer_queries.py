@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
+from .explorer_atlas import read_atlas
 from .explorer_call_paths import code_projection, store_inventory
 from .explorer_compare import store_definition_digests
 from .explorer_elements import store_elements, store_symbols
@@ -85,6 +86,7 @@ Row = dict[str, object]
 
 
 class _Operation(Enum):
+    ATLAS = "atlas"
     OVERVIEW = "overview"
     CHILDREN = "children"
     CONTAINING_MODULE = "containing_module"
@@ -225,6 +227,15 @@ def query(
             op = _Operation(operation)
         except ValueError:
             raise ValueError("unknown operation") from None
+        if op is _Operation.ATLAS:
+            if is_target:
+                return {"snapshot": path.stem, "status": "not_available", "reason": "no scan"}
+            return {
+                "snapshot": path.stem,
+                **read_atlas(
+                    db, json.loads(coverage), artifact["kind"] is ArtifactKind.VERIFICATION
+                ),
+            }
         if op is _Operation.RELATIONSHIP_REVIEW:
             return _relationship_review(
                 db,

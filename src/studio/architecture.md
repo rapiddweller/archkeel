@@ -31,6 +31,7 @@ The contract is the authority for the components, their layers and their files. 
 | Component | Layer | Files |
 | --- | --- | --- |
 | `application` | `startup` | `app/App.tsx`, `app/RulesPanel.tsx`, `app/Search.tsx`, `app/main.tsx` |
+| `atlas` | `presentation` | `atlas/` |
 | `design-inspector` | `presentation` | `inspector/design/` |
 | `inspector` | `presentation` | `inspector/BrokenPath.tsx`, `inspector/Bundle.tsx`, `inspector/Edge.tsx`, `inspector/EvidenceSites.tsx`, `inspector/ObservedSurface.tsx`, `inspector/ObservedSurfaceModel.ts`, `inspector/Relations.tsx`, `inspector/SignatureType.tsx`, `inspector/Source.tsx`, `inspector/SourceExcerpt.tsx`, `inspector/Surface.tsx`, `inspector/index.tsx`, `inspector/view-model.ts` |
 | `story` | `presentation` | `story/` |
@@ -49,6 +50,7 @@ The five responsibilities are concepts. They are not five mandatory layers. The 
 Rules for ownership:
 
 - Each component owns the state of its responsibility. Shared semantic state has one authoritative owner.
+- Atlas draws imports, districts and module clusters from one checked snapshot reply. The three views share one local selection and inspector.
 - Reading state through an authorized public interface is not a violation. The Application reads `story.screen` to pause the Workspace; the Story still owns it.
 - A local request through the Architecture Client must not replace Workspace state. Its reply is dropped when the selection, the scope or the snapshot it was asked for has changed.
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector, InterfaceAccesses, useOperationEvidence, RelationshipReview, sourceForLeaf } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
+import { Atlas } from "../atlas/Atlas.js";
 import { fetchArtifact, rescanViews } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
@@ -149,6 +150,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const [showTree, setShowTree] = useState(() => !compact && !!initialPrefs.showTree);
   const [showInspector, setShowInspector] = useState(() => !compact && !!initialPrefs.showInspector);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [atlas, setAtlas] = useState(false);
   const [detail, setDetail] = useState<{
     provider: string; component?: string; definition?: string; access?: InterfaceAccessScope;
   } | null>(null);
@@ -360,12 +362,13 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     </header>
     <RevisionNotice draft={contractDraft} reload={onReloadContract} />
     <main className="studio-main" hidden={storyActive}>
+      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} close={() => setAtlas(false)} /> : <>
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
         onSelectVerification={openVerification} measurementsOpen={measurementsOpen}
         onMeasurementsOpenChange={setMeasurementsOpen}>
         {target ? null : <>
-          <ExploreControls workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces}
+          <ExploreControls workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas(true)}
             onMap={() => { setDetail(null); setShowInspector(Boolean(selection)); }}
             onInterfaces={provider => { setDetail({ provider }); onTab("inspector"); setShowInspector(!compact); }} />
           <Search snapshot={response?.snapshot} key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
@@ -458,6 +461,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={enforcement} />}
           changes={<ChangesView draft={contractDraft} snapshot={workspace.verificationSummary?.snapshot} show={target ? showChange : undefined} />} pending={contractDraft.draft.length} />
       </div>
+      </>}
       <VerificationPanel available={verified} verification={workspace.verification}
         summary={workspace.verificationSummary} rescanning={rescanning}
         open={verificationOpen} onOpenChange={changeVerificationOpen}

@@ -24,6 +24,12 @@
   ],
   "requires": [
     {
+      "component": "atlas",
+      "rationale": "Open the snapshot Atlas from Explore.",
+      "through": [],
+      "modules": ["studio.src.studio.src.atlas.Atlas_x2e_tsx"]
+    },
+    {
       "component": "api",
       "rationale": "Read the artifact, the rules, the findings and the search results of the page.",
       "through": [],

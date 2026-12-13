@@ -1,0 +1,46 @@
+import type { AtlasData } from "../api/studio-api.js";
+import { pick, type Group } from "./chart.js";
+
+export function ImportCurrents({ hubs, routes, focus, isolate, select }: {
+  hubs: Group[]; routes: AtlasData["currents"]; focus: Group; isolate: boolean; select(group: Group): void;
+}) {
+  const nodes = hubs.map((group, i) => {
+    const angle = 2 * Math.PI * i / hubs.length;
+    return { group, x: 222 * Math.cos(angle), y: 222 * Math.sin(angle) };
+  });
+  const points = new Map(nodes.map(node => [node.group.id, node]));
+  const peak = routes.reduce((max, r) => Math.max(max, r.count), 1);
+  const scale = Math.min(1, 36 / nodes.length);
+  const labels = [points.get(focus.id)];
+  for (const node of nodes) {
+    if (labels.length < 16 && !labels.some(other => other && (other.x >= 0) === (node.x >= 0)
+      && Math.abs(other.y - node.y) < 22)) labels.push(node);
+  }
+  return <svg viewBox="-390 -280 780 560" aria-label="Import Currents">
+    <circle r="222" fill="var(--studio-panel)" stroke="var(--studio-line)" strokeWidth="6" />
+    {routes.map(route => {
+      const a = points.get(route.source), b = points.get(route.target);
+      const incoming = b?.group === focus, active = incoming || a?.group === focus;
+      if (!a || !b || (!active && isolate)) return null;
+      return <path key={JSON.stringify([route.source, route.target])}
+        d={`M${a.x},${a.y} Q${(a.y - b.y) / 10},${(b.x - a.x) / 10} ${b.x},${b.y}`} fill="none"
+        stroke={!active ? "var(--ink-muted)" : incoming ? "var(--pass)" : "var(--accent)"}
+        strokeOpacity={active ? .78 : .24} strokeWidth={1 + 13 * Math.sqrt(route.count / peak)}>
+        <title>{a.group.label} → {b.group.label} · {route.count} imports</title>
+      </path>;
+    })}
+    {nodes.map(({ group, x, y }) => {
+      const selected = group === focus;
+      const r = scale * (6 + 12 * Math.sqrt(group.volume / hubs[0].volume));
+      const side = x >= 0 ? 1 : -1;
+      return <g key={group.id} {...pick(group.label, () => select(group))}>
+        <title>{group.label} · {group.volume} imports</title>
+        <circle cx={x} cy={y} r={r} fill={selected ? "var(--accent)" : "var(--pass)"}
+          stroke="var(--studio-bg)" strokeWidth={2 * scale} />
+        {labels.includes(points.get(group.id)) && <text x={x + side * (r + 6)} y={y + 5} textAnchor={side > 0 ? "start" : "end"}>
+          {group.label.length > 15 ? group.label.slice(0, 14) + "…" : group.label}
+        </text>}
+      </g>;
+    })}
+  </svg>;
+}

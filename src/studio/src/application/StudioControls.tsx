@@ -51,7 +51,8 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
   </>;
 }
 
-export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap }: {
+export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap, onAtlas }: {
+  onAtlas(): void;
   workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(id: string): void; onMap(): void;
 }) {
   const { relationships, design: { providers, interfaceNotice, scope } } = workspace;
@@ -70,6 +71,7 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
         </button>
         {interfaceNotice && <small role="status">{interfaceNotice}</small>}
       </>}
+      <button type="button" disabled={!workspace.response} onClick={onAtlas}>Atlas</button>
     </div>
     {interfaces && providers.length > 1 && <label className="studio-provider">
       Provider <select aria-label="Interface provider" value={scope?.owner.id ?? ""}

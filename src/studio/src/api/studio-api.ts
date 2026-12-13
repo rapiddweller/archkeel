@@ -37,6 +37,50 @@ async function request(
 }
 
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
+
+export interface AtlasComponent {
+  id: string; label: string; part: string | null;
+  module_count: number; physical_lines: number; unmeasured_modules: number;
+}
+export interface AtlasModule {
+  id: string; path: string; parent: string; part: string | null;
+  physical_lines: number | null; window_violations: number; gap_count: number; window_lines: number[];
+}
+export interface AtlasData {
+  components: AtlasComponent[];
+  modules: AtlasModule[];
+  currents: { source: string; target: string; count: number; covered: number; undecided: number }[];
+  partial_scope: boolean; capped_evidence: boolean;
+  total_violations: number | null; total_gaps: number | null; total_window_violations: number | null;
+}
+
+function isAtlas(data: unknown, snapshot: string): data is AtlasData {
+  return isRecord(data) && data.snapshot === snapshot &&
+    typeof data.partial_scope === "boolean" && typeof data.capped_evidence === "boolean" &&
+    [data.total_violations, data.total_gaps, data.total_window_violations].every(n =>
+      data.total_violations === null ? n === null : isCount(n)) &&
+    Array.isArray(data.components) && data.components.every(c => isRecord(c) &&
+      typeof c.id === "string" && typeof c.label === "string" && (c.part === null || typeof c.part === "string") &&
+      isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
+    Array.isArray(data.modules) && data.modules.every(m => isRecord(m) &&
+      typeof m.id === "string" && typeof m.path === "string" && typeof m.parent === "string" &&
+      (m.part === null || typeof m.part === "string") && (m.physical_lines === null || isCount(m.physical_lines)) &&
+      isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
+      m.window_lines.every(isCount) && m.window_lines.length === m.window_violations) &&
+    Array.isArray(data.currents) && data.currents.every(r => isRecord(r) &&
+      typeof r.source === "string" && typeof r.target === "string" && isCount(r.count) &&
+      isCount(r.covered) && isCount(r.undecided));
+}
+
+export async function fetchAtlas(snapshot: string): Promise<AtlasData> {
+  const data = await request("atlas");
+  if (!isAtlas(data, snapshot)) throw new Error("Atlas cannot read this snapshot. Refresh Studio.");
+  const ids = new Set(data.components.map(c => c.id));
+  if (data.currents.some(r => !ids.has(r.source) || !ids.has(r.target) || !r.count)) {
+    throw new Error("Invalid Atlas route.");
+  }
+  return data;
+}
 export async function fetchArtifact(): Promise<StudioArtifact> {
   const value = await request("overview", { limit: 1 });
   if (!isRecord(value)) throw new Error("Invalid overview reply.");

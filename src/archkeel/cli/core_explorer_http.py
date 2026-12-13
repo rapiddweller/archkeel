@@ -41,6 +41,7 @@ _ROUTES = {
 _OPERATIONS = frozenset(
     {
         "overview",
+        "atlas",
         "children",
         "search",
         "relations",

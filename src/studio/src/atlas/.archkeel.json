@@ -1,0 +1,22 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "atlas",
+  "layer": "presentation",
+  "responsibilities": ["Draw measured imports and modules. Explain the local selection in one inspector."],
+  "forbidden_responsibilities": ["Collect facts, assign ownership or decide verdicts."],
+  "modules": [
+    "studio.src.studio.src.atlas.Atlas_x2e_tsx",
+    "studio.src.studio.src.atlas.CodeFingerprint_x2e_tsx",
+    "studio.src.studio.src.atlas.CodeSkyline_x2e_tsx",
+    "studio.src.studio.src.atlas.ImportCurrents_x2e_tsx",
+    "studio.src.studio.src.atlas.chart_x2e_ts"
+  ],
+  "requires": [
+    {
+      "component": "api",
+      "rationale": "Read the checked Atlas reply for the current snapshot.",
+      "through": [],
+      "modules": ["studio.src.studio.src.api.studio_x2d_api_x2e_ts"]
+    }
+  ]
+}
