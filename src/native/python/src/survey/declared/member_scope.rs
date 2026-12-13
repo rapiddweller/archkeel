@@ -85,7 +85,8 @@ pub(super) fn record<D>(
 #[derive(Default)]
 pub(super) struct AttributeUses<'a> {
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
-    pub comp_iters: HashMap<TextSize, &'a Expr>,
+    // An unpacked target hides the outer name without proving its element type.
+    pub comp_iters: HashMap<TextSize, Option<&'a Expr>>,
     callees: HashSet<TextRange>,
     writes: HashSet<(&'a str, Option<&'a str>)>,
     writer_aliases: Option<&'a HashSet<String>>,
@@ -152,14 +153,6 @@ impl<'a> AttributeUses<'a> {
         self.dead = before;
     }
 
-    fn comp_binding(&self, name: &str) -> Option<&'a Expr> {
-        self.comp_stack
-            .iter()
-            .rev()
-            .find(|(bound, _)| *bound == name)
-            .and_then(|(_, iter)| *iter)
-    }
-
     fn visit_comp(
         &mut self,
         generators: &'a [ruff_python_ast::Comprehension],
@@ -190,17 +183,7 @@ impl<'a> AttributeUses<'a> {
     fn push_comp_target(&mut self, target: &'a Expr, iter: &'a Expr) {
         match target {
             Expr::Name(name) => self.comp_stack.push((name.id.as_str(), Some(iter))),
-            Expr::Tuple(tuple) => self.push_tuple_target(&tuple.elts),
-            _ => {}
-        }
-    }
-
-    fn push_tuple_target(&mut self, elts: &'a [Expr]) {
-        for item in elts {
-            if let Expr::Name(name) = item {
-                // Tuple unpacking binds sub-items rather than `iter`'s direct element type.
-                self.comp_stack.push((name.id.as_str(), None));
-            }
+            _ => self.mask_comp_target(target),
         }
     }
 
@@ -212,6 +195,12 @@ impl<'a> AttributeUses<'a> {
                     self.mask_comp_target(item);
                 }
             }
+            Expr::List(list) => {
+                for item in &list.elts {
+                    self.mask_comp_target(item);
+                }
+            }
+            Expr::Starred(star) => self.mask_comp_target(&star.value),
             _ => {}
         }
     }
@@ -314,8 +303,13 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                 }
             }
             Expr::Name(name) if name.ctx == ExprContext::Load => {
-                if let Some(iter) = self.comp_binding(name.id.as_str()) {
-                    self.comp_iters.insert(name.range().start(), iter);
+                if let Some((_, iter)) = self
+                    .comp_stack
+                    .iter()
+                    .rev()
+                    .find(|(bound, _)| *bound == name.id.as_str())
+                {
+                    self.comp_iters.insert(name.range().start(), *iter);
                 }
             }
             _ => {}

@@ -92,7 +92,7 @@ pub(super) enum TypeRef {
     External(String),
     Container {
         kind: &'static str,
-        elem: Box<TypeRef>,
+        elem: Option<Box<TypeRef>>,
     },
     ExternalResult(String),
 }
@@ -116,6 +116,7 @@ pub(crate) struct Context<'a> {
     pub(super) process_runs: HashMap<String, HashMap<String, EvidenceId>>,
     pub(super) returns: HashMap<String, TypeRef>,
     pub(super) names: HashMap<String, HashSet<String>>,
+    pub(super) instance_reads: HashSet<String>,
     pub(super) fields: HashMap<String, HashMap<String, TypeRef>>,
     pub(super) writer_aliases: HashMap<String, HashSet<String>>,
     pub(super) unconstructible: HashSet<String>,
@@ -143,7 +144,7 @@ impl<'a> Context<'a> {
         };
         for module in found {
             for record in &module.records {
-                index.index_record(record, written);
+                index.index_record(record, written, writes);
             }
         }
         index.collect_imports(records, (sole, ambiguous), (targets, written));
@@ -170,7 +171,12 @@ impl<'a> Context<'a> {
         }
     }
 
-    fn index_record(&mut self, record: &Record<SymbolFact>, written: &HashSet<String>) {
+    fn index_record(
+        &mut self,
+        record: &Record<SymbolFact>,
+        written: &HashSet<String>,
+        writes: &ClassWrites,
+    ) {
         if top_level(record) {
             let Some(name) = record.payload().fields().qualified_name else {
                 return;
@@ -197,7 +203,7 @@ impl<'a> Context<'a> {
             self.symbols.insert(name.to_owned(), sym);
         }
         match record.payload() {
-            SymbolFact::Class(data) => self.index_class_symbol(data, written),
+            SymbolFact::Class(data) => self.index_class_symbol(data, written, writes),
             SymbolFact::Method(data) => {
                 let Some(parent) = &data.parent else {
                     return;
@@ -218,16 +224,20 @@ impl<'a> Context<'a> {
         &mut self,
         data: &archkeel_facts::data::ClassData,
         written: &HashSet<String>,
+        writes: &ClassWrites,
     ) {
         if written.contains(data.module.as_str()) {
             self.unconstructible.insert(data.qualified_name.clone());
         }
         let attrs = self.names.entry(data.qualified_name.clone()).or_default();
-        attrs.extend(
-            data.attribute_declarations
-                .iter()
-                .map(|attr| attr.name.clone()),
-        );
+        for attr in &data.attribute_declarations {
+            if attr.is_static != Some(false) {
+                attrs.insert(attr.name.clone());
+            } else if !writes.can_write(&attr.name) && !written.contains(data.module.as_str()) {
+                self.instance_reads
+                    .insert(format!("{}.{}", data.qualified_name, attr.name));
+            }
+        }
         if let Some(literals) = &data.enum_members {
             attrs.extend(literals.iter().cloned());
         }
@@ -365,6 +375,10 @@ impl Context<'_> {
         if let Expr::Subscript(sub) = expr {
             let head = self.annotation(&sub.value, module, hidden)?;
             let kind = match head {
+                TypeRef::Builtin("dict") if matches!(&*sub.slice, Expr::Tuple(pair) if pair.elts.len() == 2) =>
+                {
+                    return Some(head);
+                }
                 TypeRef::Builtin(kind @ ("tuple" | "list" | "set" | "frozenset")) => kind,
                 TypeRef::External(name) => match name.as_str() {
                     "typing.Sequence" | "collections.abc.Sequence" => "Sequence",
@@ -373,11 +387,11 @@ impl Context<'_> {
                 },
                 _ => return None,
             };
-            let elem =
-                self.annotation(container_element_expr(kind, &sub.slice)?, module, hidden)?;
+            // `list[Any]` still identifies list operations, but not operations on an item.
+            let element = container_element_expr(kind, &sub.slice)?;
             return Some(TypeRef::Container {
                 kind,
-                elem: Box::new(elem),
+                elem: self.annotation(element, module, hidden).map(Box::new),
             });
         }
         // A quoted forward reference is text, not a proven binding.
@@ -396,9 +410,7 @@ impl Context<'_> {
                     let (target, sym) = self.resolve(key, owner, &HashSet::new())?;
                     sym.class.then_some(TypeRef::Named(target))
                 }
-                ModuleBinding::ExternalModule(owner) => {
-                    Some(TypeRef::External(format!("{owner}.{tail}")))
-                }
+                ModuleBinding::ExternalModule(owner) => external_type(format!("{owner}.{tail}")),
                 ModuleBinding::ExternalSymbol(_) => None,
             };
         }
@@ -409,10 +421,15 @@ impl Context<'_> {
             return Some(TypeRef::Builtin(kind));
         }
         match self.module_bindings.get(module)?.get(head)? {
-            ModuleBinding::ExternalSymbol(ext) => Some(TypeRef::External(ext.clone())),
+            ModuleBinding::ExternalSymbol(ext) => external_type(ext.clone()),
             _ => None,
         }
     }
+}
+
+fn external_type(name: String) -> Option<TypeRef> {
+    (!matches!(name.as_str(), "typing.Any" | "typing_extensions.Any"))
+        .then_some(TypeRef::External(name))
 }
 
 fn qualified_name(expr: &Expr) -> Option<String> {

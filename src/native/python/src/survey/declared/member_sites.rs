@@ -65,6 +65,11 @@ pub(super) struct MemberResolver<'a> {
     pub module_uses: &'a AttributeUses<'a>,
 }
 
+pub(super) enum Access {
+    Read,
+    Call,
+}
+
 /// Target provenance of a deterministically resolved Python attribute access.
 pub(super) enum ResolvedAttr {
     Local(String),
@@ -125,7 +130,7 @@ impl MemberResolver<'_> {
 
     /// Resolve `attr` (`recv.member`) deterministically when `recv` is a proven module, class,
     /// constructor, typed binding, literal, or unshadowed `self` receiver.
-    pub(super) fn resolve_attr(&self, attr: &ExprAttribute) -> Option<ResolvedAttr> {
+    pub(super) fn resolve_attr(&self, attr: &ExprAttribute, usage: Access) -> Option<ResolvedAttr> {
         if self.replaced(attr) {
             return None;
         }
@@ -152,9 +157,14 @@ impl MemberResolver<'_> {
         let mut seen = HashSet::new();
         let receiver = self.infer_expr_type(&attr.value, &mut seen)?;
         match receiver {
-            TypeRef::Named(cls) => self
-                .has_declared_member(&cls, member)
-                .then(|| ResolvedAttr::Local(format!("{cls}.{member}"))),
+            TypeRef::Named(cls) => {
+                let target = format!("{cls}.{member}");
+                // A property identifies a read, not the callable returned by its getter.
+                (self.has_declared_member(&cls, member)
+                    || (matches!(usage, Access::Read)
+                        && self.context.instance_reads.contains(&target)))
+                .then_some(ResolvedAttr::Local(target))
+            }
             TypeRef::Builtin(builtin) => Some(ResolvedAttr::NonLocal(format!(
                 "builtins.{builtin}.{member}"
             ))),
@@ -225,7 +235,7 @@ impl MemberResolver<'_> {
         seen: &mut HashSet<String>,
     ) -> Option<TypeRef> {
         if let Some(iter) = self.attr_uses.comp_iters.get(&pos) {
-            return self.unwrap_element_type(iter, seen);
+            return self.unwrap_element_type((*iter)?, seen);
         }
         if let Some(ann) = self.bindings.param_annotations.get(name) {
             return self
@@ -296,7 +306,7 @@ impl MemberResolver<'_> {
 
     fn unwrap_element_type(&self, iter: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
         match self.infer_expr_type(iter, seen)? {
-            TypeRef::Container { elem, .. } => Some(*elem),
+            TypeRef::Container { elem, .. } => elem.map(|ty| *ty),
             _ => None,
         }
     }
