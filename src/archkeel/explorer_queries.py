@@ -56,6 +56,7 @@ from .explorer_source import (
     location_reference,
 )
 from .explorer_verdict import (
+    ANSWER_BYTES,
     VerdictRows,
     read_findings,
     read_rules,
@@ -376,7 +377,11 @@ def query(
             decorate_elements(db, items)
             if is_target:
                 unmeasured_nodes(items)
+        # One symbol row can hold 5 KB. A page by count alone was 230 KB for `search`.
+        shown = len(items)
+        while shown > 1 and len(json.dumps(items[:shown]).encode()) > ANSWER_BYTES:
+            shown -= max(1, shown // 4)
         return result | {
-            "items": items,
-            "next_cursor": rows[limit - 1][0] if len(rows) > limit else None,
+            "items": items[:shown],
+            "next_cursor": rows[shown - 1][0] if len(rows) > shown else None,
         }

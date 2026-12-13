@@ -16,6 +16,7 @@ from typing import Any, cast
 
 from .cli.core_topology import TargetHolds
 from .explorer.snapshot.store import SnapshotIdentity
+from .explorer_filters import require_component, require_window_cursor
 from .explorer_finding import cursor_scope, located_finding, parse_cursor, with_source_references
 from .explorer_records import _records, record_object
 from .explorer_source import Row, _number, _text
@@ -36,6 +37,7 @@ from .explorer_verification_projection import (
     result_slots,
     target_row,
 )
+from .explorer_window_guidance import PAGE_GUIDANCE, guided
 
 _BIG_ROW = ANSWER_BYTES // 4
 
@@ -307,6 +309,8 @@ def read_windows(
     component = _text(args, "component", "")
     cursor = _text(args, "cursor", "")
     limit = _number(args, "limit", 50, 200)
+    require_component(db, component)
+    require_window_cursor(cursor)
     matches: list[tuple[str, Row]] = []
     for rule, windows in record_object(document.get("windows", {})).items():
         for window in _records(windows):
@@ -323,7 +327,7 @@ def read_windows(
     freshness = snapshot_freshness(db, root, current, digests)
 
     def build_page(shown: int) -> Row:
-        page_items = [item for _, item in matches[:shown]]
+        page_items = guided([item for _, item in matches[:shown]], document)
         page_ids = {
             win_id
             for item in page_items
@@ -340,6 +344,7 @@ def read_windows(
             result
             | {
                 "items": page_items,
+                "options": PAGE_GUIDANCE,
                 "locations": page_locations,
                 "scoped_coverage": _compact_scoped_coverage(document.get("coverage"), page_ids),
                 "collection_gaps": page_gaps,
@@ -359,16 +364,15 @@ def read_windows(
 
 
 def _shrink_to_budget(render: Callable[[int], Row], start_shown: int) -> Row:
-    """Shrink paginated item count until the serialized JSON fits within `ANSWER_BYTES`."""
-    shown = start_shown
-    candidate = render(shown)
-    while shown > 1 and len(json.dumps(candidate).encode()) > ANSWER_BYTES:
-        shown //= 2
-        candidate = render(shown)
-    while shown > 1 and len(json.dumps(candidate).encode()) > ANSWER_BYTES:
-        shown -= 1
-        candidate = render(shown)
-    return candidate
+    """Render the most items that fit within `ANSWER_BYTES`; halving left half the page unused."""
+    low, high = min(1, start_shown), start_shown
+    while low < high:
+        middle = (low + high + 1) // 2
+        if len(json.dumps(render(middle)).encode()) <= ANSWER_BYTES:
+            low = middle
+        else:
+            high = middle - 1
+    return render(low)
 
 
 def grouped_findings(
