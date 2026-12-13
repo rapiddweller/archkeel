@@ -168,6 +168,9 @@ pub(super) fn check_into(id: &str, model: &Model, check: &mut Check) {
             check,
         );
     }
+}
+
+pub(super) fn constants(id: &str, model: &Model, check: &mut Check) {
     for constant in model.declared_constants() {
         if constant.lifecycle.is_some() {
             continue;
@@ -406,6 +409,12 @@ fn check_constant(
             .push("declaration comparison not supported for this language".to_owned());
         return found;
     };
+    if crate::crossing::binding_kind(relation, EntityKind::Constant).is_none() {
+        found
+            .unmeasured
+            .push("constant kind not measured".to_owned());
+        return found;
+    }
     if entity.kind != EntityKind::Constant {
         found.differ(
             "kind",
@@ -414,7 +423,16 @@ fn check_constant(
         );
         return found;
     }
-    match entity.annotation.as_deref() {
+    match entity.annotation.as_deref().or_else(|| {
+        use archkeel_facts::nullable::Literal;
+        match (language, entity.literal.as_ref()?) {
+            (Language::Python, Literal::Bool(_)) => Some("bool"),
+            (Language::Python, Literal::Integer(_)) => Some("int"),
+            (Language::Python, Literal::Float(_)) => Some("float"),
+            (Language::Python, Literal::Text(_)) => Some("str"),
+            _ => None,
+        }
+    }) {
         None => found
             .unmeasured
             .push("annotation missing: constant".to_owned()),

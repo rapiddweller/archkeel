@@ -74,6 +74,8 @@ pub struct Entity {
     pub signature: Option<Signature>,
     /// The measured receiver of a callable.
     pub receiver: Receiver,
+    /// The measured scalar literal of a constant.
+    pub literal: Option<archkeel_facts::nullable::Literal>,
     /// The written annotation.
     pub annotation: Option<String>,
     /// A proved built-in type and the written names that resolve to built-in types.

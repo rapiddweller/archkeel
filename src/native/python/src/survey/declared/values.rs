@@ -9,7 +9,7 @@
 use archkeel_facts::data::ValueData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_facts::nullable::Nullable;
+use archkeel_facts::nullable::{Literal, Nullable};
 use archkeel_facts::vocab::{Area, SymbolCategory};
 use archkeel_facts::{Record, SymbolFact};
 use ruff_python_ast::{Expr, Operator, Stmt};
@@ -263,6 +263,20 @@ fn reexports(
     .collect()
 }
 
+fn literal(value: &Expr) -> Option<Literal> {
+    use ruff_python_ast::Number;
+    match value {
+        Expr::StringLiteral(text) => Some(Literal::Text(text.value.to_str().to_owned())),
+        Expr::BooleanLiteral(item) => Some(Literal::Bool(item.value)),
+        Expr::NumberLiteral(item) => match &item.value {
+            Number::Int(n) => n.as_i64().map(Literal::Integer),
+            Number::Float(n) if n.is_finite() => Some(Literal::Float(*n)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn record(
     scan: &mut Reader<'_, '_>,
     statement: &Stmt,
@@ -283,7 +297,12 @@ fn record(
             }
             SymbolFact::StaticConstant(data)
         }
-        (None, false, _) => SymbolFact::StaticConstant(data),
+        (None, false, _) => {
+            if let Stmt::Assign(node) = statement {
+                data.constant = literal(&node.value).map_or(Nullable::Absent, Nullable::Value);
+            }
+            SymbolFact::StaticConstant(data)
+        }
     };
     let crate::module::Location { line, column, .. } = module.location(statement);
     let id = stable_id(
