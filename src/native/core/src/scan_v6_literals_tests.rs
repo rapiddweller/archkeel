@@ -236,6 +236,29 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
 }
 
 #[test]
+fn valid_operands_keep_the_alias_at_both_ports() {
+    for facade in [false, true] {
+        for module in [".models", "shop.provider.models"] {
+            let union = format!("from {module} import X\nElement: TypeAlias = X | str");
+            check_alias_import("imported-union", &union, "Element", "PASS", facade);
+            let source = format!(
+                "from {module} import Earlier as Model\nElement: TypeAlias = tuple[Model, ...]"
+            );
+            check_alias_import("imported-alias", &source, "Element", "PASS", facade);
+        }
+        for (name, source) in [
+            ("dotted", "import collections.abc\nElement: TypeAlias = collections.abc.Iterable[str]"),
+            ("nested-class-operand", "class Outer:\n    class Inner: pass\nElement: TypeAlias = Outer.Inner | str"),
+            ("prior-alias", "Earlier: TypeAlias = str\nElement: TypeAlias = tuple[Earlier, ...]"),
+            ("builtin", "class Model: pass\nElement: TypeAlias = type[Model] | range | memoryview | ValueError"),
+        ] {
+            check_alias_import(name, source, "Element", "PASS", facade);
+            check_alias_import(name, source, "Other", "FAIL", facade);
+        }
+    }
+}
+
+#[test]
 fn alias_grants_cover_only_proven_local_bindings() {
     for (name, definition, imported, expected) in [
         (
@@ -349,6 +372,12 @@ fn check_alias_import(
     facade: bool,
 ) -> serde_json::Value {
     let repo = fixture_repository(name, "S-python-open-contract");
+    fs::create_dir_all(repo.join("shop/provider")).unwrap();
+    fs::write(
+        repo.join("shop/provider/models.py"),
+        "from typing import TypeAlias\nclass X: pass\nEarlier: TypeAlias = str\n",
+    )
+    .unwrap();
     let mut root = root();
     root["requires"] = json!([]);
     let mut provider = node("provider");
@@ -364,7 +393,6 @@ fn check_alias_import(
     }]);
     let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
     let source = if facade {
-        fs::create_dir_all(repo.join("shop/provider")).unwrap();
         fs::write(repo.join("shop/provider/origin.py"), source).unwrap();
         "from shop.provider.origin import Element, Other\n__all__ = ['Element', 'Other']\n"
             .to_owned()
