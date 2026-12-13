@@ -19,6 +19,8 @@
 .atlas footer { justify-content: center; }
 .atlas svg { width: 100%; flex: 1; min-height: 0; }
 .atlas svg [role="button"] { cursor: pointer; outline: none; }
+.atlas svg [role="button"]:focus-visible > circle:first-of-type { stroke-width: 3px; }
+.atlas .fingerprint text { stroke: none; }
 .atlas svg [role="button"]:is(:focus-visible,:hover) > :is(circle:first-of-type,path) { stroke: var(--focus); }
 .atlas text { fill: var(--ink); font: 600 14px var(--font-mono); paint-order: stroke; stroke: var(--studio-bg); stroke-width: .24em; }
 .atlas aside {
@@ -34,6 +36,7 @@
 }
 .atlas aside button:hover, .atlas aside button[aria-pressed=true] { background: var(--studio-sub); }
 .atlas aside b, .atlas code { font: 13px var(--font-mono); }
+.atlas aside b { flex-shrink: 0; }
 @media (max-width: 760px) {
   .atlas { overflow: auto; }
   .atlas-body { flex-direction: column; flex: none; }
