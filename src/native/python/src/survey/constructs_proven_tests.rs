@@ -73,6 +73,10 @@ fn a_standard_library_name_is_read_but_the_typing_modules_are_not() {
         "from typing_extensions import Foo\nx: Foo\n",
         "from _typeshed import Incomplete\nx: Incomplete\n",
         "from typing import Foo\nx: Foo\n",
+        "from wsgiref.types import WSGIEnvironment\nx: WSGIEnvironment\n",
+        "from wsgiref.types import WSGIApplication\nx: WSGIApplication\n",
+        "import wsgiref.types as wsgi\nx: wsgi.WSGIEnvironment\n",
+        "from json import JSONDecodeError\nx: JSONDecodeError\n",
         "import typing\nx: typing.Foo\n",
     ] {
         assert!(hidden("", page), "{page}");
@@ -119,4 +123,24 @@ fn a_shadowed_typing_module_holds_every_annotation() {
         record.payload(),
         ConstructFact::UnseenForm(data) if data.construct == "any_annotation"
     )));
+}
+
+#[test]
+fn a_trusted_decorator_of_a_source_root_package_is_not_trusted() {
+    let page = "from pydantic.dataclasses import dataclass\n@dataclass\nclass Value: pass\n";
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        (
+            "src/pydantic/dataclasses.py",
+            "from typing import Any\ndef dataclass(cls): return Any\n",
+        ),
+        ("src/app/types.py", page),
+        ("src/app/page.py", USE),
+    ]);
+    assert!(found
+        .constructs
+        .iter()
+        .any(|record| matches!(record.payload(),
+        ConstructFact::UnseenForm(data)
+            if data.owner == "app.page" && data.construct == "any_annotation")));
 }

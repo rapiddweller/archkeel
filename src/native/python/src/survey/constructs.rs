@@ -31,10 +31,10 @@ mod proven;
 #[cfg(test)]
 #[path = "constructs_proven_tests.rs"]
 mod proven_tests;
+#[path = "constructs_read_names.rs"]
+mod read_names;
 #[path = "constructs_records.rs"]
 mod records;
-#[path = "constructs_third_party.rs"]
-mod third_party;
 #[path = "constructs_walk.rs"]
 mod walk;
 
@@ -47,7 +47,7 @@ pub(super) fn collect(
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     all_inputs_read: bool,
-    (shadows, stdlib): (&super::hazards_split::RootShadows, &HashSet<&str>),
+    shadows: &super::hazards_split::RootShadows,
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut records = Vec::new();
@@ -56,6 +56,10 @@ pub(super) fn collect(
     let by_module = shapes::imports_by_module(imports);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
     let checked = std::cell::RefCell::new(HashSet::new());
+    let scanned: HashSet<String> = modules
+        .iter()
+        .map(|module| crate::module::first_part(&module.name).to_owned())
+        .collect();
     let types: Vec<_> = modules
         .iter()
         .zip(binders)
@@ -65,7 +69,7 @@ pub(super) fn collect(
             context,
             shadows,
             checked: &checked,
-            stdlib,
+            scanned: &scanned,
         })
         .collect();
     proven::prove(modules, binders, &types);

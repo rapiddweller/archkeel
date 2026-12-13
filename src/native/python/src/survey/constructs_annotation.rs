@@ -66,13 +66,19 @@ type Bound = (String, String, Option<TextRange>);
 pub(super) struct Types<'a> {
     /// The qualified names that the project proves are no `Any`: classes, aliases, type variables.
     pub(super) checked: &'a RefCell<HashSet<String>>,
-    pub(super) stdlib: &'a HashSet<&'a str>,
     pub(super) names: Names<'a>,
     pub(super) context: &'a crate::survey::declared::Context<'a>,
     pub(super) shadows: &'a crate::survey::hazards_split::RootShadows,
+    /// The first part of the name of each scanned module.
+    pub(super) scanned: &'a HashSet<String>,
 }
 
 impl Types<'_> {
+    /// A source root supplies the package `root`: a scanned module has its name, or a root holds it.
+    pub(super) fn supplied(&self, root: &str) -> bool {
+        self.scanned.contains(root) || self.shadows.shadows(root)
+    }
+
     pub(super) fn binding(&self, expr: &Expr, binders: &Binders) -> Option<String> {
         let root = match expr {
             Expr::Attribute(attr) => &*attr.value,
@@ -117,16 +123,10 @@ impl Types<'_> {
             }
         }
         let root = crate::module::first_part(&target);
-        if self.shadows.shadows(root) {
+        if self.supplied(root) {
             return false;
         }
-        // No name of the standard library is `Any`, but the modules that declare or re-export it.
-        if self.stdlib.contains(root)
-            && !matches!(root, "typing" | "typing_extensions" | "_typeshed")
-        {
-            return true;
-        }
-        if super::third_party::contains(&target) {
+        if super::read_names::contains(&target) {
             return true;
         }
         if shapes::collection(&target).is_some() {

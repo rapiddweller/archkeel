@@ -118,9 +118,13 @@ impl Proof<'_> {
     }
 
     fn is_one_of(&self, expr: &Expr, targets: &[&str]) -> bool {
+        // A source root can supply the package: its `dataclass` is then no trusted decorator.
         self.types
             .binding(expr, self.binders)
-            .is_some_and(|target| targets.contains(&target.as_str()))
+            .is_some_and(|target| {
+                targets.contains(&target.as_str())
+                    && !self.types.supplied(crate::module::first_part(&target))
+            })
     }
 
     fn alias(&self, name: &str, value: &Expr) -> bool {

@@ -50,11 +50,19 @@ impl RootShadows {
             return;
         };
         let (directory, name) = str::rsplit_once(module, '/').unwrap_or(("", module));
-        if !str::is_empty(directory) && !roots.contains(directory) {
+        if str::is_empty(directory) || roots.contains(directory) {
+            let name = str::split_once(name, '.').map_or(name, |(module, _)| module);
+            self.0.insert(name.to_owned());
             return;
         }
-        let name = str::split_once(name, '.').map_or(name, |(module, _)| module);
-        self.0.insert(name.to_owned());
+        // A directory of a root without `__init__.py` is a namespace package: it can supply
+        // the modules below it, so its name is supplied too.
+        let below = roots
+            .iter()
+            .find_map(|root| module.strip_prefix(root.as_str())?.strip_prefix('/'));
+        if let Some(top) = below.and_then(|rest| str::split_once(rest, '/')) {
+            self.0.insert(top.0.to_owned());
+        }
     }
 
     pub(super) fn shadows(&self, module: &str) -> bool {
