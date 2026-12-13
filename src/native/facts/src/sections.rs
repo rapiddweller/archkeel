@@ -116,6 +116,13 @@ impl ImportFact {
     }
 }
 
+impl Record<ImportFact> {
+    /// Complete the import route without replacing its kind or identity.
+    pub fn import_mut(&mut self) -> &mut ImportData {
+        self.data.data_mut()
+    }
+}
+
 section_facts! {
     /// The kinds of the `symbols` section.
     pub enum SymbolFact in Symbols {
@@ -141,6 +148,16 @@ section_facts! {
         Macro(ValueData),
         /// A module-level variable that is not constant (Dart, AD-796).
         Attribute(ValueData),
+    }
+}
+
+impl Record<SymbolFact> {
+    /// Attach signature evidence only to functions and methods.
+    pub fn callable_mut(&mut self) -> Option<&mut CallableData> {
+        match &mut self.data {
+            SymbolFact::Function(call) | SymbolFact::Method(call) => Some(call),
+            _ => None,
+        }
     }
 }
 

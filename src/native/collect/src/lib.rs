@@ -244,7 +244,7 @@ impl LanguagePrepared {
 
     /// Read the language of validated collector facts.
     pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
-        language(reply.reply().facts.profile)
+        language(reply.facts().profile)
     }
 
     /// Read the configuration and contract without running a collector.

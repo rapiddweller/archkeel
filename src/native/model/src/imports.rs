@@ -348,7 +348,7 @@ fn record_unresolved(
     sites: &[resolution::Site<'_>],
     named: &HashSet<(Option<&str>, Vec<&str>)>,
 ) {
-    let data = record.data.data();
+    let data = record.payload().data();
     let source = data.source_module.as_str();
     let site = (Some(source), evidence(record));
     let covered = sites.iter().find(|gap| gap.covers(source, &site.1));
@@ -358,7 +358,7 @@ fn record_unresolved(
         None => &mut found.unknown,
     };
     imports.push(UnresolvedImport {
-        id: record.id.as_str().to_owned(),
+        id: record.fact_id().as_str().to_owned(),
         source: source.to_owned(),
         target: data.target_module.as_str().to_owned(),
         evidence: site.1.into_iter().map(str::to_owned).collect(),
@@ -380,10 +380,10 @@ pub(crate) fn split<'a>(
     let analysis = facts.analysis_capabilities();
     let mut found = Split::default();
     for record in facts.sections.iter().flat_map(records) {
-        let data = record.data.data();
+        let data = record.payload().data();
         if data.fixed_runtime_load {
             found.fixed_runtime_loads.push(FixedRuntimeLoad {
-                import_fact_id: record.id.as_str().to_owned(),
+                import_fact_id: record.fact_id().as_str().to_owned(),
                 source: data.source_module.as_str().to_owned(),
                 target: data.target_module.as_str().to_owned(),
                 evidence: sorted(evidence(record)),
@@ -394,12 +394,12 @@ pub(crate) fn split<'a>(
                 found.names.renamed.insert(symbol.clone());
             }
         }
-        let resolved = match targets.get(record.id.as_str()) {
+        let resolved = match targets.get(record.fact_id().as_str()) {
             Some(Target::Unresolved { .. }) => {
                 record_unresolved(&mut found, record, &sites, &named);
                 continue;
             }
-            _ if matches!(record.data, ImportFact::MacroBody(_)) => {
+            _ if matches!(record.payload(), ImportFact::MacroBody(_)) => {
                 found.macro_bodies.push(MacroBody {
                     source_module: data.source_module.as_str().to_owned(),
                     target_module: data.target_module.as_str().to_owned(),
@@ -415,7 +415,7 @@ pub(crate) fn split<'a>(
         };
         found.imports.push(Import {
             origin_part: None,
-            id: record.id.as_str().to_owned(),
+            id: record.fact_id().as_str().to_owned(),
             declared: false,
             source_module: data.source_module.as_str().to_owned(),
             target_module: data.target_module.as_str().to_owned(),
@@ -425,14 +425,14 @@ pub(crate) fn split<'a>(
             symbol: data.symbol.clone(),
             symbols_known: data.symbols_known,
             inferred_receiver: data.inferred_receiver,
-            call_form: matches!(record.data, ImportFact::DynamicImport(_)),
-            call_by_name: matches!(record.data, ImportFact::DynamicImport(_))
+            call_form: matches!(record.payload(), ImportFact::DynamicImport(_)),
+            call_by_name: matches!(record.payload(), ImportFact::DynamicImport(_))
                 && data.specifier.is_none(),
-            unbound_type: matches!(record.data, ImportFact::ImportType(_))
+            unbound_type: matches!(record.payload(), ImportFact::ImportType(_))
                 && data.binding.is_none(),
-            selected_impl: matches!(record.data, ImportFact::SelectedImpl(_)),
-            reexport: matches!(record.data, ImportFact::Reexport(_)) || data.reexport,
-            published: Published::of(&record.data, analysis),
+            selected_impl: matches!(record.payload(), ImportFact::SelectedImpl(_)),
+            reexport: matches!(record.payload(), ImportFact::Reexport(_)) || data.reexport,
+            published: Published::of(record.payload(), analysis),
             relative: data.relative_level != 0,
             resolved,
             evidence: sorted(evidence(record)),
@@ -455,7 +455,7 @@ pub(crate) fn importers(
             .sections
             .iter()
             .flat_map(records)
-            .map(|record| record.data.data())
+            .map(|record| record.payload().data())
             .filter(|data| {
                 data.source_module.as_str() != module
                     && data.target_module.as_str() == module

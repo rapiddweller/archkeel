@@ -27,13 +27,13 @@ pub(crate) struct View<'a> {
 impl<'a> View<'a> {
     pub(crate) fn new<D: FactData>(record: &'a Record<D>) -> Self {
         View {
-            id: record.id.as_str(),
+            id: record.fact_id().as_str(),
             evidence_class: record.evidence_class,
-            kind: record.data.wire_kind(),
+            kind: record.payload().wire_kind(),
             subjects: &record.subjects,
             evidence_ids: &record.evidence_ids,
             fact_ids: &record.fact_ids,
-            data: record.data.fields(),
+            data: record.payload().fields(),
         }
     }
 

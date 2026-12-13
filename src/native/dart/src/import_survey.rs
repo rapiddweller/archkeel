@@ -281,7 +281,7 @@ pub(crate) fn edge_rows(found: &Survey) -> Vec<String> {
         .imports
         .iter()
         .map(|record| {
-            let data = record.data.data();
+            let data = record.payload().data();
             let verb = if data.reexport { "export" } else { "import" };
             format!(
                 "{} {verb} {}",
@@ -301,8 +301,8 @@ pub(crate) fn edge_rows(found: &Survey) -> Vec<String> {
 pub(crate) fn gap_rows(found: &Survey) -> std::collections::BTreeMap<String, usize> {
     let mut rows = std::collections::BTreeMap::new();
     for record in &found.unknowns {
-        let named = found.named.iter().find(|gap| gap.id == record.id);
-        let key = match (named, &record.data) {
+        let named = found.named.iter().find(|gap| &gap.id == record.fact_id());
+        let key = match (named, record.payload()) {
             (Some(gap), _) => gap.name.as_str().to_owned(),
             (None, GapFact::ExceptionGap { exception, .. }) => exception.as_str().to_owned(),
             (None, _) => "other".to_owned(),

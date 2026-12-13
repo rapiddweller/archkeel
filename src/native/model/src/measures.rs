@@ -114,7 +114,7 @@ pub fn measure_facts(facts: &Facts) -> Option<Measures> {
     let mut proven = std::collections::HashMap::<&str, u64>::new();
     for section in &facts.sections {
         if let Section::Calls(calls) = section {
-            for data in calls.iter().filter_map(|call| match &call.data {
+            for data in calls.iter().filter_map(|call| match call.payload() {
                 CallFact::Calls(data)
                     if data.status == Status::Resolved && !data.targets.is_empty() =>
                 {

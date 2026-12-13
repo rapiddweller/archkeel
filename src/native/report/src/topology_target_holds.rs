@@ -23,7 +23,7 @@ pub(super) fn raw_ids<'a>(
                 .flat_map(move |section| match section {
                     Section::Imports(records) => records
                         .iter()
-                        .map(|record| (*part, record.id.as_str()))
+                        .map(|record| (*part, record.fact_id().as_str()))
                         .collect::<Vec<_>>(),
                     _ => Vec::new(),
                 })
@@ -96,18 +96,19 @@ pub(super) fn add_unresolved(
         });
         for record in records {
             let target = match context.2 {
-                None => targets.get(record.id.as_str()).copied(),
+                None => targets.get(record.fact_id().as_str()).copied(),
                 Some(graph) => {
-                    part.and_then(|part| graph.target_of_import(part, record.id.as_str()))
+                    part.and_then(|part| graph.target_of_import(part, record.fact_id().as_str()))
                 }
             };
             if let (Some(graph), None) = (context.2, target) {
-                missing
-                    .0
-                    .insert(format!("unknown import target: {}", record.id.as_str()));
+                missing.0.insert(format!(
+                    "unknown import target: {}",
+                    record.fact_id().as_str()
+                ));
                 missing.1.push(target_hold(
-                    record.id.as_str(),
-                    record.data.data().source_module.as_str(),
+                    record.fact_id().as_str(),
+                    record.payload().data().source_module.as_str(),
                     *part,
                     record.evidence_ids.iter().map(|id| id.as_str()),
                     graph,
@@ -117,7 +118,7 @@ pub(super) fn add_unresolved(
             if !matches!(target, Some(Target::Unresolved { .. })) {
                 continue;
             }
-            let data = record.data.data();
+            let data = record.payload().data();
             add(
                 buckets,
                 (
@@ -126,7 +127,7 @@ pub(super) fn add_unresolved(
                     Resolution::Unresolved,
                     None,
                 ),
-                record.id.as_str(),
+                record.fact_id().as_str(),
                 record.evidence_ids.iter().map(|id| id.as_str()),
                 context,
                 None,

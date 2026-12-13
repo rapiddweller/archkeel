@@ -110,7 +110,8 @@ pub(crate) fn discovery_gaps(
     }
     let (_, sdk_gaps, _) = sdk_support(discovery.sdk_state, discovery.sdk.as_deref());
     for record in sdk_gaps {
-        gaps.entry(record.id.as_str().to_owned()).or_insert(record);
+        gaps.entry(record.fact_id().as_str().to_owned())
+            .or_insert(record);
     }
 }
 

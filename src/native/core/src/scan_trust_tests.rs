@@ -53,14 +53,13 @@ fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
     });
     let live = archkeel_store::ingest_typed(reply).unwrap();
     assert!(live.linked());
-    let standard =
-        archkeel_store::standard_library(&live.reply().facts.validation.standard_library)
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
+    let standard = archkeel_store::standard_library(&live.facts().validation.standard_library)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     let settings = archkeel_model::Settings::new(
         "app".to_owned(),
-        live.reply().facts.profile.as_str().to_owned(),
+        live.facts().profile.as_str().to_owned(),
         standard,
     )
     .with_producer(archkeel_model::Producer::Trusted);
@@ -291,10 +290,7 @@ fn the_in_process_trust_refuses_a_reply_of_another_profile_with_the_adapter_of_t
         }
         facts["capabilities"]["sections"] = json!(kept);
     });
-    assert_eq!(
-        foreign.reply().facts.adapter.name,
-        "archkeel-typescript-imports"
-    );
+    assert_eq!(foreign.facts().adapter.name, "archkeel-typescript-imports");
     let gap = linked_trust(
         "archkeel-typescript-imports",
         Default::default(),

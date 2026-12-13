@@ -42,7 +42,7 @@ fn collection_gap(module: &str, evidence: Vec<EvidenceId>) -> Record<GapFact> {
 fn only_the_declared_gap_stops_covering_an_unresolved_import() {
     let (mut reply, _, module, evidence) = unresolved().expect("the golden reply");
     let site = gap(&module, evidence, None);
-    let id = site.id.clone();
+    let id = site.fact_id().clone();
     reply.facts.coverage.gaps = vec![site];
     let marks = reply.facts.profile.target_marks();
     let other = split(&reply.facts, marks, ["UNKNOWN-other"].into_iter());
@@ -74,7 +74,7 @@ fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_names_a_cited_
                 .len(),
             unknown,
             "{:?}",
-            site.data
+            site.payload()
         );
     }
 }
@@ -127,7 +127,7 @@ fn a_gap_with_an_effect_names_an_unresolved_import_only_when_the_effect_covers_i
                 .len(),
             unknown,
             "{:?}",
-            site.data
+            site.payload()
         );
     }
 }

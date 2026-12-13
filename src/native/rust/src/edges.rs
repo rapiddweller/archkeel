@@ -319,9 +319,9 @@ impl Builder {
             Some(name) => with_name(record, name),
             None => record,
         };
-        record.data.data_mut().published_as =
+        record.import_mut().published_as =
             index.and_then(|index| published(index, from.module, reference));
-        record.data.data_mut().other_crate = other_crate.then_some(true);
+        record.import_mut().other_crate = other_crate.then_some(true);
         self.imports.push(record);
         self.ended += 1;
     }

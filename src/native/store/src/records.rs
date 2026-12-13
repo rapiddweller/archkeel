@@ -303,14 +303,15 @@ impl Pass<'_> {
         let named_routes = crate::validation::named_routes(self.facts);
         if named_routes {
             let sites = sections.iter().filter_map(GapFact::records).flatten();
-            for gap in sites.filter(|gap| matches!(gap.data, GapFact::SourceResolutionGap(_))) {
+            for gap in sites.filter(|gap| matches!(gap.payload(), GapFact::SourceResolutionGap(_)))
+            {
                 self.modules.pair_site(gap)?;
             }
         }
         for gap in &self.facts.coverage.gaps {
             let view = View::new(gap);
             envelope_class(&Section::Unknowns(Vec::new()), view.evidence_class)?;
-            let place = self.places.get(gap.id.as_str());
+            let place = self.places.get(gap.fact_id().as_str());
             let same = place.is_some_and(|(section, index)| match &sections[*section] {
                 Section::Unknowns(records) => records.get(*index) == Some(gap),
                 _ => false,
@@ -319,7 +320,7 @@ impl Pass<'_> {
                 return Err("coverage gap must reference its source UNKNOWN record".to_owned());
             }
             if named_routes
-                && matches!(&gap.data, GapFact::CollectionGap(data)
+                && matches!(gap.payload(), GapFact::CollectionGap(data)
                 if data.resolution_dimension == Some(ResolutionDimension::RuntimeEffects))
             {
                 self.modules.pair_site(gap)?;

@@ -43,8 +43,10 @@ fn shape_links(shape: &TypeShape, symbols: &Symbols<'_>) -> bool {
             .as_ref()
             .and_then(|id| symbols.get(id))
             .is_some_and(|row| {
-                matches!(row.data, SymbolFact::Class(_) | SymbolFact::TypeAlias(_))
-                    && row.data.fields().qualified_name == Some(target.as_str())
+                matches!(
+                    row.payload(),
+                    SymbolFact::Class(_) | SymbolFact::TypeAlias(_)
+                ) && row.payload().fields().qualified_name == Some(target.as_str())
                     && !row.evidence_ids.is_empty()
             }),
         TypeShape::Named { .. } => true,

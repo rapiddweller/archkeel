@@ -349,7 +349,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex. The architect approved access to ProcessLaunch, HttpGetRoute, HttpGet to read connector evidence in 5.0 (AD-2415).",
+      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex. The architect approved access to ProcessLaunch, HttpGetRoute, HttpGet to read connector evidence in 5.0 (AD-2415). Read identifier text for evidence references.",
       "decided_by": "agent",
       "through": [
         "public.evidence_id",
@@ -366,8 +366,16 @@
           "members": []
         },
         {
+          "type": "EvidenceId",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "FactId",
-          "members": []
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "Facts",
@@ -419,7 +427,11 @@
         },
         {
           "type": "Record",
-          "members": []
+          "members": [
+            "fact_id",
+            "kind",
+            "payload"
+          ]
         },
         {
           "type": "Reply",
@@ -605,7 +617,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "core validates a collector reply once through the store: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere.",
+      "rationale": "core validates a collector reply once through the store: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere. Read admitted facts with their origin for Explorer.",
       "decided_by": "agent",
       "through": [
         "public.ingest_reply",
@@ -618,7 +630,9 @@
         {
           "type": "Ingested",
           "members": [
-            "reply"
+            "facts",
+            "facts_with_origin",
+            "linked"
           ]
         }
       ]

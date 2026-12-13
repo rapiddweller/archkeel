@@ -169,18 +169,19 @@ impl RustInputs {
         let Some(facts) = facts else {
             return Ok((reply, CollectionState::NotRequested));
         };
+        let collection = reply.collection_mut();
         let (mut calls, configured) = rustc_facts::read_indirect(
             facts.receipts.as_ref(),
-            &reply.facts,
+            collection,
             std::path::Path::new(&request.snapshot.root),
             &verified_analysis,
         );
         calls.complete &= self.single_workspace;
-        if let Some(written) = reply.facts.written_sites.as_mut() {
+        if let Some(written) = collection.written_sites.as_mut() {
             written.complete &= self.single_workspace;
             crate::rustc_facts_windowed::drop_windowed(
                 written,
-                &reply.facts.evidence,
+                &collection.evidence,
                 &calls,
                 &configured,
             );
@@ -197,7 +198,7 @@ impl RustInputs {
         } else {
             CollectionState::Partial
         };
-        reply.facts.indirect_calls = Some(calls);
+        collection.indirect_calls = Some(calls);
         Ok((reply, windows))
     }
 }

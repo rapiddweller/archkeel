@@ -123,10 +123,10 @@ fn a_decoded_reply_is_unlinked_and_cannot_carry_written_sites() {
         .remove("scope_premise");
     let decoded = archkeel_store::ingest_reply(&compressed(&bare), 1 << 26).unwrap();
     assert!(!decoded.linked());
-    assert!(decoded.reply().facts.written_sites.is_none());
+    assert!(decoded.facts().written_sites.is_none());
     let mut carrying = bare.clone();
     carrying["facts"]["written_sites"] =
-        serde_json::to_value(live.reply().facts.written_sites.as_ref().unwrap()).unwrap();
+        serde_json::to_value(live.facts().written_sites.as_ref().unwrap()).unwrap();
     assert!(archkeel_store::ingest_reply(&compressed(&carrying), 1 << 26).is_err());
     let mut bad_scope = bare;
     bad_scope["facts"]["scope_premise"] = serde_json::json!(42);
@@ -158,7 +158,7 @@ fn written_sites_must_cite_existing_evidence() {
         ..Default::default()
     });
     let valid = archkeel_store::ingest_typed(reply.clone()).unwrap();
-    assert!(!valid.reply().facts.written_sites.as_ref().unwrap().complete);
+    assert!(!valid.facts().written_sites.as_ref().unwrap().complete);
     reply.facts.written_sites.as_mut().unwrap().configurations[0].sites[0].evidence =
         "EVD-not-present".to_owned();
     let expected = "dangling source evidence reference: EVD-not-present";
@@ -199,15 +199,15 @@ fn the_native_workspace_collects_without_a_shell_reply() {
     let scanned = scan(&identity, 1 << 26).unwrap();
     assert_eq!(scanned.profile, Profile::Rust);
     // Missing compiler facts leave a typed inventory gap.
-    let facts = &scanned.reply.reply().facts;
+    let facts = scanned.reply.facts();
     assert!(facts.scope_premise.is_some());
     let written = facts.written_sites.as_ref().unwrap();
     assert!(!written.complete);
     assert!(written.unavailable.is_some());
     assert!(
-        scanned.reply.reply().facts.files.len() > 200,
+        scanned.reply.facts().files.len() > 200,
         "{} files",
-        scanned.reply.reply().facts.files.len()
+        scanned.reply.facts().files.len()
     );
     equal(&serde_json::to_vec(&scanned.request).unwrap());
 }
@@ -242,7 +242,7 @@ fn hostile_gap(text: &str, reason: &str) {
     fs::write(&source, text).unwrap();
     equal(&payload);
     let collected = run::collect(Profile::Rust, &payload).unwrap();
-    let coverage = &collected.reply().facts.coverage;
+    let coverage = &collected.facts().coverage;
     assert!(!coverage.full_scope);
     assert!(coverage.gaps.iter().any(|gap| gap.title.contains(reason)));
 }

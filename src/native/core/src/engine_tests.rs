@@ -239,10 +239,8 @@ pub(crate) fn golden_reply_with(change: impl FnOnce(&mut Value)) -> Vec<u8> {
 
 /// The profile of the frozen reply, read from the reply (the sources name no language).
 pub(crate) fn golden_profile() -> String {
-    archkeel_store::ingest_reply(&golden_reply(), LIMIT).map_or_else(
-        |_| String::new(),
-        |r| r.reply().facts.profile.as_str().to_owned(),
-    )
+    archkeel_store::ingest_reply(&golden_reply(), LIMIT)
+        .map_or_else(|_| String::new(), |r| r.facts().profile.as_str().to_owned())
 }
 
 fn ingest(engine: &mut Engine) -> Answer {

@@ -9,12 +9,10 @@ use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
 
-use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
-use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::Request;
-use archkeel_facts::{CallFact, CommonData, GapFact, IntoSection, Section};
+use archkeel_facts::{CallFact, CommonData, IntoSection};
 
 /// The test features of the linked collectors. A build with one cannot give an accepted reply.
 pub(crate) fn test_features() -> &'static [&'static str] {
@@ -116,8 +114,8 @@ impl Ready {
         explorer: bool,
     ) -> Result<Reply, String> {
         let (mut reply, producer_windows, source_calls) = self.raw(profile, request, explorer)?;
-        let incomplete_windows = mark_ambiguity(&mut reply.facts);
-        let facts = &mut reply.facts;
+        let facts = reply.collection_mut();
+        let incomplete_windows = facts.mark_ambiguity();
         let source = if facts.coverage.full_scope {
             CollectionState::Complete
         } else {
@@ -238,7 +236,7 @@ pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> R
             .iter()
             .filter_map(CallFact::records)
             .flatten()
-            .any(|row| row.data.data().written_target.is_some())
+            .any(|row| row.payload().data().written_target.is_some())
     {
         return Err("unregistered written call target".to_owned());
     }
@@ -248,55 +246,6 @@ pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> R
         Profile::Rust => archkeel_rust_collector::check(facts, snapshot),
         Profile::TypeScript => Ok(()),
     }
-}
-
-fn mark_ambiguity(facts: &mut Facts) -> bool {
-    let gaps = facts
-        .coverage
-        .gaps
-        .iter_mut()
-        .chain(facts.sections.iter_mut().flat_map(|section| match section {
-            Section::Unknowns(gaps) => gaps.as_mut_slice(),
-            _ => &mut [],
-        }));
-    let mut incomplete = false;
-    RuntimeSite::mark_copies(gaps.filter_map(|gap| {
-        let data = match &mut gap.data {
-            GapFact::CollectionGap(data)
-            | GapFact::SourceResolutionGap(data)
-            | GapFact::DynamicImportLimit(data)
-            | GapFact::PrivateAttributeAccessLimit(data)
-            | GapFact::ExceptionGap { data, .. } => data,
-        };
-        incomplete |= data.window_inventory_incomplete;
-        Some((
-            gap.evidence_ids
-                .first()
-                .map_or_else(|| gap.id.as_str(), |id| id.as_str()),
-            data.runtime_site_kind?,
-            data.runtime_site.as_mut()?,
-        ))
-    }));
-    let page_writes = facts.page_loads.iter_mut().flatten().flat_map(|load| {
-        let writes = match &mut load.target {
-            PageLoadTarget::File { outside_writes, .. } => outside_writes.as_mut_slice(),
-            PageLoadTarget::Inline { writes } => writes.as_mut_slice(),
-            PageLoadTarget::Unresolved(_) => {
-                incomplete = true;
-                &mut []
-            }
-        };
-        incomplete |= writes.iter().any(|write| write.site.is_none());
-        writes
-    });
-    RuntimeSite::mark_copies(page_writes.filter_map(|write| {
-        Some((
-            write.id.as_str(),
-            RuntimeSiteKind::TypescriptOutsideScript,
-            write.site.as_mut()?,
-        ))
-    }));
-    incomplete
 }
 
 #[cfg(test)]

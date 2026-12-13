@@ -32,7 +32,7 @@ fn list(facts: &Collected) -> Vec<String> {
     let mut found: Vec<String> = facts
         .symbols
         .iter()
-        .map(|record| match &record.data {
+        .map(|record| match record.payload() {
             SymbolFact::Class(data) => {
                 let vis = &data.visibility_detail.kind;
                 format!("class {} {vis}", data.qualified_name)
@@ -85,7 +85,7 @@ fn the_spelling_of_a_restricted_visibility_is_kept() {
     let mut spellings: Vec<&str> = facts
         .symbols
         .iter()
-        .filter_map(|record| match &record.data {
+        .filter_map(|record| match record.payload() {
             SymbolFact::Function(data) => Some(data.visibility_detail.spelling.as_str()),
             _ => None,
         })
@@ -122,18 +122,18 @@ fn a_method_has_its_type_as_parent_and_the_type_lists_it() {
     let ids: std::collections::BTreeMap<&str, &str> = facts
         .symbols
         .iter()
-        .map(|record| (record.title.as_str(), record.id.as_str()))
+        .map(|record| (record.title.as_str(), record.fact_id().as_str()))
         .collect();
     let holder = ids["ns.a.T declaration"];
     let mut kinds = Vec::new();
     for record in &facts.symbols {
-        if let SymbolFact::Method(data) = &record.data {
+        if let SymbolFact::Method(data) = record.payload() {
             let parent = data.lexical_parent_id.as_ref().map(|id| id.as_str());
             assert_eq!(parent, Some(holder));
             assert_eq!(data.parent.as_deref(), Some("ns.a.T"));
             kinds.push(format!("{:?}", data.method_kind));
         }
-        if let SymbolFact::Class(data) = &record.data {
+        if let SymbolFact::Class(data) = record.payload() {
             let methods = &data.member_inventories[1];
             assert_eq!(methods.definition_ids.len(), 2);
             assert_eq!(
@@ -217,7 +217,7 @@ fn a_name_that_two_items_share_is_not_unique() {
     let unique: Vec<(String, bool)> = facts
         .symbols
         .iter()
-        .filter_map(|record| match &record.data {
+        .filter_map(|record| match record.payload() {
             SymbolFact::Function(data) => Some((
                 data.name.clone(),
                 data.source_binding_unique.unwrap_or(false),
@@ -296,7 +296,7 @@ fn module_files_and_edges_use_the_package_of_their_rust_module() {
         ]
     );
     for import in &facts.imports {
-        let data = import.data.data();
+        let data = import.payload().data();
         for (module, package) in [
             (data.source_module.as_str(), data.source_package.as_str()),
             (data.target_module.as_str(), data.target_package.as_str()),
@@ -312,7 +312,7 @@ fn module_files_and_edges_use_the_package_of_their_rust_module() {
         }
     }
     for symbol in &facts.symbols {
-        if let archkeel_facts::SymbolFact::Function(data) = &symbol.data {
+        if let archkeel_facts::SymbolFact::Function(data) = symbol.payload() {
             let file = facts
                 .head
                 .files
@@ -371,7 +371,7 @@ pub struct Pair(pub i32, i32);
     let order = facts
         .symbols
         .iter()
-        .find_map(|r| match &r.data {
+        .find_map(|r| match r.payload() {
             SymbolFact::Class(c) if c.name == "Order" => Some(c),
             _ => None,
         })
@@ -406,7 +406,7 @@ pub struct Pair(pub i32, i32);
     let pair = facts
         .symbols
         .iter()
-        .find_map(|r| match &r.data {
+        .find_map(|r| match r.payload() {
             SymbolFact::Class(c) if c.name == "Pair" => Some(c),
             _ => None,
         })
@@ -419,7 +419,7 @@ pub struct Pair(pub i32, i32);
     assert_eq!(pair_inv.status, InventoryStatus::Partial);
 
     for r in &facts.symbols {
-        if let SymbolFact::Method(m) = &r.data {
+        if let SymbolFact::Method(m) = r.payload() {
             if m.name == "total" {
                 assert_eq!(m.receiver_parameter, Nullable::Value("self".to_owned()));
             } else if m.name == "empty" {

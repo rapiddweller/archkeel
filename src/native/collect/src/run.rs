@@ -113,7 +113,7 @@ where
                 let dirty = self.request.snapshot.dirty.clone();
                 let scope = self.request.scope.clone();
                 let reply = produce(self.request)?;
-                let source = reply.facts.source();
+                let source = reply.observations().source();
                 if source.git_head != git_head || source.dirty != dirty {
                     return Err("the reply names another snapshot".to_owned());
                 }
@@ -121,7 +121,7 @@ where
                     return Err("the reply names another scope".to_owned());
                 }
                 if reply
-                    .facts
+                    .observations()
                     .scope_paths()
                     .any(|file| !within_scope(Request::<R, S>::roots(&scope), file))
                 {
@@ -182,7 +182,7 @@ pub(crate) fn collect_timed<F: StoreFacts + Send>(
         )
     })?;
     let ingested = isolated(move || {
-        check(&ingested.reply().facts)?;
+        check(ingested.facts())?;
         Ok::<_, String>(ingested)
     })?
     .map_err(|reason| {
@@ -357,9 +357,9 @@ mod source_port_tests {
             .collect(None, move |_| Ok(reply), |_| Ok(()))
             .unwrap();
         assert!(stored.linked());
-        assert_eq!(stored.reply().facts.sources.len(), 1);
+        assert_eq!(stored.facts().sources.len(), 1);
         assert_eq!(
-            stored.reply().facts.entities[0].source_id.as_str(),
+            stored.facts().entities[0].source_id.as_str(),
             "FILE-manifest"
         );
         let mut partial = stored.reply().clone();
@@ -383,7 +383,7 @@ mod source_port_tests {
         let (stored_partial, _, _) = Prepared::new(request.clone())
             .collect(None, move |_| Ok(partial), |_| Ok(()))
             .expect("a valid partial scope must remain usable");
-        assert!(!stored_partial.reply().facts.coverage.full_scope);
+        assert!(!stored_partial.facts().coverage.full_scope);
         let mut invalid = request;
         invalid.scope.roots.clear();
         let refusal = Prepared::new(invalid)

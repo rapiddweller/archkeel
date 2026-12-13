@@ -464,7 +464,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides. Read identifier text for source and call checks. Mark duplicate sites before admission.",
       "decided_by": "agent",
       "through": [
         "public.sha256_hex",
@@ -542,15 +542,21 @@
         },
         {
           "type": "EvidenceId",
-          "members": []
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "FactId",
-          "members": []
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "Facts",
-          "members": []
+          "members": [
+            "mark_ambiguity"
+          ]
         },
         {
           "type": "FactsRefusal",
@@ -609,6 +615,12 @@
           "members": []
         },
         {
+          "type": "ModuleName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "Nullable",
           "members": []
         },
@@ -658,7 +670,10 @@
         },
         {
           "type": "Record",
-          "members": []
+          "members": [
+            "fact_id",
+            "payload"
+          ]
         },
         {
           "type": "RefusalCause",
@@ -666,7 +681,10 @@
         },
         {
           "type": "Reply",
-          "members": []
+          "members": [
+            "collection_mut",
+            "observations"
+          ]
         },
         {
           "type": "Request",
@@ -787,7 +805,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "Validate the typed reply of the linked collector once, as a reply of bytes is validated (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "Validate the typed reply of the linked collector once, as a reply of bytes is validated (AD-406). DRAFT by intent; the architect decides. Read admitted facts without the wire envelope.",
       "through": [
         "public.ingest_typed"
       ],
@@ -795,6 +813,7 @@
         {
           "type": "Ingested",
           "members": [
+            "facts",
             "reply"
           ]
         },

@@ -199,7 +199,7 @@ fn extra_part(
     let path = contract
         .map(|(path, _)| path)
         .unwrap_or_else(|| NODE_FILE.to_owned());
-    let target = reply.reply().facts.runtime.target_description.clone();
+    let target = reply.facts().runtime.target_description.clone();
     let trust = linked_trust(
         collector,
         shared_file_sizes,

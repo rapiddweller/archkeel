@@ -3579,7 +3579,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed evidence with shared identities and the class exports of the selected library version.",
+      "rationale": "Build typed evidence with shared identities and the class exports of the selected library version. Read identifier text for evidence links and module ownership.",
       "decided_by": "agent",
       "through": [
         "public.evidence_id",
@@ -3639,8 +3639,20 @@
           "members": []
         },
         {
+          "type": "EvidenceId",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "FactData",
           "members": []
+        },
+        {
+          "type": "FactId",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "Facts",
@@ -3711,8 +3723,20 @@
           "members": []
         },
         {
+          "type": "ModuleName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "Nullable",
           "members": []
+        },
+        {
+          "type": "PackageName",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "Parameter",
@@ -3724,7 +3748,11 @@
         },
         {
           "type": "Record",
-          "members": []
+          "members": [
+            "fact_id",
+            "kind",
+            "payload"
+          ]
         },
         {
           "type": "ReferenceData",
@@ -3830,7 +3858,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "model validates a collector reply once through the store: standard_library.",
+      "rationale": "model validates a collector reply once through the store: standard_library. Read admitted facts without the wire envelope.",
       "decided_by": "agent",
       "through": [
         "public.standard_library"
@@ -3840,8 +3868,8 @@
           "type": "Ingested",
           "members": [
             "analysis_capabilities",
-            "linked",
-            "reply"
+            "facts",
+            "linked"
           ]
         }
       ]

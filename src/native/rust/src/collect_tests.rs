@@ -61,7 +61,12 @@ fn workspace(app_source: &str) -> Collected {
 
 /// The record of a dependency that a manifest declares: its path is `<section>: <name>`.
 pub(crate) fn is_declared(record: &Record<ImportFact>) -> bool {
-    let specifier = record.data.data().specifier.clone().unwrap_or_default();
+    let specifier = record
+        .payload()
+        .data()
+        .specifier
+        .clone()
+        .unwrap_or_default();
     specifier.contains("dependencies: ")
 }
 
@@ -71,7 +76,7 @@ fn source_targets(facts: &Collected) -> Vec<&Target> {
         .imports
         .iter()
         .filter(|record| is_declared(record))
-        .map(|record| record.id.as_str())
+        .map(|record| record.fact_id().as_str())
         .collect();
     let targets = facts.head.imports.iter();
     targets
@@ -85,7 +90,7 @@ fn edges(facts: &Collected) -> Vec<(String, String)> {
         .iter()
         .filter(|record| !is_declared(record))
         .map(|r| {
-            let data = r.data.data();
+            let data = r.payload().data();
             let specifier = data.specifier.clone().unwrap_or_default();
             (
                 format!("{:?}", data.source_module.as_str()),
@@ -110,7 +115,7 @@ fn a_path_to_another_crate_of_the_workspace_is_a_local_edge_to_its_root_module()
     assert_eq!(reasons(&facts), Vec::<&str>::new());
     assert_eq!(source_targets(&facts).len(), 1);
     for import in &facts.imports {
-        let data = import.data.data();
+        let data = import.payload().data();
         if data.target_module.as_str() == "ns.base_crate" {
             assert_eq!(data.target_package.as_str(), "ns.base_crate");
             assert_eq!(data.source_package.as_str(), "ns.app");
@@ -262,7 +267,7 @@ fn a_declared_dependency_is_an_edge_of_its_crate_with_the_line_of_the_manifest()
         .iter()
         .filter(|record| is_declared(record))
         .map(|record| {
-            let data = record.data.data();
+            let data = record.payload().data();
             let evidence = &record.evidence_ids[0];
             let cited = facts
                 .evidence
@@ -394,7 +399,7 @@ fn a_request_that_keeps_test_targets_still_excludes_proven_test_only_modules() {
     let specifiers: Vec<String> = facts
         .imports
         .iter()
-        .filter_map(|record| record.data.data().specifier.clone())
+        .filter_map(|record| record.payload().data().specifier.clone())
         .collect();
     assert!(specifiers
         .iter()
@@ -480,7 +485,7 @@ fn an_integration_test_target_is_a_crate_root_with_its_modules_and_edges() {
     let sources: BTreeSet<&str> = facts
         .imports
         .iter()
-        .map(|record| record.data.data().source_module.as_str())
+        .map(|record| record.payload().data().source_module.as_str())
         .collect();
     assert!(sources.contains("ns.a.test_it.helper"), "{sources:?}");
     assert!(sources.contains("ns.a.bench_b"), "{sources:?}");

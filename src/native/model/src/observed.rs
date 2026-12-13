@@ -257,9 +257,9 @@ pub(crate) fn observed(
             .flatten()
     };
     let dynamic_imports = unknowns()
-        .filter_map(|record| match &record.data {
+        .filter_map(|record| match record.payload() {
             GapFact::DynamicImportLimit(data) => Some(Dynamic {
-                id: record.id.as_str().to_owned(),
+                id: record.fact_id().as_str().to_owned(),
                 source: data.source_module.as_ref().map(|m| m.as_str().to_owned()),
                 type_checking: data.under_type_checking,
             }),
@@ -275,7 +275,7 @@ pub(crate) fn observed(
             .into_iter()
             .collect(),
         profile_limits: facts.profile_limits,
-        named_sites: named_sites(unknowns().map(|gap| &gap.data)),
+        named_sites: named_sites(unknowns().map(|gap| gap.payload())),
         scope_premise: facts.scope_premise.clone(),
         page_loads: facts.page_loads.clone(),
         rust_indirect_calls: facts.indirect_calls.clone(),
@@ -293,14 +293,14 @@ pub(crate) fn observed(
             .iter()
             .filter(|gap| {
                 matches!(
-                    data_of(&gap.data)
+                    data_of(gap.payload())
                         .trojan_horse
                         .as_ref()
                         .and_then(|site| site.form),
                     Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
                 )
             })
-            .map(|gap| gap.id.as_str().to_owned())
+            .map(|gap| gap.fact_id().as_str().to_owned())
             .collect(),
         constructs: facts
             .capabilities
@@ -343,14 +343,14 @@ fn pair_gaps(facts: &Facts, classes: &[Class]) -> Vec<ObservedPairGap> {
         .zip(classes)
         .filter(|(_, class)| **class == Class::Pair)
         .filter_map(|(gap, _)| {
-            let data = data_of(&gap.data);
+            let data = data_of(gap.payload());
             Some(ObservedPairGap {
                 source: data.source_module.as_ref()?.as_str().to_owned(),
                 target: data.module.as_ref()?.as_str().to_owned(),
                 dispatch: data.dispatch,
-                execution: execution_only(&gap.data),
+                execution: execution_only(gap.payload()),
                 no_name_route: data.no_name_route,
-                id: gap.id.as_str().to_owned(),
+                id: gap.fact_id().as_str().to_owned(),
                 module_cycle: None,
             })
         })

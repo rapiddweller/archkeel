@@ -97,7 +97,8 @@ impl Builder {
         for module in modules {
             self.unresolved_code_calls(module, &covered);
         }
-        self.calls.sort_by(|left, right| left.id.cmp(&right.id));
+        self.calls
+            .sort_by(|left, right| left.fact_id().cmp(right.fact_id()));
     }
 
     fn unresolved_code_calls(&mut self, module: &Module, covered: &BTreeSet<SiteKey<'_>>) {
@@ -112,7 +113,7 @@ impl Builder {
     fn compiler_endpoints(&self) -> BTreeMap<Anchor<'_>, Option<Endpoint>> {
         let mut endpoints = BTreeMap::new();
         for row in &self.symbols {
-            let (SymbolFact::Function(data) | SymbolFact::Method(data)) = &row.data else {
+            let (SymbolFact::Function(data) | SymbolFact::Method(data)) = row.payload() else {
                 continue;
             };
             let Some(place) = row
@@ -132,7 +133,7 @@ impl Builder {
                 .entry(key)
                 .and_modify(|entry| *entry = None)
                 .or_insert(Some(Endpoint {
-                    id: row.id.clone(),
+                    id: row.fact_id().clone(),
                     module: data.module.clone(),
                     qualified: data.qualified_name.clone(),
                     body_end: data.body_end_line.unwrap_or(place.line),

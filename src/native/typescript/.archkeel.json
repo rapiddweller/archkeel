@@ -118,7 +118,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features. The architect approved access to HttpGet to publish connector evidence in 5.0 (AD-2415).",
+      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features. The architect approved access to HttpGet to publish connector evidence in 5.0 (AD-2415). Read identifier text for script and module identities.",
       "decided_by": "agent",
       "through": [
         "public.inside",
@@ -153,6 +153,12 @@
         {
           "type": "Declared",
           "members": []
+        },
+        {
+          "type": "EvidenceId",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "FactData",
@@ -211,12 +217,24 @@
           "members": []
         },
         {
+          "type": "ModuleName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "Nullable",
           "members": []
         },
         {
           "type": "OperationAnchor",
           "members": []
+        },
+        {
+          "type": "PackageName",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "PageWrite",
@@ -232,7 +250,10 @@
         },
         {
           "type": "Record",
-          "members": []
+          "members": [
+            "fact_id",
+            "payload"
+          ]
         },
         {
           "type": "Reply",

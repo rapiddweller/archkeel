@@ -59,7 +59,7 @@ fn lexical_and_conditional_calls_do_not_get_targets() {
     let calls: Vec<&CallData> = result
         .calls
         .iter()
-        .filter_map(|row| match &row.data {
+        .filter_map(|row| match row.payload() {
             CallFact::Calls(call) => Some(call),
             _ => None,
         })
@@ -175,7 +175,7 @@ fn relative_module_calls_need_one_unshadowed_binding() {
     let calls: Vec<_> = result
         .calls
         .iter()
-        .filter_map(|row| match &row.data {
+        .filter_map(|row| match row.payload() {
             CallFact::Calls(call) => Some(call),
             _ => None,
         })

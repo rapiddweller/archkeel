@@ -41,7 +41,7 @@ fn add_python_class(
         .find_map(|section| match section {
             Section::Symbols(records) => records
                 .iter()
-                .find(|record| matches!(record.data, archkeel_facts::SymbolFact::Class(_)))
+                .find(|record| matches!(record.payload(), archkeel_facts::SymbolFact::Class(_)))
                 .cloned(),
             _ => None,
         })
@@ -85,7 +85,7 @@ fn add_python_fn(
         .find_map(|section| match section {
             Section::Symbols(records) => records
                 .iter()
-                .find(|record| matches!(record.data, archkeel_facts::SymbolFact::Function(_)))
+                .find(|record| matches!(record.payload(), archkeel_facts::SymbolFact::Function(_)))
                 .cloned(),
             _ => None,
         })

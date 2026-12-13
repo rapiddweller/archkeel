@@ -48,7 +48,7 @@ fn read(base: &[u8], candidate: Option<&Ingested>, shared: Shared) -> Result<(),
     if let Some(gap) = trust.gap {
         return Err(gap);
     }
-    let profile = |reply: &Ingested| reply.reply().facts.profile.as_str();
+    let profile = |reply: &Ingested| reply.facts().profile.as_str();
     same_profile(Some(profile(&reply)), candidate.map(profile))?;
     let settings = settings_of(trust.settings, &shared.input, shared.roots);
     // The base has the contract bytes of the candidate, so the frame already names a contract

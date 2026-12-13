@@ -138,7 +138,7 @@ pub(crate) fn measure<'a>(
 ) -> Vec<Connector> {
     let parts: BTreeMap<_, _> = parts
         .filter(|(_, reply, _)| reply.linked())
-        .map(|(id, reply, entries)| (id, (&reply.reply().facts, entries)))
+        .map(|(id, reply, entries)| (id, (reply.facts(), entries)))
         .collect();
     let mut processes = BTreeMap::new();
     for binding in &deployment.processes {
@@ -268,7 +268,7 @@ fn bind_entry(binding: &ProcessBinding, (facts, entries): Part<'_>) -> Option<Pr
             })
             .flatten()
             .filter_map(|record| {
-                let SymbolFact::Function(data) = &record.data else {
+                let SymbolFact::Function(data) = record.payload() else {
                     return None;
                 };
                 if data.name != "main" || data.parent.is_some() || data.module != file.module {
@@ -284,7 +284,7 @@ fn bind_entry(binding: &ProcessBinding, (facts, entries): Part<'_>) -> Option<Pr
     )?;
     Some(ProcessTarget {
         part: binding.part.clone(),
-        definition_id: definition.id.clone(),
+        definition_id: definition.fact_id().clone(),
         file_id: file.id.clone(),
         file_evidence: file.evidence_id.clone(),
         definition_evidence: evidence.clone(),

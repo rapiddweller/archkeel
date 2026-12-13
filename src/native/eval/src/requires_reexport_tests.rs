@@ -97,7 +97,7 @@ fn class_with_methods(
     let mut method_ids = Vec::new();
     for m in methods {
         let rec = fn_or_method_rec(module, evd, Some(&cls_id), m, &format!("{cls_q}.{m}"));
-        method_ids.push(rec.id.clone());
+        method_ids.push(rec.fact_id().clone());
         method_recs.push(rec);
     }
     let inv = |kind, definition_ids| MemberInventory {

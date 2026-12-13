@@ -127,7 +127,7 @@ pub(crate) fn symbol_counts(
     })?;
     let mut by_name: HashMap<&str, usize> = HashMap::new();
     for record in records {
-        if let Some(Some(module)) = record.data.fields().module {
+        if let Some(Some(module)) = record.payload().fields().module {
             *by_name.entry(module).or_default() += 1;
         }
     }

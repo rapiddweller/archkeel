@@ -87,7 +87,7 @@ fn a_constructed_receiver_keeps_its_written_call_without_a_runtime_target() {
             Section::Calls(calls) => calls.as_slice(),
             _ => &[],
         })
-        .find_map(|row| match &row.data {
+        .find_map(|row| match row.payload() {
             CallFact::Calls(data) if data.expression == "store.page" => Some((row, data)),
             _ => None,
         })
@@ -101,7 +101,7 @@ fn a_constructed_receiver_keeps_its_written_call_without_a_runtime_target() {
         .as_ref()
         .unwrap()
         .iter()
-        .all(|(id, _, _)| id != &call.0.id));
+        .all(|(id, _, _)| id != call.0.fact_id()));
     assert!(archkeel_store::ingest_typed(reply).is_ok());
 }
 
@@ -120,7 +120,7 @@ fn incomplete_collection_keeps_ambiguous_sites_in_a_saved_reply() {
     ]);
     let live = crate::run::collect(Profile::Python, request(&tree).as_bytes()).unwrap();
     assert!(live.linked());
-    let facts = &live.reply().facts;
+    let facts = live.facts();
     let states = facts.coverage.scope_states.unwrap();
     assert_eq!(states.windows, CollectionState::Partial);
     assert_eq!(states.source_calls, CollectionState::NotRequested);
@@ -129,11 +129,11 @@ fn incomplete_collection_keeps_ambiguous_sites_in_a_saved_reply() {
         .gaps
         .iter()
         .filter_map(|row| {
-            row.data
+            row.payload()
                 .data()
                 .runtime_site
                 .as_ref()
-                .map(|site| (&row.id, site))
+                .map(|site| (row.fact_id(), site))
         })
         .collect();
     assert_eq!(sites.len(), 2, "{sites:?}");
@@ -146,17 +146,16 @@ fn incomplete_collection_keeps_ambiguous_sites_in_a_saved_reply() {
     serde_json::to_writer(&mut encoder, live.reply()).unwrap();
     let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert!(!saved.linked());
-    assert_eq!(saved.reply().facts.coverage.scope_states, Some(states));
+    assert_eq!(saved.facts().coverage.scope_states, Some(states));
     for (id, site) in sites {
         let row = saved
-            .reply()
-            .facts
+            .facts()
             .coverage
             .gaps
             .iter()
-            .find(|row| &row.id == id)
+            .find(|row| row.fact_id() == id)
             .unwrap();
-        assert_eq!(row.data.data().runtime_site.as_ref(), Some(site));
+        assert_eq!(row.payload().data().runtime_site.as_ref(), Some(site));
     }
 }
 
@@ -166,7 +165,7 @@ fn complete_collection_can_have_no_windows() {
 
     let tree = Tree::new(&[("src/app/__init__.py", "def run():\n    return 0\n")]);
     let live = crate::run::collect(Profile::Python, request(&tree).as_bytes()).unwrap();
-    let facts = &live.reply().facts;
+    let facts = live.facts();
     assert_eq!(
         facts.coverage.scope_states.unwrap().windows,
         CollectionState::Complete
@@ -175,7 +174,7 @@ fn complete_collection_can_have_no_windows() {
         .coverage
         .gaps
         .iter()
-        .all(|row| row.data.data().runtime_site.is_none()));
+        .all(|row| row.payload().data().runtime_site.is_none()));
 }
 
 #[test]
@@ -212,7 +211,7 @@ fn a_planted_digest_or_a_changed_file_refuses_the_reply() {
 /// (AD-688), or an empty text.
 fn refusal(reply: Reply) -> String {
     archkeel_store::ingest_typed(reply)
-        .and_then(|ingested| crate::check(&ingested.reply().facts))
+        .and_then(|ingested| crate::check(ingested.facts()))
         .err()
         .unwrap_or_default()
 }

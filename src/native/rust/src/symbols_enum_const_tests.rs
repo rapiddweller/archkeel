@@ -29,7 +29,7 @@ fn enum_variants_and_carrying_fields_are_measured_with_complete_inventory() {
     let class = facts
         .symbols
         .iter()
-        .find_map(|r| match &r.data {
+        .find_map(|r| match r.payload() {
             SymbolFact::Class(d) if d.name == "Event" => Some(d),
             _ => None,
         })
@@ -91,7 +91,7 @@ fn enum_with_non_inert_variant_or_type_attr_stays_partial() {
         let class = facts
             .symbols
             .iter()
-            .find_map(|r| match &r.data {
+            .find_map(|r| match r.payload() {
                 SymbolFact::Class(d) if d.name == name => Some(d),
                 _ => None,
             })
@@ -120,7 +120,7 @@ fn constants_record_type_annotation_unless_non_inert_attr_present() {
         facts
             .symbols
             .iter()
-            .find_map(|r| match &r.data {
+            .find_map(|r| match r.payload() {
                 SymbolFact::Constant(v) if v.qualified_name == qualified => Some(&v.annotation),
                 _ => None,
             })

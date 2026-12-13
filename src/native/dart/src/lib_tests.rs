@@ -101,9 +101,9 @@ fn written_classes_and_part_fields_keep_the_physical_evidence() {
     ] {
         let row = symbols
             .iter()
-            .find(|r| matches!(&r.data, SymbolFact::Class(data) if data.name == name))
+            .find(|r| matches!(r.payload(), SymbolFact::Class(data) if data.name == name))
             .unwrap();
-        let data = match &row.data {
+        let data = match row.payload() {
             SymbolFact::Class(data) => Some(data),
             _ => None,
         }
@@ -178,9 +178,9 @@ fn duplicate_declarations_and_unsupported_types_stay_unknown() {
         })
         .unwrap();
     assert_eq!(rows.len(), 2);
-    assert!(rows
-        .iter()
-        .all(|row| matches!(&row.data, SymbolFact::Class(data) if !data.source_binding_unique)));
+    assert!(rows.iter().all(
+        |row| matches!(row.payload(), SymbolFact::Class(data) if !data.source_binding_unique)
+    ));
     assert!(reply
         .facts
         .coverage
@@ -249,7 +249,7 @@ fn static_and_multiple_written_fields_have_distinct_evidence() {
             _ => None,
         })
         .unwrap();
-    let data = match &rows[0].data {
+    let data = match rows[0].payload() {
         SymbolFact::Class(data) => Some(data),
         _ => None,
     }
@@ -290,7 +290,7 @@ fn real_dart_source_is_published_with_its_real_line() {
         .unwrap();
     let row = rows
         .iter()
-        .find(|r| matches!(&r.data, SymbolFact::Class(data) if data.name == "OrderLine"))
+        .find(|r| matches!(r.payload(), SymbolFact::Class(data) if data.name == "OrderLine"))
         .unwrap();
     let evidence = reply
         .facts
@@ -303,7 +303,7 @@ fn real_dart_source_is_published_with_its_real_line() {
         ("lib/entities.dart", 5)
     );
     assert!(
-        matches!(&row.data, SymbolFact::Class(data) if data.attribute_declarations.iter().any(|field| field.name == "quantity"))
+        matches!(row.payload(), SymbolFact::Class(data) if data.attribute_declarations.iter().any(|field| field.name == "quantity"))
     );
 }
 
@@ -353,7 +353,7 @@ fn enum_fields_are_not_enum_values() {
             _ => None,
         })
         .unwrap();
-    let data = match &symbols[0].data {
+    let data = match symbols[0].payload() {
         SymbolFact::Class(data) => Some(data),
         _ => None,
     }
@@ -388,7 +388,7 @@ fn mixin_and_function_alias_keep_part_evidence_without_proving_targets() -> Resu
         .unwrap();
     assert_eq!(rows.len(), 2);
     for row in rows {
-        let line = declaration_line(&row.data)?;
+        let line = declaration_line(row.payload())?;
         let evidence = reply
             .facts
             .evidence

@@ -134,8 +134,8 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
         .iter()
         .filter_map(SymbolFact::records)
         .flatten()
-        .filter_map(|row| match &row.data {
-            SymbolFact::Function(c) | SymbolFact::Method(c) => Some((&row.id, c)),
+        .filter_map(|row| match row.payload() {
+            SymbolFact::Function(c) | SymbolFact::Method(c) => Some((row.fact_id(), c)),
             _ => None,
         })
         .collect();
@@ -146,7 +146,7 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
         .flatten();
     let mut found = Vec::new();
     for row in calls {
-        let data = row.data.data();
+        let data = row.payload().data();
         let Some(target) = &data.compiler_target else {
             continue;
         };
@@ -188,7 +188,7 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
         .iter()
         .filter_map(archkeel_facts::CallFact::records)
         .flatten()
-        .any(|row| row.data.data().compiler_target.is_some()));
+        .any(|row| row.payload().data().compiler_target.is_some()));
     write(&dir, "tests/integration.rs", "fn different() {}\n");
     let stale = code(&dir, Some(&receipts), &mut metadata);
     assert!(!stale
@@ -196,5 +196,5 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
         .iter()
         .filter_map(archkeel_facts::CallFact::records)
         .flatten()
-        .any(|row| row.data.data().compiler_target.is_some()));
+        .any(|row| row.payload().data().compiler_target.is_some()));
 }

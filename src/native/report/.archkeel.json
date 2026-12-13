@@ -672,7 +672,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "report builds or reads typed evidence with the shared kernel: stable_id.",
+      "rationale": "report builds or reads typed evidence with the shared kernel: stable_id. Read identifier text for source links in projections.",
       "decided_by": "agent",
       "through": [
         "public.stable_id"
@@ -724,11 +724,15 @@
         },
         {
           "type": "EvidenceId",
-          "members": []
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "FactId",
-          "members": []
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "Facts",
@@ -779,8 +783,20 @@
           "members": []
         },
         {
+          "type": "ModuleName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "Nullable",
           "members": []
+        },
+        {
+          "type": "PackageName",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "PageLoad",
@@ -793,6 +809,13 @@
         {
           "type": "PropertyBinding",
           "members": []
+        },
+        {
+          "type": "Record",
+          "members": [
+            "fact_id",
+            "payload"
+          ]
         },
         {
           "type": "RouteWithheld",

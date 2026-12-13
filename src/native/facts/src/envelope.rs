@@ -87,6 +87,20 @@ pub struct Reply<F = Facts> {
     pub facts: F,
 }
 
+impl<F> Reply<F> {
+    /// Borrow the observations. The envelope alone does not establish trust.
+    pub fn observations(&self) -> &F {
+        &self.facts
+    }
+}
+
+impl Reply {
+    /// Complete a collection before admission. Store only lends shared replies after admission.
+    pub fn collection_mut(&mut self) -> &mut Facts {
+        &mut self.facts
+    }
+}
+
 pub(crate) mod source;
 pub use source::{
     Coverage, Dirty, EntityFact, EntityKind, Evidence, EvidenceFacts, Input, Source,
@@ -344,18 +358,6 @@ pub enum Target {
 }
 
 impl Target {
-    /// The same target for another import record.
-    pub fn with_import_id(&self, id: &str) -> Self {
-        let mut copy = self.clone();
-        match &mut copy {
-            Target::Local { import_id, .. }
-            | Target::External { import_id, .. }
-            | Target::Builtin { import_id, .. }
-            | Target::Unresolved { import_id, .. } => *import_id = FactId::new(id),
-        }
-        copy
-    }
-
     /// The id of the import record that this target belongs to.
     pub fn import_id(&self) -> &FactId {
         match self {

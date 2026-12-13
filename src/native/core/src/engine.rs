@@ -293,9 +293,8 @@ impl Engine {
     /// Validate the collector facts at the harness byte boundary too (AD-688).
     #[cfg(any(test, feature = "harness"))]
     pub(crate) fn validate_reply(reply: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
-        archkeel_store::ingest_reply(reply, inflate_limit).and_then(|ingested| {
-            archkeel_collect::check(&ingested.reply().facts).map(|()| ingested)
-        })
+        archkeel_store::ingest_reply(reply, inflate_limit)
+            .and_then(|ingested| archkeel_collect::check(ingested.facts()).map(|()| ingested))
     }
 
     /// Derive the model for the accepted commit and return only its availability.
@@ -403,7 +402,7 @@ fn derive_part(
     part: Option<&str>,
 ) -> Result<Graph, Reason> {
     let reach = contract.map_or_else(Default::default, |contract| {
-        archkeel_eval::decide_reach(contract, &reply.reply().facts, settings)
+        archkeel_eval::decide_reach(contract, reply.facts(), settings)
     });
     let graph = Graph::derive_for(reply, settings.clone(), needs, reach)?;
     Ok(match part {

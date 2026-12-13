@@ -53,6 +53,11 @@ impl<F> Ingested<F> {
         self.store.reply()
     }
 
+    /// Borrow the facts that passed admission, without exposing the wire envelope.
+    pub fn facts(&self) -> &F {
+        self.reply().observations()
+    }
+
     /// True for an in-process producer. Archive claims still need independent binding.
     pub fn linked(&self) -> bool {
         self.linked
@@ -60,9 +65,14 @@ impl<F> Ingested<F> {
 }
 
 impl Ingested {
+    /// Keep observations and their origin together for projections that depend on trust.
+    pub fn facts_with_origin(&self) -> (&Facts, bool) {
+        (self.facts(), self.linked())
+    }
+
     /// The fixed capabilities of this reply's validated profile.
     pub fn analysis_capabilities(&self) -> archkeel_facts::profile_traits::AnalysisCapabilities {
-        self.reply().facts.analysis_capabilities()
+        self.facts().analysis_capabilities()
     }
 }
 
@@ -70,16 +80,17 @@ impl Ingested {
 pub fn ingest_reply(payload: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
     let mut reply = decode::reply(payload, inflate_limit)?;
     // A decoded reply is a collector wire reply: only a collector in this process states them.
-    if reply.facts.written_sites.is_some() || reply.facts.scope_premise.is_some() {
+    let collection = reply.collection_mut();
+    if collection.written_sites.is_some() || collection.scope_premise.is_some() {
         return Err(format!(
             "protocol {} cannot carry written-site observations in a decoded reply",
             reply.protocol_version.as_str()
         ));
     }
-    for candidate in &mut reply.facts.source_call_candidates {
+    for candidate in &mut collection.source_call_candidates {
         candidate.trust = archkeel_facts::nested::NavigationTrust::Unverified;
     }
-    if let Some(states) = &mut reply.facts.coverage.scope_states {
+    if let Some(states) = &mut collection.coverage.scope_states {
         if states.source_calls == archkeel_facts::envelope::CollectionState::Complete {
             states.source_calls = archkeel_facts::envelope::CollectionState::Partial;
         }
@@ -126,7 +137,7 @@ pub fn ingest_typed<F: StoreFacts>(reply: Reply<F>) -> Result<Ingested<F>, Strin
 /// The one validation of a reply after its decode: the version, the envelope, the registered
 /// sets, the records and their bindings. Both front doors (`ingest_reply`, `ingest_typed`) end here.
 fn validated<F: StoreFacts>(reply: Reply<F>, linked: bool) -> Result<Ingested<F>, String> {
-    reply.facts.admit()?;
+    reply.observations().admit()?;
     Ok(Ingested {
         store: Store::new(reply),
         linked,

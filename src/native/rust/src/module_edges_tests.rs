@@ -31,7 +31,7 @@ fn module_edges(files: &[(&str, &str)]) -> Vec<Row> {
         .iter()
         .filter(|record| {
             record
-                .data
+                .payload()
                 .data()
                 .target_module
                 .as_str()
@@ -39,15 +39,15 @@ fn module_edges(files: &[(&str, &str)]) -> Vec<Row> {
         })
         .filter(|record| {
             record
-                .data
+                .payload()
                 .data()
                 .source_module
                 .as_str()
                 .starts_with("ns.app")
         })
         .map(|record| {
-            let data = record.data.data();
-            let kind = match &record.data {
+            let data = record.payload().data();
+            let kind = match record.payload() {
                 ImportFact::Reexport(_) => "reexport",
                 ImportFact::MacroBody(_) => "macro_body",
                 _ => "import",
@@ -292,7 +292,7 @@ fn a_path_into_another_crate_of_the_workspace_names_the_deepest_module() {
         .imports
         .iter()
         .filter(|record| !is_declared(record))
-        .map(|record| record.data.data().target_module.as_str())
+        .map(|record| record.payload().data().target_module.as_str())
         .collect();
     assert_eq!(targets, ["ns.base_crate.deep"]);
 }
@@ -370,7 +370,7 @@ fn routes(files: &[(&str, &str)]) -> Vec<(String, Vec<String>, Option<bool>)> {
     let mut found: Vec<_> = facts
         .imports
         .iter()
-        .map(|record| record.data.data())
+        .map(|record| record.payload().data())
         .filter(|data| data.source_module.as_str() == "ns.app.a")
         .map(|data| {
             let symbol = data.symbol.clone().unwrap_or_default();

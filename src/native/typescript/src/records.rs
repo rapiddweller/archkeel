@@ -76,9 +76,9 @@ pub(crate) struct Plan {
 
 impl Plan {
     pub(crate) fn write(mut self, sink: &mut impl SectionSink) -> io::Result<Tail> {
-        self.imports.sort_by(|a, b| a.id.cmp(&b.id));
-        self.gaps.sort_by(|a, b| a.id.cmp(&b.id));
-        self.gaps.dedup_by(|a, b| a.id == b.id);
+        self.imports.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
+        self.gaps.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
+        self.gaps.dedup_by(|a, b| a.fact_id() == b.fact_id());
         self.evidence.sort_by(|a, b| a.id.cmp(&b.id));
         self.evidence.dedup_by(|a, b| a.id == b.id);
         sink.write_typed_section::<ImportFact>(|out| out.write_all(&self.imports))?;

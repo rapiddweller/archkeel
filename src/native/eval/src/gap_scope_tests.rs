@@ -324,11 +324,11 @@ fn fixture_doors(facts: &archkeel_facts::envelope::Facts) -> archkeel_facts::doo
         })
         .flatten()
         .filter_map(|record| {
-            let data = record.data.data();
+            let data = record.payload().data();
             let target = facts
                 .imports
                 .iter()
-                .find(|target| target.import_id() == &record.id)?;
+                .find(|target| target.import_id() == record.fact_id())?;
             let used = match target {
                 Target::Local { module, .. } => Use::Entry {
                     module: module.as_str().to_owned(),

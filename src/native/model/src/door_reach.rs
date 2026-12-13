@@ -289,7 +289,7 @@ impl<'f> ReachEvidence<'f> {
                 .coverage
                 .gaps
                 .iter()
-                .map(|gap| data_of(&gap.data))
+                .map(|gap| data_of(gap.payload()))
                 .filter(|data| data.import_system)
                 .filter_map(|data| data.module.as_ref().map(ModuleName::as_str))
                 .collect(),

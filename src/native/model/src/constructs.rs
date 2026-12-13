@@ -201,7 +201,7 @@ fn collect(found: &mut Constructs, section: &Section, work: &mut Work) -> Result
             found.constructs_measured = true;
             for record in records {
                 work.charge(record.evidence_ids.len().saturating_add(1))?;
-                if let ConstructFact::UnseenForm(data) = &record.data {
+                if let ConstructFact::UnseenForm(data) = record.payload() {
                     found
                         .unseen
                         .push((data.owner.clone(), data.construct.clone()));
@@ -215,7 +215,7 @@ fn collect(found: &mut Constructs, section: &Section, work: &mut Work) -> Result
         Section::TypingSignals(records) => {
             found.signals_measured = true;
             for record in records {
-                let data = record.data.data();
+                let data = record.payload().data();
                 work.charge(record.evidence_ids.len().saturating_add(1))?;
                 work.charge(data.positions.as_ref().map_or(0, Vec::len))?;
                 if let Some(name) = record.kind().construct() {
@@ -228,13 +228,10 @@ fn collect(found: &mut Constructs, section: &Section, work: &mut Work) -> Result
         Section::Symbols(records) => {
             for record in records {
                 work.charge(1)?;
-                if !matches!(
-                    record.data.kind(),
-                    Kind::Class | Kind::Function | Kind::Method
-                ) {
+                if !matches!(record.kind(), Kind::Class | Kind::Function | Kind::Method) {
                     continue;
                 }
-                let fields = record.data.fields();
+                let fields = record.payload().fields();
                 let (Some(Some(module)), Some(name)) = (fields.module, fields.qualified_name)
                 else {
                     continue;
@@ -244,7 +241,7 @@ fn collect(found: &mut Constructs, section: &Section, work: &mut Work) -> Result
                         .symbols
                         .entry(name.to_owned())
                         .and_modify(|k| *k = None)
-                        .or_insert(Some(record.data.kind()));
+                        .or_insert(Some(record.kind()));
                 }
             }
         }
@@ -261,7 +258,7 @@ fn site<D>(
     selector: Option<SelectorData>,
 ) -> ConstructSite {
     ConstructSite {
-        id: record.id.as_str().to_owned(),
+        id: record.fact_id().as_str().to_owned(),
         owner: owner.to_owned(),
         construct: construct.to_owned(),
         evidence: record
@@ -275,11 +272,11 @@ fn site<D>(
 }
 
 fn construct(record: &Record<ConstructFact>) -> Option<ConstructSite> {
-    let selector = match &record.data {
+    let selector = match record.payload() {
         ConstructFact::ConstructSelector(data) => Some(data.clone()),
         _ => None,
     };
-    let fields = record.data.fields();
+    let fields = record.payload().fields();
     Some(site(
         record,
         record.kind().construct()?,

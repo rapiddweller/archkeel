@@ -13,7 +13,7 @@ use crate::repository::Root;
 /// the digest of its input listing, so it must agree with the inputs that were read again.
 pub(crate) fn bound(root: &Root, reply: &Reply) -> Result<(), String> {
     reread(root, reply, None)?;
-    if reply.facts.source.source_digest != source_digest(&reply.facts.inputs) {
+    if reply.observations().source.source_digest != source_digest(&reply.observations().inputs) {
         return Err("the source digest differs from the inputs".to_owned());
     }
     Ok(())

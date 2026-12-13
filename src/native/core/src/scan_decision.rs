@@ -114,7 +114,7 @@ fn shares_checkout(
         contract_files: files,
         ..
     } = &part.collect;
-    let source = &part.reply.reply().facts.source;
+    let source = &part.reply.facts().source;
     part.trust.settings.producer() == archkeel_model::Producer::Trusted
         && part.reply.linked()
         && &part.snapshot == primary
@@ -183,8 +183,8 @@ pub(super) fn decide(
     } = scanned;
     let (path, contract) = contract
         .ok_or_else(|| crate::refusal::Error::contract("verification requires a contract"))?;
-    let target = reply.reply().facts.runtime.target_description.clone();
-    let library_key = reply.reply().facts.validation.standard_library.clone();
+    let target = reply.facts().runtime.target_description.clone();
+    let library_key = reply.facts().validation.standard_library.clone();
     let sdk_libraries = archkeel_store::sdk_libraries(&library_key)
         .into_iter()
         .map(str::to_owned)

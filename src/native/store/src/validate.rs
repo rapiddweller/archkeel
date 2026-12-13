@@ -125,7 +125,7 @@ fn coverage_checks(coverage: &Coverage) -> Result<HashSet<&str>, String> {
     }
     // A gap that withholds symbols only (AD-564) leaves the import scope complete (AD-3420).
     let imports_open = coverage.gaps.iter().any(|gap| {
-        !matches!(&gap.data, GapFact::CollectionGap(data)
+        !matches!(gap.payload(), GapFact::CollectionGap(data)
             if matches!(data.effect, Some(GapEffect::Symbols { .. })))
     });
     if coverage.full_scope && (imports_open || coverage.files_parsed != count) {
@@ -265,7 +265,7 @@ fn signature_references(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Resu
             continue;
         };
         for row in rows {
-            let (SymbolFact::Function(call) | SymbolFact::Method(call)) = &row.data else {
+            let (SymbolFact::Function(call) | SymbolFact::Method(call)) = row.payload() else {
                 continue;
             };
             let spans = [
@@ -311,19 +311,19 @@ fn navigation_checks(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Result<
     let mut symbols = HashMap::new();
     for section in &facts.sections {
         match section {
-            Section::Calls(rows) => calls.extend(rows.iter().map(|row| (&row.id, row))),
-            Section::Symbols(rows) => symbols.extend(rows.iter().map(|row| (&row.id, row))),
+            Section::Calls(rows) => calls.extend(rows.iter().map(|row| (row.fact_id(), row))),
+            Section::Symbols(rows) => symbols.extend(rows.iter().map(|row| (row.fact_id(), row))),
             _ => {}
         }
     }
     for candidate in &facts.source_call_candidates {
         let valid = (|| {
             let call = calls.get(&candidate.call_id)?;
-            let CallFact::Calls(data) = &call.data else {
+            let CallFact::Calls(data) = call.payload() else {
                 return None;
             };
             let symbol = symbols.get(&candidate.declaration_id)?;
-            let declaration = symbol.data.fields();
+            let declaration = symbol.payload().fields();
             let call_site = by_id.get(candidate.call_evidence.as_str())?;
             let declaration_site = by_id.get(candidate.declaration_evidence.as_str())?;
             let source_file = files.get(data.source_module.as_str())?;
@@ -334,7 +334,7 @@ fn navigation_checks(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Result<
                 .first()
                 .and_then(|id| by_id.get(id.as_str()))?;
             let record = matches!(
-                &symbol.data,
+                symbol.payload(),
                 SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
             ) && call.evidence_ids.contains(&candidate.call_evidence)
                 && data.source_module.as_str() == candidate.source_module

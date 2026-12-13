@@ -35,10 +35,10 @@ pub struct TrojanHorse<'f> {
 pub(crate) fn trojan_horse(
     gap: &archkeel_facts::Record<archkeel_facts::GapFact>,
 ) -> Option<TrojanHorse<'_>> {
-    let data = data_of(&gap.data);
+    let data = data_of(gap.payload());
     let site = data.trojan_horse.as_ref()?;
     Some(TrojanHorse {
-        gap: gap.id.as_str(),
+        gap: gap.fact_id().as_str(),
         module: data.module.as_ref()?.as_str(),
         form: site.form,
         name: Option::as_deref(&site.site_name),

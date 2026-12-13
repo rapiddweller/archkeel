@@ -19,7 +19,7 @@ fn calls(files: &[(&str, &str)]) -> Vec<CallData> {
     run(files, false)
         .calls
         .iter()
-        .filter_map(|row| match &row.data {
+        .filter_map(|row| match row.payload() {
             CallFact::Calls(call) => Some(call.clone()),
             _ => None,
         })
@@ -179,7 +179,7 @@ fn measure_calls_of_a_real_tree() {
     let (mut total, mut resolved, mut across, mut named) = (0, 0, 0, 0);
     let krate = |name: &str| name.split('.').take(2).collect::<Vec<_>>().join(".");
     for row in &result.calls {
-        let CallFact::Calls(data) = &row.data else {
+        let CallFact::Calls(data) = row.payload() else {
             continue;
         };
         total += 1;

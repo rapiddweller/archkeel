@@ -32,7 +32,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796).",
+      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796). Read identifier text for import targets and source sites.",
       "through": [
         "public.gaps_are_unknowns",
         "public.package_of",
@@ -46,8 +46,20 @@
           "members": []
         },
         {
+          "type": "EvidenceId",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "ExceptionName",
           "members": []
+        },
+        {
+          "type": "FactId",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "Facts",
@@ -74,8 +86,20 @@
           "members": []
         },
         {
+          "type": "ModuleName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "OperationAnchor",
           "members": []
+        },
+        {
+          "type": "PackageName",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "Provenance",
@@ -83,7 +107,10 @@
         },
         {
           "type": "Record",
-          "members": []
+          "members": [
+            "fact_id",
+            "payload"
+          ]
         },
         {
           "type": "Reply",

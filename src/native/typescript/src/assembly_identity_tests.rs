@@ -21,7 +21,7 @@ fn matching_page_and_artifact_still_require_the_exact_manifest_bytes() {
         assert!(
             facts.coverage.gaps.iter().any(|gap| {
                 gap.title == "The declared assembly context is incomplete"
-                    && gap.data.data().window_inventory_incomplete
+                    && gap.payload().data().window_inventory_incomplete
             }),
             "{artifact}"
         );
@@ -76,7 +76,7 @@ fn unavailable_assembly_does_not_invent_standalone_writes() {
         if declared {
             assert!(facts.coverage.gaps.iter().any(|gap| {
                 gap.title == "The declared assembly context is incomplete"
-                    && gap.data.data().window_inventory_incomplete
+                    && gap.payload().data().window_inventory_incomplete
             }));
         }
         let found = facts.evidence.iter().any(|evidence| {
@@ -183,7 +183,7 @@ fn selected_fragment_alias_needs_a_separate_load_for_standalone_writes() {
         let facts = reply(&request).unwrap().facts;
         assert!(facts.coverage.gaps.iter().any(|gap| {
             gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
-                && gap.data.data().window_inventory_incomplete
+                && gap.payload().data().window_inventory_incomplete
         }));
         let found = facts.evidence.iter().any(|evidence| {
             (evidence.file == "src/alias.js" || evidence.file == "src/b.js")
@@ -233,6 +233,6 @@ fn complete_assembly_keeps_global_write_in_selected_non_fragment() {
     }));
     assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
-            && gap.data.data().window_inventory_incomplete
+            && gap.payload().data().window_inventory_incomplete
     }));
 }

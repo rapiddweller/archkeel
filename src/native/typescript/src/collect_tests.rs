@@ -163,7 +163,7 @@ fn selected_page_assembly_keeps_fragment_evidence_and_real_global_write() {
     );
     assert!(facts.coverage.gaps.iter().any(|gap| {
         gap.title == "Runtime dispatch coverage for the assembled context is incomplete"
-            && gap.data.data().window_inventory_incomplete
+            && gap.payload().data().window_inventory_incomplete
     }));
     assert!(
         facts
@@ -185,7 +185,7 @@ fn selected_page_assembly_keeps_fragment_evidence_and_real_global_write() {
         .filter(|gap| gap.title == "Global write in a scanned module")
         .collect();
     assert_eq!(writes.len(), 1);
-    let site = writes[0].data.data().runtime_site.as_ref().unwrap();
+    let site = writes[0].payload().data().runtime_site.as_ref().unwrap();
     assert_eq!(site.path, "src/b.js");
     assert!(writes[0].evidence_ids.iter().any(|id| {
         facts

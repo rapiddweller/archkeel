@@ -161,6 +161,35 @@
             ],
             "returns": "native-facts.AnalysisCapabilities"
           }
+        },
+        {
+          "name": "facts",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ingested"
+              }
+            ],
+            "returns": "native-facts.Facts"
+          }
+        },
+        {
+          "name": "facts_with_origin",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Ingested"
+              }
+            ],
+            "returns": {
+              "tuple": [
+                "native-facts.Facts",
+                "bool"
+              ]
+            }
+          }
         }
       ]
     },
@@ -189,11 +218,11 @@
       ]
     }
   ],
-  "decided_by": "architect",
+  "decided_by": "agent",
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, owner_table_rows, sha256_hex, versioned_owner, and validated reply/fact shapes. Read an exact pinned standard-library list through pinned_names.",
+      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, owner_table_rows, sha256_hex, versioned_owner, and validated reply/fact shapes. Read an exact pinned standard-library list through pinned_names. Read identifier text for record and source validation. Normalize archive claims before admission.",
       "decided_by": "agent",
       "through": [
         "public.inside",
@@ -260,8 +289,20 @@
           "members": []
         },
         {
+          "type": "EvidenceId",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "FactData",
           "members": []
+        },
+        {
+          "type": "FactId",
+          "members": [
+            "as_str"
+          ]
         },
         {
           "type": "Facts",
@@ -300,6 +341,12 @@
           "members": []
         },
         {
+          "type": "ModuleName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "Named",
           "members": []
         },
@@ -320,6 +367,12 @@
           "members": []
         },
         {
+          "type": "PackageName",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "Parameter",
           "members": []
         },
@@ -327,6 +380,14 @@
           "type": "ProtocolVersion",
           "members": [
             "as_str"
+          ]
+        },
+        {
+          "type": "Record",
+          "members": [
+            "fact_id",
+            "kind",
+            "payload"
           ]
         },
         {
@@ -340,7 +401,8 @@
         {
           "type": "Reply",
           "members": [
-            "facts",
+            "collection_mut",
+            "observations",
             "protocol_version"
           ]
         },

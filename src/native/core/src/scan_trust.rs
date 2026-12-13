@@ -37,7 +37,7 @@ pub(crate) fn stage_one_shell_trust(namespace: String, reply: Option<&Ingested>)
     let Some(reply) = reply else {
         return no_reply(namespace);
     };
-    collector_trust(namespace, reply, reply.reply().facts.profile.as_str())
+    collector_trust(namespace, reply, reply.facts().profile.as_str())
 }
 
 fn no_reply(namespace: String) -> Trust {
@@ -48,7 +48,7 @@ fn no_reply(namespace: String) -> Trust {
 }
 
 fn collector_trust(namespace: String, reply: &Ingested, collector: &str) -> Trust {
-    let facts = &reply.reply().facts;
+    let facts = reply.facts();
     let key = &facts.validation.standard_library;
     let Some(standard_library) = archkeel_store::standard_library_at(key) else {
         let names = archkeel_store::standard_library_everywhere(key)

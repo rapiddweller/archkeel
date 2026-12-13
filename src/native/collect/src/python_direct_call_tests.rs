@@ -55,7 +55,7 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
     serde_json::to_writer(&mut encoder, &original).unwrap();
     let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert!(!saved.linked());
-    assert_eq!(saved.reply().facts.direct_calls.as_ref(), Some(witnesses));
+    assert_eq!(saved.facts().direct_calls.as_ref(), Some(witnesses));
 
     let mut archived = serde_json::to_value(&original).unwrap();
     archived["facts"]["direct_calls"][0][1] = json!("SYM-forged");
@@ -104,7 +104,7 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
 fn window_paths(facts: &archkeel_facts::envelope::Facts) -> Vec<String> {
     let mut found: Vec<_> = (facts.coverage.gaps.iter())
         .filter_map(|gap| {
-            gap.data
+            gap.payload()
                 .data()
                 .runtime_site
                 .as_ref()
@@ -123,10 +123,9 @@ fn assert_saved_keeps_call(
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, partial_reply.reply.reply()).unwrap();
     let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 22).unwrap();
-    assert!(!saved.reply().facts.coverage.full_scope);
+    assert!(!saved.facts().coverage.full_scope);
     assert!(saved
-        .reply()
-        .facts
+        .facts()
         .direct_calls
         .as_ref()
         .unwrap()
@@ -151,7 +150,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
             .unwrap()
     };
     let clean = scan();
-    let clean = &clean.reply.reply().facts;
+    let clean = clean.reply.facts();
     assert_eq!(window_paths(clean), ["shop/store/repository.py"]);
     assert_eq!(
         clean.coverage.scope_states.unwrap().source_calls,
@@ -171,13 +170,13 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     let text = fs::read_to_string(&entities).unwrap();
     fs::write(&entities, format!("{text}value = eval(\"1\")\n")).unwrap();
     let partial_reply = scan();
-    let partial = &partial_reply.reply.reply().facts;
+    let partial = partial_reply.reply.facts();
     assert!(!partial.coverage.full_scope);
     let states = partial.coverage.scope_states.unwrap();
     assert_eq!(states.source, CollectionState::Partial);
     assert_eq!(states.source_calls, CollectionState::Complete);
     assert!(partial.coverage.gaps.iter().any(|gap| {
-        gap.data
+        gap.payload()
             .data()
             .runtime_site
             .as_ref()
@@ -191,7 +190,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     assert_saved_keeps_call(&partial_reply, baseline);
     assert!(partial.sections.iter().any(|section| {
         matches!(section, Section::Calls(rows) if rows.iter().any(|row| {
-            row.id.as_str() == site && matches!(&row.data, CallFact::Calls(call) if call.expression == "read_option"
+            row.fact_id().as_str() == site && matches!(row.payload(), CallFact::Calls(call) if call.expression == "read_option"
                 && call.targets == ["shop.app.catalog.read_option"]
                 && row.evidence_ids.iter().any(|id| id.as_str() == "EVD-72b6050eb4f2c075"))
         }))
@@ -208,10 +207,10 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
     )
     .unwrap();
     let opaque = scan();
-    let opaque = &opaque.reply.reply().facts;
+    let opaque = opaque.reply.facts();
     let call = opaque.sections.iter().find_map(|section| {
         let Section::Calls(rows) = section else { return None };
-        rows.iter().find(|row| matches!(&row.data, CallFact::Calls(call) if
+        rows.iter().find(|row| matches!(row.payload(), CallFact::Calls(call) if
             call.expression == "read_option" && call.source_scope == "shop.app.orders.read_catalog_option"
             && call.targets.is_empty()))
     }).unwrap();
@@ -221,7 +220,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
         .as_ref()
         .unwrap()
         .iter()
-        .all(|(id, _, _)| id != &call.id));
+        .all(|(id, _, _)| id != call.fact_id()));
 
     fs::write(root.join("shop/model/broken.py"), "def broken(\n").unwrap();
     let text = fs::read_to_string(&orders).unwrap();
@@ -229,7 +228,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
         "{text}\n\nclass Worker:\n    def run(self):\n        return 1\n\n    def start(self):\n        return self.run()\n",
     )).unwrap();
     let unread = scan();
-    let unread = &unread.reply.reply().facts;
+    let unread = unread.reply.facts();
     assert_eq!(
         unread.coverage.scope_states.unwrap().source_calls,
         CollectionState::Partial,

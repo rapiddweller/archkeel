@@ -49,7 +49,7 @@ pub(crate) fn sites(table: &mut Symbols, facts: &Facts, symbols: &[Record<Symbol
         }
     }
     for record in symbols {
-        if let SymbolFact::Class(data) = &record.data {
+        if let SymbolFact::Class(data) = record.payload() {
             bases(table, record, data);
         }
     }
@@ -67,7 +67,7 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
         let site = Site {
             fact_id: None,
             kind,
-            source: record.id.as_str().to_owned(),
+            source: record.fact_id().as_str().to_owned(),
             names: &base.targets,
             status: base.status,
             count: Some(base.candidate_count),
@@ -76,11 +76,13 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
         };
         edge(table, site);
     }
-    table.bases.insert(record.id.as_str().to_owned(), resolved);
+    table
+        .bases
+        .insert(record.fact_id().as_str().to_owned(), resolved);
 }
 
 fn call(table: &mut Symbols, record: &Record<CallFact>) {
-    let data: &CallData = match &record.data {
+    let data: &CallData = match record.payload() {
         CallFact::Calls(data)
         | CallFact::Call(data)
         | CallFact::ResolvedCall(data)
@@ -89,14 +91,14 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
     };
     let Some(source) = source(
         table,
-        record.id.as_str(),
+        record.fact_id().as_str(),
         &data.source_scope,
         &data.source_definition_id,
     ) else {
         return;
     };
     let site = Site {
-        fact_id: Some(record.id.as_str().to_owned()),
+        fact_id: Some(record.fact_id().as_str().to_owned()),
         kind: RelationshipKind::Calls,
         source: source.clone(),
         names: &data.targets,
@@ -117,8 +119,8 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
 }
 
 fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
-    let id = record.id.as_str();
-    let (scope, names, status, count, definition) = match &record.data {
+    let id = record.fact_id().as_str();
+    let (scope, names, status, count, definition) = match record.payload() {
         ReferenceFact::SourceRole(data) => {
             (&data.source_scope, &data.targets, data.status, None, None)
         }
@@ -147,7 +149,7 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
         }
     }
     let site = Site {
-        fact_id: Some(record.id.as_str().to_owned()),
+        fact_id: Some(record.fact_id().as_str().to_owned()),
         kind: RelationshipKind::References,
         source,
         names,
