@@ -10,7 +10,7 @@
 //! no flow and no alias. A class is NOT proven when:
 //! - its own module reads its name other than as the callee of `C(...)` or in an annotation (a
 //!   base of another class is such a read: any subclass), or lists it in `__all__`;
-//! - its name occurs in another module, except a distinct class or a proved construction (AD-3611);
+//! - another module names it outside the checked uses of AD-3611 and AD-3947;
 //! - a star import takes its module;
 //! - its module, or a module that imports its module, reads `getattr`, `vars`, `setattr`,
 //!   `delattr`, `type(x)`, `__class__` or `__dict__`.
@@ -20,12 +20,14 @@
 use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprCall, Stmt, StmtFunctionDef};
-use ruff_text_size::{Ranged, TextRange};
+use ruff_python_ast::{Expr, ExprCall, Stmt};
 
 use crate::module::Module;
 
 use super::super::binders::Binders;
+#[path = "uses_proof_forms.rs"]
+mod forms;
+use forms::{plain_class, simple_base};
 /// The module and the symbol that an import names.
 pub(in crate::survey) type Origin<'m> = (&'m str, Option<&'m str>);
 
@@ -57,12 +59,14 @@ struct Reads {
     dynamic: bool,
     annotation: bool,
     indirect: bool,
-    discarded: Option<TextRange>,
     imported: HashSet<String>,
     callees: HashSet<String>,
-    constructions: HashSet<String>,
     other_uses: HashSet<String>,
-    plain_classes: HashSet<String>,
+    plain_classes: HashMap<String, HashSet<String>>,
+    instances: HashMap<String, String>,
+    methods: Vec<(String, String)>,
+    stores: HashSet<String>,
+    builtins: HashSet<String>,
 }
 
 impl Reads {
@@ -74,18 +78,27 @@ impl Reads {
             || reads.names.contains("exec")
             || reads.names.contains("eval")
         {
-            reads.constructions.clear();
+            reads.indirect = true;
             return reads;
         }
         reads.indirect |= super::super::hazards_names::BUILTIN_TROJAN_HORSES
             .iter()
             .any(|name| reads.qualified.contains(*name));
         let unique = binders.unique();
-        reads.constructions.retain(|name| {
-            unique.contains(name)
-                && !reads.other_uses.contains(name)
-                && !reads.listed.contains(name)
-                && !binders.all_unread
+        reads.indirect |= reads
+            .builtins
+            .iter()
+            .any(|name| !binders.builtin_visible(name))
+            || reads.instances.keys().any(|name| {
+                binders.count(name) != Some(1)
+                    || reads.other_uses.contains(name)
+                    || reads.listed.contains(name)
+            });
+        reads.indirect |= reads.imported.iter().any(|name| {
+            !unique.contains(name)
+                || reads.other_uses.contains(name)
+                || reads.listed.contains(name)
+                || binders.all_unread
         });
         for stmt in &module.tree.body {
             let Stmt::ClassDef(class) = stmt else {
@@ -94,13 +107,16 @@ impl Reads {
             let name = class.name.as_str();
             if binders.count(name) != Some(1)
                 || !class.decorator_list.is_empty()
-                || class.arguments.is_some()
+                || !simple_base(class)
             {
                 continue;
             }
             reads.local_classes.insert(name.to_owned());
-            if !binders.all_unread && !reads.other_uses.contains(name) && plain_class(&class.body) {
-                reads.plain_classes.insert(name.to_owned());
+            if binders.all_unread {
+                continue;
+            }
+            if let Some(methods) = plain_class(&class.body) {
+                reads.plain_classes.insert(name.to_owned(), methods);
             }
         }
         // An arbitrary call can expose the caller frame. Only constructors in the
@@ -108,20 +124,21 @@ impl Reads {
         reads.indirect |= reads
             .callees
             .iter()
-            .any(|name| !reads.local_classes.contains(name) && !reads.constructions.contains(name));
+            .any(|name| !reads.local_classes.contains(name) && !reads.imported.contains(name));
         reads
     }
 
-    fn constructor_source<'a>(
+    fn checked_source<'a>(
         &self,
         caller: &str,
         imports: &HashMap<(&str, &str), Vec<Origin<'a>>>,
+        producers: &HashMap<&str, &Reads>,
     ) -> Option<&'a str> {
-        if self.imported != self.constructions {
+        if self.indirect {
             return None;
         }
         let mut owner = None;
-        for class in &self.constructions {
+        for class in &self.imported {
             let [(target, Some(symbol))] = imports.get(&(caller, class.as_str()))?.as_slice()
             else {
                 return None;
@@ -131,7 +148,21 @@ impl Reads {
             }
             owner = Some(*target);
         }
-        owner
+        let source = owner?;
+        let own = producers.get(source)?;
+        let plain = self
+            .imported
+            .iter()
+            .all(|name| own.plain_classes.contains_key(name));
+        let bound = self.methods.iter().all(|(target, method)| {
+            !own.stores.contains(method)
+                && !self.stores.contains(method)
+                && own
+                    .plain_classes
+                    .get(target)
+                    .is_some_and(|methods| methods.contains(method))
+        });
+        (plain && bound).then_some(source)
     }
 
     fn may_name_foreign_class(&self, name: &str) -> bool {
@@ -139,13 +170,82 @@ impl Reads {
             || (self.names.contains(name) && !self.local_classes.contains(name))
     }
 
-    fn callee(&mut self, name: &str, construction: bool) {
+    fn checked_test(&mut self, expr: &Expr) -> bool {
+        matches!(expr, Expr::Call(call) if self.type_check(call))
+    }
+
+    fn type_check(&mut self, call: &ExprCall) -> bool {
+        let Some((func, value, class)) = forms::type_check(call, &self.imported) else {
+            return false;
+        };
+        if !self.imported.contains(class) {
+            self.builtins.insert(class.to_owned());
+        }
+        self.builtins.insert(func.to_owned());
+        self.name(func, true);
+        self.name(class, true);
+        match value {
+            Expr::Name(n) if func == "issubclass" && self.imported.contains(n.id.as_str()) => {
+                self.name(n.id.as_str(), true);
+            }
+            _ if self.instance(value).is_some() => {}
+            _ => self.visit_expr(value),
+        }
+        true
+    }
+
+    fn instance(&mut self, value: &Expr) -> Option<String> {
+        if let Expr::Name(name) = value {
+            return self.instances.get(name.id.as_str()).cloned();
+        }
+        let call = value.as_call_expr()?;
+        let class = call.func.as_name_expr()?.id.as_str();
+        self.callee(class, true);
+        self.visit_arguments(&call.arguments);
+        Some(class.to_owned())
+    }
+
+    fn checked_statement(&mut self, stmt: &Stmt) -> bool {
+        let Some((target, call)) = forms::direct_call(stmt) else {
+            return false;
+        };
+        if self.type_check(call) {
+            if let Some(target) = target {
+                self.name(target.id.as_str(), false);
+            }
+        } else if let Expr::Name(class) = &*call.func {
+            if let Some(target) = target {
+                self.names.insert(target.id.to_string());
+                self.exposed.insert(target.id.to_string());
+                self.instances
+                    .insert(target.id.to_string(), class.id.to_string());
+            }
+            self.callee(class.id.as_str(), true);
+            self.visit_arguments(&call.arguments);
+        } else if let Expr::Attribute(attr) = &*call.func {
+            if target.is_some() || attr.attr.as_str().starts_with("__") {
+                return false;
+            }
+            let Some(class) = self.instance(&attr.value) else {
+                return false;
+            };
+            self.qualified.insert(attr.attr.to_string());
+            self.methods.push((class, attr.attr.to_string()));
+            self.visit_arguments(&call.arguments);
+        } else {
+            return false;
+        }
+        if let Stmt::AnnAssign(node) = stmt {
+            self.visit_annotation(&node.annotation);
+        }
+        true
+    }
+
+    fn callee(&mut self, name: &str, checked: bool) {
         let reflects = ["getattr", "vars", "setattr", "delattr", "type"];
         self.dynamic |= reflects.contains(&name);
         self.callees.insert(name.to_owned());
-        if construction {
-            self.constructions.insert(name.to_owned());
-        } else {
+        if !checked {
             self.other_uses.insert(name.to_owned());
         }
         self.name(name, true);
@@ -164,22 +264,53 @@ impl Reads {
 
 impl<'a> Visitor<'a> for Reads {
     fn visit_annotation(&mut self, expr: &'a Expr) {
+        if let Expr::Name(name) = expr {
+            self.name(name.id.as_str(), true);
+            return;
+        }
         self.annotation = true;
         self.visit_expr(expr);
         self.annotation = false;
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        self.discarded = stmt.as_expr_stmt().map(|node| node.value.range());
+        if !self.imported.is_empty() && self.checked_statement(stmt) {
+            return;
+        }
         match stmt {
+            Stmt::Return(node)
+                if node
+                    .value
+                    .as_deref()
+                    .is_some_and(|expr| self.checked_test(expr)) =>
+            {
+                return
+            }
+            Stmt::Raise(node)
+                if node.cause.is_none()
+                    && matches!(node.exc.as_deref(), Some(Expr::Name(name)) if self.imported.contains(name.id.as_str())) =>
+            {
+                return
+            }
+            Stmt::If(node)
+                if node.elif_else_clauses.is_empty() && self.checked_test(&node.test) =>
+            {
+                self.visit_body(&node.body);
+                return;
+            }
+            Stmt::Assert(node) if node.msg.is_none() && self.checked_test(&node.test) => return,
             Stmt::ClassDef(node) => {
-                self.indirect |= !node.decorator_list.is_empty() || node.arguments.is_some();
+                self.indirect |= !node.decorator_list.is_empty() || !simple_base(node);
+                if let [Expr::Name(base)] = node.bases() {
+                    self.builtins.insert(base.id.to_string());
+                }
                 self.classes.push(node.name.to_string());
             }
             Stmt::FunctionDef(node) => self.indirect |= !node.decorator_list.is_empty(),
             // Only admit statements with no implicit dispatch. A context
             // manager or a pattern can inspect a frame without a written call.
             Stmt::Pass(_) | Stmt::Return(_) | Stmt::Expr(_) => {}
+            Stmt::AnnAssign(node) if matches!(&*node.target, Expr::Name(_)) => {}
             Stmt::ImportFrom(node) => {
                 for alias in &node.names {
                     self.other_uses
@@ -215,26 +346,19 @@ impl<'a> Visitor<'a> for Reads {
                 func, arguments, ..
             }) => {
                 if let Expr::Name(name) = &**func {
-                    self.callee(
-                        name.id.as_str(),
-                        self.discarded == Some(expr.range()) && arguments.is_empty(),
-                    );
+                    self.callee(name.id.as_str(), false);
                 } else {
                     self.indirect = true;
                     self.visit_expr(func);
                 }
-                arguments
-                    .args
-                    .iter()
-                    .for_each(|argument| self.visit_expr(argument));
-                arguments
-                    .keywords
-                    .iter()
-                    .for_each(|keyword| self.visit_expr(&keyword.value));
+                self.visit_arguments(arguments);
             }
             Expr::Attribute(node) => {
                 // A namespace or a method can be reached without spelling the class name.
                 self.indirect |= node.ctx.is_load();
+                if !node.ctx.is_load() {
+                    self.stores.insert(node.attr.to_string());
+                }
                 self.dynamic |= ["__class__", "__dict__"].contains(&node.attr.as_str());
                 self.qualified.insert(node.attr.to_string());
                 self.name(node.attr.as_str(), false);
@@ -251,44 +375,6 @@ impl<'a> Visitor<'a> for Reads {
 
 fn is_all(target: &Expr) -> bool {
     matches!(target, Expr::Name(name) if name.id.as_str() == "__all__")
-}
-
-fn docstring(stmt: &Stmt) -> bool {
-    matches!(stmt, Stmt::Expr(node) if matches!(&*node.value, Expr::StringLiteral(_)))
-}
-
-/// Exclude hooks, descriptors and code that can give the receiver to another caller.
-fn plain_class(body: &[Stmt]) -> bool {
-    body.iter().all(|stmt| match stmt {
-        Stmt::FunctionDef(method) => plain_method(method),
-        _ => docstring(stmt),
-    })
-}
-
-fn plain_method(method: &StmtFunctionDef) -> bool {
-    let [receiver] = method.parameters.args.as_slice() else {
-        return false;
-    };
-    let own_write = |stmt: &Stmt| {
-        matches!(stmt, Stmt::Assign(node)
-        if node.value.is_literal_expr() && matches!(node.targets.as_slice(), [Expr::Attribute(field)]
-            if !field.attr.as_str().starts_with("__") &&
-            matches!(&*field.value, Expr::Name(n) if n.id == receiver.parameter.name.id)))
-    };
-    (method.name.as_str() == "__init__" || !method.name.as_str().starts_with("__"))
-        && method.decorator_list.is_empty()
-        && !method.is_async
-        && method.parameters.len() == 1
-        && receiver.default.is_none()
-        && receiver.parameter.annotation.is_none()
-        && method
-            .returns
-            .as_deref()
-            .is_none_or(|expr| matches!(expr, Expr::NoneLiteral(_)))
-        && method
-            .body
-            .iter()
-            .all(|stmt| docstring(stmt) || own_write(stmt))
 }
 
 /// A module object can expose any child imported on its package.
@@ -344,11 +430,14 @@ pub(super) fn unproven<'m>(
                 .extend(symbol.iter().copied());
         }
     }
-    // Resolve each caller's constructor set once. A name from any other module
+    // Resolve each caller's checked imports once. A name from any other module
     // could run arbitrary code with access to this caller's globals.
-    let construction_owner: HashMap<_, _> = reads
+    let producers: HashMap<_, _> = reads.iter().map(|(name, own)| (*name, own)).collect();
+    let checked_owner: HashMap<_, _> = reads
         .iter()
-        .filter_map(|(module, uses)| Some((*module, uses.constructor_source(module, imports)?)))
+        .filter_map(|(module, uses)| {
+            Some((*module, uses.checked_source(module, imports, &producers)?))
+        })
         .collect();
     for (name, own) in &reads {
         let dynamic = own.dynamic
@@ -367,24 +456,23 @@ pub(super) fn unproven<'m>(
                     .all(|symbol| own.local_classes.contains(*symbol))
             });
         for class in &own.classes {
-            let construction = |m: &str, r: &Reads| {
+            let checked = |m: &str, r: &Reads| {
                 complete
                     && classes_only
-                    && own.plain_classes.contains(class)
+                    && !own.other_uses.contains(class)
                     && !own.indirect
-                    && !r.indirect
                     && !accessible(name, module_routes)
                     && !accessible(m, module_routes)
                     && !importers.contains_key(m)
                     && !stars.contains(m)
-                    && r.constructions.contains(class)
-                    && construction_owner.get(m) == Some(name)
+                    && r.imported.contains(class)
+                    && checked_owner.get(m) == Some(name)
             };
             let named_elsewhere = references
                 .get(class.as_str())
                 .into_iter()
                 .flatten()
-                .any(|(m, r)| m != name && !construction(m, r));
+                .any(|(m, r)| m != name && !checked(m, r));
             let cause = if named_elsewhere {
                 "the class is named in another module"
             } else if own.exposed.contains(class) {

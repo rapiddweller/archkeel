@@ -5,6 +5,88 @@
 use crate::survey::targets::tests::surveyed;
 
 #[test]
+fn direct_imports_preserve_only_checked_receiver_uses() {
+    let owner = "class C:\n    def __init__(self, x: int = 0):\n        self.item = x\n    def put(self, x):\n        self.item = x\n";
+    for (client, held) in [
+        ("", false),
+        ("c: C = C(1)\nc.put(2)\nisinstance(c, C)", false),
+        ("def f(x: C) -> bool:\n    return isinstance(x, C)", false),
+        ("issubclass(C, C)", false),
+        ("issubclass(C, object)", false),
+        ("isinstance(C(), C)", false),
+        ("c = C()\nif isinstance(c, C): c.put(1)", false),
+        ("assert isinstance(C(), C)", false),
+        ("C(x=1).put(2)", false),
+        ("C.item = 1", true),
+        ("C.item += 1", true),
+        ("setattr(C, 'item', 1)", true),
+        ("C.__dict__['item']", true),
+        ("vars(C)", true),
+        ("C.put = lambda self, x: None", true),
+        ("C.__init_subclass__ = lambda cls: None", true),
+        ("class Child(C, metaclass=type): pass", true),
+        (
+            "class Child(C):\n    def __setattr__(self, k, v): pass",
+            true,
+        ),
+        ("class Child(C):\n    item = property(lambda self: 1)", true),
+        ("type('Child', (C,), {})", true),
+        ("del C.put", true),
+        ("delattr(C, 'put')", true),
+        ("alias = C\nalias.put = None", true),
+        ("C.put(C, 1)", true),
+        ("c = C()\nc.put.__func__(C, 1)", true),
+        ("c = C()\nc.unknown()", true),
+        ("c = C()\nc = other\nc.put(2)", true),
+        ("c = C()\nother = c", true),
+        ("def f(isinstance):\n    return isinstance(1, C)", true),
+        ("issubclass = patch\nissubclass(C, C)", true),
+        ("def f(x: patch(C)): pass", true),
+        ("def f(x: C): pass\nf.__annotations__['x'].put = None", true),
+        ("__all__ = ['C']", true),
+    ] {
+        let client = format!("from app.owner import C\n{client}\n");
+        let found = surveyed(&[("src/app/owner.py", owner), ("src/app/client.py", &client)]);
+        let mut lines: Vec<_> = found
+            .unknowns
+            .iter()
+            .map(|gap| gap.payload().data())
+            .filter(|data| {
+                data.runtime_hazard
+                    && data.file.as_deref() == Some("src/app/owner.py")
+                    && data.runtime_site.is_some()
+            })
+            .filter_map(|data| data.line)
+            .collect();
+        lines.sort_unstable();
+        assert_eq!(lines, if held { vec![3, 5] } else { vec![] }, "{client}");
+    }
+}
+
+#[test]
+fn a_raise_can_construct_a_plain_exception_but_not_a_subclass_with_hooks() {
+    for (base, held) in [("Exception", false), ("Foreign", true)] {
+        for raise in ["raise C", "raise C('message')"] {
+            let owner = format!(
+                "class C({base}):\n    def __init__(self, msg=''):\n        self.msg = msg\n"
+            );
+            let client = format!("from app.owner import C\n{raise}\n");
+            let found = surveyed(&[("src/app/owner.py", &owner), ("src/app/client.py", &client)]);
+            assert_eq!(
+                found.unknowns.iter().any(|gap| {
+                    let data = gap.payload().data();
+                    data.runtime_hazard
+                        && data.file.as_deref() == Some("src/app/owner.py")
+                        && data.line == Some(3)
+                }),
+                held,
+                "{owner} / {client}"
+            );
+        }
+    }
+}
+
+#[test]
 fn import_and_local_bindings_are_decided_in_the_write_scope() {
     // AD-2260: a parameter or loop target does not show its runtime value.
     for (writer, expected) in [
