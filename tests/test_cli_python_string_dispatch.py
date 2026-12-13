@@ -42,6 +42,8 @@ from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
             "    handler = table[value]\n    return handler()\n"
         ),
         'def dispatch(k):\n    t: dict = {"a": int}\n    return t[k]()\n',
+        'def dispatch(k):\n    t = {"a": 0, 1: 1}\n    if t[k]: return 1\n    return 0\n',
+        'def dispatch(k):\n    t = {"a": 0, 1: 1}\n    if t[f"{k}"]: return 1\n    return 0\n',
         (
             'def dispatch(k, items):\n    t = {"a": 1}\n    result = t.get(k)\n'
             "    if any(result for item in items): return 1\n    return 0\n"
@@ -69,6 +71,21 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
             'def use(value):\n    table = {"a": 1}\n    table = {1: 1}\n'
             "    if table.get(value): return 1\n"
         ),
+        (
+            'def use(value):\n    table = {"a": 1}\n    table: dict = {1: 1}\n'
+            "    if table.get(value): return 1\n"
+        ),
+        pytest.param(
+            'def use(value):\n    table = {"a": 1}\n'
+            "    for table in [{1: 1}]:\n        if table.get(value): return 1\n",
+            marks=pytest.mark.xfail(strict=True, reason="Loop targets do not clear binding state"),
+        ),
+        'def use():\n    table = {"a": 0, 1: 1}\n    if table[1]: return 1\n',
+        'def use():\n    table = {"a": 0, 1: 1}\n    if table.get(1): return 1\n',
+        'def use():\n    table = {"a": 0, -1: 1}\n    if table[-1]: return 1\n',
+        'def use():\n    table = {"a": 0, None: 1}\n    if table[None]: return 1\n',
+        'def use():\n    table = {"a": 0, (1, 2): 1}\n    if table[1, 2]: return 1\n',
+        'def use():\n    table = {"a": 0, ...: 1}\n    if table[...]: return 1\n',
         (
             'def use(k, items):\n    t = {"a": 1}\n    result = t.get(k)\n'
             "    if any(result for result in items): return 1\n"

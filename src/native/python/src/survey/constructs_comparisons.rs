@@ -6,7 +6,7 @@
 
 use archkeel_facts::vocab::ConstructForm;
 use archkeel_facts::ConstructFact;
-use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt};
+use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt, UnaryOp};
 use ruff_text_size::Ranged;
 
 use super::super::walk::Walk;
@@ -31,6 +31,16 @@ fn empty_text(expr: &Expr) -> bool {
         Expr::FString(node) => node.value.is_empty_literal(),
         _ => false,
     }
+}
+
+fn fixed_key(expr: &Expr) -> bool {
+    scalar_literal(expr)
+        || text(expr)
+        || matches!(expr, Expr::EllipsisLiteral(_))
+        || matches!(expr, Expr::UnaryOp(node)
+            if matches!(node.op, UnaryOp::UAdd | UnaryOp::USub | UnaryOp::Invert)
+                && matches!(&*node.operand, Expr::NumberLiteral(_)))
+        || matches!(expr, Expr::Tuple(node) if node.elts.iter().all(fixed_key))
 }
 
 /// AD-3910: `==` or `!=` against empty text asks if a value is absent. It names no tag.
@@ -154,7 +164,7 @@ impl Walk<'_> {
             }
             _ => return false,
         };
-        !text(key)
+        !fixed_key(key)
             && match table {
                 Expr::Dict(_) => literal_member(table),
                 Expr::Name(name) => {
