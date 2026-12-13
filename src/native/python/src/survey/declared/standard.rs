@@ -26,6 +26,7 @@ use crate::survey::hazards_split::RootShadows;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Form {
+    Guard,
     Base,
     Protocol,
     Enum,
@@ -56,6 +57,7 @@ const TYPE_VAR: &[&str] = &[
     "_type_convert",
 ];
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
+    ("typing", "TYPE_CHECKING", 10, Form::Guard, &[]),
     ("abc", "ABC", 10, Form::Base, &["ABCMeta"]),
     (
         "typing",
@@ -161,6 +163,7 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
 
 #[derive(Default)]
 pub(in crate::survey) struct Proof {
+    guarded: HashMap<String, HashMap<String, String>>,
     invalidated: HashSet<String>,
     forms: HashMap<String, Form>,
     leaves: HashSet<String>,
@@ -168,6 +171,13 @@ pub(in crate::survey) struct Proof {
 }
 
 impl Proof {
+    pub(in crate::survey) fn guarded(&self, module: &str, name: &str) -> bool {
+        self.guarded
+            .get(module)
+            .and_then(|names| names.get(name))
+            .is_some_and(|target| self.reads(target, false))
+    }
+
     pub(in crate::survey) fn invalidated(&self, target: &str) -> bool {
         self.invalidated.contains(target)
     }

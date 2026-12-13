@@ -67,7 +67,11 @@ pub(super) fn compose(
             proof: &proof,
             writes,
         };
+        let guarded = scope.guarded(&reader, &imports, sets.1);
         let members = scope.enum_members(&reader);
+        if !guarded.is_empty() {
+            proof.guarded.insert(module.name.clone(), guarded);
+        }
         proof.members.extend(members);
         scopes.push(scope);
     }
@@ -121,6 +125,61 @@ pub(super) fn compose(
 }
 
 impl Scope<'_> {
+    fn guarded(
+        &self,
+        reader: &Reader<'_>,
+        imports: &HashMap<&str, Vec<&Record<ImportFact>>>,
+        ambiguous: &HashSet<String>,
+    ) -> HashMap<String, String> {
+        let mut found = HashMap::new();
+        let Some(records) = imports.get(self.module.name.as_str()) else {
+            return found;
+        };
+        let direct = self
+            .module
+            .tree
+            .body
+            .iter()
+            .flat_map(|stmt| match stmt {
+                Stmt::If(node) if reader.form(&node.test) == Some(Form::Guard) => {
+                    node.body.as_slice()
+                }
+                _ => &[],
+            })
+            .filter_map(|stmt| match stmt {
+                Stmt::ImportFrom(node) => Some(node),
+                _ => None,
+            })
+            .flat_map(|node| {
+                node.names.iter().map(move |alias| {
+                    (
+                        alias.asname.as_ref().unwrap_or(&alias.name).as_str(),
+                        node.start(),
+                    )
+                })
+            })
+            .collect::<HashMap<_, _>>();
+        for record in records {
+            let data = record.payload().data();
+            let (Some(name), Some(symbol)) = (&data.binding, &data.symbol) else {
+                continue;
+            };
+            if data.under_type_checking
+                && data.module_level_import
+                && !ambiguous.contains(record.fact_id().as_str())
+                && direct
+                    .get(name.as_str())
+                    .is_some_and(|at| self.bound.only_at(name, *at))
+            {
+                found.insert(
+                    name.clone(),
+                    format!("{}.{symbol}", data.target_module.as_str()),
+                );
+            }
+        }
+        found
+    }
+
     fn relative_routes(
         &self,
         imports: &HashMap<&str, Vec<&Record<ImportFact>>>,

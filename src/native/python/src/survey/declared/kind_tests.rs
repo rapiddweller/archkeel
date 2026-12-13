@@ -10,6 +10,8 @@ use archkeel_facts::{FactData, SymbolFact};
 use super::super::*;
 use crate::module::Module;
 
+#[path = "guarded_annotation_tests.rs"]
+mod guarded_annotations;
 #[path = "project_annotation_tests.rs"]
 mod project_annotations;
 #[path = "standard_write_tests.rs"]
