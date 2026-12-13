@@ -13,9 +13,11 @@ from pathlib import Path
 import pytest
 from explorer_support import browser
 from studio_dataset import READY
+from test_explorer_review_query import node
 from test_explorer_verdict import Scan, _rows, _synthetic
 
 from archkeel import explorer_mcp
+from archkeel.cli.core_contract import read_tree
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer_queries import query
@@ -261,9 +263,13 @@ def test_studio_verification_says_when_a_violation_has_no_published_site(tmp_pat
 @pytest.mark.usefixtures("studio_assets")
 def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_persists_in_design(
     tmp_path: Path,
+    release_core: Path,
 ) -> None:
     """Summary bar is visible without opening More across Explore and Design, shows Core counts
     (not paginated row lengths), filters #verification on click, and marks stale runs historical."""
+    (tmp_path / ".archkeel.json").write_text(json.dumps(node("app")), encoding="utf-8")
+    revision = read_tree(tmp_path, release_core)["architecture_revision"]
+    assert isinstance(revision, str)
     payload = _verification_payload(
         status="FAIL",
         findings=[
@@ -299,6 +305,7 @@ def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_pers
             },
         ],
     ) | {
+        "revision": {"git_head": "a" * 40, "dirty": False, "contract_revision": revision},
         "counts": {"PASS": 2, "CONDITIONAL_PASS": 1, "FAIL": 2, "UNKNOWN": 1},
         "declared_rules_count": 5,
         "builtin_checks_count": 2,
@@ -315,7 +322,9 @@ def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_pers
     )
     scan = _synthetic(tmp_path, rows)
     _with_verification_frame(scan, payload)
-    with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
+    with _ExplorerServer(
+        scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint, core=lambda: release_core
+    ) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
             try:
@@ -345,7 +354,7 @@ def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_pers
                         "UNKNOWN 1",
                         "Violations 3",
                         "Gaps 2",
-                        "bbbbbbbb",
+                        revision[:8],
                         "Current · fresh (matches tree)",
                     ):
                         assert expected in summary_text, (expected, summary_text)
@@ -362,7 +371,7 @@ def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_pers
                             "'#verification-summary [data-evaluated-revision]')"
                             ".dataset.evaluatedRevision"
                         )
-                        == "b" * 64
+                        == revision
                     )
 
                     # 3. Clicking each verdict counter opens #verification pre-filtered.

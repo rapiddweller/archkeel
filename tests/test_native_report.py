@@ -108,11 +108,14 @@ def test_barriers_have_no_missing_name_errors(tmp_path: Path) -> None:
     )
     assert build.returncode == 0, build.stderr
     artifacts = {}
+    dependency_dirs = set()
     for line in build.stdout.splitlines():
         message = json.loads(line)
         if message.get("reason") == "compiler-artifact":
             name = message["target"]["name"]
             for filename in message["filenames"]:
+                if filename.endswith((".rlib", ".so", ".dylib", ".dll")):
+                    dependency_dirs.add(str(Path(filename).parent))
                 if name in (
                     "archkeel_model",
                     "archkeel_contract",
@@ -151,6 +154,8 @@ def test_barriers_have_no_missing_name_errors(tmp_path: Path) -> None:
                 "-o",
                 str(tmp_path / "probe"),
             ]
+            for directory in sorted(dependency_dirs):
+                command.extend(["-L", f"dependency={directory}"])
             for name, filename in artifacts.items():
                 command.extend(["--extern", f"{name}={filename}"])
             result = subprocess.run(
