@@ -1,0 +1,25 @@
+# AD-3936 Resolve Python property reads from the declaring class
+
+**Status.** Accepted. Part of #2612.
+
+**Reason.** A property is a descriptor. The method reader correctly excludes it.
+The attribute reader also excluded it. A typed receiver then lost its member even
+when the import chain identified the declaring class.
+
+**Decision.** Record a sole builtin `@property` as an instance attribute with
+the evidence of its getter and decorator. Use the existing receiver and import
+index for reads. A possible write to the member name blocks this proof.
+An unpacked loop target hides the outer binding even without an element type.
+An import of `typing.Any` or `typing_extensions.Any` gives no receiver type.
+
+**Rejected.** A method record would claim that `obj.value()` calls the getter
+as a method. The getter can return an unrelated callable. A second resolver in
+Eval would duplicate the Python binding rules.
+
+**Limits.** No proof from a stacked decorator, setter pair, decorated class or
+generic class. A write to the same name on another class can block a read.
+The attribute does not establish a result type or prove runtime dispatch.
+
+**Checks.** `tests/test_cli_python_property_access.py` checks a re-export, a
+granted read, a denied sibling, a call, shadowing, replacement, an ambiguous
+union, an untyped parameter and `Any`. It checks the source site of each hold.

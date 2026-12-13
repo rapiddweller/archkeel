@@ -42,7 +42,7 @@ use crate::survey::bound::Bound;
 pub(crate) use member_index::{Context, Sym};
 use member_scope::result_binding;
 use member_scope::{record, AttributeUses, LocalBindings};
-use member_sites::{is_unshadowed_non_local_call, MemberResolver, ResolvedAttr};
+use member_sites::{is_unshadowed_non_local_call, Access, MemberResolver, ResolvedAttr};
 
 /// The sites of the sources of one module.
 pub(crate) fn site_records(
@@ -99,12 +99,14 @@ pub(crate) fn site_records(
         for (call, dead) in &uses.calls {
             launches.extend(observe_launch(&reading, &mut reader, (call, *dead), stable));
             let target = match &*call.func {
-                Expr::Attribute(attr) if !dead => match reading.resolve_member(attr, stable) {
-                    Some(ResolvedAttr::Local(target)) => Some(target),
-                    Some(ResolvedAttr::NonLocal(_)) => continue,
-                    None if reading.keeps_unknown(attr, &bound) => None,
-                    None => continue,
-                },
+                Expr::Attribute(attr) if !dead => {
+                    match reading.resolve_member(attr, stable, Access::Call) {
+                        Some(ResolvedAttr::Local(target)) => Some(target),
+                        Some(ResolvedAttr::NonLocal(_)) => continue,
+                        None if reading.keeps_unknown(attr, &bound) => None,
+                        None => continue,
+                    }
+                }
                 _ if source.is_none() || reading.non_local_call(call, *dead, binders) => continue,
                 _ => None,
             };
@@ -150,7 +152,7 @@ fn build_attribute_reference(
     stable: bool,
     bound: &Bound,
 ) -> Option<Record<ReferenceFact>> {
-    let resolved = reading.resolve_member(attr, stable);
+    let resolved = reading.resolve_member(attr, stable, Access::Read);
     if reading.source.is_none() {
         match resolved {
             Some(ResolvedAttr::NonLocal(_)) => return None,
@@ -233,7 +235,12 @@ impl Reading<'_> {
         }
     }
 
-    fn resolve_member(&self, attr: &ExprAttribute, stable: bool) -> Option<ResolvedAttr> {
+    fn resolve_member(
+        &self,
+        attr: &ExprAttribute,
+        stable: bool,
+        usage: Access,
+    ) -> Option<ResolvedAttr> {
         if self.source.is_none() && !stable {
             return None;
         }
@@ -251,7 +258,7 @@ impl Reading<'_> {
             attr_uses: self.attr_uses,
             module_uses: self.module_uses,
         }
-        .resolve_attr(attr)
+        .resolve_attr(attr, usage)
     }
     fn direct_call(&self, name: &str, site: &FactId) -> Option<DirectCall> {
         let (target, symbol) = self.lookup(name, self.hidden)?;

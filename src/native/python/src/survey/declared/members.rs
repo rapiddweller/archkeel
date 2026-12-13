@@ -48,14 +48,12 @@ pub(super) fn attributes<'m>(
     let mut keys = HashSet::new();
     for statement in &node.body {
         let start = statement.range().start();
-        if let Stmt::AnnAssign(field) = statement {
-            if let Some(key) =
-                plain_name(&field.target).filter(|key| !mangled(key) && bound.sole(key, start))
-            {
-                annotations.push((key, field.annotation.as_ref()));
-            }
-        }
+        annotations.extend(field_annotation(statement, bound));
         let (names, annotation) = match statement {
+            // A getter declares the attribute, not a method or the type of its result.
+            Stmt::FunctionDef(getter) if !enumeration && property(scan, node, bound, getter) => {
+                (vec![getter.name.as_str()], None)
+            }
             // A bare annotation declares an instance attribute without binding a value (AD-748).
             Stmt::AnnAssign(assign) => match (&*assign.target, assign.value.as_deref()) {
                 (_, _) if enumeration => return Ok(open()),
@@ -116,6 +114,30 @@ pub(super) fn attributes<'m>(
         declarations: found,
         literals,
     })
+}
+
+fn field_annotation<'a>(stmt: &'a Stmt, bound: &Bound) -> Option<(&'a str, &'a Expr)> {
+    let Stmt::AnnAssign(field) = stmt else {
+        return None;
+    };
+    let key = plain_name(&field.target)?;
+    (!mangled(key) && bound.sole(key, stmt.start())).then_some((key, &field.annotation))
+}
+
+fn property(
+    scan: &Reader<'_, '_>,
+    class: &StmtClassDef,
+    bound: &Bound,
+    getter: &StmtFunctionDef,
+) -> bool {
+    let [decorator] = getter.decorator_list.as_slice() else {
+        return false;
+    };
+    matches!(&decorator.expression, Expr::Name(name) if name.id == "property")
+        && class.decorator_list.is_empty()
+        && class.type_params.is_none()
+        && bound.unbound("property")
+        && !scan.shadowed.contains(&"property")
 }
 
 /// An enum whose body is not proven lists no member: a literal that the scan does not name is
@@ -216,17 +238,25 @@ fn declaration(
             Part::Text(name),
         ],
     );
+    let getter = match statement {
+        Stmt::FunctionDef(node) => node.decorator_list.first(),
+        _ => None,
+    };
     AttributeDeclaration {
         annotation,
         constant: archkeel_facts::nullable::Nullable::Absent,
-        decorator_evidence_ids: None,
-        decorators: None,
+        decorator_evidence_ids: getter.map(|d| vec![EvidenceId::new(scan.evidence(d))]),
+        decorators: getter.map(|_| vec!["property".to_owned()]),
         definition_id: FactId::new(id),
         evidence_ids: vec![EvidenceId::new(scan.evidence(statement))],
         inferred_builtin_type: None,
         literal_value: None,
         name: name.to_owned(),
-        is_static: matches!(statement, Stmt::Assign(_)).then_some(true),
+        is_static: match statement {
+            Stmt::Assign(_) => Some(true),
+            Stmt::FunctionDef(_) => Some(false),
+            _ => None,
+        },
         visibility: visibility(name),
     }
 }
