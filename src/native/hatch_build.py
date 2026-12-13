@@ -42,13 +42,12 @@ NO_CORE = (
 
 
 ASSETS = Path("src/archkeel/cli/assets")
-# The same files as `[tool.hatch.build].artifacts`; tools/studio_ui.py writes them (#2639).
-STUDIO_ASSETS = (
-    "explorer-app.js",
-    "explorer-app.css",
-    "explorer-react-flow-licenses.txt",
-    "api/studio-api.js",
-)
+# A file that only a finished `npm ci` leaves: an interrupted install leaves `node_modules` alone.
+# Both belong to devDependencies, which the Studio generators need.
+INSTALLED = {
+    Path("src/studio"): Path("node_modules/json-schema-to-typescript/package.json"),
+    Path("tools/browser-runtime"): Path("node_modules/typescript/lib/typescript.js"),
+}
 
 
 def _wheel_platform(platform: str) -> str | None:
@@ -93,13 +92,22 @@ def _platform_tags() -> Iterator[str]:
     return platform_tags()
 
 
+def studio_assets(root: Path) -> list[str]:
+    """Give the Studio assets that `[tool.hatch.build].artifacts` declares, relative to ASSETS."""
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    artifacts: list[str] = project["tool"]["hatch"]["build"]["artifacts"]
+    prefix = f"/{ASSETS.as_posix()}/"
+    return [artifact.removeprefix(prefix) for artifact in artifacts if artifact.startswith(prefix)]
+
+
 def ensure_studio_assets(root: Path) -> None:
     """Build the Studio assets when a clean checkout lacks them, or refuse the wheel (#2639).
 
     Git ignores the assets, but the wheel must carry them: `archkeel studio` needs them. The
     one owner of the build is tools/studio_ui.py.
     """
-    missing = [name for name in STUDIO_ASSETS if not (root / ASSETS / name).is_file()]
+    wanted = studio_assets(root)
+    missing = [name for name in wanted if not (root / ASSETS / name).is_file()]
     if not missing:
         return
     studio, builder = root / "src" / "studio", root / "tools" / "studio_ui.py"
@@ -111,10 +119,13 @@ def ensure_studio_assets(root: Path) -> None:
                 "to build them, or build the wheel from a checkout that has them."
             )
         # The Studio generators import the pinned TypeScript of tools/browser-runtime.
-        for package in (studio, root / "tools" / "browser-runtime"):
-            if (package / "package.json").is_file() and not (package / "node_modules").is_dir():
+        for package, marker in INSTALLED.items():
+            directory = root / package
+            if (directory / "package.json").is_file() and not (directory / marker).is_file():
+                # NODE_ENV=production would skip the devDependencies that the generators need.
                 subprocess.run(
-                    [npm, "ci", "--prefix", str(package), "--no-audit", "--no-fund"],
+                    [npm, "ci", "--prefix", str(directory), "--include=dev"]
+                    + ["--no-audit", "--no-fund"],
                     stdout=sys.stderr,
                     check=True,
                 )
@@ -122,7 +133,7 @@ def ensure_studio_assets(root: Path) -> None:
         subprocess.run(
             [sys.executable, str(builder)], env=environment, stdout=sys.stderr, check=True
         )
-    missing = [name for name in STUDIO_ASSETS if not (root / ASSETS / name).is_file()]
+    missing = [name for name in wanted if not (root / ASSETS / name).is_file()]
     if missing:
         raise ValueError(
             f"A wheel of archkeel must carry the Studio assets, and {root / ASSETS} lacks "
