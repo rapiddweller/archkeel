@@ -86,3 +86,7 @@ mod tests;
 #[cfg(test)]
 #[path = "hazards_inert_tests.rs"]
 mod inert_tests;
+
+#[cfg(test)]
+#[path = "hazards_import_read_tests.rs"]
+mod import_read_tests;
