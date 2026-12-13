@@ -31,7 +31,6 @@ from .explorer_map import (
 from .explorer_proposals import proposals
 from .explorer_records import (
     ArtifactKind,
-    _artifact,
     _containing_module,
     _coverage,
     _identity,
@@ -39,6 +38,7 @@ from .explorer_records import (
     _target_metadata,
     _target_overview,
     _unmeasured_nodes,
+    read_artifact,
 )
 from .explorer_records import (
     ContractRevision as ContractRevision,
@@ -143,7 +143,7 @@ def populate(
         if name not in digests:
             cached = file_digests.get(name) if file_digests is not None else None
             if _is_sha256_text(cached):
-                # Reuse the SHA-256 already computed by `_fingerprint` instead of re-reading disk.
+                # Reuse the fingerprint digest instead of re-reading disk.
                 digests[name] = cached
             else:
                 try:
@@ -207,7 +207,7 @@ def query(
         saved_root, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
         if Path(saved_root) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
-        artifact = _artifact(db)
+        artifact = read_artifact(db)
         is_target = artifact["kind"] is ArtifactKind.TARGET
         try:
             op = _Operation(operation)

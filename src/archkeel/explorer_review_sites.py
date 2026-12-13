@@ -13,11 +13,10 @@ from itertools import chain
 from typing import Literal, NamedTuple, TypedDict
 
 from .explorer_finding import _dict_list, _str_list
+from .explorer_ownership import element_owners, owned_elements
 from .explorer_records import (
-    _element_owners,
     _key,
     _module_endpoint,
-    _owned_elements,
     _site_locations,
 )
 from .explorer_source import Row, _Direction, indexed_location_reference
@@ -66,7 +65,7 @@ def _definition_evidence(
     if (body.get("id"), body.get("module"), key) != (key, module, _key("definition", fact, part)):
         return _DefinitionEvidence(None, None, None)
     owner = _module_endpoint(db, module, part, file)
-    if not owner or not _element_owners(db, {owner}, {component: component}):
+    if not owner or not element_owners(db, {owner}, {component: component}):
         return _DefinitionEvidence(None, None, None)
     reference = body.get("source")
     source = reference if isinstance(reference, str) and reference else None
@@ -282,7 +281,7 @@ def _collect_sites(
     ).fetchall()
     module_paths = {str(mid): path for mid, _, _, path, _, _ in mod_rows}
     module_ids = set(module_paths)
-    module_owners = _element_owners(db, module_ids, comp_names)
+    module_owners = element_owners(db, module_ids, comp_names)
     groups: dict[tuple[str, str], list[tuple[str, object, object]]] = {}
     for mid, name, parent, path, part, _ in mod_rows:
         if path:
@@ -304,11 +303,11 @@ def _collect_sites(
         ):
             aliases[str(mid)] = matches[0]
     c_owned, p_owned, k_owned = (
-        _owned_elements(db, comp_ids_by_name.get(n, []) if n else [])
+        owned_elements(db, comp_ids_by_name.get(n, []) if n else [])
         for n in (consumer, provider, component)
     )
     for owned, name in ((c_owned, consumer), (p_owned, provider), (k_owned, component)):
-        owned.update(_owned_elements(db, [key for key, owner in aliases.items() if owner == name]))
+        owned.update(owned_elements(db, [key for key, owner in aliases.items() if owner == name]))
     if (consumer and not c_owned) or (provider and not p_owned) or (component and not k_owned):
         return _Sites([], set(), None)
     rows = _site_rows(db, c_owned, p_owned, k_owned, direction, scope_only)
@@ -316,7 +315,7 @@ def _collect_sites(
         str(row[0]) for row in mod_rows
     }
     owners = module_owners
-    owners.update(_element_owners(db, elem_ids - module_ids, comp_names))
+    owners.update(element_owners(db, elem_ids - module_ids, comp_names))
     alias_rows = db.execute(
         "WITH RECURSIVE owned(id,owner) AS ("
         "SELECT key,value FROM json_each(?) UNION "

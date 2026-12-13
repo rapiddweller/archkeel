@@ -53,7 +53,7 @@ def target_row(db: sqlite3.Connection, hold: TargetHold) -> Row:
 _NESTED = (("missing_packages", "packages"), ("access_conformance", "items"))
 
 
-def _slots(published: Row) -> list[tuple[str, str | None]]:
+def result_slots(published: Row) -> list[tuple[str, str | None]]:
     """Every list of the result: `(name, None)`, or `(object, member)` for a nested list."""
     found: list[tuple[str, str | None]] = [
         (name, None) for name, value in published.items() if isinstance(value, list)
@@ -66,7 +66,8 @@ def _slots(published: Row) -> list[tuple[str, str | None]]:
     return found
 
 
-def _rows(published: Row, slot: tuple[str, str | None]) -> list[Any]:
+def result_rows(published: Row, slot: tuple[str, str | None]) -> list[Any]:
+    """Read the rows at a published result slot."""
     name, member = slot
     return cast(
         "list[Any]", published[name] if member is None else cast("Row", published[name])[member]

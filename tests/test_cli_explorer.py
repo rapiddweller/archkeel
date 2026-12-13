@@ -14,7 +14,7 @@ from corpus_support import commit_tree
 from archkeel.cli import core_explorer_http, core_only
 from archkeel.cli.core_arguments import Options, parse
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.cli.core_explorer_identity import fingerprint
 from archkeel.cli.core_frame import CoreCommand, CoreFrame, Status
 from archkeel.cli.core_topology import LIMITS, frame_topology
 
@@ -79,13 +79,13 @@ def test_fingerprint_uses_the_selected_project_directory(tmp_path: Path) -> None
     commit_tree(tmp_path)
 
     project = ProjectRoot.of(root, None)
-    original, files = _fingerprint(project, binary)
+    original, files = fingerprint(project, binary)
     assert set(files) == {"app.py", "archkeel.toml"}
     outside.write_text("changed\n")
     (stories / "example.story.json").write_text("{}")
-    assert _fingerprint(project, binary) == (original, files)
+    assert fingerprint(project, binary) == (original, files)
     source.write_text("value = 2\n")
-    assert _fingerprint(project, binary)[0] != original
+    assert fingerprint(project, binary)[0] != original
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -270,8 +270,8 @@ def test_studio_system_flag_parsing_and_snapshot_isolation(tmp_path: Path) -> No
     binary = tmp_path / "core"
     binary.write_bytes(b"core")
     project = ProjectRoot.of(tmp_path, "archkeel.toml")
-    part_id = _fingerprint(project, binary, system=False)[0]
-    system_id = _fingerprint(project, binary, system=True)[0]
+    part_id = fingerprint(project, binary, system=False)[0]
+    system_id = fingerprint(project, binary, system=True)[0]
     assert part_id != system_id
 
 

@@ -14,7 +14,8 @@ from .explorer_finding import _dict_list, _str_list
 from .explorer_hierarchy import _directory_chain, _range_scope, _scope_id
 from .explorer_layers import _layer_of
 from .explorer_map_nodes import _map_node, _MapLayout, _MapNode, _StructuralKind
-from .explorer_records import _OPEN_MODULE, _import_resolution, _ImportResolution, _owned_elements
+from .explorer_ownership import owned_elements
+from .explorer_records import _OPEN_MODULE, ImportResolution, import_resolution
 from .explorer_relation_publish import _RelationKind
 from .explorer_review_sites import _definition_evidence
 from .explorer_source import Row, _Direction
@@ -214,11 +215,9 @@ def _classify(
             kind = _ScopeClass.INTERNAL
         elif target in inside or target in outside:
             kind = _ScopeClass.BOUNDARY
-        elif target.partition(":")[0] == _OPEN_MODULE and _import_resolution(
-            edge["resolution"]
-        ) in {
-            _ImportResolution.EXTERNAL,
-            _ImportResolution.BUILTIN,
+        elif target.partition(":")[0] == _OPEN_MODULE and import_resolution(edge["resolution"]) in {
+            ImportResolution.EXTERNAL,
+            ImportResolution.BUILTIN,
         }:
             kind = _ScopeClass.EXTERNAL
         else:
@@ -466,7 +465,7 @@ def _component_boundary(
             "outbound_grants": int(out_g),
             "outside_view_relationships": None,
         }
-    owned = _owned_elements(db, seeds)
+    owned = owned_elements(db, seeds)
     owned_json = json.dumps(sorted(owned))
     site_where = "kind IN ('import_site','inferred_receiver','call','source_call')"
     rows = db.execute(

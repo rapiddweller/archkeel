@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from archkeel.explorer.snapshot.runs import Run
 from archkeel.explorer_activity import activity
-from archkeel.explorer_agent import _create_story
+from archkeel.explorer_agent import create_story
 from archkeel.explorer_comparison import compare_verification
 from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
@@ -23,7 +23,7 @@ from archkeel.explorer_stories import list_stories, read_story
 from archkeel.explorer_verification import VerificationProjectionCache
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
-from .core_explorer_identity import _FingerprintResult, _unpack_fingerprint
+from .core_explorer_identity import FingerprintResult, unpack_fingerprint
 from .core_frame import CoreError
 
 _COMPARISON = "comparison"
@@ -87,7 +87,7 @@ class _ExplorerState:
         path: Path,
         root: Path,
         confirm: Callable[[], None] | None = None,
-        fingerprint: Callable[[], _FingerprintResult] | None = None,
+        fingerprint: Callable[[], FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
         assets_dir: Path | None = None,
     ) -> None:
@@ -162,7 +162,7 @@ class _ExplorerServer(ThreadingHTTPServer):
         root: Path,
         port: int,
         confirm: Callable[[], None] | None = None,
-        fingerprint: Callable[[], _FingerprintResult] | None = None,
+        fingerprint: Callable[[], FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
         assets_dir: Path | None = None,
     ) -> None:
@@ -205,7 +205,7 @@ def _open_server(
     root: Path,
     port: int,
     confirm: Callable[[], None] | None = None,
-    fingerprint: Callable[[], _FingerprintResult] | None = None,
+    fingerprint: Callable[[], FingerprintResult] | None = None,
     core: Callable[[], Path] | None = None,
     assets_dir: Path | None = None,
 ) -> _ExplorerServer:
@@ -359,7 +359,7 @@ class _Browse(BaseHTTPRequestHandler):
             try:
                 if state.confirm:
                     state.confirm()
-                result = _create_story(
+                result = create_story(
                     state.root,
                     state.snapshot,
                     prompt,
@@ -448,7 +448,7 @@ class _Browse(BaseHTTPRequestHandler):
                     self._reply(404, b"There is no previous run.")
                     return
                 run = runs[-2] if previous else runs[-1] if runs else None
-                current, digests = _unpack_fingerprint(None if previous else state.fingerprint)
+                current, digests = unpack_fingerprint(None if previous else state.fingerprint)
                 path = run.path if run else state.snapshot
                 result = query(
                     path,
@@ -464,7 +464,7 @@ class _Browse(BaseHTTPRequestHandler):
                     "has_previous": len(runs) >= 2,
                 }
             elif operation in _FINGERPRINTED:
-                current, digests = _unpack_fingerprint(state.fingerprint)
+                current, digests = unpack_fingerprint(state.fingerprint)
                 query_op = "relationship_review" if operation == "review" else operation
                 result = query(
                     state.snapshot,

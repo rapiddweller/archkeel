@@ -127,7 +127,7 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
             core_only._explore(options, OutputMode.JSON)
         _, _, project, binary, scan_again, _ = launched[0]
         with pytest.raises((CoreError, CoreRefused)):
-            core_explorer._prepare_snapshot(project, binary, scan_again, observed=False)
+            core_explorer.prepare_snapshot(project, binary, scan_again, observed=False)
         assert sorted(cache.rglob("*.sqlite3")) == before, "a refused scan publishes no snapshot"
         server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
@@ -220,12 +220,12 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         core_only._explore(parse(["explore", "--root", str(root), "--no-open"]), OutputMode.TEXT)
         _, _, found, binary, scan, verified = launched[0]
-        path, _ = core_explorer._prepare_snapshot(found, binary, scan, observed=not verified)
+        path, _ = core_explorer.prepare_snapshot(found, binary, scan, observed=not verified)
         yield Scan(
             root.resolve(),
             path,
             lambda: current_identity(found, binary),
-            lambda later: core_explorer._prepare_snapshot(
+            lambda later: core_explorer.prepare_snapshot(
                 found, binary, scan, observed=not verified, lease=later
             ),
         )

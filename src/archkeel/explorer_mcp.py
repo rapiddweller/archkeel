@@ -18,6 +18,7 @@ from .cli.core_binary import installed_version, locate_core
 from .cli.core_binding import ProjectRoot
 from .cli.core_catalog import rule_catalog
 from .cli.core_edit_schema import contract_edit_schema, edit_input_schema
+from .cli.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from .cli.core_help import contract_operations
 from .explorer.snapshot.store import open_snapshot
 from .explorer_activity import Connection
@@ -27,7 +28,6 @@ from .explorer_mcp_session import (
     _contract_edit_call,
     _contract_read_call,
     _contract_revision_call,
-    _FingerprintResult,
     _freshness_reason,
     _live_session,
     _Mode,
@@ -36,7 +36,6 @@ from .explorer_mcp_session import (
     _Session,
     _session_of,
     _target_session,
-    _unpack_fingerprint,
 )
 from .explorer_queries import Row, query
 from .explorer_stories import list_stories, read_story, save_story
@@ -147,13 +146,13 @@ def _verdict_tools(
     server: FastMCP,
     source: Path | _Session,
     root: Path,
-    fingerprint: Callable[[], _FingerprintResult] | None = None,
+    fingerprint: Callable[[], FingerprintResult] | None = None,
 ) -> None:
     active = _session_of(source)
 
     def page(view: str, **args: object) -> Row:
         path, _, _ = active.current()
-        current, digests = _unpack_fingerprint(fingerprint)
+        current, digests = unpack_fingerprint(fingerprint)
         return query(path, root, view, args, current=current, digests=digests)
 
     def verdict() -> Row:
@@ -202,7 +201,7 @@ def _verdict_tools(
         Follow access_causes for cited examples and access_conformance.items for all rows.
         """
         path, _, verification_cache = active.current()
-        current, digests = _unpack_fingerprint(fingerprint)
+        current, digests = unpack_fingerprint(fingerprint)
         return query(
             path,
             root,
@@ -224,7 +223,7 @@ def _verdict_tools(
         A refusal has a named reason: identity_mismatch, tree_changed, tree_unknown, invalid or
         unreadable."""
         path, _, _ = active.current()
-        current, _ = _unpack_fingerprint(fingerprint)
+        current, _ = unpack_fingerprint(fingerprint)
         return query(path, root, "proposals", {}, current=current)
 
     def relationship_review(
@@ -247,7 +246,7 @@ def _verdict_tools(
         Check coverage and freshness before drawing conclusions about missing evidence.
         """
         path, _, _ = active.current()
-        current, digests = _unpack_fingerprint(fingerprint)
+        current, digests = unpack_fingerprint(fingerprint)
         return query(
             path,
             root,
@@ -404,7 +403,7 @@ def main() -> None:
         )
     root = session.root.resolve(strict=True)
     with ExitStack() as lease:
-        fingerprint: Callable[[], _FingerprintResult] | None
+        fingerprint: Callable[[], FingerprintResult] | None
         active: _Session | None
         if session.code:
             active = fingerprint = None

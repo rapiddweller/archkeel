@@ -13,7 +13,7 @@ from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 from .core_arguments import Options
 from .core_binding import ProjectRoot
-from .core_explorer import _prepare_snapshot
+from .core_explorer import prepare_snapshot
 from .core_explorer_identity import (
     CARGO_LOCK,
     CARGO_MANIFEST,
@@ -22,7 +22,7 @@ from .core_explorer_identity import (
 )
 from .core_frame import CoreFrame
 from .core_only import explorer_scan
-from .impact_git import ImpactSnapshot, _open_regular
+from .impact_git import ImpactSnapshot, open_regular
 
 _CARGO_INPUTS = {CARGO_MANIFEST, CARGO_LOCK, "config.toml", "config"}
 
@@ -47,7 +47,7 @@ def stage_local_lock(diff: ImpactSnapshot) -> bool:
         return False
     if not stat.S_ISREG(info.st_mode):
         raise ValueError("expected a regular Cargo.lock")
-    with _open_regular(source, info) as stream, target.open("xb") as copy:
+    with open_regular(source, info) as stream, target.open("xb") as copy:
         shutil.copyfileobj(stream, copy)
     return True
 
@@ -65,7 +65,7 @@ def prepare_code_index(
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
         return explorer_scan(options, target, binary, code_index=True)
 
-    path, built = _prepare_snapshot(
+    path, built = prepare_snapshot(
         project, binary, scan, observed=True, system=system, lease=lease, code_cache=cache
     )
     if current_identity(project, binary, discovery=True, system=system) != built:

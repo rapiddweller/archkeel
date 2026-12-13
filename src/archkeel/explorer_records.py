@@ -32,7 +32,9 @@ class _Artifact(TypedDict):
     contract_revision: NotRequired[str]
 
 
-class _ImportResolution(Enum):
+class ImportResolution(Enum):
+    """The resolution states published for imports."""
+
     EXTERNAL = "external"
     BUILTIN = "builtin"
     UNRESOLVED = "unresolved"
@@ -40,12 +42,13 @@ class _ImportResolution(Enum):
     LOCAL = "local"
 
 
-_IMPORT_RESOLUTIONS: Mapping[object, _ImportResolution] = {
-    item.value: item for item in _ImportResolution
+_IMPORT_RESOLUTIONS: Mapping[object, ImportResolution] = {
+    item.value: item for item in ImportResolution
 }
 
 
-def _import_resolution(value: object) -> _ImportResolution | None:
+def import_resolution(value: object) -> ImportResolution | None:
+    """Read an import resolution without inventing a target."""
     # Other resolution values remain in the row. They do not prove an import target.
     return _IMPORT_RESOLUTIONS.get(value)
 
@@ -95,7 +98,8 @@ def _target_overview(db: sqlite3.Connection, args: Row, result: Row) -> None:
             result.update(contract_path=document[0], contract_document=json.loads(document[1]))
 
 
-def _artifact(connection: sqlite3.Connection) -> _Artifact:
+def read_artifact(connection: sqlite3.Connection) -> _Artifact:
+    """Identify the kind of stored snapshot."""
     target = connection.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='contract_revision'"
     ).fetchone()
@@ -476,49 +480,3 @@ def _declared_docs(db: sqlite3.Connection) -> dict[str, Row]:
         if isinstance(doc, dict) and isinstance(cid := doc.get("id"), str):
             docs[cid] = doc
     return docs
-
-
-def _component_catalog(
-    db: sqlite3.Connection,
-) -> tuple[dict[str, str], dict[str, list[str]], dict[str, Row]]:
-    """Index snapshot component elements by element ID and component name."""
-    by_id: dict[str, str] = {}
-    by_name: dict[str, list[str]] = {}
-    bodies: dict[str, Row] = {}
-    for cid, name, raw in db.execute("SELECT id,name,body FROM element WHERE kind='component'"):
-        body: Row = json.loads(raw)
-        cid_s, name_s = str(cid), str(name)
-        by_id[cid_s], bodies[cid_s] = name_s, body
-        by_name.setdefault(name_s, []).append(cid_s)
-        by_name.setdefault(cid_s, []).append(cid_s)
-    return by_id, by_name, bodies
-
-
-def _owned_elements(db: sqlite3.Connection, seeds: list[str]) -> set[str]:
-    """Return `seeds` and all descendant element IDs owned under them."""
-    if not seeds:
-        return set()
-    rows = db.execute(
-        "WITH RECURSIVE owned(id) AS (SELECT value FROM json_each(?) UNION "
-        "SELECT element.id FROM element JOIN owned ON element.parent=owned.id) "
-        "SELECT id FROM owned",
-        (json.dumps(seeds),),
-    ).fetchall()
-    return {str(r[0]) for r in rows}
-
-
-def _element_owners(
-    db: sqlite3.Connection, elem_ids: set[str], comp_names: Mapping[str, str]
-) -> dict[str, str]:
-    """Resolve owning component names for element IDs via parent chain."""
-    if not elem_ids:
-        return {}
-    rows = db.execute(
-        "WITH RECURSIVE climb(origin,id,parent,kind) AS ("
-        "SELECT id,id,parent,kind FROM element WHERE id IN (SELECT value FROM json_each(?)) UNION "
-        "SELECT climb.origin,element.id,element.parent,element.kind "
-        "FROM climb JOIN element ON element.id=climb.parent WHERE climb.kind!='component'"
-        ") SELECT origin,id FROM climb WHERE kind='component'",
-        (json.dumps(sorted(elem_ids)),),
-    ).fetchall()
-    return {str(origin): comp_names[str(cid)] for origin, cid in rows if str(cid) in comp_names}

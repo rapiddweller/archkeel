@@ -20,10 +20,10 @@ from .impact_git import (
     ImpactGitError,
     ImpactSnapshot,
     _file_identity,
-    _open_regular,
     _revision,
     _safe_path,
     compare_staged_package,
+    open_regular,
     require_git_root,
     restore_pinned_tree,
 )
@@ -74,7 +74,7 @@ def _document(root: Path, name: str) -> Mapping[str, object]:
             raise ImpactGitError(f"dependency metadata is not a regular file: {file}")
         if info.st_size > _METADATA_LIMIT:
             raise ImpactGitError(f"dependency metadata exceeds the byte limit: {file}")
-        with _open_regular(file, info) as stream:
+        with open_regular(file, info) as stream:
             return parse_scan_toml(stream.read(_METADATA_LIMIT + 1))
     except (OSError, ValueError) as error:
         raise ImpactGitError(f"cannot read dependency metadata at {file}: {error}") from error
@@ -193,7 +193,7 @@ def _copy_sources(stage: Path, root: Path, paths: dict[Path, Path]) -> dict[str,
         if source.parent.resolve() != source.parent or not stat.S_ISREG(info.st_mode):
             raise ImpactGitError(f"Python source changed before staging: {source}")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        with _open_regular(source, info) as opened, dest.open("xb") as writer:
+        with open_regular(source, info) as opened, dest.open("xb") as writer:
             shutil.copyfileobj(opened, writer)
         provenance[staged.as_posix()] = SourcePath(root, original.as_posix())
     return provenance

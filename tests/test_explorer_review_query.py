@@ -99,7 +99,7 @@ def scan_repo(
     scan = lambda t: core_only._exchange_scan(  # noqa: E731
         Options(config=t.config, topology=True, explorer=True), t, core, []
     )
-    snap, _ = core_explorer._prepare_snapshot(project, core, scan, observed=False)
+    snap, _ = core_explorer.prepare_snapshot(project, core, scan, observed=False)
     return snap, lambda: snapshot_identity(snap, root, core)
 
 

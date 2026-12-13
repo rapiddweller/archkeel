@@ -15,7 +15,7 @@ from archkeel.explorer_finding import (
     finding_subject,
     unknown_rule_row,
 )
-from archkeel.explorer_verdict import _ANSWER_BYTES, Finding, Unknown, VerdictRows
+from archkeel.explorer_verdict import ANSWER_BYTES, Finding, Unknown, VerdictRows
 
 from .core_exit import Outcome, exit_for, rule_views, verdict_view
 from .core_frame import CoreError, CoreFrame, RuleStatus
@@ -128,7 +128,7 @@ def _undecided_rules(document: Mapping[str, object]) -> tuple[Unknown, ...]:
     ):
         raise CoreError("the core frame has no canonical verification.unknown")
     return tuple(
-        unknown_rule_row(as_object(entry, "verification.unknown[]"), _ANSWER_BYTES // 4)
+        unknown_rule_row(as_object(entry, "verification.unknown[]"), ANSWER_BYTES // 4)
         for entry in raw_rows
     )
 

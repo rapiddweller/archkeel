@@ -13,15 +13,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
-from .cli.core_explorer_identity import (
-    _FingerprintResult as _FingerprintResult,
-)
-from .cli.core_explorer_identity import (
-    _unpack_fingerprint as _unpack_fingerprint,
-)
-from .cli.core_explorer_identity import (
-    snapshot_identity,
-)
+from .cli.core_explorer_identity import FingerprintResult, snapshot_identity, unpack_fingerprint
 from .explorer.snapshot.runs import Run, attach_rescan
 from .explorer_comparison import compare_verification
 from .explorer_map import MapScopePages
@@ -143,10 +135,10 @@ def _rescan_summary(
     previous: Path,
     current_path: Path,
     root: Path,
-    fingerprint: Callable[[], _FingerprintResult] | None,
+    fingerprint: Callable[[], FingerprintResult] | None,
     cache: VerificationProjectionCache,
 ) -> Row:
-    current, digests = _unpack_fingerprint(fingerprint)
+    current, digests = unpack_fingerprint(fingerprint)
     verdict_row = query(current_path, root, "verdict", {}, current=current, digests=digests)
     ver_answer = query(
         current_path,
@@ -207,7 +199,7 @@ def _rescan_summary(
 def _rescan_call(
     active: _Session,
     root: Path,
-    fingerprint: Callable[[], _FingerprintResult] | None,
+    fingerprint: Callable[[], FingerprintResult] | None,
 ) -> Row:
     if not active.can_rescan():
         return {
@@ -368,10 +360,10 @@ def _pinned_session(
     snapshot: Path,
     root: Path,
     config: str | None,
-) -> tuple[_Session, Callable[[], _FingerprintResult]]:
+) -> tuple[_Session, Callable[[], FingerprintResult]]:
     active = _ActiveSession(snapshot, mode=_Mode.PINNED_SNAPSHOT, config=config)
 
-    def pinned_fingerprint() -> _FingerprintResult:
+    def pinned_fingerprint() -> FingerprintResult:
         return snapshot_identity(active.current()[0], root, config=config)
 
     return active, pinned_fingerprint
@@ -383,11 +375,11 @@ def _live_session(
     system: bool,
     lease: ExitStack,
     discovery: bool = False,
-) -> tuple[_Session, Path, Callable[[], _FingerprintResult]]:
+) -> tuple[_Session, Path, Callable[[], FingerprintResult]]:
     from .cli.core_arguments import Options
     from .cli.core_binary import locate_core
     from .cli.core_binding import ProjectRoot
-    from .cli.core_explorer import _prepare_snapshot
+    from .cli.core_explorer import prepare_snapshot
     from .cli.core_frame import CoreFrame
     from .cli.core_only import explorer_scan
 
@@ -399,7 +391,7 @@ def _live_session(
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
         return explorer_scan(options, target, binary)
 
-    path, _ = _prepare_snapshot(
+    path, _ = prepare_snapshot(
         project, binary, scan, observed=discovery, system=system, lease=lease
     )
     active = _ActiveSession(
@@ -410,13 +402,13 @@ def _live_session(
     )
     attach_rescan(
         active,
-        lambda later: _prepare_snapshot(
+        lambda later: prepare_snapshot(
             project, binary, scan, observed=discovery, system=system, lease=later
         ),
         lease,
     )
 
-    def fingerprint() -> _FingerprintResult:
+    def fingerprint() -> FingerprintResult:
         return snapshot_identity(active.current()[0], project.path, binary, config=config)
 
     return active, project.path, fingerprint

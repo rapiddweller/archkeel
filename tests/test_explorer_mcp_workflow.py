@@ -23,7 +23,7 @@ from archkeel.cli import core_binary, core_contract
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_mcp_session import _ActiveSession
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_verdict import _ANSWER_BYTES
+from archkeel.explorer_verdict import ANSWER_BYTES
 
 
 class _ToolRegistry:
@@ -418,7 +418,7 @@ def test_windows_query_bounds_locations_and_scoped_coverage(tmp_path: Path) -> N
 
     page1 = query(snap, root, "windows", {"limit": 80})
     encoded = json.dumps(page1).encode()
-    assert len(encoded) <= _ANSWER_BYTES, f"windows response exceeded budget: {len(encoded)} bytes"
+    assert len(encoded) <= ANSWER_BYTES, f"windows response exceeded budget: {len(encoded)} bytes"
     assert page1["items"]
     assert page1["total"] == 80
     assert page1["truncated"] is True and page1["next_cursor"] is not None
@@ -439,7 +439,7 @@ def test_windows_query_bounds_locations_and_scoped_coverage(tmp_path: Path) -> N
 
     # Next cursor continues cleanly without overlap.
     page2 = query(snap, root, "windows", {"limit": 50, "cursor": page1["next_cursor"]})
-    assert len(json.dumps(page2).encode()) <= _ANSWER_BYTES
+    assert len(json.dumps(page2).encode()) <= ANSWER_BYTES
     ids1 = {item["window"]["id"] for item in page1["items"]}
     ids2 = {item["window"]["id"] for item in page2["items"]}
     assert ids2 and ids1.isdisjoint(ids2)

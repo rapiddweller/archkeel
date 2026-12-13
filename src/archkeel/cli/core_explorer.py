@@ -32,7 +32,7 @@ from .core_binary import locate_core
 from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for
 from .core_explorer_http import _open_server
-from .core_explorer_identity import _fingerprint, snapshot_identity
+from .core_explorer_identity import fingerprint, snapshot_identity
 from .core_explorer_verdict import _verdict_rows as _verdict_rows
 from .core_frame import CoreError, CoreFrame
 from .core_json import as_object, as_text
@@ -78,7 +78,7 @@ def _publish(
                 connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
             if (
                 not code_index
-                and _fingerprint(project, binary, discovery=True, system=system)[0] != snapshot
+                and fingerprint(project, binary, discovery=True, system=system)[0] != snapshot
             ):
                 raise CoreError("the project changed during Discovery")
 
@@ -147,7 +147,7 @@ def _publish(
         populate(connection, display, project.path, rows, file_digests=digests)
         connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
-        if _fingerprint(project, binary, system=system)[0] != snapshot:
+        if fingerprint(project, binary, system=system)[0] != snapshot:
             raise CoreError("the project changed during the Explorer scan; run explore again")
 
     publish_snapshot(
@@ -207,7 +207,7 @@ def _ensure_snapshot(
     return path
 
 
-def _prepare_snapshot(
+def prepare_snapshot(
     project: ProjectRoot,
     binary: Path,
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
@@ -217,7 +217,8 @@ def _prepare_snapshot(
     system: bool = False,
     lease: ExitStack | None = None,
 ) -> tuple[Path, SnapshotIdentity]:
-    snapshot, digests = _fingerprint(project, binary, discovery=observed, system=system)
+    """Prepare a snapshot and return its path and identity."""
+    snapshot, digests = fingerprint(project, binary, discovery=observed, system=system)
     path = _ensure_snapshot(
         project,
         binary,
@@ -275,7 +276,7 @@ def launch(
 ) -> int:
     """Scan and publish a new snapshot, then start the local Explorer."""
     with ExitStack() as lease:
-        path, snapshot = _prepare_snapshot(
+        path, snapshot = prepare_snapshot(
             project, binary, scan, observed=not verified, system=options.system, lease=lease
         )
         return _launch_snapshot(
@@ -285,7 +286,7 @@ def launch(
             binary,
             snapshot,
             path,
-            lambda later: _prepare_snapshot(
+            lambda later: prepare_snapshot(
                 project, binary, scan, observed=not verified, system=options.system, lease=later
             ),
         )

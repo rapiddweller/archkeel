@@ -30,7 +30,7 @@ from .explorer_finding import (
 from .explorer_records import _frame_revision
 from .explorer_source import Row, _number, _source_path, _text
 
-_ANSWER_BYTES = 16 * 1024
+ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300
 _NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
 _NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
@@ -127,7 +127,7 @@ def _untrusted(text: str) -> _UntrustedText:
 
 
 def _bounded(answer: Row) -> Row:
-    if len(json.dumps(answer).encode()) > _ANSWER_BYTES:
+    if len(json.dumps(answer).encode()) > ANSWER_BYTES:
         raise ValueError(_OVERSIZED)
     return answer
 
@@ -194,7 +194,7 @@ def _freshness(
             "freshness_reason": "The inputs match; snapshot result integrity is not verified.",
         }
     shown = [name[:_TEXT_CHARS] for name in changed[:25]]
-    while shown and len(json.dumps(shown).encode()) > _ANSWER_BYTES // 4:
+    while shown and len(json.dumps(shown).encode()) > ANSWER_BYTES // 4:
         shown.pop()
     cut = len(shown) < len(changed) or any(len(name) > _TEXT_CHARS for name in changed[:25])
     return {
@@ -231,7 +231,7 @@ def _scope(db: sqlite3.Connection) -> Row:
         for row in db.execute("SELECT path FROM excluded ORDER BY path LIMIT 25")
     ]
     # The answer keeps its byte bound (AD-1084): the list gets a quarter of it.
-    while shown and len(json.dumps(shown).encode()) > _ANSWER_BYTES // 4:
+    while shown and len(json.dumps(shown).encode()) > ANSWER_BYTES // 4:
         shown.pop()
     return {
         "excluded_sources": total,
@@ -355,9 +355,9 @@ def _page(
             if rule in rationales and rule not in rules:
                 size += len(json.dumps({rule: rationales[rule]})) - (0 if rules else 2)
                 rules.add(rule)
-        if size > _ANSWER_BYTES:
+        if size > ANSWER_BYTES:
             break
-        if size + len(json.dumps(continuation(n))) <= _ANSWER_BYTES:
+        if size + len(json.dumps(continuation(n))) <= ANSWER_BYTES:
             shown = n
     if fetched and not shown:
         raise ValueError(_OVERSIZED)

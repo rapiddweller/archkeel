@@ -15,7 +15,7 @@ from .explorer_finding import _str_list
 from .explorer_map_relations import _scope_clauses
 from .explorer_review_sites import _WRITTEN_ACCESS
 from .explorer_source import Row, _Direction
-from .explorer_verdict import _ANSWER_BYTES, _bounded, _has_table
+from .explorer_verdict import ANSWER_BYTES, _bounded, _has_table
 
 
 class _Bucket(Enum):
@@ -436,7 +436,7 @@ def fit_review_answer(
     boundary_for: Callable[[int], Row | None],
     scope_params: Row | None = None,
 ) -> Row:
-    """Fit all variable-length collections in a review reply within `_ANSWER_BYTES`."""
+    """Fit all variable-length collections in a review reply within `ANSWER_BYTES`."""
     # Component boundary depends on `drawn` only via `outside_view_relationships`; fetch once.
     base_boundary = boundary_for(0)
     params = scope_params or {}
@@ -475,7 +475,7 @@ def fit_review_answer(
         initial_totals=initial_totals,
         scope_params=params,
     )
-    while len(json.dumps(answer).encode()) > _ANSWER_BYTES:
+    while len(json.dumps(answer).encode()) > ANSWER_BYTES:
         candidates = [k for k in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS) if _can_shrink(answer, k)]
         if not candidates:
             break

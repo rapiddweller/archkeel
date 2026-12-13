@@ -360,7 +360,7 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
             "rejected_input",
         ]
         schema = l_diag["contract_edit_schema"]
-        assert schema["schema_version"] == core_contract._EDIT_SCHEMA
+        assert schema["schema_version"] == core_contract.EDIT_SCHEMA
         assert schema["initial_revision"] == core_contract.INITIAL_REVISION
         assert set(schema["outcomes"]) == set(OUTCOMES)
         assert schema["causes"] == [c.value for c in Cause]

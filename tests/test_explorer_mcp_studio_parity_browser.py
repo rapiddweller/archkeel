@@ -55,7 +55,7 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
                 if discovery
                 else (lambda _p: (b"", _verification_frame(root)))
             )
-            path, identity = core_explorer._prepare_snapshot(
+            path, identity = core_explorer.prepare_snapshot(
                 project, binary, scan, observed=discovery, system=system, lease=lease
             )
             with open_snapshot(path, identity) as db:
@@ -109,7 +109,7 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
     ]
     with ExitStack() as lease:
         for sql, expected_freshness in tamper_cases:
-            path, _ = core_explorer._prepare_snapshot(
+            path, _ = core_explorer.prepare_snapshot(
                 project,
                 binary,
                 lambda _p: (b"", _verification_frame(root)),
@@ -190,7 +190,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
         return sum(1 for path, _ in requests if path == endpoint)
 
     with ExitStack() as lease:
-        path, _ = core_explorer._prepare_snapshot(
+        path, _ = core_explorer.prepare_snapshot(
             project,
             binary,
             # 60 findings ensures page 1 (limit=50) has a next_cursor for pagination.

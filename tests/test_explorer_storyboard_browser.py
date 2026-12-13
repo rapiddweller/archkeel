@@ -411,7 +411,7 @@ def test_story_draft_uses_current_architecture_selection(tmp_path: Path, monkeyp
         core_explorer_http, "list_stories", lambda *args: [{"id": "example", "title": "Example"}]
     )
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
-    monkeypatch.setattr(core_explorer_http, "_create_story", draft)
+    monkeypatch.setattr(core_explorer_http, "create_story", draft)
     with studio(tmp_path, tmp_path / "db") as (page, url):
         page.send("Page.navigate", url=url)
         node = "document.querySelector('.react-flow__node[data-id=part]')"

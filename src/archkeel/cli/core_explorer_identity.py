@@ -32,12 +32,13 @@ def build_allowed() -> bool:
     return os.environ.get(_ALLOW_BUILD) == _ENABLED
 
 
-_FingerprintResult = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
+FingerprintResult = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
 
 
-def _unpack_fingerprint(
-    fingerprint: Callable[[], _FingerprintResult] | None,
+def unpack_fingerprint(
+    fingerprint: Callable[[], FingerprintResult] | None,
 ) -> tuple[SnapshotIdentity | None, Mapping[str, str] | None]:
+    """Read an optional fingerprint and its optional file digests."""
     value = fingerprint() if fingerprint else None
     return value if isinstance(value, tuple) else (value, None)
 
@@ -64,9 +65,10 @@ def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
         return digest
 
 
-def _fingerprint(
+def fingerprint(
     project: ProjectRoot, binary: Path, *, discovery: bool = False, system: bool = False
 ) -> tuple[SnapshotIdentity, dict[str, str]]:
+    """Identify the scanned inputs and return their file digests."""
     # Saving a checked story or the sidecar of proposals does not change the architecture that
     # they describe; the sidecar names the identity of the measurement and cannot be inside it.
     inputs = (
@@ -123,7 +125,7 @@ def current_identity(
 ) -> SnapshotIdentity | None:
     """Recompute the snapshot identity, or make no freshness claim."""
     try:
-        return _fingerprint(project, binary, discovery=discovery, system=system)[0]
+        return fingerprint(project, binary, discovery=discovery, system=system)[0]
     except (CoreError, OSError, ValueError):
         return None
 
@@ -150,6 +152,6 @@ def snapshot_identity(
         if config is not None and config != recorded_config:
             return None
         project = ProjectRoot.of(root, recorded_config)
-        return _fingerprint(project, binary or locate_core(), discovery=discovery, system=system)
+        return fingerprint(project, binary or locate_core(), discovery=discovery, system=system)
     except (CoreError, OSError, ValueError, sqlite3.Error):
         return None

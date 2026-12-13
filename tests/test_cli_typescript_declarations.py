@@ -75,7 +75,7 @@ def _snapshot(project: ProjectRoot, core: Path) -> tuple[Path, Path]:
         options = Options(config=target.config, topology=True, explorer=True)
         return core_only._exchange_scan(options, target, core, [])
 
-    path, _ = core_explorer._prepare_snapshot(project, core, scan, observed=False)
+    path, _ = core_explorer.prepare_snapshot(project, core, scan, observed=False)
     return path, project.path
 
 

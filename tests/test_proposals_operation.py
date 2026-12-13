@@ -23,7 +23,7 @@ import pytest
 from archkeel import explorer_proposals
 from archkeel.cli import core_explorer_http
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.cli.core_explorer_identity import fingerprint
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
 from archkeel.explorer_proposals import (
     SIDECAR,
@@ -299,11 +299,11 @@ def test_the_sidecar_is_not_an_input_of_the_snapshot_identity(tmp_path: Path) ->
     ):
         subprocess.run(["git", *command], cwd=repo, check=True)
     project = ProjectRoot.of(repo, "archkeel.toml")
-    before = _fingerprint(project, Path(__file__))[0]
+    before = fingerprint(project, Path(__file__))[0]
     (repo / SIDECAR).write_text(json.dumps(_sidecar()), encoding="utf-8")
-    assert _fingerprint(project, Path(__file__))[0] == before
+    assert fingerprint(project, Path(__file__))[0] == before
     (repo / "b.rs").write_text("fn b() {}\n")
-    assert _fingerprint(project, Path(__file__))[0] != before
+    assert fingerprint(project, Path(__file__))[0] != before
 
 
 def test_only_the_sidecar_at_the_project_root_is_no_input_of_the_identity(tmp_path: Path) -> None:
@@ -318,6 +318,6 @@ def test_only_the_sidecar_at_the_project_root_is_no_input_of_the_identity(tmp_pa
     ):
         subprocess.run(["git", *command], cwd=repo, check=True)
     project = ProjectRoot.of(repo, "archkeel.toml")
-    before = _fingerprint(project, Path(__file__))[0]
+    before = fingerprint(project, Path(__file__))[0]
     (repo / "sub" / SIDECAR).write_text("{}", encoding="utf-8")
-    assert _fingerprint(project, Path(__file__))[0] != before
+    assert fingerprint(project, Path(__file__))[0] != before

@@ -31,7 +31,7 @@ from typing import Any
 from archkeel.cli.core_binary import locate_core
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
-from archkeel.cli.core_explorer_identity import _fingerprint
+from archkeel.cli.core_explorer_identity import fingerprint
 from archkeel.cli.core_frame import CoreError, Status
 from archkeel.cli.core_only import run
 from archkeel.explorer_verdict import _same_input
@@ -268,7 +268,7 @@ def main(argv: list[str]) -> int:
             project = ProjectRoot.of(Path.cwd(), SELF_CONFIG)
             binary = locate_core()
             # One full-repo fingerprint before and after checks Git state, binary, and every file.
-            before = _fingerprint(project, binary, system=True)[0]
+            before = fingerprint(project, binary, system=True)[0]
             command = [
                 "report",
                 "--json",
@@ -288,7 +288,7 @@ def main(argv: list[str]) -> int:
             stream = io.StringIO()
             with redirect_stdout(stream):
                 code = run(command)
-            after, after_digests = _fingerprint(project, binary, system=True)
+            after, after_digests = fingerprint(project, binary, system=True)
             stdout_text = stream.getvalue()
             matched = _matched_envelope(stdout_text, output)
             if matched is not None:
