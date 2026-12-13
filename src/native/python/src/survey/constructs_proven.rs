@@ -154,6 +154,7 @@ impl Proof<'_> {
             self.aliases,
             self.binders,
             self.types,
+            true,
         );
         let proven = !read.found && !read.unread;
         if !proven {

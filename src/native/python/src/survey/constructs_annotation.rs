@@ -34,6 +34,7 @@ pub(super) fn inspect(
     aliases: &Aliases,
     binders: &Binders,
     types: &Types<'_>,
+    strict: bool,
 ) -> Result {
     let mut walk = Walk {
         types,
@@ -44,6 +45,7 @@ pub(super) fn inspect(
         at: annotation.start(),
         result: Result::default(),
         depth: 0,
+        strict,
     };
     walk.visit_expr(annotation);
     walk.result
@@ -58,6 +60,8 @@ struct Walk<'a> {
     at: TextSize,
     result: Result,
     depth: usize,
+    /// The value of an alias: a name is proven from it, so its `|` may hold no code of the project.
+    strict: bool,
 }
 
 /// A name that an import binds, with the scope of the import and the range of its body.
@@ -320,6 +324,15 @@ impl Walk<'_> {
         }
     }
 
+    /// An operand of `|` that no code of the project can handle.
+    fn operand(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::NoneLiteral(_) | Expr::BinOp(_) | Expr::Subscript(_) => true,
+            Expr::Name(_) | Expr::Attribute(_) => self.generic(expr),
+            _ => false,
+        }
+    }
+
     fn generic(&self, value: &Expr) -> bool {
         if let Expr::Name(name) = value {
             let id = name.id.as_str();
@@ -361,7 +374,13 @@ impl<'a> Visitor<'a> for Walk<'_> {
             Expr::Attribute(_) if self.types.known(expr, self.binders) => false,
             Expr::NoneLiteral(_) | Expr::EllipsisLiteral(_) => false,
             Expr::List(_) | Expr::Tuple(_) | Expr::Starred(_) => true,
-            Expr::BinOp(op) if op.op == ruff_python_ast::Operator::BitOr => true,
+            Expr::BinOp(op) if op.op == ruff_python_ast::Operator::BitOr => {
+                // A metaclass of the project can return `Any` from `__or__` or `__ror__`.
+                if self.strict && !(self.operand(&op.left) && self.operand(&op.right)) {
+                    self.result.unread = true;
+                }
+                true
+            }
             _ => {
                 self.result.unread = true;
                 true

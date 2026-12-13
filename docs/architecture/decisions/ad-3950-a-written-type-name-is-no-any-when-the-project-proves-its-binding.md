@@ -10,7 +10,9 @@ The survey of `any_annotation` held each module that wrote a type name it could 
    or `TypeVarTuple("Ts")`: one string, no bound, constraint or default. `NewType` is not read.
    A subscript is read only when the subscripted name is a builtin container or a name of the
    table in point 5 or of `typing` or `collections.abc`: a class of the project can return `Any`
-   from `__class_getitem__`.
+   from `__class_getitem__`. In the value of an alias, an operand of `|` is read only when it is `None`, a subscript or
+   another `|`, or a builtin or library name: a metaclass of the project can return `Any` from
+   `__or__`. A class of the project is read only when it stands bare.
 2. The proof covers all modules and repeats until no name is added, at most eight rounds. An
    alias may use a name of another module. An alias may name itself.
 3. A class decorator keeps the proof only when it is on a short list that returns the class and

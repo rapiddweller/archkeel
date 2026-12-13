@@ -260,6 +260,7 @@ impl Walk<'_> {
             &self.aliases,
             self.binders,
             &self.types,
+            false,
         );
         if result.unread || self.types.shadows.typing() {
             self.rows.hide(Construct::AnyAnnotation, annotation);
