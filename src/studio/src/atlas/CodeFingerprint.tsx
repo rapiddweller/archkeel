@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import type { AtlasModule } from "../api/studio-api.js";
 import { mark, pick, type Group, type Layer } from "./chart.js";
 
 // One unit is the distance between neighbours on a hexagonal grid.
@@ -94,37 +94,28 @@ function pack(groups: Group[]) {
 }
 
 export function CodeFingerprint({ groups, focus, layer, labels, select }: {
-  groups: Group[]; focus: Group; layer: Layer; labels: boolean; select(group: Group): void;
+  groups: Group[]; focus: Group; layer: Layer; labels: boolean; select(item: Group | AtlasModule): void;
 }) {
-  const { clusters, font, viewBox } = useMemo(() => pack(groups), [groups]);
-  const colors = ["var(--pass)", "var(--lang-python)", "var(--lang-typescript)"];
-  const parts = new Map<string | null, string>();
-  return <svg className="fingerprint" viewBox={viewBox} aria-label="Code Fingerprint">
-    {clusters.map(({ group, dots, pill, r, x, y }) => {
-      const part = group.part;
-      const color = parts.get(part) ?? colors[parts.size % colors.length];
-      parts.set(part, color);
-      const selected = focus === group;
-      const border = selected ? "var(--accent)" : `color-mix(in srgb, ${color} 50%, var(--line))`;
-      return <g key={group.id} transform={`translate(${x} ${y})`} {...pick(group.label, () => select(group))}>
-        <title>{group.label} · {dots.length} modules</title>
-        <circle r={r - .1} fill={`color-mix(in srgb, ${color} ${selected ? 15 : 8}%, var(--surface-1))`}
-          stroke={border} strokeWidth={selected ? 2 : 1} vectorEffect="non-scaling-stroke" />
-        {group.files.map((file, i) => {
-          const { x, y } = dots[i];
-          const strength = 42 + Math.min(58, (file.physical_lines ?? 0) / 8);
-          const fill = mark(file, layer, `color-mix(in srgb, ${color} ${strength}%, var(--surface-2))`);
-          return <circle key={file.id} cx={x} cy={y} r={.46} fill={fill}
-            stroke="var(--ink)" strokeOpacity={.3} strokeWidth={.6} vectorEffect="non-scaling-stroke">
-            <title>{group.label} · {file.path} · {file.physical_lines ?? "Unmeasured"}</title>
-          </circle>;
-        })}
-        {labels && pill > 0 && <>
-          <rect x={-pill / 2} y={-font} width={pill} height={2 * font} rx={font * .6}
-            fill="var(--surface-1)" stroke={border} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          <text textAnchor="middle" dy=".35em" style={{ fontSize: font }}>{group.label}</text>
-        </>}
-      </g>;
-    })}
+  const clusters = groups.map(group => {
+    const { points, outer } = rings(group.files, () => 6);
+    return { group, points, r: outer + Math.max(6, outer * .48) };
+  });
+  const { points, outer } = rings(clusters, cluster => cluster.r + 2);
+  return <svg viewBox={`${-outer} ${-outer} ${2 * outer} ${2 * outer}`} aria-label="Code Fingerprint">
+    {points.map(({ item: { group, points: files, r }, x, y }) =>
+      <g key={group.id} transform={`translate(${x} ${y})`} {...pick(group.label, () => select(group))}>
+        <title>{group.label} · {files.length} modules</title>
+        <circle r={r} fill="var(--studio-panel)" stroke={focus === group ? "var(--accent)" : "var(--line-strong)"}
+          strokeWidth={focus === group ? 2 : .6} />
+        {files.map(({ item, x, y }) =>
+          <circle key={item.id} cx={x} cy={y} onClick={event => { event.stopPropagation(); select(item); }}
+            r={item.physical_lines === null ? 2 : 2.5 + Math.min(2.8, Math.sqrt(item.physical_lines) / 8)}
+            fill={mark(item, layer)}>
+            <title>{item.path} · {item.physical_lines ?? "Unmeasured"}</title>
+          </circle>)}
+        {labels && <text textAnchor="middle" y={r * .85} style={{ fontSize: Math.min(outer / 15, r * .225) }}>
+          {group.label.length > 7 ? "…" + group.label.slice(-6) : group.label}
+        </text>}
+      </g>)}
   </svg>;
 }

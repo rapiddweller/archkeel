@@ -22,8 +22,11 @@ export function ImportCurrents({ hubs, routes, focus, isolate, select }: {
       const a = points.get(route.source), b = points.get(route.target);
       const incoming = b?.group === focus, active = incoming || a?.group === focus;
       if (!a || !b || (!active && isolate)) return null;
+      const curve = a === b ?
+        `C${a.x * .58 - a.y * .2},${a.y * .58 + a.x * .2} ${a.x * .58 + a.y * .2},${a.y * .58 - a.x * .2}` :
+        `Q${(a.y - b.y) / 10},${(b.x - a.x) / 10}`;
       return <path key={JSON.stringify([route.source, route.target])}
-        d={`M${a.x},${a.y} Q${(a.y - b.y) / 10},${(b.x - a.x) / 10} ${b.x},${b.y}`} fill="none"
+        d={`M${a.x},${a.y} ${curve} ${b.x},${b.y}`} fill="none"
         stroke={!active ? "var(--ink-muted)" : incoming ? "var(--pass)" : "var(--accent)"}
         strokeOpacity={active ? .78 : .24} strokeWidth={1 + 13 * Math.sqrt(route.count / peak)}>
         <title>{a.group.label} → {b.group.label} · {route.count} imports</title>
@@ -37,7 +40,7 @@ export function ImportCurrents({ hubs, routes, focus, isolate, select }: {
         <title>{group.label} · {group.volume} imports</title>
         <circle cx={x} cy={y} r={r} fill={selected ? "var(--accent)" : "var(--pass)"}
           stroke="var(--studio-bg)" strokeWidth={2 * scale} />
-        {labels.includes(points.get(group.id)) && <text x={x + side * (r + 6)} y={y + 5} textAnchor={side > 0 ? "start" : "end"}>
+        {labels.includes(points.get(group.id)) && <text x={x + side * (r + 6)} y={y + 5 + (Math.abs(x) < 110 ? Math.sign(y) * 32 : 0)} textAnchor={side > 0 ? "start" : "end"}>
           {group.label.length > 15 ? group.label.slice(0, 14) + "…" : group.label}
         </text>}
       </g>;

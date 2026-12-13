@@ -39,7 +39,7 @@ async function request(
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
 
 export interface AtlasComponent {
-  id: string; label: string; part: string | null;
+  id: string; label: string; part: string | null; layer: string | null;
   module_count: number; physical_lines: number; unmeasured_modules: number;
 }
 export interface AtlasModule {
@@ -61,6 +61,7 @@ function isAtlas(data: unknown, snapshot: string): data is AtlasData {
       data.total_violations === null ? n === null : isCount(n)) &&
     Array.isArray(data.components) && data.components.every(c => isRecord(c) &&
       typeof c.id === "string" && typeof c.label === "string" && (c.part === null || typeof c.part === "string") &&
+      (c.layer === null || typeof c.layer === "string") &&
       isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
     Array.isArray(data.modules) && data.modules.every(m => isRecord(m) &&
       typeof m.id === "string" && typeof m.path === "string" && typeof m.parent === "string" &&

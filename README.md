@@ -121,6 +121,7 @@ Studio reads a local SQLite snapshot for source evidence and verification result
 | **Atlas → Import Currents** | Which components send or receive the most imports? |
 | **Atlas → Code Skyline** | Which large files have runtime windows or evidence gaps? |
 | **Atlas → Code Fingerprint** | How are modules, windows and gaps distributed across owners? |
+| **Atlas → Architectural Strata** | Which imports connect decks? Drag to orbit, scroll to zoom and select a module to inspect it. |
 
 ### Play a scenario and inspect the evidence
 

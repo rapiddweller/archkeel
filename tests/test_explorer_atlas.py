@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Check Atlas against published SQLite snapshots."""
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -56,13 +58,14 @@ def atlas_snapshot(root: Path, size: int = 2) -> Path:
             for status in ("covered", "undecided")
         ),
     )
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, data, root, verdict)
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": data}),))
+
     path = root / "atlas.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, data, root, verdict),
-        "FAIL",
-    )
+    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "FAIL")
     return path
 
 
@@ -84,6 +87,7 @@ def test_atlas_projection(tmp_path: Path) -> None:
     assert result["components"][0] == {
         "id": "component:flat-0",
         "label": "flat-0",
+        "layer": None,
         "part": None,
         "physical_lines": 156,
         "module_count": 2,
@@ -92,6 +96,11 @@ def test_atlas_projection(tmp_path: Path) -> None:
     assert result["modules"][0]["physical_lines"] is None
     assert result["modules"][1]["window_lines"] == [7]
     assert result["modules"][2]["gap_count"] == 1
+
+
+def test_atlas_keeps_declared_layers(tmp_path: Path) -> None:
+    path = publish(tmp_path, topology(["core", "ui"], 1))
+    assert [c["layer"] for c in query(path, tmp_path, "atlas", {})["components"]] == ["core", "ui"]
 
 
 def test_empty_discovery(tmp_path: Path) -> None:

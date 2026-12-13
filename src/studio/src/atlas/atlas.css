@@ -18,6 +18,9 @@
 .atlas h2 { font-size: 18px; margin: var(--space-2) auto var(--space-2) 0; }
 .atlas footer { justify-content: center; }
 .atlas svg { width: 100%; flex: 1; min-height: 0; }
+.atlas canvas { width: 100%; flex: 1 1 0; min-height: 0; cursor: grab; touch-action: none; }
+.atlas canvas:active { cursor: grabbing; }
+.atlas-stage > small { max-width: 100%; margin: 0 auto; white-space: normal; text-align: center; }
 .atlas svg [role="button"] { cursor: pointer; outline: none; }
 .atlas svg [role="button"]:focus-visible > circle:first-of-type { stroke-width: 3px; }
 .atlas .fingerprint text { stroke: none; }
