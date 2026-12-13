@@ -1010,6 +1010,8 @@
         "interface.undeclared",
         "interface.usage_unknown",
         "interface.planned_built",
+        "lifecycle.planned_built",
+        "lifecycle.planned_referenced",
         "boundary_type_position",
         "boundary_type_allowance_stale",
         "unused_allowance",

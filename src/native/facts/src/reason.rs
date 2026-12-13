@@ -112,6 +112,10 @@ closed! {
         InterfaceUsageUnknown = "interface.usage_unknown",
         /// A planned interface is already built.
         InterfacePlannedBuilt = "interface.planned_built",
+        /// A planned declaration is already built.
+        LifecyclePlannedBuilt = "lifecycle.planned_built",
+        /// A built declaration names a planned type.
+        LifecyclePlannedReferenced = "lifecycle.planned_referenced",
         /// A boundary type position is undecided.
         BoundaryTypePosition = "boundary_type_position",
         /// A boundary type allowance is stale.

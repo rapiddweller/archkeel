@@ -15,6 +15,7 @@ fn declared(binding: Option<&str>) -> DeclaredSignature {
         parameters: Vec::new(),
         returns: DeclaredType::Name("unit".to_owned()),
         is_async: false,
+        errors: Vec::new(),
     }
 }
 

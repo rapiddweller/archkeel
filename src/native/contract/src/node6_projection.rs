@@ -274,6 +274,12 @@ fn of_operation(component: &str, place: &str, operation: &Operation) -> Option<D
             .collect(),
         returns: declared_type(&signature.returns),
         is_async: operation.is_async == Some(true),
+        errors: operation
+            .errors
+            .iter()
+            .flat_map(|list| &list.0)
+            .map(declared_type)
+            .collect(),
     })
 }
 

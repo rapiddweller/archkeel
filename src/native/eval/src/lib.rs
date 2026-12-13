@@ -89,6 +89,7 @@ mod interface;
 mod interface_lifecycle;
 mod interface_written;
 mod layout;
+mod lifecycle_conformity;
 mod limits;
 mod needed;
 mod pair_reads;

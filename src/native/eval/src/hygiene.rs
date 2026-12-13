@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use archkeel_contract::{Contract, DeclaredTypeKind, Hold, Rule, SIGNATURE_CAPABILITY};
 use archkeel_model::{Model, TrojanHorseProblem};
 
+use crate::lifecycle_conformity::{self, Lifecycle};
 use crate::{hygiene_pairs, hygiene_refs, interface_lifecycle};
 
 /// The findings and coverage gaps of a root or mounted contract.
@@ -57,7 +58,11 @@ fn public_rows(
 }
 
 /// Unretired marker-6 capability holds: active rules retire only the fields that Eval checks.
-fn unretired_capabilities(contract: &Contract, holds: &[Hold]) -> BTreeSet<&'static str> {
+fn unretired_capabilities(
+    contract: &Contract,
+    holds: &[Hold],
+    lifecycle: &Lifecycle,
+) -> BTreeSet<&'static str> {
     let sig_covered = contract
         .rules()
         .iter()
@@ -114,7 +119,13 @@ fn unretired_capabilities(contract: &Contract, holds: &[Hold]) -> BTreeSet<&'sta
                 })
         }
         "Grant.obligation" | "Grant.uses" => req_covered,
-        // `Operation.errors`, `DataType.kind`, `*.lifecycle`, and `S4 layout` remain held.
+        "DataType.lifecycle" | "Constant.lifecycle" => {
+            lifecycle
+                .decided
+                .contains(&(hold.component.clone(), hold.item.clone(), hold.field))
+        }
+        // `Operation.errors`, `DataType.kind`, `Operation.lifecycle`, `Grant.lifecycle`, and
+        // `S4 layout` remain held.
         _ => false,
     };
     holds
@@ -160,7 +171,9 @@ pub fn contract_hygiene(
             rows.unread.push(("compatibility", "compatibility.invalid"));
         }
     }
-    for capability in unretired_capabilities(contract, holds) {
+    let lifecycle = lifecycle_conformity::check(contract, model);
+    rows.add(lifecycle.findings.iter().cloned());
+    for capability in unretired_capabilities(contract, holds, &lifecycle) {
         rows.unread.push((capability, capability));
     }
     let Some(model) = model else {
