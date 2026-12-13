@@ -1,4 +1,4 @@
-# AD-3936 Resolve Python property reads from the declaring class
+# AD-3942 Resolve Python property reads from the declaring class
 
 **Status.** Accepted. Part of #2612.
 
@@ -11,6 +11,8 @@ the evidence of its getter and decorator. Use the existing receiver and import
 index for reads. A possible write to the member name blocks this proof.
 An unpacked loop target hides the outer binding even without an element type.
 An import of `typing.Any` or `typing_extensions.Any` gives no receiver type.
+An unknown element type does not erase the enclosing container type.
+`dict[str, Any]` identifies the dictionary, not the result of `get`.
 
 **Rejected.** A method record would claim that `obj.value()` calls the getter
 as a method. The getter can return an unrelated callable. A second resolver in

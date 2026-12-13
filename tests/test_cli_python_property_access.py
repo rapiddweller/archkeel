@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-3936: a property read uses the declaring class through its public alias."""
+"""AD-3942: a property read uses the declaring class through its public alias."""
 
 from pathlib import Path
 
@@ -51,6 +51,33 @@ def test_local_reads_need_no_foreign_grant(release_core: Path, tmp_path: Path) -
     result = verdict(release_core, property_project(tmp_path, source))
     assert rows(result)["REQUIRES"] == "PASS"
     assert "app.io.session:Session.create_tables" in covered_bindings(result)
+
+
+@pytest.mark.parametrize(
+    ("annotation", "operation", "read"),
+    [
+        ("list[Any]", "items.append(1)", "[item.foo for item in items]"),
+        ("dict[str, Any]", "value = items.get('key')", "value.foo"),
+    ],
+)
+def test_any_hides_the_value_but_not_the_container(
+    release_core: Path, tmp_path: Path, annotation: str, operation: str, read: str
+) -> None:
+    source = (
+        "from typing import Any\n"
+        f"def read(items: {annotation}):\n"
+        f"    {operation}\n"
+        f"    return {read}"
+    )
+    result = verdict(release_core, property_project(tmp_path, source))
+    frame = result["frame"]
+    [held] = [
+        row
+        for row in frame["verification"]["access_conformance"]["items"]
+        if row["verdict"] == "undecided"
+    ]
+    assert held["reason"] == "unresolved member reference cannot verify grant.uses"
+    assert frame["locations"][held["evidence"][0]]["line"] == 5
 
 
 @pytest.mark.parametrize(

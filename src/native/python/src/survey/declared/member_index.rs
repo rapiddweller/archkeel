@@ -92,7 +92,7 @@ pub(super) enum TypeRef {
     External(String),
     Container {
         kind: &'static str,
-        elem: Box<TypeRef>,
+        elem: Option<Box<TypeRef>>,
     },
     ExternalResult(String),
 }
@@ -375,6 +375,10 @@ impl Context<'_> {
         if let Expr::Subscript(sub) = expr {
             let head = self.annotation(&sub.value, module, hidden)?;
             let kind = match head {
+                TypeRef::Builtin("dict") if matches!(&*sub.slice, Expr::Tuple(pair) if pair.elts.len() == 2) =>
+                {
+                    return Some(head);
+                }
                 TypeRef::Builtin(kind @ ("tuple" | "list" | "set" | "frozenset")) => kind,
                 TypeRef::External(name) => match name.as_str() {
                     "typing.Sequence" | "collections.abc.Sequence" => "Sequence",
@@ -383,11 +387,11 @@ impl Context<'_> {
                 },
                 _ => return None,
             };
-            let elem =
-                self.annotation(container_element_expr(kind, &sub.slice)?, module, hidden)?;
+            // `list[Any]` still identifies list operations, but not operations on an item.
+            let element = container_element_expr(kind, &sub.slice)?;
             return Some(TypeRef::Container {
                 kind,
-                elem: Box::new(elem),
+                elem: self.annotation(element, module, hidden).map(Box::new),
             });
         }
         // A quoted forward reference is text, not a proven binding.

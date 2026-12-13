@@ -306,7 +306,7 @@ impl MemberResolver<'_> {
 
     fn unwrap_element_type(&self, iter: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
         match self.infer_expr_type(iter, seen)? {
-            TypeRef::Container { elem, .. } => Some(*elem),
+            TypeRef::Container { elem, .. } => elem.map(|ty| *ty),
             _ => None,
         }
     }
