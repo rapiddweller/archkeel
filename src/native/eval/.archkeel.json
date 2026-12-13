@@ -1769,7 +1769,7 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of. Eval compares a written access with the corresponding Requirement.",
+      "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of. Eval compares a written access with the corresponding Requirement. Eval compares declared types, constants and signatures with observations. It checks member grants and matches reviewed sites to window evidence.",
       "decided_by": "agent",
       "through": [
         "public.declared_premise_id",
@@ -1807,19 +1807,41 @@
         },
         {
           "type": "DeclaredConstant",
-          "members": []
+          "members": [
+            "binding",
+            "component",
+            "lifecycle",
+            "name",
+            "ty"
+          ]
         },
         {
           "type": "DeclaredField",
-          "members": []
+          "members": [
+            "name",
+            "omittable",
+            "ty"
+          ]
         },
         {
           "type": "DeclaredParameter",
-          "members": []
+          "members": [
+            "name",
+            "omittable",
+            "ty"
+          ]
         },
         {
           "type": "DeclaredSignature",
-          "members": []
+          "members": [
+            "binding",
+            "component",
+            "errors",
+            "is_async",
+            "operation",
+            "parameters",
+            "returns"
+          ]
         },
         {
           "type": "DeclaredType",
@@ -1831,11 +1853,23 @@
         },
         {
           "type": "DeclaredTypeSpec",
-          "members": []
+          "members": [
+            "binding",
+            "component",
+            "fields",
+            "kind",
+            "lifecycle",
+            "methods",
+            "name",
+            "variants"
+          ]
         },
         {
           "type": "DeclaredVariant",
-          "members": []
+          "members": [
+            "fields",
+            "name"
+          ]
         },
         {
           "type": "Entity",
@@ -1883,7 +1917,11 @@
         },
         {
           "type": "MemberUse",
-          "members": []
+          "members": [
+            "members",
+            "type_binding",
+            "type_name"
+          ]
         },
         {
           "type": "ModifierKind",
@@ -1991,7 +2029,22 @@
         },
         {
           "type": "WindowPattern",
-          "members": []
+          "members": [
+            "approved_by",
+            "authored_by",
+            "decided_by",
+            "entry_digest",
+            "site",
+            "window_kind"
+          ]
+        },
+        {
+          "type": "ReviewedSite",
+          "members": [
+            "caller",
+            "path",
+            "witness"
+          ]
         }
       ]
     },

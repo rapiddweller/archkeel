@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unreadable};
-use archkeel_facts::{ImportFact, Record, SymbolFact};
+use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 
 use super::found::{Found, Source};
@@ -354,7 +354,7 @@ pub(in crate::survey) fn imports_by_module(
 ) -> HashMap<&str, Vec<&Record<ImportFact>>> {
     let mut by_module: HashMap<&str, Vec<&Record<ImportFact>>> = HashMap::new();
     for record in imports {
-        let source = ModuleName::as_str(&ImportFact::data(&record.data).source_module);
+        let source = ModuleName::as_str(&ImportFact::data(record.payload()).source_module);
         by_module.entry(source).or_default().push(record);
     }
     by_module
@@ -407,7 +407,7 @@ pub(crate) fn attach(
             .records
             .iter()
             .enumerate()
-            .map(|(index, record)| (record.id.as_str(), index))
+            .map(|(index, record)| (record.fact_id().as_str(), index))
             .collect();
         let mut written = Vec::new();
         for source in &item.sources {
@@ -416,9 +416,7 @@ pub(crate) fn attach(
             }
         }
         for (index, (shapes, returns)) in written {
-            let (SymbolFact::Function(data) | SymbolFact::Method(data)) =
-                &mut item.records[index].data
-            else {
+            let Some(data) = item.records[index].callable_mut() else {
                 continue;
             };
             if shapes.len() != data.parameters.len() {

@@ -734,6 +734,12 @@
         {
           "name": "is_async",
           "type": "bool"
+        },
+        {
+          "name": "errors",
+          "type": {
+            "list": "DeclaredType"
+          }
         }
       ]
     },

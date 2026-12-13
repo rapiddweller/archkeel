@@ -38,10 +38,10 @@ impl<'a> Imports<'a> {
             .collect();
         let mut found = Self::default();
         for row in imports {
-            let ImportFact::Import(import) = &row.data else {
+            let ImportFact::Import(import) = row.payload() else {
                 continue;
             };
-            if !pytest.contains(&row.id)
+            if !pytest.contains(row.fact_id())
                 || import.target_module.as_str() != "pytest"
                 || !import.module_level_import
                 || import.under_type_checking

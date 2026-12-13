@@ -67,6 +67,28 @@ impl GapFact {
 const SUBJECT: &str = "rust_type_reach";
 
 impl Record<GapFact> {
+    /// A gap can cite both source evidence and the facts that led to it.
+    pub fn linked_gap(
+        id: FactId,
+        area: Area,
+        title: String,
+        subjects: Vec<String>,
+        evidence_ids: Vec<EvidenceId>,
+        fact_ids: Vec<FactId>,
+        data: GapFact,
+    ) -> Self {
+        Self {
+            id,
+            evidence_class: EvidenceClass::Unknown,
+            area,
+            title,
+            subjects,
+            evidence_ids,
+            fact_ids,
+            data,
+        }
+    }
+
     /// A missing set of compiler facts. Only the typed cause, subject and site identify it.
     pub fn compiler_facts_refusal(refusal: &FactsRefusal) -> Self {
         let cause = refusal.cause.as_str();
@@ -100,20 +122,19 @@ impl Record<GapFact> {
         module: &str,
         gap: GapFact,
     ) -> Self {
-        Self {
+        Self::linked_gap(
             id,
-            evidence_class: EvidenceClass::Unknown,
-            area: Area::Source,
-            title: reason.to_owned(),
-            subjects: Some(module)
+            Area::Source,
+            reason.to_owned(),
+            Some(module)
                 .filter(|m| !m.is_empty())
                 .map(str::to_owned)
                 .into_iter()
                 .collect(),
-            evidence_ids: evidence.map(EvidenceId::new).into_iter().collect(),
-            fact_ids: Vec::new(),
-            data: gap,
-        }
+            evidence.map(EvidenceId::new).into_iter().collect(),
+            Vec::new(),
+            gap,
+        )
     }
 
     /// The UNKNOWN record of a gap, with its id: the `stable_id` of the reason, the evidence and

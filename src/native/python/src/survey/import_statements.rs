@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_facts::data::ImportData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
-use archkeel_facts::vocab::{Area, EvidenceClass};
+use archkeel_facts::vocab::Area;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Alias as AstAlias, Stmt, StmtImportFrom};
 use ruff_text_size::Ranged;
@@ -200,8 +200,8 @@ impl Collector<'_, '_> {
 
     fn note_ambiguity(&mut self, ambiguous: bool) {
         if let Some(record) = self.records.last_mut().filter(|_| ambiguous) {
-            self.ambiguous.insert(record.id.as_str().to_owned());
-            record.data.data_mut().written_binding = Some(false);
+            self.ambiguous.insert(record.fact_id().as_str().to_owned());
+            record.import_mut().written_binding = Some(false);
         }
     }
 
@@ -295,7 +295,7 @@ impl Collector<'_, '_> {
         // `from m import A, A as A`: both aliases give this record of the statement once.
         let here = |made: &&Record<ImportFact>| made.evidence_ids[0].as_str() == evidence_id;
         let mut statement = self.records.iter().rev().take_while(here);
-        if statement.any(|made| made.id.as_str() == id) {
+        if statement.any(|made| made.fact_id().as_str() == id) {
             return;
         }
         let one = module_level
@@ -304,21 +304,19 @@ impl Collector<'_, '_> {
         if one {
             self.sole.insert(id.clone());
         }
-        self.records.push(Record {
-            id: FactId::new(id),
-            evidence_class: EvidenceClass::Fact,
-            area: Area::Dependencies,
+        self.records.push(Record::fact(
+            FactId::new(id),
+            Area::Dependencies,
             title,
             subjects,
-            evidence_ids: vec![EvidenceId::new(evidence_id)],
-            fact_ids: Vec::new(),
+            vec![EvidenceId::new(evidence_id)],
             // A literal import call binds no name: it is a call-form import (AD-536).
-            data: if b.binding.is_some() || b.attribute {
+            if b.binding.is_some() || b.attribute {
                 ImportFact::Import(data)
             } else {
                 ImportFact::DynamicImport(data)
             },
-        });
+        ));
     }
 }
 

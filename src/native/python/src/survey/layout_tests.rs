@@ -71,7 +71,7 @@ fn a_top_package_above_its_root_is_a_gap_and_a_root_that_is_the_package_is_not()
         reasons(&above)
     );
     // AD-564: the module is read; only its file and its place in the layout are unknown.
-    let effect = above.unknowns[0].data.data().effect.clone();
+    let effect = above.unknowns[0].payload().data().effect.clone();
     let module = archkeel_facts::ids::ModuleName::new("app.inner.app.deep");
     let layout = archkeel_facts::data::GapEffect::Layout {
         modules: vec![module],
@@ -233,7 +233,7 @@ fn a_file_with_an_encoding_declaration_other_than_utf8_is_a_gap() {
     let messages: Vec<String> = found
         .unknowns
         .iter()
-        .filter_map(|gap| match &gap.data {
+        .filter_map(|gap| match gap.payload() {
             GapFact::ExceptionGap { data, .. } => data.message.clone(),
             _ => None,
         })

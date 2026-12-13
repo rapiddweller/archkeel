@@ -93,16 +93,16 @@ pub fn typed_reply_with_navigation(
     let any = survey
         .signals
         .iter()
-        .any(|record| matches!(record.data, SignalFact::AnyAnnotation(_)));
+        .any(|record| matches!(record.payload(), SignalFact::AnyAnnotation(_)));
     let mut reply = reply::typed(&prepared, survey, build)?;
     verify(&prepared)?;
-    reply.facts.profile_limits = Some(ProfileLimits {
+    reply.collection_mut().profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Supported,
         interface_boundary: LimitSupport::Supported,
         publication_surface: LimitSupport::Unsupported,
     });
     let premise = if any { TYPING_PREMISE } else { PREMISE };
-    reply.facts.scope_premise = Some(format!(
+    reply.collection_mut().scope_premise = Some(format!(
         "{premise} A namespace package receives no portion from outside the configured import roots. No code outside the scan roots rewrites a scanned source file."
     ));
     Ok((reply, navigation_coverage))

@@ -120,7 +120,7 @@ pub(super) fn local_bindings<'a>(
         return local;
     }
     for (record, target) in records.iter().zip(targets) {
-        let data = record.data.data();
+        let data = record.payload().data();
         if matches!(target, Target::Builtin { .. }) && data.symbols_known && data.symbol.is_some() {
             if let Some(binding) = data.binding.as_deref() {
                 local.insert((data.source_module.as_str(), binding));
@@ -129,7 +129,7 @@ pub(super) fn local_bindings<'a>(
     }
     let mut exposed = HashSet::new();
     for record in records.iter().chain(outside) {
-        let data = record.data.data();
+        let data = record.payload().data();
         let module = data.target_module.as_str();
         match data.symbol.as_deref() {
             Some(name) if data.symbols_known && name != "*" => {

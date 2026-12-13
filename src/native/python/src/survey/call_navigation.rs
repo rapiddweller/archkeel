@@ -61,11 +61,11 @@ pub(super) fn collect(
         .iter()
         .filter(|row| {
             matches!(
-                row.data,
+                row.payload(),
                 SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
             )
         })
-        .filter_map(|row| Some((row.data.fields().qualified_name?, &row.id)))
+        .filter_map(|row| Some((row.payload().fields().qualified_name?, row.fact_id())))
         .collect();
     let mut definitions = Declarations::new();
     let mut visible: HashMap<&str, _> = HashMap::new();
@@ -98,15 +98,15 @@ pub(super) fn collect(
     let mut bindings = Bindings::new();
     let mut attributes = Attributes::new();
     for item in imports {
-        let ImportFact::Import(data) = &item.data else {
+        let ImportFact::Import(data) = item.payload() else {
             continue;
         };
         let Some(symbol) = data.symbol.as_deref() else {
             continue;
         };
         if data.under_type_checking
-            || local.get(&item.id) != Some(&&data.target_module)
-            || ambiguous.contains(FactId::as_str(&item.id))
+            || local.get(item.fact_id()) != Some(&&data.target_module)
+            || ambiguous.contains(FactId::as_str(item.fact_id()))
         {
             continue;
         }
@@ -118,13 +118,13 @@ pub(super) fn collect(
                     .get(source)
                     .is_some_and(|names| names.contains(bound))
             {
-                bindings.insert((source, bound), (provider, symbol, item.id.clone()));
+                bindings.insert((source, bound), (provider, symbol, item.fact_id().clone()));
             }
         } else if let Some(site) = item.evidence_ids.first() {
             // The import collector already resolved this written attribute through its scope.
             attributes.insert(
                 (EvidenceId::as_str(site), symbol),
-                (provider, item.id.clone()),
+                (provider, item.fact_id().clone()),
             );
         }
     }
@@ -165,10 +165,10 @@ pub(super) fn collect(
         .calls
         .iter()
         .filter_map(|record| {
-            if !direct.contains(&record.id) {
+            if !direct.contains(record.fact_id()) {
                 return None;
             }
-            let CallFact::Calls(data) = &record.data else {
+            let CallFact::Calls(data) = record.payload() else {
                 return None;
             };
             let [target] = &data.targets[..] else {
@@ -478,7 +478,7 @@ impl<'m> Calls<'m, '_> {
             declaration_evidence: EvidenceId::new(
                 target_module.evidence(self.evidence, declaration),
             ),
-            call_id: record.id.clone(),
+            call_id: record.fact_id().clone(),
             declaration_id: (*declaration_id).clone(),
             binding,
             trust: NavigationTrust::Linked,

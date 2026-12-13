@@ -14,9 +14,7 @@ use archkeel_facts::data::{ClassData, Declared};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::BaseDeclaration;
-use archkeel_facts::vocab::{
-    Area, ClassKind, EvidenceClass, MemberKind, MethodKind, RelationshipKind, Status,
-};
+use archkeel_facts::vocab::{Area, ClassKind, MemberKind, MethodKind, RelationshipKind, Status};
 use archkeel_facts::{Record, SymbolFact};
 use ruff_python_ast::{Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
@@ -86,7 +84,7 @@ pub(crate) fn records<'m>(
         return Found::default();
     }
     evidence.extend(scratch);
-    out.sort_by(|left, right| left.id.as_str().cmp(right.id.as_str()));
+    out.sort_by(|left, right| left.fact_id().as_str().cmp(right.fact_id().as_str()));
     Found {
         index: 0,
         records: out,
@@ -414,16 +412,14 @@ impl<'m> Writer<'m, '_> {
         let evidence = self.scan.evidence(&range);
         let mut subjects = vec![qualname.clone(), module.name.clone()];
         subjects.sort();
-        Ok(Record {
-            id: FactId::new(definition_id(module, def, &qualname)),
-            evidence_class: EvidenceClass::Fact,
-            area: Area::RepositoryTopology,
-            title: name.to_owned(),
+        Ok(Record::fact(
+            FactId::new(definition_id(module, def, &qualname)),
+            Area::RepositoryTopology,
+            name.to_owned(),
             subjects,
-            evidence_ids: vec![EvidenceId::new(evidence)],
-            fact_ids: Vec::new(),
-            data: fact,
-        })
+            vec![EvidenceId::new(evidence)],
+            fact,
+        ))
     }
 }
 

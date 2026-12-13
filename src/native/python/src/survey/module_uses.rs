@@ -32,9 +32,10 @@ use crate::module::Module;
 /// read, so it is no proof of its names.
 pub(super) fn unread_names(records: &mut [Record<ImportFact>], uses: &ModuleUses) {
     for record in records {
-        let ImportFact::Import(data) = &mut record.data else {
+        if !matches!(record.payload(), ImportFact::Import(_)) {
             continue;
-        };
+        }
+        let data = record.import_mut();
         let key = (data.source_module.as_str().to_owned(), data.binding.clone());
         let (source, Some(binding)) = key else {
             continue;

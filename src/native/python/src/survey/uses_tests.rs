@@ -49,14 +49,14 @@ fn each_write_to_the_same_module_has_its_own_site() {
         .filter(|gap| gap.title.contains("module namespace can change"))
         .collect();
     assert_eq!(sites.len(), 2);
-    assert_ne!(sites[0].id, sites[1].id);
+    assert_ne!(sites[0].fact_id(), sites[1].fact_id());
     assert_ne!(sites[0].evidence_ids, sites[1].evidence_ids);
     for gap in sites {
         assert!(matches!(
-            gap.data,
+            gap.payload(),
             archkeel_facts::GapFact::SourceResolutionGap(_)
         ));
-        let data = gap.data.data();
+        let data = gap.payload().data();
         assert_eq!(
             data.effect,
             Some(archkeel_facts::data::GapEffect::Symbols {
@@ -81,9 +81,11 @@ fn a_shadowed_receiver_keeps_the_write_without_a_named_module() {
         let gap = found
             .unknowns
             .iter()
-            .find(|gap| gap.data.data().runtime_site_kind == Some(RuntimeSiteKind::PythonWriter))
+            .find(|gap| {
+                gap.payload().data().runtime_site_kind == Some(RuntimeSiteKind::PythonWriter)
+            })
             .expect("the write remains visible");
-        let data = gap.data.data();
+        let data = gap.payload().data();
         let witness = &data.runtime_site.as_ref().expect("writer evidence").witness;
         assert!(
             matches!(witness, RuntimeWitness::PythonWriter { modules, .. } if modules == expected)
@@ -114,7 +116,7 @@ fn generic_bounds_and_defaults_keep_namespace_evidence() {
                     && evidence.column == column
                     && found.unknowns.iter().any(|gap| {
                         gap.evidence_ids.contains(&evidence.id)
-                            && gap.data.data().runtime_site.is_some()
+                            && gap.payload().data().runtime_site.is_some()
                     })
             }),
             "{header}: no window cites the namespace use"
@@ -167,10 +169,10 @@ fn one_site_aggregates_each_affected_module_without_duplicate_windows() {
         .collect();
     assert_eq!(sites.len(), 1);
     assert!(matches!(
-        sites[0].data,
+        sites[0].payload(),
         archkeel_facts::GapFact::SourceResolutionGap(_)
     ));
-    let data = sites[0].data.data();
+    let data = sites[0].payload().data();
     assert_eq!(
         data.effect,
         Some(archkeel_facts::data::GapEffect::Symbols {
@@ -243,7 +245,7 @@ fn each_simple_alias_write_is_a_writer_site() {
         ]);
         assert!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 data.runtime_site_kind == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
                     && data.line == Some(line)
                     && data.effect == Some(archkeel_facts::data::GapEffect::EveryModule)
@@ -272,7 +274,7 @@ fn an_assignment_bound_write_keeps_the_escape_and_writer() {
         assert!(found.unknowns.iter().any(|gap| gap.title.contains("without locating a write")), "{writer}");
         assert_eq!(
             found.unknowns.iter().any(|gap| {
-                gap.data.data().runtime_site_kind
+                gap.payload().data().runtime_site_kind
                     == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
             }),
             expected,
@@ -297,8 +299,8 @@ fn an_alias_of_a_submodule_with_an_open_parent_keeps_the_writer_and_escape() {
         .iter()
         .any(|gap| gap.title.contains("without locating a write")));
     assert!(found.unknowns.iter().any(|gap| {
-        gap.data.data().file.as_deref() == Some("src/app/writer.py")
-            && gap.data.data().runtime_site_kind
+        gap.payload().data().file.as_deref() == Some("src/app/writer.py")
+            && gap.payload().data().runtime_site_kind
                 == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
     }));
 }
@@ -321,8 +323,8 @@ fn an_alias_of_a_replaced_import_keeps_the_writer_and_escape() {
         .iter()
         .any(|gap| gap.title.contains("without locating a write")));
     assert!(found.unknowns.iter().any(|gap| {
-        gap.data.data().file.as_deref() == Some("src/app/writer.py")
-            && gap.data.data().runtime_site_kind
+        gap.payload().data().file.as_deref() == Some("src/app/writer.py")
+            && gap.payload().data().runtime_site_kind
                 == Some(archkeel_facts::data::RuntimeSiteKind::PythonWriter)
     }));
 }
@@ -395,7 +397,7 @@ fn writes_to_imported_values_keep_a_window_at_the_writer() {
         ]);
         assert!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 data.runtime_hazard
                     && data.file.as_deref() == Some("src/app/writer.py")
                     && data.line == Some(line)
@@ -415,7 +417,7 @@ fn an_in_module_plain_class_write_is_not_a_window() {
     assert!(!found
         .unknowns
         .iter()
-        .any(|gap| gap.data.data().runtime_hazard));
+        .any(|gap| gap.payload().data().runtime_hazard));
 }
 
 #[test]

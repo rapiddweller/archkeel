@@ -152,6 +152,14 @@ section_facts! {
 }
 
 impl Record<SymbolFact> {
+    /// Complete a re-export without replacing its kind or evidence.
+    pub fn alias_mut(&mut self) -> Option<&mut ValueData> {
+        match &mut self.data {
+            SymbolFact::Alias(value) => Some(value),
+            _ => None,
+        }
+    }
+
     /// Attach signature evidence only to functions and methods.
     pub fn callable_mut(&mut self) -> Option<&mut CallableData> {
         match &mut self.data {

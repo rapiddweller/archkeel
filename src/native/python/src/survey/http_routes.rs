@@ -33,10 +33,10 @@ pub(super) fn collect(
     let imports: HashMap<_, _> = imports
         .iter()
         .filter_map(|record| {
-            let ImportFact::Import(data) = &record.data else {
+            let ImportFact::Import(data) = record.payload() else {
                 return None;
             };
-            (external.contains(&record.id)
+            (external.contains(record.fact_id())
                 && data.target_module.as_str() == "fastapi"
                 && data.symbol.as_deref() == Some("FastAPI")
                 && data.module_level_import
@@ -47,7 +47,7 @@ pub(super) fn collect(
     let symbols: HashMap<_, _> = symbols
         .iter()
         .filter_map(|symbol| {
-            let SymbolFact::Binding(data) = &symbol.data else {
+            let SymbolFact::Binding(data) = symbol.payload() else {
                 return None;
             };
             (data.parent.is_none() && data.source_binding_unique)
@@ -79,7 +79,7 @@ pub(super) fn collect(
             routes.push(HttpGetRoute {
                 app: app.to_owned(),
                 route: path.to_owned(),
-                handler: symbol.id.clone(),
+                handler: symbol.fact_id().clone(),
                 decorator: EvidenceId::new(module.evidence(evidence, decorator)),
                 definition: definition.clone(),
                 registration: [(*import).clone(), constructor.clone()],

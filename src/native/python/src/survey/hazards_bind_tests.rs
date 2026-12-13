@@ -24,7 +24,7 @@ fn exposed(source: &str, extra: &[(&str, &str)]) -> Vec<String> {
     ];
     files.extend_from_slice(extra);
     let found = surveyed(&files);
-    let mut sites = found.unknowns.iter().filter_map(|gap| match &gap.data {
+    let mut sites = found.unknowns.iter().filter_map(|gap| match gap.payload() {
         GapFact::SourceResolutionGap(data) => data.trojan_horse.as_ref().zip(data.module.as_ref()),
         _ => None,
     });
@@ -107,7 +107,7 @@ fn exposed_by_home(home: &str) -> Vec<String> {
         ("src/app/service/model.py", home),
     ];
     let found = surveyed(&files);
-    let mut sites = found.unknowns.iter().filter_map(|gap| match &gap.data {
+    let mut sites = found.unknowns.iter().filter_map(|gap| match gap.payload() {
         GapFact::SourceResolutionGap(data) => data.trojan_horse.as_ref().zip(data.module.as_ref()),
         _ => None,
     });

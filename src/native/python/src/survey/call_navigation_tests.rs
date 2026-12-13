@@ -76,7 +76,7 @@ fn written_bindings_cite_both_locations_without_deciding_the_verdict() {
         .calls
         .iter()
         .filter_map(|record| {
-            let archkeel_facts::CallFact::Calls(data) = &record.data else {
+            let archkeel_facts::CallFact::Calls(data) = record.payload() else {
                 return None;
             };
             (data.status == archkeel_facts::vocab::Status::Resolved)

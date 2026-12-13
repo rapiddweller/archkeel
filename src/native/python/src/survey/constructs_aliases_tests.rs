@@ -69,7 +69,7 @@ fn annotation_alias_values_and_signatures_keep_their_owners() {
     let mut owners: Vec<_> = found
         .signals
         .iter()
-        .filter_map(|row| match &row.data {
+        .filter_map(|row| match row.payload() {
             SignalFact::AnyAnnotation(data) => Some(data.owner.as_str()),
             _ => None,
         })
@@ -143,7 +143,7 @@ fn annotation_type_parameters_do_not_hide_unrelated_imports() {
         found
             .signals
             .iter()
-            .filter(|row| matches!(row.data, SignalFact::AnyAnnotation(_)))
+            .filter(|row| matches!(row.payload(), SignalFact::AnyAnnotation(_)))
             .count(),
         3
     );
@@ -179,7 +179,7 @@ fn hidden_in(files: &[(&str, &str)], module: &str) -> BTreeSet<&'static str> {
     let found = surveyed(files);
     let mut words = BTreeSet::new();
     for record in &found.constructs {
-        let ConstructFact::UnseenForm(data) = &record.data else {
+        let ConstructFact::UnseenForm(data) = record.payload() else {
             continue;
         };
         if data.owner == module {
@@ -369,9 +369,9 @@ fn calls_keep_the_written_alias_owner_and_site() {
         let row = found
             .signals
             .iter()
-            .find(|r| r.data.wire_kind() == signal.as_str())
+            .find(|r| r.payload().wire_kind() == signal.as_str())
             .unwrap();
-        let data = row.data.data();
+        let data = row.payload().data();
         assert_eq!(data.signal, signal);
         assert_eq!(data.expression.as_deref(), Some(name));
         assert_eq!(data.owner, "app.m.f");

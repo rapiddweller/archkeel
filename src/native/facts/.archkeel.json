@@ -2869,6 +2869,18 @@
           }
         },
         {
+          "name": "process_launches",
+          "type": {
+            "list": "ProcessLaunch"
+          }
+        },
+        {
+          "name": "http_get_routes",
+          "type": {
+            "list": "HttpGetRoute"
+          }
+        },
+        {
           "name": "direct_calls",
           "type": {
             "optional": {
@@ -5184,6 +5196,159 @@
               "tuple": [
                 "text",
                 "GapData"
+              ]
+            }
+          }
+        },
+        {
+          "name": "fact",
+          "signature": {
+            "parameters": [
+              {
+                "name": "id",
+                "type": "FactId"
+              },
+              {
+                "name": "area",
+                "type": "Area"
+              },
+              {
+                "name": "title",
+                "type": "text"
+              },
+              {
+                "name": "subjects",
+                "type": {
+                  "list": "text"
+                }
+              },
+              {
+                "name": "evidence_ids",
+                "type": {
+                  "list": "EvidenceId"
+                }
+              },
+              {
+                "name": "data",
+                "type": "FactData"
+              }
+            ],
+            "returns": "Record"
+          }
+        },
+        {
+          "name": "linked_gap",
+          "signature": {
+            "parameters": [
+              {
+                "name": "id",
+                "type": "FactId"
+              },
+              {
+                "name": "area",
+                "type": "Area"
+              },
+              {
+                "name": "title",
+                "type": "text"
+              },
+              {
+                "name": "subjects",
+                "type": {
+                  "list": "text"
+                }
+              },
+              {
+                "name": "evidence_ids",
+                "type": {
+                  "list": "EvidenceId"
+                }
+              },
+              {
+                "name": "fact_ids",
+                "type": {
+                  "list": "FactId"
+                }
+              },
+              {
+                "name": "data",
+                "type": "GapFact"
+              }
+            ],
+            "returns": "Record"
+          }
+        },
+        {
+          "name": "alias_mut",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Record"
+              }
+            ],
+            "returns": {
+              "optional": "ValueData"
+            }
+          }
+        },
+        {
+          "name": "unknown",
+          "signature": {
+            "parameters": [
+              {
+                "name": "id",
+                "type": "FactId"
+              },
+              {
+                "name": "reason",
+                "type": "text"
+              },
+              {
+                "name": "evidence",
+                "type": {
+                  "optional": "text"
+                }
+              },
+              {
+                "name": "module",
+                "type": "text"
+              },
+              {
+                "name": "gap",
+                "type": "GapFact"
+              }
+            ],
+            "returns": "Record"
+          }
+        },
+        {
+          "name": "unknown_gap",
+          "signature": {
+            "parameters": [
+              {
+                "name": "reason",
+                "type": "text"
+              },
+              {
+                "name": "evidence",
+                "type": {
+                  "optional": "text"
+                }
+              },
+              {
+                "name": "module",
+                "type": "text"
+              },
+              {
+                "name": "gap",
+                "type": "GapFact"
+              }
+            ],
+            "returns": {
+              "tuple": [
+                "text",
+                "Record"
               ]
             }
           }

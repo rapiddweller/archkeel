@@ -11,7 +11,7 @@
 use archkeel_facts::data::GapData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_facts::vocab::{Area, EvidenceClass, ExceptionName};
+use archkeel_facts::vocab::{Area, ExceptionName};
 use archkeel_facts::{GapFact, Record};
 
 use crate::names::Shadowed;
@@ -35,16 +35,15 @@ pub(super) fn record(
     subjects.sort();
     let mut evidence_ids = evidence_ids;
     evidence_ids.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-    Record {
-        id: FactId::new(id),
-        evidence_class: EvidenceClass::Unknown,
+    Record::linked_gap(
+        FactId::new(id),
         area,
         title,
         subjects,
         evidence_ids,
         fact_ids,
         data,
-    }
+    )
 }
 
 /// The data of a file problem: the file, the line and the message.

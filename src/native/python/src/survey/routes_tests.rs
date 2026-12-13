@@ -16,7 +16,7 @@ fn route(files: &[(&str, &str)], source: &str, symbol: &str) -> Option<Vec<Strin
         (&found.sole_binders, &found.ambiguous),
     );
     found.imports.iter().find_map(|record| {
-        let data = record.data.data();
+        let data = record.payload().data();
         (data.source_module.as_str() == source && data.symbol.as_deref() == Some(symbol))
             .then(|| data.reexport_chain.clone().unwrap_or_default())
     })
@@ -35,7 +35,7 @@ fn cause(
         (&found.sole_binders, &found.ambiguous),
     );
     found.imports.iter().find_map(|record| {
-        let data = record.data.data();
+        let data = record.payload().data();
         (data.source_module.as_str() == source && data.symbol.as_deref() == Some(symbol))
             .then(|| {
                 data.route_withheld
@@ -194,7 +194,7 @@ fn the_survey_alone_writes_no_route() {
     assert!(found
         .imports
         .iter()
-        .all(|record| record.data.data().reexport_chain.is_none()));
+        .all(|record| record.payload().data().reexport_chain.is_none()));
 }
 
 fn with_init(init: &str) -> Option<(RouteWithheld, Option<String>)> {
@@ -293,7 +293,7 @@ fn code_outside_the_scan_that_writes_a_module_keeps_a_window() {
         hops(&["app.pkg.f", "app.pkg.impl.f"])
     );
     assert!(surveyed(&files).unknowns.iter().any(|record| {
-        matches!(&record.data, archkeel_facts::GapFact::SourceResolutionGap(gap)
+        matches!(record.payload(), archkeel_facts::GapFact::SourceResolutionGap(gap)
             if gap.runtime_hazard && gap.file.as_deref() == Some("tools/patch.py"))
     }));
 }
@@ -301,7 +301,7 @@ fn code_outside_the_scan_that_writes_a_module_keeps_a_window() {
 fn assert_window(files: &[(&str, &str)], kind: &str, path: &str, line: i64) {
     let found = surveyed(files);
     assert!(found.unknowns.iter().any(|record| {
-        matches!(&record.data, archkeel_facts::GapFact::SourceResolutionGap(gap)
+        matches!(record.payload(), archkeel_facts::GapFact::SourceResolutionGap(gap)
             if gap.runtime_hazard
                 && gap.reason.as_deref().is_some_and(|reason| reason.starts_with(kind)))
             && found.evidence.iter().any(|site| {

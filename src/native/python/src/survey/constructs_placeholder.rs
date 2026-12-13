@@ -7,7 +7,7 @@
 use archkeel_facts::data::PlaceholderData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_facts::vocab::{Area, EvidenceClass, PlaceholderForm};
+use archkeel_facts::vocab::{Area, PlaceholderForm};
 use archkeel_facts::{ConstructFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt, StmtFunctionDef};
@@ -103,19 +103,17 @@ impl Placeholders<'_> {
                 Part::Text("placeholder_body"),
             ],
         );
-        self.found.push(Record {
-            id: FactId::new(id),
-            evidence_class: EvidenceClass::Fact,
-            area: Area::Constructs,
-            title: format!("{} uses placeholder_body", self.owner),
-            subjects: vec![self.owner.clone()],
-            evidence_ids: vec![EvidenceId::new(evidence)],
-            fact_ids: Vec::new(),
-            data: ConstructFact::PlaceholderBody(PlaceholderData {
+        self.found.push(Record::fact(
+            FactId::new(id),
+            Area::Constructs,
+            format!("{} uses placeholder_body", self.owner),
+            vec![self.owner.clone()],
+            vec![EvidenceId::new(evidence)],
+            ConstructFact::PlaceholderBody(PlaceholderData {
                 construct: "placeholder_body".to_owned(),
                 form: PlaceholderForm::Empty,
                 owner: self.owner.clone(),
             }),
-        });
+        ));
     }
 }

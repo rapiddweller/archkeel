@@ -16,7 +16,7 @@ fn classes(source: &str) -> Vec<Option<SiteNamespace>> {
     found
         .unknowns
         .iter()
-        .filter_map(|gap| match &gap.data {
+        .filter_map(|gap| match gap.payload() {
             GapFact::SourceResolutionGap(data) => {
                 data.trojan_horse.as_ref().map(|site| (data, site))
             }

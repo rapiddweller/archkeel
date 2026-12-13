@@ -71,6 +71,27 @@ pub struct Record<D> {
 }
 
 impl<D> Record<D> {
+    /// A direct observation with no prerequisite facts.
+    pub fn fact(
+        id: FactId,
+        area: Area,
+        title: String,
+        subjects: Vec<String>,
+        evidence_ids: Vec<EvidenceId>,
+        data: D,
+    ) -> Self {
+        Self {
+            id,
+            evidence_class: EvidenceClass::Fact,
+            area,
+            title,
+            subjects,
+            evidence_ids,
+            fact_ids: Vec::new(),
+            data,
+        }
+    }
+
     /// Borrow the identity used to link this fact to other records.
     pub fn fact_id(&self) -> &FactId {
         &self.id

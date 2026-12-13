@@ -54,7 +54,7 @@ fn an_outside_writer_uses_the_normalized_import_binding() {
     ]);
     assert!(found.opaque_surface.contains("app.lib"));
     assert!(found.unknowns.iter().any(|gap| {
-        let data = gap.data.data();
+        let data = gap.payload().data();
         data.file.as_deref() == Some("tools/patch.py") && data.runtime_hazard
     }));
 }
@@ -148,7 +148,7 @@ fn import_state_in_an_outside_file_is_a_reach_gap() {
         let found = surveyed(&[("src/app/lib.py", ""), ("tools/run.py", text)]);
         assert!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 data.file.as_deref() == Some("tools/run.py")
                     && !data.runtime_hazard
                     && data.window_inventory_incomplete
@@ -191,8 +191,8 @@ fn each_unread_outside_python_file_has_a_coverage_gap() {
     ] {
         assert!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
-                matches!(gap.data, GapFact::CollectionGap(_))
+                let data = gap.payload().data();
+                matches!(gap.payload(), GapFact::CollectionGap(_))
                     && data.file.as_deref() == Some(file)
                     && data
                         .reason
@@ -239,7 +239,7 @@ fn scan_exclude_prevents_outside_hold_while_non_excluded_script_still_holds() {
         plain_survey
             .unknowns
             .iter()
-            .any(|gap| gap.data.data().file.as_deref() == Some("tests_ce/conftest.py")),
+            .any(|gap| gap.payload().data().file.as_deref() == Some("tests_ce/conftest.py")),
         "expected tests_ce/conftest.py hold without tests_ce exclusion"
     );
 
@@ -252,14 +252,14 @@ fn scan_exclude_prevents_outside_hold_while_non_excluded_script_still_holds() {
         !excluded_survey
             .unknowns
             .iter()
-            .any(|gap| gap.data.data().file.as_deref() == Some("tests_ce/conftest.py")),
+            .any(|gap| gap.payload().data().file.as_deref() == Some("tests_ce/conftest.py")),
         "excluded tests_ce/conftest.py must not hold production rules"
     );
     assert!(
         excluded_survey
             .unknowns
             .iter()
-            .any(|gap| gap.data.data().file.as_deref() == Some("scripts/bootstrap.py")),
+            .any(|gap| gap.payload().data().file.as_deref() == Some("scripts/bootstrap.py")),
         "non-excluded scripts/bootstrap.py must still emit an outside hold"
     );
 }
@@ -281,7 +281,7 @@ fn out_of_scan_fixtures_omit_parse_gaps_while_in_scope_malformed_files_keep_them
         !found_ok
             .unknowns
             .iter()
-            .any(|gap| gap.data.data().file.as_deref()
+            .any(|gap| gap.payload().data().file.as_deref()
                 == Some("tests_ce/fixtures/script_error/indented_import.scr.py")),
         "out-of-scan fixture must not emit a whole-scope parse gap: {:?}",
         crate::survey::targets::tests::reasons(&found_ok)
@@ -295,7 +295,7 @@ fn out_of_scan_fixtures_omit_parse_gaps_while_in_scope_malformed_files_keep_them
     ]);
     let found_bad = surveyed_at(&tree_bad);
     assert!(found_bad.unknowns.iter().any(|gap| {
-        matches!(gap.data, GapFact::ExceptionGap { .. })
-            && gap.data.data().file.as_deref() == Some("src/app/broken.py")
+        matches!(gap.payload(), GapFact::ExceptionGap { .. })
+            && gap.payload().data().file.as_deref() == Some("src/app/broken.py")
     }));
 }

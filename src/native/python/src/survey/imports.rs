@@ -98,7 +98,7 @@ impl Collected {
         self.records
             .iter()
             .filter_map(|record| {
-                let ImportFact::Import(data) = &record.data else {
+                let ImportFact::Import(data) = record.payload() else {
                     return None;
                 };
                 let (Some(binding), None) = (data.binding.as_deref(), data.symbol.as_deref())
@@ -118,11 +118,11 @@ impl Collected {
         &'a self,
         record: &'a Record<ImportFact>,
     ) -> impl Iterator<Item = &'a str> {
-        let written = self.bound_modules.get(record.id.as_str());
+        let written = self.bound_modules.get(record.fact_id().as_str());
         written.into_iter().flatten().map(String::as_str).chain(
             written
                 .is_none()
-                .then(|| record.data.data().target_module.as_str()),
+                .then(|| record.payload().data().target_module.as_str()),
         )
     }
 
@@ -139,8 +139,8 @@ impl Collected {
         for (index, parent) in std::mem::take(&mut self.submodule_parents) {
             if written.contains(&parent) {
                 let record = &mut self.records[index];
-                self.ambiguous.insert(record.id.as_str().to_owned());
-                record.data.data_mut().written_binding = Some(false);
+                self.ambiguous.insert(record.fact_id().as_str().to_owned());
+                record.import_mut().written_binding = Some(false);
             }
         }
         self.collect(input, lookup, namespace, evidence, Some((written, uses)));
