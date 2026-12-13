@@ -250,8 +250,18 @@
             }
           ]
         },
+        "owns": {
+          "description": "Explicit file and directory claims instead of the node directory.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "exact_modules": {
-          "description": "Empty when the contract declares no exact module.",
+          "description": "Exact module names from the collected files.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Package"

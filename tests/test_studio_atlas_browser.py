@@ -64,6 +64,7 @@ def test_studio_atlas(tmp_path: Path) -> None:
                                 assert panel.locator("code").inner_text() == "src/m1.py"
                                 assert "Window lines: 7" in panel.inner_text()
                             else:
+                                assert not errors
                                 clusters = chart.get_by_role("button")
                                 assert chart.locator("circle > title").count() == 144
                                 assert clusters.evaluate_all("""
