@@ -161,6 +161,80 @@ fn computed_constant_needs_proven_binding_and_exact_grant() {
 }
 
 #[test]
+fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
+    for (name, expression, expected) in [
+        ("union", "(X |\n Y)", "PASS"),
+        ("nullable-union", "X | Y | None", "PASS"),
+        ("tuple", "tuple[Path, ...]", "PASS"),
+        ("callback", "Callable[..., str]", "PASS"),
+        ("nested", "Callable[[Path, str], dict[str, str]]", "PASS"),
+        ("unfinished", "...", "UNKNOWN"),
+        ("bad-tuple", "tuple[..., str]", "UNKNOWN"),
+        ("bad-callback", "Callable[str, ...]", "UNKNOWN"),
+        ("shadowed-tuple", "tuple[str, ...]\ntuple = X", "UNKNOWN"),
+        (
+            "shadowed-callable",
+            "Callable[..., str]\nCallable = X",
+            "UNKNOWN",
+        ),
+        ("computed", "X | factory()", "UNKNOWN"),
+        ("operator", "X & Y", "UNKNOWN"),
+        ("rebound", "X | Y\nElement = X", "UNKNOWN"),
+        ("ambiguous", "X | Y\nif flag: Element = X", "UNKNOWN"),
+    ] {
+        for facade in [false, true] {
+            let definition =
+                format!("class X: pass\nclass Y: pass\nElement: TypeAlias = {expression}");
+            let result = check_alias_import(
+                name,
+                &definition,
+                "Element\nclass Box:\n    fn: Element",
+                expected,
+                facade,
+            );
+            let items = result["verification"]["access_conformance"]["items"]
+                .as_array()
+                .unwrap();
+            let entry = items
+                .iter()
+                .find(|item| item["observed_binding"] == "shop.provider.values:Element")
+                .unwrap();
+            assert_eq!(entry["source_component"], "consumer");
+            assert_eq!(entry["target_component"], "provider");
+            assert!(!entry["evidence"].as_array().unwrap().is_empty());
+            if matches!(name, "rebound" | "ambiguous") {
+                assert_eq!(entry["verdict"], "undecided");
+                assert_eq!(
+                    entry["reason"],
+                    "the import has no proven unique binding or origin"
+                );
+            }
+            if expected == "PASS" {
+                assert_eq!(entry["verdict"], "covered");
+                check_alias_import(name, &definition, "Other", "FAIL", facade);
+                check_alias_import(
+                    name,
+                    &definition,
+                    "Element\nElement.other()",
+                    "FAIL",
+                    facade,
+                );
+                if facade {
+                    check_alias_import(
+                        name,
+                        &definition,
+                        "Element\nfrom shop.provider.origin import Element as Private",
+                        "FAIL",
+                        true,
+                    );
+                }
+            }
+        }
+    }
+    check_alias_import("missing", "", "Element", "UNKNOWN", true);
+}
+
+#[test]
 fn alias_grants_cover_only_proven_local_bindings() {
     for (name, definition, imported, expected) in [
         (
@@ -221,7 +295,7 @@ fn alias_grants_cover_only_proven_local_bindings() {
         ),
         ("wrong-kind", "class Element: pass", "Element", "FAIL"),
     ] {
-        check_alias(name, definition, imported, expected);
+        check_alias_import(name, definition, imported, expected, false);
     }
 }
 
@@ -256,16 +330,23 @@ fn alias_use_distinguishes_annotation_operation_and_escape() {
         ),
         ("alias-index", "Element\nElement[0]", "FAIL"),
     ] {
-        check_alias(
+        check_alias_import(
             name,
             "Element: TypeAlias = etree._Element",
             imported,
             expected,
+            false,
         );
     }
 }
 
-fn check_alias(name: &str, definition: &str, imported: &str, expected: &str) {
+fn check_alias_import(
+    name: &str,
+    definition: &str,
+    imported: &str,
+    expected: &str,
+    facade: bool,
+) -> serde_json::Value {
     let repo = fixture_repository(name, "S-python-open-contract");
     let mut root = root();
     root["requires"] = json!([]);
@@ -281,12 +362,21 @@ fn check_alias(name: &str, definition: &str, imported: &str, expected: &str) {
         "uses":[{"type":"Element","members":[]}]
     }]);
     let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
+    let source = if facade {
+        fs::create_dir_all(repo.join("shop/provider")).unwrap();
+        fs::write(repo.join("shop/provider/origin.py"), source).unwrap();
+        "from shop.provider.origin import Element, Other\n__all__ = ['Element', 'Other']\n"
+            .to_owned()
+    } else {
+        source
+    };
     let frame = value_frame(&repo, root, provider, consumer, source, imported);
     assert_eq!(
         frame["rules"]["REQ"][1], expected,
-        "{name}: {}",
+        "{name} facade={facade} import={imported}: {}",
         frame["reason"]
     );
+    frame
 }
 
 fn value_frame(

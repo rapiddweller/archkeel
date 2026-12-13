@@ -56,6 +56,7 @@ pub(super) fn is_unshadowed_non_local_call(
 
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
+    pub(in crate::survey::declared) type_alias: bool,
     pub class: bool,
     pub(super) default_instance: bool,
     pub function: bool,
@@ -221,6 +222,7 @@ impl<'a> Context<'a> {
                 _ => (false, false, None),
             };
             let sym = Sym {
+                type_alias: matches!(record.data, SymbolFact::TypeAlias(_)),
                 default_instance: false,
                 class,
                 function,
@@ -320,7 +322,7 @@ impl<'a> Context<'a> {
     }
 
     /// The qualified name and the symbol that `name` means in `module`, unless `hidden` has it.
-    pub(super) fn resolve(
+    pub(in crate::survey::declared) fn resolve(
         &self,
         name: &str,
         module: &str,
