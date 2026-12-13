@@ -418,12 +418,15 @@ def _part_coverage(part: Row) -> Row:
     return summary
 
 
+def partial_scope(coverage: Mapping[str, object]) -> bool:
+    """Require explicit evidence of complete, untruncated scope."""
+    return coverage.get(COMPLETE) is not True or coverage.get("truncated") is not False
+
+
 def store_coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None:
     """Store the coverage published by the topology."""
-    coverage = {
-        k: topology.get(k)
-        for k in (COMPLETE, "truncated", "total", "gaps", "verdict", "observed_only")
-    }
+    fields = (COMPLETE, "truncated", "total", "gaps", "verdict", "observed_only")
+    coverage = {k: topology.get(k) for k in fields}
     if isinstance(sys_ident := topology.get("system_identity"), dict):
         sid, sname = sys_ident.get("id"), sys_ident.get("name")
         if isinstance(sid, str) and isinstance(sname, str):

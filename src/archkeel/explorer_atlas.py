@@ -7,7 +7,8 @@ import sqlite3
 from collections import Counter, defaultdict
 from typing import TypedDict
 
-from .explorer_records import record_key
+from .explorer_finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
+from .explorer_records import partial_scope, record_key
 from .explorer_relation_publish import RelationKind
 
 
@@ -20,18 +21,51 @@ class _Component(TypedDict):
     unmeasured_modules: int
 
 
-def _currents(db: sqlite3.Connection) -> tuple[list[dict[str, object]], bool]:
+class _Module(TypedDict):
+    id: str
+    path: str
+    parent: str
+    part: str | None
+    physical_lines: int | None
+    window_violations: int
+    gap_count: int
+    window_lines: list[int]
+
+
+class _Current(TypedDict):
+    source: str
+    target: str
+    count: int
+    covered: int
+    undecided: int
+
+
+class AtlasReply(TypedDict):
+    """Measured Atlas data. Only verified snapshots have finding totals."""
+
+    components: list[_Component]
+    modules: list[_Module]
+    currents: list[_Current]
+    partial_scope: bool
+    capped_evidence: bool
+    total_violations: int | None
+    total_gaps: int | None
+    total_window_violations: int | None
+
+
+def _currents(db: sqlite3.Connection) -> tuple[list[_Current], bool]:
     # Access decisions count sites. They need not sum to the number of imports.
     decisions = {
         (record_key("component", src), record_key("component", dst)): (covered, undecided)
         for src, dst, covered, undecided in db.execute(
             """SELECT source_component,target_component,
-                      count(*) FILTER (WHERE json_extract(body,'$.verdict')='covered'),
-                      count(*) FILTER (WHERE json_extract(body,'$.verdict')='undecided')
-               FROM access_conformance GROUP BY source_component,target_component"""
+                      count(*) FILTER (WHERE json_extract(body,'$.verdict')=?),
+                      count(*) FILTER (WHERE json_extract(body,'$.verdict')=?)
+               FROM access_conformance GROUP BY source_component,target_component""",
+            (COVERED, UNDECIDED),
         )
     }
-    currents: list[dict[str, object]] = []
+    currents: list[_Current] = []
     capped = False
     for source, target, count, cut in db.execute(
         """SELECT r.source,r.target,sum(json_extract(r.body,'$.count')),
@@ -51,16 +85,14 @@ def _currents(db: sqlite3.Connection) -> tuple[list[dict[str, object]], bool]:
         if count:
             covered, undecided = decisions.get((source, target), (0, 0))
             currents.append(
-                dict(
+                _Current(
                     source=source, target=target, count=count, covered=covered, undecided=undecided
                 )
             )
     return currents, capped
 
 
-def read_atlas(
-    db: sqlite3.Connection, coverage: dict[str, object], verified: bool
-) -> dict[str, object]:
+def read_atlas(db: sqlite3.Connection, coverage: dict[str, object], verified: bool) -> AtlasReply:
     """Keep unknown sizes and missing verification distinct from measured zeroes."""
     components: dict[str, _Component] = {
         key: _Component(
@@ -82,8 +114,9 @@ def read_atlas(
     gaps: Counter[str] = Counter()
     windows = gap_count = 0
     for window, at in db.execute(
-        """SELECT 1,json_extract(body,'$.at') FROM violation WHERE rule='WINDOWS-ACCEPTED'
-           UNION ALL SELECT 0,json_extract(body,'$.at') FROM gap"""
+        """SELECT 1,json_extract(body,'$.at') FROM violation WHERE rule=?
+           UNION ALL SELECT 0,json_extract(body,'$.at') FROM gap""",
+        (WINDOWS_ACCEPTED,),
     ):
         windows += window
         gap_count += 1 - window
@@ -96,7 +129,7 @@ def read_atlas(
             window_lines[path].append(int(line))
         else:
             gaps[path] += 1
-    modules = []
+    modules: list[_Module] = []
     for key, parent, path, part, lines in files:
         if owner := components.get(parent):
             owner["module_count"] += 1
@@ -106,7 +139,7 @@ def read_atlas(
                 owner["physical_lines"] += lines
         sites = sorted(window_lines.get(path, []))
         modules.append(
-            dict(
+            _Module(
                 id=key,
                 path=path,
                 part=part,
@@ -118,12 +151,11 @@ def read_atlas(
             )
         )
     currents, capped = _currents(db)
-    return dict(
+    return AtlasReply(
         components=list(components.values()),
         modules=modules,
         currents=currents,
-        partial_scope=coverage.get("complete") is not True
-        or coverage.get("truncated") is not False
+        partial_scope=partial_scope(coverage)
         or bool(coverage.get("gaps") or coverage.get("collection_gaps_total"))
         or bool(coverage.get("call_coverage_partial")),
         capped_evidence=capped or bool(coverage.get("truncated")),

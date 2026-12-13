@@ -18,6 +18,9 @@ from enum import StrEnum
 
 from .explorer_source import Row, indexed_location_reference
 
+COVERED = "covered"
+UNDECIDED = "undecided"
+WINDOWS_ACCEPTED = "WINDOWS-ACCEPTED"
 CANONICAL_FINDING_FIELDS: tuple[str, ...] = (
     "id",
     "rule",

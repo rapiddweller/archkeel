@@ -5,6 +5,7 @@
 
 from pathlib import Path
 
+import pytest
 from studio_dataset import publish, topology
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
@@ -99,6 +100,41 @@ def test_empty_discovery(tmp_path: Path) -> None:
     assert result["partial_scope"]
     assert result["modules"] == result["components"] == result["currents"] == []
     assert result["total_gaps"] is None and result["total_violations"] is None
+
+
+def test_atlas_keeps_orphan_without_assigning_its_lines(tmp_path: Path) -> None:
+    data = topology([], 1, part=False)
+    data.update(
+        modules=[{"name": "orphan", "component": "missing", "path": "orphan.py"}],
+        file_sizes={"python": {"lines": {"orphan.py": 42}, "unreadable": []}},
+    )
+    result = query(publish(tmp_path, data), tmp_path, "atlas", {})
+    assert [c["id"] for c in result["components"]] == ["component:flat-0"]
+    assert result["components"][0]["module_count"] == result["components"][0]["physical_lines"] == 0
+    (orphan,) = result["modules"]
+    assert orphan["parent"] == "component:missing" and orphan["physical_lines"] == 42
+
+
+@pytest.mark.parametrize(("count", "complete"), [(None, True), (3, False)])
+def test_atlas_reports_capped_route(tmp_path: Path, count: int | None, complete: bool) -> None:
+    data = topology([], 2, part=False)
+    data.update(
+        complete=True,
+        truncated=False,
+        component_edges=[
+            {
+                "id": "route",
+                "source": "flat-1",
+                "target": "flat-0",
+                "resolution": "resolved",
+                "count": count,
+                "origin_facts_complete": complete,
+            }
+        ],
+    )
+    result = query(publish(tmp_path, data), tmp_path, "atlas", {})
+    assert result["capped_evidence"] and not result["partial_scope"]
+    assert [r["count"] for r in result["currents"]] == ([] if count is None else [count])
 
 
 def test_atlas_does_not_assign_an_ambiguous_path_twice(tmp_path: Path) -> None:

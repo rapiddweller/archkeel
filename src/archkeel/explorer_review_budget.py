@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 
-from .explorer_finding import str_list
+from .explorer_finding import COVERED, UNDECIDED, str_list
 from .explorer_map_relations import scope_clauses
 from .explorer_review_sites import WRITTEN_ACCESS
 from .explorer_source import Row, _Direction
@@ -276,25 +276,25 @@ def project_conformance_site(
 ) -> tuple[str, Row]:
     """Project Core's authoritative access conformance row onto an observed site."""
     if ac is not None:
-        if ac.get("verdict") == "covered":
+        if ac.get("verdict") == COVERED:
             src = str(site.get("source_component") or "")
             dst = str(site.get("target_component") or "")
             decl = ac.get("contract_declaration")
             gid = grant_by_decl.get((src, dst, str(decl or "")))
-            return "covered", site | dict(
-                condition="covered",
+            return COVERED, site | dict(
+                condition=COVERED,
                 grant_id=gid,
                 contract_declaration=decl,
                 granted_operation=ac.get("granted_operation"),
             )
         msg = str(ac.get("reason") or "Conformance is not proven by Eval.")
-        return "undecided", site | {"condition": "undecided", "gap_ids": mgaps, "reason": msg}
+        return UNDECIDED, site | {"condition": UNDECIDED, "gap_ids": mgaps, "reason": msg}
     msg = (
         "This access stays inside one component. Eval supplied no cross-component grant proof."
         if site["source_component"] and site["source_component"] == site["target_component"]
         else "No authoritative Eval access conformance proof covers this binding."
     )
-    return "undecided", site | {"condition": "undecided", "gap_ids": mgaps, "reason": msg}
+    return UNDECIDED, site | {"condition": UNDECIDED, "gap_ids": mgaps, "reason": msg}
 
 
 AccessConformanceIndex = tuple[
@@ -362,7 +362,7 @@ def match_access_conformance(site: Row, index: AccessConformanceIndex) -> Row | 
     for eid in () if site.get("kind") == WRITTEN_ACCESS else str_list(site.get("evidence_ids")):
         for row in by_evidence.get((eid, src), ()):
             r_dst = str(row.get("target_component") or "")
-            if row.get("verdict") == "undecided":
+            if row.get("verdict") == UNDECIDED:
                 if not r_dst or r_dst == dst:
                     matches.append(row)
             elif r_dst == dst and (binding := site.get("binding")):
@@ -371,10 +371,10 @@ def match_access_conformance(site: Row, index: AccessConformanceIndex) -> Row | 
     if not matches:
         return None
     for row in matches:
-        if row.get("verdict") == "undecided":
+        if row.get("verdict") == UNDECIDED:
             return row
     for row in matches:
-        if row.get("verdict") == "covered":
+        if row.get("verdict") == COVERED:
             return row
     return matches[0]
 

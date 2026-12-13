@@ -12,6 +12,7 @@ from explorer_support import chrome
 from test_explorer_atlas import atlas_snapshot
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer_queries import query
 
 playwright = pytest.importorskip("playwright.sync_api")
 
@@ -65,7 +66,17 @@ def test_studio_atlas(tmp_path: Path) -> None:
                                 page.get_by_text("Labels", exact=True).click()
                 assert sum("/api/v1/atlas" in url for url in requests) == 1
                 page.get_by_text("← Back to Explore").click()
-                assert page.get_by_role("button", name="Atlas", exact=True).is_visible()
+                reply = query(snapshot, tmp_path, "atlas", {})
+                for invalid in ({"snapshot": "other"}, {"modules": [{"id": "broken"}]}):
+                    page.route(
+                        "**/api/v1/atlas*",
+                        lambda route, *, body=reply | invalid: route.fulfill(json=body),
+                        times=1,
+                    )
+                    page.get_by_role("button", name="Atlas", exact=True).click()
+                    page.get_by_text("Cannot read this snapshot. Refresh Studio.").wait_for()
+                    assert page.locator(".atlas svg").count() == 0
+                    page.get_by_text("← Back to Explore").click()
                 browser.close()
         finally:
             server.shutdown()

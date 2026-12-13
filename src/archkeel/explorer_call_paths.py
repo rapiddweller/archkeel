@@ -12,7 +12,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from .cli.impact_git import FileChange
-from .explorer_records import _records, endpoint, record_object, strings
+from .explorer_records import _records, endpoint, partial_scope, record_object, strings
 from .explorer_source import Row, _number, _text
 
 _Ranges = tuple[tuple[int, int], ...]
@@ -369,7 +369,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         raise ValueError("the snapshot has no observed source")
     coverage = record_object(json.loads(raw))
     parts = list(_records(coverage.get("parts")))
-    if coverage.get("complete") is not True or coverage.get("truncated") or not parts:
+    if partial_scope(coverage) or not parts:
         gaps.add("incomplete_or_unknown_inventory")
     if any(record_object(part["facts"]).get("calls") is None for part in parts):
         gaps.add("missing_call_inventory")
