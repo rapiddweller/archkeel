@@ -17,24 +17,44 @@ FRAME = {"kind": "opaque", "name": "Frame", "binding": "pandas:DataFrame"}
 
 @pytest.mark.parametrize(("bound", "extra"), [(False, False), (True, False), (True, True)])
 def test_local_evidence(release_core: Path, tmp_path: Path, bound: bool, extra: bool) -> None:
+    rules = [
+        *forbid(target="app.other"),
+        rule("CONSTRUCT", "forbidden_construct", source="app", constructs=["getattr"]),
+        rule("PEERS", "sibling_isolation", members=["app.client", "app.other"]),
+        rule("EXTERNAL", "complete_external_scope", source="app"),
+        rule("LAYERS", "layer_order", layers=["core", "edge"], components=["client", "other"]),
+        rule("CYCLES", "no_component_cycles"),
+        rule(
+            "SCOPE",
+            "external_dependency_scope",
+            dependency="requests",
+            allowed_sources=["app.client"],
+        ),
+        rule("SIZE", "file_size", source={"include": ["src/**"]}, max_lines=50),
+        rule("ASSIGN", "complete_assignment", source="app"),
+    ]
     project(
         tmp_path,
         "python",
         {
             "src/app/__init__.py": "",
-            "src/app/client/__init__.py": "VALUE = True\n",
-            "src/app/other.py": "",
+            "src/app/client/__init__.py": "import requests\n",
+            "src/app/other/__init__.py": "",
             **({"src/app/extra.py": "VALUE = True\n"} if extra else {}),
         },
         rules=[
-            *forbid(target="app.other"),
+            *rules,
             rule("LAYOUT", "root_layout", root="app", allowed_children=["app.client", "app.other"]),
         ],
-        nodes={"src/app/client": node("client", types=[FRAME] if bound else [])},
+        nodes={
+            "src/app/client": node("client", layer="edge", types=[FRAME] if bound else []),
+            "src/app/other": node("other", layer="core"),
+        },
     )
     frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
-    assert frame["rules"]["FORBID"][1] == "PASS"
-    assert frame["rules"]["LAYOUT"][1] == ("FAIL" if extra else "PASS")
+    for spec in rules:
+        assert frame["rules"][spec["id"]] == [spec["kind"], "PASS"], frame["rule_holds"]
+    assert frame["rules"]["LAYOUT"] == ["root_layout", "FAIL" if extra else "PASS"]
 
 
 @pytest.mark.parametrize(
