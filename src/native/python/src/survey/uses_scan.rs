@@ -17,7 +17,6 @@ pub(super) struct Scan<'m> {
     pub(super) complete: bool,
     pub(super) classes: HashMap<(&'m str, &'m str), &'m ruff_python_ast::StmtClassDef>,
     pub(super) children: HashMap<(&'m str, &'m str), Vec<(&'m str, &'m str)>>,
-    pub(super) unbounded_subclasses: HashSet<(&'m str, &'m str)>,
     pub(super) modules: HashSet<&'m str>,
     pub(super) bounds: HashMap<&'m str, &'m Bound>,
     /// The imports of each module by bound name: (target module, symbol).

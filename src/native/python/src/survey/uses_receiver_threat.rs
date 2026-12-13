@@ -230,6 +230,49 @@ fn inherited_foreign_calls_stay_at_the_call_site() {
 }
 
 #[test]
+fn incomplete_subclass_edges_and_mangled_descriptors_block_approval() {
+    use crate::survey::targets::tests::surveyed;
+    for (path, definition, member, attr) in [
+        (
+            "src/app/client.py",
+            "Alias = C\nclass D(Alias): x = prop",
+            "pass",
+            "x",
+        ),
+        (
+            "src/app/client.py",
+            "class D((lambda: C)()): x = prop",
+            "pass",
+            "x",
+        ),
+        ("scripts/client.py", "class D(C): x = prop", "pass", "x"),
+        (
+            "src/app/client.py",
+            "D = C",
+            "__x = property(fset=redirect)",
+            "_C__x",
+        ),
+        ("src/app/client.py", "D = C", "def __x(self): pass", "_C__x"),
+    ] {
+        let base = format!("def redirect(obj, value): raise RuntimeError\nclass C:\n    {member}\n    def patch(self): self.{attr} = 1\n");
+        let client = format!("from app.lib import C, redirect\nprop = property(fset=redirect)\n{definition}\nD().patch()\n");
+        let found = surveyed(&[("src/app/lib.py", &base), (path, &client)]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.payload().data();
+                data.file.as_deref() == Some("src/app/lib.py")
+                    && data.line == Some(4)
+                    && data
+                        .runtime_site
+                        .as_ref()
+                        .is_some_and(|site| !site.receiver_write)
+            }),
+            "{path}: {definition}"
+        );
+    }
+}
+
+#[test]
 fn unindexed_subclasses_can_redirect_an_inherited_store() {
     use crate::survey::targets::tests::surveyed;
     let base = "class C:\n    def patch(self): self.x = 1\n";
@@ -300,7 +343,7 @@ fn reflective(value: &Expr) -> bool {
 #[test]
 fn the_premise_never_covers_a_visible_threat() {
     use crate::survey::targets::tests::surveyed;
-    let class = "class Local:\n    def patch(self): self.x = 1\n    @classmethod\n    def make(cls): return cls()\n";
+    let class = "class Local:\n    def patch(self): self.x = 1\nclass Factory:\n    @classmethod\n    def make(cls): return cls()\n";
     for (operation, threat) in [
         ("C.patch(foreign)", true),
         ("send(C.patch)", true),
@@ -313,10 +356,10 @@ fn the_premise_never_covers_a_visible_threat() {
         ("type(x) is C", false),
         ("type(x) == C", false),
         ("isinstance(x, C)", false),
-        ("C.make()", false),
+        ("Factory.make()", false),
         ("C().patch()", false),
     ] {
-        let caller = format!("from app.lib import Local as C\n{operation}\n");
+        let caller = format!("from app.lib import Local as C, Factory\n{operation}\n");
         let survey = surveyed(&[("src/app/lib.py", class), ("src/app/client.py", &caller)]);
         let sites: Vec<_> = survey.unknowns.iter().map(|g| g.payload().data()).collect();
         assert!(

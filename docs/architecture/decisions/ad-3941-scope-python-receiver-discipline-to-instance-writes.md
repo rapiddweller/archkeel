@@ -30,7 +30,8 @@ It does not prove that the write stores a value on the instance.
 
 - Keep a site for `C.m(x)` and references such as `f(C.m)` when `C` resolves
   to a scanned class. Keep uncertain method bindings. Exclude proven static
-  and class methods, `super()` and the bound `cls` in its own class method.
+  and class methods, instance-bound `super()` and the bound `cls` in its own class method.
+  Keep an unbound `super` access, `__func__` and a bound method passed as a value.
 - Keep `type(x).m(...)`, `x.__class__.m(...)`, `C.__dict__`, class attribute
   writes and `setattr(C, ...)` at their sites. A visible threat never inherits
   this approval. An explicit foreign receiver remains a violation.
@@ -43,12 +44,38 @@ It does not prove that the write stores a value on the instance.
   at their sites. A type comparison or a type name read is not a call or store.
   Missing coverage remains UNKNOWN.
 
-## Base chains
+## Closed grammar for instance stores
 
-Follow a unique written binding through scanned modules, aliases and re-exports.
-Check each branch of a diamond. Stop on a cycle, a rebind or an unknown base.
-Check the written name against every class, including slots and descriptors.
-Reject user attribute hooks, class keywords and decorators.
+The premise supplies receiver identity only. It never extends this grammar.
+An unsupported form keeps the window open. The Python survey owns this check.
+
+1. Require complete input. Read all class statements, including nested statements
+   and sources outside the roots. Only a uniquely bound top-level class inside
+   a root can have bases. An unindexed subclass blocks all candidate stores.
+   Outside sources never supply eligible writes. A direct `type` call must
+   have exactly one positional argument without unpacking or keywords.
+2. Each base must be a plain name. Follow a unique import, including a renamed
+   import or re-export, to an indexed class or a supported standard base.
+   An unresolved name, assignment alias, qualified or computed base blocks all
+   candidates: the missing edge can hide a subclass of any of them.
+3. Check all ancestors and descendants. Check both arms of a diamond.
+   Stop on cycles and at the depth limit. Without chain analysis, accept
+   only a leaf with no base or a supported builtin base.
+4. Accept only classes without decorators, type parameters or keywords.
+   The body permits `pass`, string literals and ordinary synchronous methods.
+   No assignments, slots, properties, decorators or special methods except
+   `__init__`. Compare method names with the written name after Python private
+   name mangling in each defining class. A collision keeps the window open.
+5. Require a positional receiver, no defaults or type parameters, and only
+   simple annotations (name, string or `None`). A value is a literal or
+   another parameter. Permit `pass`, strings, a return of no value or one
+   such value, a direct receiver field store (including an annotated or
+   augmented store), and direct receiver method calls with positional values.
+   Exclude double-underscore receiver and field spellings. No other receiver
+   reads qualify. This excludes passing a receiver or a bound method as a value.
+
+This global hold deliberately trades coverage for a complete subclass inventory.
+Do not recover coverage by adding exceptions for individual threats.
 
 `object` supplies the ordinary store. The supported exception classes inherit
 it, but `args` is a data descriptor. `ABC` and `Protocol` control class creation

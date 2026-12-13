@@ -5,99 +5,56 @@
 //! Check the attribute store separately from the receiver identity (AD-3941).
 
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, Stmt, StmtClassDef};
+use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
 
-use super::super::binders::Binders;
 use super::super::uses_scan::Scan;
+use super::own_state::{inert_annotation, inert_header};
 use super::state::Uses;
 use crate::module::Module;
+use crate::parse::mangled_name;
 
 type Class<'a> = (&'a str, &'a str);
 
-struct Unindexed<'s, 'm> {
-    scan: &'s Scan<'m>,
-    owner: &'m str,
-    binders: &'s Binders,
-    pending: &'s mut Vec<Class<'m>>,
-    unknown: bool,
+/// An outside or nested subclass has no indexed body. It cannot certify any store.
+struct Inventory<'a, 'm> {
+    scan: &'a Scan<'m>,
+    owner: Option<&'a str>,
+    closed: bool,
 }
 
-impl Unindexed<'_, '_> {
-    fn base(&mut self, expr: &Expr) {
-        let base = match expr {
-            Expr::Subscript(node) => &*node.value,
-            _ => expr,
-        };
-        // A computed base or local alias can supply any scanned class.
-        let mut root = base;
-        while let Expr::Attribute(access) = root {
-            root = &access.value;
-        }
-        let Expr::Name(name) = root else {
-            self.unknown = true;
-            return;
-        };
-        let name = name.id.as_str();
-        let count = self.binders.count(name);
-        let imports = self.scan.imports.get(&(self.owner, name));
-        if imports.is_some_and(|targets| {
-            !targets.is_empty()
-                && count == Some(targets.len())
-                && targets
-                    .iter()
-                    .all(|(module, _)| !self.scan.modules.contains(module))
-        }) {
-            return;
-        }
-        match self.scan.class_key(self.owner, base) {
-            Some(key) if count == Some(1) => self.pending.push(key),
-            _ => self.unknown = true,
-        }
-    }
-}
-
-impl<'a> Visitor<'a> for Unindexed<'_, '_> {
+impl<'a> Visitor<'a> for Inventory<'_, '_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        if let Stmt::ClassDef(node) = stmt {
+            self.closed &= node.bases().is_empty()
+                || self.owner.is_some_and(|owner| {
+                    self.scan
+                        .classes
+                        .get(&(owner, node.name.as_str()))
+                        .is_some_and(|indexed| indexed.start() == node.start())
+                });
+        }
         visitor::walk_stmt(self, stmt);
-        let Stmt::ClassDef(node) = stmt else { return };
-        let key = (self.owner, node.name.as_str());
-        if self
-            .scan
-            .classes
-            .get(&key)
-            .is_some_and(|class| class.start() == node.start())
-        {
-            return;
-        }
-        for base in node.bases() {
-            self.base(base);
-        }
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Call(call) = expr {
+            let factory = match &*call.func {
+                Expr::Name(n) => n.id.as_str() == "type",
+                Expr::Attribute(a) => a.attr.as_str() == "type",
+                _ => false,
+            };
+            if factory {
+                self.closed &= matches!(call.arguments.args.as_ref(), [arg] if !arg.is_starred_expr())
+                    && call.arguments.keywords.is_empty();
+            }
+        }
         visitor::walk_expr(self, expr);
-        let Expr::Call(call) = expr else { return };
-        let factory = match &*call.func {
-            Expr::Name(n) => n.id.as_str() == "type",
-            Expr::Attribute(a) => a.attr.as_str() == "type",
-            _ => false,
-        };
-        if !factory || call.arguments.args.len() < 3 {
-            return;
-        }
-        let Expr::Tuple(bases) = &call.arguments.args[1] else {
-            self.unknown = true;
-            return;
-        };
-        for base in &bases.elts {
-            self.base(base);
-        }
     }
 }
 
 impl<'m> Scan<'m> {
-    pub(super) fn index_classes(&mut self, modules: &'m [Module], binders: &[Binders]) {
+    pub(super) fn index_classes(&mut self, modules: &'m [Module], outside: &[Module]) {
         for module in modules {
             let owner = module.name.as_str();
             for node in module
@@ -111,43 +68,51 @@ impl<'m> Scan<'m> {
             }
         }
         let mut children = std::collections::HashMap::<_, Vec<_>>::new();
-        for (&key, node) in &self.classes {
-            for parent in node
-                .bases()
-                .iter()
-                .filter_map(|base| self.class_key(key.0, base))
-            {
+        let edges = self
+            .classes
+            .iter()
+            .flat_map(|(&key, node)| node.bases().iter().map(move |base| (key, base)));
+        for (key, base) in edges {
+            let parent = self.class_key(key.0, base);
+            self.complete &= matches!(base, Expr::Name(_))
+                && (parent.is_some()
+                    || self.builtin_name(key.0, base).is_some()
+                    || self.standard(key.0, base));
+            if let Some(parent) = parent {
                 children.entry(parent).or_default().push(key);
             }
         }
         self.children = children;
-        let mut pending = Vec::new();
-        for (module, binders) in modules.iter().zip(binders) {
-            let mut walk = Unindexed {
+        for (module, owner) in modules
+            .iter()
+            .map(|m| (m, Some(m.name.as_str())))
+            .chain(outside.iter().map(|m| (m, None)))
+        {
+            if !self.complete {
+                break;
+            }
+            let mut inventory = Inventory {
                 scan: self,
-                owner: &module.name,
-                binders,
-                pending: &mut pending,
-                unknown: false,
+                owner,
+                closed: true,
             };
-            walk.visit_body(&module.tree.body);
-            if walk.unknown {
-                self.unbounded_subclasses
-                    .extend(self.classes.keys().copied());
-                return;
-            }
+            inventory.visit_body(&module.tree.body);
+            self.complete = inventory.closed;
         }
-        // An unindexed descendant can override a store inherited from any ancestor.
-        while let Some(key) = pending.pop() {
-            if self.unbounded_subclasses.insert(key) {
-                pending.extend(
-                    self.classes[&key]
-                        .bases()
-                        .iter()
-                        .filter_map(|base| self.class_key(key.0, base)),
-                );
-            }
-        }
+    }
+
+    fn standard(&self, owner: &str, base: &Expr) -> bool {
+        let Expr::Name(name) = base else { return false };
+        let Some((module, Some(symbol))) = self.written_import(owner, name.id.as_str()) else {
+            return false;
+        };
+        !self.modules.contains(module)
+            && matches!(
+                (module, symbol),
+                ("abc", "ABC")
+                    | ("contextlib", "AbstractContextManager")
+                    | ("typing", "Generic" | "Protocol")
+            )
     }
 
     pub(super) fn class_key(&self, module: &str, expr: &Expr) -> Option<Class<'m>> {
@@ -201,13 +166,18 @@ impl<'m> Scan<'m> {
     }
 
     fn builtin(&self, owner: &str, base: &Expr, attr: &str) -> bool {
-        let Expr::Name(name) = base else { return false };
-        self.bounds[owner].unbound(name.id.as_str())
-            && match name.id.as_str() {
-                "object" => true,
-                "Exception" | "ValueError" | "RuntimeError" | "KeyError" => attr != "args",
-                _ => false,
-            }
+        self.builtin_name(owner, base)
+            .is_some_and(|name| name == "object" || attr != "args")
+    }
+
+    fn builtin_name<'a>(&self, owner: &str, base: &'a Expr) -> Option<&'a str> {
+        let name = base.as_name_expr()?.id.as_str();
+        (self.bounds[owner].unbound(name)
+            && matches!(
+                name,
+                "object" | "Exception" | "ValueError" | "RuntimeError" | "KeyError"
+            ))
+        .then_some(name)
     }
 }
 
@@ -217,8 +187,8 @@ impl Uses<'_, '_> {
             && self.scopes.len() == 3
             && !attr.starts_with("__")
             && self.current_class.as_deref().is_some_and(|name| {
-                let key = (self.module.name.as_str(), name);
-                !self.scan.unbounded_subclasses.contains(&key) && self.scan.safe_shape(key, attr)
+                self.scan
+                    .safe_shape((&self.module.name, name), &mangled_name(name, attr))
             })
     }
 }
@@ -226,53 +196,62 @@ impl Uses<'_, '_> {
 fn plain_body(node: &StmtClassDef, attr: &str) -> bool {
     node.decorator_list.is_empty()
         && node.keywords().is_empty()
-        && !ruff_python_ast::helpers::any_over_body(&node.body, |expr| {
-            matches!(expr, Expr::Named(n) if matches!(&*n.target, Expr::Name(t)
-                if hook(t.id.as_str()) || t.id.as_str() == attr || t.id.as_str() == "__slots__"))
-        })
+        && node.type_params.is_none()
         && node.body.iter().all(|stmt| match stmt {
             Stmt::FunctionDef(method) => {
-                !hook(method.name.as_str())
-                    && (method.name.as_str() != attr || method.decorator_list.is_empty())
+                let name = method.name.as_str();
+                (name == "__init__" || !name.starts_with("__") || !name.ends_with("__"))
+                    && mangled_name(node.name.as_str(), name) != attr
+                    && plain_method(method)
             }
-            Stmt::Assign(item) => item
-                .targets
-                .iter()
-                .all(|target| field(target, Some(&item.value), attr)),
-            Stmt::AnnAssign(item) => field(&item.target, item.value.as_deref(), attr),
             Stmt::Expr(item) => matches!(&*item.value, Expr::StringLiteral(_)),
             Stmt::Pass(_) => true,
             _ => false,
         })
 }
 
-fn hook(name: &str) -> bool {
-    matches!(
-        name,
-        "__setattr__" | "__delattr__" | "__getattribute__" | "__init_subclass__"
-    )
-}
-
-fn field(target: &Expr, value: Option<&Expr>, attr: &str) -> bool {
-    let Expr::Name(name) = target else {
+fn plain_method(method: &StmtFunctionDef) -> bool {
+    let Some(first) = method
+        .parameters
+        .posonlyargs
+        .first()
+        .or(method.parameters.args.first())
+    else {
         return false;
     };
-    let name = name.id.as_str();
-    if name == "__slots__" {
-        return match value {
-            Some(Expr::Tuple(tuple)) => tuple.elts.iter().all(|v| other_slot(v, attr)),
-            Some(Expr::List(list)) => list.elts.iter().all(|v| other_slot(v, attr)),
-            Some(v) => other_slot(v, attr),
-            None => false,
-        };
-    }
-    !hook(name)
-        && (name != attr
-            || value.is_none_or(|v| {
-                v.is_literal_expr() || matches!(v, Expr::Tuple(t) if t.elts.is_empty())
-            }))
-}
-
-fn other_slot(value: &Expr, attr: &str) -> bool {
-    matches!(value, Expr::StringLiteral(text) if text.value.to_str() != attr)
+    let receiver = &first.parameter.name.id;
+    let field = |expr: &Expr| {
+        matches!(expr, Expr::Attribute(a)
+        if !a.attr.as_str().starts_with("__") && matches!(&*a.value, Expr::Name(n) if n.id == *receiver))
+    };
+    let value = |expr: &Expr| {
+        expr.is_literal_expr()
+            || matches!(expr, Expr::Name(n)
+        if n.id != *receiver && method.parameters.iter().any(|p| p.name().id == n.id))
+    };
+    !method.is_async
+        && method.decorator_list.is_empty()
+        && inert_header(method)
+        && !receiver.as_str().starts_with("__")
+        && method.body.iter().all(|stmt| match stmt {
+            Stmt::Pass(_) => true,
+            Stmt::Return(r) => r.value.as_deref().is_none_or(value),
+            Stmt::Assign(a) => matches!(a.targets.as_slice(), [t] if field(t)) && value(&a.value),
+            Stmt::AnnAssign(a) => {
+                field(&a.target)
+                    && inert_annotation(Some(&a.annotation))
+                    && a.value.as_deref().is_some_and(value)
+            }
+            Stmt::AugAssign(a) => field(&a.target) && value(&a.value),
+            Stmt::Expr(e) => match &*e.value {
+                Expr::StringLiteral(_) => true,
+                Expr::Call(c) => {
+                    field(&c.func)
+                        && c.arguments.args.iter().all(value)
+                        && c.arguments.keywords.is_empty()
+                }
+                _ => false,
+            },
+            _ => false,
+        })
 }

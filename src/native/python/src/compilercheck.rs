@@ -464,17 +464,8 @@ impl<'a> Visitor<'a> for Check<'_> {
                 break;
             }
             let name = param.name().as_str();
-            let private = self
-                .private
-                .as_deref()
-                .unwrap_or("")
-                .trim_start_matches('_');
-            let mangled = if !private.is_empty() && name.starts_with("__") && !name.ends_with("__")
-            {
-                format!("_{private}{name}")
-            } else {
-                name.to_owned()
-            };
+            let mangled =
+                super::mangled_name(self.private.as_deref().unwrap_or(""), name).into_owned();
             if !names.insert(mangled) {
                 self.fail(params, "duplicate parameter name");
             }

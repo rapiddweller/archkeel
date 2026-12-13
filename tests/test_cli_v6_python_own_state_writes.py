@@ -94,7 +94,7 @@ WINDOWS = {
     ),
     "C1 a parameter of a function": "def f(o):\n    o.x = 1  # W\n",
     "C2 another parameter of a method": (
-        "class A:\n    def m(self, o):\n        self.a = 1\n        o.x = 2  # W\n"
+        "class A:\n    def m(self, o):\n        self.a = 1  # W\n        o.x = 2  # W\n"
     ),
     "C3 a module object": "CONFIG = object()\n\n\ndef f():\n    CONFIG.x = 1  # W\n",
     "C3 an imported module": "import os\n\n\ndef f():\n    os.environ_copy = 1  # W\n",
