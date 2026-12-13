@@ -140,6 +140,7 @@ class Options:
     explorer: bool = False
     discovery: bool = False
     target: bool = False
+    restart: bool = False
     from_snapshot: Path | None = None
     out: Path | None = None
     area: str | None = None
@@ -170,6 +171,7 @@ def _blank_namespace() -> argparse.Namespace:
         explorer=False,
         discovery=False,
         target=False,
+        restart=False,
         from_snapshot=None,
         out=None,
         area=None,
@@ -210,6 +212,7 @@ def _freeze_options(
         explorer=parsed.explorer,
         discovery=parsed.discovery,
         target=parsed.target,
+        restart=parsed.restart,
         from_snapshot=parsed.from_snapshot,
         out=parsed.out,
         area=parsed.area,
@@ -340,6 +343,7 @@ def parse(argv: Sequence[str]) -> Options:
             parser.add_argument("project", nargs="?", type=Path)
             parser.add_argument("--port", type=_port, default=0)
             parser.add_argument("--no-open", action="store_true")
+            parser.add_argument("--restart", action="store_true")
             parser.add_argument("--system", action="store_true")
             architecture = parser.add_mutually_exclusive_group()
             architecture.add_argument("--discovery", action="store_true")

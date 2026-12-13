@@ -24,10 +24,10 @@ from archkeel.explorer_verification import VerificationProjectionCache
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
 from .core_explorer_identity import FingerprintResult, unpack_fingerprint
+from .core_explorer_instance import IDENTITY_PATH, identity
 from .core_frame import CoreError
 
 _COMPARISON = "comparison"
-
 _ASSETS = Path(__file__).with_name("assets")
 _ROUTES = {
     "/": ("explorer.html", "text/html; charset=utf-8"),
@@ -62,17 +62,7 @@ _OPERATIONS = frozenset(
 )
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
 _FINGERPRINTED = frozenset(
-    {
-        "verdict",
-        "verify",
-        "findings",
-        "unknowns",
-        "rules",
-        "windows",
-        "proposals",
-        "verification",
-        "review",
-    }
+    "verdict verify findings unknowns rules windows proposals verification review".split()
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
@@ -392,6 +382,8 @@ class _Browse(BaseHTTPRequestHandler):
             operation = url.path.removeprefix("/api/").removeprefix("v1/")
             if url.path in self.server.state.assets:
                 self._reply(200, *self.server.state.assets[url.path])
+            elif url.path == IDENTITY_PATH:
+                self._json(200, identity(self.server.state.root))
             elif url.path == "/api/v1/contract":
                 self._contract_read()
             elif url.path == "/api/v1/contract/revision":
