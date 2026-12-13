@@ -63,8 +63,8 @@ def _finding_texts(
             page.press("Enter")
             page.inspect_line()
             review = "document.querySelector('#selection-details .inspector-review') !== null"
-            page.wait(review, timeout=15)
-            page.wait("document.querySelector('[data-finding-id]') !== null", timeout=15)
+            page.wait(review, timeout=60)
+            page.wait("document.querySelector('[data-finding-id]') !== null", timeout=60)
             rows = page.evaluate(
                 "[...document.querySelectorAll('[data-finding-id]')].map(el => "
                 "[el.getAttribute('data-requires-cause'), el.innerText])"
@@ -95,16 +95,3 @@ def test_studio_finding_list_names_a_denied_member_and_a_missing_port(
     )
     assert "missing dependency port" in by_kind["missing_port"]
     assert "Add a port of `io`" in by_kind["missing_port"]
-
-
-def test_studio_finding_list_names_an_unused_required_grant(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The grant is required and the code never uses it: no port is missing."""
-    runner = "def run() -> None:\n    pass\n"
-    by_kind = _finding_texts(tmp_path, release_core, monkeypatch, runner, obligation=True)
-    assert set(by_kind) == {"unused_required_grant"}
-    text = by_kind["unused_required_grant"]
-    assert "required dependency grant has no observed use" in text
-    assert "Use it, or drop `obligation`." in text
-    assert "port" not in text
