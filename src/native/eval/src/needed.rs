@@ -8,6 +8,7 @@ use archkeel_contract::{Rule, RuleKind, SelectorMatch, TargetKind};
 use archkeel_model::Authority;
 
 /// Contract types enter grants, signatures and the provider's public surface (AD-3930).
+/// Only rules select their evidence. `Subject::Run` always keeps both module and type binding holds.
 pub(crate) fn reads_type_bindings(kind: RuleKind) -> bool {
     match kind {
         RuleKind::CompleteRequires
