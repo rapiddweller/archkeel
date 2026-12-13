@@ -128,19 +128,27 @@ fn a_shadowed_typing_module_holds_every_annotation() {
 #[test]
 fn a_trusted_decorator_of_a_source_root_package_is_not_trusted() {
     let page = "from pydantic.dataclasses import dataclass\n@dataclass\nclass Value: pass\n";
-    let found = surveyed(&[
-        ("src/app/__init__.py", ""),
-        (
-            "src/pydantic/dataclasses.py",
-            "from typing import Any\ndef dataclass(cls): return Any\n",
-        ),
-        ("src/app/types.py", page),
-        ("src/app/page.py", USE),
-    ]);
-    assert!(found
-        .constructs
-        .iter()
-        .any(|record| matches!(record.payload(),
-        ConstructFact::UnseenForm(data)
-            if data.owner == "app.page" && data.construct == "any_annotation")));
+    let fake = "from typing import Any\ndef dataclass(cls): return Any\n";
+    // A regular package, and a namespace package without `__init__.py`.
+    for init in [true, false] {
+        let mut files = vec![
+            ("src/app/__init__.py", ""),
+            ("src/pydantic/dataclasses.py", fake),
+            ("src/app/types.py", page),
+            ("src/app/page.py", USE),
+        ];
+        if init {
+            files.push(("src/pydantic/__init__.py", ""));
+        }
+        let found = surveyed(&files);
+        assert!(
+            found
+                .constructs
+                .iter()
+                .any(|record| matches!(record.payload(),
+                ConstructFact::UnseenForm(data)
+                    if data.owner == "app.page" && data.construct == "any_annotation")),
+            "regular package: {init}"
+        );
+    }
 }
