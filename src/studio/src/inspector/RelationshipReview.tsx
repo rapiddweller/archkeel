@@ -31,7 +31,7 @@ function LocationButtons({
   return <ul className="inspector-review-locations">
     {locations.map((loc, idx) => (
       <li key={`${prefix}:${loc.path}:${loc.line}:${idx}`}>
-        <Source snapshot={snapshot} reference={references === undefined ? loc.reference : references[idx]} path={loc.path} line={loc.line} label={`${loc.path}:${loc.line}`} />
+        <Source snapshot={snapshot} reference={references === undefined ? loc.reference : references[idx]} path={loc.path} line={Math.max(1, loc.line)} label={`${loc.path}:${loc.line}`} />
       </li>
     ))}
   </ul>;
