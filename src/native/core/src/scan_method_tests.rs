@@ -7,6 +7,75 @@
 use super::*;
 
 #[test]
+fn signatures_without_a_rule() {
+    for (tag, code, want, reason) in [
+        (
+            "overload",
+            format!("from typing import overload\n@overload\ndef decide(amount: int) -> bool: ...\n@overload\ndef decide(amount: int, note: str) -> bool: ...\n{VALID}"),
+            "UNKNOWN",
+            "several definitions",
+        ),
+        (
+            "return",
+            VALID.replace("-> bool", "-> str"),
+            "FAIL",
+            "return: declared bool, measured str",
+        ),
+        (
+            "async",
+            VALID.replace("def ", "async def "),
+            "FAIL",
+            "async: declared false, measured true",
+        ),
+        (
+            "default",
+            VALID.replace(" = None", ""),
+            "FAIL",
+            "has no default",
+        ),
+        (
+            "name",
+            VALID.replace("note:", "other:"),
+            "FAIL",
+            "parameters",
+        ),
+        (
+            "any",
+            format!(
+                "from typing import Any\n{}",
+                VALID.replace("amount: int", "amount: Any")
+            ),
+            "UNKNOWN",
+            "Any",
+        ),
+        (
+            "keyword",
+            VALID.replace("note:", "*, note:"),
+            "UNKNOWN",
+            "keyword_only",
+        ),
+        (
+            "positional",
+            VALID.replace("note:", "/, note:"),
+            "UNKNOWN",
+            "positional_only",
+        ),
+    ] {
+        let f = plant(&format!("default-{tag}"), &code, &declared(), false);
+        check_rule(&f, "S8-CONFORMITY", want);
+        let evidence = if want == "FAIL" {
+            &f["details"]
+        } else {
+            &f["rule_holds"]
+        };
+        assert!(
+            evidence["S8-CONFORMITY"].to_string().contains(reason),
+            "{evidence}"
+        );
+    }
+}
+
+#[test]
 fn members_without_a_rule() {
     let record = json!({"kind":"record","name":"Row","binding":"app.lib.impl:Row",
         "fields":[{"name":"size","type":"integer"}],"methods":[{"name":"read"}]});

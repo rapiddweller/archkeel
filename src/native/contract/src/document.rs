@@ -46,6 +46,7 @@ impl Contract {
     /// True when the scan needs symbols to check a rule or an active declaration.
     pub fn needs_conformity(&self) -> bool {
         self.declares_conformity()
+            || !self.signatures.is_empty()
             || self
                 .declared_types
                 .iter()

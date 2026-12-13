@@ -7,8 +7,7 @@ The note is docs/evidence/measurement-capabilities-2026-12-08.md. The door is th
 `complete_requires` judges each written import of another component, and each name that
 an import binds, against the `through` ports of the grant. No rule judges a call. A
 computed load is a window: the built-in rule `WINDOWS-ACCEPTED` fails and `REQUIRES`
-keeps its own reading. A declared operation signature is not enforced: it holds the run
-at UNKNOWN.
+keeps its own reading. Eval compares a declared operation signature independently.
 """
 
 from __future__ import annotations
@@ -212,23 +211,20 @@ def test_a_module_object_handed_on_holds_the_rule_unknown(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize(
-    "signature",
+    ("signature", "expected"),
     [
-        {"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"},
-        {"parameters": [{"name": "amount", "type": "text"}], "returns": "text"},
+        ({"parameters": [{"name": "amount", "type": "integer"}], "returns": "bool"}, "PASS"),
+        ({"parameters": [{"name": "amount", "type": "text"}], "returns": "text"}, "FAIL"),
     ],
     ids=["matches the measured signature", "contradicts the measured signature"],
 )
-def test_a_declared_signature_is_held_unknown_and_never_compared(
-    tmp_path: Path, signature: Any
+def test_a_declared_signature_is_checked_without_an_authored_rule(
+    tmp_path: Path, signature: Any, expected: str
 ) -> None:
     operation = {**OPERATION, "signature": signature}
     code, answer = _run(_shop(tmp_path, GOOD, operation), "validate")
     frame = answer["frame"]
-    # Every rule passes. The signature is no input of any rule: the run is held,
-    # whatever the signature says.
-    assert {rule[1] for rule in frame["rules"].values()} == {"PASS"}
-    assert (code, frame["status"]) == (3, "UNKNOWN")
-    assert [gap["subject"] for gap in frame["gaps"]] == [
-        "hygiene:S8 signature conformity:.archkeel.json"
-    ]
+    assert frame["rules"]["REQUIRES"][1] == "PASS"
+    assert frame["rules"]["S8-CONFORMITY"] == ["signature_conformity", expected]
+    assert (code, frame["status"]) == (0 if expected == "PASS" else 1, expected)
+    assert not frame["gaps"]

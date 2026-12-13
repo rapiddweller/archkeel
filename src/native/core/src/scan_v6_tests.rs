@@ -169,16 +169,16 @@ fn a_required_obligation_enforces_under_complete_requires_and_holds_without_it()
 }
 
 #[test]
-fn a_declared_signature_that_no_check_reads_gives_the_named_unknown_s8() {
+fn an_unbound_signature_identifies_the_missing_evidence() {
     let mut nodes = authorized();
     nodes[1].1["provides"] = json!([{"id": "ports", "operations": [{"name": "load",
         "signature": {"parameters": [], "returns": "bool"}}]}]);
     let frame = run("v6-s8", &nodes);
     assert_eq!(status_of(&frame), ("UNKNOWN", "PASS"));
-    assert_eq!(
-        unsupported_row(&frame, "hygiene:S8 signature conformity:.archkeel.json"),
-        Some("unsupported: the contract hygiene checks S8 signature conformity: the active checks do not cover all declarations")
-    );
+    assert_eq!(frame["rules"]["S8-CONFORMITY"][1], "UNKNOWN");
+    assert!(frame["rule_holds"]["S8-CONFORMITY"]
+        .to_string()
+        .contains("binding missing"));
 }
 
 /// The rule kind exists in the grammar. Until Eval decides it, it reads UNKNOWN and never PASS; the other rules decide.
@@ -266,7 +266,7 @@ fn each_hold_type_gives_one_named_row() {
     x9[0].1["requires"][0]["obligation"] = json!("required");
     let mut signature = authorized();
     signature[1].1["provides"] = json!([{"id": "ports", "operations": [{"name": "load",
-        "signature": {"parameters": [], "returns": "bool"}}]}]);
+        "signature": {"parameters": [], "returns": "bool"}, "errors":["text"]}]}]);
     let mut member = authorized();
     member[1].1["types"] =
         json!([{"kind": "record", "name": "Order", "fields": [{"name": "id", "type": "text"}]}]);

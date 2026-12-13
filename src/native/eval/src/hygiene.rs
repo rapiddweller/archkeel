@@ -79,7 +79,7 @@ fn unretired_capabilities(
     let constants = contract.declared_constants();
     let retired = |hold: &Hold| match hold.field {
         "Operation.signature" | "Operation.async" => {
-            sig_covered && hold.capability == SIGNATURE_CAPABILITY && signed(hold)
+            (sig_covered || measured) && hold.capability == SIGNATURE_CAPABILITY && signed(hold)
         }
         "DataType.fields" => {
             (sig_covered || measured)
