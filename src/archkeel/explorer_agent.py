@@ -189,7 +189,7 @@ def _story_spec(
     )
 
 
-def _create_story(
+def create_story(
     root: Path,
     snapshot: Path,
     prompt: str,

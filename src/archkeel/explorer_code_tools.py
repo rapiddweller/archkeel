@@ -26,7 +26,7 @@ from .explorer_queries import query
 from .explorer_records import _records
 from .explorer_source import Row
 from .explorer_traces import Trace, ingest, trace_store
-from .explorer_verdict import _ANSWER_BYTES
+from .explorer_verdict import ANSWER_BYTES
 
 _INBOUND = "in"
 _DIRECTIONS = (_INBOUND, "out")
@@ -131,7 +131,7 @@ class _CodeTools:
                     "next_cursor": f"{self._key}:{end}" if more else None,
                     "untrusted": True,
                 }
-                if len(json.dumps(page).encode()) <= _ANSWER_BYTES:
+                if len(json.dumps(page).encode()) <= ANSWER_BYTES:
                     return page
                 if len(items) <= 1:
                     raise ValueError("analysis row exceeds the MCP byte limit; reduce depth")
@@ -211,7 +211,7 @@ class _CodeTools:
             if start is not None:
                 args["start"] = start
             result = query(path, self.index.project.path, "source", args)
-            if len(json.dumps(result).encode()) > _ANSWER_BYTES:
+            if len(json.dumps(result).encode()) > ANSWER_BYTES:
                 raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
             return result | {"untrusted": True}
 

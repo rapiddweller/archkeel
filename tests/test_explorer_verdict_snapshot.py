@@ -51,9 +51,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
                 [],
             )
 
-        path, identity = core_explorer._prepare_snapshot(
-            project, release_core, scan, observed=False
-        )
+        path, identity = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
         current = current_identity(project, release_core)
         assert current == identity
         assert query(path, root, "verdict", {}, current=current)["status"] == "FAIL"
@@ -94,7 +92,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
         with open_snapshot(path, identity), open_snapshot(path, identity):
             with ThreadPoolExecutor() as pool:
                 running = pool.submit(
-                    core_explorer._prepare_snapshot, project, release_core, scan, observed=False
+                    core_explorer.prepare_snapshot, project, release_core, scan, observed=False
                 )
                 again, _ = running.result(timeout=10)
             assert query(path, root, "verdict", {}, current=current)["status"] == "PASS"
@@ -149,7 +147,7 @@ def test_snapshot_handoff_under_budget_pressure(
                 [],
             )
 
-        path, identity = core_explorer._prepare_snapshot(
+        path, identity = core_explorer.prepare_snapshot(
             project, release_core, scan, observed=False, lease=lease if pinned else None
         )
         if pinned:

@@ -16,25 +16,24 @@ from typing import Final
 
 from .cli.core_binary import installed_version, locate_core
 from .cli.core_contract import (
-    _EDIT_SCHEMA,
     AUTHORIZATION,
+    EDIT_SCHEMA,
     INITIAL_REVISION,
     MAX_EDIT_BYTES,
     OUTCOMES,
     Cause,
 )
 from .cli.core_edit_schema import edit_operations
+from .cli.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from .cli.core_help import IDENTIFIER_FORMATS
 from .cli.core_json import CoreError, as_text_list
 from .cli.core_schema import contract_definitions
 from .explorer_mcp_session import (
     _contract_revision_call,
-    _FingerprintResult,
     _freshness_reason,
     _Mode,
     _Session,
     _session_of,
-    _unpack_fingerprint,
 )
 from .explorer_queries import Row, query
 
@@ -162,7 +161,7 @@ def contract_edit_schema_summary() -> Row:
     """Describe the Writer request format and the Core outcome contract."""
     defs = contract_definitions()
     return {
-        "schema_version": _EDIT_SCHEMA,
+        "schema_version": EDIT_SCHEMA,
         "contract_schema": as_text_list(defs["Marker"]["enum"], "Marker")[0],
         "initial_revision": INITIAL_REVISION,
         "max_edit_bytes": MAX_EDIT_BYTES,
@@ -311,7 +310,7 @@ def session_diagnostics(
     source: Path | _Session | None,
     root: Path,
     *,
-    fingerprint: Callable[[], _FingerprintResult] | None = None,
+    fingerprint: Callable[[], FingerprintResult] | None = None,
     registered_tools: Sequence[str] = (),
     expected_root: str = "",
     core_binary_path: Path | None = None,
@@ -365,7 +364,7 @@ def session_diagnostics(
     verdict_freshness: object = None
     verdict_kind: object = "target" if snapshot_kind == "target" else None
     if snapshot_kind != "target":
-        current, digests = _unpack_fingerprint(fingerprint)
+        current, digests = unpack_fingerprint(fingerprint)
         v_row = query(snapshot_path, resolved_root, "verdict", {}, current=current, digests=digests)
         verdict_freshness, verdict_kind = v_row.get("freshness"), v_row.get("kind")
 

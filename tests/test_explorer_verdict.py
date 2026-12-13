@@ -89,7 +89,7 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         options = parse(["explore", "--config", SHOP_PART, "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, verified = launched[0]
-        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=not verified)
+        path, _ = core_explorer.prepare_snapshot(project, binary, scan, observed=not verified)
         yield Scan(root.resolve(), path, lambda: current_identity(project, binary))
 
 
@@ -461,7 +461,7 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, verified = launched[0]
-        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=not verified)
+        path, _ = core_explorer.prepare_snapshot(project, binary, scan, observed=not verified)
     return Scan(root.resolve(), path)
 
 

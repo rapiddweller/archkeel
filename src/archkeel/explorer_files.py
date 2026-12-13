@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 
-from .cli.impact_git import _open_regular
+from .cli.impact_git import open_regular
 from .explorer_call_paths import _CANDIDATE, _RESOLVED
 from .explorer_finding import _is_sha256_text
 from .explorer_records import _COMPLETE, _object, _records, _strings
@@ -249,7 +249,7 @@ def read_snapshot_bytes(root: Path, path: str, digest: str | None) -> bytes | No
     info = file.lstat()
     if info.st_size > _SEARCH_BYTES:
         return None
-    with _open_regular(file, info) as stream:
+    with open_regular(file, info) as stream:
         data = stream.read(_SEARCH_BYTES + 1)
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("source changed since scan")

@@ -95,7 +95,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan, verified = launched[0]
         assert verified is False
-        path, _ = core_explorer._prepare_snapshot(project, binary, scan, observed=True)
+        path, _ = core_explorer.prepare_snapshot(project, binary, scan, observed=True)
         overview = query(path, root, "overview", {})
         assert overview["items"]
         assert all(item["kind"] == "module" for item in overview["items"])
@@ -114,7 +114,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
             calls.append(True)
             return scan(target)
 
-        assert core_explorer._prepare_snapshot(project, binary, rescan, observed=True)[0] != path
+        assert core_explorer.prepare_snapshot(project, binary, rescan, observed=True)[0] != path
         assert calls == [True]
 
 
@@ -130,7 +130,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
                 Options(topology=True, explorer=True), target, release_core, []
             )
 
-        path, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        path, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         registered = {}
 
@@ -166,7 +166,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
         contract.write_text(json.dumps(data))
         current = current_identity(project, release_core)
         assert query(path, root, "windows", {}, current=current)["freshness"] == "stale"
-        path, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        path, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         (item,) = answer["items"]
         assert item["window"].get("approval") is None

@@ -29,7 +29,7 @@ from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_finding import Basis, Finding
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_review_budget import project_conformance_site
-from archkeel.explorer_verdict import _ANSWER_BYTES, VerdictRows
+from archkeel.explorer_verdict import ANSWER_BYTES, VerdictRows
 
 
 @pytest.fixture(scope="session")
@@ -248,12 +248,12 @@ def test_scoped_review_benchmark_skips_full_repo_findings_and_frame_parse(
         snap, tmp_path, "relationship_review", {"consumer": "comp_a", "provider": "comp_b"}
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000
-    assert elapsed_ms < 250.0 and len(json.dumps(reply).encode()) <= _ANSWER_BYTES
+    assert elapsed_ms < 250.0 and len(json.dumps(reply).encode()) <= ANSWER_BYTES
     assert [f["id"] for f in reply["findings"]] == ["VIO-scoped"]
     assert len(reply["observed_accesses"]) == 1
     grouped = query(snap, tmp_path, "findings", {"group_by": "pair_cause"})
     assert grouped["total_findings"] == 3001 and grouped["total"] == 2
-    assert len(json.dumps(grouped).encode()) <= _ANSWER_BYTES
+    assert len(json.dumps(grouped).encode()) <= ANSWER_BYTES
 
 
 def test_grouped_findings_cursor_refusal_and_invalid_arguments(tmp_path: Path) -> None:

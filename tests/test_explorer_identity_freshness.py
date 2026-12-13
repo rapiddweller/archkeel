@@ -243,7 +243,7 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
     project = ProjectRoot.of(root, None)
 
     fp_calls = 0
-    real_fp = core_explorer._fingerprint
+    real_fp = core_explorer.fingerprint
 
     def spy_fp(*args: Any, **kwargs: Any) -> tuple[SnapshotIdentity, dict[str, str]]:
         nonlocal fp_calls
@@ -265,8 +265,8 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
         captured_confirm.append(server.state.confirm)
         captured_snapshot.append(server.snapshot)
 
-    monkeypatch.setattr(core_explorer, "_fingerprint", spy_fp)
-    monkeypatch.setattr(core_explorer_identity, "_fingerprint", spy_fp)
+    monkeypatch.setattr(core_explorer, "fingerprint", spy_fp)
+    monkeypatch.setattr(core_explorer_identity, "fingerprint", spy_fp)
     monkeypatch.setattr(explorer_queries, "_source_path", spy_source_path)
     monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", stop_immediately)
 
@@ -282,7 +282,7 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
     assert fp_calls == 2, f"expected 2 startup fingerprints (pre+post scan), got {fp_calls}"
     assert populate_disk_reads == 0, f"expected 0 populate disk hashes, got {populate_disk_reads}"
 
-    # Location table still carries the exact SHA-256 digest reused from `_fingerprint`.
+    # The location table keeps the digest from the fingerprint.
     expected_sha = hashlib.sha256((root / "src" / "a.py").read_bytes()).hexdigest()
     with open_snapshot(captured_snapshot[0]) as db:
         stored = db.execute("SELECT digest FROM location WHERE path='src/a.py'").fetchone()
@@ -307,7 +307,7 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
     project = ProjectRoot.of(root, None)
 
     with ExitStack() as lease:
-        path, identity = core_explorer._prepare_snapshot(
+        path, identity = core_explorer.prepare_snapshot(
             project,
             binary,
             lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),
@@ -386,7 +386,7 @@ def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
     with ExitStack() as lease:
-        path, before = core_explorer._prepare_snapshot(
+        path, before = core_explorer.prepare_snapshot(
             project,
             binary,
             lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),

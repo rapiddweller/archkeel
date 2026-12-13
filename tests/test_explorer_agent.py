@@ -72,7 +72,7 @@ def test_candidate_is_validated_before_save(
         explorer_agent, "save_story", lambda root, snap, spec: saved.append(spec) or {"id": "saved"}
     )
     confirms = []
-    assert explorer_agent._create_story(
+    assert explorer_agent.create_story(
         tmp_path, tmp_path / "snap", "Explain run", confirm=lambda: confirms.append(1)
     ) == {"id": "saved"}
     assert confirms == [1] and saved[0]["nodes"] == ["demo.run"]
@@ -82,7 +82,7 @@ def test_candidate_is_validated_before_save(
         lambda prompt, root: {"title": "Run", "steps": [{"node": "invented", "note": ""}]},
     )
     with pytest.raises(RuntimeError, match="not in the snapshot"):
-        explorer_agent._create_story(tmp_path, tmp_path / "snap", "Explain run")
+        explorer_agent.create_story(tmp_path, tmp_path / "snap", "Explain run")
     assert len(saved) == 1
 
 
@@ -178,7 +178,7 @@ def test_followup_sends_bounded_context_and_converts_chapters(
 
     monkeypatch.setattr(explorer_agent, "ask_story_model", ask)
     monkeypatch.setattr(explorer_agent, "save_story", lambda root, path, spec: spec)
-    result = explorer_agent._create_story(
+    result = explorer_agent.create_story(
         tmp_path, tmp_path / "snapshot", "Continue", story="earlier"
     )
     assert selections == ["demo.run"]

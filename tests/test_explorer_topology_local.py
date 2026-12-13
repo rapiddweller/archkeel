@@ -56,7 +56,7 @@ def test_real_local_asset_import_survives_shared_queries(
                 [],
             )
 
-        path, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        path, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
         with sqlite3.connect(path) as db:
             frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
         topology = frame["topology"]
@@ -206,7 +206,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
                 [],
             )
 
-        snapshot, _ = core_explorer._prepare_snapshot(project, release_core, scan, observed=False)
+        snapshot, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
         with sqlite3.connect(snapshot) as db:
             frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
         finding = frame["details"]["RESERVATION-NO-STOCK"][0]

@@ -14,9 +14,8 @@ from .explorer_call_paths import connector_calls
 from .explorer_elements import _measure, _Reference
 from .explorer_records import (
     _OPEN_MODULE,
+    ImportResolution,
     _endpoint,
-    _import_resolution,
-    _ImportResolution,
     _imports,
     _key,
     _module_endpoint,
@@ -24,6 +23,7 @@ from .explorer_records import (
     _origin_locations,
     _records,
     _source_calls,
+    import_resolution,
 )
 from .explorer_source import Row, _number, _text
 
@@ -109,7 +109,7 @@ def _relations(
             source_name, target_name = source, target
             part = row.get("part")
             resolution = (
-                _import_resolution(row.get("resolution"))
+                import_resolution(row.get("resolution"))
                 if kind in {_RelationKind.IMPORT, _RelationKind.IMPORT_SITE}
                 else None
             )
@@ -120,12 +120,12 @@ def _relations(
                     else _endpoint(domain.value, source)
                 )
                 if resolution in {
-                    _ImportResolution.EXTERNAL,
-                    _ImportResolution.BUILTIN,
-                    _ImportResolution.UNRESOLVED,
+                    ImportResolution.EXTERNAL,
+                    ImportResolution.BUILTIN,
+                    ImportResolution.UNRESOLVED,
                 }:
                     target = _endpoint(_OPEN_MODULE, target)
-                elif kind is _RelationKind.IMPORT_SITE and resolution is _ImportResolution.UNKNOWN:
+                elif kind is _RelationKind.IMPORT_SITE and resolution is ImportResolution.UNKNOWN:
                     target = None
                 elif domain is _Domain.MODULE:
                     target = _module_endpoint(connection, target, part, row.get("target_file"))
@@ -136,9 +136,9 @@ def _relations(
                 if not isinstance(source, str):
                     complete.discard(part)
                 elif isinstance(target, str) and resolution in {
-                    _ImportResolution.LOCAL,
-                    _ImportResolution.BUILTIN,
-                    _ImportResolution.EXTERNAL,
+                    ImportResolution.LOCAL,
+                    ImportResolution.BUILTIN,
+                    ImportResolution.EXTERNAL,
                 }:
                     targets.setdefault(source, set()).add(target)
                 else:

@@ -24,7 +24,7 @@ from test_explorer_verdict import Scan, _scan
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer_http
-from archkeel.explorer_verdict import _ANSWER_BYTES
+from archkeel.explorer_verdict import ANSWER_BYTES
 
 MODULES = 300
 
@@ -88,15 +88,15 @@ def test_the_published_result_is_large(large: Scan) -> None:
     published = _published(large)
     assert len(published["findings"]) > 1000
     assert len(published["windows"]) >= MODULES and len(published["rules"]) >= 30
-    assert max(len(json.dumps(row)) for row in published["findings"]) > _ANSWER_BYTES
-    assert len(json.dumps(published).encode()) > 50 * _ANSWER_BYTES
+    assert max(len(json.dumps(row)) for row in published["findings"]) > ANSWER_BYTES
+    assert len(json.dumps(published).encode()) > 50 * ANSWER_BYTES
 
 
 def test_every_list_is_fully_readable_by_query_within_the_limit(large: Scan) -> None:
     rows, biggest = _read_all(
         lambda cursor, limit: large.ask("verification", cursor=cursor, limit=limit)
     )
-    assert biggest <= _ANSWER_BYTES
+    assert biggest <= ANSWER_BYTES
     _same(rows, _published(large))
 
 
@@ -129,6 +129,6 @@ def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
     tool_rows, tool_biggest = _read_all(
         lambda cursor, limit: registered["verification"](cursor=cursor, limit=limit)
     )
-    assert http_biggest <= _ANSWER_BYTES and tool_biggest <= _ANSWER_BYTES
+    assert http_biggest <= ANSWER_BYTES and tool_biggest <= ANSWER_BYTES
     _same(http_rows, published)
     _same(tool_rows, published)

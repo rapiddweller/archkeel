@@ -210,7 +210,8 @@ def _source_fd(file: str, flags: int) -> int:
 
 
 @contextmanager
-def _open_regular(file: Path, expected: os.stat_result) -> Iterator[BufferedReader]:
+def open_regular(file: Path, expected: os.stat_result) -> Iterator[BufferedReader]:
+    """Open the expected regular file without following a replacement."""
     with open(file, "rb", opener=_source_fd) as stream:
         identity = _file_identity(expected)
         if _file_identity(os.fstat(stream.fileno())) != identity:
@@ -261,7 +262,7 @@ def _working_tree(repo: Path, *, pathspec: Sequence[str] = ()) -> dict[Path, _En
             continue
         if stat.S_ISREG(info.st_mode):
             mode = _EXECUTABLE if info.st_mode & stat.S_IXUSR else _REGULAR
-            with _open_regular(file, info) as stream:
+            with open_regular(file, info) as stream:
                 entries[path] = _Entry(mode, hashlib.file_digest(stream, "sha256").digest())
         elif stat.S_ISLNK(info.st_mode):
             entries[path] = _Entry(
@@ -283,7 +284,7 @@ def _patch_input(source: Path, entry: _Entry | None, target: Path) -> None:
     if source.parent.resolve() != source.parent:
         raise ImpactGitError(f"a diff input has a linked parent: {source}")
     info = source.lstat()
-    with _open_regular(source, info) as stream, target.open("wb") as copy:
+    with open_regular(source, info) as stream, target.open("wb") as copy:
         if not stat.S_ISREG(info.st_mode):
             raise ImpactGitError(f"a diff input is no longer a regular file: {source}")
         shutil.copyfileobj(stream, copy)

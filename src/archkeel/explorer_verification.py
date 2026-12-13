@@ -23,8 +23,8 @@ from .explorer_finding import _module_element as _module_element
 from .explorer_records import _object, _records
 from .explorer_source import Row, _number, _text
 from .explorer_verdict import (
-    _ANSWER_BYTES,
     _NO_VERDICT,
+    ANSWER_BYTES,
     _bounded,
     _finding_where,
     _Freshness,
@@ -33,9 +33,14 @@ from .explorer_verdict import (
     _stored,
     _untrusted,
 )
-from .explorer_verification_projection import _rows, _slots, read_target_holds, target_row
+from .explorer_verification_projection import (
+    read_target_holds,
+    result_rows,
+    result_slots,
+    target_row,
+)
 
-_BIG_ROW = _ANSWER_BYTES // 4
+_BIG_ROW = ANSWER_BYTES // 4
 
 _Projection = tuple[Row | None, Row | None, TargetHolds | None]
 
@@ -57,11 +62,7 @@ def _load_verification_projection(db: sqlite3.Connection) -> _Projection:
 
 @dataclass(frozen=True, slots=True)
 class VerificationProjectionCache:
-    """Cache the read-only verification projection of immutable snapshots.
-
-    The published `frame` in SQLite remains the authoritative semantic result; this cache avoids
-    re-parsing the full frame JSON across pagination and repeated reads of the same immutable path.
-    """
+    """Cache immutable snapshot projections; the SQLite frame remains authoritative."""
 
     max_entries: int = 4
     _entries: OrderedDict[tuple[Path, int, int, int, int], _Projection] = field(
@@ -119,7 +120,7 @@ def _verification(
         published = published | {
             "gaps": sorted(gaps, key=lambda gap: not _object(gap).get("locations"))
         }
-    slots: list[tuple[str, str | None] | None] = list(_slots(published))
+    slots: list[tuple[str, str | None] | None] = list(result_slots(published))
     if holds:
         slots.append(None)
     # Older snapshots lack the evaluated contract revision and remain historical.
@@ -133,7 +134,7 @@ def _verification(
         if slot is None:
             assert holds is not None
             return [target_row(db, hold) for hold in holds.items[start : start + count]]
-        found = _rows(published, slot)[start : start + count]
+        found = result_rows(published, slot)[start : start + count]
         if slot in {("gaps", None), ("access_causes", None)}:
             return [
                 _with_source_references(db, row) if isinstance(row, dict) else row for row in found
@@ -190,7 +191,7 @@ def _verification(
         rest = size and any(len(text) > offset + size for text in big)
         taken = start + (1 if size else rows)
         more = (holds is not None and len(holds.items) > taken) or any(
-            len(_rows(published, slot)) > taken for slot in slots if slot is not None
+            len(result_rows(published, slot)) > taken for slot in slots if slot is not None
         )
         return {
             "snapshot": snapshot,
@@ -207,7 +208,7 @@ def _verification(
         } | freshness
 
     def fits(value: Row) -> bool:
-        return len(json.dumps(value).encode()) <= _ANSWER_BYTES
+        return len(json.dumps(value).encode()) <= ANSWER_BYTES
 
     # A page over the byte budget is cut to fewer rows; the cursor names the next row. A row that
     # is alone over the budget comes in parts; the cursor `row:offset` names the next part.
@@ -346,9 +347,9 @@ def _windows(
                 "scoped_coverage": _compact_scoped_coverage(document.get("coverage"), page_ids),
                 "collection_gaps": page_gaps,
                 "collection_gaps_total": len(all_gaps),
-                "premises": _bound_aux(document.get("premises"), page_ids, _ANSWER_BYTES // 4),
+                "premises": _bound_aux(document.get("premises"), page_ids, ANSWER_BYTES // 4),
                 "rust_indirect_calls": _bound_aux(
-                    document.get("rust_indirect_calls"), page_ids, _ANSWER_BYTES // 4
+                    document.get("rust_indirect_calls"), page_ids, ANSWER_BYTES // 4
                 ),
                 "total": len(matches),
                 "truncated": cut,
@@ -361,13 +362,13 @@ def _windows(
 
 
 def _shrink_to_budget(render: Callable[[int], Row], start_shown: int) -> Row:
-    """Shrink paginated item count until the serialized JSON fits within `_ANSWER_BYTES`."""
+    """Shrink paginated item count until the serialized JSON fits within `ANSWER_BYTES`."""
     shown = start_shown
     candidate = render(shown)
-    while shown > 1 and len(json.dumps(candidate).encode()) > _ANSWER_BYTES:
+    while shown > 1 and len(json.dumps(candidate).encode()) > ANSWER_BYTES:
         shown //= 2
         candidate = render(shown)
-    while shown > 1 and len(json.dumps(candidate).encode()) > _ANSWER_BYTES:
+    while shown > 1 and len(json.dumps(candidate).encode()) > ANSWER_BYTES:
         shown -= 1
         candidate = render(shown)
     return candidate

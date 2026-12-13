@@ -55,7 +55,7 @@ OUTCOME_TABLE: Final = (
 INITIAL_REVISION: Final = "none"
 # The Core reads one request of at most 1 MiB. The edit may use half of it: the rest is envelope.
 MAX_EDIT_BYTES: Final = 512 << 10
-_EDIT_SCHEMA: Final = "archkeel-core-edit-2"
+EDIT_SCHEMA: Final = "archkeel-core-edit-2"
 _MAX_RESPONSE_BYTES: Final = 64 << 20
 
 
@@ -248,7 +248,7 @@ def parse_answer(raw: bytes) -> EditResult:
     """The one strict reader of the answer. Any malformed answer is `AnswerUnreadable`."""
     try:
         answer = as_object(json.loads(raw, object_pairs_hook=unique_fields), "edit result")
-        if as_text(answer["schema_version"], "schema_version") != _EDIT_SCHEMA:
+        if as_text(answer["schema_version"], "schema_version") != EDIT_SCHEMA:
             raise CoreError("another version of the edit answer")
         allowed = {
             "schema_version",

@@ -20,7 +20,8 @@ from .explorer_map_relations import (
     _component_boundary,
     _scope_clauses,
 )
-from .explorer_records import ArtifactKind, _component_catalog
+from .explorer_ownership import component_catalog
+from .explorer_records import ArtifactKind
 from .explorer_review_budget import (
     AccessConformanceIndex,
     build_access_conformance_index,
@@ -248,7 +249,7 @@ def _review_scope_data(
     direction, scope_only = selection.direction, selection.scope_only
     has_scan = identity["verification_mode"] != ArtifactKind.TARGET
     is_verified = bool(identity["verification_evidence_present"])
-    comp_names, comp_ids_by_name, comp_bodies = _component_catalog(db)
+    comp_names, comp_ids_by_name, comp_bodies = component_catalog(db)
     missing = []
     for role, name in (("consumer", consumer), ("provider", provider), ("component", component)):
         if name and name not in comp_ids_by_name:

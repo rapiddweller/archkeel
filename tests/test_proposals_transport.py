@@ -19,7 +19,8 @@ from test_proposals_operation import SCHEMA, VALIDATOR, _sidecar
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer_http
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import _fingerprint, current_identity
+from archkeel.cli.core_explorer_identity import current_identity
+from archkeel.cli.core_explorer_identity import fingerprint as calculate_fingerprint
 from archkeel.explorer.snapshot.store import publish_snapshot
 from archkeel.explorer_proposals import SIDECAR
 from archkeel.explorer_queries import populate
@@ -52,7 +53,7 @@ class _Served:
         ):
             subprocess.run(["git", *command], cwd=self.repo, check=True)
         self.project = ProjectRoot.of(self.repo, "archkeel.toml")
-        self.identity = _fingerprint(self.project, Path(__file__))[0]
+        self.identity = calculate_fingerprint(self.project, Path(__file__))[0]
         document = _sidecar(self.identity.revision, self.identity.source)
         document["snapshot"]["contract"] = self.identity.contract
         (self.repo / SIDECAR).write_text(json.dumps(document), encoding="utf-8")
@@ -194,9 +195,9 @@ def test_a_new_source_file_in_a_new_directory_changes_the_identity_and_the_sidec
     ):
         subprocess.run(["git", *command], cwd=repo, check=True)
     project = ProjectRoot.of(repo, "archkeel.toml")
-    before = _fingerprint(project, Path(__file__))[0]
+    before = calculate_fingerprint(project, Path(__file__))[0]
     (repo / SIDECAR).write_text(json.dumps(_sidecar()), encoding="utf-8")
-    assert _fingerprint(project, Path(__file__))[0] == before
+    assert calculate_fingerprint(project, Path(__file__))[0] == before
     (repo / "newdir" / "deeper").mkdir(parents=True)
     (repo / "newdir" / "deeper" / "c.rs").write_text("fn c() {}\n")
-    assert _fingerprint(project, Path(__file__))[0] != before
+    assert calculate_fingerprint(project, Path(__file__))[0] != before
