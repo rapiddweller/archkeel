@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from collections.abc import Callable
 from contextlib import ExitStack
+from dataclasses import asdict
 from enum import StrEnum
 from pathlib import Path
 from threading import Lock
@@ -17,10 +19,13 @@ from .cli.core_binding import ProjectRoot
 from .cli.impact_git import ImpactMode
 from .explorer.snapshot.store import open_snapshot
 from .explorer_call_paths import inventory, paths
+from .explorer_files import check_index_coverage, search_code
+from .explorer_graph import graph_schema, query_graph
 from .explorer_impact import open_code_index
 from .explorer_queries import query
 from .explorer_records import _records
 from .explorer_source import Row
+from .explorer_traces import Trace, ingest, trace_store
 from .explorer_verdict import _ANSWER_BYTES
 
 _INBOUND = "in"
@@ -36,10 +41,16 @@ class SearchScope(StrEnum):
 
 
 def open_code_tools(
-    project: ProjectRoot, binary: Path, system: bool, dependency: Path | None, lease: ExitStack
+    project: ProjectRoot,
+    binary: Path,
+    system: bool,
+    dependency: Path | None,
+    lease: ExitStack,
+    *,
+    compare_root: Path | None = None,
 ) -> _CodeTools:
     """Keep the live index and page state private to one connection."""
-    return _CodeTools(project, binary, system, dependency, lease)
+    return _CodeTools(project, binary, system, dependency, lease, compare_root)
 
 
 class _CodeTools:
@@ -52,13 +63,30 @@ class _CodeTools:
         system: bool,
         dependency: Path | None,
         lease: ExitStack,
+        compare_root: Path | None,
     ) -> None:
+        self._peer = compare_root
         self.index = open_code_index(project, binary, system, dependency, lease)
         self._lock = Lock()
         self._key = ""
         self._args: tuple[object, ...] = ()
         self._result: Row = {}
         self._items: list[Row] = []
+
+    def operations(self) -> tuple[Callable[..., Row], ...]:
+        """Only these operations are available on a live connection."""
+        return (
+            self.code_search,
+            self.code_source,
+            self.call_paths,
+            self.change_impact,
+            self.check_index_coverage,
+            self.search_code,
+            self.get_graph_schema,
+            self.query_graph,
+            self.compare_graphs,
+            self.ingest_traces,
+        )
 
     def _page(
         self, args: tuple[object, ...], run: Callable[[], Row], cursor: str, limit: int
@@ -235,6 +263,134 @@ class _CodeTools:
         return self._page(
             ("change_impact", mode, target, head, commit, depth, changed_file, tests_only),
             lambda: self.index.impact(mode, target, head, commit, depth, changed_file, tests_only),
+            cursor,
+            limit,
+        )
+
+    def _live(self, operation: Callable[[sqlite3.Connection, str], Row], expected: str = "") -> Row:
+        path = self.index.current()
+        if expected and expected != path.stem:
+            raise ValueError("code snapshot changed; search again")
+        with open_snapshot(path) as db:
+            result = operation(db, path.stem.split("-", 1)[0])
+            gaps: set[str] = set()
+            coverage = inventory(db, gaps)
+            return {"snapshot": path.stem, "coverage": coverage, "gaps": sorted(gaps), **result}
+
+    def check_index_coverage(
+        self,
+        paths: list[str] | None = None,
+        scopes: list[str] | None = None,
+        cursor: str = "",
+        limit: int = 25,
+    ) -> Row:
+        """Inspect files or directory scopes, including exclusions and missing evidence."""
+        return self._page(
+            ("check_index_coverage", paths, scopes),
+            lambda: self._live(
+                lambda db, _: check_index_coverage(
+                    db, self.index.project.path, paths or [], scopes or []
+                )
+            ),
+            cursor,
+            limit,
+        )
+
+    def search_code(
+        self,
+        pattern: str,
+        regex: bool = False,
+        paths: list[str] | None = None,
+        file_pattern: str = "",
+        case_sensitive: bool = True,
+        context: int = 0,
+        cursor: str = "",
+        limit: int = 25,
+    ) -> Row:
+        """Find text in local project files. Use code_search for indexed names and calls."""
+
+        def search(db: sqlite3.Connection, _: str) -> Row:
+            return search_code(
+                db,
+                self.index.project.path,
+                pattern,
+                regex,
+                paths or [],
+                file_pattern,
+                case_sensitive,
+                context,
+            )
+
+        return self._page(
+            ("search_code", pattern, regex, paths, file_pattern, case_sensitive, context),
+            lambda: self._live(search),
+            cursor,
+            limit,
+        )
+
+    def get_graph_schema(self) -> Row:
+        """List the supported read-only graph patterns, properties and evidence kinds."""
+        return graph_schema()
+
+    def query_graph(
+        self, query: str, parameters: Row | None = None, cursor: str = "", limit: int = 25
+    ) -> Row:
+        """Run a bounded read-only Cypher pattern. OBSERVED_CALL selects imported traces."""
+
+        def read(db: sqlite3.Connection, key: str) -> Row:
+            return query_graph(
+                db,
+                query,
+                parameters or {},
+                trace_path=trace_store(self.index.project.path),
+                snapshot=key,
+            )
+
+        return self._page(
+            ("query_graph", query, parameters), lambda: self._live(read), cursor, limit
+        )
+
+    def compare_graphs(
+        self,
+        mode: str = "local",
+        base: str = "",
+        target: str = "",
+        kinds: list[str] | None = None,
+        paths: list[str] | None = None,
+        cursor: str = "",
+        limit: int = 25,
+    ) -> Row:
+        """Compare local HEAD, version/branch base, mr base/target, dependency, repository or
+        two named session snapshots. kinds accepts node, edge and gap. Inspect both coverages."""
+        return self._page(
+            ("compare_graphs", mode, base, target, kinds, paths),
+            lambda: self.index.compare_graphs(
+                mode, base, target, kinds or [], paths or [], self._peer
+            ),
+            cursor,
+            limit,
+        )
+
+    def ingest_traces(
+        self,
+        run_id: str,
+        label: str,
+        snapshot: str,
+        traces: list[Trace],
+        cursor: str = "",
+        limit: int = 25,
+    ) -> Row:
+        """Record a named run on the current snapshot using qualified names or definition IDs.
+        Replay the identical payload to page unresolved names. A changed run needs a fresh ID."""
+        if not snapshot:
+            raise ValueError("a code snapshot is required")
+
+        def write(db: sqlite3.Connection, key: str) -> Row:
+            return ingest(db, trace_store(self.index.project.path), key, run_id, label, traces)
+
+        return self._page(
+            ("ingest_traces", run_id, label, snapshot, [asdict(t) for t in traces]),
+            lambda: self._live(write, snapshot),
             cursor,
             limit,
         )

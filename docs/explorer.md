@@ -431,6 +431,70 @@ Use `code_source` with `start` and `limit` to read another range in the same fil
 For a comparison, check `code_source_available` first. Only the live side
 can supply excerpts. Temporary comparison sources expire after the scan.
 
+### Search files and query the code graph
+
+Use `check_index_coverage(paths=["src/app.py"], scopes=["tests"])` to check
+individual files and directories. Omit both filters to list the inventory.
+Check `status`, `reason`, `unlinked_calls`, `gap_count` and `unlocated_gaps`.
+A file can have no definitions and still have a complete observation.
+Use `search_code(pattern="return ", file_pattern="*.py", context=2)` for
+case-sensitive text search. Set `regex=true` to use a regular expression.
+Search verifies the digest of each admitted UTF-8 file up to 4 MiB. Check the
+omissions and truncation flags before using a negative result. The search
+stops at 10,000 hits. Context accepts zero to five lines on each side.
+
+Call `get_graph_schema()` for query labels, relations and properties.
+Pass a read-only Cypher pattern and a parameter map to `query_graph`.
+For example, set `parameters={"target":"calculate"}` and use this query.
+
+```cypher
+MATCH (t:Test)-[:CALLS*1..3]->(f)
+WHERE f.name = $target
+RETURN t.qualified_name AS test, count(*) AS paths
+ORDER BY paths DESC LIMIT 20
+```
+
+Use one MATCH with connected or comma-separated patterns, WHERE filters,
+RETURN with optional DISTINCT, ORDER BY on projected columns and LIMIT.
+Use COUNT, SUM, MIN or MAX for aggregation. One anonymous variable-length
+segment per chain is allowed with explicit bounds. A query accepts up to
+4,096 characters, ten hops and 1,000 output rows. Writes, procedures and
+unbounded paths are refused. CALLS includes candidates. Inspect
+`r.resolution`, `r.binding` and `r.evidence` on a named edge `[r:CALLS]`.
+Use `next_cursor` with the same arguments before starting another analysis.
+
+### Compare and observe calls
+
+`compare_graphs()` compares HEAD with the working tree. Set `mode` to
+`version` or `branch` with `base`, or to `mr` with `base` and `target`.
+Use `snapshot` with two snapshot handles from this session. Use `repository`
+with a baseline bound at startup by `--compare-root`, or `dependency` with
+`--dependency-root`. Filter with `kinds=["node","edge","gap"]` and exact
+`paths`. Identities include the part, path, language, kind and qualified name.
+A move can appear as a removal and an addition. Check coverage on both sides.
+Body hashes cover whole source lines in the reported definition range.
+
+Use `ingest_traces` with a current snapshot, a new `run_id`, a `label` and
+`traces=[{"caller":"app.main","callee":"app.read","count":2},
+{"path":["app.main","app.read","app.parse"]}]`. Use definition IDs or
+unique qualified names. Each path contributes consecutive pairs. A run
+accepts 10,000 steps. Each path accepts 2 to 256 names. Replay the same
+input to page unresolved symbols. A conflicting run ID is refused.
+Observations stay in the local ArchKeel cache for that repository.
+Only bound pairs on the matching snapshot appear in the following query.
+They never change static results. To follow one path, select a single
+`r.run_id` and `r.trace_index`. Order by `r.step`. Both indices start at zero.
+Compare the number of returned steps with `r.steps` to detect missing links.
+`r.count` gives the multiplicity of the input trace.
+
+```cypher
+MATCH (a)-[r:OBSERVED_CALL]->(b)
+WHERE r.run_id = $run
+RETURN a.qualified_name, b.qualified_name, r.count
+```
+
+### Compiler requirements
+
 TypeScript code queries require Node, a valid tsconfig and the TypeScript compiler.
 Set `ARCHKEEL_ALLOW_TYPESCRIPT=1` only for a trusted compiler. Install TypeScript
 in the project or set `ARCHKEEL_TYPESCRIPT_COMPILER` to the absolute path of

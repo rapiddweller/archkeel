@@ -320,6 +320,18 @@ function analyze() {
     const [title] = call.arguments;
     if (!ts.isStringLiteralLike(title)) return null;
     const binding = checker.getSymbolAtLocation(call.expression);
+    // A configured but unavailable global is a coverage gap, not a test identity.
+    const name = call.expression.text;
+    if (name === "it" || name === "test") {
+      const declarations = binding?.declarations;
+      if (declarations?.length === 1 && ts.isVariableDeclaration(declarations[0])
+          && declarations[0].getSourceFile().isDeclarationFile
+          && packageSource(declarations[0].getSourceFile().fileName, "vitest")) return title.text;
+      if (!declarations?.length && program.getCompilerOptions().types?.includes("vitest/globals")) {
+        scan.gaps.push({kind:"resolution",reason:"Unresolved Vitest global: " + name,at:lineOf(call.expression)});
+        return null;
+      }
+    }
     if (binding?.declarations?.length !== 1) return null;
     const [spec] = binding.declarations;
     const named = ts.isImportSpecifier(spec);

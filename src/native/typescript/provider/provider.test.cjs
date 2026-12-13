@@ -282,3 +282,31 @@ test("a compiler without subtree error evidence refuses the scan without publish
   assert.equal(result.declarations, undefined);
   assert.equal(result.scan, undefined);
 });
+
+test("Vitest globals require compiler evidence and respect local shadowing", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "archkeel-vitest-")));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const config = path.join(root, "tsconfig.json");
+  const files = path.join(root, "scope.json");
+  fs.writeFileSync(config, JSON.stringify({compilerOptions:{types:["vitest/globals"], noLib:true}}));
+  fs.writeFileSync(files, scope(["src"], ["src/tag.spec.ts"]));
+  fs.mkdirSync(path.join(root, "src"));
+  fs.writeFileSync(path.join(root, "src/tag.spec.ts"), [
+    "it('visible', () => 1);",
+    "function local(it: any) { it('shadow', () => 2); }",
+    "function test(a: string, b: any) {}",
+    "test('local', () => 3);",
+  ].join("\n"));
+  const run = () => JSON.parse(execFileSync(process.execPath, [
+    path.join(__dirname, "provider.cjs"), "--root", root, "--tsconfig", config,
+    "--code-index", "--compiler", compiler, "--scope", files,
+  ], {encoding:"utf8"}));
+  const missing = run();
+  assert.ok(missing.scan.gaps.some(g => g.reason === "Unresolved Vitest global: it" && g.at.line === 1));
+  assert.ok(!missing.declarations.symbols.some(row => row.is_test));
+  const pkg = path.join(root, "node_modules/vitest");
+  fs.mkdirSync(pkg, {recursive:true});
+  fs.writeFileSync(path.join(pkg, "globals.d.ts"), "declare const it: (s: string, f: () => void) => void;");
+  const loaded = run();
+  assert.deepEqual(loaded.declarations.symbols.filter(row => row.is_test).map(row => row.name), ["visible"]);
+});

@@ -637,6 +637,45 @@
       ]
     },
     {
+      "kind": "external_dependency_scope",
+      "id": "SHELL-MCP-ANTLR4",
+      "rationale": "Only the optional Cypher reader can use the parser runtime.",
+      "provenance": [
+        "docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "antlr4",
+      "exact_sources": [
+        "archkeel._explorer_cypher"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "SHELL-MCP-ANTLR4-CYPHER",
+      "rationale": "Only the optional Cypher reader can load the generated grammar.",
+      "provenance": [
+        "docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "antlr4_cypher",
+      "exact_sources": [
+        "archkeel._explorer_cypher"
+      ]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "SHELL-MCP-REGEX",
+      "rationale": "Only MCP text search can use regular expressions with a time limit.",
+      "provenance": [
+        "docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"
+      ],
+      "decided_by": "architect",
+      "dependency": "regex",
+      "exact_sources": [
+        "archkeel.explorer_files"
+      ]
+    },
+    {
       "kind": "file_size",
       "id": "SHELL-FILE-SIZE",
       "rationale": "A long source file can hold more than one responsibility. Split it at a responsibility boundary.",

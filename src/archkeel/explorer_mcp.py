@@ -373,12 +373,16 @@ def main() -> None:
     parser.add_argument("--config")
     parser.add_argument("--system", action="store_true")
     parser.add_argument("--dependency-root", type=Path)
+    parser.add_argument(
+        "--compare-root", type=Path, help="Bind a second live repository as graph baseline."
+    )
     session = parser.parse_args()
-    dependency = session.dependency_root
-    if dependency is not None:
-        if session.target or session.snapshot is not None:
-            parser.error("--dependency-root requires a live source session")
-        dependency = dependency.resolve(strict=True)
+    if (session.compare_root or session.dependency_root) and (
+        session.target or session.snapshot is not None
+    ):
+        parser.error("--compare-root and --dependency-root require a live source session")
+    peer = session.compare_root.resolve(strict=True) if session.compare_root else None
+    dependency = session.dependency_root.resolve(strict=True) if session.dependency_root else None
     if session.target and (session.config is not None or session.system):
         parser.error("--target reads the contract tree; omit --config and --system")
     if session.discovery and session.system:
@@ -471,14 +475,14 @@ def main() -> None:
         binary = active.binary if active is not None else locate_core()
         if binary is not None and not session.target and session.snapshot is None:
             code = open_code_tools(
-                ProjectRoot.of(root, session.config), binary, session.system, dependency, lease
+                ProjectRoot.of(root, session.config),
+                binary,
+                session.system,
+                dependency,
+                lease,
+                compare_root=peer,
             )
-            for operation in (
-                code.code_search,
-                code.code_source,
-                code.call_paths,
-                code.change_impact,
-            ):
+            for operation in code.operations():
                 server.tool(operation)
         if active is not None:
             _query_tools(server, active, root)

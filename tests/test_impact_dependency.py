@@ -308,6 +308,17 @@ def test_code_session_scans_only_the_requested_scope(
             assert any(
                 r.get("side") == "before" and r["symbol"]["is_test"] for r in result["items"]
             )
+            graph = (
+                await client.call_tool("compare_graphs", {"mode": "dependency", "kinds": ["node"]})
+            ).structured_content
+            assert graph["base_revision"] == pinned
+            assert any(
+                item["node"]["path"].endswith("test_pkg/old.py")
+                and item["node"]["name"].endswith(".removed")
+                and item["before"]
+                and not item["after"]
+                for item in graph["items"]
+            )
             args = {"mode": "dependency", "tests_only": True}
             focused = (await client.call_tool("change_impact", args)).structured_content
             assert focused["files"] == 1

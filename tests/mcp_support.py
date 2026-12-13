@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from archkeel.cli.native_scan import prepare_disposable_git
+
 if TYPE_CHECKING:
     from fastmcp import Client
 
@@ -109,3 +111,40 @@ def make_system_repo(root: Path) -> None:
     _git(root, "init", "-q")
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "initial")
+
+
+PYTHON_LOGIC = """def calculate():
+    return 1
+
+
+def helper():
+    return calculate()
+"""
+_TESTS = """from app.logic import calculate, helper
+
+
+def test_direct():
+    assert calculate() == 1
+
+
+def test_indirect():
+    assert helper() == 1
+
+
+def test_unrelated():
+    assert True
+"""
+
+
+def python_project(root: Path) -> Path:
+    (root / "src/app").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "archkeel.toml").write_text(
+        '[scan]\nlanguage="python"\nroots=["src"]\nnamespace="app"\nexclude_test_sources=true\n'
+    )
+    (root / "src/app/__init__.py").write_text("")
+    logic = root / "src/app/logic.py"
+    logic.write_text(PYTHON_LOGIC)
+    (root / "tests/test_logic.py").write_text(_TESTS)
+    prepare_disposable_git(root)
+    return logic

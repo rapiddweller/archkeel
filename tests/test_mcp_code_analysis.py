@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from mcp_support import client_for
+from mcp_support import PYTHON_LOGIC, client_for, python_project
 from rustc_dev_support import use_worker_facts_cache
 
 from archkeel.cli import core_explorer
@@ -22,46 +22,10 @@ from archkeel.cli.core_json import CoreRefused
 from archkeel.cli.native_scan import prepare_disposable_git
 from archkeel.explorer_code_tools import open_code_tools
 
-_PYTHON = """def calculate():
-    return 1
-
-
-def helper():
-    return calculate()
-"""
-_TESTS = """from app.logic import calculate, helper
-
-
-def test_direct():
-    assert calculate() == 1
-
-
-def test_indirect():
-    assert helper() == 1
-
-
-def test_unrelated():
-    assert True
-"""
-
-
-def _python(root: Path) -> Path:
-    (root / "src/app").mkdir(parents=True)
-    (root / "tests").mkdir()
-    (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage="python"\nroots=["src"]\nnamespace="app"\nexclude_test_sources=true\n'
-    )
-    (root / "src/app/__init__.py").write_text("")
-    logic = root / "src/app/logic.py"
-    logic.write_text(_PYTHON)
-    (root / "tests/test_logic.py").write_text(_TESTS)
-    prepare_disposable_git(root)
-    return logic
-
 
 def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
     root = tmp_path / "repo"
-    logic = _python(root)
+    logic = python_project(root)
 
     async def drive() -> None:
         async with client_for(root, tmp_path / "cache", "--discovery") as client:
@@ -134,7 +98,7 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
                 await client.call_tool("code_search", {"text": "", "limit": 1})
             ).structured_content
             assert first["snapshot"] == snapshot and first["next_cursor"]
-            logic.write_text(_PYTHON.replace("return 1", "return 2"))
+            logic.write_text(PYTHON_LOGIC.replace("return 1", "return 2"))
             page = {"text": "", "cursor": first["next_cursor"]}
             assert (await client.call_tool("code_search", page)).structured_content[
                 "snapshot"
@@ -161,7 +125,7 @@ def test_untracked_rename_and_removed_body(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "repo"
-    logic = _python(root)
+    logic = python_project(root)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
@@ -335,7 +299,7 @@ def test_constructed_receiver_requires_unmodified_lookup(
     tmp_path: Path, release_core: Path
 ) -> None:
     root = tmp_path / "repo"
-    logic = _python(root)
+    logic = python_project(root)
     logic.write_text("""
 class Base:
     def run(self):
@@ -467,7 +431,7 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, typescript_compiler: Path
 ) -> None:
     root = tmp_path / "repo"
-    logic = _python(root)
+    logic = python_project(root)
     with ExitStack() as lease:
         digest = patch.object(identity, "_file_digest", wraps=identity._file_digest)
         reads = lease.enter_context(digest).call_args_list

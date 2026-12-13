@@ -1,0 +1,26 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "archkeel-tsrs-facts"
+description = "Development check of native TypeScript compiler signatures against ArchKeel inputs"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[dependencies]
+archkeel-snapshot = { path = "../../src/native/snapshot" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tsrs_ast = "=7.1.0-rc.4"
+tsrs_compiler = "=7.1.0-rc.4"
+tsrs_core = "=7.1.0-rc.4"
+tsrs_project = "=7.1.0-rc.4"
+tsrs_scanner = "=7.1.0-rc.4"
+tsrs_vfs = "=7.1.0-rc.4"
+
+[dev-dependencies]
+archkeel-snapshot = { path = "../../src/native/snapshot", features = ["test-tree"] }

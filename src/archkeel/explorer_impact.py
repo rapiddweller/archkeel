@@ -9,7 +9,7 @@ import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -20,12 +20,15 @@ from .cli.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impa
 from .cli.impact_scope import prepare_code_index, stage_local_lock
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from .explorer_call_paths import ChangedLines, continued_definitions, paths
+from .explorer_compare import compare
 from .explorer_records import _object, _records
 from .explorer_source import _text
 
 Row = dict[str, object]
 _RENAMED = "renamed"
 _BEFORE = "before"
+_REPOSITORY = "repository"
+_SNAPSHOT = "snapshot"
 
 
 def _changed(changes: tuple[FileChange, ...], before: bool) -> Iterator[ChangedLines]:
@@ -71,10 +74,10 @@ def _origin(origins: Mapping[str, SourcePath], location: Row) -> Row:
 
 
 def _qualified(origins: Mapping[str, SourcePath], item: Row) -> Row:
-    for field in ("symbol", "changed_definition"):
-        if field in item:
-            symbol = _object(item[field])
-            item[field] = symbol | {"location": _origin(origins, _object(symbol["location"]))}
+    for key in ("symbol", "changed_definition"):
+        if key in item:
+            symbol = _object(item[key])
+            item[key] = symbol | {"location": _origin(origins, _object(symbol["location"]))}
     calls = list(_records(item["calls"]))
     for step in calls:
         step["locations"] = [_origin(origins, place) for place in _records(step["locations"])]
@@ -93,6 +96,21 @@ def open_code_index(
     index = _CodeAnalysis(project, binary, system, dependency, cache)
     lease.callback(index.close)
     return index
+
+
+@dataclass(frozen=True)
+class _Side:
+    revision: str
+    path: Path
+    db: sqlite3.Connection
+
+
+@dataclass(frozen=True)
+class _Pair:
+    before: _Side
+    after: _Side
+    diff: ImpactSnapshot
+    metadata: Row
 
 
 class _CodeAnalysis:
@@ -183,30 +201,15 @@ class _CodeAnalysis:
             ) as changes:
                 yield changes
 
-    def impact(
-        self,
-        mode: str,
-        target: str | None,
-        head: str | None,
-        commit: str | None,
-        depth: int,
-        changed_file: str = "",
-        tests_only: bool = False,
-    ) -> Row:
-        """Compare both scopes. A removed declaration can have callers only on the old side."""
+    @contextmanager
+    def _pair(
+        self, mode: str, target: str | None, head: str | None, commit: str | None
+    ) -> Iterator[_Pair]:
         start = self._identity() if mode != ImpactMode.MR else None
         with self._diff(mode, target, head, commit) as diff, ExitStack() as lease:
             sides: Row = {}
             if mode == ImpactMode.LOCAL and stage_local_lock(diff):
                 sides["cargo_lock"] = "working_tree_for_both_sides"
-            changes = tuple(
-                change
-                for change in diff.changes
-                if not changed_file or changed_file in (change.before_path, change.after_path)
-            )
-            if changed_file and not changes:
-                raise ValueError("the file is not in this comparison")
-            rows: list[Row] = []
             if isinstance(diff, DependencyImpact):
                 sides.update(
                     consumer=diff.consumer_id,
@@ -237,11 +240,105 @@ class _CodeAnalysis:
             before_db, after_db = (
                 lease.enter_context(open_snapshot(path)) for _, _, path in comparisons
             )
+            yield _Pair(
+                _Side(diff.before_id, comparisons[0][2], before_db),
+                _Side(diff.after_id, comparisons[1][2], after_db),
+                diff,
+                sides,
+            )
+            if start is not None and start != self._identity():
+                raise ValueError("worktree changed during the comparison")
+
+    def _bound(self, handle: str) -> Path:
+        # Only snapshots issued in this connection, never a path supplied by a client.
+        for path in self._cache.glob("*/*.sqlite3"):
+            if path.stem == handle:
+                return path
+        raise ValueError("unknown or expired code snapshot")
+
+    def compare_graphs(
+        self,
+        mode: str,
+        base: str,
+        target: str,
+        kinds: list[str],
+        paths: list[str],
+        peer: Path | None,
+    ) -> Row:
+        """Share Git materialisation, publication, and source checks with impact."""
+        with ExitStack() as lease:
+            metadata: Row = {}
+            if mode == _SNAPSHOT:
+                left, right = self._bound(base), self._bound(target)
+            elif mode == _REPOSITORY:
+                if peer is None or base or target:
+                    raise ValueError(
+                        "repository comparison requires --compare-root and no revisions"
+                    )
+                project = ProjectRoot.of(peer, None)
+                left, peer_id = prepare_code_index(
+                    project, self.binary, lease, cache=self._cache, system=self.system
+                )
+                right = self.current()
+            else:
+                args: tuple[str | None, str | None, str | None]
+                if mode == ImpactMode.MR:
+                    args = (base, target, None)
+                elif mode == ImpactMode.BRANCH and not target:
+                    args = (base, None, None)
+                elif mode == ImpactMode.VERSION and not target:
+                    args = (None, None, base)
+                elif mode in (ImpactMode.LOCAL, ImpactMode.DEPENDENCY) and not base and not target:
+                    args = (None, None, None)
+                else:
+                    raise ValueError("invalid graph comparison mode or revisions")
+                pair = lease.enter_context(self._pair(mode, *args))
+                left, right = pair.before.path, pair.after.path
+                metadata = pair.metadata
+                metadata.update(
+                    base_revision=pair.before.revision, target_revision=pair.after.revision
+                )
+            if mode in (_SNAPSHOT, _REPOSITORY):
+                a, b = (lease.enter_context(open_snapshot(path)) for path in (left, right))
+            else:
+                a, b = pair.before.db, pair.after.db
+            result = compare(a, b, kinds, paths)
+            if mode == _REPOSITORY and (
+                current_identity(project, self.binary, discovery=True, system=self.system)
+                != peer_id
+                or self._identity() != _snapshot(b)
+            ):
+                raise ValueError("worktree changed during the comparison")
+            return result | metadata | {"mode": mode, "base": left.stem, "target": right.stem}
+
+    def impact(
+        self,
+        mode: str,
+        target: str | None,
+        head: str | None,
+        commit: str | None,
+        depth: int,
+        changed_file: str = "",
+        tests_only: bool = False,
+    ) -> Row:
+        """Compare both scopes. A removed declaration can have callers only on the old side."""
+        with self._pair(mode, target, head, commit) as pair:
+            diff, sides = pair.diff, pair.metadata
+            before_db, after_db = pair.before.db, pair.after.db
+            changes = tuple(
+                change
+                for change in diff.changes
+                if not changed_file or changed_file in (change.before_path, change.after_path)
+            )
+            if changed_file and not changes:
+                raise ValueError("the file is not in this comparison")
+            rows: list[Row] = []
             continued = continued_definitions(before_db, after_db, changes)
             bindings = _binding_changes(before_db, after_db, changes)
-            for (side, revision, path), db, extra, edges in zip(
-                comparisons, (before_db, after_db), continued, bindings, strict=True
+            for side, entry, extra, edges in zip(
+                (_BEFORE, "after"), (pair.before, pair.after), continued, bindings, strict=True
             ):
+                revision, path, db = entry.revision, entry.path, entry.db
                 identity = _snapshot(db)
                 result = paths(
                     db,
@@ -271,8 +368,6 @@ class _CodeAnalysis:
                     "gaps": result["gaps"],
                     "affected_tests": len(tests),
                 }
-            if start is not None and start != self._identity():
-                raise ValueError("worktree changed during the comparison")
             if not tests_only:
                 rows.sort(key=lambda item: _object(item["symbol"]).get("is_test") is not True)
                 rows.extend(

@@ -56,7 +56,17 @@ fast-test: core browser-runtime-install
 	$(FAST_TEST) -m 'not native_wheel and not slow' $(if $(AREA),--area="$(AREA)",)
 
 
-.PHONY: test-mcp-httpx
+.PHONY: test-mcp-httpx test-mcp-code tsrs-compiler-check
+test-mcp-code: core $(TS_COMPILER)
+	ARCHKEEL_REQUIRE_PREBUILT=1 ARCHKEEL_ALLOW_TYPESCRIPT=1 ARCHKEEL_TYPESCRIPT_COMPILER="$(CURDIR)/$(TS_COMPILER)" ARCHKEEL_ALLOW_BUILD=1 \
+	$(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_code_analysis.py tests/test_mcp_files.py tests/test_mcp_graph.py \
+		tests/test_mcp_connectors.py tests/test_impact_git.py tests/test_impact_dependency.py tests/test_explorer_call_paths.py
+
+tsrs-compiler-check: export CARGO_TARGET_DIR ?= $(CURDIR)/src/native/target/tsrs-facts
+tsrs-compiler-check:
+	cd src/native && cargo test --release --locked --manifest-path ../../tools/tsrs-facts/Cargo.toml
+	cd src/native && cargo clippy --locked --manifest-path ../../tools/tsrs-facts/Cargo.toml --all-targets -- -D warnings
+
 test-mcp-httpx: core
 	ARCHKEEL_TEST_HTTPX=1 ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_httpx.py
 

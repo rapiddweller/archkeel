@@ -140,11 +140,9 @@ def code_projection(topology: Row) -> Row:
             calls.append(projected)
         parts.append(
             {
-                "part": part.get("part"),
-                "language": part.get("language"),
-                "symbols": items,
-                "files": part.get("files"),
-                "calls": calls,
+                **{k: part.get(k) for k in ("part", "language", "files", "imports")},
+                "symbols": items if part.get("symbols") is not None else None,
+                "calls": calls if part.get("calls") is not None else None,
             }
         )
     return topology | {"explorer": parts}

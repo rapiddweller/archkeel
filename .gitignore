@@ -35,3 +35,4 @@ fixtures/D-self/architecture.json
 /src/native/.digests/
 /src/archkeel/_native/
 /src/archkeel/_version.py
+/tools/tsrs-facts/target/
