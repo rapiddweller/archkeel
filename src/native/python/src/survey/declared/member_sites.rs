@@ -107,12 +107,11 @@ impl MemberResolver<'_> {
             .is_some_and(|names| names.contains(member))
     }
 
-    fn replaced(&self, attr: &ExprAttribute) -> bool {
-        let Expr::Name(receiver) = &*attr.value else {
+    fn replaced(&self, receiver: &Expr, member: &str) -> bool {
+        let Expr::Name(receiver) = receiver else {
             return false;
         };
         let name = receiver.id.as_str();
-        let member = attr.attr.as_str();
         if self.attr_uses.replaced(name, member) {
             return true;
         }
@@ -131,10 +130,10 @@ impl MemberResolver<'_> {
     /// Resolve `attr` (`recv.member`) deterministically when `recv` is a proven module, class,
     /// constructor, typed binding, literal, or unshadowed `self` receiver.
     pub(super) fn resolve_attr(&self, attr: &ExprAttribute, usage: Access) -> Option<ResolvedAttr> {
-        if self.replaced(attr) {
+        let member = attr.attr.as_str();
+        if self.replaced(&attr.value, member) {
             return None;
         }
-        let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             return match module_ref {
                 ResolvedModule::Local(module_name) => {
@@ -224,7 +223,9 @@ impl MemberResolver<'_> {
                 ruff_python_ast::Number::Float(_) => TypeRef::Builtin("float"),
                 _ => TypeRef::Builtin("int"),
             }),
-            Expr::Subscript(sub) => self.mapping_value(&sub.value, seen),
+            Expr::Subscript(sub) if !self.replaced(&sub.value, "__getitem__") => {
+                self.mapping_value(&sub.value, seen)
+            }
             Expr::Call(call) => self.infer_call_type(call, seen),
             Expr::Attribute(attr) => self.infer_attr_type(attr, seen),
             _ => None,
@@ -332,7 +333,10 @@ impl MemberResolver<'_> {
     fn view_value(&self, iter: &Expr, method: &str, seen: &mut HashSet<String>) -> Option<TypeRef> {
         let call = iter.as_call_expr()?;
         let attr = call.func.as_attribute_expr()?;
-        if attr.attr.as_str() != method || !call.arguments.is_empty() || self.replaced(attr) {
+        if attr.attr.as_str() != method
+            || !call.arguments.is_empty()
+            || self.replaced(&attr.value, method)
+        {
             return None;
         }
         self.mapping_value(&attr.value, seen)
@@ -379,10 +383,10 @@ impl MemberResolver<'_> {
         call: &ExprCall,
         seen: &mut HashSet<String>,
     ) -> Option<TypeRef> {
-        if self.replaced(attr) {
+        let member = attr.attr.as_str();
+        if self.replaced(&attr.value, member) {
             return None;
         }
-        let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             return self.infer_module_attr_call(&module_ref, member);
         }
@@ -416,10 +420,10 @@ impl MemberResolver<'_> {
     }
 
     fn infer_attr_type(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
-        if self.replaced(attr) {
+        let member = attr.attr.as_str();
+        if self.replaced(&attr.value, member) {
             return None;
         }
-        let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             let module_name = module_ref.local_name()?;
             let fqn = format!("{module_name}.{member}");

@@ -61,6 +61,13 @@ def test_mapping_value_checks_both_grants(
         "def read(m: Mapping[str, Session], keys):\n    for k in keys:\n        s = m[k]\n"
         "    return s.create_tables",
         "def read(m: Mapping[str, Session], other):\n    m = other\n    return m[0].create_tables",
+        "def read(m: Mapping[str, Session], x):\n    m.__class__ = x\n"
+        "    return m[0].create_tables",
+        "def read(m: Mapping[str, Session], x):\n    setattr(m, '__class__', x)\n"
+        "    return m[0].create_tables",
+        "def read(m: Mapping[str, Session], key, x):\n    setattr(m, key, x)\n"
+        "    return m[0].create_tables",
+        "def read(m: Mapping[str, Session]):\n    del m\n    return m[0].create_tables",
         "class Record(TypedDict): item: Session\n"
         "def read(m: Record): return m['item'].create_tables",
         "class Custom(Mapping[str, Session]):\n    def __getitem__(self, k): return other\n"
