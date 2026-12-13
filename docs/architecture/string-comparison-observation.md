@@ -12,8 +12,7 @@ The collector reads the Python AST. These expressions produce a violation
 at the written comparison, even if a different form remains unresolved.
 
 ```python
-if __name__ == "__main__": ...
-if token != "": ...
+if token < "": ...
 if b"ok" in data: ...
 if start < value <= "end": ...
 if state in ("ready", "done"): ...
@@ -25,7 +24,12 @@ All comparison operators count. A comparison chain yields one fact.
 Membership includes direct elements of tuples, sets and lists and direct
 dictionary keys. A match records each literal value pattern and each
 literal mapping key. An f-string without interpolation counts as a literal.
-There are no automatic exemptions for entry points, parsers or tests in scope.
+Two exact forms are no site ([AD-3910](decisions/ad-3910-an-empty-text-check-and-the-entry-guard-are-no-string-dispatch.md)):
+`==` or `!=` against empty text (`token != ""`), and `__name__ == "__main__"` in either order
+while no binder in the module rebinds `__name__`. A rebound `__name__` or a star import
+keeps the guard a site. Each pair of a chain is read alone. `"" == x == "foo"` is a site
+because of its second pair. `a == "" == b` has no site. There are no other exemptions for
+entry points, parsers or tests in scope.
 
 The survey does not execute code. A call such as `parse("ready")` alone
 contains no comparison. Unresolved comparisons with named constants,

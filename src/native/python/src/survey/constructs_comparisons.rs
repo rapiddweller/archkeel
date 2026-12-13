@@ -34,8 +34,9 @@ fn empty_text(expr: &Expr) -> bool {
 }
 
 /// AD-3910: `==` or `!=` against empty text asks if a value is absent. It names no tag.
-/// `__name__ == "__main__"` is the entry-point guard of a module. Both are read and not sites.
-fn not_dispatch(op: &CmpOp, pair: &[Expr]) -> bool {
+/// `__name__ == "__main__"` is the entry-point guard of a module, but only while no binder in the
+/// module rebinds `__name__` (`name_unbound`). Both are read and not sites.
+fn not_dispatch(op: &CmpOp, pair: &[Expr], name_unbound: bool) -> bool {
     if !matches!(op, CmpOp::Eq | CmpOp::NotEq) {
         return false;
     }
@@ -44,8 +45,7 @@ fn not_dispatch(op: &CmpOp, pair: &[Expr]) -> bool {
             && matches!(other, Expr::StringLiteral(s) if s.value.to_str() == "__main__")
     };
     pair.iter().any(empty_text)
-        || entry_guard(&pair[0], &pair[1])
-        || entry_guard(&pair[1], &pair[0])
+        || (name_unbound && (entry_guard(&pair[0], &pair[1]) || entry_guard(&pair[1], &pair[0])))
 }
 
 fn literal_member(expr: &Expr) -> bool {
@@ -87,8 +87,9 @@ impl Walk<'_> {
     pub(super) fn comparison(&mut self, node: &ExprCompare) {
         let mut found = None;
         let mut unread = false;
+        let name_unbound = self.binders.count("__name__") == Some(0);
         for (op, pair) in node.ops.iter().zip(node.operands.windows(2)) {
-            if not_dispatch(op, pair) {
+            if not_dispatch(op, pair, name_unbound) {
                 continue;
             }
             let membership = matches!(op, CmpOp::In | CmpOp::NotIn);

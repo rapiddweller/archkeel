@@ -291,7 +291,10 @@ fn string_driven_dispatch_stays_a_site() {
     for source in [
         "if mode == 'fast': a()\nelif mode == 'slow': b()\n",
         "v = kind != 'type_a'\n",
-        "v = x == '' or x == 'ready'\n",
+        "def dispatch(__name__): return __name__ == '__main__'\n",
+        "__name__ = other\nv = __name__ == '__main__'\n",
+        "from m import *\nv = __name__ == '__main__'\n",
+        "v = '' == x == 'foo'\n",
         "v = x < ''\n",
         "v = x in ('', 'a')\n",
         "v = mode == '__main__'\n",
@@ -300,6 +303,12 @@ fn string_driven_dispatch_stays_a_site() {
     ] {
         assert!(sites(source) >= 1, "{source}");
     }
+}
+
+#[test]
+fn only_the_second_pair_of_an_or_is_a_site() {
+    assert_eq!(sites("v = x == '' or x == 'ready'\n"), 1);
+    assert_eq!(sites("v = x == '' or x == ''\n"), 0);
 }
 
 #[test]
