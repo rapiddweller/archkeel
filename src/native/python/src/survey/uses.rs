@@ -94,6 +94,7 @@ pub(super) fn escaped(
         complete,
         classes: Default::default(),
         children: Default::default(),
+        unbounded_subclasses: Default::default(),
         unproven,
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
         bounds: modules
@@ -103,7 +104,7 @@ pub(super) fn escaped(
             .collect(),
         imports: import_origins,
     };
-    scan.index_classes(modules);
+    scan.index_classes(modules, binders);
     let mut found = Escapes::default();
     let inside_imports = by_source(&imports.records);
     for (module, binders) in modules.iter().zip(binders) {

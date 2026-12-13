@@ -4,17 +4,100 @@
 
 //! Check the attribute store separately from the receiver identity (AD-3941).
 
+use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt, StmtClassDef};
 use ruff_text_size::Ranged;
 
+use super::super::binders::Binders;
 use super::super::uses_scan::Scan;
 use super::state::Uses;
 use crate::module::Module;
 
 type Class<'a> = (&'a str, &'a str);
 
+struct Unindexed<'s, 'm> {
+    scan: &'s Scan<'m>,
+    owner: &'m str,
+    binders: &'s Binders,
+    pending: &'s mut Vec<Class<'m>>,
+    unknown: bool,
+}
+
+impl Unindexed<'_, '_> {
+    fn base(&mut self, expr: &Expr) {
+        let base = match expr {
+            Expr::Subscript(node) => &*node.value,
+            _ => expr,
+        };
+        // A computed base or local alias can supply any scanned class.
+        let mut root = base;
+        while let Expr::Attribute(access) = root {
+            root = &access.value;
+        }
+        let Expr::Name(name) = root else {
+            self.unknown = true;
+            return;
+        };
+        let name = name.id.as_str();
+        let count = self.binders.count(name);
+        let imports = self.scan.imports.get(&(self.owner, name));
+        if imports.is_some_and(|targets| {
+            !targets.is_empty()
+                && count == Some(targets.len())
+                && targets
+                    .iter()
+                    .all(|(module, _)| !self.scan.modules.contains(module))
+        }) {
+            return;
+        }
+        match self.scan.class_key(self.owner, base) {
+            Some(key) if count == Some(1) => self.pending.push(key),
+            _ => self.unknown = true,
+        }
+    }
+}
+
+impl<'a> Visitor<'a> for Unindexed<'_, '_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        visitor::walk_stmt(self, stmt);
+        let Stmt::ClassDef(node) = stmt else { return };
+        let key = (self.owner, node.name.as_str());
+        if self
+            .scan
+            .classes
+            .get(&key)
+            .is_some_and(|class| class.start() == node.start())
+        {
+            return;
+        }
+        for base in node.bases() {
+            self.base(base);
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        visitor::walk_expr(self, expr);
+        let Expr::Call(call) = expr else { return };
+        let factory = match &*call.func {
+            Expr::Name(n) => n.id.as_str() == "type",
+            Expr::Attribute(a) => a.attr.as_str() == "type",
+            _ => false,
+        };
+        if !factory || call.arguments.args.len() < 3 {
+            return;
+        }
+        let Expr::Tuple(bases) = &call.arguments.args[1] else {
+            self.unknown = true;
+            return;
+        };
+        for base in &bases.elts {
+            self.base(base);
+        }
+    }
+}
+
 impl<'m> Scan<'m> {
-    pub(super) fn index_classes(&mut self, modules: &'m [Module]) {
+    pub(super) fn index_classes(&mut self, modules: &'m [Module], binders: &[Binders]) {
         for module in modules {
             let owner = module.name.as_str();
             for node in module
@@ -38,6 +121,33 @@ impl<'m> Scan<'m> {
             }
         }
         self.children = children;
+        let mut pending = Vec::new();
+        for (module, binders) in modules.iter().zip(binders) {
+            let mut walk = Unindexed {
+                scan: self,
+                owner: &module.name,
+                binders,
+                pending: &mut pending,
+                unknown: false,
+            };
+            walk.visit_body(&module.tree.body);
+            if walk.unknown {
+                self.unbounded_subclasses
+                    .extend(self.classes.keys().copied());
+                return;
+            }
+        }
+        // An unindexed descendant can override a store inherited from any ancestor.
+        while let Some(key) = pending.pop() {
+            if self.unbounded_subclasses.insert(key) {
+                pending.extend(
+                    self.classes[&key]
+                        .bases()
+                        .iter()
+                        .filter_map(|base| self.class_key(key.0, base)),
+                );
+            }
+        }
     }
 
     pub(super) fn class_key(&self, module: &str, expr: &Expr) -> Option<Class<'m>> {
@@ -106,10 +216,10 @@ impl Uses<'_, '_> {
         self.scan.complete
             && self.scopes.len() == 3
             && !attr.starts_with("__")
-            && self
-                .current_class
-                .as_deref()
-                .is_some_and(|name| self.scan.safe_shape((&self.module.name, name), attr))
+            && self.current_class.as_deref().is_some_and(|name| {
+                let key = (self.module.name.as_str(), name);
+                !self.scan.unbounded_subclasses.contains(&key) && self.scan.safe_shape(key, attr)
+            })
     }
 }
 

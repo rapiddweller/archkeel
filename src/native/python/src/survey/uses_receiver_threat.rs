@@ -103,6 +103,35 @@ impl Uses<'_, '_> {
 }
 
 #[test]
+fn unindexed_subclasses_can_redirect_an_inherited_store() {
+    use crate::survey::targets::tests::surveyed;
+    let base = "class C:\n    def patch(self): self.x = 1\n";
+    for definition in [
+        "def make():\n    class D(C): x = prop\n    return D\nD = make()",
+        "if enabled:\n    class D(C): x = prop",
+        "D = type('D', (C,), {'x': prop})",
+        "def make(base):\n    class D(base): x = prop\n    return D\nD = make(C)",
+        "from random import Random\ndef make(Random):\n    class D(Random): x = prop\n    return D\nD = make(C)",
+        "bases = (C,)\nD = type('D', bases, {'x': prop})",
+    ] {
+        let client = format!("from app.lib import C\nenabled = True\ndef redirect(obj, value): raise RuntimeError\nprop = property(fset=redirect)\n{definition}\nD().patch()\n");
+        let found = surveyed(&[("src/app/lib.py", base), ("src/app/client.py", &client)]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.payload().data();
+                data.file.as_deref() == Some("src/app/lib.py")
+                    && data.line == Some(2)
+                    && data
+                        .runtime_site
+                        .as_ref()
+                        .is_some_and(|site| !site.receiver_write)
+            }),
+            "{definition}"
+        );
+    }
+}
+
+#[test]
 fn a_receiver_review_does_not_change_storage_semantics() {
     use crate::survey::targets::tests::surveyed;
     for head in [
