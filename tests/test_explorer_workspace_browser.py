@@ -32,21 +32,21 @@ def test_theme_toggle_keeps_the_selection(tmp_path: Path) -> None:
         page.select_map_card(card)
         heading = "document.querySelector('#selection-details h2')?.textContent"
         page.wait(f"{heading} === 'flat-0'")
-        # The first load is dark, and the theme is an attribute of the shell, not of the document.
-        assert page.evaluate(SHELL_THEME) == "dark"
-        dark = (page.evaluate(BACKGROUND), page.evaluate(PANEL))
-        page.evaluate("document.querySelector('#studio-more summary').click()")
+        dark = page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches")
+        initial, other = ("dark", "light") if dark else ("light", "dark")
+        assert page.evaluate(SHELL_THEME) == initial
+        colors = (page.evaluate(BACKGROUND), page.evaluate(PANEL))
         page.wait("document.getElementById('theme').checkVisibility()")
         page.evaluate("document.getElementById('theme').click()")
-        assert page.evaluate(SHELL_THEME) == "light"
-        light = (page.evaluate(BACKGROUND), page.evaluate(PANEL))
+        assert page.evaluate(SHELL_THEME) == other
         # The palette follows the attribute: the shell and a child both change.
-        assert light[0] != dark[0] and light[1] != dark[1], (dark, light)
+        assert page.evaluate(BACKGROUND) != colors[0]
+        assert page.evaluate(PANEL) != colors[1]
         assert page.evaluate(card + ".getAttribute('aria-pressed')") == "true"
         assert page.evaluate(heading) == "flat-0"
         page.evaluate("document.getElementById('theme').click()")
-        assert page.evaluate(SHELL_THEME) == "dark"
-        assert (page.evaluate(BACKGROUND), page.evaluate(PANEL)) == dark
+        assert page.evaluate(SHELL_THEME) == initial
+        assert (page.evaluate(BACKGROUND), page.evaluate(PANEL)) == colors
 
 
 def test_the_theme_is_never_written_to_the_document(tmp_path: Path) -> None:
@@ -55,10 +55,10 @@ def test_the_theme_is_never_written_to_the_document(tmp_path: Path) -> None:
         open_studio(page, url)
         html = "document.documentElement.getAttribute('data-theme')"
         before = page.evaluate(html)
-        page.evaluate("document.querySelector('#studio-more summary').click()")
+        initial = page.evaluate(SHELL_THEME)
         page.wait("document.getElementById('theme').checkVisibility()")
         page.evaluate("document.getElementById('theme').click()")
-        assert page.evaluate(SHELL_THEME) == "light"
+        assert page.evaluate(SHELL_THEME) != initial
         assert page.evaluate(html) == before
 
 

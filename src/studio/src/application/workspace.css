@@ -187,7 +187,7 @@
   }
   .studio-shell select option { padding: 8px 12px; gap: 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
   .studio-shell select option:checked { background: var(--studio-active); color: var(--accent-text); }
-  .studio-shell select option:is(:hover,:focus-visible) { background: var(--surface-3); outline: none; }
+  .studio-shell select option:is(:hover,:focus-visible) { background: var(--surface-3); color: var(--ink); outline: none; }
 }
 .studio-shell :is(.studio-context-toggle, .studio-more summary, .studio-structure-search > summary) {
   border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink);
@@ -199,7 +199,7 @@
 .studio-shell :is(.studio-context-toggle, .studio-control, .studio-mode button, .studio-more summary, .studio-structure-search > summary,
   .studio-panel-tabs button, .ak-connection-toolbar button, .ak-scope-views button, .studio-workspace-tabs button, .ak-levels button,
   .studio-more-items button, .studio-author-popover button, .ak-link-preview button):not(:disabled):hover {
-  background: var(--surface-3); color: var(--accent-text); border-color: var(--line-strong);
+  background: var(--surface-3); color: var(--ink); border-color: var(--line-strong);
 }
 .studio-shell summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .studio-shell :is(.studio-more-items, .studio-structure-search[open] > section, .studio-author-popover, .ak-link-preview) {
@@ -213,7 +213,8 @@
 .studio-search input { min-width: 0; flex: 1; }
 
 @media (max-width: 740px) {
-  .studio-top .studio-more { order: -1; margin-left: auto; }
+  .studio-top #theme { order: -1; margin-left: auto; }
+  .studio-top .studio-more { order: -1; }
   .studio-top .studio-brand { order: -2; }
   .studio-top .studio-provenance { flex-basis: 100%; flex-direction: row; gap: 8px; overflow-x: auto; }
   .studio-provenance .studio-artifact { font-size: 10px; }
@@ -226,7 +227,7 @@
 }
 @media (max-width: 540px) {
   .studio-top .studio-mode { order: 0; }
-  .studio-top .studio-brand { flex: 1 0 calc(100% - 88px); }
+  .studio-top .studio-brand { flex: 1 0 calc(100% - 125px); }
   .studio-top .studio-provenance { order: 1; }
   .studio-sub { gap: 4px; }
   .studio-workspace-tabs button { padding-inline: 5px; }

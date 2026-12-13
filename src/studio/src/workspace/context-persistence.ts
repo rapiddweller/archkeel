@@ -34,7 +34,6 @@ export interface PersistedContext {
   readonly showInspector?: boolean;
   readonly verificationOpen?: boolean;
   readonly verificationVerdict?: VerdictKey | "";
-  readonly theme?: "dark" | "light";
   readonly liveRefresh?: boolean;
   readonly viewports?: Readonly<Record<string, ViewportState>>;
 }
@@ -60,6 +59,27 @@ function safeStorage(kind: "session" | "local"): Storage | null {
     return kind === "session" ? window.sessionStorage : window.localStorage;
   } catch {
     return null;
+  }
+}
+
+const THEME_KEY = "archkeel.studio.theme";
+type Theme = "dark" | "light";
+
+export function loadTheme(): Theme {
+  try {
+    const saved = safeStorage("local")?.getItem(THEME_KEY);
+    if (saved === "dark" || saved === "light") return saved;
+  } catch {
+    // Storage can be blocked even when the browser exposes it.
+  }
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function saveTheme(theme: Theme): void {
+  try {
+    safeStorage("local")?.setItem(THEME_KEY, theme);
+  } catch {
+    // The selection still applies to this page.
   }
 }
 

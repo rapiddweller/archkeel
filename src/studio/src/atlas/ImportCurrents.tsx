@@ -16,7 +16,9 @@ export function ImportCurrents({ hubs, routes, focus, isolate, select }: {
     if (labels.length < 16 && !labels.some(other => other && (other.x >= 0) === (node.x >= 0)
       && Math.abs(other.y - node.y) < 22)) labels.push(node);
   }
-  return <svg viewBox="-390 -280 780 560" aria-label="Import Currents">
+  const halfWidth = labels.reduce((width, node) => node
+    ? Math.max(width, Math.abs(node.x) + 32 + node.group.label.length * 9) : width, 390);
+  return <svg viewBox={`${-halfWidth} -280 ${2 * halfWidth} 560`} aria-label="Import Currents">
     <circle r="222" fill="var(--studio-panel)" stroke="var(--studio-line)" strokeWidth="6" />
     {routes.map(route => {
       const a = points.get(route.source), b = points.get(route.target);
@@ -41,7 +43,7 @@ export function ImportCurrents({ hubs, routes, focus, isolate, select }: {
         <circle cx={x} cy={y} r={r} fill={selected ? "var(--accent)" : "var(--pass)"}
           stroke="var(--studio-bg)" strokeWidth={2 * scale} />
         {labels.includes(points.get(group.id)) && <text x={x + side * (r + 6)} y={y + 5 + (Math.abs(x) < 110 ? Math.sign(y) * 32 : 0)} textAnchor={side > 0 ? "start" : "end"}>
-          {group.label.length > 15 ? group.label.slice(0, 14) + "…" : group.label}
+          {group.label}
         </text>}
       </g>;
     })}

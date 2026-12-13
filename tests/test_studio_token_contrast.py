@@ -15,6 +15,15 @@ from pathlib import Path
 
 import pytest
 
+TEXT_COLORS = """e => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    let node = e;
+    while (getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)')
+        node = node.parentElement;
+    return [getComputedStyle(e).color, getComputedStyle(node).backgroundColor]
+        .map(color => { ctx.fillStyle = color; return ctx.fillStyle; });
+}"""
+
 TOKENS = Path(__file__).parents[1] / "src/archkeel/cli/assets/explorer-tokens.css"
 TEXT = (
     ("--ink", "--surface-0"),

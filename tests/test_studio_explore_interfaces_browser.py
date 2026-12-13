@@ -10,6 +10,7 @@ import pytest
 from corpus_support import commit_tree
 from explorer_support import browser
 from studio_dataset import READY
+from test_studio_token_contrast import TEXT_COLORS, _ratio
 from test_studio_ux_context_browser import _start_studio, _write_project
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -40,6 +41,10 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
             page.evaluate("document.getElementById('explore-declared-interfaces').click()")
             board = "document.querySelector('.studio-whiteboard .ak-uml-board')"
             page.wait(f"!!{board}?.querySelector('.ak-uml-classifier')", timeout=30)
+            for _ in range(2):
+                colors = page.evaluate(f"({TEXT_COLORS})(document.querySelector('.ak-uml-origin'))")
+                assert _ratio(*colors) >= 4.5
+                page.evaluate("document.getElementById('theme').click()")
             diagram = page.evaluate(f"{board}.innerText")
             assert "web" in diagram and "engine" in diagram
             assert "submit" in diagram and "JobResult" in diagram

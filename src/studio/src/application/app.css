@@ -1,4 +1,5 @@
 #studio-app { min-width: 0; }
+.studio-start { min-height: 100dvh; max-width: none; background: var(--surface-0); color: var(--ink); }
 .studio-shell {
   --studio-bg: var(--surface-0);
   --studio-panel: var(--surface-1);
@@ -39,7 +40,7 @@
 .studio-top { position: relative; min-height: 57px; background: var(--studio-panel); }
 .studio-brand { display: flex; align-items: center; font-size: 17px; letter-spacing: -.5px; white-space: nowrap; }
 .studio-brand svg { margin-right: 8px; }
-.studio-brand span { color: var(--accent); }
+.studio-brand span { color: var(--accent-text); }
 .studio-brand b { margin-left: 7px; color: var(--ink-muted); font-weight: 500; }
 .studio-mode, .studio-seg, .studio-crumb, #map-facets {
   display: flex;
@@ -81,6 +82,13 @@
 }
 .studio-provenance .studio-artifact { margin: 0; }
 .studio-provenance[hidden] { display: none; }
+#artifact-banner { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1650px) {
+  #artifact-banner { order: 1; flex-basis: 100%; }
+  .studio-provenance[hidden] ~ #theme { margin-inline-start: auto; }
+}
+#theme { display: grid; place-items: center; padding: 6px; }
+#theme:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .studio-more { position: relative; }
 .studio-more summary { cursor: pointer; }
 .studio-more-items {
@@ -89,12 +97,12 @@
   inset: calc(100% + 10px) 0 auto auto;
   display: grid;
   gap: 8px;
-  min-width: 130px;
+  width: max-content;
   max-width: min(92vw, 860px);
   max-height: calc(100vh - 80px);
   overflow: auto;
   padding: 10px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   background: var(--studio-panel);
   border: 1px solid var(--studio-line);
   border-radius: 7px;

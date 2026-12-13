@@ -10,6 +10,7 @@ import {
   type ViewportState,
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
+export { loadTheme, saveTheme } from "./context-persistence.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useMapContents, useNeighborFocus } from "./map-scope.js";

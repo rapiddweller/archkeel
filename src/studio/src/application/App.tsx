@@ -18,14 +18,14 @@ import { useStory } from "../story/use-story.js";
 import type { InterfaceAccessScope, StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { ExploreControls, ExportButton, LiveRefreshButton, StudioBrand } from "./StudioControls.js";
+import { ExploreControls, ExportButton, LiveRefreshButton, StudioBrand, ThemeButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import {
-  collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext, useWorkspace,
+  collectDeclaredLayoutPositions, loadPersistedContext, loadTheme, projectStorageKey, savePersistedContext, saveTheme, useWorkspace,
 } from "../workspace/workspace.js";
 type ArtifactRequest =
   | { status: "loading" }
@@ -119,7 +119,7 @@ export function App() {
       onModeChange={setActiveMode} onReloadContract={reloadContract}
       onRescanSource={rescanExplicit} rescanning={manualRescanning || draft.rescan.phase === "running"} />;
   }
-  return <main>
+  return <main className="studio-start" data-theme={loadTheme()}>
     <h1>ArchKeel Studio</h1>
     {request.status === "loading" ? <p role="status">Loading artifact…</p>
       : <p role="alert">{request.message} <button type="button" onClick={() => setRequest({ status: "loading" })}>Retry</button></p>}
@@ -144,8 +144,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
 }) {
   const [initialStory] = useState(() => artifact.kind === "target" ? null : new URLSearchParams(location.search).get("story"));
   const initialPrefs = useMemo(() => loadPersistedContext(projectKey), [projectKey]);
-  // The theme is state of this component and an attribute of the shell. Nothing writes to the document.
-  const [theme, setTheme] = useState<"dark" | "light">(() => initialPrefs.theme ?? "dark");
+  const [theme, setTheme] = useState(loadTheme);
   const compact = window.matchMedia("(max-width: 740px)").matches;
   const [showTree, setShowTree] = useState(() => !compact && !!initialPrefs.showTree);
   const [showInspector, setShowInspector] = useState(() => !compact && !!initialPrefs.showInspector);
@@ -160,8 +159,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const storyActive = story.screen !== null;
 
   useEffect(() => {
-    savePersistedContext(projectKey, { theme, showTree, showInspector, verificationOpen, verificationVerdict });
-  }, [projectKey, theme, showTree, showInspector, verificationOpen, verificationVerdict]);
+    savePersistedContext(projectKey, { showTree, showInspector, verificationOpen, verificationVerdict });
+  }, [projectKey, showTree, showInspector, verificationOpen, verificationVerdict]);
 
   const contractSnapshot = useMemo(() => (
     contractDraft.tree ? {
@@ -346,17 +345,18 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         </button> : null}
         <ExportButton text={design.exported} refusal={design.exportRefusal} />
       </> : null}
-      <details className="studio-more" id="studio-more" open={moreOpen}>
+      <ThemeButton theme={theme} change={next => { setTheme(next); saveTheme(next); setMoreOpen(false); }} />
+      <details className="studio-more" id="studio-more" open={moreOpen}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false); }}
+        onKeyDown={event => { if (event.key === "Escape") setMoreOpen(false); }}>
         <summary onClick={event => {
-          // Synchronous controlled toggle avoids the native <details> async toggle race during re-renders.
           event.preventDefault();
           setMoreOpen(!moreOpen);
         }}>More</summary>
-        <div className="studio-more-items">
-          <button type="button" id="theme" onClick={() => { setTheme(theme === "dark" ? "light" : "dark"); setMoreOpen(false); }}
-            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
-            {theme === "dark" ? "Light theme" : "Dark theme"}
-          </button>
+        <div className="studio-more-items" tabIndex={-1}>
+          <span>Snapshot: {response?.snapshot ?? "not published"}</span>
+          <span>Source commit: {identity?.git_head ?? "not published"}</span>
+          <span>Contract digest: {identity?.contract_digest ?? "not published"}</span>
         </div>
       </details>
     </header>

@@ -2,6 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
 
+export function ThemeButton({ theme, change }: {
+  theme: "dark" | "light"; change(next: "dark" | "light"): void;
+}) {
+  const next = theme === "dark" ? "light" : "dark";
+  const label = `Switch to ${next} theme`;
+  return <button type="button" id="theme" className="studio-control" onClick={() => change(next)}
+    aria-label={label} title={label} aria-pressed={theme === "dark"}>
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {next === "light" ? <>
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+      </> : <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />}
+    </svg>
+  </button>;
+}
+
 const NEIGHBOR_FILTERS: readonly { id: NeighborFocus; label: string; title: string }[] = [
   { id: "all", label: "All", title: "Show all drawn relationships in this scope" },
   { id: "both", label: "Neighbors: In + Out", title: "Focus inbound and outbound relationships of the selected card" },

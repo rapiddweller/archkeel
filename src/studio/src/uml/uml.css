@@ -466,10 +466,10 @@
 
 /* The origin of a drawn record. Declared is written in the contract; proposed lives only in the Init sidecar. */
 .ak-uml-origin { margin: 0; padding: 1px 7px; border-radius: 8px; font-size: 10px; line-height: 14px; border: 1px solid currentColor; }
-.ak-uml-origin[data-origin="declared"] { color: #9ad1a0; }
-.ak-uml-origin[data-origin="proposed"] { color: #e0b455; border-style: dashed; }
+.ak-uml-origin[data-origin="declared"] { color: var(--pass-text); }
+.ak-uml-origin[data-origin="proposed"] { color: var(--unknown-text); border-style: dashed; }
 .ak-uml-origin[data-origin="observed"] { color: var(--accent-text); }
-.ak-uml-origin[data-origin="verified"] { color: #b9a0ee; }
+.ak-uml-origin[data-origin="verified"] { color: var(--pass-text); }
 
 .ak-uml-verification { margin: 0; font-size: 10px; line-height: 14px; color: var(--ink-muted); }
 
