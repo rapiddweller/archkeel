@@ -248,7 +248,7 @@ fn valid_operands_keep_the_alias_at_both_ports() {
         }
         for (name, source) in [
             ("dotted", "import collections.abc\nElement: TypeAlias = collections.abc.Iterable[str]"),
-            ("nested", "class Outer:\n    class Inner: pass\nElement: TypeAlias = Outer.Inner | str"),
+            ("nested-class-operand", "class Outer:\n    class Inner: pass\nElement: TypeAlias = Outer.Inner | str"),
             ("prior-alias", "Earlier: TypeAlias = str\nElement: TypeAlias = tuple[Earlier, ...]"),
             ("builtin", "class Model: pass\nElement: TypeAlias = type[Model] | range | memoryview | ValueError"),
         ] {
