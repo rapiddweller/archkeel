@@ -9,7 +9,7 @@ from collections import defaultdict
 from enum import Enum
 from pathlib import PurePosixPath
 
-from .explorer_layers import _layer_groups
+from .explorer_layers import layer_groups
 from .explorer_map_nodes import (
     MapLayout,
     MapNode,
@@ -20,9 +20,10 @@ from .explorer_map_nodes import (
 )
 
 
-def _groups(
+def hierarchy_groups(
     db: sqlite3.Connection, parent: str, items: list[MapNode], orders: dict[str, list[str]]
 ) -> list[MapNode]:
+    """Read the groups visible in a map scope."""
     groups: dict[str, MapNode] = {}
     pending = [item["parent"] for item in items if item["parent"] != parent]
     while pending:
@@ -71,7 +72,7 @@ def _groups(
     groups.update(
         {
             group["id"]: group
-            for group in _layer_groups(db, orders, [*groups.values(), *items], groups)
+            for group in layer_groups(db, orders, [*groups.values(), *items], groups)
         }
     )
     languages: dict[str, set[str]] = defaultdict(set)
@@ -185,7 +186,8 @@ def _grouped_branch(
     )
 
 
-def _scope_id(db: sqlite3.Connection, parent: str) -> tuple[StructuralKind, str, str]:
+def scope_id(db: sqlite3.Connection, parent: str) -> tuple[StructuralKind, str, str]:
+    """Resolve and validate a map scope identity."""
     if parent.startswith("["):
         identity: object = json.loads(parent)
         if (
@@ -241,7 +243,8 @@ def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tupl
     )
 
 
-def _range_scope(parent: str) -> tuple[str, str, str] | None:
+def range_scope(parent: str) -> tuple[str, str, str] | None:
+    """Read a file-group range from a map scope."""
     if parent.startswith('["file_group",'):
         value: object = json.loads(parent)
         if (
@@ -294,7 +297,7 @@ def _module_count(item: MapNode) -> int:
     return 1 if item["kind"] is StructuralKind.MODULE else item.get("module_count") or 0
 
 
-def _directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[MapNode]:
+def directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[MapNode]:
     """Return ordered directory breadcrumb nodes from `owner`'s common package root to `folder`."""
     rows = db.execute(
         "SELECT json_extract(body,'$.path') FROM element WHERE parent=? AND kind='module'", (owner,)
@@ -325,7 +328,7 @@ def _directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[Ma
     return nodes
 
 
-def _module_hierarchy(
+def module_hierarchy(
     db: sqlite3.Connection,
     parent: str,
     *,
@@ -333,9 +336,9 @@ def _module_hierarchy(
 ) -> tuple[MapLayout, list[tuple[str, str]]]:
     """Contents uses cursor paging. Only the hierarchy needs synthetic range nodes."""
     collapse_packages = view is MapView.CONTENTS
-    narrowed = _range_scope(parent)
+    narrowed = range_scope(parent)
     root = narrowed[0] if narrowed else parent
-    kind, owner, name = _scope_id(db, root)
+    kind, owner, name = scope_id(db, root)
     base, params = _scope_query(kind, owner, name)
     scoped = [
         map_node(row[0])
@@ -345,7 +348,7 @@ def _module_hierarchy(
         raise ValueError("unknown map parent")
     parents = {item["parent"] for item in scoped}
     leaves = [node for node in scoped if node["id"] not in parents]
-    nodes = [*_groups(db, owner, leaves, {}), *leaves]
+    nodes = [*hierarchy_groups(db, owner, leaves, {}), *leaves]
     if kind is StructuralKind.DIRECTORY:
         for node in nodes:
             if node["parent"] == owner:
@@ -392,11 +395,11 @@ def _module_hierarchy(
     }, aliases
 
 
-def _scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tuple[str, list[str]]:
+def scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tuple[str, list[str]]:
     """Search every scoped module, including the ones outside a flat overview."""
     params: tuple[str, ...]
-    if _range_scope(parent) is not None:
-        layout, aliases = _module_hierarchy(db, parent)
+    if range_scope(parent) is not None:
+        layout, aliases = module_hierarchy(db, parent)
         seeds = [
             item["id"]
             for item in layout["items"]
@@ -411,7 +414,7 @@ def _scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tup
         )
         params = (json.dumps(seeds),)
     else:
-        kind, owner, name = _scope_id(db, parent)
+        kind, owner, name = scope_id(db, parent)
         base, params = _scope_query(kind, owner, name)
     where = (
         f"id IN (SELECT id FROM ({base}) WHERE kind='module') AND "
@@ -420,18 +423,21 @@ def _scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tup
     return where, [*params, text, text]
 
 
-class _ElementStatus(Enum):
+class ElementStatus(Enum):
+    """Whether an element is known in the snapshot."""
+
     KNOWN = "known"
     UNKNOWN = "unknown"
 
 
-def _element_status(db: sqlite3.Connection, element: str) -> _ElementStatus:
+def read_element_status(db: sqlite3.Connection, element: str) -> ElementStatus:
+    """Check whether an element exists in the snapshot."""
     if element == "system" or db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone():
-        return _ElementStatus.KNOWN
+        return ElementStatus.KNOWN
     if element.startswith("["):
         try:
-            _module_hierarchy(db, element)
+            module_hierarchy(db, element)
         except ValueError:
-            return _ElementStatus.UNKNOWN
-        return _ElementStatus.KNOWN
-    return _ElementStatus.UNKNOWN
+            return ElementStatus.UNKNOWN
+        return ElementStatus.KNOWN
+    return ElementStatus.UNKNOWN

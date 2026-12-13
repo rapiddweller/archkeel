@@ -18,7 +18,7 @@ from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.cli.core_json import CoreError
 from archkeel.cli.core_schema import check_frame
 from archkeel.explorer_queries import query
-from archkeel.explorer_records import _calls
+from archkeel.explorer_records import call_records
 from archkeel.explorer_stories import read_story, save_story
 
 
@@ -33,7 +33,7 @@ def test_call_name_resolution_does_not_bind_a_target_endpoint() -> None:
     }
     location = {"path": "httpx/_client.py", "line": 90}
     with sqlite3.connect(":memory:") as db:
-        unnamed, linked = _calls(
+        unnamed, linked = call_records(
             db,
             {
                 "calls": [

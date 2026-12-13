@@ -13,33 +13,33 @@ from threading import Lock
 from typing import NamedTuple, TypeGuard
 
 from .cli.core_words import readable
-from .explorer_elements import _signature_links
-from .explorer_hierarchy import _scoped_module_filter
-from .explorer_layers import _layer_orders
-from .explorer_map_layout import _focus_projection, _map_layout
+from .explorer_elements import add_signature_links
+from .explorer_hierarchy import scoped_module_filter
+from .explorer_layers import layer_orders
+from .explorer_map_layout import focus_projection, map_layout
 from .explorer_map_nodes import (
     MapLayout,
     MapNode,
     MapView,
     StructuralKind,
-    _published,
     display_group,
+    publish_fields,
     read_map_view,
 )
 from .explorer_map_relations import (
-    _boundary_stubs,
-    _classify,
+    ScopedEdge,
     _display_names,
     _MapEdge,
     _RelationCounts,
     _scope_chain,
     _ScopeClass,
-    _ScopedEdge,
+    boundary_stubs,
+    classify_edges,
 )
-from .explorer_records import _unmeasured_nodes
-from .explorer_relation_publish import _read_relation_kind, _RelationKind
+from .explorer_records import unmeasured_nodes
+from .explorer_relation_publish import RelationKind, read_relation_kind
 
-_SYSTEM_SCOPE = ("system", MapView.COMPONENTS, "")
+SYSTEM_SCOPE = ("system", MapView.COMPONENTS, "")
 
 
 _SITE_WEIGHT = (
@@ -50,7 +50,7 @@ _SITE_WEIGHT = (
 class _MapProjection(NamedTuple):
     layout: MapLayout
     stubs: list[MapNode]
-    edges: list[_ScopedEdge]
+    edges: list[ScopedEdge]
     scope_counts: dict[_ScopeClass, _RelationCounts]
 
     @property
@@ -71,7 +71,7 @@ class MapScopePages:
     def _layers(self, db: sqlite3.Connection) -> dict[str, list[str]]:
         # Called under `_read`'s lock; never re-acquire `_lock` here.
         if not self._orders:
-            self._orders.append(_layer_orders(db))
+            self._orders.append(layer_orders(db))
         return self._orders[0]
 
     def _read(
@@ -108,7 +108,7 @@ def _map_edge(body: str) -> _MapEdge:
     value: object = json.loads(body)
     if not _is_map_edge(value):
         raise ValueError("invalid map edge in snapshot")
-    value["kind"] = _read_relation_kind(value["kind"])
+    value["kind"] = read_relation_kind(value["kind"])
     if isinstance(source_name := value.get("source_name"), str):
         value["source_name"] = readable(source_name)
     if isinstance(target_name := value.get("target_name"), str):
@@ -116,9 +116,10 @@ def _map_edge(body: str) -> _MapEdge:
     return value
 
 
-def _map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, list[str]]:
+def map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, list[str]]:
+    """Find map elements within the selected scope."""
     if parent:
-        return _scoped_module_filter(db, parent, text)
+        return scoped_module_filter(db, parent, text)
     return "instr(lower(name),lower(?))>0", [text]
 
 
@@ -218,7 +219,7 @@ def _projected(
                 "source": source,
                 "target": target,
                 "count": count,
-                "kind": _read_relation_kind(kind),
+                "kind": read_relation_kind(kind),
                 "resolution": resolution,
                 "aggregate": True,
             }
@@ -228,14 +229,14 @@ def _projected(
     return result
 
 
-def _call_scope(db: sqlite3.Connection, element: str) -> tuple[str, list[str]]:
+def call_scope(db: sqlite3.Connection, element: str) -> tuple[str, list[str]]:
     """Select call owners before applying relation pagination."""
     if element == "system":
         return "1", []
     if db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone():
         seed, args = "SELECT ?", [element]
     else:
-        where, args = _scoped_module_filter(db, element, "")
+        where, args = scoped_module_filter(db, element, "")
         seed = "SELECT id FROM element WHERE " + where
     return (
         "source IN (WITH RECURSIVE "
@@ -253,7 +254,7 @@ def _count_calls(layout: MapLayout, edges: list[_MapEdge]) -> None:
     nodes = {item["id"]: item for item in [*layout["items"], *layout["groups"]]}
     counts = dict.fromkeys(nodes, (0, 0))
     for edge in edges:
-        if edge["kind"] is _RelationKind.CALL and edge["source"] in counts:
+        if edge["kind"] is RelationKind.CALL and edge["source"] in counts:
             total, unlinked = counts[edge["source"]]
             weight = edge.get("count", 1)
             unresolved = edge["target"] is None or edge["resolution"] != "resolved"
@@ -326,7 +327,8 @@ def _count_modules(db: sqlite3.Connection, items: list[MapNode]) -> None:
                 item["module_count"] = 0
 
 
-def _decorate_elements(db: sqlite3.Connection, items: list[MapNode]) -> None:
+def decorate_elements(db: sqlite3.Connection, items: list[MapNode]) -> None:
+    """Add display metadata to map elements."""
     parents = {
         row[0]
         for row in db.execute(
@@ -338,7 +340,7 @@ def _decorate_elements(db: sqlite3.Connection, items: list[MapNode]) -> None:
         _display_names(item)
         item["open_target"] = "map"
         item["has_children"] = item["id"] in parents or display_group(item)
-    _signature_links(db, items)
+    add_signature_links(db, items)
 
 
 def _map_offset(cursor: str, scope: str) -> int:
@@ -350,7 +352,7 @@ def _map_offset(cursor: str, scope: str) -> int:
     return int(offset)
 
 
-def _map_project(
+def map_project(
     db: sqlite3.Connection,
     parent: str,
     view: MapView,
@@ -358,27 +360,28 @@ def _map_project(
     stored: list[str] | None = None,
     pages: MapScopePages | None = None,
 ) -> _MapProjection:
-    orders = _layer_orders(db) if pages is None else pages._layers(db)
-    layout, aliases = _map_layout(db, parent, view, orders)
+    """Project the map scope and its relations."""
+    orders = layer_orders(db) if pages is None else pages._layers(db)
+    layout, aliases = map_layout(db, parent, view, orders)
     if stored is None:
-        visible, aliases = _focus_projection(layout, aliases, focus)
+        visible, aliases = focus_projection(layout, aliases, focus)
         edges = _projected(db, parent, view, visible, aliases, focus)
     else:
         edges = [_map_edge(body) for body in stored]
     items, groups = layout["items"], layout["groups"]
     endpoints = {key for edge in edges for key in (edge["source"], edge["target"]) if key}
-    stubs = _boundary_stubs(db, layout, endpoints, orders)
-    scoped, counts = _classify(
+    stubs = boundary_stubs(db, layout, endpoints, orders)
+    scoped, counts = classify_edges(
         edges, {item["id"] for item in [*items, *groups]}, parent, {stub["id"] for stub in stubs}
     )
     _count_modules(db, [item for item in items if "module_count" not in item])
     if not focus:
         _count_calls(layout, edges)
-    _decorate_elements(db, [*items, *groups, *stubs])
+    decorate_elements(db, [*items, *groups, *stubs])
     return _MapProjection(layout, stubs, scoped, counts)
 
 
-def _map_view(
+def map_view(
     db: sqlite3.Connection,
     snapshot: str,
     parent: str,
@@ -397,27 +400,27 @@ def _map_view(
     end = offset + limit
     selected_view = read_map_view(view)
     projection = (
-        _map_project(db, parent, selected_view, focus, stored)
+        map_project(db, parent, selected_view, focus, stored)
         if pages is None
         else pages._read(
             scope,
             offset,
             end,
-            lambda: _map_project(db, parent, selected_view, focus, stored, pages),
+            lambda: map_project(db, parent, selected_view, focus, stored, pages),
         )
     )
     layout, stubs, edges, counts = projection
     complete = end >= projection.length
     page: dict[str, object] = dict(layout) | {
-        "items": [_published(node, MapNode) for node in layout["items"][offset:end]],
-        "groups": [_published(node, MapNode) for node in layout["groups"][offset:end]],
-        "stubs": [_published(node, MapNode) for node in stubs[offset:end]],
-        "edges": [_published(edge, _ScopedEdge) for edge in edges[offset:end]],
+        "items": [publish_fields(node, MapNode) for node in layout["items"][offset:end]],
+        "groups": [publish_fields(node, MapNode) for node in layout["groups"][offset:end]],
+        "stubs": [publish_fields(node, MapNode) for node in stubs[offset:end]],
+        "edges": [publish_fields(edge, ScopedEdge) for edge in edges[offset:end]],
         "group_total": len(layout["groups"]),
         "stub_total": len(stubs),
         "edge_total": len(edges),
         "scope_counts": counts,
-        "scope_chain": [_published(node, MapNode) for node in _scope_chain(db, parent)],
+        "scope_chain": [publish_fields(node, MapNode) for node in _scope_chain(db, parent)],
         "next_cursor": None if complete else f"{scope}:{end}",
         "scope_complete": complete,
     }
@@ -430,12 +433,12 @@ def _map_view(
             ("groups", layout["groups"]),
             ("stubs", stubs),
         ):
-            page[key] = copies = [_published(node, MapNode) for node in nodes[offset:end]]
-            _unmeasured_nodes(copies)
+            page[key] = copies = [publish_fields(node, MapNode) for node in nodes[offset:end]]
+            unmeasured_nodes(copies)
     return page
 
 
-def _aggregate_relations(
+def aggregate_relations(
     db: sqlite3.Connection, aggregate: str, cursor: str, limit: int
 ) -> dict[str, object]:
     """Read the indexed relations that contribute to one directed map edge."""
@@ -447,8 +450,8 @@ def _aggregate_relations(
         isinstance(item, str) for item in (parent, view, focus, source, kind, resolution)
     ) or (target is not None and not isinstance(target, str)):
         raise ValueError("invalid aggregate")
-    layout, aliases = _map_layout(db, parent, read_map_view(view), _layer_orders(db))
-    visible, aliases = _focus_projection(layout, aliases, focus)
+    layout, aliases = map_layout(db, parent, read_map_view(view), layer_orders(db))
+    visible, aliases = focus_projection(layout, aliases, focus)
     if focus and focus not in {source, target}:
         raise ValueError("invalid aggregate")
     sql, params = _projection(parent, visible, aliases)

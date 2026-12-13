@@ -14,9 +14,9 @@ from typing import NotRequired, TypedDict
 from .explorer_origin import _origin_locations as _origin_locations
 from .explorer_source import Row, _text
 
-_OPEN_MODULE = "open_module"
+OPEN_MODULE = "open_module"
 _RESOLVED = "resolved"
-_COMPLETE = "complete"
+COMPLETE = "complete"
 
 
 class ArtifactKind(StrEnum):
@@ -61,13 +61,14 @@ class ContractRevision:
     files: Mapping[str, str]
 
 
-def _target_metadata(
+def store_target_metadata(
     connection: sqlite3.Connection,
     root: Path,
     revision: ContractRevision,
     rules: tuple[Row, ...],
     declarations: Row | None,
 ) -> None:
+    """Store the metadata of a target snapshot."""
     connection.execute(
         "CREATE TABLE contract_revision(digest TEXT NOT NULL,files TEXT NOT NULL,"
         "rules TEXT NOT NULL,declarations TEXT NOT NULL)"
@@ -79,7 +80,8 @@ def _target_metadata(
     connection.execute("INSERT INTO analysis VALUES (?,NULL)", (str(root.resolve()),))
 
 
-def _target_overview(db: sqlite3.Connection, args: Row, result: Row) -> None:
+def target_overview(db: sqlite3.Connection, args: Row, result: Row) -> None:
+    """Add the target overview to a query result."""
     result["layers"] = [
         json.loads(row[0]) for row in db.execute("SELECT body FROM declared_layers")
     ]
@@ -157,7 +159,7 @@ def _extract_frame_revision(document: Mapping[str, object]) -> tuple[str | None,
     return None, git_head
 
 
-def _frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | None]:
+def frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | None]:
     """Read `(contract_revision, git_head)` from the stored frame table, or `(None, None)`."""
     has_frame = connection.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='frame'"
@@ -171,7 +173,7 @@ def _frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | N
     return _extract_frame_revision(document) if isinstance(document, dict) else (None, None)
 
 
-def _identity(connection: sqlite3.Connection, artifact: _Artifact) -> Row:
+def snapshot_identity(connection: sqlite3.Connection, artifact: _Artifact) -> Row:
     """Restate the identity that the core measured for this snapshot.
 
     It reads the stored frame. It computes no digest: the digest of the measured inputs, the Git
@@ -223,12 +225,14 @@ def _identity(connection: sqlite3.Connection, artifact: _Artifact) -> Row:
     }
 
 
-def _unmeasured_nodes(rows: list[Row]) -> None:
+def unmeasured_nodes(rows: list[Row]) -> None:
+    """Mark node measurements as unavailable."""
     for row in rows:
         row.update(module_count=None, recorded_calls=None, unresolved_calls=None)
 
 
-def _story_step(db: sqlite3.Connection, args: Row) -> Row:
+def story_step(db: sqlite3.Connection, args: Row) -> Row:
+    """Read the recorded call for a story step."""
     row = db.execute(
         "SELECT body FROM relation WHERE id=? AND kind='call'", (_text(args, "id"),)
     ).fetchone()
@@ -238,7 +242,8 @@ def _story_step(db: sqlite3.Connection, args: Row) -> Row:
     return {"status": hop["resolution"], "items": [hop]}
 
 
-def _containing_module(db: sqlite3.Connection, parent: str) -> str | None:
+def containing_module(db: sqlite3.Connection, parent: str) -> str | None:
+    """Find the module that contains an element."""
     seen: set[str] = set()
     while parent and parent != "system" and parent not in seen:
         seen.add(parent)
@@ -251,7 +256,8 @@ def _containing_module(db: sqlite3.Connection, parent: str) -> str | None:
     return None
 
 
-def _key(domain: str, value: str, part: object = None) -> str:
+def record_key(domain: str, value: str, part: object = None) -> str:
+    """Build an element key for a domain and optional part."""
     if part is not None:
         if not isinstance(part, str) or not part:
             raise ValueError("invalid element or relation part")
@@ -259,20 +265,20 @@ def _key(domain: str, value: str, part: object = None) -> str:
     return f"{domain}:{value}"
 
 
-def _endpoint(domain: str, value: object, part: object = None) -> str | None:
-    return _key(domain, value, part) if isinstance(value, str) and value else None
+def endpoint(domain: str, value: object, part: object = None) -> str | None:
+    """Read a named endpoint in its domain and part."""
+    return record_key(domain, value, part) if isinstance(value, str) and value else None
 
 
-def _module_endpoint(
-    db: sqlite3.Connection, name: object, part: object, file: object
-) -> str | None:
-    key = _endpoint("module", name, part)
+def module_endpoint(db: sqlite3.Connection, name: object, part: object, file: object) -> str | None:
+    """Read a module endpoint when its file evidence agrees."""
+    key = endpoint("module", name, part)
     if key is None or file is None:
         return key
     # A path without a file fact is an asset citation, not a module endpoint.
     if isinstance(file, str):
         return None
-    row = _object(file)
+    row = record_object(file)
     if row.get("kind") != "observed":
         return None
     if not db.execute(
@@ -283,7 +289,8 @@ def _module_endpoint(
     return key
 
 
-def _object(value: object) -> Row:
+def record_object(value: object) -> Row:
+    """Read an Explorer record and keep its string keys."""
     if not isinstance(value, dict):
         raise ValueError("expected an Explorer record")
     return {key: item for key, item in value.items() if isinstance(key, str)}
@@ -295,10 +302,11 @@ def _records(value: object) -> Iterator[Row]:
     if not isinstance(value, list):
         raise ValueError("expected an Explorer record list")
     for row in value:
-        yield _object(row)
+        yield record_object(row)
 
 
-def _strings(row: Row, field: str) -> list[str]:
+def strings(row: Row, field: str) -> list[str]:
+    """Read a required list of strings from a record."""
     value = row[field]
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise ValueError(f"invalid {field}")
@@ -306,7 +314,9 @@ def _strings(row: Row, field: str) -> list[str]:
 
 
 def _fact_locations(record: Row, locations: Row) -> list[Row]:
-    return [_object(locations[key]) for key in _strings(record, "evidence_ids") if key in locations]
+    return [
+        record_object(locations[key]) for key in strings(record, "evidence_ids") if key in locations
+    ]
 
 
 def _rows(topology: Row, section: str) -> Iterator[Row]:
@@ -314,18 +324,19 @@ def _rows(topology: Row, section: str) -> Iterator[Row]:
         yield from _records(part.get(section))
 
 
-def _calls(
+def call_records(
     db: sqlite3.Connection,
     part: Row,
     locations: Row,
 ) -> Iterator[Row]:
+    """Project call facts and their evidence into records."""
     scope = part.get("part")
     for data in _records(part.get("calls")):
-        targets = _strings(data, "targets")
-        origin = _endpoint("definition", data.get("source_definition_id"), scope)
+        targets = strings(data, "targets")
+        origin = endpoint("definition", data.get("source_definition_id"), scope)
         if origin is None:
-            origin = _module_endpoint(db, data["source_module"], scope, data.get("source_file"))
-        target = _endpoint("definition", data.get("target_definition_id"), scope)
+            origin = module_endpoint(db, data["source_module"], scope, data.get("source_file"))
+        target = endpoint("definition", data.get("target_definition_id"), scope)
         # A producer can resolve the written name without binding an Explorer endpoint.
         status = data["status"]
         resolution = "unresolved" if target is None and status == _RESOLVED else status
@@ -346,8 +357,9 @@ def _calls(
         }
 
 
-def _source_calls(topology: Row) -> Iterator[Row]:
-    locations = _object(topology.get("locations", {}))
+def source_call_records(topology: Row) -> Iterator[Row]:
+    """Project candidate source calls and their evidence."""
+    locations = record_object(topology.get("locations", {}))
     for part in _records(topology.get("explorer")):
         for row in _records(part.get("source_call_candidates")):
             site = _text(row, "call_evidence")
@@ -362,14 +374,15 @@ def _source_calls(topology: Row) -> Iterator[Row]:
                 "declaration": _text(row, "target"),
                 "resolution": "candidate",
                 "evidence": [
-                    dict(_object(locations.get(key)), role=role)
+                    dict(record_object(locations.get(key)), role=role)
                     for key, role in ((site, "call_site"), (declaration, "declaration"))
                 ],
             }
 
 
-def _imports(topology: Row) -> Iterator[Row]:
-    locations = _object(topology.get("locations", {}))
+def import_records(topology: Row) -> Iterator[Row]:
+    """Project import facts and their evidence."""
+    locations = record_object(topology.get("locations", {}))
     for part in _records(topology.get("explorer")):
         for row in _records(part.get("imports")):
             yield dict(
@@ -405,10 +418,11 @@ def _part_coverage(part: Row) -> Row:
     return summary
 
 
-def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None:
+def store_coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None:
+    """Store the coverage published by the topology."""
     coverage = {
         k: topology.get(k)
-        for k in (_COMPLETE, "truncated", "total", "gaps", "verdict", "observed_only")
+        for k in (COMPLETE, "truncated", "total", "gaps", "verdict", "observed_only")
     }
     if isinstance(sys_ident := topology.get("system_identity"), dict):
         sid, sname = sys_ident.get("id"), sys_ident.get("name")
@@ -434,7 +448,7 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
             coverage["collection_gaps"] = shown
             coverage["collection_gaps_total"] = total
     if topology.get("observed_only") and any(
-        not isinstance(states := row.get("states"), dict) or states.get("source_calls") != _COMPLETE
+        not isinstance(states := row.get("states"), dict) or states.get("source_calls") != COMPLETE
         for row in _records(topology.get("coverage"))
     ):
         coverage["call_coverage_partial"] = True
@@ -450,7 +464,7 @@ def _coverage(connection: sqlite3.Connection, topology: Row, root: Path) -> None
     connection.execute("INSERT INTO analysis VALUES (?,?)", metadata)
 
 
-def _site_locations(raw: object) -> list[Row]:
+def site_locations(raw: object) -> list[Row]:
     """Normalize persisted location dicts to `{path, line, column?, reference?}`."""
     if not isinstance(raw, list):
         return []
@@ -468,7 +482,7 @@ def _site_locations(raw: object) -> list[Row]:
     ]
 
 
-def _declared_docs(db: sqlite3.Connection) -> dict[str, Row]:
+def declared_docs(db: sqlite3.Connection) -> dict[str, Row]:
     """Load persisted Target contract documents keyed by component ID when present."""
     if not db.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_document'"

@@ -21,7 +21,7 @@ from .cli.impact_scope import prepare_code_index, stage_local_lock
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from .explorer_call_paths import ChangedLines, continued_definitions, paths
 from .explorer_compare import compare
-from .explorer_records import _object, _records
+from .explorer_records import _records, record_object
 from .explorer_source import _text
 
 Row = dict[str, object]
@@ -76,8 +76,8 @@ def _origin(origins: Mapping[str, SourcePath], location: Row) -> Row:
 def _qualified(origins: Mapping[str, SourcePath], item: Row) -> Row:
     for key in ("symbol", "changed_definition"):
         if key in item:
-            symbol = _object(item[key])
-            item[key] = symbol | {"location": _origin(origins, _object(symbol["location"]))}
+            symbol = record_object(item[key])
+            item[key] = symbol | {"location": _origin(origins, record_object(symbol["location"]))}
     calls = list(_records(item["calls"]))
     for step in calls:
         step["locations"] = [_origin(origins, place) for place in _records(step["locations"])]
@@ -353,7 +353,7 @@ class _CodeAnalysis:
                             diff.before_provenance if side == _BEFORE else diff.after_provenance
                         )
                         item = _qualified(origins, item)
-                    symbol = _object(item["symbol"])
+                    symbol = record_object(item["symbol"])
                     if symbol.get("is_test") is True:
                         tests.add(_text(symbol, "id"))
                     rows.append({"side": side, **item})
@@ -367,7 +367,7 @@ class _CodeAnalysis:
                     "affected_tests": len(tests),
                 }
             if not tests_only:
-                rows.sort(key=lambda item: _object(item["symbol"]).get("is_test") is not True)
+                rows.sort(key=lambda item: record_object(item["symbol"]).get("is_test") is not True)
                 rows.extend(
                     {
                         "role": "file",

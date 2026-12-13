@@ -9,7 +9,7 @@ import sqlite3
 from .explorer_map_nodes import MapNode, StructuralKind
 
 
-def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
+def layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
     """Read the declared layer orders of the artifact, one order for each scope that owns one.
 
     A Target stores its orders in `declared_layers`; they belong to its one root component.
@@ -56,7 +56,7 @@ def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
     }
 
 
-def _scope_order(db: sqlite3.Connection, owner: str, orders: dict[str, list[str]]) -> list[str]:
+def scope_order(db: sqlite3.Connection, owner: str, orders: dict[str, list[str]]) -> list[str]:
     """The order of the nearest scope that declares layers; none when no scope above does."""
     seen: set[str] = set()
     while owner not in seen:
@@ -82,14 +82,14 @@ def _layer_node(owner: str, name: str, rank: int | None = None) -> MapNode:
     return node
 
 
-def _layer_of(
+def layer_of(
     db: sqlite3.Connection, orders: dict[str, list[str]], owner: str, item: MapNode
 ) -> MapNode | None:
     """The layer group of a component under its owner. It has a rank only from a declared order."""
     name = item.get("layer")
     if item["kind"] is not StructuralKind.COMPONENT or not isinstance(name, str) or not name:
         return None
-    order = _scope_order(db, owner, orders)
+    order = scope_order(db, owner, orders)
     return _layer_node(owner, name, order.index(name) if name in order else None)
 
 
@@ -99,14 +99,15 @@ def _declared_layers(orders: dict[str, list[str]], scope: str) -> dict[str, MapN
     return {node["id"]: node for node in nodes}
 
 
-def _layer_cards(
+def layer_cards(
     db: sqlite3.Connection, orders: dict[str, list[str]], part: str, components: list[MapNode]
 ) -> tuple[list[MapNode], list[tuple[str, str]]]:
+    """Build layer cards and aliases for the selected components."""
     layers = _declared_layers(orders, part)
     direct: list[MapNode] = []
     aliases = []
     for item in components:
-        group = _layer_of(db, orders, part, item)
+        group = layer_of(db, orders, part, item)
         if group is None:
             direct.append(item)
             continue
@@ -118,7 +119,7 @@ def _layer_cards(
     return [*layers.values(), *direct], aliases
 
 
-def _layer_groups(
+def layer_groups(
     db: sqlite3.Connection,
     orders: dict[str, list[str]],
     items: list[MapNode],
@@ -127,7 +128,7 @@ def _layer_groups(
     """Place each layered component in its layer group. This is the one layer projection."""
     found = dict(groups)
     for item in items:
-        layer = _layer_of(db, orders, item["parent"], item)
+        layer = layer_of(db, orders, item["parent"], item)
         if layer is None:
             continue
         group = found.setdefault(layer["id"], layer)

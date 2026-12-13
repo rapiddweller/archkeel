@@ -9,7 +9,7 @@ from pathlib import Path
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_map import _projected
-from archkeel.explorer_map_layout import _map_layout
+from archkeel.explorer_map_layout import map_layout
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_verdict import VerdictRows
 
@@ -88,7 +88,7 @@ def test_verified_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) ->
 
 
 def test_conflicting_part_order_does_not_inherit_system_rank() -> None:
-    from archkeel.explorer_layers import _layer_orders, _scope_order
+    from archkeel.explorer_layers import layer_orders, scope_order
 
     with sqlite3.connect(":memory:") as db:
         db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
@@ -100,7 +100,7 @@ def test_conflicting_part_order_does_not_inherit_system_rank() -> None:
             {"part": "main", "layers": ["Core", "Edge"]},
         ]
         db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": {"layers": layers}}),))
-        assert _scope_order(db, "part:main", _layer_orders(db)) == []
+        assert scope_order(db, "part:main", layer_orders(db)) == []
 
 
 def test_target_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) -> None:
@@ -227,7 +227,7 @@ def test_module_map_includes_all_recorded_symbol_kinds_across_pages() -> None:
                 "INSERT INTO element VALUES (?, ?, ?, ?, ?)",
                 (kind, kind, kind, "module:m", json.dumps(body)),
             )
-        layout, _ = _map_layout(db, "module:m", "hierarchy", {})
+        layout, _ = map_layout(db, "module:m", "hierarchy", {})
         found = [item["kind"] for item in layout["items"]]
         assert found == ["alias", "constant", "function", "macro", "type_alias"]
 

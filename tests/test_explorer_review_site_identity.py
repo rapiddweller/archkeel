@@ -299,7 +299,7 @@ def test_compiler_site_cannot_inherit_an_evidence_only_result() -> None:
 
 
 def test_rust_imports_never_replace_missing_eval_accesses() -> None:
-    from archkeel.explorer_review_sites import _Sites, _written_accesses
+    from archkeel.explorer_review_sites import ReviewSites, _written_accesses
 
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE rule_verdict (id TEXT, body TEXT)")
@@ -311,13 +311,15 @@ def test_rust_imports_never_replace_missing_eval_accesses() -> None:
         "binding": "pkg:first",
         "relation_id": "I",
     }
-    sites, imports = _written_accesses(db, _Sites([raw], set(), None, frozenset({"a"})), [], [])
+    sites, imports = _written_accesses(
+        db, ReviewSites([raw], set(), None, frozenset({"a"})), [], []
+    )
     assert sites == []
     assert imports == [raw]
 
 
 def test_conflicting_written_bindings_are_rejected_in_both_orders() -> None:
-    from archkeel.explorer_review_sites import _Sites, _written_accesses
+    from archkeel.explorer_review_sites import ReviewSites, _written_accesses
 
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE rule_verdict (id TEXT, body TEXT)")
@@ -332,4 +334,4 @@ def test_conflicting_written_bindings_are_rejected_in_both_orders() -> None:
     other = row | {"observed_binding": "pkg:second"}
     for rows in ([row, other], [other, row]):
         with pytest.raises(ValueError, match="conflicting bindings"):
-            _written_accesses(db, _Sites([], set(), None, frozenset({"a"})), rows, [])
+            _written_accesses(db, ReviewSites([], set(), None, frozenset({"a"})), rows, [])

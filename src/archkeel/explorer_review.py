@@ -12,14 +12,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import explorer_map_relations as map_rel
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_finding import _cursor_scope, _parse_cursor, _str_list, present_finding
-from .explorer_map_relations import (
-    _collect_grants,
-    _collect_planned,
-    _component_boundary,
-    _scope_clauses,
-)
+from .explorer_finding import cursor_scope, parse_cursor, present_finding, str_list
 from .explorer_ownership import component_catalog
 from .explorer_records import ArtifactKind
 from .explorer_review_budget import (
@@ -35,15 +30,15 @@ from .explorer_review_budget import (
 )
 from .explorer_review_identity import review_identity
 from .explorer_review_sites import (
-    _WRITTEN_ACCESS,
+    WRITTEN_ACCESS,
+    ReviewSites,
     _collect_sites,
     _interface_evidence,
-    _Sites,
     _written_accesses,
 )
 from .explorer_source import Row, _Direction, _number, _text
-from .explorer_verdict import _has_table
-from .explorer_verification import _scoped_gaps
+from .explorer_verdict import has_table
+from .explorer_verification import scoped_gaps
 
 _CANDIDATE_SITE_KEYS = ("relation_id", "binding", "symbol", "condition", "evidence_id", "locations")
 
@@ -62,7 +57,7 @@ def _classify_sites(
     gap_by_ev: dict[str, list[str]] = {}
     for gap in gaps:
         gid = str(gap.get("fact_id") or gap.get("gap_row_id") or "")
-        for eid in _str_list(gap.get("evidence_ids")):
+        for eid in str_list(gap.get("evidence_ids")):
             gap_by_ev.setdefault(eid, []).append(gid)
     grant_by_decl = grant_declaration_index(grants)
     classified, unresolved, known_targets = list[Row](), list[Row](), set[str]()
@@ -71,17 +66,17 @@ def _classify_sites(
     for site in sites:
         res = str(site["resolution"])
         is_unres = res in {"unresolved", "unknown", "candidate"} or (
-            site["target_module"] is None and site["kind"] != _WRITTEN_ACCESS
+            site["target_module"] is None and site["kind"] != WRITTEN_ACCESS
         )
         mgaps = sorted(
-            {gid for eid in _str_list(site["evidence_ids"]) for gid in gap_by_ev.get(eid, [])}
+            {gid for eid in str_list(site["evidence_ids"]) for gid in gap_by_ev.get(eid, [])}
         )
         if not is_unres and isinstance(tmod := site.get("target_module"), str) and tmod:
             known_targets.add(tmod)
         mf = match_indexed_findings(site, finding_index) if is_verified else []
         ac = match_access_conformance(site, ac_index) if is_verified else None
         if is_unres:
-            mf = [f for f in mf if site.get("fact_id") in _str_list(f.get("fact_ids"))]
+            mf = [f for f in mf if site.get("fact_id") in str_list(f.get("fact_ids"))]
         exact_ac = (
             ac is not None
             and site.get("fact_id") is not None
@@ -161,7 +156,7 @@ def _enforcement_scope(
     ]
     statuses = (
         dict(db.execute("SELECT id,json_extract(body,'$.status') FROM rule_verdict"))
-        if _has_table(db, "rule_verdict")
+        if has_table(db, "rule_verdict")
         else {}
     )
     selectors: list[Row] = []
@@ -208,9 +203,9 @@ def _scoped_findings(
     selection: _ReviewScope,
 ) -> list[Row]:
     """Query indexed `violation` rows matching the requested review scope."""
-    if not _has_table(db, "violation"):
+    if not has_table(db, "violation"):
         return []
-    clauses, params = _scope_clauses(
+    clauses, params = map_rel.scope_clauses(
         selection.consumer,
         selection.provider,
         selection.component,
@@ -256,8 +251,8 @@ def _review_scope_data(
             if name not in docs:
                 raise ValueError(f"unknown {role} in this snapshot: {name}")
             missing.append(name)
-    grants = _collect_grants(db, docs, consumer, provider, component, direction, scope_only)
-    planned = _collect_planned(
+    grants = map_rel.collect_grants(db, docs, consumer, provider, component, direction, scope_only)
+    planned = map_rel.collect_planned(
         db, comp_bodies, docs, grants, consumer, provider, component, direction, has_scan
     )
     scope_tup = (consumer, provider, component, direction, scope_only)
@@ -265,15 +260,15 @@ def _review_scope_data(
     scope_sites = (
         _collect_sites(db, comp_names, comp_ids_by_name, *scope_tup)
         if has_scan
-        else _Sites([], set(), None)
+        else ReviewSites([], set(), None)
     )
     ac_rows = load_access_conformance(db, *scope_tup) if is_verified else []
     sites, imports = scope_sites.accesses, list[Row]()
     if scope_sites.rust:
         sites, imports = _written_accesses(db, scope_sites, ac_rows, findings)
-    ev_ids = {eid for s in sites for eid in _str_list(s["evidence_ids"])}
+    ev_ids = {eid for s in sites for eid in str_list(s["evidence_ids"])}
     gaps = (
-        _scoped_gaps(db, ev_ids, scope_sites.source_modules, component, consumer)
+        scoped_gaps(db, ev_ids, scope_sites.source_modules, component, consumer)
         if is_verified
         else []
     )
@@ -335,7 +330,7 @@ def _review_scope_data(
         )
     )
     if selection.compact:
-        matched = {fid for site in classified for fid in _str_list(site.get("finding_ids"))}
+        matched = {fid for site in classified for fid in str_list(site.get("finding_ids"))}
         base.update(
             compact=True,
             finding_count=len(findings) if is_verified else None,
@@ -348,7 +343,7 @@ def _review_scope_data(
             base["provider_public_modules"] = (
                 [
                     {"name": name, "observed": name in observed if observed is not None else None}
-                    for name in _str_list(public)
+                    for name in str_list(public)
                 ]
                 if isinstance(public, list)
                 else None
@@ -429,7 +424,7 @@ def _relationship_review(
         imports_only,
     )
     dir_label = selection.direction_label
-    scope = _cursor_scope(
+    scope = cursor_scope(
         snap,
         consumer,
         provider,
@@ -462,7 +457,7 @@ def _relationship_review(
     grant_count = len(base["contract_grants"]) if isinstance(base["contract_grants"], list) else 0
     unres_count = len(base["unresolved_sites"]) if isinstance(base["unresolved_sites"], list) else 0
     total = len(classified)
-    offset = _parse_cursor(cursor, scope, total, "review")
+    offset = parse_cursor(cursor, scope, total, "review")
     scope_desc = (
         f"pair:{consumer}->{provider}"
         if consumer and provider
@@ -474,7 +469,6 @@ def _relationship_review(
         if provider
         else "system"
     )
-
     initial_limit = min(limit, max(0, total - offset))
     page = classified[offset : offset + initial_limit]
     if compact:
@@ -490,7 +484,7 @@ def _relationship_review(
         scope=scope,
         scope_desc=scope_desc,
         unres_count=unres_count,
-        boundary_for=lambda drawn: _component_boundary(
+        boundary_for=lambda drawn: map_rel.component_boundary(
             db, comp_ids_by_name, component, has_scan, drawn
         ),
         scope_params={

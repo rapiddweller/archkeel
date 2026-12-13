@@ -27,12 +27,12 @@ from .explorer_finding import (
     store_access_conformance,
     unknown_row_body,
 )
-from .explorer_records import _frame_revision
+from .explorer_records import frame_revision
 from .explorer_source import Row, _number, _source_path, _text
 
 ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300
-_NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
+NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
 _NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
 _STALE = "project inputs changed since this snapshot; run a new scan for a current verdict"
 _OVERSIZED = "verdict data exceed the snapshot answer limit; use archkeel validate --json"
@@ -54,7 +54,7 @@ _SCHEMA = (
 )
 
 
-class _Freshness(StrEnum):
+class Freshness(StrEnum):
     """Whether the inputs that the snapshot binds still match."""
 
     FRESH = "fresh"
@@ -68,7 +68,7 @@ _Current = SnapshotIdentity | None
 _Digests = Mapping[str, str] | None
 
 
-def _store(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
+def store_verdict(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
     """Create the tables. A scan without a contract verdict leaves them empty."""
     for statement in _SCHEMA:
         connection.execute(statement)
@@ -122,11 +122,13 @@ class _UntrustedText(TypedDict):
     truncated: bool
 
 
-def _untrusted(text: str) -> _UntrustedText:
+def untrusted_text(text: str) -> _UntrustedText:
+    """Mark and bound text from outside the application."""
     return {"text": text[:_TEXT_CHARS], "untrusted": True, "truncated": len(text) > _TEXT_CHARS}
 
 
-def _bounded(answer: Row) -> Row:
+def bounded(answer: Row) -> Row:
+    """Reject an answer that exceeds the response limit."""
     if len(json.dumps(answer).encode()) > ANSWER_BYTES:
         raise ValueError(_OVERSIZED)
     return answer
@@ -163,26 +165,28 @@ def _input_matches(root: Path, name: str, digest: str | None, digests: _Digests)
     return same_input(root, name, digest)
 
 
-def _has_table(db: sqlite3.Connection, name: str) -> bool:
+def has_table(db: sqlite3.Connection, name: str) -> bool:
+    """Check whether the snapshot has the named table."""
     return db.execute("SELECT 1 FROM sqlite_schema WHERE name=?", (name,)).fetchone() is not None
 
 
-def _freshness(
+def snapshot_freshness(
     db: sqlite3.Connection, root: Path, current: _Current, digests: _Digests = None
 ) -> Row:
+    """Describe the freshness of a stored snapshot."""
     inputs = (
         list(db.execute("SELECT path,digest FROM source ORDER BY path"))
-        if _has_table(db, "source")
+        if has_table(db, "source")
         else []
     )
     saved = (
         db.execute("SELECT revision,source,contract FROM snapshot").fetchone()
-        if _has_table(db, "snapshot")
+        if has_table(db, "snapshot")
         else None
     )
     if current is None or saved is None or not all(saved):
         return {
-            "freshness": _Freshness.UNKNOWN,
+            "freshness": Freshness.UNKNOWN,
             "changed_inputs": [],
             "freshness_reason": "The snapshot identity is not available for comparison.",
             "action": "Run a new scan to obtain a current verdict.",
@@ -190,7 +194,7 @@ def _freshness(
     changed = [name for name, digest in inputs if not _input_matches(root, name, digest, digests)]
     if not changed and (current.revision, current.source, current.contract) == tuple(saved):
         return {
-            "freshness": _Freshness.FRESH,
+            "freshness": Freshness.FRESH,
             "changed_inputs": [],
             "freshness_reason": "The inputs match; snapshot result integrity is not verified.",
         }
@@ -199,7 +203,7 @@ def _freshness(
         shown.pop()
     cut = len(shown) < len(changed) or any(len(name) > _TEXT_CHARS for name in changed[:25])
     return {
-        "freshness": _Freshness.STALE,
+        "freshness": Freshness.STALE,
         "changed_inputs": shown,
         "changed_inputs_cut": cut,
         "action": _STALE,
@@ -212,9 +216,10 @@ def _count(
     return int(db.execute(f"SELECT count(*) FROM {table} WHERE {where}", params).fetchone()[0])
 
 
-def _stored(db: sqlite3.Connection) -> tuple[str, int, int, int, str | None] | None:
+def stored_verdict(db: sqlite3.Connection) -> tuple[str, int, int, int, str | None] | None:
+    """Read the stored verdict when one exists."""
     # A snapshot of an older format has no table, and an observed scan has no row.
-    if not _has_table(db, "verdict"):
+    if not has_table(db, "verdict"):
         return None
     row = db.execute(
         "SELECT status,exit_code,rules_violated,unknown,contract_digest FROM verdict"
@@ -224,7 +229,7 @@ def _stored(db: sqlite3.Connection) -> tuple[str, int, int, int, str | None] | N
 
 def _scope(db: sqlite3.Connection) -> Row:
     """The test sources that the scan left out; a snapshot of an older format says nothing."""
-    if not _has_table(db, "excluded"):
+    if not has_table(db, "excluded"):
         return {"excluded_sources": None}
     total = _count(db, "excluded")
     shown = [
@@ -246,7 +251,7 @@ def _scope(db: sqlite3.Connection) -> Row:
 
 
 def _presentation(db: sqlite3.Connection, status: str) -> Row:
-    if _has_table(db, "verdict_view"):
+    if has_table(db, "verdict_view"):
         row = db.execute("SELECT body FROM verdict_view").fetchone()
         if row is not None:
             view: Row = json.loads(row[0])
@@ -254,28 +259,29 @@ def _presentation(db: sqlite3.Connection, status: str) -> Row:
     return {"status": status, "label": None, "premise_ids": None, "reason": _NO_PREMISES}
 
 
-def _verdict(
+def read_verdict(
     db: _Db, root: Path, _args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
-    contract_revision, git_head = _frame_revision(db)
-    row = _stored(db)
+    """Read the verdict and its freshness."""
+    contract_revision, git_head = frame_revision(db)
+    row = stored_verdict(db)
     if row is None:
         return {
             "snapshot": snap,
             "status": None,
             "basis": Basis.UNKNOWN,
-            "reason": _NO_VERDICT,
+            "reason": NO_VERDICT,
             "contract_revision": contract_revision,
             "git_head": git_head,
             "kind": "historical",
         }
     status, exit_code, rules_violated, unknown, digest = row
-    freshness = _freshness(db, root, current, digests)
+    freshness = snapshot_freshness(db, root, current, digests)
     identity_known = isinstance(contract_revision, str) and bool(contract_revision.strip())
     kind = (
-        "current" if freshness["freshness"] == _Freshness.FRESH and identity_known else "historical"
+        "current" if freshness["freshness"] == Freshness.FRESH and identity_known else "historical"
     )
-    return _bounded(
+    return bounded(
         _scope(db)
         | _presentation(db, status)
         | {
@@ -295,10 +301,11 @@ def _verdict(
     )
 
 
-def _verify(
+def verify_snapshot(
     db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
-    history = _verdict(db, root, args, snap, current, digests)
+    """Read the verification result for the current snapshot."""
+    history = read_verdict(db, root, args, snap, current, digests)
     identity = ("snapshot", "contract_revision", "git_head", "contract_digest", "freshness", "kind")
     return {
         "exit_code": 2,
@@ -320,8 +327,8 @@ def _page(
     digests: _Digests = None,
 ) -> Row:
     """One bounded page. Rows beyond the limit or the byte budget are cut and counted."""
-    if _stored(db) is None:
-        raise ValueError(_NO_VERDICT)
+    if stored_verdict(db) is None:
+        raise ValueError(NO_VERDICT)
     condition, params = where
     limit = _number(args, "limit", 25, 100)
     cursor = _text(args, "cursor", "")
@@ -330,7 +337,7 @@ def _page(
         (*params, cursor, limit + 1),
     ).fetchall()
     total = _count(db, table, condition, params)
-    freshness = _freshness(db, root, current, digests)
+    freshness = snapshot_freshness(db, root, current, digests)
 
     page = shape([json.loads(body) for _, body in fetched[:limit]])
     items = page.pop("items")
@@ -365,10 +372,10 @@ def _page(
     if isinstance(rationales, dict):
         included = {str(item["rule"]) for item in items[:shown]}
         header["rationales"] = {r: v for r, v in rationales.items() if r in included}
-    return _bounded(header | {"items": items[:shown]} | continuation(shown))
+    return bounded(header | {"items": items[:shown]} | continuation(shown))
 
 
-def _finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
+def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
     """Build SQL WHERE clause and bound params for canonical finding filters."""
     condition, params = "1=1", tuple[str, ...]()
     if rule := _text(args, "rule", ""):
@@ -390,10 +397,11 @@ def _finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
     return condition, params
 
 
-def _findings(
+def read_findings(
     db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
-    where = _finding_where(args)
+    """Read a page of findings from the snapshot."""
+    where = finding_where(args)
 
     def shape(items: list[Row]) -> Row:
         rules = sorted({str(item["rule"]) for item in items})
@@ -402,7 +410,7 @@ def _findings(
         element_cache: dict[tuple[str, str], str | None] = {}
         return {
             "items": [present_finding(db, item, cache=element_cache) for item in items],
-            "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
+            "rationales": {rule: untrusted_text(text[rule]) for rule in rules if rule in text},
         }
 
     return _page(db, root, args, snap, "violation", where, shape, current, digests)
@@ -410,38 +418,40 @@ def _findings(
 
 def _scan_premise(db: _Db) -> str | None:
     """The premise of the scan that made the snapshot; `None` for a snapshot that holds no frame."""
-    if not _has_table(db, "frame"):
+    if not has_table(db, "frame"):
         return None
     stored = db.execute("SELECT json_extract(document,'$.premise') FROM frame").fetchone()
     return None if stored is None else str(stored[0] or "")
 
 
-def _unknowns(
+def read_unknowns(
     db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
+    """Read a page of unknown results from the snapshot."""
     kind = _text(args, "kind", "")
     where = ("kind=?", (kind,)) if kind else ("1=1", ())
     stated = _scan_premise(db)
     # One shape with and without a frame: `frame` says whether an empty text is a stated premise.
-    premise = {**_untrusted(stated or ""), "frame": stated is not None}
+    premise = {**untrusted_text(stated or ""), "frame": stated is not None}
 
     def shape(items: list[Row]) -> Row:
         return {
-            "items": [item | {"reason": _untrusted(str(item["reason"]))} for item in items],
+            "items": [item | {"reason": untrusted_text(str(item["reason"]))} for item in items],
             "scope_premise": premise,
         }
 
     return _page(db, root, args, snap, "gap", where, shape, current, digests)
 
 
-def _rules(
+def read_rules(
     db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
-    if not _has_table(db, "rule_verdict"):
+    """Read the rules from the snapshot."""
+    if not has_table(db, "rule_verdict"):
         raise ValueError("this snapshot holds no rule rows; scan again with a contract")
-    stored = _stored(db)
+    stored = stored_verdict(db)
     if stored is None:
-        raise ValueError(_NO_VERDICT)
+        raise ValueError(NO_VERDICT)
     view = _presentation(db, stored[0])
     return _page(
         db,

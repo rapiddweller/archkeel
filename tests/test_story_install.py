@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_story_spec import _validate
+from archkeel.explorer_story_spec import validate_story_spec
 
 ROOT = Path(__file__).parents[1]
 
@@ -35,7 +35,7 @@ def test_real_skill_install_creates_a_valid_example_and_preserves_edits(
     template, example = folder / "story.md", folder / "example.story.json"
     assert template.is_file()
     spec = json.loads(example.read_text())
-    _validate(spec)
+    validate_story_spec(spec)
     assert not (tmp_path / ".archkeel" / "stories").exists()
     template.write_text("User guidance")
     example.write_text("User example")

@@ -118,7 +118,7 @@ def structural_kind(value: object) -> StructuralKind | None:
         return None
 
 
-def _published(row: Mapping[str, object], kind: type) -> dict[str, object]:
+def publish_fields(row: Mapping[str, object], kind: type) -> dict[str, object]:
     """Keep the keys that `schema/studio-map-page.schema.json` names for this row type.
 
     A stored body can carry more keys for other operations. The map reply carries only the declared
@@ -130,7 +130,7 @@ def _published(row: Mapping[str, object], kind: type) -> dict[str, object]:
     keep = kind.__annotations__
     kept = {key: value for key, value in row.items() if key in keep}
     if isinstance(context := kept.get("context"), list):
-        kept["context"] = [_published(node, kind) for node in context]
+        kept["context"] = [publish_fields(node, kind) for node in context]
     return kept
 
 

@@ -11,11 +11,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 
-from .explorer_finding import _str_list
-from .explorer_map_relations import _scope_clauses
-from .explorer_review_sites import _WRITTEN_ACCESS
+from .explorer_finding import str_list
+from .explorer_map_relations import scope_clauses
+from .explorer_review_sites import WRITTEN_ACCESS
 from .explorer_source import Row, _Direction
-from .explorer_verdict import ANSWER_BYTES, _bounded, _has_table
+from .explorer_verdict import ANSWER_BYTES, bounded, has_table
 
 
 class _Bucket(Enum):
@@ -312,9 +312,9 @@ def load_access_conformance(
     scope_only: bool,
 ) -> list[Row]:
     """Load Core-published `access_conformance` rows relevant to the review scope."""
-    if not _has_table(db, "access_conformance"):
+    if not has_table(db, "access_conformance"):
         return []
-    clauses, params = _scope_clauses(
+    clauses, params = scope_clauses(
         consumer,
         provider,
         component,
@@ -346,7 +346,7 @@ def build_access_conformance_index(rows: list[Row]) -> AccessConformanceIndex:
         if isinstance(fid := row.get("fact_id"), str) and fid:
             by_fact.setdefault((src, dst, fid), []).append(row)
             continue
-        for eid in _str_list(row.get("evidence")):
+        for eid in str_list(row.get("evidence")):
             by_evidence.setdefault((eid, src), []).append(row)
     return by_fact, by_evidence
 
@@ -359,7 +359,7 @@ def match_access_conformance(site: Row, index: AccessConformanceIndex) -> Row | 
     matches: list[Row] = []
     if isinstance(fid := site.get("fact_id"), str) and fid:
         matches.extend(by_fact.get((src, dst, fid), ()))
-    for eid in () if site.get("kind") == _WRITTEN_ACCESS else _str_list(site.get("evidence_ids")):
+    for eid in () if site.get("kind") == WRITTEN_ACCESS else str_list(site.get("evidence_ids")):
         for row in by_evidence.get((eid, src), ()):
             r_dst = str(row.get("target_component") or "")
             if row.get("verdict") == "undecided":
@@ -396,11 +396,11 @@ def build_finding_index(findings: list[Row]) -> FindingIndex:
         src, dst = finding.get("source_component"), finding.get("target_component")
         if not isinstance(src, str) or not src or not isinstance(dst, str) or not dst:
             continue
-        fact_ids = _str_list(finding.get("fact_ids"))
+        fact_ids = str_list(finding.get("fact_ids"))
         for fact_id in fact_ids:
             by_fact.setdefault((src, dst, fact_id), []).append(idx)
         if finding.get("fact_ids") is None:
-            for evidence in _str_list(finding.get("evidence")):
+            for evidence in str_list(finding.get("evidence")):
                 by_evidence.setdefault((src, dst, evidence), []).append(idx)
     return FindingIndex(tuple(findings), by_fact, by_evidence)
 
@@ -415,8 +415,8 @@ def match_indexed_findings(site: Row, index: FindingIndex) -> list[Row]:
     if isinstance(fact_id, str) and fact_id:
         hits.update(index.by_fact.get((src, dst, fact_id), ()))
     binding = site.get("binding")
-    if site.get("kind") != _WRITTEN_ACCESS and isinstance(binding, str) and binding:
-        for evidence in _str_list(site.get("evidence_ids")):
+    if site.get("kind") != WRITTEN_ACCESS and isinstance(binding, str) and binding:
+        for evidence in str_list(site.get("evidence_ids")):
             for idx in index.by_evidence.get((src, dst, evidence), ()):
                 if index.entries[idx].get("observed_binding") == binding:
                     hits.add(idx)
@@ -497,4 +497,4 @@ def fit_review_answer(
             initial_totals=initial_totals,
             scope_params=params,
         )
-    return _bounded(answer)
+    return bounded(answer)

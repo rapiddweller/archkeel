@@ -10,10 +10,10 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_finding import _is_sha256_text
-from .explorer_records import ArtifactKind, _declared_docs
+from .explorer_finding import is_sha256_text
+from .explorer_records import ArtifactKind, declared_docs
 from .explorer_source import Row
-from .explorer_verdict import _Freshness, _freshness, _has_table
+from .explorer_verdict import Freshness, has_table, snapshot_freshness
 
 _MISSING: dict[str, str] = {
     ArtifactKind.TARGET: (
@@ -41,7 +41,7 @@ def _live_contract(root: Path) -> tuple[str | None, dict[str, Row]]:
     except (CoreError, OSError, ValueError):
         return None, {}
     rev = tree.get("architecture_revision")
-    if tree.get("issues") != [] or not _is_sha256_text(rev):
+    if tree.get("issues") != [] or not is_sha256_text(rev):
         return None, {}
     raw_docs = tree.get("documents")
     if not isinstance(raw_docs, dict) or not raw_docs:
@@ -68,12 +68,12 @@ def review_identity(
     selected: bool,
 ) -> tuple[Row, dict[str, Row]]:
     """Use only the contract saved in the snapshot or its exact verified revision."""
-    freshness = _freshness(db, root, current, digests)
+    freshness = snapshot_freshness(db, root, current, digests)
     snap_row = db.execute(
         "SELECT revision,contract,source FROM snapshot WHERE complete=1"
     ).fetchone()
     frame_rev = frame_head = frame_mode = None
-    if _has_table(db, "frame") and (
+    if has_table(db, "frame") and (
         row := db.execute(
             "SELECT json_extract(document,'$.verification.revision.contract_revision'),"
             "json_extract(document,'$.verification.revision.git_head'),"
@@ -85,9 +85,9 @@ def review_identity(
     evaluated_rev = frame_rev if verified else None
     live_rev: str | None = None
     live_docs: dict[str, Row] | None = None
-    if verified and freshness["freshness"] == _Freshness.FRESH:
+    if verified and freshness["freshness"] == Freshness.FRESH:
         live_rev = evaluated_rev
-    elif kind == ArtifactKind.TARGET or (verified and freshness["freshness"] == _Freshness.STALE):
+    elif kind == ArtifactKind.TARGET or (verified and freshness["freshness"] == Freshness.STALE):
         # Checking only previously stored paths misses newly created child documents.
         live_rev, live_docs = _live_contract(root)
     raw_src = snap_row[2] if snap_row else None
@@ -103,13 +103,13 @@ def review_identity(
         if kind == ArtifactKind.TARGET
         else (frame_head or (snap_row[0] if snap_row else None)),
         "source_digest": raw_src
-        if kind != ArtifactKind.TARGET and _is_sha256_text(raw_src)
+        if kind != ArtifactKind.TARGET and is_sha256_text(raw_src)
         else None,
         "input_freshness": freshness["freshness"],
         "stored_integrity": "not_verified",
         "stored_integrity_reason": _INTEGRITY_NOTE,
     }
-    docs = _declared_docs(db)
+    docs = declared_docs(db)
     if not docs and verified and (eval_rev := identity.get("evaluated_contract_revision")):
         if live_docs is not None and identity.get("live_contract_revision") == eval_rev:
             docs = live_docs
@@ -119,7 +119,7 @@ def review_identity(
         ) and (
             identity.get("live_contract_revision") == eval_rev
             or (
-                freshness["freshness"] == _Freshness.UNKNOWN
+                freshness["freshness"] == Freshness.UNKNOWN
                 and ((root / "archkeel.toml").is_file() or (root / ".archkeel.json").is_file())
             )
         ):

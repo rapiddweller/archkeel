@@ -17,16 +17,16 @@ from typing import NotRequired, TypedDict
 from .cli.core_output import write_new_at
 from .explorer.snapshot.store import open_snapshot
 from .explorer_queries import query
-from .explorer_story_evidence import _Location, _relation
-from .explorer_story_external import _external, _ExternalRow
+from .explorer_story_evidence import StoryLocation, read_story_relation
+from .explorer_story_external import ExternalRow, external_claim_rows
 from .explorer_story_spec import (
-    _ID,
-    _build_spec,
-    _Chapter,
-    _Step,
-    _StorySnapshot,
-    _StorySpec,
-    _validate,
+    STORY_ID_PATTERN,
+    StoryChapter,
+    StorySnapshot,
+    StorySpec,
+    StoryStep,
+    build_spec,
+    validate_story_spec,
 )
 
 _LIMIT = 1_000_000
@@ -40,20 +40,20 @@ class _CheckedStep(TypedDict):
     text_status: str
     transition: str
     chapter: str | None
-    external: list[_ExternalRow]
+    external: list[ExternalRow]
     lane: str | None
     function: str
-    defined_at: _Location | None
+    defined_at: StoryLocation | None
     status: str
     reason: str
-    evidence: list[_Location]
+    evidence: list[StoryLocation]
     calls: list[dict[str, object]]
 
 
 class _CheckedStory(TypedDict):
     id: str
     title: str
-    chapters: list[_Chapter]
+    chapters: list[StoryChapter]
     snapshot: str
     coverage: dict[str, object]
     rebound: bool
@@ -113,7 +113,7 @@ def _folder(root: Path, *, create: bool) -> Iterator[int | Path | None]:
         os.close(descriptor)
 
 
-def _identity(db: sqlite3.Connection, root: Path) -> tuple[_StorySnapshot, dict[str, object]]:
+def _identity(db: sqlite3.Connection, root: Path) -> tuple[StorySnapshot, dict[str, object]]:
     stored, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
     if Path(stored) != root.resolve():
         raise ValueError("snapshot belongs to another repository")
@@ -126,7 +126,7 @@ def _identity(db: sqlite3.Connection, root: Path) -> tuple[_StorySnapshot, dict[
     return {"source_digest": identity[0], "contract_digest": identity[1]}, data
 
 
-def _location(db: sqlite3.Connection, root: Path, reference: object) -> _Location | None:
+def _location(db: sqlite3.Connection, root: Path, reference: object) -> StoryLocation | None:
     if not isinstance(reference, str):
         return None
     row = db.execute("SELECT path,line,digest FROM location WHERE id=?", (reference,)).fetchone()
@@ -160,8 +160,8 @@ def _location(db: sqlite3.Connection, root: Path, reference: object) -> _Locatio
 
 def _call_evidence(
     db: sqlite3.Connection, root: Path, snapshot: Path, source: str, target: str
-) -> tuple[list[_Location], list[dict[str, object]]]:
-    evidence: list[_Location] = []
+) -> tuple[list[StoryLocation], list[dict[str, object]]]:
+    evidence: list[StoryLocation] = []
     calls: list[dict[str, object]] = []
     cursor = ""
     while True:
@@ -177,7 +177,7 @@ def _call_evidence(
         for relation in items:
             if not isinstance(relation, dict):
                 raise ValueError("invalid shared call relation")
-            data = _relation(json.dumps(relation))
+            data = read_story_relation(json.dumps(relation))
             if data.get("target") != target or data.get("resolution") != "resolved":
                 continue
             sites = [
@@ -199,13 +199,13 @@ def _step_evidence(
     db: sqlite3.Connection,
     root: Path,
     snapshot: Path,
-    step: _Step,
+    step: StoryStep,
     node: str | None,
-    location: _Location | None,
+    location: StoryLocation | None,
     previous: str | None,
     first: bool,
-) -> tuple[str, str, list[_Location], list[dict[str, object]]]:
-    evidence: list[_Location] = []
+) -> tuple[str, str, list[StoryLocation], list[dict[str, object]]]:
+    evidence: list[StoryLocation] = []
     calls: list[dict[str, object]] = []
     transition = step.get("transition", "call")
     status, reason = "unknown", "Definition or call evidence is unavailable."
@@ -231,7 +231,7 @@ def _step_evidence(
     return status, reason, evidence, calls
 
 
-def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec) -> _CheckedStory:
+def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: StorySpec) -> _CheckedStory:
     identity, coverage = _identity(db, root)
     checked: list[_CheckedStep] = []
     previous = None
@@ -282,7 +282,7 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
                 "text_status": "claim",
                 "transition": transition,
                 "chapter": step.get("chapter"),
-                "external": _external(step.get("external", [])),
+                "external": external_claim_rows(step.get("external", [])),
                 "lane": module,
                 "function": step["node"].rsplit(".", 1)[-1],
                 "defined_at": location,
@@ -305,8 +305,8 @@ def _check(db: sqlite3.Connection, root: Path, snapshot: Path, spec: _StorySpec)
     }
 
 
-def _read_spec(root: Path, story_id: str) -> _StorySpec:
-    if not isinstance(story_id, str) or not _ID.fullmatch(story_id):
+def _read_spec(root: Path, story_id: str) -> StorySpec:
+    if not isinstance(story_id, str) or not STORY_ID_PATTERN.fullmatch(story_id):
         raise ValueError("invalid story id")
     with _folder(root, create=False) as folder:
         if folder is None:
@@ -332,7 +332,7 @@ def _read_spec(root: Path, story_id: str) -> _StorySpec:
             raise ValueError("story not found") from error
     if len(data) > _LIMIT:
         raise ValueError("story is too large")
-    spec = _validate(json.loads(data))
+    spec = validate_story_spec(json.loads(data))
     if spec["story"]["id"] != story_id:
         raise ValueError("story id differs from its filename")
     return spec
@@ -358,7 +358,7 @@ def list_stories(root: Path, snapshot: Path) -> list[dict[str, object]]:
         if not path.endswith(".story.json"):
             continue
         name = path.removesuffix(".story.json")
-        if _ID.fullmatch(name):
+        if STORY_ID_PATTERN.fullmatch(name):
             try:
                 item = _read_spec(root, name)
                 rows.append(
@@ -379,12 +379,12 @@ def story_template(
     """Bind the proposed path to the snapshot without saving it or assigning evidence."""
     with open_snapshot(snapshot) as db:
         identity, _ = _identity(db, root)
-    return _build_spec(story_id, title, identity, [{"node": name} for name in functions], [])
+    return build_spec(story_id, title, identity, [{"node": name} for name in functions], [])
 
 
 def save_story(root: Path, snapshot: Path, spec: object) -> dict[str, object]:
     """Create a new story after validating its spec and snapshot identity."""
-    spec = _validate(spec)
+    spec = validate_story_spec(spec)
     data = (json.dumps(spec, ensure_ascii=False, indent=2) + "\n").encode()
     if len(data) > _LIMIT:
         raise ValueError("story is too large")

@@ -7,7 +7,9 @@ import json
 from typing import TypedDict, TypeGuard
 
 
-class _Location(TypedDict):
+class StoryLocation(TypedDict):
+    """A source location referenced by a story."""
+
     path: str
     line: int
     reference: str
@@ -42,7 +44,8 @@ def _is_relation(value: object) -> TypeGuard[_Relation]:
     )
 
 
-def _relation(body: str) -> _Relation:
+def read_story_relation(body: str) -> _Relation:
+    """Read a stored relation used by a story."""
     value: object = json.loads(body)
     if not _is_relation(value):
         raise ValueError("invalid story relation in snapshot")

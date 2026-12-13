@@ -12,17 +12,17 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from .cli.impact_git import FileChange
-from .explorer_records import _endpoint, _object, _records, _strings
+from .explorer_records import _records, endpoint, record_object, strings
 from .explorer_source import Row, _number, _text
 
 _Ranges = tuple[tuple[int, int], ...]
 _MAX_EDGES = 10000
 _MEASURED = "measured"
 _HTTP = "http"
-_RESOLVED = "resolved"
+RESOLVED = "resolved"
 _PARTIAL = "partially_resolved"
 _TYPESCRIPT = "typescript"
-_CANDIDATE = "source_candidate"
+CANDIDATE = "source_candidate"
 _LINKED = "linked"
 _CONSTRUCTED = "constructed"
 _PATH_BUDGET = "path_budget"
@@ -49,12 +49,12 @@ def _navigation(part: Row, locations: Row) -> dict[str, Row]:
         candidates[key] = row
     if not candidates:
         return {}
-    imports = {_text(r, "id"): _strings(r, "evidence_ids") for r in _records(part.get("imports"))}
+    imports = {_text(r, "id"): strings(r, "evidence_ids") for r in _records(part.get("imports"))}
     links = {}
     for key, row in candidates.items():
         if key in ambiguous:
             continue
-        binding = _object(row["binding"])
+        binding = record_object(row["binding"])
         chain = [row]
         if binding.get("kind") == _CONSTRUCTED:
             constructor = _text(binding, "constructor_id")
@@ -70,7 +70,7 @@ def _navigation(part: Row, locations: Row) -> dict[str, Row]:
             ids.extend(
                 (_text(candidate, "call_evidence"), _text(candidate, "declaration_evidence"))
             )
-            witness = _object(candidate["binding"])
+            witness = record_object(candidate["binding"])
             for field in ("import_id", "export_id"):
                 if field in witness:
                     receipts = imports.get(_text(witness, field))
@@ -78,10 +78,12 @@ def _navigation(part: Row, locations: Row) -> dict[str, Row]:
                         missing = True
                         break
                     ids.extend(receipts)
-        if not missing and all(i in locations and _object(locations[i]).get("line") for i in ids):
+        if not missing and all(
+            i in locations and record_object(locations[i]).get("line") for i in ids
+        ):
             links[key] = {
                 "target_definition_id": row["declaration_id"],
-                "status": _CANDIDATE,
+                "status": CANDIDATE,
                 "binding": binding,
                 "evidence_ids": list(dict.fromkeys(ids)),
             }
@@ -111,7 +113,7 @@ def code_projection(topology: Row) -> Row:
                     if key in symbol
                 }
             )
-        links = _navigation(part, _object(topology.get("locations", {})))
+        links = _navigation(part, record_object(topology.get("locations", {})))
         typescript = part.get("language") == _TYPESCRIPT
         calls = []
         for call in _records(part.get("calls")):
@@ -132,10 +134,10 @@ def code_projection(topology: Row) -> Row:
                 if key in call
             }
             if typescript and call.get("target_definition_id") and call["status"] == _PARTIAL:
-                projected.update(status=_CANDIDATE, binding={"kind": "compiler_signature"})
+                projected.update(status=CANDIDATE, binding={"kind": "compiler_signature"})
             link = links.get(_text(call, "id"))
             if link and not call.get("target_definition_id") and call.get("source_definition_id"):
-                if _strings(link, "evidence_ids")[0] in _strings(call, "evidence_ids"):
+                if strings(link, "evidence_ids")[0] in strings(call, "evidence_ids"):
                     projected.update(link)
             calls.append(projected)
         parts.append(
@@ -150,25 +152,25 @@ def code_projection(topology: Row) -> Row:
 
 def connector_calls(topology: Row) -> Iterator[Row]:
     """Project the Core's joined facts without inferring any additional targets."""
-    locations = _object(topology.get("locations", {}))
+    locations = record_object(topology.get("locations", {}))
     for row in _records(topology.get("connectors")):
         scope = _text(row, "source_part")
-        source = _endpoint("definition", row.get("source_definition_id"), scope)
+        source = endpoint("definition", row.get("source_definition_id"), scope)
         target = None
         sites = [(scope, field, row.get(field)) for field in ("call_evidence", "import_evidence")]
         if row.get("state") == _MEASURED:
-            entry = _object(row["target"])
+            entry = record_object(row["target"])
             part = _text(entry, "part")
-            target = _endpoint("definition", entry.get("definition_id"), part)
+            target = endpoint("definition", entry.get("definition_id"), part)
             sites.append((part, "definition_evidence", entry.get("definition_evidence")))
             if row["kind"] == _HTTP:
                 sites.append((part, "route_evidence", entry.get("route_evidence")))
-                for cite in _strings(entry, "registration_evidence"):
+                for cite in strings(entry, "registration_evidence"):
                     sites.append((part, "registration_evidence", cite))
         evidence = []
         for part, role, receipt in sites:
             if isinstance(receipt, str) and receipt in locations:
-                place = _object(locations[receipt])
+                place = record_object(locations[receipt])
                 if isinstance(place.get("line"), int) and place["line"]:
                     evidence.append(dict(place, part=part, role=role, evidence_id=receipt))
         linked = source and target and len(evidence) == len(sites)
@@ -178,7 +180,7 @@ def connector_calls(topology: Row) -> Iterator[Row]:
             _CONNECTOR: row,
             "source": source,
             "target": target if linked else None,
-            "resolution": _RESOLVED if linked else "unresolved",
+            "resolution": RESOLVED if linked else "unresolved",
             "evidence": evidence,
         }
 
@@ -198,7 +200,7 @@ def _locations(body: Row, field: str) -> list[Row]:
 def _definition(db: sqlite3.Connection, key: str) -> Row | None:
     if not (hit := db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()):
         return None
-    item = _object(json.loads(hit[0]))
+    item = record_object(json.loads(hit[0]))
     places = _locations(item, "declaration_evidence")
     if not places:
         return None
@@ -228,7 +230,7 @@ def _declarations(db: sqlite3.Connection, files: set[str]) -> Iterator[_Declarat
         "SELECT id, body FROM element WHERE json_type(body,'$.declaration_evidence')='array' "
         "ORDER BY id"
     ):
-        body = _object(json.loads(raw))
+        body = record_object(json.loads(raw))
         for place in _locations(body, "declaration_evidence"):
             path = _text(place, "path")
             if path not in files:
@@ -330,7 +332,7 @@ def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -
             (pending.popleft(), remaining),
         ):
             remaining -= 1
-            if target and target not in candidates and resolution in (_RESOLVED, _CANDIDATE):
+            if target and target not in candidates and resolution in (RESOLVED, CANDIDATE):
                 candidates.add(target)
                 pending.append(target)
     if focused and remaining and not pending:
@@ -345,7 +347,7 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
         else "SELECT body FROM relation WHERE source=? AND kind='call' ORDER BY id"
     )
     for (body,) in db.execute(statement, (symbol,)):
-        yield _object(json.loads(body))
+        yield record_object(json.loads(body))
 
 
 def store_inventory(db: sqlite3.Connection) -> None:
@@ -357,7 +359,7 @@ def store_inventory(db: sqlite3.Connection) -> None:
         "SELECT count(*) FILTER (WHERE target ISNULL OR state ISNULL OR state NOT IN (?,?)) gaps,"
         "count(*) FILTER (WHERE target IS NOT NULL AND state=?) candidates FROM "
         "(SELECT target,json_extract(body,'$.resolution') state FROM relation WHERE kind='call'))",
-        (_RESOLVED, _CANDIDATE, _CANDIDATE),
+        (RESOLVED, CANDIDATE, CANDIDATE),
     )
 
 
@@ -365,15 +367,15 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     """State the observed limits even for an empty search or traversal."""
     if not (raw := db.execute("SELECT coverage FROM analysis").fetchone()[0]):
         raise ValueError("the snapshot has no observed source")
-    coverage = _object(json.loads(raw))
+    coverage = record_object(json.loads(raw))
     parts = list(_records(coverage.get("parts")))
     if coverage.get("complete") is not True or coverage.get("truncated") or not parts:
         gaps.add("incomplete_or_unknown_inventory")
-    if any(_object(part["facts"]).get("calls") is None for part in parts):
+    if any(record_object(part["facts"]).get("calls") is None for part in parts):
         gaps.add("missing_call_inventory")
     if coverage.get("call_coverage_partial"):
         gaps.add("partial_or_unknown_call_coverage")
-    counts = _object(coverage["inventory"])
+    counts = record_object(coverage["inventory"])
     if counts["unlinked_calls"]:
         gaps.add("unlinked_calls")
     tests = counts["test_definitions"]
@@ -436,8 +438,8 @@ def paths(
                         continue
                     key = edge.get("source" if inbound else "target")
                     if not isinstance(key, str) or edge.get("resolution") not in (
-                        _RESOLVED,
-                        _CANDIDATE,
+                        RESOLVED,
+                        CANDIDATE,
                     ):
                         gaps.add("unlinked_calls")
                         continue
@@ -446,7 +448,7 @@ def paths(
                     if len(trail) >= depth:
                         gaps.add("depth_limit")
                         break
-                    candidate = partial or edge["resolution"] == _CANDIDATE
+                    candidate = partial or edge["resolution"] == CANDIDATE
                     if key in following and (candidate or not following[key][2]):
                         continue
                     sites = _locations(edge, "evidence")
@@ -462,8 +464,8 @@ def paths(
                         "callee": edge["target"],
                         "locations": sites,
                     }
-                    if edge["resolution"] == _CANDIDATE:
-                        step["resolution"] = _CANDIDATE
+                    if edge["resolution"] == CANDIDATE:
+                        step["resolution"] = CANDIDATE
                         step["binding"] = edge["binding"]
                     if _CONNECTOR in edge:
                         step[_CONNECTOR] = edge[_CONNECTOR]

@@ -12,12 +12,12 @@ from collections.abc import Mapping
 from itertools import chain
 from typing import Literal, NamedTuple, TypedDict
 
-from .explorer_finding import _dict_list, _str_list
+from .explorer_finding import dict_list, str_list
 from .explorer_ownership import element_owners, owned_elements
 from .explorer_records import (
-    _key,
-    _module_endpoint,
-    _site_locations,
+    module_endpoint,
+    record_key,
+    site_locations,
 )
 from .explorer_source import Row, _Direction, indexed_location_reference
 
@@ -62,9 +62,10 @@ def _definition_evidence(
         return _DefinitionEvidence(None, None, None)
     if not isinstance(file.get("id"), str) or not file["id"]:
         return _DefinitionEvidence(None, None, None)
-    if (body.get("id"), body.get("module"), key) != (key, module, _key("definition", fact, part)):
+    expected = key, module, record_key("definition", fact, part)
+    if (body.get("id"), body.get("module"), key) != expected:
         return _DefinitionEvidence(None, None, None)
-    owner = _module_endpoint(db, module, part, file)
+    owner = module_endpoint(db, module, part, file)
     if not owner or not element_owners(db, {owner}, {component: component}):
         return _DefinitionEvidence(None, None, None)
     reference = body.get("source")
@@ -99,7 +100,7 @@ def _interface_evidence(
         elif (
             site.get("condition") == "uncovered"
             and isinstance(binding, str)
-            and any(_str_list(site.get("finding_ids")))
+            and any(str_list(site.get("finding_ids")))
         ):
             violations[provider, binding] += 1
     target_ids = None if targets is None else {t.removeprefix("component:") for t in targets}
@@ -108,18 +109,18 @@ def _interface_evidence(
         component_id = cid.removeprefix("component:")
         if target_ids is not None and component_id not in target_ids:
             continue
-        interfaces = _dict_list(docs.get(component_id, {}).get("provides"))
+        interfaces = dict_list(docs.get(component_id, {}).get("provides"))
         bindings = Counter(
             b
             for iface in interfaces
-            for item in _dict_list(iface.get("operations"))
+            for item in dict_list(iface.get("operations"))
             if isinstance(b := item.get("binding"), str) and b
         )
         for iface in interfaces:
             interface = iface.get("id")
             if not isinstance(interface, str) or not interface:
                 continue
-            for item in _dict_list(iface.get("operations")):
+            for item in dict_list(iface.get("operations")):
                 op = item.get("name")
                 if not isinstance(op, str) or not op:
                     continue
@@ -167,7 +168,7 @@ def _interface_evidence(
     return result
 
 
-_WRITTEN_ACCESS = "written_access"
+WRITTEN_ACCESS = "written_access"
 _SITE_KINDS = ("import_site", "inferred_receiver", "call", "source_call")
 _IMPORT_KINDS = {"import_site", "import", "inferred_receiver"}
 
@@ -250,14 +251,16 @@ def _resolve_target_mod(
         return dst.removeprefix("module:")
     if isinstance(owner := body.get("target_owner"), str) and not owner.startswith("definition:"):
         return owner.removeprefix("module:")
-    if targets := _str_list(body.get("targets")):
+    if targets := str_list(body.get("targets")):
         t0 = targets[0]
         if hit := next((m for m in mod_names if t0 == m or t0.startswith(m + ".")), None):
             return hit
     return body.get("target_name")
 
 
-class _Sites(NamedTuple):
+class ReviewSites(NamedTuple):
+    """The access sites and modules selected for review."""
+
     accesses: list[Row]
     source_modules: set[str]
     provider_modules: set[str] | None
@@ -273,7 +276,7 @@ def _collect_sites(
     component: str,
     direction: _Direction | None,
     scope_only: bool,
-) -> _Sites:
+) -> ReviewSites:
     mod_rows = db.execute(
         "SELECT id,name,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),"
         "json_extract(body,'$.language') "
@@ -309,7 +312,7 @@ def _collect_sites(
     for owned, name in ((c_owned, consumer), (p_owned, provider), (k_owned, component)):
         owned.update(owned_elements(db, [key for key, owner in aliases.items() if owner == name]))
     if (consumer and not c_owned) or (provider and not p_owned) or (component and not k_owned):
-        return _Sites([], set(), None)
+        return ReviewSites([], set(), None)
     rows = _site_rows(db, c_owned, p_owned, k_owned, direction, scope_only)
     elem_ids = {ep for _, s, t, _, _ in rows for ep in (s, t) if isinstance(ep, str)} | {
         str(row[0]) for row in mod_rows
@@ -366,7 +369,7 @@ def _collect_sites(
             continue
         if isinstance(src_mod, str):
             owned_modules.add(src_mod)
-        targets = _str_list(body.get("targets"))
+        targets = str_list(body.get("targets"))
         tname = body.get("target_name") or (targets[0] if targets else None)
         symbol = body.get("symbol")
         if not symbol and isinstance(tname, str):
@@ -380,9 +383,9 @@ def _collect_sites(
             if isinstance(dst_mod, str) and dst_mod and isinstance(symbol, str) and symbol
             else body.get("target_name") or dst_mod or body.get("expression") or ""
         )
-        ev_ids = _str_list(body.get("evidence_ids")) or [
+        ev_ids = str_list(body.get("evidence_ids")) or [
             str(loc["evidence_id"])
-            for loc in _dict_list(body.get("evidence"))
+            for loc in dict_list(body.get("evidence"))
             if isinstance(loc.get("evidence_id"), str)
         ]
         sites.append(
@@ -402,7 +405,7 @@ def _collect_sites(
                 reason=body.get("reason"),
                 evidence_id=ev_ids[0] if ev_ids else None,
                 evidence_ids=ev_ids,
-                locations=_site_locations(body.get("evidence")),
+                locations=site_locations(body.get("evidence")),
             )
         )
     sites.sort(key=_site_sort_key)
@@ -413,7 +416,7 @@ def _collect_sites(
         else None
     )
     rust = frozenset(owner for owner, kinds in languages.items() if kinds == {"rust"})
-    return _Sites(sites, owned_modules, observed, rust)
+    return ReviewSites(sites, owned_modules, observed, rust)
 
 
 def _site_sort_key(site: Row) -> tuple[str, int, int, str, str]:
@@ -430,7 +433,7 @@ def _site_sort_key(site: Row) -> tuple[str, int, int, str, str]:
 
 def _written_accesses(
     db: sqlite3.Connection,
-    observed: _Sites,
+    observed: ReviewSites,
     accesses: list[Row],
     findings: list[Row],
 ) -> tuple[list[Row], list[Row]]:
@@ -453,7 +456,7 @@ def _written_accesses(
             continue
         if row.get("rule") not in rules:
             continue
-        ids = _str_list(row.get("fact_ids"))
+        ids = str_list(row.get("fact_ids"))
         if isinstance(fid := row.get("fact_id"), str):
             ids = [fid]
         if len(ids) != 1 or not ids[0]:
@@ -463,16 +466,16 @@ def _written_accesses(
             if sites[key]["binding"] != (row.get("observed_binding") or ""):
                 raise ValueError(f"conflicting bindings for written access {key}")
             continue
-        locations = _site_locations(row.get("locations"))
+        locations = site_locations(row.get("locations"))
         for place in locations:
             path, line = place["path"], place["line"]
             if isinstance(path, str) and isinstance(line, int):
                 place["reference"] = indexed_location_reference(db, path, line)
-        evidence = _str_list(row.get("evidence"))
+        evidence = str_list(row.get("evidence"))
         sites[key] = dict(
-            relation_id=_key(_WRITTEN_ACCESS, json.dumps(key, separators=(",", ":"))),
+            relation_id=record_key(WRITTEN_ACCESS, json.dumps(key, separators=(",", ":"))),
             fact_id=ids[0],
-            kind=_WRITTEN_ACCESS,
+            kind=WRITTEN_ACCESS,
             source_component=src,
             target_component=dst,
             source_module=row.get("source"),

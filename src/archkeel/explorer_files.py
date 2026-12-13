@@ -16,9 +16,9 @@ from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 
 from .cli.impact_git import open_regular
-from .explorer_call_paths import _CANDIDATE, _RESOLVED
-from .explorer_finding import _is_sha256_text
-from .explorer_records import _COMPLETE, _object, _records, _strings
+from .explorer_call_paths import CANDIDATE, RESOLVED
+from .explorer_finding import is_sha256_text
+from .explorer_records import COMPLETE, _records, record_object, strings
 from .explorer_source import Row, _number, _source_path, _text
 
 # Limit transient text and result memory independently of the snapshot's total input size.
@@ -43,12 +43,12 @@ def store_files(
     )
     db.execute("CREATE TABLE code_file_gap(path TEXT,part TEXT,body TEXT)")
     db.execute("CREATE INDEX file_gaps ON code_file_gap(path,part)")
-    locations = _object(topology.get("locations", {}))
+    locations = record_object(topology.get("locations", {}))
     gapped: set[tuple[object, object]] = set()
     for gap in _records(topology.get("collection_gaps")):
-        evidence = _strings(gap, "evidence")
+        evidence = strings(gap, "evidence")
         for key in evidence or (None,):
-            site = _object(locations[key]) if key in locations else {}
+            site = record_object(locations[key]) if key in locations else {}
             gapped.add((gap.get("part"), site.get("path")))
             detail = gap | site | {"evidence": key}
             db.execute(
@@ -72,7 +72,7 @@ def store_files(
             "count(*) FILTER(WHERE kind='call' AND (target IS NULL OR "
             "coalesce(json_extract(body,'$.resolution'),'') NOT IN (?,?))) "
             "FROM relation WHERE kind IN ('call','import_site') GROUP BY 1,2",
-            (_RESOLVED, _CANDIDATE),
+            (RESOLVED, CANDIDATE),
         )
     }
     coverage = {c.get("part"): c for c in _records(topology.get("coverage"))}
@@ -80,9 +80,9 @@ def store_files(
     for inventory in _records(topology.get("explorer")):
         part = inventory.get("part")
         report = coverage.get(part, {})
-        states = _object(report["states"]) if report.get("states") is not None else {}
+        states = record_object(report["states"]) if report.get("states") is not None else {}
         observed = {_text(f, "path") for f in _records(inventory.get("files"))}
-        selected = set(_strings(report, _SELECTED)) if _SELECTED in report else set()
+        selected = set(strings(report, _SELECTED)) if _SELECTED in report else set()
         for path in observed | selected:
             remaining.discard(path)
             symbols, tests = definitions.get((part, path), (0, 0))
@@ -95,7 +95,7 @@ def store_files(
                 status, reason = _UNSUPPORTED, "unsupported_source"
             elif path not in observed:
                 status, reason = "unknown", "no_file_observation"
-            elif not _is_sha256_text(digest):
+            elif not is_sha256_text(digest):
                 status, reason = "unknown", "no_snapshot_digest"
             elif (part, path) in gapped:
                 status, reason = "partial", "collection_gap"
@@ -105,7 +105,7 @@ def store_files(
                 status, reason = "unknown", "incomplete_inventory"
             elif not _SOURCE_STATES.issubset(states):
                 status, reason = "unknown", "missing_part_coverage"
-            elif any(states[k] != _COMPLETE for k in _SOURCE_STATES):
+            elif any(states[k] != COMPLETE for k in _SOURCE_STATES):
                 status, reason = "partial", "part_coverage_incomplete"
             db.execute(
                 "INSERT INTO code_file VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -113,7 +113,7 @@ def store_files(
                     path,
                     part,
                     inventory.get("language"),
-                    digest if _is_sha256_text(digest) else None,
+                    digest if is_sha256_text(digest) else None,
                     status,
                     reason,
                     states.get("source"),
@@ -130,7 +130,7 @@ def store_files(
         digest = digests[path]
         if digest == _MISSING:
             status, reason = _MISSING, "absent_at_scan"
-        elif not _is_sha256_text(digest):
+        elif not is_sha256_text(digest):
             status, reason = "excluded", "not_regular"
         elif selection_known:
             status, reason = "excluded", "not_selected"
@@ -138,7 +138,7 @@ def store_files(
             status, reason = "unknown", "no_file_observation"
         db.execute(
             "INSERT INTO code_file(path,digest,status,reason) VALUES (?,?,?,?)",
-            (path, digest if _is_sha256_text(digest) else None, status, reason),
+            (path, digest if is_sha256_text(digest) else None, status, reason),
         )
     db.execute("CREATE INDEX code_files_by_path ON code_file(path,part)")
 
@@ -243,7 +243,7 @@ def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:
 
 def read_snapshot_bytes(root: Path, path: str, digest: str | None) -> bytes | None:
     """Read an admitted regular file. Missing receipts and oversized inputs prove no content."""
-    if not _is_sha256_text(digest):
+    if not is_sha256_text(digest):
         return None
     file = _source_path(root, path)
     info = file.lstat()

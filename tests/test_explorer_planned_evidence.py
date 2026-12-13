@@ -212,7 +212,7 @@ def test_nested_component_does_not_inherit_owner(db):
 
 
 def test_other_part_definition_does_not_close_provider_plan(db):
-    from archkeel.explorer_map_relations import _collect_planned
+    from archkeel.explorer_map_relations import collect_planned
 
     module = 'module@["second","pkg.mod"]'
     key = 'definition@["second","DEF-2"]'
@@ -240,7 +240,7 @@ def test_other_part_definition_does_not_close_provider_plan(db):
         (key, "pkg.mod.run", "function", module, json.dumps(body)),
     )
     components = {"component:provider": {"name": "provider", "planned_public": ["pkg.mod:run"]}}
-    planned = _collect_planned(db, components, {}, [], "", "provider", "", None, True)
+    planned = collect_planned(db, components, {}, [], "", "provider", "", None, True)
     assert len(planned) == 1
     assert planned[0]["condition"] == "planned_unobserved"
     assert planned[0]["observed_implementation"] is None

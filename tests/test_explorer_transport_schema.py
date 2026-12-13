@@ -13,7 +13,7 @@ import pytest
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_map_nodes import MapNode, StructuralKind
-from archkeel.explorer_map_relations import _ScopedEdge
+from archkeel.explorer_map_relations import ScopedEdge
 from archkeel.explorer_queries import populate, query
 
 SCHEMA = json.loads(
@@ -138,7 +138,7 @@ def test_a_structural_node_or_edge_never_carries_a_removed_key(tmp_path: Path) -
 
 def test_the_declared_keys_of_the_python_types_equal_the_schema() -> None:
     definitions = SCHEMA["definitions"]
-    for typed, name in ((MapNode, "MapItem"), (_ScopedEdge, "MapEdge")):
+    for typed, name in ((MapNode, "MapItem"), (ScopedEdge, "MapEdge")):
         schema = definitions[name]
         assert set(typed.__annotations__) == set(schema["properties"]), name
         assert typed.__required_keys__ == set(schema["required"]), name
