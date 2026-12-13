@@ -120,6 +120,7 @@ def _build_drilldown(
     shown_accesses: int,
     next_cursor: str | None,
     scope_params: Row,
+    continuation: bool,
 ) -> Row:
     review_args: Row = {k: v for k, v in scope_params.items() if v not in ("", False, None)}
     pair_args: Row = {
@@ -161,7 +162,15 @@ def _build_drilldown(
                     "provider and interface_operation for each exact definition evidence."
                 )
             if key is _Bucket.PROVIDER_PUBLIC_MODULES:
-                entry["note"] = "The contract does not include observed module status."
+                entry["note"] = (
+                    "Observed module status is on the first page. Repeat the query without cursor."
+                    if continuation
+                    else "The contract does not include observed module status."
+                )
+                if continuation:
+                    entry["limitation"] = (
+                        "The first page can also omit module status under the response size limit."
+                    )
             drilldown[key.value] = entry
     unres_init = initial_totals[_Bucket.UNRESOLVED_SITES]
     unres_cur = len(_bucket_items(answer, _Bucket.UNRESOLVED_SITES))
@@ -238,6 +247,7 @@ def _refresh_metadata(
         shown_accesses=shown,
         next_cursor=next_cursor,
         scope_params=scope_params,
+        continuation=offset > 0,
     )
     if drilldown:
         answer["drilldown"] = drilldown
@@ -445,6 +455,11 @@ def fit_review_answer(
         for key in _FALLBACK_BUCKETS:
             if _bucket_items(answer, key):
                 answer[key.value] = []
+                if (
+                    key is _Bucket.INTERFACE_IMPLEMENTATIONS
+                    and "interface_operation_status" in answer
+                ):
+                    answer["interface_operation_status"] = "omitted"
                 trimmed = True
     _refresh_metadata(
         answer,

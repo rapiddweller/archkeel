@@ -13,3 +13,5 @@ response bound. A single oversized item can still prevent a bounded answer.
 `tests/test_explorer_review_budget.py` checks 255 accesses, large provider metadata, page
 counts, byte limits, drilldown totals and cursor continuity. Contract reads do not reproduce
 the observed status of a public module; the first review page retains the available status.
+The first page can also omit status under the size limit. Continuation drilldowns state this limit.
+When a continuation omits interface evidence, its operation status is `omitted`.
