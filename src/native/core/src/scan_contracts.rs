@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 use archkeel_collect::{
     ContractDirectories, ContractFiles, Identity, LanguagePrepared, PhaseClock, PrepareError,
-    Refusal, RefusalKind, Scanned, MIGRATION_HINT,
+    Refusal, RefusalKind, Scanned,
 };
 use archkeel_contract::policy::{
     assemble_directory_tree, ReadFailure, TreeError, TreeReader, NODE_FILE,
@@ -90,7 +90,7 @@ impl TreeReader for RootCapturingReader<'_> {
 
 fn format_assembly_error(error: TreeError, root_bytes: Option<Vec<u8>>) -> String {
     if matches!(error, TreeError::MissingRoot) {
-        return format!("the core cannot read the contract {NODE_FILE}; {MIGRATION_HINT}");
+        return format!("the core cannot read the contract {NODE_FILE}");
     }
     if root_bytes.as_deref().is_some_and(contract::is_flat) {
         return format!(

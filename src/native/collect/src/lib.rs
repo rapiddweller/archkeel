@@ -75,9 +75,7 @@ pub use crate::phase_clock::PhaseClock;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{Refusal, RefusalKind};
-pub use crate::repository::{
-    ContractDirectories, ContractFiles, DirectoryReadError, Over, MIGRATION_HINT,
-};
+pub use crate::repository::{ContractDirectories, ContractFiles, DirectoryReadError, Over};
 pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
