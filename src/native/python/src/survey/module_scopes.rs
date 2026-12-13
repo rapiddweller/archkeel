@@ -17,6 +17,8 @@ use std::collections::{HashMap, HashSet};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Comprehension, ExceptHandler, Expr, Parameters, Pattern, Stmt};
 
+use super::module_names::{nonlocal_names, parameter_names, private};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     Module,
@@ -39,6 +41,8 @@ pub(super) struct Scope {
     nonlocal: HashSet<String>,
     /// The first parameter of a function that no decorator wraps: the receiver of a method.
     receiver: Option<String>,
+    /// The locals that only one `name = Class(...)` binds: a fresh instance, or no value.
+    constructed: HashMap<String, String>,
     /// `None`: a class whose instances only run the code of this scan when an attribute is written;
     /// else the reason that its own state is not proven.
     unproven: Option<&'static str>,
@@ -63,6 +67,9 @@ impl Scope {
         let mut binds = Binds::default();
         for stmt in body {
             binds.visit_stmt(stmt);
+        }
+        if kind == Kind::Function && !binds.built.is_empty() {
+            binds.rebound = nonlocal_names(body);
         }
         if let Some(parameters) = parameters {
             let names: Vec<_> = parameter_names(parameters).collect();
@@ -208,6 +215,17 @@ pub(super) fn own_state_receiver(stack: &[Scope], name: &str) -> bool {
         && !method.imported.contains_key("*")
 }
 
+/// The class that `name` is a fresh instance of: the innermost scope is a function and only one
+/// `name = Class(...)` binds `name` (AD-3647). No inner scope binds the class name. The caller
+/// decides if the class is constructible.
+pub(super) fn constructed_class<'a>(stack: &'a [Scope], name: &str) -> Option<&'a str> {
+    let [_, .., function] = stack else {
+        return None;
+    };
+    let class = function.constructed.get(name)?;
+    (!stack[1..].iter().any(|scope| scope.binds(class))).then_some(class.as_str())
+}
+
 /// The reason that a write on `name` is no own state, when `name` is the receiver of a method of a class
 /// whose own state is not proven.
 pub(super) fn own_state_cause(stack: &[Scope], name: &str) -> Option<&'static str> {
@@ -259,17 +277,6 @@ fn owner(stack: &[Scope], name: &str) -> Option<usize> {
     None
 }
 
-fn parameter_names(parameters: &Parameters) -> impl Iterator<Item = String> + '_ {
-    let plain = (parameters.posonlyargs.iter())
-        .chain(&parameters.args)
-        .chain(&parameters.kwonlyargs)
-        .map(|p| p.parameter.name.to_string());
-    let star = (parameters.vararg.iter())
-        .chain(&parameters.kwarg)
-        .map(|p| p.name.to_string());
-    plain.chain(star)
-}
-
 /// The names that the statements of one scope bind; a nested scope is not read.
 #[derive(Default)]
 struct Binds {
@@ -281,11 +288,46 @@ struct Binds {
     object_bases: HashSet<String>,
     global: HashSet<String>,
     nonlocal: HashSet<String>,
+    /// How often a non-import form binds each name.
+    stores: HashMap<String, usize>,
+    built: HashMap<String, String>,
+    /// The names that a nested function names in `nonlocal`.
+    rebound: HashSet<String>,
 }
 
 impl Binds {
+    fn bind(&mut self, name: &str) {
+        self.other.insert(name.to_owned());
+        self.assigned.insert(name.to_owned());
+        *self.stores.entry(name.to_owned()).or_default() += 1;
+    }
+
     fn scope(self, kind: Kind) -> Scope {
+        // One private spelling in the scope can name any other local of it.
+        let spelled = (self.stores.keys().chain(&self.global).chain(&self.nonlocal)).chain(
+            self.imported
+                .keys()
+                .chain(&self.rebound)
+                .chain(&self.parameters),
+        );
+        let mangled = spelled.into_iter().any(|name| private(name));
+        let constructed = self
+            .built
+            .into_iter()
+            .filter(|(name, class)| {
+                kind == Kind::Function
+                    && !mangled
+                    && !private(class)
+                    && self.stores.get(name) == Some(&1)
+                    && !self.imported.contains_key(name)
+                    && !self.parameters.contains(name)
+                    && !self.global.contains(name)
+                    && !self.nonlocal.contains(name)
+                    && !self.rebound.contains(name)
+            })
+            .collect();
         Scope {
+            constructed,
             kind,
             imported: self.imported,
             other: self.other,
@@ -306,6 +348,7 @@ impl<'a> Visitor<'a> for Binds {
         match stmt {
             Stmt::FunctionDef(node) => {
                 self.other.insert(node.name.to_string());
+                *self.stores.entry(node.name.to_string()).or_default() += 1;
                 if !self.local.insert(node.name.to_string()) || !node.decorator_list.is_empty() {
                     self.assigned.insert(node.name.to_string());
                 }
@@ -322,6 +365,7 @@ impl<'a> Visitor<'a> for Binds {
             }
             Stmt::ClassDef(node) => {
                 self.other.insert(node.name.to_string());
+                *self.stores.entry(node.name.to_string()).or_default() += 1;
                 if node.arguments.as_ref().is_some_and(|arguments| {
                     matches!(arguments.args.as_slice(), [Expr::Name(name)] if name.id.as_str() == "object")
                 }) {
@@ -372,6 +416,17 @@ impl<'a> Visitor<'a> for Binds {
                     );
                 }
             }
+            Stmt::Assign(node) => {
+                let class = node
+                    .value
+                    .as_call_expr()
+                    .and_then(|call| call.func.as_name_expr());
+                if let ([Expr::Name(target)], Some(class)) = (node.targets.as_slice(), class) {
+                    self.built
+                        .insert(target.id.to_string(), class.id.to_string());
+                }
+                visitor::walk_stmt(self, stmt);
+            }
             Stmt::Global(node) => self
                 .global
                 .extend(node.names.iter().map(ToString::to_string)),
@@ -385,10 +440,7 @@ impl<'a> Visitor<'a> for Binds {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Name(node) if !node.ctx.is_load() => {
-                self.other.insert(node.id.to_string());
-                self.assigned.insert(node.id.to_string());
-            }
+            Expr::Name(node) if !node.ctx.is_load() => self.bind(node.id.as_str()),
             Expr::Lambda(node) => {
                 if let Some(parameters) = &node.parameters {
                     self.visit_parameters(parameters);
@@ -396,8 +448,7 @@ impl<'a> Visitor<'a> for Binds {
             }
             // A comprehension binds its targets; a walrus in it binds in this scope.
             Expr::ListComp(_) | Expr::SetComp(_) | Expr::DictComp(_) | Expr::Generator(_) => {
-                let mut walrus = Walrus(&mut self.other, &mut self.assigned);
-                walrus.visit_expr(expr);
+                Walrus(self).visit_expr(expr);
             }
             _ => visitor::walk_expr(self, expr),
         }
@@ -405,10 +456,9 @@ impl<'a> Visitor<'a> for Binds {
 
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
         let ExceptHandler::ExceptHandler(node) = handler;
-        self.other
-            .extend(node.name.as_ref().map(ToString::to_string));
-        self.assigned
-            .extend(node.name.as_ref().map(ToString::to_string));
+        if let Some(name) = &node.name {
+            self.bind(name.as_str());
+        }
         visitor::walk_except_handler(self, handler);
     }
 
@@ -419,14 +469,15 @@ impl<'a> Visitor<'a> for Binds {
             Pattern::MatchMapping(node) => node.rest.as_ref(),
             _ => None,
         };
-        self.other.extend(name.map(ToString::to_string));
-        self.assigned.extend(name.map(ToString::to_string));
+        if let Some(name) = name {
+            self.bind(name.as_str());
+        }
         visitor::walk_pattern(self, pattern);
     }
 }
 
 /// The walrus targets of a comprehension, which bind in the enclosing scope.
-struct Walrus<'s>(&'s mut HashSet<String>, &'s mut HashSet<String>);
+struct Walrus<'s>(&'s mut Binds);
 
 impl<'a> Visitor<'a> for Walrus<'_> {
     fn visit_expr(&mut self, expr: &'a Expr) {
@@ -438,8 +489,7 @@ impl<'a> Visitor<'a> for Walrus<'_> {
             }
             Expr::Named(node) => {
                 if let Expr::Name(target) = &*node.target {
-                    self.0.insert(target.id.to_string());
-                    self.1.insert(target.id.to_string());
+                    self.0.bind(target.id.as_str());
                 }
                 self.visit_expr(&node.value);
             }

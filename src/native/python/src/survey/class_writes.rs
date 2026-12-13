@@ -104,6 +104,12 @@ impl ClassWrites {
         writes
     }
 
+    /// True when code runs from a text or changes a module namespace (`globals()[k] = v`): any
+    /// name of the module, a class among them, can get another value.
+    pub(crate) fn opens_namespace(&self) -> bool {
+        self.any || self.namespace
+    }
+
     /// True when a class namespace can get `name` after the class statement.
     pub(crate) fn can_write(&self, name: &str) -> bool {
         self.any || self.names.contains(name)

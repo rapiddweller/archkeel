@@ -29,6 +29,7 @@ use ruff_python_ast::visitor::Visitor;
 
 use super::binders::Binders;
 use super::bound::Bound;
+use super::class_writes::ClassWrites;
 use super::imports::Collected;
 use super::module_scopes::{Kind, Scope};
 use super::uses_scan::Scan;
@@ -220,6 +221,12 @@ fn read(
         scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
         assignment_target: None,
         bounded_classes: Default::default(),
+        constructible_classes: Default::default(),
+        class_writes: {
+            let mut writes = ClassWrites::default();
+            writes.add(&module.tree);
+            writes
+        },
     }
     .visit_body(&module.tree.body);
 }
