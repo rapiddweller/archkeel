@@ -114,11 +114,8 @@ fn the_producer_gives_facts_for_the_native_workspace() {
     let mut features = Vec::new();
     for package in metadata["packages"].as_array().unwrap() {
         let name = package["name"].as_str().unwrap();
-        for feature in package["features"].as_object().unwrap().keys() {
-            if feature != "default" {
-                features.push((name, feature));
-            }
-        }
+        let declared = package["features"].as_object().unwrap().keys();
+        features.extend(declared.filter(|f| *f != "default").map(|f| (name, f)));
     }
     features.sort_unstable();
     let names: Vec<_> = made.runs.iter().map(|run| run.config.cfg_name()).collect();
