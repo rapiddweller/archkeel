@@ -84,8 +84,8 @@ impl FileDeclarations<'_, '_> {
         let mut classes = HashMap::new();
         let mut tests = HashMap::<_, Vec<usize>>::new();
         let index = self.project.mode == Mode::CodeIndex;
-        let mut stack = vec![(self.source.as_node(), None, None)];
-        while let Some((node, caller, outer)) = stack.pop() {
+        let mut stack = vec![(self.source.as_node(), None, None, None)];
+        while let Some((node, caller, outer, lexical)) = stack.pop() {
             if self.project.context.is_canceled() {
                 return Err("TypeScript declaration collection timed out".into());
             }
@@ -94,7 +94,14 @@ impl FileDeclarations<'_, '_> {
             } else {
                 None
             };
-            let owner = self.publish_selected(node, label, &exports, &classes)?;
+            let owner = self.publish_selected(node, label, &exports, &classes, lexical)?;
+            // A declaration in a function body keeps that function as its owner. It must not
+            // become a module-level symbol.
+            let lexical = owner
+                .as_ref()
+                .filter(|_| tsrs_ast::is_function_like_declaration(node))
+                .map(|(row, _, _)| *row)
+                .or(lexical);
             if let (Some((row, _, _)), Some(label)) = (&owner, label) {
                 tests.entry(label).or_default().push(*row);
             }
@@ -127,7 +134,7 @@ impl FileDeclarations<'_, '_> {
             children.reverse();
             stack.extend(children.into_iter().map(|child| {
                 let scope = child_scope(node, child, caller, outer, owner);
-                (child, scope, caller)
+                (child, scope, caller, lexical)
             }));
         }
         for &row in tests.values().filter(|rows| rows.len() > 1).flatten() {
@@ -148,6 +155,7 @@ impl FileDeclarations<'_, '_> {
         label: Option<&str>,
         exports: &HashSet<P<Symbol>>,
         classes: &HashMap<P<Node>, usize>,
+        lexical: Option<usize>,
     ) -> Result<Option<(usize, P<Node>, Place)>> {
         let index = self.project.mode == Mode::CodeIndex;
         let Some(identity) = Selected::of(node, index) else {
@@ -167,7 +175,11 @@ impl FileDeclarations<'_, '_> {
         if member && parent.is_none() {
             return Ok(None);
         }
-        let parent = parent.filter(|_| member);
+        let parent = if member {
+            parent
+        } else {
+            lexical.and_then(|row| self.output.symbols.get(row))
+        };
         let (parent, parent_export) = (
             parent.map(|row| row.declaration.clone()),
             parent.is_none_or(|row| row.exported),

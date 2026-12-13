@@ -349,3 +349,7 @@ mod tests;
 #[cfg(test)]
 #[path = "signature_annotation_ts_eval_tests.rs"]
 mod eval_tests;
+
+#[cfg(test)]
+#[path = "signature_nested_ts_eval_tests.rs"]
+mod nested_eval_tests;
