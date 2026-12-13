@@ -11,15 +11,16 @@ use tsrs_ast::{
 };
 use tsrs_core::{P, tspath};
 use tsrs_module::{DefaultResolver, ResolvedModule, Resolver};
+use tsrs_vfs::FS;
 
 use crate::compiler::inputs::{Result, relative};
 use crate::compiler::location::{Gap, Place, site};
 use crate::compiler::project::Project;
 
 use super::loader;
-use super::model::Form;
 use super::resolution::{builtin, implementation, installed, resolve};
 use super::written::{LoaderBindings, Observation, Reference, references};
+use crate::imports::Form;
 
 const MAX_FILES: usize = 20_000;
 
@@ -457,7 +458,7 @@ fn link(
     let Some(file) = file else {
         return Some(format!("unresolved module {specifier}"));
     };
-    let actual = project.program.host().fs().realpath(file);
+    let actual = project.inputs.realpath(file);
     if !installed(file) || !actual.is_empty() && !installed(&actual) {
         return Some(relative(if actual.is_empty() { file } else { &actual }).to_owned());
     }

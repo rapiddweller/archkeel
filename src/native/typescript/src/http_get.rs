@@ -6,17 +6,16 @@
 
 use archkeel_facts::envelope::{Evidence, HttpGet};
 use archkeel_facts::{Record, SymbolFact};
-use serde::Deserialize;
+use serde::Serialize;
 
 use crate::records::Place;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize)]
 pub(crate) struct Observation {
-    caller: String,
-    call: Place,
-    import: Place,
-    url: Option<String>,
+    pub(crate) caller: String,
+    pub(crate) call: Place,
+    pub(crate) import: Place,
+    pub(crate) url: Option<String>,
 }
 
 pub(crate) fn record(

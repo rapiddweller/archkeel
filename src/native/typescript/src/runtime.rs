@@ -7,26 +7,24 @@
 use archkeel_facts::data::{GapEffect, OperationAnchor, RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::Evidence;
 use archkeel_facts::{GapFact, Record};
-use serde::Deserialize;
+use serde::Serialize;
 
 use crate::http_get::Observation;
 use crate::records::Place;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Default, Serialize)]
 pub(crate) struct Runtime {
     pub(crate) effects: Vec<Effect>,
     pub(crate) http_gets: Vec<Observation>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize)]
 pub(crate) struct Operation {
     pub(crate) place: Place,
-    expression: String,
-    items: Vec<(String, String)>,
-    start: usize,
-    end: usize,
+    pub(crate) expression: String,
+    pub(crate) items: Vec<(String, String)>,
+    pub(crate) start: u32,
+    pub(crate) end: u32,
 }
 
 impl Operation {
@@ -41,17 +39,16 @@ impl Operation {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize)]
 pub(crate) struct Effect {
-    kind: Kind,
+    pub(crate) kind: Kind,
     pub(crate) operation: Operation,
     pub(crate) exact: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Kind {
+pub(crate) enum Kind {
     Write,
     Dynamic,
     Export,

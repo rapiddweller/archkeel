@@ -12,12 +12,13 @@ use tsrs_ast::{
 };
 use tsrs_checker::Checker;
 use tsrs_core::P;
+use tsrs_vfs::FS;
 
 use crate::compiler::inputs::relative;
 use crate::compiler::project::Project;
 
-use super::model::Hop;
 use super::resolution::{in_project, installed};
+use crate::imports::Hop;
 
 struct Module {
     exports: BTreeMap<&'static str, P<Symbol>>,
@@ -100,7 +101,7 @@ impl<'a, 'p> Routes<'a, 'p> {
         };
         let file = resolved.resolved_file_name;
         if resolved.is_external_library_import {
-            let actual = program.host().fs().realpath(file);
+            let actual = self.project.inputs.realpath(file);
             return if installed(&actual) {
                 Link::External
             } else {

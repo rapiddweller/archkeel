@@ -16,64 +16,13 @@ use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::Snapshot;
 use archkeel_snapshot::paths::{join, within};
 use archkeel_wire::stream::Head;
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::de::DeserializeOwned;
 
-use crate::imports::Import;
 use crate::page_loads::{self, Pages};
 use crate::records::{self, Plan};
 use crate::runtime::Runtime;
 use crate::{compiler, runtime, test_sources};
-
-#[derive(Deserialize)]
-struct Measured {
-    path: String,
-    sha256: String,
-}
-
-#[derive(Deserialize)]
-struct Source {
-    path: String,
-    imports: Vec<Import>,
-    runtime: Runtime,
-}
-
-#[derive(Deserialize)]
-struct Position {
-    file: String,
-    line: i64,
-    column: Option<i64>,
-    end_line: Option<i64>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Kind {
-    Collection,
-    Resolution,
-}
-
-#[derive(Deserialize)]
-struct Problem {
-    kind: Kind,
-    reason: String,
-    at: Option<Position>,
-}
-
-#[derive(Deserialize)]
-struct Scan {
-    files: Vec<Source>,
-    installed_sources: Vec<String>,
-    gaps: Vec<Problem>,
-    pages: Pages,
-    bundler: bool,
-}
-
-#[derive(Deserialize)]
-struct Output<D> {
-    scan: Scan,
-    inputs: Vec<Measured>,
-    declarations: D,
-}
+use compiler::{Input as Measured, Problem, ProblemKind as Kind, Scan};
 
 pub(crate) struct Collected<D> {
     pub head: Head,
@@ -258,13 +207,7 @@ fn positioned(
         .ok()
         .and_then(|n| lines.get(n))
         .map_or("", String::as_str);
-    let row = Evidence::at(
-        &at.file,
-        at.line,
-        at.end_line.unwrap_or(at.line),
-        at.column.unwrap_or(0),
-        excerpt.trim(),
-    );
+    let row = Evidence::at(&at.file, at.line, at.end_line, at.column, excerpt.trim());
     let fact = match problem.kind {
         Kind::Collection => GapFact::collection(&problem.reason, &module),
         Kind::Resolution => GapFact::resolution(&problem.reason, &module),
@@ -294,13 +237,15 @@ fn observe<D: DeserializeOwned>(
         assembly: request.resolver.assembly.clone(),
         bundler: request.resolver.bundler,
     };
-    let bytes = compiler::run(request, scope, exports, inventory)?;
-    let Output {
+    let compiler::Output {
         scan,
         inputs,
         declarations,
-    } = serde_json::from_slice(&bytes).map_err(|e| format!("invalid compiler output: {e}"))?;
+    } = compiler::run(request, scope, exports, inventory)?;
     verify(snapshot, sources, inputs)?;
+    let declarations =
+        serde_json::from_value(serde_json::to_value(declarations).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("invalid compiler output: {e}"))?;
     Ok((scan, declarations))
 }
 

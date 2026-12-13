@@ -7,26 +7,12 @@
 use super::script::inspect;
 use crate::compiler::inputs::Result;
 use crate::compiler::project::Project;
-use crate::compiler::runtime::Effect;
 use crate::page_loads::{PageInput, PageState as State, ScriptCode as Code};
 use archkeel_facts::request::TypeScriptAssembly as AssemblyRequest;
-use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use crate::assembly::Manifest;
-
-#[derive(Serialize)]
-pub(super) struct Assembly {
-    complete: bool,
-    fragments: BTreeMap<String, Fragment>,
-}
-
-#[derive(Serialize)]
-struct Fragment {
-    standalone: bool,
-    effects: Vec<Effect>,
-}
+use crate::assembly::{Assembly, Fragment, Manifest};
 
 struct Part<'a> {
     name: &'a str,

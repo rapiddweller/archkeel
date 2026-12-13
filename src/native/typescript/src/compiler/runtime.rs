@@ -17,7 +17,6 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use serde::Serialize;
 use tsrs_ast::{
     Kind, ModifierFlags, Node, SourceFile, get_combined_modifier_flags, is_declaration_name,
     is_external_module, is_function_like,
@@ -30,19 +29,13 @@ use crate::compiler::inputs::Result;
 use crate::compiler::location::text;
 use crate::compiler::project::Project;
 
+use crate::runtime::Kind as EffectKind;
+pub(in crate::compiler) use crate::runtime::{Effect, Runtime};
 use bindings::{Bindings, Eval, is_fresh};
-pub(in crate::compiler) use effects::Effect;
-use effects::{Access, EffectKind, Facts, Host, Opacity, Read, Site};
-use http::HttpGet;
-pub(in crate::compiler) use operation::{Operation, describe_operation};
+use effects::{Access, Facts, Host, Opacity, Read, Site};
+pub(in crate::compiler) use operation::describe_operation;
 use syntax::{identifier, member, of_kind, receiver, unwrap};
 use writes::{Write, assignment};
-
-#[derive(Default, Serialize)]
-pub(in crate::compiler) struct Runtime {
-    effects: Vec<Effect>,
-    http_gets: Vec<HttpGet>,
-}
 
 pub(in crate::compiler) struct PageRuntime {
     pub(in crate::compiler) valid: bool,

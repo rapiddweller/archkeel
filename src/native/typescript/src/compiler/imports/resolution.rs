@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use tsrs_ast::{Node, SourceFile, SourceFileMetaData};
-use tsrs_compiler::{CompilerHost, Program};
+use tsrs_compiler::Program;
 use tsrs_core::{
     ModuleKind, ModuleResolutionKind, P, ResolutionMode, Tristate, node_core_modules, tspath,
 };
@@ -17,32 +17,32 @@ use tsrs_module::{
 };
 use tsrs_vfs::FS;
 
-use crate::compiler::inputs::{Result, relative};
+use crate::compiler::inputs::{ROOT, Result, relative};
 use crate::compiler::location::{Gap, Place};
 use crate::compiler::project::Project;
 
-use super::model::{Form, Target};
 use super::written::Reference;
+use crate::imports::{Form, Resolution as Target};
 
-pub(super) struct Host<'a>(pub &'a dyn CompilerHost);
+pub(super) struct Host<F: FS>(pub F);
 
-impl ResolutionHost for Host<'_> {
+impl<F: FS> ResolutionHost for Host<F> {
     fn fs(&self) -> &dyn FS {
-        self.0.fs()
+        &self.0
     }
 
     fn get_current_directory(&self) -> &str {
-        self.0.get_current_directory()
+        ROOT
     }
 }
 
-pub(super) fn fallback<'a>(program: &Program, host: &'a Host<'_>) -> DefaultResolver<'a> {
+pub(super) fn fallback<'a>(program: &Program, host: &'a Host<impl FS>) -> DefaultResolver<'a> {
     tsrs_module::new_resolver(ResolverOptions::new(host, program.options()))
 }
 
 pub(super) fn implementation_resolver<'a>(
     program: &Program,
-    host: &'a Host<'_>,
+    host: &'a Host<impl FS>,
 ) -> DefaultResolver<'a> {
     // The compiler can resolve the implementation conditions without a declaration target.
     let mut options = program.options().get().clone();
@@ -148,9 +148,7 @@ pub(super) fn in_project(root: &str, file: &str) -> bool {
         .is_some_and(|tail| tail.starts_with('/') && tail.len() > 1)
 }
 
-pub(super) fn installed(file: &str) -> bool {
-    file.split('/').any(|part| part == "node_modules")
-}
+pub(super) use crate::compiler::inputs::installed;
 
 fn installed_package(is_external: bool, pkg: &str, original: &str, file: &str) -> Option<String> {
     if !is_external {
@@ -288,7 +286,7 @@ impl WrittenTarget<'_> {
         gaps: &mut Vec<Gap>,
     ) -> (Target, Option<&'static str>) {
         let file = resolved.resolved_file_name;
-        let actual = project.program.host().fs().realpath(file);
+        let actual = project.inputs.realpath(file);
         if !actual.is_empty() && !installed(&actual) {
             return (
                 self.unresolved(
@@ -375,7 +373,7 @@ impl WrittenTarget<'_> {
         let exact = self.path(specifier);
         if resolved.resolved_file_name != exact
             && extension_is(specifier, &["js", "cjs", "mjs", "jsx"])
-            && project.program.host().fs().file_exists(&exact)
+            && project.inputs.file_exists(&exact)
         {
             return Ok(Some(format!(
                 "Written runtime file differs from compiler target: {specifier}"
@@ -396,9 +394,7 @@ impl WrittenTarget<'_> {
         }
         let metadata = tspath::combine_paths(&exact, &["package.json"]);
         Ok(project
-            .program
-            .host()
-            .fs()
+            .inputs
             .file_exists(&metadata)
             .then(|| format!("Local directory runtime metadata is not proven: {specifier}")))
     }
@@ -422,7 +418,7 @@ impl WrittenTarget<'_> {
             return Ok(false);
         }
         // A matched path must still lead to this file with competing aliases disabled.
-        let host = Host(program.host().as_ref());
+        let host = Host(tsrs_vfs::bundled::wrap_fs(project.inputs.clone()));
         let mut options = original.get().clone();
         options.paths_base_path = options.get_paths_base_path(host.get_current_directory());
         options.resolve_package_json_exports = Tristate::False;
@@ -445,8 +441,7 @@ impl WrittenTarget<'_> {
             return false;
         }
         let path = self.path(specifier);
-        in_project(crate::compiler::inputs::ROOT, &path)
-            && project.program.host().fs().file_exists(&path)
+        in_project(crate::compiler::inputs::ROOT, &path) && project.inputs.file_exists(&path)
     }
 
     fn path(&self, specifier: &str) -> String {

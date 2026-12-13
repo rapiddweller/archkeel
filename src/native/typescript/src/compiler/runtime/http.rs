@@ -4,25 +4,17 @@
 
 //! Measure bounded GET calls through one compiler-proven Node import.
 
-use serde::Serialize;
 use tsrs_ast::{Kind, Node, SourceFile, Symbol};
 use tsrs_checker::Checker;
 use tsrs_core::P;
 
 use crate::compiler::inputs::Result;
-use crate::compiler::location::{Place, site};
+use crate::compiler::location::site;
+use crate::http_get::Observation;
 
 use super::syntax::of_kind;
 
-#[derive(Serialize)]
-pub(super) struct HttpGet {
-    caller: &'static str,
-    call: Place,
-    import: Place,
-    url: Option<&'static str>,
-}
-
-pub(super) fn collect(checker: &mut Checker, source: P<SourceFile>) -> Result<Vec<HttpGet>> {
+pub(super) fn collect(checker: &mut Checker, source: P<SourceFile>) -> Result<Vec<Observation>> {
     let [statement, functions @ ..] = source.statements().nodes() else {
         return Ok(Vec::new());
     };
@@ -47,11 +39,11 @@ pub(super) fn collect(checker: &mut Checker, source: P<SourceFile>) -> Result<Ve
             }
             _ => None,
         };
-        observations.push(HttpGet {
-            caller,
+        observations.push(Observation {
+            caller: caller.to_owned(),
             call: site(call)?,
             import: site(*statement)?,
-            url,
+            url: url.map(str::to_owned),
         });
     }
     Ok(observations)

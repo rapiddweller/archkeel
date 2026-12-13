@@ -4,7 +4,9 @@
 
 //! Load the measured project and let the compiler select and resolve its inputs.
 
-use super::inputs::{Inputs, Mode, ROOT, Request, Result, Scope, relative};
+use super::inputs::{
+    Inputs, Mode, ROOT, Request, Result, Scope, installed as is_installed, relative,
+};
 use super::location::{Gap, diagnostic};
 use archkeel_snapshot::{
     paths::{join, within},
@@ -37,7 +39,7 @@ pub(super) struct Project<'a> {
 
 impl Project<'_> {
     pub(super) fn identity(&self, name: &str) -> String {
-        let real = self.program.host().fs().realpath(&format!("{ROOT}/{name}"));
+        let real = self.inputs.realpath(&format!("{ROOT}/{name}"));
         relative(&real).to_owned()
     }
     pub(super) fn page_text(&self, name: &str) -> Option<String> {
@@ -58,7 +60,7 @@ impl ParseConfigHost for Inputs {
 }
 
 pub(in crate::compiler) fn in_project(file: &str) -> bool {
-    file.starts_with("/work/") && !file.split('/').any(|part| part == "node_modules")
+    file.starts_with("/work/") && !is_installed(file)
 }
 
 impl Scope {
@@ -149,7 +151,7 @@ pub(super) fn compile<'a>(
         if !scope.contains(file) {
             continue;
         }
-        if file.split('/').any(|s| s == "node_modules") {
+        if is_installed(file) {
             installed.insert(relative(file).to_owned());
             continue;
         }
@@ -218,9 +220,7 @@ fn configure(
     installed.extend(
         line.file_names()
             .iter()
-            .filter(|file| {
-                scope.contains(file) && file.split('/').any(|part| part == "node_modules")
-            })
+            .filter(|file| scope.contains(file) && is_installed(file))
             .map(|file| relative(file).to_owned()),
     );
     let configured: BTreeSet<_> = roots.iter().map(String::as_str).collect();

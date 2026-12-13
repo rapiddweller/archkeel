@@ -10,7 +10,7 @@ use tsrs_ast::{Kind, Node, NodeFlags, SourceFile, is_string_literal_like};
 use tsrs_core::P;
 
 use super::loader;
-use super::model::Form;
+use crate::imports::Form;
 
 pub(super) struct Binding {
     pub symbol: Option<&'static str>,

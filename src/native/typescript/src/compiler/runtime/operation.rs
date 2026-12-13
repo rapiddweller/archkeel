@@ -4,22 +4,12 @@
 
 //! Keep the written item names and expression used in runtime anchors.
 
-use serde::Serialize;
 use tsrs_ast::{Kind, Node, get_source_file_of_node};
 use tsrs_core::P;
-use tsrs_scanner::get_token_pos_of_node;
 
 use crate::compiler::inputs::Result;
-use crate::compiler::location::{Place, site_range, text};
-
-#[derive(Serialize)]
-pub(in crate::compiler) struct Operation {
-    pub(in crate::compiler) place: Place,
-    expression: String,
-    items: Vec<(&'static str, String)>,
-    pub(in crate::compiler) start: u32,
-    pub(in crate::compiler) end: u32,
-}
+use crate::compiler::location::{site_range, span, text};
+use crate::runtime::Operation;
 
 pub(in crate::compiler) fn describe_operation(node: P<Node>) -> Result<Operation> {
     let source = get_source_file_of_node(node).ok_or("runtime operation has no source")?;
@@ -40,17 +30,10 @@ pub(in crate::compiler) fn describe_operation(node: P<Node>) -> Result<Operation
             None if item.kind() == Kind::Constructor => "constructor".to_owned(),
             None => String::new(),
         };
-        items.push((kind, name));
+        items.push((kind.to_owned(), name));
     }
     items.reverse();
-    node.pos()
-        .source_offset()
-        .ok_or("runtime operation has synthetic start")?;
-    let start = get_token_pos_of_node(node, source, false);
-    let end = node
-        .end()
-        .source_offset()
-        .ok_or("runtime operation has synthetic end")?;
+    let (_, start, end) = span(node)?;
     let place = site_range(source, start, end)?;
     let expression = source
         .text()

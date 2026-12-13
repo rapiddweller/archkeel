@@ -8,17 +8,16 @@ use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{Evidence, Profile, SectionName, Validation};
 use archkeel_facts::{GapFact, ImportFact, Record};
 use archkeel_wire::stream::{SectionSink, Tail};
-use serde::Deserialize;
+use serde::Serialize;
 use std::io;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize)]
 pub(crate) struct Place {
     pub(crate) file: String,
     pub(crate) line: i64,
-    end_line: i64,
     pub(crate) column: i64,
-    excerpt: String,
+    pub(crate) end_line: i64,
+    pub(crate) excerpt: String,
 }
 
 impl Place {

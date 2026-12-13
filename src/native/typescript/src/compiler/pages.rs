@@ -11,50 +11,13 @@ use script::inspect;
 use super::inputs::{Result, Scope};
 use super::location::Gap;
 use super::project::Project;
-use super::runtime::{Effect, Operation};
-use crate::page_loads::{PageInput, PageState as State, ScriptCode as Code};
+use super::runtime::Effect;
+use crate::page_loads::{
+    Load, PageInput, PageState as State, Pages, ScriptCode as Code, Target, Write,
+};
 use archkeel_snapshot::paths::{dirname, is_outside, join, within};
-use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-
-#[derive(Serialize)]
-pub(in crate::compiler) struct Pages {
-    loads: Vec<Load>,
-    assembly: Option<assembly::Assembly>,
-}
-
-#[derive(Serialize)]
-struct Load {
-    page: String,
-    source: String,
-    line: i64,
-    url: Option<String>,
-    target: Arc<Target>,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum Target {
-    File {
-        path: String,
-        identity: String,
-        writes: Vec<Write>,
-    },
-    Inline {
-        writes: Vec<Write>,
-    },
-    Unresolved {
-        reason: &'static str,
-    },
-}
-
-#[derive(Serialize)]
-struct Write {
-    position: [usize; 3],
-    line: i64,
-    operation: Option<Operation>,
-}
 
 fn writes(effects: Vec<Effect>, offset: usize, line: i64, file: &str) -> Result<Vec<Write>> {
     effects
@@ -113,7 +76,9 @@ struct Observed {
 }
 
 fn unresolved(reason: &'static str) -> Arc<Target> {
-    Arc::new(Target::Unresolved { reason })
+    Arc::new(Target::Unresolved {
+        reason: reason.to_owned(),
+    })
 }
 
 fn external(project: &Project<'_>, scope: &Scope, name: &str, module: bool) -> Result<Observed> {

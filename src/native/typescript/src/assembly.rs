@@ -9,7 +9,7 @@ use archkeel_facts::identity::{inside, module_identity};
 use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::Snapshot;
 use archkeel_snapshot::paths::normpath;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::runtime::{self, Effect};
 
@@ -49,18 +49,16 @@ pub(crate) fn manifest(snapshot: &mut Snapshot, path: &str) -> Option<ManifestIn
     })
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize)]
 pub(crate) struct Assembly {
     pub(crate) complete: bool,
     pub(crate) fragments: std::collections::BTreeMap<String, Fragment>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize)]
 pub(crate) struct Fragment {
     pub(crate) standalone: bool,
-    effects: Vec<Effect>,
+    pub(crate) effects: Vec<Effect>,
 }
 
 impl Assembly {

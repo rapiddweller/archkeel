@@ -6,7 +6,6 @@
 
 mod installed;
 mod loader;
-mod model;
 mod resolution;
 mod routes;
 #[cfg(test)]
@@ -15,7 +14,6 @@ mod written;
 
 pub(in crate::compiler) use installed::Installed;
 
-use serde::Serialize;
 use tsrs_ast::{Node, SourceFile, get_source_file_of_node};
 use tsrs_checker::Checker;
 use tsrs_core::{ModuleKind, P, tspath};
@@ -27,28 +25,10 @@ use crate::compiler::project::Project;
 use crate::compiler::runtime;
 
 use self::installed::{Resolvers, RuntimeEntry};
-use self::model::{Form, Hop, Target};
 use self::resolution::{Host, WrittenTarget, directive_package, in_project};
 use self::routes::{Route, Routes};
 use self::written::{Observation, Reference};
-
-#[derive(Serialize)]
-pub(in crate::compiler) struct Import {
-    form: Form,
-    site: Place,
-    specifier: Option<String>,
-    type_only: bool,
-    module_level: bool,
-    fixed_runtime_load: bool,
-    target: Target,
-    symbol: Option<String>,
-    binding: Option<String>,
-    symbols_known: bool,
-    reexport_chain: Option<Vec<Hop>>,
-    route_complete: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    operation: Option<runtime::Operation>,
-}
+use crate::imports::{Form, Import, Resolution as Target};
 
 struct Rows<'a, 'p> {
     project: &'a Project<'p>,
@@ -377,7 +357,7 @@ pub(in crate::compiler) fn collect(
     installed: &mut Installed,
     gaps: &mut Vec<Gap>,
 ) -> Result<Vec<Import>> {
-    let host = Host(project.program.host().as_ref());
+    let host = Host(tsrs_vfs::bundled::wrap_fs(project.inputs.clone()));
     let resolver = resolution::fallback(project.program, &host);
     let mut rows = Rows {
         project,
@@ -419,7 +399,7 @@ pub(in crate::compiler) fn finish(
     installed: &mut Installed,
     gaps: &mut Vec<Gap>,
 ) -> Result<()> {
-    let host = Host(project.program.host().as_ref());
+    let host = Host(tsrs_vfs::bundled::wrap_fs(project.inputs.clone()));
     let resolvers = Resolvers {
         syntax: resolution::fallback(project.program, &host),
         implementation: resolution::implementation_resolver(project.program, &host),

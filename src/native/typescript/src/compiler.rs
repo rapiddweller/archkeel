@@ -10,6 +10,8 @@ mod declarations;
 mod imports;
 mod inputs;
 mod location;
+pub(crate) use inputs::Measured as Input;
+pub(crate) use location::{Gap as Problem, Kind as ProblemKind};
 mod pages;
 mod project;
 mod runtime;
@@ -27,19 +29,19 @@ use std::time::Duration;
 use tsrs_compiler::Context;
 
 #[derive(Serialize)]
-struct Source {
-    path: String,
-    imports: Vec<imports::Import>,
-    runtime: runtime::Runtime,
+pub(crate) struct Source {
+    pub(crate) path: String,
+    pub(crate) imports: Vec<crate::imports::Import>,
+    pub(crate) runtime: runtime::Runtime,
 }
 
 #[derive(Serialize)]
-struct Scan {
-    files: Vec<Source>,
-    installed_sources: BTreeSet<String>,
-    gaps: Vec<Gap>,
-    pages: pages::Pages,
-    bundler: bool,
+pub(crate) struct Scan {
+    pub(crate) files: Vec<Source>,
+    pub(crate) installed_sources: BTreeSet<String>,
+    pub(crate) gaps: Vec<Gap>,
+    pub(crate) pages: crate::page_loads::Pages,
+    pub(crate) bundler: bool,
 }
 
 #[derive(Serialize)]
@@ -51,17 +53,17 @@ struct Provider {
 }
 
 #[derive(Serialize)]
-struct Document {
+pub(crate) struct Document {
     provider: Provider,
     #[serde(flatten)]
     facts: declarations::Declarations,
 }
 
 #[derive(Serialize)]
-struct Output {
-    scan: Scan,
-    inputs: Vec<Measured>,
-    declarations: Document,
+pub(crate) struct Output {
+    pub(crate) scan: Scan,
+    pub(crate) inputs: Vec<Measured>,
+    pub(crate) declarations: Document,
 }
 
 fn inspect(mut request: Request) -> Result<Output> {
@@ -144,7 +146,7 @@ pub(super) fn run(
     scope: Scope,
     exports: bool,
     inventory: Option<&str>,
-) -> std::result::Result<Vec<u8>, String> {
+) -> std::result::Result<Output, String> {
     let request = Request {
         root: request.snapshot.root.clone(),
         config: request.resolver.tsconfig.clone(),
@@ -161,7 +163,7 @@ pub(super) fn run(
     compile(request)
 }
 
-fn compile(request: Request) -> std::result::Result<Vec<u8>, String> {
+fn compile(request: Request) -> std::result::Result<Output, String> {
     // Keep the host's thread-local scan budget and typed refusals. Standalone callers
     // have no collector thread and need a bounded stack of their own.
     if work::depth_limit().is_some() {
@@ -175,11 +177,30 @@ fn compile(request: Request) -> std::result::Result<Vec<u8>, String> {
         .map_err(|_| "TypeScript compiler stopped".to_owned())?
 }
 
-fn encode(request: Request) -> std::result::Result<Vec<u8>, String> {
+fn encode(request: Request) -> std::result::Result<Output, String> {
     let output = inspect(request).map_err(|e| e.to_string())?;
-    let bytes = serde_json::to_vec(&output).map_err(|e| e.to_string())?;
-    if bytes.len() > 64 << 20 {
-        return Err("provider_output_limit: excessive TypeScript output".to_owned());
+    let mut size = OutputSize(0);
+    if let Err(error) = serde_json::to_writer(&mut size, &output) {
+        if size.0 > 64 << 20 {
+            return Err("provider_output_limit: excessive TypeScript output".to_owned());
+        }
+        return Err(error.to_string());
     }
-    Ok(bytes)
+    Ok(output)
+}
+
+struct OutputSize(usize);
+
+impl std::io::Write for OutputSize {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 = self.0.saturating_add(bytes.len());
+        if self.0 > 64 << 20 {
+            return Err(std::io::Error::other("output limit"));
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }

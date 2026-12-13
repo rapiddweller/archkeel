@@ -436,11 +436,17 @@ fn inline_script_body_is_the_exact_page_byte_range() {
         scripts.loaded.as_slice(),
         [(_, crate::outside_page::PageScript::Inline { .. })]
     ));
-    if let [(_, crate::outside_page::PageScript::Inline { code, body, .. })] =
-        scripts.loaded.as_slice()
+    if let [
+        (
+            _,
+            crate::outside_page::PageScript::Inline {
+                prefix_lines, body, ..
+            },
+        ),
+    ] = scripts.loaded.as_slice()
     {
         assert_eq!(&page[body.clone()], b"let x = 1;");
-        assert_eq!(code, b"\nlet x = 1;");
+        assert_eq!(*prefix_lines, 1);
     }
 }
 

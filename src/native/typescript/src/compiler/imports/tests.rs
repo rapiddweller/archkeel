@@ -7,7 +7,7 @@ use archkeel_snapshot::test_tree::Tree;
 use crate::compiler::inputs::{Mode, Request};
 use crate::compiler::{Output, Scan, inspect, work};
 
-use super::model::Target;
+use crate::imports::Resolution as Target;
 
 fn scan(files: &[(&str, &str)]) -> Scan {
     let project = Tree::new(files);
