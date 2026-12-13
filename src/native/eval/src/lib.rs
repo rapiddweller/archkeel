@@ -218,37 +218,45 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
     } = request;
     let mut approvals = BTreeMap::new();
     let mut coverage = BTreeMap::new();
-    let derived = model.map(|model| (model, proof::Scope::of(model)));
-    let scoped = derived.as_ref().map_err(|reason| *reason);
-    let rules = scoped
-        .ok()
-        .into_iter()
-        .map(|(model, scope)| {
-            let decisions = WindowApprovals::decide(model, window_reviews);
-            let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, scope);
-            coverage.insert(
-                model.serial(),
-                scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
-            );
-            approvals.insert(model.serial(), decisions);
-            (*model, rows)
-        })
-        .collect();
+    let mut derived = model.map(|model| (model, proof::Scope::of(model)));
+    if let Ok(model) = model {
+        approvals.insert(
+            model.serial(),
+            WindowApprovals::decide(model, window_reviews),
+        );
+    }
     let no_approvals = WindowApprovals::default();
     let root = model
         .ok()
         .and_then(|model| approvals.get(&model.serial()))
         .unwrap_or(&no_approvals);
-    let uml = uml.map(|(id, target)| {
-        let comparison =
-            scoped.map(|(model, scope)| uml::decide_uml(model, target, test_scope, root, scope));
-        (id, comparison.map_err(Clone::clone))
-    });
+    let scoped = derived.as_ref().map_err(|reason| *reason);
     let builtins = fixed.map(|rule| {
         (
             builtin::windows_accepted(scoped, rule, test_scope, root),
             builtin::fixed_runtime_load(scoped, rule, test_scope, root),
         )
+    });
+    if let (Ok((model, scope)), Some((inventory, _))) = (&mut derived, &builtins) {
+        scope.record_inventory(model, inventory.complete);
+    }
+    let scoped = derived.as_ref().map_err(|reason| *reason);
+    let rules = scoped
+        .ok()
+        .into_iter()
+        .map(|(model, scope)| {
+            let rows = evaluate_scanned(model, tree_hold, test_scope, root, scope);
+            coverage.insert(
+                model.serial(),
+                scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
+            );
+            (*model, rows)
+        })
+        .collect();
+    let uml = uml.map(|(id, target)| {
+        let comparison =
+            scoped.map(|(model, scope)| uml::decide_uml(model, target, test_scope, root, scope));
+        (id, comparison.map_err(Clone::clone))
     });
     RunRows {
         rules,
@@ -272,7 +280,7 @@ fn outcome(
     construct_match::record_rule_execution(id);
     let test_scope = test_scope.filter(|_| gap_effects::reads_excluded_sources(model, rule));
     let public = match rule {
-        Rule::UnusedPublic(rule) => published::judge(model, rule),
+        Rule::UnusedPublic(rule) => published::judge(model, rule, scope),
         _ => published::PublicUse::default(),
     };
     let mut exceptions = std::collections::BTreeSet::new();

@@ -332,21 +332,23 @@ fn generic_callback_holds_only_relevant_dependency_rules() {
         "forbidden_dependency",
         json!({"source": "native.crate_a", "target": "native.crate_b", "include_type_checking": true}),
     ));
-    let model = rust_model(&SPECS, &nodes, |reply| {
-        add_unresolved_site(
-            reply,
-            "EVD-call",
-            "native.crate_a",
-            UnresolvedCause::GenericOrVirtual,
-        );
-        add_external_site(reply, "native.crate_a", "rs/a/lib.rs", "EVD-ext-control");
-    });
-    let (out, _) = eval_fixed(&model);
-    for id in ["NO-A-TO-B", "MOD-CYCLES"] {
-        assert_eq!(verdict(&out, id).0, "UNKNOWN", "{id}");
-    }
-    for id in ["NO-B-TO-A", "ASSIGN", "EXT-COMPLETE", "EXT-PKG"] {
-        assert_eq!(verdict(&out, id).0, "PASS", "{id}");
+    for cause in [
+        UnresolvedCause::GenericOrVirtual,
+        UnresolvedCause::BoundCallback,
+        UnresolvedCause::WindowedCallback,
+        UnresolvedCause::WindowedField,
+    ] {
+        let model = rust_model(&SPECS, &nodes, |reply| {
+            add_unresolved_site(reply, "EVD-call", "native.crate_a", cause);
+            add_external_site(reply, "native.crate_a", "rs/a/lib.rs", "EVD-ext-control");
+        });
+        let (out, _) = eval_fixed(&model);
+        for id in ["NO-A-TO-B", "MOD-CYCLES"] {
+            assert_eq!(verdict(&out, id).0, "UNKNOWN", "{id}");
+        }
+        for id in ["NO-B-TO-A", "ASSIGN", "EXT-COMPLETE", "EXT-PKG"] {
+            assert_eq!(verdict(&out, id).0, "PASS", "{id}");
+        }
     }
 }
 

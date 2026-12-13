@@ -148,7 +148,8 @@ pub(crate) fn parse_for(
         global_writes
             .iter()
             .chain(&dynamic_operations)
-            .chain(&syntax.exports.runtime_exports),
+            .chain(&syntax.exports.runtime_exports)
+            .chain(browser_members(&global_accesses, &top)),
         &references,
     );
     let directives = concerns::type_directives(&source, root, &found_nodes, reach.type_roots);
@@ -213,6 +214,26 @@ fn runtime_effects(
         }
     }
     (globals, accesses, dynamic)
+}
+
+fn browser_members<'a>(
+    accesses: &'a [crate::outside_forms::GlobalAccess],
+    top: &[tree_sitter::Node<'_>],
+) -> impl Iterator<Item = &'a crate::source::Span> {
+    let es_module = !accesses.is_empty()
+        && top.iter().any(|item| match item.kind() {
+            "import_statement" => item.child_by_field_name("source").is_some(),
+            "export_statement" => item
+                .child(1)
+                .is_some_and(|token| !matches!(token.kind(), "=" | "as")),
+            _ => false,
+        });
+    accesses
+        .iter()
+        .filter(move |access| {
+            es_module && access.kind == crate::outside_forms::AccessKind::BrowserMember
+        })
+        .map(|access| &access.span)
 }
 
 fn runtime_sites<'a>(

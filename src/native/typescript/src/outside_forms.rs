@@ -21,9 +21,9 @@ mod react;
 #[path = "outside_sites.rs"]
 mod sites;
 pub(crate) use sites::{
-    global_accesses, global_accesses_with_source, runtime_site, runtime_sites, GlobalAccess,
+    global_accesses, global_accesses_with_source, runtime_site, runtime_sites, AccessKind,
+    GlobalAccess,
 };
-
 /// A written operation and the span of its target.
 pub(crate) struct Found {
     pub span: Span,

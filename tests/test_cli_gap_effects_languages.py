@@ -244,3 +244,45 @@ def test_missing_import_cites_its_own_site(release_core: Path, tmp_path: Path) -
     location = frame["locations"][site]
     assert (location["path"], location["line"]) == ("src/a/x.ts", 2)
     assert all("no gap names" not in h["reason"] for h in frame["rule_holds"]["A-NO-B"])
+
+
+@pytest.mark.parametrize(
+    ("code", "measured"),
+    [
+        ("export const size = window.innerWidth;", True),
+        ("export function start() { window.addEventListener('focus', () => {}); }", True),
+        ("export function size(window: Window) { return window.innerWidth; }", False),
+        ("export const size = window.innerWidth; const {window} = host;", False),
+        (r"export const size = window.innerWidth; const w\u0069ndow = host;", False),
+        ("export const size = window[key];", False),
+        ("export const size = window.require('pkg');", False),
+        ("export const size = window.loader.value;", False),
+        ("const size = window.innerWidth;", False),
+        ("function size() { return window.innerWidth; }", False),
+        ("import A = Intl.DateTimeFormat; void window.innerWidth;", False),
+        ("export function clear() { delete (window.name); }", False),
+        ("export function clear() { delete (window.name as any); }", False),
+    ],
+)
+def test_only_measured_browser_members_separate_written_cycles(
+    release_core: Path, tmp_path: Path, code: str, measured: bool
+) -> None:
+    root = project(
+        tmp_path,
+        TYPESCRIPT,
+        {"src/a/x.ts": code + "\n"},
+        extra_rules=({"id": "CYCLES", "kind": "no_component_cycles"},),
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["A-NO-B"][1] == "UNKNOWN"
+    assert frame["rules"]["CYCLES"][1] == ("PASS" if measured else "UNKNOWN")
+    if measured:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+        assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"complete": True, "count": 1}
+        [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+        assert window["window_kind"] == "typescript_runtime"
+        assert window["runtime_site"]["path"] == "src/a/x.ts"
+        assert "exact_operation" in window["runtime_site"]["witness"]
+        assert frame["rule_windows"]["CYCLES"]["ids"] == [window["id"]]
+        [site] = window["evidence"]
+        assert frame["locations"][site]["line"] == 1

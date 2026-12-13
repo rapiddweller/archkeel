@@ -8,7 +8,7 @@
 macro_rules! closed {
     (
         $(#[$doc:meta])*
-        pub enum $name:ident { $($(#[$vdoc:meta])* $variant:ident = $text:literal $( [live $live:ident] )?,)* }
+        pub enum $name:ident { $($(#[$vdoc:meta])* $variant:ident = $text:literal $( [live $live:ident] )*,)* }
     ) => {
         $(#[$doc])*
         #[derive(
@@ -23,7 +23,7 @@ macro_rules! closed {
                     #[serde(rename = $text, skip_deserializing)]
                     #[schemars(skip)]
                     $live,
-                )?
+                )*
             )*
         }
 
@@ -34,7 +34,7 @@ macro_rules! closed {
             /// The JSON text of the value.
             pub fn as_str(self) -> &'static str {
                 match self {
-                    $(Self::$variant $(| Self::$live)? => $text,)*
+                    $(Self::$variant $(| Self::$live)* => $text,)*
                 }
             }
 

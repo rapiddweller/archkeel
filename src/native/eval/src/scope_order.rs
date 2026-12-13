@@ -216,7 +216,7 @@ fn read(
             } else if let Subject::Rule(rule) = subject {
                 carry
                     .holds
-                    .extend(crate::written_coverage::holds(model, rule));
+                    .extend(crate::written_coverage::holds(model, rule, scope));
             }
             Ok(())
         }
@@ -232,7 +232,7 @@ fn read(
             profile_limit(model, subject, carry);
             Ok(())
         }
-        Source::ScopedGaps => scoped_gaps(model, subject),
+        Source::ScopedGaps => scoped_gaps(model, subject, scope),
         Source::PageLoads => match subject {
             Subject::Rule(rule) if !crate::gap_effects::reads_profile_page_loads(model, rule) => {
                 Ok(())
@@ -327,9 +327,9 @@ fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
 }
 
 // AD-564: a gap that states its effect holds the subject when it reads the effect.
-fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
+fn scoped_gaps(model: &Model, subject: Subject<'_>, scope: &Scope) -> Result<(), Reason> {
     let found = match subject {
-        Subject::Rule(rule) => crate::gap_effects::held(model, rule),
+        Subject::Rule(rule) => crate::gap_effects::held(model, rule, &scope.browser_reads),
         Subject::Run(RunCoverage::All) => crate::gap_effects::every(model),
         Subject::Run(RunCoverage::Written) => None,
     };

@@ -56,13 +56,11 @@ def test_generic_callback_doors_start_where_the_target_is_written(
         capture_output=True,
     )
     frame = validate(root)["frame"]
-    # AD-2616 (merge 33487e1ef, 2026-12-03): the invocation `f()` in `a` names the trait `Fn` and no
-    # callback binding. The scan keeps the trait binding and records the missing callback binding
-    # there, so the rules that read `a` hold coverage (UNKNOWN) also when `b` writes the callback.
-    # The door starts where the target is written: the rules of `b` stay FAIL, with `b.rs` as the
-    # only evidence. Before AD-2616 the rules of `a` read PASS for a written callback.
+    # The caller writes the target. An open callback still holds execution rules.
+    assert frame["rules"]["MODULE-CYCLES"][1] == "PASS", frame["rules"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert runtime_status(frame, "MODULE-CYCLES") == "FAIL"
     expected = "UNKNOWN"
-    assert runtime_status(frame, "MODULE-CYCLES") == expected, frame["rules"]
     assert runtime_status(frame, "NO-A-TO-B") == expected, frame["rules"]
     assert runtime_status(frame, "NO-A-TO-C") == expected, frame["rules"]
     for identifier in ("NO-B-TO-A", "NO-B-TO-C"):
@@ -111,5 +109,12 @@ def test_written_callback_cycles_use_one_build(
     )
     frame = validate(root)["frame"]
     assert runtime_status(frame, edge["id"]) == "FAIL", frame
-    status = runtime_status(frame, cycles["id"])
-    assert (status == "FAIL") == has_cycle, frame
+    assert frame["rules"][cycles["id"]][1] == ("FAIL" if has_cycle else "UNKNOWN"), frame
+    if not has_cycle:
+        assert {
+            row["written_cause"]
+            for page in frame["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == cycles["id"] and row.get("written_cause")
+        } == {"outside_configuration"}
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"

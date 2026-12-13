@@ -42,7 +42,7 @@ impl Builder {
             let release = analysis.map(|written| (config.analysis_name(), written));
             for (name, written) in std::iter::once(check).chain(release) {
                 let (mut configuration, complete) =
-                    written.resolve(&name, &selected, index, &mut self.evidence);
+                    written.resolve(&name, &selected, index, &mut self.evidence, &mut self.gaps);
                 mark_target_uses(index, &mut configuration.sites);
                 result.complete &= complete;
                 result.configurations.push(configuration);

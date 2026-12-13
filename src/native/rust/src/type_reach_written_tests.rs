@@ -41,6 +41,7 @@ fn resolve(written: &Written, records: &mut BTreeMap<String, Evidence>) -> (Conf
         &BTreeSet::from([APP_FILE, BASE_FILE]),
         &index,
         records,
+        &mut BTreeMap::new(),
     )
 }
 

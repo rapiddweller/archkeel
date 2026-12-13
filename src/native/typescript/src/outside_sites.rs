@@ -20,17 +20,20 @@ pub(super) fn script_bindings(root: Node, source: &Source<'_>) -> Vec<super::Fou
                     super::named_children(top)
                         .into_iter()
                         .filter(|d| Node::kind(d) == "variable_declarator")
-                        .map(|d| super::Found::global(source.span(d, None), d)),
+                        .filter_map(|d| {
+                            let name = d.child_by_field_name("name")?;
+                            Some(super::Found::global(source.span(d, None), name))
+                        }),
                 );
             }
             "function_declaration"
             | "generator_function_declaration"
             | "class_declaration"
             | "enum_declaration"
-            | "internal_module"
-                if top.child_by_field_name("name").is_some() =>
-            {
-                found.push(super::Found::global(source.span(top, None), top));
+            | "internal_module" => {
+                if let Some(name) = top.child_by_field_name("name") {
+                    found.push(super::Found::global(source.span(top, None), name));
+                }
             }
             _ => {}
         }
@@ -54,15 +57,19 @@ pub(crate) fn global_accesses(
 #[derive(Debug)]
 pub(crate) struct GlobalAccess {
     pub span: Span,
-    pub plain_member: bool,
+    pub kind: AccessKind,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum AccessKind {
+    Unresolved,
+    Plain,
+    BrowserMember,
 }
 
 // A bare object can escape. Computed keys, loader names and qualified chains
 // can conceal a module load, so they keep the full resolution gap.
-fn plain_member(node: Node, bytes: &[u8]) -> bool {
-    let Some(parent) = node.parent().filter(|n| n.kind() == "member_expression") else {
-        return false;
-    };
+fn plain_member(parent: Node, bytes: &[u8]) -> bool {
     let Some(key) = parent
         .child_by_field_name("property")
         .filter(|n| n.kind() == "property_identifier")
@@ -81,8 +88,13 @@ fn plain_member(node: Node, bytes: &[u8]) -> bool {
                 | b"import"
                 | b"constructor"
         )
-        && !expression_parent(parent)
-            .is_some_and(|n| matches!(n.kind(), "member_expression" | "subscript_expression"))
+        && !expression_parent(parent).is_some_and(|n| match n.kind() {
+            "member_expression" | "subscript_expression" => true,
+            "unary_expression" => n
+                .child_by_field_name("operator")
+                .is_some_and(|op| &bytes[op.byte_range()] == b"delete"),
+            _ => false,
+        })
 }
 
 /// Global-object references using an existing `Source`, streaming with one cursor.
@@ -94,34 +106,72 @@ pub(crate) fn global_accesses_with_source(
     covered: impl Fn(&Node) -> bool,
 ) -> Vec<GlobalAccess> {
     let mut found = Vec::new();
-    let identifier_id = root.language().id_for_node_kind("identifier", true);
+    // Refuse the whole file if a binding can hide the browser global, even after a use.
+    let mut unshadowed = !root.has_error();
     let mut cursor = root.walk();
-    loop {
+    'visit: loop {
         let node = cursor.node();
         if node.is_named() {
-            if node.kind_id() == identifier_id
-                && matches!(
-                    source.data.get(node.byte_range()),
-                    Some(b"globalThis" | b"window" | b"self" | b"global")
-                )
-                && !is_typeof_operand(node, source.data)
-                && !covered(&node)
-            {
-                found.push(GlobalAccess {
-                    span: source.span(node, None),
-                    plain_member: plain_member(node, source.data),
-                });
-            }
+            found.extend(global_access(node, source, &mut unshadowed).filter(|_| !covered(&node)));
             if cursor.goto_first_child() {
                 continue;
             }
         }
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
-                return found;
+                break 'visit;
             }
         }
     }
+    if !unshadowed {
+        for access in &mut found {
+            if access.kind == AccessKind::BrowserMember {
+                access.kind = AccessKind::Plain;
+            }
+        }
+    }
+    found
+}
+
+fn global_access(node: Node, source: &Source, unshadowed: &mut bool) -> Option<GlobalAccess> {
+    let identifier = match node.kind() {
+        "with_statement" | "ambient_declaration" | "internal_module" => {
+            *unshadowed = false;
+            return None;
+        }
+        "identifier" => true,
+        "shorthand_property_identifier_pattern" | "type_identifier" => false,
+        _ => return None,
+    };
+    let name = &source.data[node.byte_range()];
+    if name.contains(&b'\\') || name == b"eval" {
+        *unshadowed = false;
+    }
+    if !matches!(name, b"globalThis" | b"window" | b"self" | b"global")
+        || is_typeof_operand(node, source.data)
+    {
+        return None;
+    }
+    let member = node.parent().filter(|parent| {
+        identifier
+            && parent.kind() == "member_expression"
+            && parent.child_by_field_name("object") == Some(node)
+    });
+    if name == b"window" && member.is_none() {
+        *unshadowed = false;
+    }
+    if !identifier {
+        return None;
+    }
+    let (at, kind) = match member.filter(|m| plain_member(*m, source.data)) {
+        Some(parent) if name == b"window" => (parent, AccessKind::BrowserMember),
+        Some(_) => (node, AccessKind::Plain),
+        None => (node, AccessKind::Unresolved),
+    };
+    Some(GlobalAccess {
+        span: source.span(at, None),
+        kind,
+    })
 }
 
 fn expression_parent(mut node: Node) -> Option<Node> {

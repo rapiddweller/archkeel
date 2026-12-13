@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path as Path
 from typing import Protocol
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity

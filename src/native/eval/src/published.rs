@@ -89,7 +89,11 @@ pub(crate) fn reads_pair<'m>(
 }
 
 /// Use the same user decision for findings, premises and pair coverage.
-pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> {
+pub(crate) fn judge<'m>(
+    model: &'m Model,
+    rule: &UnusedPublic,
+    scope: &crate::proof::Scope,
+) -> PublicUse<'m> {
     let Some(items) = model.graph().published() else {
         return PublicUse::default();
     };
@@ -100,9 +104,12 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
         .into_iter()
         .filter(|graph| {
             crate::written_coverage::profile_gap(graph).is_some()
-                || graph
-                    .written_doors()
-                    .is_some_and(|doors| doors.unresolved().next().is_some())
+                || graph.written_doors().is_some_and(|doors| {
+                    doors.unavailable().is_some()
+                        || doors
+                            .unresolved()
+                            .any(|(cause, site)| !scope.measured_callback(model, cause, site))
+                })
         })
         .map(|graph| graph.settings().profile_name())
         .collect();

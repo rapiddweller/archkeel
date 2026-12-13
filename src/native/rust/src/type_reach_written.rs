@@ -16,6 +16,10 @@ use archkeel_facts::type_shape::Unproven;
 use serde::Deserialize;
 use serde_json::Value;
 
+#[path = "type_reach_site.rs"]
+mod site;
+use site::{indexed_name, read_bindings, read_use};
+
 #[derive(Default)]
 pub(crate) struct Written {
     modules: BTreeMap<String, ModuleBindings>,
@@ -94,6 +98,7 @@ struct WrittenSite {
     end_line: i64,
     target_kind: Option<SourceTarget>,
     used: Use,
+    callback: Option<archkeel_facts::data::RuntimeSite>,
 }
 
 impl Written {
@@ -129,14 +134,17 @@ impl Written {
             "door_site" => {
                 let read = |key| record.get(key)?.as_i64();
                 let used = read_use(record.get("site")?, record.get("cause"), names)?;
+                let file = field("file")?;
+                let (used, callback) = site::read_callback(used, record, names, &file);
                 self.sites.insert(WrittenSite {
                     module: field("from")?,
-                    file: field("file")?,
+                    file,
                     line: read("line")?,
                     column: read("col")?,
                     end_line: read("end_line")?,
                     target_kind,
-                    used: callback_binding(used, record),
+                    used,
+                    callback,
                 });
             }
             "cfg_gate" => {
@@ -223,6 +231,7 @@ impl Written {
         selected: &BTreeSet<&str>,
         index: &Index<'_>,
         evidence: &mut BTreeMap<String, Evidence>,
+        gaps: &mut BTreeMap<String, archkeel_facts::Record<archkeel_facts::GapFact>>,
     ) -> (Configuration, bool) {
         let mut output = Configuration {
             name: configuration.to_owned(),
@@ -294,6 +303,7 @@ impl Written {
                 excerpt: String::new(),
             }
             .cite(&site.file, evidence);
+            let used = site::observe(used, site.callback.as_ref(), source, &evidence, gaps);
             output.sites.push(archkeel_facts::door::Site {
                 source: source.clone(),
                 target_kind: site.target_kind,
@@ -309,135 +319,6 @@ impl Written {
         output.sites.dedup();
         (output, complete && !modules.is_empty())
     }
-}
-
-fn indexed_name(value: &Value, names: &[String]) -> Option<String> {
-    names.get(usize::try_from(value.as_u64()?).ok()?).cloned()
-}
-
-fn read_bindings(value: &Value, names: &[String]) -> Option<Vec<(String, String, bool)>> {
-    value
-        .as_array()?
-        .iter()
-        .map(|entry| {
-            let [name, identity, exposed] = entry.as_array()?.as_slice() else {
-                return None;
-            };
-            Some((
-                indexed_name(name, names)?,
-                indexed_name(identity, names)?,
-                exposed.as_bool()?,
-            ))
-        })
-        .collect()
-}
-
-fn callback_binding(used: Use, record: &Value) -> Use {
-    match (used, record.get("bound_callback")) {
-        (Use::Unresolved(UnresolvedCause::GenericOrVirtual), Some(Value::Bool(true))) => {
-            Use::Unresolved(UnresolvedCause::BoundCallback)
-        }
-        (used, _) => used,
-    }
-}
-
-fn read_unresolved(cause: Option<&Value>, names: &[String]) -> Option<Use> {
-    let cause = match cause {
-        Some(Value::String(cause)) => UnresolvedCause::parse(cause)?,
-        Some(cause) => UnresolvedCause::parse(&indexed_name(cause, names)?)?,
-        None => UnresolvedCause::Unavailable,
-    };
-    Some(Use::Unresolved(cause))
-}
-
-fn read_optional(value: &Value, names: &[String]) -> Option<Option<String>> {
-    if value.is_null() {
-        Some(None)
-    } else {
-        Some(Some(indexed_name(value, names)?))
-    }
-}
-
-fn read_optional_pair(value: &Value, names: &[String]) -> Option<Option<(String, String)>> {
-    if value.is_null() {
-        return Some(None);
-    }
-    let [left, right] = value.as_array()?.as_slice() else {
-        return None;
-    };
-    Some(Some((
-        indexed_name(left, names)?,
-        indexed_name(right, names)?,
-    )))
-}
-
-fn read_use(value: &Value, cause: Option<&Value>, names: &[String]) -> Option<Use> {
-    if value.is_null() {
-        return read_unresolved(cause, names);
-    }
-    match value.as_array()?.as_slice() {
-        [tag, _, module, name, identity, prefix, origin @ ..] if tag.as_u64() == Some(0) => {
-            Some(Use::Entry {
-                module: indexed_name(module, names)?,
-                name: read_optional(name, names)?,
-                identity: indexed_name(identity, names)?,
-                prefix: prefix.as_bool()?,
-                origin: match origin {
-                    [] => None,
-                    [value] => read_optional_pair(value, names)?,
-                    _ => return None,
-                },
-            })
-        }
-        [tag, fields @ ..] if tag.as_u64() == Some(1) => read_operation(fields, names),
-        [tag, name] if tag.as_u64() == Some(2) => Some(Use::Publication {
-            name: indexed_name(name, names)?,
-        }),
-        [tag, krate, identity, path @ ..] if tag.as_u64() == Some(3) => Some(Use::External {
-            krate: indexed_name(krate, names)?,
-            identity: indexed_name(identity, names)?,
-            macro_path: match path {
-                [] => None,
-                [path] => Some(indexed_name(path, names)?),
-                _ => return None,
-            },
-        }),
-        _ => None,
-    }
-}
-
-fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
-    let [_, module, name, owner, callable, external, nominal, facade, implementation, member] =
-        fields
-    else {
-        return None;
-    };
-    let (module, facade) = if external.as_bool()? {
-        (None, None)
-    } else {
-        // Older producers put the owner's crate root here, which proves no written route.
-        let facade = match facade.as_array() {
-            Some(values) => {
-                let [route] = values.as_slice() else {
-                    return None;
-                };
-                Some(indexed_name(route, names)?)
-            }
-            None if facade.is_null() || facade.is_u64() => None,
-            None => return None,
-        };
-        (Some(indexed_name(module, names)?), facade)
-    };
-    Some(Use::Operation {
-        module,
-        facade,
-        name: indexed_name(name, names)?,
-        owner: read_optional(owner, names)?,
-        callable: indexed_name(callable, names)?,
-        member: read_optional(member, names)?,
-        nominal: nominal.as_bool()?,
-        implementation: read_optional_pair(implementation, names)?.map(|(_, key)| key),
-    })
 }
 
 fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {

@@ -26,7 +26,7 @@ use archkeel_snapshot::Snapshot;
 pub(crate) enum GapKind {
     Collection,
     Resolution,
-    GlobalRead,
+    GlobalRead(Option<RuntimeSite>),
     ComputedImport(u32, Option<RuntimeSite>),
     RuntimeExport(Option<RuntimeSite>),
 }
@@ -104,10 +104,12 @@ impl Collection<'_> {
                 "global access not decided",
                 Some(&evidence),
                 module,
-                if access.plain_member {
-                    GapKind::GlobalRead
-                } else {
-                    GapKind::Resolution
+                match access.kind {
+                    crate::outside_forms::AccessKind::Unresolved => GapKind::Resolution,
+                    crate::outside_forms::AccessKind::Plain => GapKind::GlobalRead(None),
+                    crate::outside_forms::AccessKind::BrowserMember => {
+                        GapKind::GlobalRead(parsed.runtime_site(&access.span, module))
+                    }
                 },
             );
         }
@@ -192,23 +194,24 @@ impl Collection<'_> {
     ) {
         let mut fact = match kind {
             GapKind::Collection => GapFact::collection(reason, module),
-            GapKind::GlobalRead => {
-                let mut gap = GapFact::resolution(reason, module);
-                if let GapFact::SourceResolutionGap(data) = &mut gap {
-                    data.effect = Some(GapEffect::GlobalRead);
-                }
-                gap
-            }
-            GapKind::Resolution | GapKind::ComputedImport(..) | GapKind::RuntimeExport(_) => {
-                GapFact::resolution(reason, module)
-            }
+            GapKind::GlobalRead(_)
+            | GapKind::Resolution
+            | GapKind::ComputedImport(..)
+            | GapKind::RuntimeExport(_) => GapFact::resolution(reason, module),
         };
-        if let (GapKind::RuntimeExport(site), GapFact::SourceResolutionGap(data)) =
-            (&kind, &mut fact)
+        if let (
+            GapKind::RuntimeExport(site) | GapKind::GlobalRead(site),
+            GapFact::SourceResolutionGap(data),
+        ) = (&kind, &mut fact)
         {
-            data.effect = Some(GapEffect::EveryModule);
+            let read = matches!(kind, GapKind::GlobalRead(_));
+            data.effect = Some(if read {
+                GapEffect::GlobalRead
+            } else {
+                GapEffect::EveryModule
+            });
             data.runtime_hazard = site.is_some();
-            data.window_inventory_incomplete = site.is_none();
+            data.window_inventory_incomplete = !read && site.is_none();
             data.runtime_site = site.clone();
             data.runtime_site_kind = site.as_ref().map(|_| RuntimeSiteKind::TypescriptRuntime);
         }

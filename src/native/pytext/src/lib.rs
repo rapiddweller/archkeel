@@ -8,49 +8,35 @@
 
 /// `str.splitlines()`: the lines without their line breaks.
 pub fn splitlines(text: &str) -> Vec<&str> {
-    let mut lines = Vec::new();
-    visit_lines(text, |line| lines.push(line));
-    lines
+    lines(text).collect()
 }
 
 /// Count `str.splitlines()` without storing the lines.
 pub fn line_count(text: &str) -> u64 {
-    let mut lines = 0;
-    visit_lines(text, |_| lines += 1);
-    lines
+    lines(text).count() as u64
 }
 
-fn visit_lines<'a>(text: &'a str, mut visit: impl FnMut(&'a str)) {
-    let mut start = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some((at, c)) = chars.next() {
-        let breaks = matches!(
-            c,
-            '\n' | '\r'
-                | '\u{b}'
-                | '\u{c}'
-                | '\u{1c}'
-                | '\u{1d}'
-                | '\u{1e}'
-                | '\u{85}'
-                | '\u{2028}'
-                | '\u{2029}'
-        );
-        if !breaks {
-            continue;
+fn lines(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if text.is_empty() {
+            return None;
         }
-        visit(text.get(start..at).unwrap_or(""));
-        let crlf = c == '\r' && chars.peek().is_some_and(|(_, next)| *next == '\n');
-        if crlf {
-            chars.next();
+        let Some((at, c)) = text.char_indices().find(|(_, c)| {
+            matches!(
+                c,
+                '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{1c}'
+                    ..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            )
+        }) else {
+            return Some(std::mem::take(&mut text));
+        };
+        let (line, rest) = text.split_at(at);
+        text = &rest[c.len_utf8()..];
+        if c == '\r' && text.starts_with('\n') {
+            text = &text[1..];
         }
-        start = at
-            .saturating_add(c.len_utf8())
-            .saturating_add(usize::from(crlf));
-    }
-    if start < text.len() {
-        visit(text.get(start..).unwrap_or(""));
-    }
+        Some(line)
+    })
 }
 
 /// `str.rstrip()`: Unicode white space plus the four Python separators.
@@ -78,5 +64,8 @@ mod tests {
         assert_eq!(splitlines("a\u{1f}b\u{a0}c"), ["a\u{1f}b\u{a0}c"]);
         assert_eq!(line_count("a\r\n\r\nb\u{2028}"), 3);
         assert_eq!(line_count(""), 0);
+        let mixed = "α\r\n\nβ\u{2029}尾";
+        assert_eq!(splitlines(mixed), ["α", "", "β", "尾"]);
+        assert_eq!(line_count(mixed), 4);
     }
 }

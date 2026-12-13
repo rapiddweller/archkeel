@@ -32,7 +32,7 @@ pub(super) fn profile_gap(graph: &Graph) -> Option<String> {
 
 /// The holds of a rule over the written-site evidence of each profile that it reads: a profile that requires the
 /// compiler's inventory holds the rule when its own inventory is missing or incomplete.
-pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
+pub(crate) fn holds(model: &Model, rule: &Rule, scope: &crate::proof::Scope) -> Vec<Reason> {
     if matches!(
         rule,
         Rule::CompleteAssignment(_)
@@ -46,7 +46,7 @@ pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
     }
     let mut holds: Vec<Reason> = Vec::new();
     for evidence in crate::limits::rule_evidence(model, rule) {
-        for hold in profile_holds(model, rule, evidence) {
+        for hold in profile_holds(model, rule, evidence, scope) {
             push_once(&mut holds, hold);
         }
     }
@@ -130,7 +130,12 @@ fn push_crossings_holds<'m>(
     }
 }
 
-fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
+fn profile_holds(
+    model: &Model,
+    rule: &Rule,
+    graph: &Graph,
+    scope: &crate::proof::Scope,
+) -> Vec<Reason> {
     let mut holds = Vec::new();
     let Some(doors) = graph.written_doors() else {
         door_coverage_holds(model, graph, &mut holds);
@@ -165,6 +170,20 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                 _ => false,
             };
             let unresolved = doors.unresolved().filter(|(cause, import)| {
+                // Only written cycles and written public-name uses can rely on the
+                // separately checked invocation. Target-sensitive rules still need its target.
+                if matches!(rule, Rule::NoComponentCycles(_) | Rule::UnusedPublic(_))
+                    && doors.complete()
+                    && doors.unavailable().is_none()
+                    && scope.measured_callback(model, *cause, import)
+                {
+                    return false;
+                }
+                // Field calls retain the original generic cause for all other rules.
+                let cause = match cause {
+                    UnresolvedCause::WindowedField => &UnresolvedCause::GenericOrVirtual,
+                    other => other,
+                };
                 // A generic callback can reach another module even when its trait door is bound.
                 if edge_only_rule && *cause == UnresolvedCause::ClosureCall {
                     return false;
@@ -172,7 +191,9 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                 // External rules read the written crate, not the callback's chosen target (AD-2550).
                 if matches!(
                     cause,
-                    UnresolvedCause::GenericOrVirtual | UnresolvedCause::BoundCallback
+                    UnresolvedCause::GenericOrVirtual
+                        | UnresolvedCause::BoundCallback
+                        | UnresolvedCause::WindowedCallback
                 ) && matches!(
                     rule,
                     Rule::ExternalDependencyScope(_) | Rule::CompleteExternalScope(_)
@@ -183,7 +204,10 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                 match rule {
                     Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
                         let bound_name = *rule.source_symbol_only()
-                            && *cause == UnresolvedCause::BoundCallback
+                            && matches!(
+                                cause,
+                                UnresolvedCause::BoundCallback | UnresolvedCause::WindowedCallback
+                            )
                             && doors.complete()
                             && doors.unavailable().is_none()
                             && owner_of(model, source).is_some();

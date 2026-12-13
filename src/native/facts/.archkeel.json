@@ -4591,7 +4591,27 @@
     {
       "kind": "opaque",
       "name": "OperationAnchor",
-      "binding": "native.archkeel_facts.data:OperationAnchor"
+      "binding": "native.archkeel_facts.data:OperationAnchor",
+      "methods": [
+        {
+          "name": "of",
+          "signature": {
+            "parameters": [
+              {
+                "name": "item",
+                "type": "text"
+              },
+              {
+                "name": "expression",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "OperationAnchor"
+            }
+          }
+        }
+      ]
     },
     {
       "kind": "record",

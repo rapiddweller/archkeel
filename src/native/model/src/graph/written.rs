@@ -190,8 +190,14 @@ impl DoorInventory {
             .map(|site| (&site.source, &site.evidence, &site.identity))
             .collect();
         let use_at = |site: &Site| {
-            if site.used == Use::Unresolved(UnresolvedCause::BoundCallback)
-                && open.contains(&(&site.source, &site.evidence, &site.identity))
+            if matches!(
+                site.used,
+                Use::Unresolved(
+                    UnresolvedCause::BoundCallback
+                        | UnresolvedCause::WindowedCallback
+                        | UnresolvedCause::WindowedField
+                )
+            ) && open.contains(&(&site.source, &site.evidence, &site.identity))
             {
                 Use::Unresolved(UnresolvedCause::GenericOrVirtual)
             } else {

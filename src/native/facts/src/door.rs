@@ -14,7 +14,7 @@ closed! {
         /// An older receipt does not state a cause.
         Unavailable = "unavailable",
         /// The operand is generic or its dispatch is virtual.
-        GenericOrVirtual = "generic_or_virtual" [live BoundCallback],
+        GenericOrVirtual = "generic_or_virtual" [live BoundCallback] [live WindowedCallback] [live WindowedField],
         /// The site calls a closure.
         ClosureCall = "closure_call",
         /// The compiler has no type-checking result for the site.

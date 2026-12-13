@@ -291,7 +291,7 @@ fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
             .source_module
             .as_ref()
             .or_else(|| {
-                matches!(&gap.data, GapFact::SourceResolutionGap(_) | GapFact::ExceptionGap { .. })
+                matches!(&gap.data, GapFact::SourceResolutionGap(_) | GapFact::CollectionGap(_) | GapFact::ExceptionGap { .. })
                     .then_some(data.module.as_ref())
                     .flatten()
             })
@@ -325,6 +325,11 @@ impl WindowDiagnosis {
 
     fn of(gap: &GapFact) -> Self {
         match gap {
+            GapFact::CollectionGap(data)
+                if data.runtime_site_kind == Some(RuntimeSiteKind::RustDispatch) =>
+            {
+                Self::RuntimeSelection
+            }
             GapFact::SourceResolutionGap(_)
             | GapFact::DynamicImportLimit(_)
             | GapFact::ExceptionGap { .. } => Self::RuntimeSelection,

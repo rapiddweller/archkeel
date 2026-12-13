@@ -134,13 +134,18 @@ pub(crate) fn effect_window_kinds(kind: RuleKind) -> impl Iterator<Item = Window
 }
 
 /// The gaps with an effect that hold `rule` in `model`, if any.
-pub(crate) fn held(model: &Model, rule: &Rule) -> Option<Scoped> {
+pub(crate) fn held(model: &Model, rule: &Rule, browser_reads: &BTreeSet<String>) -> Option<Scoped> {
     let evidence = crate::limits::rule_evidence(model, rule);
     let effects = evidence
         .into_iter()
         .flat_map(|graph| graph.observed().effects());
     scoped_iter(
-        effects.filter(|(id, _)| !model.graph().windows().contains_key(*id)),
+        effects.filter(|(id, effect)| {
+            if matches!(effect, GapEffect::GlobalRead) {
+                return !matches!(rule, Rule::NoComponentCycles(_)) || !browser_reads.contains(*id);
+            }
+            !model.graph().windows().contains_key(*id)
+        }),
         Scope::Rule(model, rule),
     )
 }

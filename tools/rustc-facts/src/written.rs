@@ -156,11 +156,21 @@ impl<'tcx> Written<'_, 'tcx> {
         let rel = crate::items::relative(&self.state.root, &path);
         let file = self.state.names.text(&rel);
         let cause = cause.map_or(String::new(), |cause| {
-            let proof = if matches!(cause, Cause::BoundCallback) {
-                r#","bound_callback":true"#
-            } else {
-                ""
-            };
+            let mut proof = String::new();
+            if let Cause::BoundCallback { field, signature } = &cause {
+                proof.push_str(if *field {
+                    r#","bound_field":true"#
+                } else {
+                    r#","bound_callback":true"#
+                });
+                if let Ok(text) = sm.span_to_snippet(span) {
+                    let names = &mut self.state.names;
+                    let item = names.text(&self.tcx.def_path_str(source));
+                    let expression = names.text(text.trim());
+                    let signature = names.text(signature);
+                    proof.push_str(&format!(r#","callback":[{item},{expression},{signature}]"#));
+                }
+            }
             format!(",\"cause\":\"{}\"{proof}", cause.name())
         });
         self.lines.push(format!(

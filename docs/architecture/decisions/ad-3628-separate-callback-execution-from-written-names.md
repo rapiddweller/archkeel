@@ -20,4 +20,5 @@ continues to apply to rules that need the target. No edge is inferred.
 The callback tests check a function item and a closure. Each case
 must fail for the named function and pass for an absent type under
 the source-name rule. The same type check without that option and
-the module cycle check must stay open.
+the module cycle check must stay open without further evidence.
+AD-3631 specifies the separate runtime evidence for written cycles.

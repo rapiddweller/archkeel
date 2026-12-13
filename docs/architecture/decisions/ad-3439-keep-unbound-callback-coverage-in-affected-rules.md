@@ -14,3 +14,5 @@ proof of the callback target. Do not invent a dependency to a candidate target.
 
 The original generic callback fixtures, the actual Rust cycle and erased
 dispatch fixtures, and the scoped Eval counterexample check the distinction.
+
+AD-3631 amends the written cycle check for a measured local callback.

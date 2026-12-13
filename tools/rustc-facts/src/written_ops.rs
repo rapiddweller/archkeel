@@ -143,6 +143,16 @@ impl<'tcx> Written<'_, 'tcx> {
                         Res::Local(_) => true,
                         _ => false,
                     },
+                    // The field operation has its own door. Require a local receiver and a
+                    // field of this module, with no user-defined dereference in between.
+                    ExprKind::Field(base, _) if !base.span.from_expansion() => {
+                        matches!(base.kind, ExprKind::Path(ref path)
+                            if matches!(types.qpath_res(path, base.hir_id), Res::Local(_)))
+                            && matches!(types.expr_ty(base).peel_refs().kind(), ty::Adt(adt, _)
+                                if !adt.is_enum() && adt.did().is_local()
+                                && types.expr_ty_adjusted(base).peel_refs() == types.expr_ty(base).peel_refs()
+                                && super::module_of(self.tcx, adt.did()) == super::module_of(self.tcx, source))
+                    }
                     _ => false,
                 };
                 // A reference to a callable is called through it, so the written type is the one behind the reference.
@@ -165,7 +175,22 @@ impl<'tcx> Written<'_, 'tcx> {
                             && !span.from_expansion()
                             && !callee.span.from_expansion()
                         {
-                            super::Cause::BoundCallback
+                            let signature = self
+                                .tcx
+                                .fn_sig(def)
+                                .instantiate(self.tcx, types.node_args(at));
+                            let env = ty::TypingEnv::post_analysis(self.tcx, source);
+                            match self.tcx.try_normalize_erasing_regions(env, signature) {
+                                Ok(signature) => super::Cause::BoundCallback {
+                                    field: matches!(callee.kind, ExprKind::Field(..)),
+                                    signature: format!(
+                                        "{} {}",
+                                        crate::names::path(self.tcx, def),
+                                        crate::names::type_path(signature)
+                                    ),
+                                },
+                                Err(_) => super::Cause::GenericOrVirtual,
+                            }
                         } else {
                             super::Cause::GenericOrVirtual
                         };
