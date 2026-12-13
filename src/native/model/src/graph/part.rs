@@ -214,6 +214,7 @@ mod tests {
                 file: None,
                 line: None,
                 window_kind: None,
+                own_state_write: false,
                 runtime_site: None,
                 origin: crate::gaps::WindowOrigin::Gap {
                     id: "GAP-1".to_owned(),

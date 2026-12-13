@@ -119,7 +119,7 @@ impl Uses<'_, '_> {
         expr: &Expr,
         kind: RouteWithheld,
         affected: Vec<String>,
-        detail: Option<String>,
+        own_state_reason: Option<String>,
     ) {
         let id = self.module.evidence(&mut self.found.evidence, expr);
         let range = self.statement.unwrap_or_else(|| expr.range());
@@ -130,7 +130,7 @@ impl Uses<'_, '_> {
                 id,
                 span: Some(Module::span(expr)),
                 operation,
-                detail,
+                own_state_reason,
             },
             kind,
             affected,
@@ -225,8 +225,13 @@ impl Uses<'_, '_> {
                 Expr::Name(name) => own_state_cause(&self.scopes, name.id.as_str()),
                 _ => None,
             };
-            let detail = cause.map(|cause| format!("own-state not proven: {cause}"));
-            self.record_detailed(expr, RouteWithheld::EscapedWrite, Vec::new(), detail);
+            let own_state_reason = cause.map(|cause| format!("own-state not proven: {cause}"));
+            self.record_detailed(
+                expr,
+                RouteWithheld::EscapedWrite,
+                Vec::new(),
+                own_state_reason,
+            );
         }
     }
 

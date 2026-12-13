@@ -36,6 +36,28 @@ fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
 pub(super) fn write_contract(root: &Path, path: &str, body: &Value) {
     std::fs::write(root.join(path), body.to_string()).unwrap();
 }
+fn assert_discovery_frame(frame: &Value) {
+    assert_eq!(frame["mode"], "discovery");
+    assert_eq!(frame["outcome"], "completed");
+    for key in ["status", "rules", "contract_digest"] {
+        assert!(frame.get(key).is_none(), "discovery returned {key}");
+    }
+    assert!(frame["explorer"][0]["files"]
+        .as_array()
+        .is_some_and(|files| !files.is_empty()));
+    let coverage = &frame["coverage"][0];
+    assert_eq!(
+        coverage["source_observations"]["files"],
+        frame["explorer"][0]["files"]
+    );
+    assert_eq!(coverage["states"]["source_calls"], "unsupported");
+    assert_eq!(coverage["linked"], true);
+    assert!(coverage["source_digest"].is_string());
+    assert!(coverage["inputs"]
+        .as_array()
+        .is_some_and(|inputs| !inputs.is_empty()));
+}
+
 #[test]
 fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verification() {
     let root = repository("discovery-without-contract");
@@ -55,25 +77,7 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     let rules = archkeel_eval::testing::rule_execution_count();
     let answer = crate::scan_answer(discovery.to_string().as_bytes()).unwrap();
     let frame = Value::Object(answer.frame);
-    assert_eq!(frame["mode"], "discovery");
-    assert_eq!(frame["outcome"], "completed");
-    assert!(frame.get("status").is_none());
-    assert!(frame.get("rules").is_none());
-    assert!(frame.get("contract_digest").is_none());
-    assert!(frame["explorer"][0]["files"]
-        .as_array()
-        .is_some_and(|files| !files.is_empty()));
-    let coverage = &frame["coverage"][0];
-    assert_eq!(
-        coverage["source_observations"]["files"],
-        frame["explorer"][0]["files"]
-    );
-    assert_eq!(coverage["states"]["source_calls"], "unsupported");
-    assert_eq!(coverage["linked"], true);
-    assert!(coverage["source_digest"].is_string());
-    assert!(coverage["inputs"]
-        .as_array()
-        .is_some_and(|inputs| !inputs.is_empty()));
+    assert_discovery_frame(&frame);
     assert_eq!(COLLECTION_STARTS.get(), before + 1);
     assert_eq!(archkeel_contract::testing::parse_count(), parses);
     assert_eq!(archkeel_eval::testing::rule_execution_count(), rules);

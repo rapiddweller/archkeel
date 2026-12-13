@@ -110,6 +110,7 @@ fn an_applied_declaration_keeps_the_original_effect_of_a_window() {
         file: None,
         line: None,
         window_kind: None,
+        own_state_write: false,
         runtime_site: None,
         origin: WindowOrigin::Gap { id: id.clone() },
         source_module: None,

@@ -91,6 +91,9 @@ pub struct Window {
     /// The contract window kind stated by the collector.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_kind: Option<RuntimeSiteKind>,
+    /// The linked collector identified an unproved receiver write.
+    #[serde(skip)]
+    pub own_state_write: bool,
     /// The exact runtime site available for review.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_site: Option<archkeel_facts::data::RuntimeSite>,
@@ -236,6 +239,7 @@ fn indirect_windows(inventory: &IndirectCalls) -> impl Iterator<Item = (String, 
             file: Some(site.file.clone()),
             line: i64::try_from(site.line).ok(),
             window_kind: Some(kind),
+            own_state_write: false,
             runtime_site: call.runtime_site.clone(),
             origin: WindowOrigin::IndirectCall { site: site.clone() },
             source_module: call.module.clone(),
@@ -285,6 +289,7 @@ fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
         file: data.file.clone(),
         line: data.line,
         window_kind: data.runtime_site_kind,
+        own_state_write: data.own_state_write,
         runtime_site: data.runtime_site.clone(),
         origin,
         source_module: data
