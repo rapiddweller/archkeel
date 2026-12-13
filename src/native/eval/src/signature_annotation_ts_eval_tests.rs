@@ -21,7 +21,7 @@ use crate::rule_kind_tests::rule;
 use crate::tree_tests::verdict;
 use crate::window_approval::WindowApprovals;
 
-fn ts_eval(
+pub(super) fn ts_eval(
     provider_json: Value,
     build_symbols: impl FnOnce(&mut Vec<Record<SymbolFact>>),
 ) -> Vec<crate::Outcome> {
@@ -79,7 +79,7 @@ fn vis(kind: &str, spelling: &str) -> VisibilityDetail {
     }
 }
 
-fn header(name: &str, qualified: &str) -> Declared {
+pub(super) fn header(name: &str, qualified: &str) -> Declared {
     Declared {
         module: ModuleName::new("shop.src.api_x2e_ts"),
         package: PackageName::new("shop"),
@@ -92,7 +92,7 @@ fn header(name: &str, qualified: &str) -> Declared {
     }
 }
 
-fn params_of(items: &[(&str, Option<&str>)]) -> Vec<Parameter> {
+pub(super) fn params_of(items: &[(&str, Option<&str>)]) -> Vec<Parameter> {
     items
         .iter()
         .map(|&(name, annotation)| Parameter {
@@ -108,7 +108,7 @@ fn params_of(items: &[(&str, Option<&str>)]) -> Vec<Parameter> {
         .collect()
 }
 
-fn sym_rec(id: &str, qualified: String, data: SymbolFact) -> Record<SymbolFact> {
+pub(super) fn sym_rec(id: &str, qualified: String, data: SymbolFact) -> Record<SymbolFact> {
     Record {
         id: FactId::new(id),
         evidence_class: EvidenceClass::Fact,
@@ -121,7 +121,7 @@ fn sym_rec(id: &str, qualified: String, data: SymbolFact) -> Record<SymbolFact> 
     }
 }
 
-fn fn_rec(
+pub(super) fn fn_rec(
     id: &str,
     name: &str,
     is_async: bool,
