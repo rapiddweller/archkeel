@@ -23,6 +23,11 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// What a 4.x repository needs to read when the 5.0 contract is missing or its key is retired.
+pub const MIGRATION_HINT: &str =
+    "a 4.x contract file such as `architecture-contract.json` is not read and no \
+     command converts it: see docs/migration-4-to-5.md section 7";
+
 #[cfg(feature = "test-prep-count")]
 use std::sync::atomic::AtomicUsize;
 
@@ -224,7 +229,7 @@ impl ContractFiles {
             Ok(Some((_, bytes))) => bytes,
             Ok(None) => {
                 return Err(Refusal::contract(format!(
-                    "the core cannot read the contract {path}"
+                    "the core cannot read the contract {path}; {MIGRATION_HINT}"
                 )))
             }
             Err(Over(path)) => {

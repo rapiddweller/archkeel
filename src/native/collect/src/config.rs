@@ -31,17 +31,20 @@ const OPTIONAL: [&str; 13] = [
     // AD-776: the folder of the scan root, from the folder of this file. The shell reads it.
     "root",
 ];
-/// The keys that an earlier release read. Each is refused by name, with the decision that removed it.
-const REMOVED: [(&str, &str); 2] = [
+/// The keys that an earlier release read. Each is refused by name: the key, the decision that removed
+/// it, and what a 4.x user does next (empty when nothing more is needed).
+const REMOVED: [(&str, &str, &str); 2] = [
     (
         "rust_type_reach",
         "AD-3426: the rules of the contract derive the need for compiler facts and the operator allows \
          the build with ARCHKEEL_ALLOW_BUILD=1; delete the key",
+        "",
     ),
     (
         "contract",
         "removed in 5.0: the contract tree is found from the root (the node files `.archkeel.json`); \
          delete the key",
+        crate::repository::MIGRATION_HINT,
     ),
 ];
 /// The root node of the contract tree. A scan that verifies reads the tree from the repository root; the
@@ -144,9 +147,14 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
     if !only_scan {
         return Err(invalid("configuration must contain only [scan]"));
     }
-    if let Some((key, why)) = REMOVED.iter().find(|(key, _)| scan.contains_key(*key)) {
+    if let Some((key, why, next)) = REMOVED.iter().find(|(key, ..)| scan.contains_key(*key)) {
+        let next = if next.is_empty() {
+            String::new()
+        } else {
+            format!("; {next}")
+        };
         return Err(invalid(&format!(
-            "RETIRED FORMAT: scan.{key} was removed; {why}"
+            "RETIRED FORMAT: scan.{key} was removed; {why}{next}"
         )));
     }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
