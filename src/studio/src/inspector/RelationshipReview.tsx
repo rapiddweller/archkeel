@@ -13,9 +13,15 @@ function formatCount(value: number | null | undefined): string {
   return value === null ? "not measured" : value === undefined ? "not published" : value.toLocaleString();
 }
 
-function shown(delivered: number, total: number | null | undefined) {
+function shown(delivered: number, total: number | null) {
   if (total === null) return `${delivered} shown · total unknown`;
-  return total !== undefined && delivered < total ? `${delivered} of ${total} shown · truncated` : delivered;
+  return delivered < total ? `${delivered} of ${total} shown · truncated` : delivered;
+}
+
+function emptyPage(total: number | null) {
+  return <p className="inspector-muted">{total === null
+    ? "No records were delivered. The total is unknown."
+    : "The response was truncated. No records were delivered for this section."}</p>;
 }
 
 function LocationButtons({
@@ -118,10 +124,13 @@ export function RelationshipReview({
   const data = review.data;
   if (!data) return null;
   const { drilldown } = data;
-  const grants = drilldown?.contract_grants?.total ?? (data.truncated && !drilldown ? null : data.contract_grants.length);
-  const findings = drilldown?.findings?.total ?? data.findings.length;
-  const planned = drilldown?.planned_declarations?.total ?? data.planned_declarations.length;
-  const targets = drilldown?.known_targets?.total ?? data.known_targets.length;
+  const total = (key: keyof NonNullable<typeof drilldown>, delivered: number) =>
+    drilldown?.[key]?.total ?? (data.truncated ? null : delivered);
+  const grants = total("contract_grants", data.contract_grants.length);
+  const findings = total("findings", data.findings.length);
+  const gaps = total("coverage_gaps", data.coverage_gaps.length);
+  const planned = total("planned_declarations", data.planned_declarations.length);
+  const targets = total("known_targets", data.known_targets.length);
   const totalSites = data.counts.underlying_sites;
   const loadedSites = data.observed_accesses.length;
   const isTargetOnly = !data.verification_evidence_present && data.verification_mode === "target";
@@ -145,11 +154,11 @@ export function RelationshipReview({
 
     {data.verification_evidence_present ? (
       <details open={mode === "pair"} className="inspector-review-section" data-review-section="eval-findings">
-        <summary>Canonical Eval findings ({shown(data.findings.length, findings)}) &amp; gaps ({shown(data.coverage_gaps.length, drilldown?.coverage_gaps?.total)})</summary>
+        <summary>Canonical Eval findings ({shown(data.findings.length, findings)}) &amp; gaps ({shown(data.coverage_gaps.length, gaps)})</summary>
         <p className="inspector-muted">Canonical rule verdicts published by Eval (no synthetic edge verdict).</p>
         {findings === 0 ? (
           <p className="inspector-muted">No Eval findings in this scope.</p>
-        ) : (
+        ) : !data.findings.length ? emptyPage(findings) : (
           <ul className="inspector-review-list">
             {data.findings.map((finding, idx) => (
               <li key={finding.id ?? `${finding.rule}:${idx}`} className="inspector-review-item" data-finding-id={finding.id ?? ""}>
@@ -169,7 +178,7 @@ export function RelationshipReview({
         )}
         {data.coverage_gaps.length > 0 ? (
           <>
-            <h4>Scope gaps ({shown(data.coverage_gaps.length, drilldown?.coverage_gaps?.total)})</h4>
+            <h4>Scope gaps ({shown(data.coverage_gaps.length, gaps)})</h4>
             <ul className="inspector-review-list">
               {data.coverage_gaps.map((gap, idx) => (
                 <li key={gap.gap_row_id ?? gap.fact_id ?? idx} className="inspector-review-item">
@@ -214,7 +223,7 @@ export function RelationshipReview({
       <summary>Contract declarations &amp; grants ({shown(data.contract_grants.length, grants)})</summary>
       {grants === 0 ? (
         <p className="inspector-muted">No declared requires grant matches this scope.</p>
-      ) : <ul className="inspector-review-list">
+      ) : !data.contract_grants.length ? emptyPage(grants) : <ul className="inspector-review-list">
         {data.contract_grants.map(grant => <li key={grant.id} className="inspector-review-item">
           <div>
             <code>{grant.declaration}</code>
@@ -239,26 +248,28 @@ export function RelationshipReview({
       </ul>}
     </details>
 
-    {planned > 0 ? (
+    {planned !== 0 ? (
       <details open={mode === "pair"} className="inspector-review-section" data-review-section="planned">
         <summary>Planned declarations ({shown(data.planned_declarations.length, planned)})</summary>
-        <p className="inspector-muted">
-          Planned declarations lack observed implementation in this snapshot; absence of observation is not absence.
-        </p>
-        <ul className="inspector-review-list">
-          {data.planned_declarations.map(plan => (
-            <li key={`${plan.declaration}:${plan.binding}`} className="inspector-review-item" data-condition="planned_unobserved">
-              <div>
-                <span className="inspector-condition-badge" data-condition="planned_unobserved">{plan.condition}</span>
-                <code>{plan.declaration}</code>
-              </div>
-              <div className="inspector-muted">
-                Operation: <code>{plan.operation ?? "unspecified"}</code> · Binding: <code>{plan.binding}</code>
-              </div>
-              <div className="inspector-muted">{plan.note}</div>
-            </li>
-          ))}
-        </ul>
+        {!data.planned_declarations.length ? emptyPage(planned) : <>
+          <p className="inspector-muted">
+            Planned declarations lack observed implementation in this snapshot; absence of observation is not absence.
+          </p>
+          <ul className="inspector-review-list">
+            {data.planned_declarations.map(plan => (
+              <li key={`${plan.declaration}:${plan.binding}`} className="inspector-review-item" data-condition="planned_unobserved">
+                <div>
+                  <span className="inspector-condition-badge" data-condition="planned_unobserved">{plan.condition}</span>
+                  <code>{plan.declaration}</code>
+                </div>
+                <div className="inspector-muted">
+                  Operation: <code>{plan.operation ?? "unspecified"}</code> · Binding: <code>{plan.binding}</code>
+                </div>
+                <div className="inspector-muted">{plan.note}</div>
+              </li>
+            ))}
+          </ul>
+        </>}
       </details>
     ) : null}
 
@@ -295,7 +306,7 @@ export function RelationshipReview({
         </summary>
         {totalSites === 0 ? (
           <p className="inspector-muted">No observed access sites in this scope.</p>
-        ) : (
+        ) : !loadedSites ? emptyPage(totalSites) : (
           <ul className="inspector-review-list">
             {data.observed_accesses.map(site => <AccessItem key={site.relation_id} site={site} snapshot={data.snapshot} observation={data.imports_only} />)}
           </ul>
@@ -314,7 +325,7 @@ export function RelationshipReview({
         <h4>Known resolved targets ({shown(data.known_targets.length, targets)})</h4>
         {targets === 0 ? (
           <p className="inspector-muted">None in scope.</p>
-        ) : (
+        ) : !data.known_targets.length ? emptyPage(targets) : (
           <ul className="inspector-review-list">
             {data.known_targets.map(target => <li key={target}><code>{target}</code></li>)}
           </ul>
@@ -322,7 +333,7 @@ export function RelationshipReview({
         <h4>Unresolved sites ({shown(data.unresolved_sites.length, data.counts.unresolved_sites)})</h4>
         {data.counts.unresolved_sites === 0 ? (
           <p className="inspector-muted">0 unresolved sites in scope.</p>
-        ) : (
+        ) : !data.unresolved_sites.length ? emptyPage(data.counts.unresolved_sites) : (
           <ul className="inspector-review-list">
             {data.unresolved_sites.map(site => <AccessItem key={`unres:${site.relation_id}`} site={site} snapshot={data.snapshot} />)}
           </ul>

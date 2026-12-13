@@ -94,21 +94,31 @@ const assert = require('node:assert/strict');
 const { RelationshipReview } = require('./src/inspector/RelationshipReview.tsx');
 const { createElement } = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
-function render(total) {
+function render(truncated, drilldown) {
   const data = { contract_grants: [], findings: [], coverage_gaps: [], observed_accesses: [],
     known_targets: [], unresolved_sites: [], planned_declarations: [], migration_candidates: [],
-    verification_evidence_present: true, counts: { underlying_sites: 0, unresolved_sites: 0 },
+    verification_evidence_present: true, counts: { underlying_sites: 0, unresolved_sites: null },
     condition_counts: { covered: 0, uncovered: 0, planned_unobserved: 0, undecided: 0 },
-    truncated: total > 0, drilldown: total ? { contract_grants: { returned: 0, total },
-      findings: { returned: 0, total: 119 } } : undefined };
+    truncated, drilldown };
   return renderToStaticMarkup(createElement(RelationshipReview,
     { review: { status: 'ready', data } }));
 }
-const trimmed = render(1);
+const trimmed = render(true, { contract_grants: { returned: 0, total: 1 },
+  findings: { returned: 0, total: 119 } });
 assert.doesNotMatch(trimmed, /No declared requires grant|No Eval findings/);
 assert.match(trimmed, /0 of 1 shown/);
 assert.match(trimmed, /0 of 119 shown/);
-assert.match(render(0), /No declared requires grant matches this scope/);
+for (const drilldown of [undefined, { coverage_gaps: { returned: 0, total: 3 } }]) {
+  const partial = render(true, drilldown);
+  assert.doesNotMatch(partial, /No declared requires grant|No Eval findings|None in scope/);
+  assert.doesNotMatch(partial, /<ul[^>]*><\/ul>/);
+  assert.match(partial, /Planned declarations \(0 shown · total unknown\)/);
+  assert.match(partial, /Known targets \(0 shown · total unknown\)/);
+  assert.match(partial, /The total is unknown/);
+}
+assert.match(render(false), /No declared requires grant matches this scope/);
+const emptyFindings = render(true, { findings: { returned: 0, total: 0 } });
+assert.match(emptyFindings, /No Eval findings in this scope/);
 """
     studio = Path(__file__).resolve().parents[1] / "src/studio"
     bundle = subprocess.run(
