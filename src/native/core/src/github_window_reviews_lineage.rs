@@ -10,6 +10,9 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase")]
 pub(super) struct PullRequest {
     head_ref_oid: String,
+    base_ref_oid: Option<String>,
+    closed: Option<bool>,
+    potential_merge_commit: Option<MergeCommit>,
     pub(super) base_ref_name: String,
     pub(super) merged: bool,
     merged_at: Option<String>,
@@ -126,8 +129,8 @@ pub(super) const ASSOCIATED_PR_PAGE_SIZE: usize = 100;
 #[derive(Deserialize)]
 pub(super) struct CommitComparison {
     status: ComparisonStatus,
-    base_commit: ComparedCommit,
-    merge_base_commit: ComparedCommit,
+    base_commit: GitCommitId,
+    merge_base_commit: GitCommitId,
 }
 
 #[derive(Deserialize, PartialEq, Eq)]
@@ -139,8 +142,21 @@ enum ComparisonStatus {
 }
 
 #[derive(Deserialize)]
-struct ComparedCommit {
+struct GitCommitId {
     sha: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct PreviewCommit {
+    sha: String,
+    parents: [GitCommitId; 2],
+}
+
+impl PreviewCommit {
+    pub(super) fn head(&self, scanned: &str) -> Option<&str> {
+        let [_, head] = &self.parents;
+        (self.sha == scanned && digest(&head.sha, 40)).then_some(&head.sha)
+    }
 }
 
 #[derive(Deserialize)]
@@ -149,6 +165,15 @@ pub(super) struct AssociatedPullRequest {
     merge_commit_sha: Option<String>,
     merged_at: Option<String>,
     base: Option<PullRequestBase>,
+    state: Option<PullState>,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum PullState {
+    Open,
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Deserialize)]
@@ -246,15 +271,39 @@ impl<'a> ScopeChoice<'a> {
     }
 }
 
+impl PullRequest {
+    pub(super) fn is_current_preview(&self, scanned: &str) -> bool {
+        let Some(preview) = &self.potential_merge_commit else {
+            return false;
+        };
+        let [base, head] = preview.parents.nodes.as_slice() else {
+            return false;
+        };
+        !self.merged
+            && self.closed == Some(false)
+            && preview.oid == scanned
+            && preview.parents.total_count == 2
+            && digest(&base.oid, 40)
+            && digest(&head.oid, 40)
+            && base.oid != head.oid
+            && base.oid != scanned
+            && head.oid != scanned
+            && self.base_ref_oid.as_ref() == Some(&base.oid)
+            && self.head_ref_oid == head.oid
+    }
+}
+
 pub(super) fn review_scope<'a>(
     pr: &'a PullRequest,
     scanned: &str,
     governance: Governance,
 ) -> Option<ScopeChoice<'a>> {
     if governance == Governance::Independent || !pr.merged {
-        return (pr.head_ref_oid == scanned).then_some(ScopeChoice::Known(
-            ReviewScope::ExactCommit(&pr.head_ref_oid),
-        ));
+        return (pr.head_ref_oid == scanned
+            || (governance == Governance::Owner && pr.is_current_preview(scanned)))
+        .then_some(ScopeChoice::Known(ReviewScope::ExactCommit(
+            &pr.head_ref_oid,
+        )));
     }
 
     let merge = pr.merge_commit.as_ref()?;
@@ -319,10 +368,17 @@ fn one_parent_scope<'a>(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Integration {
+    Merged,
+    Preview,
+}
+
 pub(super) fn unique_integrating_pr(
     associated: Vec<AssociatedPullRequest>,
     repo: &str,
     scanned: &str,
+    integration: Integration,
 ) -> Option<u32> {
     // A full first page cannot establish that the matching PR is unique.
     if associated.len() >= ASSOCIATED_PR_PAGE_SIZE {
@@ -331,7 +387,10 @@ pub(super) fn unique_integrating_pr(
     let mut candidates = associated.into_iter().filter(|pr| {
         pr.number != 0
             && pr.merge_commit_sha.as_deref() == Some(scanned)
-            && pr.merged_at.is_some()
+            && match integration {
+                Integration::Merged => pr.merged_at.is_some(),
+                Integration::Preview => pr.merged_at.is_none() && pr.state == Some(PullState::Open),
+            }
             && pr
                 .base
                 .as_ref()

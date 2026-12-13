@@ -19,7 +19,7 @@ mod lineage;
 
 use lineage::{
     digest, name, review_scope, select_pull_request, unique_integrating_pr, Actor, ActorKind,
-    Governance, PullRequest, PullRequestChoice, ReviewScope, ReviewState, ScopeChoice,
+    Governance, Integration, PullRequest, PullRequestChoice, ReviewScope, ReviewState, ScopeChoice,
     ASSOCIATED_PR_PAGE_SIZE,
 };
 
@@ -28,7 +28,8 @@ query($owner:String!,$repo:String!,$number:Int!) {
   repository(owner:$owner,name:$repo) {
     owner { __typename login }
     pullRequest(number:$number) {
-      headRefOid baseRefName merged mergedAt reviewDecision author { login }
+      headRefOid baseRefOid baseRefName closed merged mergedAt reviewDecision author { login }
+      potentialMergeCommit { oid parents(first:2) { totalCount nodes { oid } } }
       mergeCommit { oid tree { oid } parents(first:2) { totalCount nodes { oid } } }
       reviews(last:100) {
         pageInfo { hasPreviousPage }
@@ -257,6 +258,25 @@ enum ReviewApi {
 }
 
 impl ReviewApi {
+    fn discover(&self, repo: &str, scanned: &str) -> Option<(u32, Integration)> {
+        let associated = |sha: &str| {
+            self.get::<Vec<lineage::AssociatedPullRequest>>(&format!(
+                "repos/{repo}/commits/{sha}/pulls?per_page={ASSOCIATED_PR_PAGE_SIZE}"
+            ))
+        };
+        let direct = associated(scanned)?;
+        let (candidates, integration) = if direct.is_empty() {
+            // GitHub associates a temporary merge ref with the PR through its head.
+            let commit: lineage::PreviewCommit =
+                self.get(&format!("repos/{repo}/git/commits/{scanned}"))?;
+            (associated(commit.head(scanned)?)?, Integration::Preview)
+        } else {
+            (direct, Integration::Merged)
+        };
+        let number = unique_integrating_pr(candidates, repo, scanned, integration)?;
+        Some((number, integration))
+    }
+
     fn get<T: serde::de::DeserializeOwned>(&self, endpoint: &str) -> Option<T> {
         match self {
             Self::Live => gh(&[endpoint]),
@@ -344,14 +364,11 @@ pub(crate) fn fetch(scan: &Scanned, joined: bool) -> Option<WindowReviews> {
     let (owner, project) = github_repo(&remote)?;
     let repo = format!("{owner}/{project}");
     let choice = select_pull_request(std::env::var("ARCHKEEL_GITHUB_PR"), governance)?;
-    let number = match choice {
-        PullRequestChoice::Explicit(number) => number,
+    let (number, discovered) = match choice {
+        PullRequestChoice::Explicit(number) => (number, None),
         PullRequestChoice::DiscoverIntegration => {
-            let associated = gh(&[&format!(
-                "repos/{repo}/commits/{}/pulls?per_page={ASSOCIATED_PR_PAGE_SIZE}",
-                source.git_head
-            )])?;
-            unique_integrating_pr(associated, &repo, &source.git_head)?
+            let (number, integration) = ReviewApi::Live.discover(&repo, &source.git_head)?;
+            (number, Some(integration))
         }
     };
     let result: GitHub = gh(&[
@@ -370,7 +387,8 @@ pub(crate) fn fetch(scan: &Scanned, joined: bool) -> Option<WindowReviews> {
         pull_request: pr,
     } = result.data.repository;
     if !repo_owner.login.eq_ignore_ascii_case(owner)
-        || (choice == PullRequestChoice::DiscoverIntegration
+        || (discovered == Some(Integration::Preview) && !pr.is_current_preview(&source.git_head))
+        || (discovered == Some(Integration::Merged)
             && (!pr.merged
                 || pr
                     .merge_commit
