@@ -10,6 +10,7 @@ use ruff_python_ast::{Expr, ModModule, Stmt};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::super::super::bound::Bound;
+use super::super::super::bound_kind::Kind as BoundKind;
 use super::super::super::hazards_names as names;
 use super::super::super::literal::{Loader, Proof};
 use super::super::super::module_scopes::{Kind, Scope};
@@ -40,6 +41,8 @@ pub(in super::super) struct Walk<'r> {
     pub(super) stmts: Vec<TextRange>,
     /// The names that the file assigns from `code` or from an attribute `code` (#1520).
     pub(super) code_aliases: HashSet<String>,
+    /// The module-scope names that exactly one plain import binds (AD-3926).
+    pub(super) unique_imports: HashSet<String>,
 }
 
 impl<'r> Walk<'r> {
@@ -71,6 +74,11 @@ impl<'r> Walk<'r> {
             calls: Vec::new(),
             stmts: Vec::new(),
             code_aliases: reflect::code_aliases(tree),
+            unique_imports: module_bindings
+                .names()
+                .into_iter()
+                .filter(|name| module_bindings.kind(name) == Some(BoundKind::Import))
+                .collect(),
             reexports,
             annotation: false,
             strings: annotation::Strings::of(tree),
@@ -103,7 +111,37 @@ impl<'r> Walk<'r> {
             scope: trojan_horse::Scope::Named(self.scope.snapshot()),
             binding: None,
             namespace: None,
+            receiver_rebound: false,
         });
+    }
+
+    /// Push a site whose chain starts at the name `id`, and mark it (AD-3926).
+    pub(super) fn push_from(
+        &mut self,
+        id: &str,
+        kind: &'static str,
+        detail: &str,
+        node: &impl Ranged,
+    ) {
+        self.push(kind, detail, node);
+        self.mark_receiver(id);
+    }
+
+    /// Mark the last site when its root name `id` is not one unique module-scope import, or when a
+    /// function or a lambda binds it (AD-3926). The walk reads such a name as the module still.
+    fn mark_receiver(&mut self, id: &str) {
+        let unique = self.unique_imports.contains(id);
+        let shadowed =
+            self.locals
+                .iter()
+                .rev()
+                .enumerate()
+                .any(|(depth, (names, globals, class))| {
+                    !(*class && depth > 0) && names.contains(id) && !globals.contains(id)
+                });
+        if let Some(site) = self.found.last_mut() {
+            site.receiver_rebound = !unique || shadowed;
+        }
     }
 
     pub(super) fn origins(&self, name: &str) -> Vec<String> {

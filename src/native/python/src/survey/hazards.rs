@@ -90,3 +90,7 @@ mod inert_tests;
 #[cfg(test)]
 #[path = "hazards_import_read_tests.rs"]
 mod import_read_tests;
+
+#[cfg(test)]
+#[path = "hazards_sys_witness_tests.rs"]
+mod sys_witness_tests;
