@@ -48,4 +48,6 @@ pub struct DeclaredSignature {
     pub returns: DeclaredType,
     /// True when the operation is declared `async`.
     pub is_async: bool,
+    /// The declared error types, empty when the operation declares none.
+    pub errors: Vec<DeclaredType>,
 }

@@ -494,6 +494,7 @@ fn the_tree_lists_the_declared_signatures_as_typed_data() {
             ],
             returns: DeclaredType::List(Box::new(name("Box"))),
             is_async: true,
+            errors: Vec::new(),
         }]
     );
 }

@@ -324,6 +324,7 @@ mod tests {
             }],
             returns: DeclaredType::Name("bool".to_owned()),
             is_async: false,
+            errors: Vec::new(),
         };
         let mut observed = signature(&["self", "amount"]);
         observed.parameters[1].annotation = Some("int".to_owned());

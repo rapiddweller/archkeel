@@ -177,6 +177,7 @@ fn f2_projects_declared_types() {
                     }],
                     returns: DeclaredType::Name("number".to_owned()),
                     is_async: true,
+                    errors: Vec::new(),
                 }],
                 lifecycle: None,
             },
