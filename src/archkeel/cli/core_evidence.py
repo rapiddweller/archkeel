@@ -318,10 +318,10 @@ def read_locations(value: object) -> dict[str, Location]:
 def check_access_locations(verification: object, locations: Mapping[str, Location]) -> None:
     """Reject access evidence that cannot resolve to a source location."""
     result = as_object(verification, "verification")
-    access = as_object(result["access_conformance"], "verification.access_conformance")
-    for row in _list(access["items"], "verification.access_conformance.items"):
+    access = as_object(result.get("access_conformance", {}), "verification.access_conformance")
+    for row in _list(access.get("items", []), "verification.access_conformance.items"):
         item = as_object(row, "verification.access_conformance.items[]")
-        for key in _strings(item["evidence"], "access_conformance.evidence"):
+        for key in _strings(item.get("evidence", []), "access_conformance.evidence"):
             if key not in locations:
                 raise CoreError(f"the core frame has a missing source location for {key}")
 
