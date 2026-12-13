@@ -312,6 +312,14 @@ fn grant_obligation_pass_fail_and_incomplete_coverage_unknown() {
     // FAIL: zero observed usage and consumer coverage is complete.
     let fail = eval_python_requires(reqs.clone(), |_| {});
     assert_eq!(verdict(&fail, "REQ").0, "FAIL");
+    let req = fail.iter().find(|r| r.rule() == "REQ").unwrap();
+    assert!(matches!(
+        req.violations(),
+        [crate::Violation::Unrequired {
+            cause: crate::RequiresCause::UnusedRequiredGrant,
+            ..
+        }]
+    ));
 
     // UNKNOWN: zero observed usage and consumer has a coverage gap.
     let unknown = eval_python_requires(reqs, |reply| {

@@ -121,3 +121,37 @@ def test_real_core_missing_port_keeps_its_distinct_cause(
         "Add a port of `provider` that covers this use to the grant `requires.provider` "
         "of the component `consumer`."
     )
+
+
+def test_real_core_unused_required_grant_is_no_missing_port(
+    tmp_path: Path, core_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "unused"
+    prov = node(
+        "provider",
+        provides=[
+            {"id": "api", "operations": [{"name": "ping", "binding": "app.provider.api:ping"}]}
+        ],
+    )
+    make_repo(
+        root,
+        "def run() -> None:\n    pass\n",
+        "def ping(): pass\n",
+        prov,
+        req(["api.ping"], obligation="required"),
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    current, digests = fp() or (None, None)
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider"},
+        current=current,
+        digests=digests,
+    )
+    assert [f["requires_cause"] for f in review["findings"]] == [{"kind": "unused_required_grant"}]
+    assert review["findings"][0]["guidance"] == (
+        "The grant `requires.provider` of the component `consumer` is required, but no use was "
+        "observed. Use it, or drop `obligation`."
+    )

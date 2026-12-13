@@ -1272,6 +1272,20 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "unused_required_grant"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The grant has `obligation: required`, and no use of it was observed.",
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "denied_member"
             },
             "type_name": {

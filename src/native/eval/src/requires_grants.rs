@@ -183,7 +183,7 @@ fn obligation_violation(
         },
         source_component: source.label().as_text().to_owned(),
         target_component: target.label().as_text().to_owned(),
-        cause: RequiresCause::MissingPort,
+        cause: RequiresCause::UnusedRequiredGrant,
         symbol: Some("required obligation: zero observed usage".to_owned()),
     }
 }

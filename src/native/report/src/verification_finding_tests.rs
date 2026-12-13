@@ -124,6 +124,35 @@ fn finding_publishes_requires_binding_cause_and_declaration() {
 }
 
 #[test]
+fn finding_names_an_unused_required_grant() {
+    let finding = publish_finding(
+        "REQUIRES",
+        "complete_requires",
+        &archkeel_eval::Violation::Unrequired {
+            id: "VIO-UNUSED".to_owned(),
+            rule: "REQUIRES".to_owned(),
+            cited: sample_cited("checkout.app", "billing.api"),
+            source_component: "checkout".to_owned(),
+            target_component: "billing".to_owned(),
+            cause: archkeel_eval::RequiresCause::UnusedRequiredGrant,
+            symbol: Some("required obligation: zero observed usage".to_owned()),
+        },
+    );
+    assert_eq!(
+        finding["requires_cause"],
+        json!({"kind": "unused_required_grant"})
+    );
+    assert_eq!(
+        finding["cause"],
+        "required dependency grant has no observed use"
+    );
+    assert_eq!(
+        finding["guidance"],
+        "The grant `requires.billing` of the component `checkout` is required, but no use was observed. Use it, or drop `obligation`."
+    );
+}
+
+#[test]
 fn finding_distinguishes_a_denied_member_from_a_missing_port() {
     let finding = publish_finding(
         "REQUIRES",
