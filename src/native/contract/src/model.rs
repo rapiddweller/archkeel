@@ -132,7 +132,10 @@ record!(
         /// Who decided it.
         #[serde(skip_serializing_if = "Option::is_none")]
         decided_by: Option<DecidedBy>,
-        /// Empty when the contract declares no exact module.
+        /// Explicit file and directory claims instead of the node directory.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        owns: Option<Vec<String>>,
+        /// Exact module names from the collected files.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         exact_modules: Vec<Package>,
         /// The layer of the component.
@@ -153,7 +156,6 @@ record!(
 impl Component {
     /// The component id, or the directory name / label when no id is set.
     pub fn display_name(&self) -> &str {
-        // Prefer the explicit contract id over the directory basename so e.g. `src/archkeel` (id "shell") displays as "shell".
         let id = self.id.as_text();
         if !id.is_empty() {
             return id;
@@ -224,9 +226,7 @@ impl Component {
         }
     }
 
-    /// This component with the modules it owns replaced by exactly these. A directory
-    /// contract owns what its files hold: the model lists those modules from the files of the reply
-    /// (slice S5a). A prefix would also claim a module of another directory that shares it.
+    /// Only the modules of the measured files. A name prefix can cross a directory boundary.
     #[must_use]
     pub fn claiming(&self, modules: &[String]) -> Component {
         Component {

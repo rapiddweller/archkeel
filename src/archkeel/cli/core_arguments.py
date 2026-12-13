@@ -136,10 +136,12 @@ class Options:
     no_init: bool = False
     system: bool = False
     port: int = 0
+    port_given: bool = False
     no_open: bool = False
     explorer: bool = False
     discovery: bool = False
     target: bool = False
+    restart: bool = False
     from_snapshot: Path | None = None
     out: Path | None = None
     area: str | None = None
@@ -170,6 +172,7 @@ def _blank_namespace() -> argparse.Namespace:
         explorer=False,
         discovery=False,
         target=False,
+        restart=False,
         from_snapshot=None,
         out=None,
         area=None,
@@ -183,6 +186,7 @@ def _freeze_options(
     root: Path | None = None,
     topology: bool | None = None,
     config_given: bool = False,
+    port_given: bool = False,
 ) -> Options:
     return Options(
         command=command,
@@ -190,6 +194,7 @@ def _freeze_options(
         project=parsed.project,
         config=parsed.config,
         config_given=config_given,
+        port_given=port_given,
         json=parsed.json,
         text=parsed.text,
         core_only=parsed.core_only,
@@ -210,6 +215,7 @@ def _freeze_options(
         explorer=parsed.explorer,
         discovery=parsed.discovery,
         target=parsed.target,
+        restart=parsed.restart,
         from_snapshot=parsed.from_snapshot,
         out=parsed.out,
         area=parsed.area,
@@ -340,6 +346,7 @@ def parse(argv: Sequence[str]) -> Options:
             parser.add_argument("project", nargs="?", type=Path)
             parser.add_argument("--port", type=_port, default=0)
             parser.add_argument("--no-open", action="store_true")
+            parser.add_argument("--restart", action="store_true")
             parser.add_argument("--system", action="store_true")
             architecture = parser.add_mutually_exclusive_group()
             architecture.add_argument("--discovery", action="store_true")
@@ -377,9 +384,17 @@ def parse(argv: Sequence[str]) -> Options:
             raise ValueError("--output and --timings name the same file; use two names")
     topology = True if parsed.format == "markdown" else parsed.topology
     config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
+    port_given = any(arg == "--port" or arg.startswith("--port=") for arg in argv)
     options = _freeze_options(
-        command, parsed, root=root, topology=topology, config_given=config_given
+        command,
+        parsed,
+        root=root,
+        topology=topology,
+        config_given=config_given,
+        port_given=port_given,
     )
+    if options.restart and port_given:
+        raise ValueError("--restart reuses the recorded Studio port; omit --port")
     if options.target and options.config_given:
         raise ValueError("--target reads the contract tree; omit --config")
     if options.system and (options.target or options.discovery):

@@ -22,6 +22,8 @@
 .atlas canvas:active { cursor: grabbing; }
 .atlas-stage > small { max-width: 100%; margin: 0 auto; white-space: normal; text-align: center; }
 .atlas svg [role="button"] { cursor: pointer; outline: none; }
+.atlas svg [role="button"]:focus-visible > circle:first-of-type { stroke-width: 3px; }
+.atlas .fingerprint text { stroke: none; }
 .atlas svg [role="button"]:is(:focus-visible,:hover) > :is(circle:first-of-type,path) { stroke: var(--focus); }
 .atlas text { fill: var(--ink); font: 600 14px var(--font-mono); paint-order: stroke; stroke: var(--studio-bg); stroke-width: .24em; }
 .atlas aside {

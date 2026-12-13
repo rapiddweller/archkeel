@@ -51,6 +51,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("ChildNode.layer", Fate::Projected),
     ("ChildNode.lifecycle", Fate::Projected),
     ("ChildNode.modules", Fate::Projected),
+    ("ChildNode.owns", Fate::Projected),
     ("ChildNode.provides", Fate::Projected),
     ("ChildNode.requires", Fate::Projected),
     ("ChildNode.responsibilities", Fate::Projected),
@@ -69,6 +70,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("RootNode.layer", Fate::Projected),
     ("RootNode.lifecycle", Fate::Projected),
     ("RootNode.modules", Fate::Projected),
+    ("RootNode.owns", Fate::Projected),
     ("RootNode.provides", Fate::Projected),
     ("RootNode.requires", Fate::Projected),
     ("RootNode.responsibilities", Fate::Projected),
@@ -413,6 +415,10 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
     let component = Component {
         id: ItemId::wrap(p.id.to_owned()),
         label: ComponentLabel::wrap(p.id.to_owned()),
+        // Only the collector can identify the modules at these paths.
+        owns: p
+            .owns
+            .map(|paths| paths.iter().map(|path| path.as_str().to_owned()).collect()),
         exact_modules: Vec::new(),
         responsibilities: p
             .responsibilities

@@ -307,10 +307,11 @@ fn operation_keys(parts: &Parts<'_>) -> BTreeSet<String> {
     keys
 }
 
-/// SM20: one component for each directory. A directory is the boundary of its component; two nodes
-/// cannot share it, and the model never resolves such a tie.
-fn one_per_directory(entries: &[Entry<'_>]) -> Result<(), Finding> {
+/// SM20 and SM21: one node per directory, with disjoint explicit ownership.
+fn ownership(entries: &[Entry<'_>]) -> Result<(), Finding> {
     let mut seen = BTreeMap::new();
+    let mut explicit = BTreeMap::new();
+    let mut implicit = Vec::new();
     for entry in entries {
         let directory = entry
             .file
@@ -325,8 +326,41 @@ fn one_per_directory(entries: &[Entry<'_>]) -> Result<(), Finding> {
                 ),
             });
         }
+        let Some(paths) = parts(entry.node).owns else {
+            implicit.push((directory, entry.file));
+            continue;
+        };
+        for path in paths {
+            let path = path.as_str();
+            if let Some(first) = explicit.insert(path, entry.file) {
+                return Err(overlap(entry.file, path, first, path));
+            }
+        }
+    }
+    // SM21: check all ancestors after indexing, independent of node order.
+    for (path, file) in implicit
+        .into_iter()
+        .chain(explicit.iter().map(|(&p, &f)| (p, f)))
+    {
+        let mut current = Some(path);
+        while let Some(prefix) = current {
+            if let Some(&first) = explicit
+                .get(prefix)
+                .filter(|&&f| prefix != path || f != file)
+            {
+                return Err(overlap(file, path, first, prefix));
+            }
+            current = prefix.rsplit_once('/').map(|(parent, _)| parent);
+        }
     }
     Ok(())
+}
+
+fn overlap(file: &str, path: &str, first: &str, prefix: &str) -> Finding {
+    Finding {
+        file: file.to_owned(),
+        message: format!("SM21 ownership of {path:?} overlaps {prefix:?} in {first:?}"),
+    }
 }
 
 /// True when repository-relative `raw` stays at or inside `dir` (or strictly inside `dir/` for files).
@@ -401,9 +435,9 @@ fn planned_ports(parts: &Parts<'_>) -> Result<(), String> {
     Ok(())
 }
 
-/// Check the semantic rules SM1 to SM3, SM6, SM8, SM15, SM17 and SM20 on the whole tree.
+/// Check the semantic rules SM1 to SM3, SM6, SM8, SM15, SM17, SM20 and SM21 on the whole tree.
 pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
-    one_per_directory(entries)?;
+    ownership(entries)?;
     child_scan_scope(entries)?;
     let all: Vec<(&str, Parts<'_>)> = entries
         .iter()

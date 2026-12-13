@@ -87,6 +87,7 @@ pub(super) fn hazard_gap(
                 range,
                 (site.scope.item(), caller),
                 (site.kind, &site.detail, site.binding.as_deref()),
+                site.receiver_rebound,
             )
         });
     if let Some(runtime_site) = witness {

@@ -138,6 +138,8 @@ impl Hashes {
     }
 }
 
+const REBOUND_RECEIVER: &str = "receiver_not_unique_import";
+
 /// The normalized digest of each enclosing statement. Hash the statement once even
 /// when it contains thousands of separately observed hazards.
 #[derive(Default)]
@@ -151,6 +153,7 @@ impl Witnesses {
         statement: TextRange,
         (item, caller): (&str, &str),
         hazard: (&str, &str, Option<&str>),
+        receiver_rebound: bool,
     ) -> Option<RuntimeSite> {
         let text = module.source_of(&statement)?;
         let digest = self
@@ -159,7 +162,14 @@ impl Witnesses {
             .or_insert_with(|| sha256_hex(normalize(text).as_bytes()));
         // The observed kind, name and binding may distinguish effects in the same statement.
         // Equal witnesses still share an identity and may be flagged as copies.
-        let operation = serde_json::to_string(&(&*digest, hazard)).ok()?;
+        // A receiver that is no unique import is part of the operation. A clean site keeps its
+        // shape, so an approval of it stays valid (AD-3926).
+        let operation = if receiver_rebound {
+            serde_json::to_string(&(&*digest, hazard, REBOUND_RECEIVER))
+        } else {
+            serde_json::to_string(&(&*digest, hazard))
+        }
+        .ok()?;
         let anchor = OperationAnchor::of(item, &operation)?;
         RuntimeSite::exact(&module.rel, caller, anchor, &operation)
     }

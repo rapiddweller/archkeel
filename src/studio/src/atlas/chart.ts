@@ -5,6 +5,7 @@ export type Layer = "Windows" | "Gaps";
 export interface Group {
   id: string;
   label: string;
+  part: string | null;
   files: AtlasModule[];
   inbound: AtlasData["currents"];
   outbound: AtlasData["currents"];
@@ -13,16 +14,16 @@ export interface Group {
 
 export function groupsFor(data: AtlasData) {
   const groups = new Map<string, Group>();
-  function group(id: string, label: string) {
+  function group(id: string, label: string, part: string | null) {
     let item = groups.get(id);
     if (!item) {
-      item = { id, label, files: [], inbound: [], outbound: [], volume: 0 };
+      item = { id, label, part, files: [], inbound: [], outbound: [], volume: 0 };
       groups.set(id, item);
     }
     return item;
   }
-  for (const c of data.components) group(c.id, c.label);
-  for (const file of data.modules) group(file.parent, "Owner unavailable").files.push(file);
+  for (const c of data.components) group(c.id, c.label, c.part);
+  for (const file of data.modules) group(file.parent, "Owner unavailable", null).files.push(file);
   for (const route of data.currents) {
     const source = groups.get(route.source);
     const target = groups.get(route.target);
@@ -40,11 +41,11 @@ export function groupsFor(data: AtlasData) {
   return groups;
 }
 
-export function mark(file: AtlasModule, layer: Layer) {
+export function mark(file: AtlasModule, layer: Layer, measured = "var(--atlas-module)") {
   if (layer === "Windows" && file.window_violations) return "var(--fail)";
   if (layer === "Gaps" && file.gap_count) return "var(--unknown)";
   if (file.physical_lines === null) return "var(--line-strong)";
-  return file.physical_lines > 500 ? "var(--accent)" : "var(--atlas-module)";
+  return file.physical_lines > 500 ? "var(--accent)" : measured;
 }
 
 export function pick(label: string, select: () => void) {

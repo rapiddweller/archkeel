@@ -132,6 +132,8 @@ The export (`documents`) is the typed document, serialized from the typed node. 
 
 ## Ownership and holds in a run (S5a, S6a)
 
+[AD-3927](ad-3927-marker-6-owns-files-and-directory-trees.md) amends O4 with explicit file and directory ownership.
+
 A marker-6 directory tree reaches Eval as one flat contract (`ContractTree::flat_contract`): every component, no mount, no domain. The v6 documents stay in the tree.
 
 **Ownership (O4, crate level, M0).** `Model::of_directories` gives a component with a directory and no claim of its own the modules whose file lies below its directory and below no deeper component directory. The claim lists exactly those modules (a prefix would also claim a module of another directory or a module with no file). This reads the files of the reply. It does not read `Cargo.toml`: the self contract limits the TOML reader to the collectors. A component with a claim, and every marker-5 or flat contract, keeps its claim (`Model::of` is unchanged). A module with no file, or below no component directory, has no directory owner and stays visible to `complete_assignment`. A deeper component with its own claim keeps its directory out of its parent's claim; its claim alone decides what it owns, and the other modules below its directory have no owner. Two components on one directory are refused at assembly (SM20) and, if one reaches the model, by `of_directories` (never resolved by order).

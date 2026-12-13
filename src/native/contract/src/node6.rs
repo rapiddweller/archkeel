@@ -448,6 +448,9 @@ macro_rules! node {
             /// Whole-module ports: a module path that other components may import as a module object (TypeScript forms).
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<ModulePath, 1, true>")]
             pub(crate) modules: Option<Seq<ModulePath, 1, true>>,
+            /// Repository-relative files or directory trees. Replaces implicit directory ownership. An empty list owns nothing.
+            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Seq<SafePath, 0, true>")]
+            pub(crate) owns: Option<Seq<SafePath, 0, true>>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Lifecycle")]
             pub(crate) lifecycle: Option<Lifecycle>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "DecidedBy")]

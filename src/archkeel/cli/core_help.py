@@ -98,9 +98,11 @@ examples:
 """
 _EXPLORE: Final = """\
 usage: archkeel explore [PATH | --root PATH] [--config PATH] [--system | --discovery | --target]
-                        [--port PORT] [--no-open] [--json | --text]
+                        [--port PORT] [--restart] [--no-open] [--json | --text]
 
-Open ArchKeel Studio for a local snapshot or contract target.
+Open ArchKeel Studio. One command opens Explore, Design, Scenarios and Atlas in one tab.
+Run `archkeel studio` and nothing else: never start a second Studio for Explore and Design.
+A second run for the same repository reuses the running Studio and prints its URL.
 `explore` is a compatibility alias. PATH and --root select the repository; use only one.
 Discovery requires a scan configuration and shows observed source and layout groups.
 The Explorer binds to 127.0.0.1 and reads a snapshot of the repository.
@@ -108,11 +110,13 @@ Press Ctrl-C to stop the server.
 
   --root PATH    Read the project at PATH.
   --config PATH  Select a project configuration (archkeel.toml).
-  --port PORT    Use this local port. Default: choose a free port.
+  --port PORT    Use this local port and always start a new server. Default: a free port.
+  --restart      Ask the running Studio of this repository to stop, then start a new one.
+                 Fails if it does not stop. Cannot combine with --port.
   --no-open      Print the local URL without opening a browser.
   --system       Verify all parts of the contract tree as one system.
-  --discovery    Collect observations without reading a contract or giving a verdict.
-  --target       Show the declared contract tree without collecting source or giving a verdict.
+  --discovery    Special case: observed source without a contract and without a verdict.
+  --target       Special case: the declared contract tree only, without source or a verdict.
   --json         Print one JSON object with the local URL.
   --text         Print the local URL and snapshot path as plain text.
 
@@ -201,7 +205,7 @@ commands:
   validate   Check the contract: PASS, FAIL or UNKNOWN. `archkeel validate --help` lists options.
   report     Print the same result as a report; with --output, write JSON or Markdown.
   rules      List the supported rule forms, built-in rules and declarations.
-  studio     Open ArchKeel Studio for a local snapshot or contract target (--target).
+  studio     Open ArchKeel Studio (one command: Explore, Design, Scenarios, Atlas).
   init       Draft archkeel.toml and a first contract from the folder layout.
   contract   Edit the marker-6 contract through the Core: revision, edit (writes draft intent).
   skill      Install the agent skill: archkeel skill install {{claude,codex}}

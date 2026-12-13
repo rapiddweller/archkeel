@@ -28,6 +28,8 @@ pub(in crate::survey) struct Site {
     pub binding: Option<String>,
     /// The names that the call hands to the code that it runs (`eval`, `exec`; #2239).
     pub namespace: Option<archkeel_facts::vocab::SiteNamespace>,
+    /// The name at the root of the chain is not one unique import, so it may not be the module (AD-3926).
+    pub receiver_rebound: bool,
 }
 
 pub(in crate::survey) enum Scope {
@@ -68,6 +70,7 @@ impl Site {
             scope: Scope::LineOnly(item),
             binding: None,
             namespace: None,
+            receiver_rebound: false,
         }
     }
 }
