@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The module-level names that no written `Any` can hide behind (AD-3940): a class, an alias whose
+//! The module-level names that no written `Any` can hide behind (AD-3950): a class, an alias whose
 //! value holds no `Any`, a type variable. A name is proven when its one binding is read and the
 //! names that it uses are proven. The walk repeats until no name is added, so an alias may use a
 //! name of another module.

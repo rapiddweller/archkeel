@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the proof that a name in a written type is no `Any` (AD-3940). A name that the survey
+// Consumer: the proof that a name in a written type is no `Any` (AD-3950). A name that the survey
 // cannot read keeps the `unseen_form` record of its module; a name that it reads does not.
 
 use archkeel_facts::ConstructFact;
@@ -39,6 +39,7 @@ fn a_name_that_holds_no_any_is_read_across_modules() {
         "from typing import NewType\nValue = NewType('Value', int)\n",
         "from pydantic import StrictInt, StrictStr\nValue = StrictStr | StrictInt\n",
         "from pydantic import StrictStr, Field\nfrom typing import Annotated\nValue = Annotated[StrictStr, Field(min_length=1)]\n",
+        "from pydantic import BaseModel, JsonValue\nValue = list[JsonValue | BaseModel]\n",
         "class Value: pass\n",
         "from typing import Protocol, runtime_checkable\n@runtime_checkable\nclass Value(Protocol): ...\n",
         "from pydantic.dataclasses import dataclass\n@dataclass(frozen=True)\nclass Value: pass\n",
@@ -92,6 +93,9 @@ fn a_name_that_can_hold_any_keeps_its_hold() {
         "from typing import Any as Anything\nValue = list[Anything]\n",
         "from outside import Foo\nValue = list[Foo]\n",
         "from pydantic.json_schema import JsonSchemaValue\nValue = list[JsonSchemaValue]\n",
+        "from pydantic import ConfigDict\nValue = ConfigDict\n",
+        "from pydantic import FieldInfo\nValue = FieldInfo\n",
+        "from lxml import etree\nValue = etree.XMLSyntaxError\n",
         "Value = list[str]\nValue = opaque()\n",
         "Value = opaque()\n",
         "A = list['B']\nB = list['A']\nValue = A\n",

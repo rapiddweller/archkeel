@@ -1,4 +1,4 @@
-# AD-3940: A written type name is no `Any` when the project proves its binding
+# AD-3950: A written type name is no `Any` when the project proves its binding
 
 The survey of `any_annotation` held each module that wrote a type name it could not read
 (#2648). On DATAMIMIC CE 85f40187, 188 modules carried this hold. It kept
@@ -15,10 +15,19 @@ The survey of `any_annotation` held each module that wrote a type name it could 
    `typing.runtime_checkable`, `functools.total_ordering`, `enum.unique`.
 4. A name of the standard library is proven, except the modules `typing`, `typing_extensions`
    and `_typeshed`. A project module that shadows a standard module is not proven.
-5. A short list names the objects of `pydantic`, `pydantic_core` and `lxml.etree` that are classes
-   or aliases without `Any` (for example `StrictStr`, `BaseModel`, `etree._Element`). It
-   holds the names that the CE uses most. No other third-party name is read, because the
-   survey does not read the package: `pydantic.json_schema.JsonSchemaValue` holds `Any`.
+5. One table (`constructs_third_party.rs`) names the third-party objects that the survey reads
+   without reading the package. Each row is a claim that ArchKeel does not check. We read the
+   definition in the installed package; no other version was read. A new version can break a row.
+
+   | Name | Why it is no `Any` | Read in |
+   |---|---|---|
+   | `pydantic.BaseModel` | A class. | pydantic 2.10.5 |
+   | `pydantic.StrictStr`, `StrictInt`, `StrictFloat`, `StrictBool`, `StrictBytes` | `Annotated[<builtin>, Strict()]` | pydantic 2.10.5 |
+   | `pydantic.JsonValue` | A union of `str`, `bool`, `int`, `float`, `None` and itself. | pydantic 2.10.5 |
+   | `lxml.etree._Element` | A class. | lxml 5.3.1 |
+
+   Every other name of these packages keeps the hold, for example `pydantic.json_schema.JsonSchemaValue`
+   (it holds `Any`), `pydantic.ConfigDict` and `lxml.etree.XMLSyntaxError`. We dropped the names that we did not read.
 6. A form that the survey cannot read keeps the hold: a name of another third-party package, a name
    under `if TYPE_CHECKING`, a re-export of an outside name, a second binding, an unlisted
    decorator, and an alias that holds `Any`.

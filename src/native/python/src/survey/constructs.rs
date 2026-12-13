@@ -33,6 +33,8 @@ mod proven;
 mod proven_tests;
 #[path = "constructs_records.rs"]
 mod records;
+#[path = "constructs_third_party.rs"]
+mod third_party;
 #[path = "constructs_walk.rs"]
 mod walk;
 

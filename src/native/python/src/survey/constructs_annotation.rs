@@ -72,32 +72,6 @@ pub(super) struct Types<'a> {
     pub(super) shadows: &'a crate::survey::hazards_split::RootShadows,
 }
 
-/// The names of two packages that the CE reads often and whose objects are classes or aliases
-/// without `Any`. No other third-party name is read: the survey does not read the package.
-const THIRD_PARTY: &[&str] = &[
-    "pydantic.BaseModel",
-    "pydantic.RootModel",
-    "pydantic.ConfigDict",
-    "pydantic.FieldInfo",
-    "pydantic.fields.FieldInfo",
-    "pydantic.StrictStr",
-    "pydantic.StrictInt",
-    "pydantic.StrictFloat",
-    "pydantic.StrictBool",
-    "pydantic.StrictBytes",
-    "pydantic.JsonValue",
-    "pydantic.TypeAdapter",
-    "pydantic.ValidationError",
-    "pydantic.SerializationInfo",
-    "pydantic.SerializerFunctionWrapHandler",
-    "pydantic_core.ErrorDetails",
-    "pydantic_core.PydanticCustomError",
-    "pydantic_core.ValidationError",
-    "lxml.etree._Element",
-    "lxml.etree._ElementTree",
-    "lxml.etree.XMLSyntaxError",
-];
-
 impl Types<'_> {
     pub(super) fn binding(&self, expr: &Expr, binders: &Binders) -> Option<String> {
         let root = match expr {
@@ -152,7 +126,7 @@ impl Types<'_> {
         {
             return true;
         }
-        if THIRD_PARTY.contains(&target.as_str()) {
+        if super::third_party::contains(&target) {
             return true;
         }
         if shapes::collection(&target).is_some() {
