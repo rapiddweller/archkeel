@@ -93,17 +93,7 @@ fn python_facade_grants_need_a_bound_origin() {
                 "{guard}{names}: {origin} {items} {}",
                 result["rule_holds"]
             );
-            let binding = format!("app.lib.api:{}", names.split(',').next().unwrap());
-            let verdicts: Vec<_> = items
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|row| {
-                    row["source_component"] == "cli" && row["observed_binding"] == binding
-                })
-                .map(|row| row["verdict"].as_str().unwrap())
-                .collect();
-            assert_eq!(verdicts, access.as_slice(), "{items}");
+            assert_access(items, names, access);
             if rule == "FAIL" {
                 assert_eq!(
                     result["details"]["DEP"][0]["target"], "app.lib.api:Other",
@@ -113,4 +103,16 @@ fn python_facade_grants_need_a_bound_origin() {
             }
         }
     }
+}
+
+fn assert_access(items: &serde_json::Value, names: &str, access: Option<&str>) {
+    let binding = format!("app.lib.api:{}", names.split(',').next().unwrap());
+    let verdicts: Vec<_> = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["source_component"] == "cli" && row["observed_binding"] == binding)
+        .map(|row| row["verdict"].as_str().unwrap())
+        .collect();
+    assert_eq!(verdicts, access.as_slice(), "{items}");
 }
