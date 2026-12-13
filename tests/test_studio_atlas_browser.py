@@ -58,7 +58,14 @@ def test_studio_atlas(tmp_path: Path) -> None:
                 other.close()
                 moon.press("Enter")
                 page.locator("#studio-more summary").click()
-                assert "Snapshot: " in page.locator(".studio-more-items").inner_text()
+                identifier = page.locator(".studio-more-items span").first
+                assert identifier.inner_text().startswith("Snapshot: ")
+                identifier.click(click_count=3)
+                assert identifier.is_visible()
+                assert identifier.inner_text() in page.evaluate("window.getSelection().toString()")
+                page.locator(".studio-brand").click()
+                assert not identifier.is_visible()
+                page.locator("#studio-more summary").click()
                 assert page.locator("#studio-more #theme").count() == 0
                 page.keyboard.press("Escape")
                 assert not page.locator(".studio-more-items").is_visible()

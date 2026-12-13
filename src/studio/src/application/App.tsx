@@ -346,14 +346,14 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         <ExportButton text={design.exported} refusal={design.exportRefusal} />
       </> : null}
       <ThemeButton theme={theme} change={next => { setTheme(next); saveTheme(next); setMoreOpen(false); }} />
-      <details className="studio-more" id="studio-more" open={moreOpen} onBlur={() => setMoreOpen(false)}
+      <details className="studio-more" id="studio-more" open={moreOpen}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false); }}
         onKeyDown={event => { if (event.key === "Escape") setMoreOpen(false); }}>
         <summary onClick={event => {
-          // Synchronous controlled toggle avoids the native <details> async toggle race during re-renders.
           event.preventDefault();
           setMoreOpen(!moreOpen);
         }}>More</summary>
-        <div className="studio-more-items">
+        <div className="studio-more-items" tabIndex={-1}>
           <span>Snapshot: {response?.snapshot ?? "not published"}</span>
           <span>Source commit: {identity?.git_head ?? "not published"}</span>
           <span>Contract digest: {identity?.contract_digest ?? "not published"}</span>
