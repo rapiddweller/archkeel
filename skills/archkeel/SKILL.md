@@ -21,7 +21,7 @@ for examples and the current approval limits.
 Use MCP tools to inspect structure, verify verdicts, read contract state, and author draft intent:
 
 - Session & discovery: `session_info`, `overview`, `map`, `children`, `search`, `relations`,
-  `evidence`, `source`, `story`, `stories`, `story_read`, `story_save`
+  `evidence`, `source`, `story`, `stories`, `story_read`, `story_template`, `story_save`
 - Verification & rules: `verdict`, `verify`, `findings`, `unknowns`, `windows`, `rules`,
   `proposals`, `verification`, `rescan`, `rule_catalog`
 - Contract authoring (Core Writer): `contract_revision`, `contract_read`, `contract_edit`

@@ -85,7 +85,28 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                     },
                 ],
             },
-            {"node": "app.missing", "status": "unknown"},
+            {
+                "node": "app.missing",
+                "status": "unknown",
+                "external": [
+                    {"system": key, "status": "claim", "direction": "reads", "evidence": []}
+                    for key in ("postgresql", "mongodb", "redis")
+                ],
+            },
+            {
+                "node": "app.publish",
+                "status": "claim",
+                "external": [
+                    {
+                        "system": "queue",
+                        "status": "observed_call",
+                        "direction": "writes",
+                        "binding": "external",
+                        "evidence": [{}],
+                        "direction_evidence": [{}],
+                    }
+                ],
+            },
         ],
     }
 
@@ -115,7 +136,14 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                     page.wait("document.querySelector('.story-board') !== null")
                     page.evaluate("document.getElementById('story-next').click()")
                     page.wait(
-                        "document.getElementById('story-position').textContent.includes('2 / 4')"
+                        "document.getElementById('story-position').textContent.includes('2 / 5')"
+                    )
+                    assert (
+                        page.evaluate(
+                            "getComputedStyle(document.querySelector('.story-routes .now path'))"
+                            ".strokeDasharray"
+                        )
+                        == "none"
                     )
                     text = page.evaluate("document.getElementById('details').innerText")
                     for fact in (
@@ -152,9 +180,12 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                     page.wait("document.querySelector('.story-board') !== null")
                     page.evaluate("document.getElementById('story-next').click()")
                     page.wait(
-                        "document.getElementById('story-position').textContent.includes('3 / 4')"
+                        "document.getElementById('story-position').textContent.includes('3 / 5')"
                     )
                     partial = page.evaluate("document.getElementById('details').innerText")
+                    assert page.evaluate(
+                        "document.querySelector('.story-routes .now').classList.contains('unknown')"
+                    )
                     assert "original-call-partial" in partial
                     assert "import-one" not in partial
                     assert "7 candidates" not in partial
@@ -164,11 +195,54 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                     assert "Source file: not observed" in partial
                     page.evaluate("document.getElementById('story-next').click()")
                     page.wait(
-                        "document.getElementById('story-position').textContent.includes('4 / 4')"
+                        "document.getElementById('story-position').textContent.includes('4 / 5')"
                     )
                     missing = page.evaluate("document.getElementById('details').innerText")
                     assert "No checked call relation is available" in missing
                     assert "original-call-one" not in missing
+                    assert (
+                        page.evaluate(
+                            "getComputedStyle(document.querySelector('.story-routes .now path'))"
+                            ".strokeDasharray"
+                        )
+                        != "none"
+                    )
+                    assert (
+                        page.evaluate(
+                            "document.querySelectorAll('.story-external-card.active svg').length"
+                        )
+                        == 3
+                    )
+                    assert page.evaluate(
+                        "[...document.querySelectorAll('.story-external-routes path')]"
+                        ".map(path => getComputedStyle(path).strokeDasharray !== 'none')"
+                    ) == [True, True, True]
+                    assert "Static call" not in missing
+                    page.evaluate("document.getElementById('story-back').click()")
+                    page.evaluate("document.getElementById('story-overview').click()")
+                    page.wait("document.querySelectorAll('.story-routes path').length === 4")
+                    assert "1 claim" in page.evaluate(
+                        "document.querySelector('.story-status').innerText"
+                    )
+                    assert (
+                        page.evaluate("document.querySelectorAll('.story-routes .claim').length")
+                        == 1
+                    )
+                    assert (
+                        page.evaluate(
+                            "document.querySelectorAll('.story-external-routes .unknown').length"
+                        )
+                        == 1
+                    )
+                    assert "Direction unknown" in page.evaluate(
+                        "document.querySelector('[data-system=queue]').innerText"
+                    )
+                    assert (
+                        page.evaluate(
+                            "getComputedStyle(document.querySelectorAll('.story-node')[3]).visibility"
+                        )
+                        == "visible"
+                    )
             finally:
                 server.shutdown()
                 running.result(timeout=5)

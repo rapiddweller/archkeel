@@ -1,4 +1,4 @@
 interface:
   display_name: "ArchKeel Explain Flow"
-  short_description: "Not available on this line; writes the static report instead"
-  default_prompt: "Use $explain-flow to say that the checked story is not available here and to write the static report of this repository."
+  short_description: "Trace a function path and create a checked Studio story"
+  default_prompt: "Use $explain-flow to follow one data path in this repository. Save a Studio story through MCP and identify each unverified transition."

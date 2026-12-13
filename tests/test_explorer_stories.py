@@ -401,3 +401,17 @@ def test_external_author_claim_remains_a_claim(tmp_path: Path) -> None:
     assert item["status"] == "claim"
     assert item["direction"] == "reads"
     assert item["evidence"] == []
+
+
+def test_external_service_ids_cannot_supply_evidence_or_markup(tmp_path: Path) -> None:
+    db = tmp_path / "snapshot.sqlite3"
+    snapshot(tmp_path, db)
+    body = spec()
+    for item in (
+        {"system": "<svg>", "direction": "reads"},
+        {"system": "redis", "direction": "writes", "status": "observed_call"},
+        {"system": "postgresql", "direction": "reads", "evidence": [{"line": 2}]},
+    ):
+        body["steps"][0]["external"] = [item]
+        with pytest.raises(ValueError):
+            save_story(tmp_path, db, body)

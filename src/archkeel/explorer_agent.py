@@ -13,6 +13,7 @@ from pathlib import Path
 from .cli.story_model import ask_story_model
 from .explorer.snapshot.store import open_snapshot
 from .explorer_stories import read_story, save_story
+from .explorer_story_spec import _build_spec
 
 _TEMPLATE_LIMIT = 16 * 1024
 
@@ -179,19 +180,13 @@ def _story_spec(
             for step in prepared:
                 step.setdefault("chapter", chapters["Flow"])
     title = answer["title"]
-    spec: dict[str, object] = {
-        "schema_version": "1.2.0",
-        "title": title,
-        "snapshot": identity,
-        "nodes": list(dict.fromkeys(step["node"] for step in prepared)),
-        "steps": prepared,
-        "story": {
-            "id": "story-" + uuid.uuid4().hex,
-            "title": title,
-            "chapters": [{"id": id, "title": name} for name, id in chapters.items()],
-        },
-    }
-    return spec
+    return _build_spec(
+        "story-" + uuid.uuid4().hex,
+        title,
+        identity,
+        prepared,
+        [{"id": id, "title": name} for name, id in chapters.items()],
+    )
 
 
 def _create_story(
