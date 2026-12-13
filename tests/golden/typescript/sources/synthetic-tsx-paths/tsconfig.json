@@ -1,8 +1,7 @@
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "baseUrl": ".",
-    "paths": {"@util/*": ["src/util/*"], "@app": ["src/app/index.ts"]}
+    "paths": {"@util/*": ["./src/util/*"], "@app": ["./src/app/index.ts"]}
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.cts"]
 }

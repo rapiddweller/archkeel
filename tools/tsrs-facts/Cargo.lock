@@ -36,10 +36,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tsrs_ast",
+ "tsrs_checker",
  "tsrs_compiler",
  "tsrs_core",
- "tsrs_project",
+ "tsrs_diagnostics",
+ "tsrs_module",
+ "tsrs_modulespecifiers",
  "tsrs_scanner",
+ "tsrs_tsoptions",
  "tsrs_vfs",
 ]
 
@@ -773,47 +777,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tsrs_ls"
-version = "7.1.0-rc.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "084d90c935133b2bfe00160766d33c18052a11b8b40e3424389b45f5263c60f7"
-dependencies = [
- "bitflags",
- "indexmap",
- "rayon",
- "rustc-hash",
- "tsrs_ast",
- "tsrs_astnav",
- "tsrs_binder",
- "tsrs_checker",
- "tsrs_compiler",
- "tsrs_core",
- "tsrs_diagnostics",
- "tsrs_lsproto",
- "tsrs_module",
- "tsrs_modulespecifiers",
- "tsrs_parser",
- "tsrs_printer",
- "tsrs_projectutil",
- "tsrs_scanner",
- "tsrs_sourcemap",
- "tsrs_spanmap",
- "tsrs_tsoptions",
- "tsrs_vfs",
-]
-
-[[package]]
-name = "tsrs_lsproto"
-version = "7.1.0-rc.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4c814fdc4bb9407489795748bd7c1b4b0ba199c9cc9cf43243dfd215e842e5c"
-dependencies = [
- "rustc-hash",
- "tsrs_core",
- "tsrs_vfs",
-]
-
-[[package]]
 name = "tsrs_module"
 version = "7.1.0-rc.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -868,40 +831,6 @@ dependencies = [
  "tsrs_core",
  "tsrs_scanner",
  "tsrs_sourcemap",
-]
-
-[[package]]
-name = "tsrs_project"
-version = "7.1.0-rc.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb4920cc673e4278f2965e75208e183835d96add6b625e0e8bc1fadd1bafa36a"
-dependencies = [
- "rustc-hash",
- "tsrs_ast",
- "tsrs_binder",
- "tsrs_checker",
- "tsrs_compiler",
- "tsrs_contentmapper",
- "tsrs_core",
- "tsrs_diagnostics",
- "tsrs_ls",
- "tsrs_lsproto",
- "tsrs_module",
- "tsrs_parser",
- "tsrs_projectutil",
- "tsrs_tsoptions",
- "tsrs_vfs",
- "xxhash-rust",
-]
-
-[[package]]
-name = "tsrs_projectutil"
-version = "7.1.0-rc.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "541c781bf7252cece829bff91dd137c47459daa9937e2cda1436efec981ee1a9"
-dependencies = [
- "rustc-hash",
- "tsrs_core",
 ]
 
 [[package]]

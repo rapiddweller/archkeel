@@ -20,6 +20,8 @@ refuses with exit 2. The tests build their own core; without `cargo` they are sk
 Browser code checks, Mermaid rendering and the UML TypeScript compiler check require
 Node.js 22 and npm; CI installs them. `make typescript-compiler-check` runs pinned
 TypeScript 5.9.3 against `fixtures/H-uml-typescript/tsconfig.json` with `--noEmit`.
+It also runs the [native TypeScript acceptance tests](tools/tsrs-facts/README.md).
+Use `make tsrs-compiler-check` to run only the native checks.
 Main supports Rust and TypeScript projects and the import rules of Python (AD-450) and Dart
 (AD-468) projects. Use archkeel 4.0.1 for the other Python and Dart rules.
 Native Python and Dart unit tests stay under `src/native/`. The tests that compared them with the

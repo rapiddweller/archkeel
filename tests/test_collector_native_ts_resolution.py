@@ -42,9 +42,9 @@ def _edges(root: Path) -> tuple[str, set[tuple[str, str]], set[tuple[str, str]],
 
 # name -> (resolved edges, other edges that must appear, gap reasons that must appear)
 CASES = {
-    # `baseUrl: src`; `@lib/*` tries `lib/*` and then `shared/*`; `@only` is exact; `@none/*` is the
+    # `@lib/*` tries `lib/*` and then `shared/*`; `@only` is exact; `@none/*` is the
     # longest match for `@none/x`, so `*` is not tried; `*` maps `third`; `base/plain` falls back
-    # to `baseUrl`; the relative import names the same file as `@lib/one`.
+    # to the second `*` path; the relative import names the same file as `@lib/one`.
     "synthetic-paths-multi": (
         {
             ("main.ts", "lib.one.ts"),

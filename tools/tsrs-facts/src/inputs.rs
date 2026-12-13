@@ -1,0 +1,187 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Expose only compiler-requested snapshot inputs through a read-only virtual root.
+
+use crate::{Measured, ROOT, Request, Result};
+use archkeel_snapshot::{
+    Snapshot,
+    paths::{join, normpath},
+    work,
+};
+use std::{
+    collections::BTreeSet,
+    sync::{Mutex, MutexGuard},
+    time::SystemTime,
+};
+use tsrs_vfs::{Entries, FS, FileInfo, FileMode};
+
+pub(crate) struct Inputs {
+    snapshot: Mutex<Snapshot>,
+    inventory: Option<BTreeSet<String>>,
+}
+
+impl Inputs {
+    pub(crate) fn new(request: &Request) -> Result<Self> {
+        Ok(Self {
+            snapshot: Mutex::new(Snapshot::open_root(&request.root)?),
+            inventory: request.inventory.clone(),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Snapshot> {
+        self.snapshot.lock().unwrap_or_else(|poisoned| {
+            let mut snapshot = poisoned.into_inner();
+            snapshot
+                .problems
+                .insert("compiler snapshot lock poisoned".into());
+            snapshot
+        })
+    }
+
+    fn path(path: &str) -> Option<&str> {
+        if path == ROOT {
+            return Some(".");
+        }
+        let name = path.strip_prefix("/work/")?;
+        if name
+            .split('/')
+            .any(|p| matches!(p, "" | "." | ".." | ".git"))
+            || name.contains(['\\', '\0'])
+        {
+            return None;
+        }
+        Some(name)
+    }
+
+    fn admitted(&self, path: &str, snapshot: &mut Snapshot) -> bool {
+        self.inventory
+            .as_ref()
+            .is_none_or(|set| set.contains(path) && snapshot.real(path).as_deref() == Some(path))
+    }
+
+    pub(crate) fn validate(&self) -> Result<()> {
+        let snapshot = self.lock();
+        if let Some(reason) = snapshot.problems.first() {
+            return Err(reason.clone().into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn digest(&self, path: &str) -> Option<String> {
+        self.lock().input_digest(path).map(str::to_owned)
+    }
+
+    pub(crate) fn checked(&self) -> Result<Vec<Measured>> {
+        self.validate()?;
+        Ok(self.lock().inputs(|path, digest, _| Measured {
+            path: path.to_owned(),
+            sha256: digest.to_owned(),
+        }))
+    }
+
+    pub(crate) fn bytes(&self, path: &str) -> Option<Vec<u8>> {
+        let mut snapshot = self.lock();
+        if work::depth_limit().is_none() {
+            snapshot
+                .problems
+                .insert("compiler read outside the scan budget".into());
+            return None;
+        }
+        if Self::path(&join(ROOT, path)) != Some(path)
+            || !self.admitted(path, &mut snapshot)
+            || !snapshot.is_file(path)
+        {
+            return None;
+        }
+        let result = if snapshot.input_digest(path).is_some() {
+            snapshot.read(path)
+        } else {
+            snapshot.capture(path)
+        };
+        if result.is_none() {
+            let reason = snapshot
+                .size_gap(path)
+                .unwrap_or_else(|| format!("unavailable source: {path}"));
+            snapshot.problems.insert(reason);
+        }
+        result
+    }
+}
+
+impl FS for Inputs {
+    fn use_case_sensitive_file_names(&self) -> bool {
+        true
+    }
+
+    fn file_exists(&self, path: &str) -> bool {
+        let Some(name) = Self::path(path) else {
+            return false;
+        };
+        let mut snapshot = self.lock();
+        self.admitted(name, &mut snapshot) && snapshot.is_file(name)
+    }
+
+    fn read_file(&self, path: &str) -> Option<String> {
+        self.bytes(Self::path(path)?)
+            .map(tsrs_vfs::internal::decode_bytes)
+    }
+
+    fn directory_exists(&self, path: &str) -> bool {
+        Self::path(path.trim_end_matches('/')).is_some_and(|name| self.lock().is_dir(name))
+    }
+
+    fn get_accessible_entries(&self, path: &str) -> Entries {
+        let Some(name) = Self::path(path) else {
+            return Entries::default();
+        };
+        let mut snapshot = self.lock();
+        if !snapshot.is_dir(name) {
+            return Entries::default();
+        }
+        let (mut files, mut directories) = snapshot.entries(name);
+        files.retain(|file| file != ".git" && self.admitted(&join(name, file), &mut snapshot));
+        directories.retain(|dir| dir != ".git");
+        Entries {
+            files,
+            directories,
+            symlinks: None,
+        }
+    }
+
+    fn realpath(&self, path: &str) -> String {
+        let canonical = normpath(path);
+        Self::path(&canonical)
+            .and_then(|name| self.lock().real(name))
+            .map_or(canonical, |name| join(ROOT, &name))
+    }
+
+    fn stat(&self, path: &str) -> Option<FileInfo> {
+        let name = Self::path(path)?;
+        let (mode, size) = if self.directory_exists(path) {
+            (FileMode::Dir, 0)
+        } else {
+            (FileMode::None, i64::try_from(self.bytes(name)?.len()).ok()?)
+        };
+        Some(FileInfo {
+            name: archkeel_snapshot::paths::basename(name).to_owned(),
+            size,
+            mode,
+            mod_time: None,
+        })
+    }
+
+    fn write_file(&self, _: &str, _: &str) -> std::result::Result<(), String> {
+        Err("read-only snapshot".into())
+    }
+    fn append_file(&self, _: &str, _: &str) -> std::result::Result<(), String> {
+        Err("read-only snapshot".into())
+    }
+    fn remove(&self, _: &str) -> std::result::Result<(), String> {
+        Err("read-only snapshot".into())
+    }
+    fn chtimes(&self, _: &str, _: SystemTime, _: SystemTime) -> std::result::Result<(), String> {
+        Err("read-only snapshot".into())
+    }
+}

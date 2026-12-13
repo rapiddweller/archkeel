@@ -2,270 +2,320 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Compare native compiler signatures on isolated fixtures. This binary is never a collector.
+//! One isolated compiler process per TypeScript acceptance run.
 #![forbid(unsafe_code)]
 
-use archkeel_snapshot::{Entry, RootCheck, Snapshot, paths::join, work};
-use serde::Serialize;
-use std::{
-    env,
-    io::{self, Write},
-    path::Path,
-    sync::Arc,
-    time::Duration,
-};
-use tsrs_ast::{Kind, Node, SourceFile, get_source_file_of_node};
-use tsrs_compiler::{Context, Program};
-use tsrs_core::{P, collections::Set};
-use tsrs_project::{APISnapshotRequest, SessionInit, SessionOptions, new_snapshot_host};
-use tsrs_vfs::{bundled, vfstest};
-
+mod declarations;
+mod imports;
+mod inputs;
+mod location;
+mod pages;
+mod project;
+mod runtime;
 #[cfg(test)]
 mod tests;
 
+use archkeel_snapshot::work;
+use location::{Place, place, place_at, site, site_range, text};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Write};
+use std::time::Duration;
+use tsrs_ast::{Diagnostic, SourceFile};
+use tsrs_compiler::{Context, Program};
+use tsrs_core::P;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-// tsrs tracks compiler programs separately from Arc references.
-struct Lease(Arc<tsrs_project::Snapshot>);
-impl Drop for Lease {
-    fn drop(&mut self) {
-        self.0.deref();
-    }
+const ROOT: &str = "/work";
+
+fn relative(file: &str) -> &str {
+    file.strip_prefix("/work/").unwrap_or(file)
 }
 
-#[derive(Serialize, Debug, PartialEq)]
-struct Span {
-    file: String,
-    start: u32,
-    end: u32,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Mode {
+    CodeIndex,
+    Verification,
+    Exports,
 }
 
-impl Span {
-    fn at(node: P<Node>, source: P<SourceFile>) -> Result<Self> {
-        node.pos().source_offset().ok_or("synthetic start")?;
-        Ok(Self {
-            file: source.file_name().to_owned(),
-            start: tsrs_scanner::get_token_pos_of_node(node, source, false),
-            end: node.end().source_offset().ok_or("synthetic end")?,
-        })
-    }
+#[derive(Deserialize)]
+struct Scope {
+    roots: Vec<String>,
+    tests: Vec<String>,
+    excluded: BTreeSet<String>,
+    bundler: bool,
+    page_inputs: Vec<pages::PageInput>,
+    assembly: Option<pages::AssemblyRequest>,
+    depth: Option<usize>,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
-struct Site {
-    call: Span,
-    declaration: Option<Span>,
-}
-
-#[derive(Serialize, Debug)]
-struct Evidence {
+struct Request {
+    root: String,
     config: String,
-    files: usize,
-    count: usize,
-    sites: Vec<Site>,
+    mode: Mode,
+    scope: Scope,
+    inventory: Option<BTreeSet<String>>,
 }
 
-fn inputs(root: &str, comparison: Option<&Path>) -> Result<SessionInit> {
-    let mut snapshot = Snapshot::open_root(root)?;
-    if snapshot.check_root(".") != RootCheck::Contained {
-        return Err("invalid snapshot root".into());
+impl Request {
+    fn new(root: String) -> Self {
+        Self {
+            root,
+            config: "tsconfig.json".to_owned(),
+            mode: Mode::CodeIndex,
+            inventory: None,
+            scope: Scope {
+                roots: vec![".".into()],
+                tests: vec![],
+                excluded: BTreeSet::new(),
+                bundler: false,
+                page_inputs: vec![],
+                assembly: None,
+                depth: None,
+            },
+        }
+    }
+
+    fn parse() -> Result<Self> {
+        let mut args = std::env::args().skip(1);
+        let mut request = Self::new(args.next().ok_or("missing project root")?);
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--code-index" => request.mode = Mode::CodeIndex,
+                "--verification" => request.mode = Mode::Verification,
+                "--exports" => request.mode = Mode::Exports,
+                "--test" => request.scope.tests.push(args.next().ok_or("missing test")?),
+                "--tsconfig" => request.config = args.next().ok_or("missing configuration")?,
+                "--scope" => {
+                    request.scope = serde_json::from_slice(&std::fs::read(
+                        args.next().ok_or("missing scope")?,
+                    )?)?
+                }
+                "--inputs" => {
+                    request.inventory = Some(
+                        std::fs::read_to_string(args.next().ok_or("missing inputs")?)?
+                            .split_terminator('\0')
+                            .map(str::to_owned)
+                            .collect(),
+                    )
+                }
+                _ => return Err(format!("unknown option: {arg}").into()),
+            }
+        }
+        Ok(request)
+    }
+}
+
+struct Project<'a> {
+    installed: std::cell::RefCell<imports::Installed>,
+    root: &'static str,
+    inputs: std::sync::Arc<inputs::Inputs>,
+    input_errors: Vec<String>,
+
+    context: &'a Context,
+    program: &'static Program,
+    files: Vec<P<SourceFile>>,
+    selected: BTreeSet<String>,
+    excluded: BTreeSet<String>,
+    bundler: bool,
+    mode: Mode,
+}
+
+impl Project<'_> {
+    fn identity(&self, name: &str) -> String {
+        let real = self.program.host().fs().realpath(&format!("{ROOT}/{name}"));
+        relative(&real).to_owned()
+    }
+    fn page_text(&self, name: &str) -> Option<String> {
+        String::from_utf8(self.inputs.bytes(name)?).ok()
+    }
+}
+
+#[derive(Serialize)]
+struct Measured {
+    path: String,
+    sha256: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Collection,
+    Resolution,
+}
+
+#[derive(Serialize)]
+struct Gap {
+    kind: Kind,
+    reason: String,
+    at: Option<Place>,
+}
+
+impl Gap {
+    fn resolution(reason: impl Into<String>, at: Option<Place>) -> Self {
+        Self {
+            kind: Kind::Resolution,
+            reason: reason.into(),
+            at,
+        }
+    }
+    fn collection(reason: impl Into<String>, at: Option<Place>) -> Self {
+        Self {
+            kind: Kind::Collection,
+            reason: reason.into(),
+            at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Source {
+    path: String,
+    imports: Vec<imports::Import>,
+    runtime: runtime::Runtime,
+}
+
+#[derive(Serialize)]
+struct Scan {
+    files: Vec<Source>,
+    installed_sources: BTreeSet<String>,
+    gaps: Vec<Gap>,
+    pages: pages::Pages,
+    bundler: bool,
+}
+
+#[derive(Serialize)]
+struct Provider {
+    typescript: &'static str,
+    tsconfig: String,
+    tsconfig_sha256: String,
+    diagnostics: BTreeMap<String, usize>,
+}
+
+#[derive(Serialize)]
+struct Document {
+    provider: Provider,
+    #[serde(flatten)]
+    facts: declarations::Declarations,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum Output {
+    Success {
+        scan: Scan,
+        inputs: Vec<Measured>,
+        declarations: Document,
+    },
+}
+
+fn diagnostic(d: P<Diagnostic>) -> String {
+    let mut bytes = Vec::new();
+    tsrs_compiler::diagnosticwriter::write_flattened_diagnostic_message(&mut bytes, d, "\n");
+    format!(
+        "TS{}: {}",
+        d.code(),
+        String::from_utf8_lossy(&bytes).replace("/work/", "./")
+    )
+}
+
+fn inspect(request: Request) -> Result<Output> {
+    let ctx = Context::background();
+    let (context, _cancel) = ctx.with_timeout(Duration::from_secs(120));
+    let mut gaps = Vec::new();
+    let (project, installed_sources) = project::compile(&context, &request, &mut gaps)?;
+    let program = project.program;
+    // The CLI stops at the first failing phase. ArchKeel also needs independent errors.
+    let mut errors = program.get_syntactic_diagnostics(&context, None);
+    for &d in &errors {
+        if let Some(source) = d
+            .file()
+            .filter(|s| project.selected.contains(relative(s.file_name())))
+        {
+            let path = relative(source.file_name());
+            let at = d
+                .pos()
+                .map(|pos| site_range(source, pos, pos))
+                .transpose()?;
+            gaps.push(Gap::collection(
+                format!("Syntax error in {path}: {}", diagnostic(d)),
+                at,
+            ));
+        }
+    }
+    errors.extend(program.get_program_diagnostics());
+    errors.extend(program.get_semantic_diagnostics(&context, None));
+    errors.extend(program.get_global_diagnostics(&context));
+    if program.options().get_emit_declarations() {
+        errors.extend(program.get_declaration_diagnostics(&context, None));
+    }
+    let mut diagnostics = BTreeMap::new();
+    for d in tsrs_compiler::sort_and_deduplicate_diagnostics(&errors) {
+        *diagnostics.entry(format!("TS{}", d.code())).or_default() += 1;
     }
     let mut files = Vec::new();
-    let mut dirs = vec![".".to_string()];
-    while let Some(dir) = dirs.pop() {
-        let entries = snapshot
-            .listing(&dir)
-            .ok_or_else(|| format!("incomplete listing: {dir}"))?;
-        for (name, kind) in entries {
-            if name == ".git" {
-                continue;
-            }
-            let path = join(&dir, &name);
-            match kind {
-                Entry::Directory => dirs.push(path),
-                Entry::File => {
-                    let bytes = snapshot.read_walked(&path).ok_or_else(|| {
-                        snapshot
-                            .size_gap(&path)
-                            .unwrap_or_else(|| format!("unavailable source: {path}"))
-                    })?;
-                    files.push((format!("/work/{path}"), bytes));
-                }
-                _ => return Err(format!("non-regular input: {path}").into()),
-            }
-        }
-    }
-    if let Some(path) = comparison {
-        if files.iter().any(|(name, _)| name == COMPARISON) {
-            return Err("comparison configuration collides with project".into());
-        }
-        let path = std::path::absolute(path)?;
-        let dir = path
-            .parent()
-            .and_then(Path::to_str)
-            .ok_or("missing configuration directory")?;
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .ok_or("missing configuration name")?;
-        let mut extra = Snapshot::open_root(dir)?;
-        if extra.check_root(".") != RootCheck::Contained {
-            return Err("invalid configuration directory".into());
-        }
-        files.push((
-            COMPARISON.to_owned(),
-            extra
-                .read_walked(name)
-                .ok_or("unavailable comparison configuration")?,
-        ));
-    }
-    Ok(SessionInit {
-        background_ctx: Context::background(),
-        options: Arc::new(SessionOptions {
-            current_directory: "/work".to_owned(),
-            default_library_path: bundled::lib_path(),
-            initial_workspace_roots: Some(vec!["/work".to_owned()]),
-            run_external_code: false,
-            ..Default::default()
-        }),
-        fs: Arc::new(bundled::wrap_fs(vfstest::from_map(files, true))),
-        client: None,
-        logger: None,
-        npm_executor: None,
-        spawner: None,
-        content_mapper_logger: None,
-        parse_cache: None,
-        content_mapped_parse_cache: None,
-    })
-}
-
-const COMPARISON: &str = "/work/__tsrs_comparison__.json";
-
-fn run(root: &str, comparison: Option<&Path>) -> Result<Evidence> {
-    let init = work::bounded(|| inputs(root, comparison)).map_err(|e| e.to_string())??;
-    let config = if comparison.is_some() {
-        COMPARISON
-    } else {
-        "/work/tsconfig.json"
-    };
-    let (ctx, _cancel) = init.background_ctx.with_timeout(Duration::from_secs(120));
-    let host = new_snapshot_host(&init);
-    let mut projects = Set::new();
-    projects.add(config.to_owned());
-    let request = APISnapshotRequest {
-        open_projects: Some(projects),
-        ensure_all_programs: true,
-        ..Default::default()
-    };
-    let result = {
-        let root = Lease(host.new_root_snapshot());
-        host.clone_snapshot(&ctx, &root.0, Default::default(), Some(Arc::new(request)))
-    };
-    let snapshot = Lease(result.map_err(|(failed, e)| {
-        failed.deref();
-        e.message
-    })?);
-    let evidence = inspect(&ctx, &snapshot.0, config);
-    drop(snapshot);
-    if host.program_counter.len() != 0 {
-        return Err("unreleased compiler program".into());
-    }
-    evidence
-}
-
-fn inspect(ctx: &Context, snapshot: &tsrs_project::Snapshot, config: &str) -> Result<Evidence> {
-    let project = snapshot
-        .project_collection
-        .projects()
-        .into_iter()
-        .find(|p| p.config_file_name() == config)
-        .ok_or("missing configured project")?;
-    let program = project.get_program().ok_or("no program for project")?;
-    let mut errors = program.get_config_file_parsing_diagnostics();
-    errors.extend(program.get_options_diagnostics());
-    if !errors.is_empty() {
-        for d in errors {
-            eprintln!("TS{} {} {:?}", d.code(), d.message_text(), d.message_args());
-        }
-        return Err("invalid compiler configuration".into());
-    }
-    let line = program.command_line();
-    let roots = line.file_names_by_path();
-    let mut sites = Vec::new();
-    let mut files = 0;
-    for &source in program.source_files() {
-        if roots.contains_key(source.path()) && !source.is_declaration_file() {
-            files += 1;
-            calls(ctx, program, source, &mut sites)?;
-        }
-    }
-    if files == 0 {
-        return Err("no configured executable sources".into());
-    }
-    sites.sort_unstable_by(|a, b| {
-        (&a.call.file, a.call.start, a.call.end).cmp(&(&b.call.file, b.call.start, b.call.end))
-    });
-    Ok(Evidence {
-        config: config.to_owned(),
-        files,
-        count: sites.len(),
-        sites,
-    })
-}
-
-fn calls(
-    ctx: &Context,
-    program: &'static Program,
-    source: P<SourceFile>,
-    sites: &mut Vec<Site>,
-) -> Result<()> {
-    let mut checker = program.get_type_checker_for_file_exclusive(ctx, source);
-    let mut queue = vec![source.as_node()];
-    while let Some(node) = queue.pop() {
-        if ctx.is_canceled() {
-            return Err("timeout".into());
-        }
-        if matches!(node.kind(), Kind::CallExpression | Kind::NewExpression) {
-            let sig = checker.get_resolved_signature_exported(node);
-            let declaration = sig
-                .declaration()
-                .map(|d| {
-                    let owner = get_source_file_of_node(d).ok_or("declaration has no source")?;
-                    Span::at(d, owner)
-                })
-                .transpose()?;
-            sites.push(Site {
-                call: Span::at(node, source)?,
-                declaration,
-            });
-        }
-        node.for_each_child(&mut |n| {
-            queue.push(n);
-            false
+    for &source in &project.files {
+        let path = relative(source.file_name()).to_owned();
+        files.push(Source {
+            path,
+            imports: imports::collect(&project, source, &mut gaps)?,
+            runtime: runtime::collect(&project, source)?,
         });
     }
+    imports::finish(&project, &mut gaps)?;
+    let facts = declarations::collect(&project, &mut gaps)?;
+    let pages = pages::collect(&project, &request.scope, &mut gaps)?;
+    let inputs = project.inputs.checked()?;
+    if context.is_canceled() {
+        return Err("compiler timeout".into());
+    }
+    let provider = Provider {
+        typescript: tsrs_core::version(),
+        tsconfig_sha256: inputs
+            .iter()
+            .find(|f| f.path == request.config)
+            .ok_or("unmeasured configuration")?
+            .sha256
+            .clone(),
+        tsconfig: request.config,
+        diagnostics,
+    };
+    Ok(Output::Success {
+        scan: Scan {
+            files,
+            installed_sources,
+            gaps,
+            pages,
+            bundler: project.bundler,
+        },
+        inputs,
+        declarations: Document { provider, facts },
+    })
+}
+
+fn execute() -> Result<()> {
+    let request = Request::parse()?;
+    let result = work::bounded(|| inspect(request)).map_err(|e| e.to_string())??;
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    serde_json::to_writer(&mut out, &result)?;
+    out.flush()?;
     Ok(())
 }
 
-fn main() -> std::result::Result<(), String> {
-    let mut args = env::args().skip(1);
-    let usage = "usage: archkeel-tsrs-facts ROOT [--comparison-config FILE]";
-    let root = args.next().ok_or(usage)?;
-    let comparison = match args.next().as_deref() {
-        None => None,
-        Some("--comparison-config") => Some(args.next().ok_or(usage)?),
-        _ => return Err(usage.into()),
-    };
-    if args.next().is_some() {
-        return Err(usage.into());
-    }
-    let evidence = std::thread::Builder::new()
+fn main() -> std::process::ExitCode {
+    // The compiler owns process-lifetime arenas. Each request ends with this worker.
+    let result = std::thread::Builder::new()
         .stack_size(256 * 1024 * 1024)
-        .spawn(move || run(&root, comparison.as_deref().map(Path::new)).map_err(|e| e.to_string()))
-        .map_err(|e| e.to_string())?
-        .join()
-        .map_err(|_| "compiler panic")??;
-    let mut out = io::BufWriter::new(io::stdout().lock());
-    serde_json::to_writer(&mut out, &evidence).map_err(|e| e.to_string())?;
-    out.flush().map_err(|e| e.to_string())
+        .spawn(|| execute().map_err(|e| e.to_string()))
+        .map_err(|e| e.to_string())
+        .and_then(|worker| worker.join().map_err(|_| "compiler panic".to_owned())?);
+    match result {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }

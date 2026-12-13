@@ -1,1 +1,1 @@
-{"compilerOptions":{"target":"ES2022","module":"CommonJS","moduleResolution":"Node","strict":true,"noEmit":true},"include":["src/**/*.ts"]}
+{"compilerOptions":{"target":"ES2022","module":"Node16","strict":true,"noEmit":true},"include":["src/**/*.ts"]}

@@ -1,7 +1,6 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
-    "paths": {"@app/*": ["src/app/*"]}
+    "paths": {"@app/*": ["./src/app/*"]}
   },
   "include": ["src/**/*.ts"]
 }

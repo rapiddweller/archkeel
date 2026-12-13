@@ -41,7 +41,7 @@ shell-compat:
 		tests/test_cli_core_only.py tests/test_cli_core_only_boundary.py tests/test_cli_core_only_exit_table.py \
 		tests/test_cli_core_only_review.py tests/test_cli_core_only_scan.py tests/test_skill.py
 
-typescript-compiler-check: $(TS_COMPILER)
+typescript-compiler-check: $(TS_COMPILER) tsrs-compiler-check
 	node tools/browser-runtime/node_modules/typescript/bin/tsc -p tools/browser-runtime/tsconfig.provider.json
 	node --test src/native/typescript/provider/*.test.cjs
 	node tools/browser-runtime/node_modules/typescript/bin/tsc --noEmit --project fixtures/H-uml-typescript/tsconfig.json

@@ -1,27 +1,29 @@
-# Native TypeScript signature check
+# Native TypeScript compiler acceptance
 
-Run `make tsrs-compiler-check` from the repository root. To inspect a small,
-isolated project, use the native toolchain and give the absolute project path.
+Run `make tsrs-compiler-check` at the repository root. To inspect one project,
+give its absolute path. The default mode is `--code-index`.
 
 ```sh
 cd src/native
 cargo run --release --locked --manifest-path ../../tools/tsrs-facts/Cargo.toml \
-  -- /path/to/project
+  -- /path/to/project --code-index --test tests/example.test.ts
 ```
 
-The check loads regular files except `.git` through the ArchKeel snapshot
-limits. It rejects links. The compiler sees an in-memory project at `/work`
-and embedded TypeScript libraries. Its default input is `tsconfig.json`.
-For a separate comparison, append `--comparison-config /path/to/options.json`.
-The compiler reads this file as `/work/__tsrs_comparison__.json`. Relative
-paths start at the project root. Both runs leave the project unchanged.
+The pinned tsrs crates read the project's `tsconfig.json` and embedded
+TypeScript libraries. Use `--tsconfig relative/path.json` to select another
+project file. The compiler selects files in configuration order. Each
+`--test` adds a test that the project can exclude. Paths are relative to
+the project root. Compiler reads use the ArchKeel snapshot limits.
 
-The JSON output counts configured non-declaration source files and call
-and constructor sites. Each site has a call span and an optional signature
-declaration. Offsets are zero-based UTF-8 bytes in compiler source text,
-with an exclusive end. Configuration errors stop publication.
+Each process emits one JSON document. The document includes measured inputs,
+imports, runtime effects, declarations, diagnostics and gaps. Code indexing
+adds calls and their known targets. Use `--verification` for the verification
+inventory or `--exports` for the public surface. An unresolved call has no
+proven target. A successful process can still report incomplete evidence.
 
-This development check measures signature binding. It does not certify
-type correctness, identify the executed implementation or publish an ArchKeel
-index. An unsupported original configuration blocks the compiler change,
-even when the comparison run succeeds.
+The [Zod configuration](tests/zod/README.md) must fail in all three modes.
+Removed compiler options stop the run before publication. The command never
+rewrites a project or retries with different options.
+
+This tool does not publish an ArchKeel index. The installed collector keeps
+its current compiler until the native provider passes release acceptance.

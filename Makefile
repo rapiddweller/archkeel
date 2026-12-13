@@ -64,6 +64,7 @@ test-mcp-code: core $(TS_COMPILER)
 
 tsrs-compiler-check: export CARGO_TARGET_DIR ?= $(CURDIR)/src/native/target/tsrs-facts
 tsrs-compiler-check:
+	cd src/native && cargo fmt --manifest-path ../../tools/tsrs-facts/Cargo.toml -- --check
 	cd src/native && cargo test --release --locked --manifest-path ../../tools/tsrs-facts/Cargo.toml
 	cd src/native && cargo clippy --locked --manifest-path ../../tools/tsrs-facts/Cargo.toml --all-targets -- -D warnings
 

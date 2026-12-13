@@ -9,10 +9,12 @@ does not establish that each unit supplied evidence.
 
 Use `make tsrs-compiler-check` to exercise the [native TypeScript
 candidate](../../../tools/tsrs-facts/README.md) on bounded snapshot inputs.
-Zod rejects its original options under this compiler. Ignoring diagnostics
-changes module resolution. Keep the existing compiler as the sole producer
-until project inputs, locations, bindings and gaps agree on unchanged
-projects. Do not retry failed analyses with a different compiler.
+Use current TypeScript configuration semantics. Keep Zod
+3.24.2 with its original options as a refusal test. Ignoring diagnostics
+changes module resolution. Compare project inputs, locations, bindings and
+gaps on supported projects. Keep one production compiler and remove the old
+provider when the replacement passes acceptance. Never retry a failed
+analysis with a different compiler.
 
 The [code tools](../../explorer.md#search-files-and-query-the-code-graph)
 read the same published facts as impact analysis. Keep observations in a

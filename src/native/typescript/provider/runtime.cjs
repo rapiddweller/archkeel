@@ -307,7 +307,7 @@ function runtime({ ts, checker, source, relative, page }) {
     const destructured = ts.isObjectLiteralExpression(target) || ts.isArrayLiteralExpression(target)
       || ts.isObjectBindingPattern(target) || ts.isArrayBindingPattern(target);
     const unprovenLoop = loop && !scriptVar && (!ts.isIdentifier(root) || (root !== target && local(root)));
-    const unprovenLocal = root !== target && local(root) && !freshBinding(root)
+    const unprovenLocal = root !== target && local(root) && (receiver(target) !== root || !freshBinding(root))
       && !(ts.isPropertyAccessExpression(target) && target.name.text === "current" && receiver(target) === root && reactRef(root));
     const uncertain = opaque(entry) || destructured || unprovenLoop || unprovenLocal
       || (scriptVar && node.parent.parent.parent !== source);

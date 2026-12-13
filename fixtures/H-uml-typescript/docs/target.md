@@ -20,9 +20,9 @@ The gallery runs this project and shows its verdict next to the verdict it was b
 earlier match, mismatch and partial variants of this project were Make targets of the removed
 Python core and are gone. As-Is and Diff show only recorded facts.
 
-`make typescript-compiler-check` is the compiler check: pinned TypeScript 5.9.3 checks this
-fixture's strict `tsconfig.json` with `--noEmit`. This development acceptance needs
-Node and npm; collecting TypeScript source facts with the installed CLI does not.
+`make typescript-compiler-check` checks this strict project with `--noEmit` and
+runs the native compiler tests. The project uses Node16 module semantics.
+The installed collector requires Node and the pinned TypeScript compiler.
 
 Tracked in #339 (demos) and #340 (complete ArchKeel Target).
 
