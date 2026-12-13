@@ -63,7 +63,7 @@ fast-test: core
 test-mcp-code: core
 	ARCHKEEL_REQUIRE_PREBUILT=1 ARCHKEEL_ALLOW_BUILD=1 \
 	$(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_code_analysis.py tests/test_mcp_files.py tests/test_mcp_graph.py \
-		tests/test_mcp_connectors.py tests/test_impact_git.py tests/test_impact_dependency.py tests/test_explorer_call_paths.py
+		tests/test_mcp_connectors.py tests/test_mcp_filters.py tests/test_impact_git.py tests/test_impact_dependency.py tests/test_explorer_call_paths.py
 
 test-mcp-httpx: core
 	ARCHKEEL_TEST_HTTPX=1 ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked --extra mcp python -m pytest -q tests/test_mcp_httpx.py

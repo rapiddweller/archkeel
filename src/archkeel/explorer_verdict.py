@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 from typing import Literal, TypedDict
 
 from .explorer.snapshot.store import SnapshotIdentity
+from .explorer_filters import require_component, require_rule
 from .explorer_finding import Basis as Basis
 from .explorer_finding import Finding as Finding
 from .explorer_finding import Unknown as Unknown
@@ -28,6 +29,7 @@ from .explorer_finding import (
     unknown_row_body,
 )
 from .explorer_records import frame_revision
+from .explorer_rule_causes import with_causes
 from .explorer_source import Row, _number, _source_path, _text
 
 ANSWER_BYTES = 16 * 1024
@@ -402,6 +404,9 @@ def read_findings(
 ) -> Row:
     """Read a page of findings from the snapshot."""
     where = finding_where(args)
+    if has_table(db, "rule_verdict"):
+        require_rule(db, _text(args, "rule", ""))
+    require_component(db, _text(args, "component", ""))
 
     def shape(items: list[Row]) -> Row:
         rules = sorted({str(item["rule"]) for item in items})
@@ -460,7 +465,7 @@ def read_rules(
         snap,
         "rule_verdict",
         ("1=1", ()),
-        lambda items: {"verdict": view, "items": items},
+        lambda items: {"verdict": view, "items": with_causes(db, items)},
         current,
         digests,
     )

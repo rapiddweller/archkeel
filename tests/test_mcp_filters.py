@@ -1,0 +1,144 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""An unknown filter is refused, and one page of the generic query stays byte-bounded."""
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer_filters import require_component, require_rule, require_window_cursor
+from archkeel.explorer_queries import populate, query
+from archkeel.explorer_rule_causes import with_causes
+from archkeel.explorer_verdict import ANSWER_BYTES
+from archkeel.explorer_verification import _shrink_to_budget
+from archkeel.explorer_window_guidance import PAGE_GUIDANCE, guided
+
+MODULES = 60
+
+
+def _snapshot(tmp_path: Path) -> Path:
+    topology = {
+        "version": 1,
+        "components": [{"id": "core", "name": "Core", "parent": None, "public": []}],
+        "modules": [
+            {"name": f"pkg.module_{n}_{'x' * 1500}", "component": "core", "path": f"m{n}.py"}
+            for n in range(MODULES)
+        ],
+        "edges": [],
+    }
+    path = tmp_path / "filters.sqlite"
+    publish_snapshot(
+        path,
+        SnapshotIdentity("revision", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    return path
+
+
+def test_search_page_stays_within_the_answer_bound_and_pages_everything(tmp_path: Path) -> None:
+    snapshot = _snapshot(tmp_path)
+    found: set[str] = set()
+    cursor = ""
+    while True:
+        page = query(snapshot, tmp_path, "search", {"text": "module_", "cursor": cursor})
+        assert len(json.dumps(page["items"]).encode()) <= ANSWER_BYTES
+        found |= {item["id"] for item in page["items"]}
+        cursor = page["next_cursor"] or ""
+        if not cursor:
+            break
+    assert len(found) == MODULES
+
+
+def test_unknown_component_and_rule_are_refused_not_answered_empty() -> None:
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE element(id TEXT)")
+    db.execute("CREATE TABLE rule_verdict(id TEXT)")
+    db.execute("INSERT INTO element VALUES ('component:core')")
+    db.execute("INSERT INTO rule_verdict VALUES ('R1')")
+    require_component(db, "")
+    require_component(db, "core")
+    require_rule(db, "R1")
+    with pytest.raises(ValueError, match="unknown component: nope"):
+        require_component(db, "nope")
+    with pytest.raises(ValueError, match="unknown rule: NOPE"):
+        require_rule(db, "NOPE")
+
+
+@pytest.mark.parametrize("cursor", ["garbage", "[1,2]", '["a"]', '{"a":"b"}'])
+def test_windows_refuse_a_cursor_that_no_page_returned(cursor: str) -> None:
+    with pytest.raises(ValueError, match="invalid cursor"):
+        require_window_cursor(cursor)
+    require_window_cursor("")
+    require_window_cursor('["R","UNKNOWN-1"]')
+
+
+def _frame() -> dict[str, object]:
+    return {
+        "rules": {"CE-REQUIRES": ["complete_requires", "UNKNOWN"], "OK": ["x", "PASS"]},
+        "rule_windows": {
+            "CE-REQUIRES": {"count": 1, "ids": ["W1"]},
+            "OK": {"count": 1, "ids": ["W1"]},
+        },
+    }
+
+
+def _item(**window: object) -> dict[str, object]:
+    base = {
+        "id": "W1",
+        "window_kind": "python_runtime",
+        "runtime_site": {"path": "a.py", "caller": "f", "witness": {}},
+    }
+    return {"rule": "WINDOWS-ACCEPTED", "window": base | window}
+
+
+def test_window_guidance_names_both_options_and_never_closes_the_window() -> None:
+    [item] = guided([_item()], _frame())
+    guidance = item["guidance"]
+    assert item["window"] == _item()["window"]
+    assert guidance["state"] == "open"
+    assert guidance["also_holds_rules"] == ["CE-REQUIRES"]
+    assert set(PAGE_GUIDANCE) == {"door", "approve", "agent_limit"}
+    assert "cannot approve" in PAGE_GUIDANCE["agent_limit"]
+    draft = guidance["approval_draft"]
+    assert draft["status"] == "proposal_only"
+    assert draft["rationale"] is None and draft["entry_digest"] is None
+
+
+def test_window_guidance_explains_a_rejected_approval_without_a_draft() -> None:
+    rejected = [{"approval_id": "WINDOW-X", "reason": "human_authorization_missing"}]
+    [item] = guided([_item(rejected_approvals=rejected)], _frame())
+    guidance = item["guidance"]
+    assert "approval_draft" not in guidance
+    [existing] = guidance["existing_approvals"]
+    assert existing["approval_id"] == "WINDOW-X"
+    assert "independent human review" in existing["meaning"]
+
+
+def test_rule_cause_is_named_from_the_frame() -> None:
+    db = sqlite3.connect(":memory:")
+    assert with_causes(db, [{"rule": "R"}]) == [{"rule": "R"}]
+    frame = {
+        "explained": {"R": "incomplete scope: 46 imports"},
+        "rule_holds": {"R": [{"k": n} for n in range(7)]},
+    }
+    db.execute("CREATE TABLE frame(document TEXT)")
+    db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+    [shown, plain] = with_causes(db, [{"rule": "R"}, {"rule": "PASS-RULE"}])
+    assert shown["why_undecided"] == "incomplete scope: 46 imports"
+    assert len(shown["holds"]) == 5 and shown["holds_total"] == 7
+    assert plain == {"rule": "PASS-RULE"}
+
+
+def test_budget_page_takes_the_most_items_that_fit() -> None:
+    def render(shown: int) -> dict[str, object]:
+        return {"items": ["x" * 1000] * shown}
+
+    page = _shrink_to_budget(render, 200)
+    assert len(json.dumps(page).encode()) <= ANSWER_BYTES
+    assert len(json.dumps(render(len(page["items"]) + 1)).encode()) > ANSWER_BYTES
+    assert _shrink_to_budget(render, 0) == {"items": []}
