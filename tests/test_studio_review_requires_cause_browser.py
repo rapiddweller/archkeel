@@ -62,7 +62,8 @@ def _finding_texts(
             )
             page.press("Enter")
             page.inspect_line()
-            page.wait("document.querySelector('#selection-details .inspector-review') !== null", timeout=15)
+            review = "document.querySelector('#selection-details .inspector-review') !== null"
+            page.wait(review, timeout=15)
             page.wait("document.querySelector('[data-finding-id]') !== null", timeout=15)
             rows = page.evaluate(
                 "[...document.querySelectorAll('[data-finding-id]')].map(el => "
