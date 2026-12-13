@@ -283,3 +283,27 @@ fn a_package_with_only_declarations_has_no_runtime_dependency_to_follow() {
         matches!(&scan.files[0].imports[0].target, Target::External{package} if package=="pkg")
     );
 }
+
+#[test]
+fn a_package_export_pattern_resolves_one_plain_capture_for_each_condition() {
+    let scan = scan(&[
+        ("tsconfig.json", NODE),
+        (
+            "entry.mjs",
+            "import 'pkg/languages/dart';\nimport 'pkg/languages/exact';\nimport 'pkg/languages/missing';",
+        ),
+        (
+            "node_modules/pkg/package.json",
+            r#"{"name":"pkg","exports":{
+                "./languages/*":{"import":"./es/*.js","require":"./lib/*.js"},
+                "./languages/exact":"./special.js"
+            }}"#,
+        ),
+        ("node_modules/pkg/es/dart.js", ""),
+        ("node_modules/pkg/special.js", ""),
+    ]);
+    let imports = &scan.files[0].imports;
+    assert!(matches!(&imports[0].target, Target::External { package } if package == "pkg"));
+    assert!(matches!(&imports[1].target, Target::External { package } if package == "pkg"));
+    assert!(matches!(&imports[2].target, Target::Unresolved { .. }));
+}
