@@ -55,9 +55,10 @@ impl Configuration {
             else {
                 continue;
             };
-            for binding in self.bindings.iter().filter(|binding| {
-                binding.exposed && binding.name == name && binding.identity == *identity
-            }) {
+            for binding in DoorInventory::bindings(&self.bindings, identity)
+                .iter()
+                .filter(|binding| binding.exposed && binding.name == name)
+            {
                 found.extend(
                     imports
                         .iter()

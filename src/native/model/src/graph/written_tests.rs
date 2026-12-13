@@ -24,6 +24,34 @@ fn a_reexport_keeps_its_compiler_origin() {
         imports(&site)[0].reexport_chain(),
         ["app.provider.vocab.Profile"]
     );
+    let binding = |identity: &str, module: &str, exposed| Binding {
+        module: module.to_owned(),
+        name: "Lang".to_owned(),
+        identity: identity.to_owned(),
+        exposed,
+    };
+    let doors = DoorInventory::read(&WrittenSites {
+        complete: true,
+        unavailable: None,
+        platform_coverage: Vec::new(),
+        configurations: vec![archkeel_facts::door::Configuration {
+            sites: vec![site],
+            bindings: vec![
+                binding("profile", "app.first", true),
+                binding("another", "app.other", true),
+                binding("profile", "app.private", false),
+                binding("profile", "app.second", true),
+            ],
+            ..Default::default()
+        }],
+    });
+    let modules: Vec<_> = doors
+        .possible_reexport_names("Lang")
+        .into_iter()
+        .map(|(_, module)| module)
+        .collect();
+    assert_eq!(modules, ["app.first", "app.second"]);
+    assert!(doors.possible_reexport_names("Profile").is_empty());
 }
 
 #[test]
