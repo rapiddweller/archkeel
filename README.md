@@ -4,10 +4,11 @@
 ArchKeel checks source code against your architecture contract. It shows which line crosses a boundary
 and where the evidence stops. It never claims more than it can prove.
 
-<img src="docs/assets/studio-architecture.png" alt="ArchKeel Studio Code Skyline groups 854 modules by component. The Inspector shows two runtime windows in chart.ts at lines 32 and 33." width="100%">
+<img src="docs/assets/studio-architecture.png" alt="ArchKeel Studio Import Currents highlights workspace on a ring of components. The Inspector lists 137 inbound and 168 outbound imports." width="100%">
 
-*ArchKeel checks its own code. Each tower is a module. Height shows physical lines of code.
-Select a red tower to find the runtime choices that need review.*
+*What depends on `workspace`, and what does it depend on? In ArchKeel’s own code,
+`application` imports from `workspace` 20 times. `workspace` imports from `model` 43 times.
+Teal lines show inbound imports. Orange lines show outbound imports.*
 
 [Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
 
@@ -25,8 +26,8 @@ source .venv/bin/activate
 archkeel studio --system --config src/archkeel/archkeel.toml
 ```
 
-Keep the terminal open. In **Explore**, select **Atlas → Skyline → Windows**.
-Choose `atlas` in the Inspector, then select `chart.ts` to reproduce the first image.
+Keep the terminal open. In **Explore**, select **Atlas → Currents**.
+The screenshot shows commit `a25b4ef24`. Select `workspace` on the ring to reproduce the first image at that commit.
 
 Stop Studio with Ctrl+C. Run the same system check in the terminal:
 
@@ -35,7 +36,7 @@ archkeel validate --system --config src/archkeel/archkeel.toml --summary
 ```
 
 `--config` selects one part. `--system` includes the other parts of the contract tree.
-At commit `a25b4ef24`, this check returned `FAIL` with 248 findings. Exit code 1 means the check found violations.
+At commit `a25b4ef24`, this check returned `FAIL` with 248 violations. Exit code 1 means the check found violations.
 
 ### Check your own repository
 
