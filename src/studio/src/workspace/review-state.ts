@@ -51,15 +51,19 @@ export function useReviewState(input: {
     contracts, interfaceAccess,
   } = input;
   const provider = input.interfaceProvider?.replace(/^component:/, "");
-  const baseArgs = useMemo(
+  const scopeArgs = useMemo<ReviewQueryArgs | null>(
     () => interfaceAccess ? {
       provider: interfaceAccess.provider, ...(interfaceAccess.consumer ? { consumer: interfaceAccess.consumer } : {}), limit: 50,
     } : provider ? { provider, limit: 50 } : buildReviewArgs({ relationshipContext, selection, scope, neighborFocus, contracts }),
     [interfaceAccess, provider, relationshipContext, selection, scope, neighborFocus, contracts],
   );
-  const queryKey = baseArgs
-    ? JSON.stringify([snapshotId ?? "", artifactVersion, contractRevision ?? "", baseArgs])
+  const scopeKey = scopeArgs
+    ? JSON.stringify([snapshotId ?? "", artifactVersion, contractRevision ?? "", scopeArgs])
     : null;
+  const [importScope, setImportScope] = useState<string | null>(null);
+  const importsOnly = scopeKey !== null && scopeKey === importScope;
+  const baseArgs = useMemo(() => scopeArgs && { ...scopeArgs, imports_only: importsOnly }, [scopeArgs, importsOnly]);
+  const queryKey = scopeKey && JSON.stringify([scopeKey, importsOnly]);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [state, setState] = useState<{
     key: string | null;
@@ -108,7 +112,7 @@ export function useReviewState(input: {
         setState(prev => {
           if (prev.key !== queryKey || !prev.data) return prev;
           if (reply.snapshot !== prev.data.snapshot || reply.evaluated_contract_revision !== prev.data.evaluated_contract_revision ||
-              reply.provider !== prev.data.provider || reply.consumer !== prev.data.consumer ||
+              reply.imports_only !== prev.data.imports_only || reply.provider !== prev.data.provider || reply.consumer !== prev.data.consumer ||
               reply.component !== prev.data.component || reply.direction !== prev.data.direction) {
             return { key: queryKey, status: "error", data: null, error: "The review pages describe different scopes or snapshots." };
           }
@@ -143,5 +147,6 @@ export function useReviewState(input: {
     setReloadNonce(n => n + 1);
   }, []);
 
-  return { status: state.status, data: state.key === queryKey ? state.data : null, error: state.error, loadMore, retry };
+  return { status: state.status, data: state.key === queryKey ? state.data : null, error: state.error, loadMore, retry,
+    showImports: only => setImportScope(only ? scopeKey : null) };
 }

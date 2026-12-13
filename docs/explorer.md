@@ -332,6 +332,12 @@ binding and its findings together by fact ID. Follow `next_cursor` with
 the same arguments. Follow the supplied drill-down requests for evidence
 outside the page. Omit `compact` for the full review.
 
+For a Rust pair with written access decisions, Studio and MCP count the
+accesses by component pair and Eval fact ID. A shared source location does
+not transfer a grant. Select **Show import observations** or set
+`imports_only=True` to page through the separate imports. Start with an
+empty cursor when you switch views. The access counts stay the same.
+
 In a live verification session, call `comparison()` after `rescan()`.
 It compares finding IDs in the last two retained snapshots. Check
 `coverage_changed` and both summaries. The examples are bounded.

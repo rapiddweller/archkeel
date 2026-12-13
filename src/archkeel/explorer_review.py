@@ -33,7 +33,13 @@ from .explorer_review_budget import (
     project_conformance_site,
 )
 from .explorer_review_identity import review_identity
-from .explorer_review_sites import _collect_sites, _interface_evidence, _Sites
+from .explorer_review_sites import (
+    _WRITTEN_ACCESS,
+    _collect_sites,
+    _interface_evidence,
+    _Sites,
+    _written_accesses,
+)
 from .explorer_source import Row, _Direction, _number, _text
 from .explorer_verdict import _has_table
 from .explorer_verification import _scoped_gaps
@@ -63,7 +69,9 @@ def _classify_sites(
     counts = {"covered": 0, "uncovered": 0, "planned_unobserved": planned_count, "undecided": 0}
     for site in sites:
         res = str(site["resolution"])
-        is_unres = res in {"unresolved", "unknown", "candidate"} or site["target_module"] is None
+        is_unres = res in {"unresolved", "unknown", "candidate"} or (
+            site["target_module"] is None and site["kind"] != _WRITTEN_ACCESS
+        )
         mgaps = sorted(
             {gid for eid in _str_list(site["evidence_ids"]) for gid in gap_by_ev.get(eid, [])}
         )
@@ -175,6 +183,7 @@ class _ReviewScope:
     scope_only: bool
     interface_operation: str
     compact: bool
+    imports_only: bool
 
     @property
     def direction_label(self) -> str:
@@ -249,15 +258,15 @@ def _review_scope_data(
         if has_scan
         else _Sites([], set(), None)
     )
-    sites = scope_sites.accesses
+    ac_rows = load_access_conformance(db, *scope_tup) if is_verified else []
+    sites, imports = scope_sites.accesses, list[Row]()
+    if is_verified and scope_sites.rust:
+        sites, imports = _written_accesses(db, scope_sites, ac_rows, findings)
     ev_ids = {eid for s in sites for eid in _str_list(s["evidence_ids"])}
     gaps = (
         _scoped_gaps(db, ev_ids, scope_sites.source_modules, component, consumer)
         if is_verified
         else []
-    )
-    ac_rows = (
-        load_access_conformance(db, consumer, provider, component, direction) if is_verified else []
     )
     ac_index = build_access_conformance_index(ac_rows)
     classified, unresolved_sites, known_targets, cond_counts = _classify_sites(
@@ -312,6 +321,8 @@ def _review_scope_data(
             ),
             unresolved_sites=unresolved_sites,
             condition_counts=cond_counts,
+            import_observations=len(imports),
+            imports_only=selection.imports_only,
         )
     )
     if selection.compact:
@@ -340,6 +351,15 @@ def _review_scope_data(
             coverage_gaps=gaps,
             findings=findings,
         )
+    if selection.imports_only:
+        classified = [
+            site
+            | dict(
+                condition="undecided",
+                reason="Import observation only. Eval counts written accesses.",
+            )
+            for site in imports
+        ]
     return base, classified, comp_ids_by_name
 
 
@@ -388,12 +408,28 @@ def _relationship_review(
         raise ValueError("interface_operation requires provider and interface.operation")
     limit = _number(args, "limit", 50, 200)
     compact = _bool_arg(args, "compact")
+    imports_only = _bool_arg(args, "imports_only")
     selection = _ReviewScope(
-        consumer, provider, component, direction, scope_only, interface_operation, compact
+        consumer,
+        provider,
+        component,
+        direction,
+        scope_only,
+        interface_operation,
+        compact,
+        imports_only,
     )
     dir_label = selection.direction_label
     scope = _cursor_scope(
-        snap, consumer, provider, component, dir_label, scope_only, interface_operation, compact
+        snap,
+        consumer,
+        provider,
+        component,
+        dir_label,
+        scope_only,
+        interface_operation,
+        compact,
+        imports_only,
     )
     identity, docs = review_identity(
         db, root, snap, kind, current, digests, selected=bool(component or consumer or provider)
@@ -456,5 +492,6 @@ def _relationship_review(
             "scope_only": scope_only,
             "interface_operation": interface_operation,
             "compact": compact,
+            "imports_only": imports_only,
         },
     )

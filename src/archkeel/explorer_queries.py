@@ -13,7 +13,7 @@ from pathlib import Path
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_elements import _elements, _symbols
-from .explorer_finding import _is_sha256_text
+from .explorer_finding import _dict_list, _is_sha256_text
 from .explorer_hierarchy import _element_status, _ElementStatus
 from .explorer_map import (
     _SYSTEM_SCOPE,
@@ -160,6 +160,15 @@ def populate(
             "INSERT INTO element VALUES (?,?,?,?,?)", (key, name, kind, parent, json.dumps(body))
         )
 
+    if verdict:
+        # A compiler-selected field may have no import relation at its source.
+        for access in verdict.access_conformance:
+            for loc in _dict_list(access.get("locations")):
+                if (
+                    isinstance(path := loc.get("path"), str)
+                    and type(line := loc.get("line")) is int
+                ):
+                    reference(path, line)
     _elements(topology, element, reference)
     _relations(connection, topology, _symbols(connection, topology, element, reference), reference)
 

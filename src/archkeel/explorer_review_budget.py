@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from enum import Enum
 
 from .explorer_finding import _str_list
+from .explorer_map_relations import _scope_clauses
+from .explorer_review_sites import _WRITTEN_ACCESS
 from .explorer_source import Row, _Direction
 from .explorer_verdict import _ANSWER_BYTES, _bounded, _has_table
 
@@ -295,32 +297,30 @@ def load_access_conformance(
     provider: str,
     component: str,
     direction: _Direction | None,
+    scope_only: bool,
 ) -> list[Row]:
     """Load Core-published `access_conformance` rows relevant to the review scope."""
     if not _has_table(db, "access_conformance"):
         return []
-    if consumer and provider:
-        rows = db.execute(
-            "SELECT body FROM access_conformance "
-            "WHERE source_component=? AND (target_component=? OR target_component='')",
-            (consumer, provider),
-        ).fetchall()
-    elif component and direction is _Direction.OUTBOUND:
-        rows = db.execute(
-            "SELECT body FROM access_conformance WHERE source_component=?", (component,)
-        ).fetchall()
-    elif component and direction is _Direction.INBOUND:
-        rows = db.execute(
-            "SELECT body FROM access_conformance WHERE target_component=? OR target_component=''",
-            (component,),
-        ).fetchall()
-    elif component:
-        rows = db.execute(
-            "SELECT body FROM access_conformance WHERE source_component=? OR target_component=?",
-            (component, component),
-        ).fetchall()
-    else:
-        rows = db.execute("SELECT body FROM access_conformance").fetchall()
+    clauses, params = _scope_clauses(
+        consumer,
+        provider,
+        component,
+        direction,
+        scope_only,
+        "source_component",
+        "target_component",
+        "(source_component=? OR target_component=?)",
+    )
+    where = " AND ".join(clauses) if clauses else "1=1"
+    if provider or (component and direction is _Direction.INBOUND and not scope_only):
+        # Retain unbound evidence for conservative matching without assigning it to the provider.
+        unresolved = "target_component=''"
+        if consumer:
+            unresolved += " AND source_component=?"
+            params.append(consumer)
+        where = f"({where}) OR ({unresolved})"
+    rows = db.execute(f"SELECT body FROM access_conformance WHERE {where}", params)
     return [json.loads(raw) for (raw,) in rows]
 
 
@@ -347,7 +347,7 @@ def match_access_conformance(site: Row, index: AccessConformanceIndex) -> Row | 
     matches: list[Row] = []
     if isinstance(fid := site.get("fact_id"), str) and fid:
         matches.extend(by_fact.get((src, dst, fid), ()))
-    for eid in _str_list(site.get("evidence_ids")):
+    for eid in () if site.get("kind") == _WRITTEN_ACCESS else _str_list(site.get("evidence_ids")):
         for row in by_evidence.get((eid, src), ()):
             r_dst = str(row.get("target_component") or "")
             if row.get("verdict") == "undecided":
@@ -403,7 +403,7 @@ def match_indexed_findings(site: Row, index: FindingIndex) -> list[Row]:
     if isinstance(fact_id, str) and fact_id:
         hits.update(index.by_fact.get((src, dst, fact_id), ()))
     binding = site.get("binding")
-    if isinstance(binding, str) and binding:
+    if site.get("kind") != _WRITTEN_ACCESS and isinstance(binding, str) and binding:
         for evidence in _str_list(site.get("evidence_ids")):
             for idx in index.by_evidence.get((src, dst, evidence), ()):
                 if index.entries[idx].get("observed_binding") == binding:

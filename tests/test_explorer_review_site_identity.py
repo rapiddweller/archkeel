@@ -210,3 +210,27 @@ def test_local_access_without_eval_evidence_does_not_claim_coverage() -> None:
     assert condition == row["condition"] == "undecided"
     assert row["fact_id"] == "SITE-1" and row["evidence_ids"] == ["EVD-1"]
     assert "Eval" in row["reason"] and "grant_id" not in row
+
+
+def test_compiler_site_cannot_inherit_an_evidence_only_result() -> None:
+    site = dict(
+        kind="written_access",
+        source_component="caller",
+        target_component="owner",
+        fact_id="SITE-1",
+        evidence_ids=["E1"],
+        binding="lib:Name",
+    )
+    evidence = dict(
+        source_component="caller",
+        target_component="owner",
+        evidence=["E1"],
+        observed_binding="lib:Name",
+        verdict="covered",
+    )
+    assert match_access_conformance(site, build_access_conformance_index([evidence])) is None
+    assert match_indexed_findings(site, build_finding_index([evidence])) == []
+    exact = evidence | {"fact_id": "SITE-1"}
+    held = exact | {"verdict": "undecided"}
+    for rows in ([exact, held], [held, exact]):
+        assert match_access_conformance(site, build_access_conformance_index(rows)) == held

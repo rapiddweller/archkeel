@@ -53,6 +53,7 @@ export interface InterfaceAccessScope {
 }
 
 export interface ReviewState {
+  showImports(only: boolean): void;
   readonly status: "idle" | "loading" | "ready" | "error";
   readonly data: ReviewResponse | null;
   readonly error: string | null;

@@ -26,11 +26,11 @@ function LocationButtons({
   </ul>;
 }
 
-function AccessItem({ site, snapshot, withComponents }: { site: ReviewObservedAccess; snapshot: string; withComponents?: boolean }) {
-  return <li className="inspector-review-item" data-condition={site.condition}>
+function AccessItem({ site, snapshot, withComponents, observation }: { site: ReviewObservedAccess; snapshot: string; withComponents?: boolean; observation?: boolean }) {
+  return <li className="inspector-review-item" data-condition={observation ? undefined : site.condition}>
     {withComponents && <strong>{site.source_component ?? site.source_module ?? "Unknown source"} → {site.target_component ?? site.target_module ?? "Unknown target"}</strong>}
     <div className="inspector-review-row-head">
-      <span className="inspector-condition-badge" data-condition={site.condition}>{site.condition}</span>
+      {!observation && <span className="inspector-condition-badge" data-condition={site.condition}>{site.condition}</span>}
       <code className="inspector-id">{site.binding || site.symbol || site.relation_id}</code>
       <span className="inspector-muted">{site.kind} · {site.resolution}</span>
     </div>
@@ -46,7 +46,7 @@ function AccessItem({ site, snapshot, withComponents }: { site: ReviewObservedAc
         {site.causes?.length ? ` · ${site.causes.join("; ")}` : ""}
       </div>
     ) : null}
-    {site.condition === "undecided" ? (
+    {!observation && site.condition === "undecided" ? (
       <div className="inspector-muted">
         {site.reason ?? "Missing relevant verification evidence."}
         {site.gap_ids?.length ? ` · Gaps: ${site.gap_ids.join(", ")}` : ""}
@@ -135,7 +135,14 @@ export function RelationshipReview({
 
     <BoundarySummary data={data} />
 
-    {!isTargetOnly ? (
+    {!!data.import_observations && <div>
+      <p>Rust access counts use Eval decisions. Import observations are separate.</p>
+      <button type="button" onClick={() => review.showImports(!data.imports_only)}>
+        {data.imports_only ? "Show evaluated accesses" : `Show import observations (${formatCount(data.import_observations)})`}
+      </button>
+    </div>}
+
+    {!isTargetOnly && !data.imports_only ? (
       <div className="inspector-review-conditions" role="group" aria-label="Access condition summary">
         <span className="inspector-condition-chip" data-condition="covered">
           covered: {data.condition_counts.covered.toLocaleString()}
@@ -234,14 +241,14 @@ export function RelationshipReview({
     {!isTargetOnly ? (
       <details open className="inspector-review-section" data-review-section="observed-accesses">
         <summary>
-          Observed bindings &amp; access sites ({data.observed_accesses.length} shown
+          {data.imports_only ? "Import observations" : "Observed bindings & access sites"} ({data.observed_accesses.length} shown
           {data.counts.underlying_sites !== null ? ` of ${data.counts.underlying_sites} underlying sites` : ""})
         </summary>
         {data.observed_accesses.length === 0 ? (
           <p className="inspector-muted">No observed access sites in this scope.</p>
         ) : (
           <ul className="inspector-review-list">
-            {data.observed_accesses.map(site => <AccessItem key={site.relation_id} site={site} snapshot={data.snapshot} />)}
+            {data.observed_accesses.map(site => <AccessItem key={site.relation_id} site={site} snapshot={data.snapshot} observation={data.imports_only} />)}
           </ul>
         )}
         {data.truncated && data.next_cursor ? (
