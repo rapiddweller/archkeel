@@ -15,6 +15,7 @@ from .explorer_relation_publish import RelationKind
 class _Component(TypedDict):
     id: str
     label: str
+    layer: str | None
     part: str | None
     module_count: int
     physical_lines: int
@@ -96,10 +97,16 @@ def read_atlas(db: sqlite3.Connection, coverage: dict[str, object], verified: bo
     """Keep unknown sizes and missing verification distinct from measured zeroes."""
     components: dict[str, _Component] = {
         key: _Component(
-            id=key, label=name, part=part, module_count=0, physical_lines=0, unmeasured_modules=0
+            id=key,
+            label=name,
+            part=part,
+            layer=layer,
+            module_count=0,
+            physical_lines=0,
+            unmeasured_modules=0,
         )
-        for key, name, part in db.execute(
-            "SELECT id,name,json_extract(body,'$.part') FROM element "
+        for key, name, part, layer in db.execute(
+            "SELECT id,name,json_extract(body,'$.part'),json_extract(body,'$.layer') FROM element "
             "WHERE kind='component' ORDER BY id"
         )
     }

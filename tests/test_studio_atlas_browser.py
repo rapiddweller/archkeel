@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Exercise the three Atlas views against the Studio HTTP server."""
+"""Exercise the Atlas views against the Studio HTTP server."""
 
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +25,7 @@ def test_studio_atlas(tmp_path: Path) -> None:
         try:
             with playwright.sync_playwright() as driver:
                 browser = driver.chromium.launch(executable_path=chrome())
-                page = browser.new_page(viewport={"width": 1280, "height": 800})
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
                 page.set_default_timeout(5000)
                 requests = []
                 page.on("request", lambda r: requests.append(r.url))
@@ -64,6 +64,53 @@ def test_studio_atlas(tmp_path: Path) -> None:
                                 page.get_by_text("Labels", exact=True).click()
                                 assert chart.locator("text").count() == 0
                                 page.get_by_text("Labels", exact=True).click()
+                    page.get_by_role("button", name="Strata", exact=True).click()
+                    canvas = page.locator(".atlas canvas")
+                    original = canvas.screenshot()
+                    if folder:
+                        page.screenshot(path=Path(folder) / f"strata-{theme}.png")
+                    attention = page.get_by_text("Only what needs attention")
+                    attention.click()
+                    assert attention.get_attribute("aria-pressed") == "true"
+                    assert canvas.screenshot() != original
+                    attention.click()
+                    box = canvas.bounding_box()
+                    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+                    page.mouse.move(x, y)
+                    page.mouse.down()
+                    page.mouse.move(x + 120, y + 40, steps=6)
+                    page.mouse.up()
+                    rotated = canvas.screenshot()
+                    assert rotated != original
+                    page.mouse.wheel(0, -180)
+                    assert canvas.screenshot() != rotated
+                    page.get_by_text("Reset view").click()
+                    assert canvas.screenshot() == original
+                    labels = page.get_by_text("Labels", exact=True)
+                    labels.click()
+                    assert canvas.screenshot() != original
+                    labels.click()
+                    assert canvas.screenshot() == original
+                    # The fixture has one gap. Pick its roof independent of font and page layout.
+                    roof = canvas.evaluate("""c => {
+                        const rgb = parseInt(getComputedStyle(c).getPropertyValue('--unknown')
+                            .trim().slice(1), 16);
+                        const ctx = c.getContext('2d');
+                        const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
+                        let x = 0, y = 0, n = 0;
+                        for (let i = 0; i < pixels.length; i += 4) {
+                            if (pixels[i+3] === 255 &&
+                                (pixels[i]<<16 | pixels[i+1]<<8 | pixels[i+2]) === rgb) {
+                                x += i/4 % c.width;
+                                y += Math.floor(i/4/c.width);
+                                n++;
+                            }
+                        }
+                        if (n) return {x: x/n, y: y/n};
+                    }""")
+                    assert roof
+                    canvas.click(position=roof)
+                    assert panel.locator("code").inner_text() == "src/m2.py", roof
                 assert sum("/api/v1/atlas" in url for url in requests) == 1
                 page.get_by_text("← Back to Explore").click()
                 reply = query(snapshot, tmp_path, "atlas", {})

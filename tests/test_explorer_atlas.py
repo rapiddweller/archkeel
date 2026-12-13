@@ -84,6 +84,7 @@ def test_atlas_projection(tmp_path: Path) -> None:
     assert result["components"][0] == {
         "id": "component:flat-0",
         "label": "flat-0",
+        "layer": None,
         "part": None,
         "physical_lines": 156,
         "module_count": 2,
@@ -92,6 +93,11 @@ def test_atlas_projection(tmp_path: Path) -> None:
     assert result["modules"][0]["physical_lines"] is None
     assert result["modules"][1]["window_lines"] == [7]
     assert result["modules"][2]["gap_count"] == 1
+
+
+def test_atlas_keeps_declared_layers(tmp_path: Path) -> None:
+    path = publish(tmp_path, topology(["core", "ui"], 1))
+    assert [c["layer"] for c in query(path, tmp_path, "atlas", {})["components"]] == ["core", "ui"]
 
 
 def test_empty_discovery(tmp_path: Path) -> None:
