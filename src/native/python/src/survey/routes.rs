@@ -51,11 +51,11 @@ pub(super) fn written(
         .zip(binders)
         .zip(bounds)
         .map(|((module, binders), bound)| {
-            let overloads = if local_typing || overload_writes.contains(&module.name) {
-                HashMap::new()
-            } else {
-                bound.overloads(&module.tree.body)
-            };
+            let mut overloads = bound.overloads(&module.tree.body);
+            if local_typing || overload_writes.contains(&module.name) {
+                // Removing a declaration would let the ordinary binder prove a lone stub.
+                overloads.values_mut().for_each(|proven| *proven = false);
+            }
             (module.name.as_str(), (bound, binders, overloads))
         })
         .collect();

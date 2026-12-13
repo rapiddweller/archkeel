@@ -8,6 +8,7 @@ An assignment or deletion can change the attribute without binding `t` again.
 **Decision.** Use the existing module-use walk to resolve the receiver in its lexical scope.
 Withhold the decorator proof in a module that writes to `overload` on the imported `typing` module.
 An attribute annotation without a value reads its receiver but does not write the attribute.
+Keep negative evidence for a lone declaration. A decorator write cannot supply a missing implementation.
 Keep the existing rule for a single implementation. Eval still decides the direct and facade grants.
 
 **Alternatives and limits.** A project-wide veto for every attribute named `overload` rejects unrelated receivers.
