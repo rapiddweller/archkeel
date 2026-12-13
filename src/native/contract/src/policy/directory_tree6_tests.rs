@@ -270,7 +270,6 @@ fn f1_each_dropped_field_alone_is_held() {
         tree.holds()
     );
     assert!(holds_field(&tree, "DataType.fields", "Box"));
-    // a constant type
     let mut constant = provider(None);
     constant["constants"] =
         json!([{"name": "LIMIT", "type": "number", "binding": "pkg.api:LIMIT"}]);
@@ -291,11 +290,8 @@ fn f1_each_dropped_field_alone_is_held() {
             tree.holds()
         );
     }
-    assert!(!holds_field(
-        &tree,
-        "Operation.lifecycle",
-        "verdicts.decide"
-    ));
+    let operation_held = holds_field(&tree, "Operation.lifecycle", "verdicts.decide");
+    assert!(!operation_held);
     let mut grant = consumer(&["verdicts.decide"]);
     grant["requires"][0]["lifecycle"] = json!("planned");
     let tree = assemble_directory_tree(&repo(
