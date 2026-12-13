@@ -126,7 +126,7 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
     )
     .map_err(|why| why.describe())
     .unwrap();
-    assert!(failure.is_none());
+    assert_eq!(failure.map(|why| why.describe()), None);
     assert_eq!(receipts.runs.len(), 1);
     let facts = code(&dir, Some(&receipts), &mut metadata);
     let symbols: std::collections::BTreeMap<_, _> = facts

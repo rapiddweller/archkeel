@@ -19,9 +19,9 @@ pub(crate) enum Kind {
     Unsafe,
 }
 
-/// Non-shadowable names: Rust 1.97 compiler/rustc_feature/src/builtin_attrs.rs, BUILTIN_ATTRIBUTES.
+/// Non-shadowable names: Rust 1.100 compiler/rustc_feature/src/builtin_attrs.rs, BUILTIN_ATTRIBUTES.
 /// Macro names: compiler/rustc_builtin_macros/src/lib.rs, register_attr!; `derive` parses paths.
-/// Sources: https://github.com/rust-lang/rust/tree/1.97.0/compiler and the reference index above.
+/// Sources: https://github.com/rust-lang/rust/tree/1.100.0/compiler and the reference index above.
 /// `cfg` and `cfg_attr` are active, non-macro attributes; `unsafe` is attribute syntax.
 const BUILTINS: &[(Kind, &str)] = &[
     (

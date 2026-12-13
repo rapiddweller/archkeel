@@ -177,25 +177,25 @@ fn cargo_targets(job: &Job<'_>, stdout: &str) -> Option<BTreeMap<(String, String
     let mut expected = BTreeMap::new();
     for line in stdout.lines() {
         let row: Value = serde_json::from_str(line).ok()?;
-        if row.get("reason")?.as_str()? != "compiler-artifact" {
+        let manifests = &job.members.manifests;
+        if row.get("reason")?.as_str()? != "compiler-artifact"
+            || !manifests.contains(row.get("manifest_path")?.as_str()?)
+        {
             continue;
         }
-        let manifest = row.get("manifest_path")?.as_str()?;
-        if !job.members.manifests.contains(manifest) {
-            continue;
-        }
-        let path = Path::new(row.pointer("/target/src_path")?.as_str()?)
-            .canonicalize()
-            .ok()?;
-        let root = path
-            .strip_prefix(job.root)
-            .ok()?
-            .to_str()?
-            .replace('\\', "/");
-        let name = row.pointer("/target/name")?.as_str()?.replace('-', "_");
-        *expected.entry((name, root)).or_insert(0usize) += 1;
+        *expected.entry(cargo_target(&row, job.root)?).or_default() += 1;
     }
     Some(expected)
+}
+
+pub(super) fn cargo_target(artifact: &Value, root: &str) -> Option<(String, String)> {
+    let target = artifact.get("target")?;
+    let path = Path::new(target.get("src_path")?.as_str()?)
+        .canonicalize()
+        .ok()?;
+    let source = path.strip_prefix(root).ok()?.to_str()?.replace('\\', "/");
+    let name = target.get("name")?.as_str()?.replace('-', "_");
+    Some((name, source))
 }
 
 fn units(raw: &Path, job: &Job<'_>, stdout: &str) -> Option<(Vec<String>, bool)> {
@@ -221,7 +221,7 @@ fn units(raw: &Path, job: &Job<'_>, stdout: &str) -> Option<(Vec<String>, bool)>
     Some((names, complete))
 }
 
-fn unit_target(path: &Path) -> Option<(String, String)> {
+pub(super) fn unit_target(path: &Path) -> Option<(String, String)> {
     // Only the header line carries `crate` and `artifact_sources`; avoid reading the full receipt.
     let mut first = String::new();
     std::io::BufReader::new(std::fs::File::open(path).ok()?)

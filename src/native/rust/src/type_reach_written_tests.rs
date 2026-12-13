@@ -19,8 +19,17 @@ fn missing_origin_module_does_not_become_a_bound_entry() {
 }
 
 #[test]
-fn unresolved_site_keeps_its_typed_cause() {
-    let names = vec!["module-key".into(), "module".into(), "file.rs".into()];
+fn unresolved_sites_keep_distinct_compiler_and_missing_module_causes() {
+    let names = [
+        "module-key",
+        "module",
+        "file.rs",
+        "mac",
+        "missing-crate-id",
+        "Hide",
+        "derive-id",
+    ]
+    .map(str::to_owned);
     let mut written = Written::default();
     written
         .read(
@@ -39,6 +48,15 @@ fn unresolved_site_keeps_its_typed_cause() {
             Some(SourceTarget::Bin),
         )
         .unwrap();
+    written
+        .read(
+            "door_site",
+            &json!({"from": 0, "file": 2, "line": 3, "col": 9,
+                "end_line": 3, "site": [0, 3, 4, 5, 6, false, null]}),
+            &names,
+            Some(SourceTarget::Bin),
+        )
+        .unwrap();
     let (configuration, complete) = written.resolve(
         "default",
         &BTreeSet::from(["file.rs"]),
@@ -46,6 +64,11 @@ fn unresolved_site_keeps_its_typed_cause() {
         |_, _, _, _| "evidence".into(),
     );
     assert!(complete);
+    assert_eq!(configuration.sites.len(), 2);
+    assert_eq!(
+        configuration.sites[1].used,
+        Use::Unresolved(UnresolvedCause::MissingModuleBinding)
+    );
     let site = &configuration.sites[0];
     assert_eq!(site.target_kind, Some(SourceTarget::Bin));
     assert_eq!(

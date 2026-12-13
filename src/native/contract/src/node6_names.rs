@@ -74,22 +74,54 @@ macro_rules! checked {
         }
     };
 }
-checked!(/// A component or interface id: `component_slug` (names.rs:62-69).
-    Slug, component_slug, r"^[a-z0-9][a-z0-9_-]*$(?!\n)");
-checked!(/// A code name: ASCII identifier (names.rs:30-39).
-    Name, ascii_identifier, r"^[A-Za-z_][A-Za-z0-9_]*$(?!\n)");
-checked!(/// Text that is not blank by Python `strip` (names.rs:14-17; U+001C to U+001F count as space). The pattern lists the White_Space characters itself: `\\s` differs between Python and JavaScript (U+FEFF, U+0085).
-    Text, has_text, r"[^\t-\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]");
-checked!(/// A path below the repository root: `safe` (policy/reference.rs:34). No empty or `.` part, no `..` part, no colon, no backslash.
-    SafePath, safe, r"^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\.\.?(/|$))[^\\:\u0000]+$(?!\n)");
-checked!(/// A builtin (`bool integer number text bytes unit`), a type of this component (`Name`) or of another (`component.Name`).
-    TypeName, type_name, r"^[A-Za-z_][A-Za-z0-9_]*$(?!\n)|^[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*$(?!\n)");
-checked!(/// A binding of an item: `module.path:Name`. A bare module path is not an item (names.rs:47-52, colon required).
-    ItemBinding, public_item, r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$(?!\n)");
-checked!(/// A module path, the unit of a module port: dotted identifiers, no colon.
-    ModulePath, module_path, r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\n)");
-checked!(/// `interface-id.operation-name`, local to the provider of a grant.
-    OperationRef, operation_ref, r"^[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*$(?!\n)");
+checked!(
+    /// A component or interface id: `component_slug` (names.rs:62-69).
+    Slug,
+    component_slug,
+    r"^[a-z0-9][a-z0-9_-]*$(?!\n)"
+);
+checked!(
+    /// A code name: ASCII identifier (names.rs:30-39).
+    Name,
+    ascii_identifier,
+    r"^[A-Za-z_][A-Za-z0-9_]*$(?!\n)"
+);
+checked!(
+    /// Text that is not blank by Python `strip` (names.rs:14-17; U+001C to U+001F count as space). The pattern lists the White_Space characters itself: `\\s` differs between Python and JavaScript (U+FEFF, U+0085).
+    Text,
+    has_text,
+    r"[^\t-\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]"
+);
+checked!(
+    /// A path below the repository root: `safe` (policy/reference.rs:34). No empty or `.` part, no `..` part, no colon, no backslash.
+    SafePath,
+    safe,
+    r"^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\.\.?(/|$))[^\\:\u0000]+$(?!\n)"
+);
+checked!(
+    /// A builtin (`bool integer number text bytes unit`), a type of this component (`Name`) or of another (`component.Name`).
+    TypeName,
+    type_name,
+    r"^[A-Za-z_][A-Za-z0-9_]*$(?!\n)|^[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*$(?!\n)"
+);
+checked!(
+    /// A binding of an item: `module.path:Name`. A bare module path is not an item (names.rs:47-52, colon required).
+    ItemBinding,
+    public_item,
+    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$(?!\n)"
+);
+checked!(
+    /// A module path, the unit of a module port: dotted identifiers, no colon.
+    ModulePath,
+    module_path,
+    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\n)"
+);
+checked!(
+    /// `interface-id.operation-name`, local to the provider of a grant.
+    OperationRef,
+    operation_ref,
+    r"^[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*$(?!\n)"
+);
 
 /// A scan root: `.` or a safe path (scan_scope.rs:37-39: `!safe(path) && path != "."` is refused).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

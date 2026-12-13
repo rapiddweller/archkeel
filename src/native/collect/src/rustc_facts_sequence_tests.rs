@@ -165,18 +165,18 @@ fn step(label: &str, workspace: &Workspace, mode: Mode, before: &str) -> (bool, 
         .and_then(|()| work_dirs(&workspace.cache).pop())
         .map(|_| stamps(&workspace.analysis()));
     let started = Instant::now();
-    let made = workspace.produce(mode);
+    let made = workspace.produce(mode).unwrap();
     let seconds = started.elapsed().as_secs_f64();
     let base = workspace.analysis();
     let compiled = count(&base, "Checking ") + count(&base, "Compiling ");
-    let (complete, listed) = made.as_ref().map_or((false, 0), |receipts| {
-        let run = receipts
+    let (complete, listed) = {
+        let run = made
             .analysis
             .runs
             .iter()
             .find(|run| run.run.config == Config::Default);
         run.map_or((false, 0), |run| (run.complete, run.run.units.len()))
-    });
+    };
     let same = earlier.is_some_and(|old| !old.is_empty() && old == stamps(&base));
     let reused = same && compiled == 0;
     eprintln!(

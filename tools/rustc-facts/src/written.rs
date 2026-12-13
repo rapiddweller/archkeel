@@ -6,7 +6,7 @@
 
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId, CRATE_DEF_ID};
-use rustc_hir::{ItemKind, Path};
+use rustc_hir::{ItemKind, Path, PathSegment, UseKind, UsePath, UseTree};
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{kw, FileName, Span, Symbol};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -52,6 +52,35 @@ struct Written<'a, 'tcx> {
 
 pub(crate) type Handover = (DefId, Span, Vec<(usize, String)>);
 
+// Rust 1.100 stores a grouped import's prefix only on its parent. Keep the
+// resolved segments and spans, including the route through a public re-export.
+fn use_leaves<'tcx>(
+    tree: UseTree<'tcx>,
+    id: LocalDefId,
+    prefix: &mut Vec<PathSegment<'tcx>>,
+    visit: &mut impl FnMut(LocalDefId, &UsePath<'_>, UseKind<'tcx>),
+) {
+    let len = prefix.len();
+    match tree.kind {
+        UseKind::Nested { items } => {
+            prefix.extend_from_slice(tree.prefix.segments);
+            for &(child, _, child_id) in items {
+                use_leaves(child, child_id, prefix, visit);
+            }
+        }
+        kind if prefix.is_empty() => visit(id, tree.prefix, kind),
+        kind => {
+            prefix.extend_from_slice(tree.prefix.segments);
+            let path = Path {
+                segments: prefix,
+                ..*tree.prefix
+            };
+            visit(id, &path, kind);
+        }
+    }
+    prefix.truncate(len);
+}
+
 pub(crate) fn write(
     tcx: TyCtxt<'_>,
     state: &mut State,
@@ -73,16 +102,25 @@ pub(crate) fn write(
     };
     for id in tcx.hir_crate_items(()).free_items() {
         let item = tcx.hir_item(id);
-        if let ItemKind::Use(path, rustc_hir::UseKind::Single(ident)) = item.kind {
-            if !path.span.is_dummy() && !path.span.from_expansion() {
-                let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
-                walk.record_enum_route_direct(
-                    id.owner_id.def_id.to_def_id(),
-                    path,
-                    ident.name,
-                    &resolutions,
-                );
-            }
+        if let ItemKind::Use(tree) = item.kind {
+            use_leaves(
+                tree,
+                id.owner_id.def_id,
+                &mut Vec::new(),
+                &mut |_, path, kind| {
+                    if let rustc_hir::UseKind::Single(ident) = kind {
+                        if !path.span.is_dummy() && !path.span.from_expansion() {
+                            let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
+                            walk.record_enum_route_direct(
+                                id.owner_id.def_id.to_def_id(),
+                                path,
+                                ident.name,
+                                &resolutions,
+                            );
+                        }
+                    }
+                },
+            );
         }
     }
     tcx.hir_visit_all_item_likes_in_crate(&mut walk);
@@ -209,7 +247,7 @@ impl<'tcx> Written<'_, 'tcx> {
         let name = self.state.names.text(name.as_str());
         self.site(source, span, &format!("[2,{name}]"));
     }
-    fn path<R>(&mut self, path: &Path<'tcx, R>, source: DefId, end: &[Res], import: bool) {
+    fn path<R>(&mut self, path: &Path<'_, R>, source: DefId, end: &[Res], import: bool) {
         let mut provider = None;
         let mut enum_route = None;
         let mut enum_prefix = None;
@@ -370,13 +408,13 @@ impl<'tcx> Written<'_, 'tcx> {
         if !crate::body::inside(self.state, self.tcx, *module) {
             return;
         }
-        let parent = self.tcx.parent(declaration);
+        let parent = self.tcx.parent(source);
         if self.tcx.def_kind(parent) != DefKind::Mod {
             self.unresolved(source, span, Cause::UnresolvedBinding);
             return;
         }
         let parent = parent.expect_local();
-        let imported = |child: &rustc_middle::metadata::ModChild| {
+        let imported = |child: &rustc_middle::middle::resolve::ModChild| {
             child.reexport_chain.first().and_then(|hop| hop.id()) == Some(declaration)
         };
         let ambiguous = self

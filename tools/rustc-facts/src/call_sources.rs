@@ -89,7 +89,7 @@ impl<'tcx> Calls<'_, 'tcx> {
                 let ty::FnDef(def, args) = *self.types.expr_ty_adjusted(callee).kind() else {
                     return None;
                 };
-                (def, args, expr.span)
+                (def, args.no_bound_vars()?, expr.span)
             }
             ExprKind::MethodCall(segment, ..) => (
                 self.types.type_dependent_def_id(expr.hir_id)?,

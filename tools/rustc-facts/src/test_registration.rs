@@ -42,12 +42,12 @@ fn libtest(tcx: TyCtxt<'_>, def: DefId) -> bool {
         && tcx
             .used_crate_source(def.krate)
             .paths()
-            .any(|file| file.parent() == Some(tcx.sess.target_tlib_path.dir.as_path()))
+            .any(|file| file.parent() == Some(&tcx.sess.target_tlib_path.dir))
 }
 
 fn descriptor<'hir>(tcx: TyCtxt<'hir>, id: LocalDefId, runner: DefId) -> Option<Registration> {
     let expansion = tcx.def_span(id).ctxt().outer_expn_data();
-    if !matches!(tcx.def_kind(id), DefKind::Const { .. })
+    if !matches!(tcx.def_kind(id), DefKind::Const)
         || !matches!(expansion.kind, ExpnKind::Macro(MacroKind::Attr, sym::test))
         || !find_attr!(tcx, id.to_def_id(), RustcTestMarker(..))
         || !expansion

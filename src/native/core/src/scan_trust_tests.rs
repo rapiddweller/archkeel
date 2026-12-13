@@ -97,7 +97,7 @@ fn real_compiler_inventory_is_complete_for_a_linked_reply() -> Result<(), &'stat
     let header: Value = serde_json::from_str(header.lines().next().unwrap()).unwrap();
     let string = |key: &str| header[key].as_str().unwrap().to_owned();
     let rustc = std::process::Command::new("rustup")
-        .args(["run", "1.97.0", "rustc", "-vV"])
+        .args(["run", "1.100.0", "rustc", "-vV"])
         .output()
         .unwrap();
     assert!(rustc.status.success());
@@ -220,7 +220,7 @@ fn check_linked_compiler_inventory(
 }
 
 fn check_driver_sources(fixture: &std::path::Path, driver: &str) {
-    let driver_path = fixture.join("cache").join(format!("1.97.0-{driver}"));
+    let driver_path = fixture.join("cache").join(format!("1.100.0-{driver}"));
     let source =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/rustc-facts");
     let mut names = vec![

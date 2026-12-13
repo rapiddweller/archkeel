@@ -102,15 +102,23 @@ fn the_producer_gives_facts_for_the_native_workspace() {
         .produce(&root, &root.join("src/native/Cargo.toml"), &cache)
         .map_err(|e| e.describe())
         .unwrap();
-    // The three fixed configurations, and each feature of a member alone (the native workspace has seven;
-    // `test-parse-count` and `test-rule-count` came with 9a509e077 and 32c5b943a, after the count of 9).
     let names: Vec<String> = made.runs.iter().map(|run| run.config.cfg_name()).collect();
     assert_eq!(
-        names[..3],
-        ["default", "no-default-features", "all-features"]
+        names,
+        [
+            "default",
+            "no-default-features",
+            "all-features",
+            "feature:archkeel-collect/test-prep-count",
+            "feature:archkeel-contract/test-parse-count",
+            "feature:archkeel-contract/test-support",
+            "feature:archkeel-core/harness",
+            "feature:archkeel-eval/test-rule-count",
+            "feature:archkeel-python-collector/dump",
+            "feature:archkeel-rust-collector/dump",
+            "feature:archkeel-snapshot/test-tree",
+        ]
     );
-    assert_eq!(names.len(), 10, "{names:?}");
-    assert!(names[3..].iter().all(|n| n.starts_with("feature:")));
     write("native.json", made);
 }
 

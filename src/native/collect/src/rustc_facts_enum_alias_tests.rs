@@ -22,6 +22,7 @@ pub mod internal {
     }
 }
 pub use internal::PublicEnum;
+pub mod flags { pub struct Flag; }
 ";
 
 const CONSUMER_HEAD: &str = "\
@@ -64,6 +65,13 @@ pub fn via_aliased_private() -> bool {
     type PrivLocal = PrivAlias;
     matches!(PrivLocal::Secret, PrivLocal::Secret)
 }
+
+pub use provider::{PublicEnum as Grouped, internal::{PrivateEnum as Nested}};
+type GroupedType = Grouped;
+type NestedType = Nested;
+pub fn via_group() -> GroupedType { GroupedType::Variant }
+pub fn via_nested() -> NestedType { NestedType::Secret }
+pub use provider::{flags::*};
 ";
 
 fn write(dir: &Path, name: &str, text: &str) {
@@ -75,6 +83,7 @@ fn write(dir: &Path, name: &str, text: &str) {
 struct ConsumerSites {
     entries: Vec<(u64, String, String)>,
     unresolved: Vec<(u64, String)>,
+    publications: std::collections::BTreeSet<String>,
 }
 
 fn collect_consumer_entries(dir: &Path) -> ConsumerSites {
@@ -113,6 +122,7 @@ fn collect_consumer_entries(dir: &Path) -> ConsumerSites {
     let run = &made.runs[0];
     let mut entries = Vec::new();
     let mut unresolved = Vec::new();
+    let mut publications = std::collections::BTreeSet::new();
     for unit in &run.units {
         if !unit.starts_with("consumer-") {
             continue;
@@ -150,12 +160,15 @@ fn collect_consumer_entries(dir: &Path) -> ConsumerSites {
                     .map(|idx| names[idx as usize].clone())
                     .unwrap_or_default();
                 entries.push((line_no, module, name));
+            } else if site.first().and_then(Value::as_u64) == Some(2) {
+                publications.insert(names[site[1].as_u64().unwrap() as usize].clone());
             }
         }
     }
     ConsumerSites {
         entries,
         unresolved,
+        publications,
     }
 }
 
@@ -163,10 +176,12 @@ fn collect_consumer_entries(dir: &Path) -> ConsumerSites {
 #[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
 fn enum_type_alias_preserves_facade_and_keeps_private_submodule_fail() {
     let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = scratch("enum-alias-workspace").canonicalize().unwrap();
+    let workspace = scratch("enum-alias-workspace");
+    let dir = workspace.canonicalize().unwrap();
     let ConsumerSites {
         entries,
         unresolved,
+        publications,
     } = collect_consumer_entries(&dir);
 
     // Positive control 1: `Local::Variant` (line 11) resolves through `provider:PublicEnum`,
@@ -225,5 +240,29 @@ fn enum_type_alias_preserves_facade_and_keeps_private_submodule_fail() {
             .iter()
             .any(|(_, m, n)| m == "provider::internal" && n == "PrivateEnum"),
         "expected provider::internal:PrivateEnum at line 33, got {alias_priv:?}"
+    );
+
+    let grouped: std::collections::BTreeSet<_> = entries
+        .iter()
+        .filter(|(line, _, name)| *line >= 36 && !name.is_empty())
+        .map(|(line, module, name)| (*line, module.as_str(), name.as_str()))
+        .collect();
+    assert_eq!(
+        grouped,
+        [
+            (36, "provider", "PublicEnum"),
+            (36, "provider::internal", "PrivateEnum"),
+            (39, "provider", "PublicEnum"),
+            (40, "provider::internal", "PrivateEnum"),
+            (41, "provider::flags", "Flag"),
+        ]
+        .into(),
+        "publications {publications:?}"
+    );
+    assert_eq!(
+        publications,
+        ["Alias", "Flag", "Grouped", "Nested"]
+            .map(str::to_owned)
+            .into()
     );
 }

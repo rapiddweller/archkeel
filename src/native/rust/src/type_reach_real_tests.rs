@@ -46,5 +46,8 @@ fn the_reader_verifies_the_facts_of_the_native_workspace() {
     let facts = read_receipts(&receipts, &[], &scanned, false, false)
         .unwrap()
         .0;
-    assert_eq!(facts.len(), 9);
+    assert!(facts
+        .iter()
+        .map(|fact| fact.configuration.cfg_name())
+        .eq(receipts.runs.iter().map(|run| run.config.cfg_name())));
 }

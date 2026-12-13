@@ -35,6 +35,9 @@ fn classify<'tcx>(tcx: TyCtxt<'tcx>, operand: Ty<'tcx>) -> Call<'tcx> {
     match *operand.kind() {
         ty::FnPtr(..) => Call::Pointer(operand),
         ty::FnDef(def, args) if tcx.trait_of_assoc(def).is_some() => {
+            let Some(args) = args.no_bound_vars() else {
+                return Call::Unread;
+            };
             match args.first().and_then(|arg| arg.as_type()) {
                 Some(receiver) if matches!(receiver.kind(), ty::Dynamic(..)) => Call::Virtual {
                     receiver,
@@ -194,7 +197,7 @@ fn add_site(
     let item = st.names.text(&tcx.def_path_str(enclosing));
     let owner_file = match origin.as_local() {
         Some(local) => {
-            let (hir, _, _) = tcx.hir_get_module(tcx.parent_module_from_def_id(local));
+            let (hir, _) = tcx.hir_get_module(tcx.parent_module_from_def_id(local));
             items::span_file(tcx, st, hir.spans.inner_span.source_callsite())
         }
         None => items::file(tcx, st, origin),

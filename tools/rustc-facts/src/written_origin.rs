@@ -4,8 +4,8 @@
 
 //! Attribute expanded sites to their authored source.
 
+use rustc_crate_store::ExternCrateSource;
 use rustc_hir::def_id::DefId;
-use rustc_session::cstore::ExternCrateSource;
 use rustc_span::hygiene::{ExpnData, ExpnKind};
 use rustc_span::{kw, BytePos, Span, Symbol};
 

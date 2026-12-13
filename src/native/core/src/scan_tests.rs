@@ -376,12 +376,9 @@ fn a_proven_registry_derive_exposes_its_forbidden_helper_edge() {
 }
 
 #[test]
-fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
-    // AD-2190, AD-3426: the compiler binds each written site. A derive alias that names nothing
-    // (`mac::Hide`) is an unresolved written site of module `b`: it holds the rules that read
-    // module edges (the old scan told an import of `Marker` from a glob). The rows that read no
-    // edge stay PASS. A glob import of the alias makes `Default` ambiguous: rustc refuses the
-    // code, the compiler facts fail and every row is UNKNOWN. A fixture without the alias passes.
+fn derive_alias_binding_is_distinct_from_expansion_and_glob_ambiguity() {
+    // The derive's definition belongs to the loaded proc-macro, whose crate ID
+    // differs from its metadata-only unit. A resolved alias proves no expansion.
     let _path = with_path();
     let root = attribute_repository("glob-derive");
     let path = root.join(".archkeel.json");
@@ -391,45 +388,68 @@ fn unproved_derive_targets_hold_every_otherwise_pass_row_of_a_fixture() {
         "rationale": "Every module has one owner.", "provenance": ["docs/a.md"], "decided_by": "architect"}));
     rules.push(json!({"id": "NO-CYCLES", "kind": "no_component_cycles", "level": "module",
         "rationale": "Modules have no cycle.", "provenance": ["docs/a.md"], "decided_by": "architect"}));
-    fs::write(path, contract.to_string()).unwrap();
+    fs::write(&path, contract.to_string()).unwrap();
     let alias = "pub use mac::Hide as Default;";
-    for (import, alias, status) in [
-        ("Marker", alias, "UNKNOWN"),
-        ("*", alias, "UNKNOWN"),
-        ("Marker", "", "PASS"),
-    ] {
+    let derive = "#[derive(crate::b::Default)] pub struct Generated;";
+    let scan = |import: &str, alias: &str, expansion: &str| {
         fs::write(
             root.join("crates/example/src/b.rs"),
-            format!("macro_rules! words {{ () => {{ pub struct Marker; {alias} }}; }} words!();"),
+            format!("macro_rules! words {{ () => {{ pub struct Marker; {alias} }}; }} words!(); {expansion}"),
         )
         .unwrap();
         fs::write(root.join("crates/example/src/a.rs"), format!("use crate::b::{import}; #[derive(Default)] pub struct S; pub fn x() {{}} fn marker(_: Marker) {{}}")).unwrap();
-        let (found, _) = frame(&request(&root));
-        let rows = found["rules"].as_object().unwrap();
-        assert_eq!(rows.len(), 5, "{found}");
-        let refused = import == "*";
-        let rest = if refused { "UNKNOWN" } else { "PASS" };
+        frame(&request(&root)).0
+    };
+    for (import, alias, expansion, status) in [
+        ("Marker", "", "", "PASS"),
+        ("Marker", alias, derive, "UNKNOWN"),
+        ("*", alias, "", "UNKNOWN"),
+        ("Marker", alias, "", "PASS"),
+    ] {
+        let found = scan(import, alias, expansion);
+        assert_derive_rules(&found, status, import == "*", !expansion.is_empty());
+    }
+
+    // Reject the alias dependency itself even when no code invokes it.
+    contract["rules"][0]["target"] = json!("app.mac");
+    fs::write(path, contract.to_string()).unwrap();
+    let found = scan("Marker", alias, "");
+    assert_eq!(found["rules"]["NO-HIDDEN"][1], "FAIL", "{found}");
+    let edge = &found["details"]["NO-HIDDEN"][0];
+    assert_eq!(edge["source"], "app.example.b");
+    assert_eq!(edge["target"], "app.mac");
+    assert!(edge["evidence"][0].is_string());
+}
+
+fn assert_derive_rules(found: &Value, status: &str, refused: bool, expanded: bool) {
+    let text = found.to_string();
+    let rows = found["rules"].as_object().unwrap();
+    assert_eq!(rows.len(), 5, "{found}");
+
+    let rest = if refused { "UNKNOWN" } else { "PASS" };
+    for id in ["NO-CYCLES", "NO-HIDDEN"] {
+        assert_eq!(rows[id][1], status, "{found}");
+    }
+    for id in [
+        "ASSIGNED".to_owned(),
+        FixedRuntimeLoadRule::Standalone.id(),
+        FixedRuntimeLoadRule::Standalone.windows_id(),
+    ] {
+        assert_eq!(rows[&id][1], rest, "{found}");
+    }
+    assert_eq!(text.contains("cargo_check_failed"), refused, "{found}");
+    assert_eq!(found["status"], status, "{found}");
+    assert!(!text.contains("missing_module_binding"), "{found}");
+    if expanded {
+        let audit = found["explain"]["audit"]["pages"][0].as_array().unwrap();
         for id in ["NO-CYCLES", "NO-HIDDEN"] {
-            assert_eq!(rows[id][1], status, "{found}");
+            assert!(
+                audit.iter().any(|row| row["rule"] == id
+                    && row["written_cause"] == "macro_generated"
+                    && row["evidence"][0].is_string()),
+                "{found}"
+            );
         }
-        for id in [
-            "ASSIGNED".to_owned(),
-            FixedRuntimeLoadRule::Standalone.id(),
-            FixedRuntimeLoadRule::Standalone.windows_id(),
-        ] {
-            assert_eq!(rows[&id][1], rest, "{found}");
-        }
-        assert_eq!(
-            found.to_string().contains("cargo_check_failed"),
-            refused,
-            "{found}"
-        );
-        assert_eq!(found["status"], status, "{found}");
-        assert_eq!(
-            found.to_string().contains("missing_module_binding"),
-            status == "UNKNOWN" && !refused,
-            "{found}"
-        );
     }
 }
 

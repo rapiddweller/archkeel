@@ -6,7 +6,6 @@
 
 use std::collections::HashSet;
 
-use rustc_hir::attrs::CrateType;
 use rustc_hir::def::{CtorOf, DefKind, Res};
 use rustc_hir::def_id::CRATE_DEF_ID;
 use rustc_hir::intravisit::{self, Visitor};
@@ -17,6 +16,7 @@ use rustc_hir::{
 use rustc_middle::hir::nested_filter::OnlyBodies;
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{kw, Span};
+use rustc_structures::CrateType;
 
 use super::{module_of, Cause, Written};
 
@@ -93,43 +93,60 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         match item.kind {
             ItemKind::Fn { sig, .. } => self.signature_types(source, sig.decl),
             ItemKind::ExternCrate(..) => self.extern_crate(item),
-            ItemKind::Use(path, kind) => {
-                let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
-                if let UseKind::Single(ident) = kind {
-                    self.record_enum_route(source, path, ident.name, &resolutions);
-                }
-                if kind != UseKind::ListStem {
-                    self.path(path, source, &resolutions, true);
-                }
-                if let Some(author) = self.origin(source, item.span) {
-                    let public = self.tcx.parent(source) == CRATE_DEF_ID.to_def_id()
-                        && self.tcx.visibility(source).is_public()
-                        && self
-                            .tcx
-                            .crate_types()
-                            .iter()
-                            .any(|kind| *kind != CrateType::Executable);
-                    match kind {
-                        UseKind::Glob => {
-                            self.glob(author, source, path.span, &resolutions);
-                            if public {
-                                let module = module_of(self.tcx, source).expect_local();
-                                for child in self.tcx.module_children_local(module) {
-                                    if child.vis.is_public()
-                                        && child.reexport_chain.first().and_then(|entry| entry.id())
-                                            == Some(source)
-                                    {
-                                        self.publication(author, path.span, child.ident.name);
+            ItemKind::Use(tree) => {
+                super::use_leaves(
+                    tree,
+                    item.owner_id.def_id,
+                    &mut Vec::new(),
+                    &mut |id, path, kind| {
+                        self.visited_items.insert(id);
+                        let resolutions: Vec<_> = path.res.iter().flatten().copied().collect();
+                        if let UseKind::Single(ident) = kind {
+                            self.record_enum_route(source, path, ident.name, &resolutions);
+                        }
+                        self.path(path, source, &resolutions, true);
+                        if let Some(author) = self.origin(source, path.span) {
+                            let public = self.tcx.parent(source) == CRATE_DEF_ID.to_def_id()
+                                && self.tcx.visibility(source).is_public()
+                                && self
+                                    .tcx
+                                    .crate_types()
+                                    .iter()
+                                    .any(|kind| *kind != CrateType::Executable);
+                            match kind {
+                                UseKind::Glob => {
+                                    self.glob(author, id.to_def_id(), path.span, &resolutions);
+                                    if public {
+                                        let module = module_of(self.tcx, source).expect_local();
+                                        for child in self.tcx.module_children_local(module) {
+                                            if child.vis.is_public()
+                                                && child
+                                                    .reexport_chain
+                                                    .first()
+                                                    .and_then(|entry| entry.id())
+                                                    == Some(id.to_def_id())
+                                            {
+                                                self.publication(
+                                                    author,
+                                                    path.span,
+                                                    child.ident.name,
+                                                );
+                                            }
+                                        }
                                     }
                                 }
+                                UseKind::Single(ident)
+                                    if public && ident.name != kw::Underscore =>
+                                {
+                                    self.publication(author, ident.span, ident.name);
+                                }
+                                _ => {}
                             }
                         }
-                        UseKind::Single(ident) if public && ident.name != kw::Underscore => {
-                            self.publication(author, ident.span, ident.name);
-                        }
-                        _ => {}
-                    }
-                }
+                    },
+                );
+                self.visited_items.insert(item.owner_id.def_id);
+                return;
             }
             _ => {}
         }
@@ -168,7 +185,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
             if let Some(source) = self.origin(source, segment.ident.span) {
                 if let Some(types) = self.typeck(at) {
                     match types.qpath_res(path, at) {
-                        Res::Def(DefKind::AssocFn | DefKind::AssocConst { .. }, def) => {
+                        Res::Def(DefKind::AssocFn | DefKind::AssocConst, def) => {
                             self.bound_operation(
                                 source,
                                 segment.ident.span,

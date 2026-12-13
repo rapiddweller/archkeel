@@ -247,7 +247,7 @@ impl Written<'_, '_> {
             };
             let name = self.state.names.text(child.ident.name.as_str());
             let identity = self.identity(self.nominal(def));
-            let exposed = child.vis != ty::Visibility::Restricted(module);
+            let exposed = !matches!(child.vis, ty::Visibility::Restricted(scope) if scope.to_def_id() == module);
             bindings.push(format!("[{name},{identity},{exposed}]"));
         }
         for def in self.macro_bindings.remove(&module).unwrap_or_default() {

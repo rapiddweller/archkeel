@@ -26,7 +26,7 @@ pub(super) fn bound<'tcx>(
     // the factory for `impl Trait`, the instantiating caller for a type parameter. A `dyn` choice is a window of lane J.
     match args.types().next()?.peel_refs().kind() {
         ty::Param(_) | ty::Dynamic(..) => Some(trait_id),
-        ty::Alias(alias)
+        ty::Alias(_, alias)
             if alias.is_opaque() || matches!(alias.kind, ty::AliasTyKind::Projection { .. }) =>
         {
             Some(trait_id)
@@ -142,7 +142,10 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
                 // A reference to a callable is called through it, so the written type is the one behind the reference.
                 match *types.expr_ty(callee).peel_refs().kind() {
-                    ty::FnDef(def, args) => self.bound_operation(source, span, at, def, args, true),
+                    ty::FnDef(def, args) => match args.no_bound_vars() {
+                        Some(args) => self.bound_operation(source, span, at, def, args, true),
+                        None => self.unresolved(source, span, super::Cause::GenericOrVirtual),
+                    },
                     // A bound trait does not identify the callback that a concrete caller supplies.
                     ty::Param(_) | ty::Alias(..) => {
                         if let Some(def) = types.type_dependent_def_id(at) {
@@ -334,8 +337,14 @@ impl<'tcx> Written<'_, 'tcx> {
             return;
         };
         match lowered.kind() {
-            ty::Alias(alias) if matches!(alias.kind, ty::AliasTyKind::Projection { .. }) => {
-                let item = alias.kind.def_id();
+            ty::Alias(
+                _,
+                ty::AliasTy {
+                    kind: ty::AliasTyKind::Projection { def_id },
+                    ..
+                },
+            ) => {
+                let item = *def_id;
                 let owner = self.tcx.parent(item);
                 self.operation(source, span, item, Some(owner), None, (true, None));
             }

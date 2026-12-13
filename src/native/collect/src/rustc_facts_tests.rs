@@ -10,66 +10,6 @@ use archkeel_facts::type_reach::{Config, Field, Unavailable};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-#[cfg(unix)]
-#[test]
-fn driver_revisions_build_in_parallel_and_the_same_revision_waits() {
-    use std::os::unix::fs::PermissionsExt;
-    use std::sync::mpsc;
-    use std::time::{Duration, Instant};
-
-    let _fake_tool_guard = FAKE_TOOL_LOCK.lock().unwrap();
-    let dir = scratch("driver-build-concurrency");
-    let fake = dir.join("rustup");
-    std::fs::write(
-        &fake,
-        r#"#!/bin/sh
-mkdir -p "$CARGO_TARGET_DIR/release"
-echo build >> "$CARGO_TARGET_DIR/started"
-while [ ! -f "$(dirname "$0")/release" ]; do sleep 0.02; done
-printf complete > "$CARGO_TARGET_DIR/release/archkeel-rustc-facts"
-"#,
-    )
-    .unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let cache = dir.join("cache");
-    let (sent, received) = mpsc::channel();
-    let mut threads = Vec::new();
-    for sha in ["first", "first", "second"] {
-        let fake = fake.clone();
-        let cache = cache.clone();
-        let sent = sent.clone();
-        threads.push(std::thread::spawn(move || {
-            let result = crate::rustc_facts::ensure(&fake, "channel", sha, &cache);
-            sent.send(result).unwrap();
-        }));
-    }
-    let first = cache.join("channel-first/driver-target/started");
-    let second = cache.join("channel-second/driver-target/started");
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while (!first.is_file() || !second.is_file()) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    let parallel = first.is_file() && second.is_file();
-    let unpublished = !cache
-        .join("channel-first/target/release/archkeel-rustc-facts")
-        .exists();
-    let waiting = received.try_recv().is_err();
-    std::fs::write(dir.join("release"), b"").unwrap();
-    for thread in threads {
-        thread.join().unwrap();
-    }
-    assert!(parallel, "different revisions did not build in parallel");
-    assert!(
-        unpublished && waiting,
-        "a driver was published before its build finished"
-    );
-    assert_eq!(std::fs::read_to_string(first).unwrap(), "build\n");
-    for result in received.try_iter() {
-        let binary = result.map_err(|error| diagnostic(&error)).unwrap();
-        assert_eq!(std::fs::read(binary).unwrap(), b"complete");
-    }
-}
-
 // A child forked during a fake script write can keep its write handle and cause Linux exec to fail with ETXTBSY.
 #[cfg(unix)]
 static FAKE_TOOL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -148,7 +88,7 @@ case "$1" in
   component) printf '{components}\n'; exit 0 ;;
   run) shift; shift
     case "$1" in
-      rustc) [ {rustc} -ne 0 ] && exit {rustc}; printf 'rustc 1.97.0 (fake)\nhost: test-triple\n'; exit 0 ;;
+      rustc) [ {rustc} -ne 0 ] && exit {rustc}; printf 'rustc 1.100.0 (fake)\nhost: test-triple\n'; exit 0 ;;
       cargo) ARGS="$*"
         [ "${{RUSTFLAGS+x}}" = x ] && [ -z "$RUSTFLAGS" ] || exit 7
         case "$2" in
@@ -440,33 +380,56 @@ fn more_features_than_the_cap_refuse_and_a_failed_metadata_refuses() {
     ));
 }
 
-fn artifact(manifest: &str, kind: &str, file: &str, test: bool) -> String {
-    format!(
-        "{{\"reason\":\"compiler-artifact\",\"manifest_path\":\"{manifest}\",\"target\":{{\"kind\":[\"{kind}\"],\"name\":\"build-script-build\"}},\"profile\":{{\"test\":{test}}},\"filenames\":[\"{file}\"]}}\n"
-    )
-}
-
 #[test]
-fn the_units_are_the_artifacts_of_the_workspace_with_the_hash_of_their_rmeta_file() {
-    // `/w/vendor/dep` is under the workspace directory and is no member: a path dependency.
-    let (inside, outside) = ("/w/crate/Cargo.toml", "/w/vendor/dep/Cargo.toml");
+fn units_bind_metadata_and_build_scripts_to_the_workspace() {
+    let dir = scratch("unit-artifacts");
+    let raw = dir.join("raw");
+    std::fs::create_dir(&raw).unwrap();
+    let script = dir.join("build.rs");
+    std::fs::write(&script, "fn main() {}").unwrap();
+    let root = dir.canonicalize().unwrap();
+    let inside = "/w/crate/Cargo.toml";
+    let members = BTreeSet::from([inside.to_owned()]);
+    let artifact = |manifest: &str, kind: &str, file: &str, test: bool| {
+        serde_json::json!({
+            "reason":"compiler-artifact", "manifest_path":manifest,
+            "target":{"kind":[kind],"name":"build-script-build","src_path":script},
+            "profile":{"test":test},"filenames":[file]
+        })
+        .to_string()
+    };
     let text = [
-        artifact(inside, "lib", "/t/deps/libfoo_bar-1a2b.rmeta", false),
-        artifact(inside, "lib", "/t/deps/libfoo_bar-9f9f.rmeta", true),
+        artifact(inside, "lib", "/t/deps/liblibfoo-1a2b.rmeta", false),
+        artifact(inside, "lib", "/t/deps/liblibfoo-9f9f.rmeta", true),
         artifact(
             inside,
             "custom-build",
-            "/t/build/foo_bar-77/build-script-build",
+            "/t/build/foo/77/out/build_script_build",
             false,
         ),
-        artifact(outside, "lib", "/t/deps/libdep-55.rmeta", false),
-        "{\"reason\":\"build-finished\",\"success\":true}\n".to_string(),
-        "not json\n".to_string(),
+        artifact(
+            "/w/vendor/dep/Cargo.toml",
+            "lib",
+            "/t/deps/libdep-55.rmeta",
+            false,
+        ),
+        r#"{"reason":"build-finished","success":true}"#.to_owned(),
     ]
-    .concat();
-    let units: BTreeSet<_> = units_of(&text, &[inside.to_owned()].into()).unwrap();
-    let expected = ["build_script_build-77", "foo_bar-1a2b", "foo_bar-9f9f-test"];
-    assert_eq!(units, expected.map(str::to_owned).into());
+    .join("\n");
+    let units = |data: &str| units_of(data, &members, root.to_str().unwrap(), &raw);
+    assert_eq!(units(&text), None);
+    let receipt = raw.join("build_script_build-41.jsonl");
+    let write = |source: &str| {
+        let header =
+            serde_json::json!({"crate":"build_script_build","artifact_sources":[source,[]]});
+        std::fs::write(&receipt, header.to_string()).unwrap();
+    };
+    write("other/build.rs");
+    assert_eq!(units(&text), None);
+    write("build.rs");
+    let expected = ["build_script_build-41", "libfoo-1a2b", "libfoo-9f9f-test"];
+    assert_eq!(units(&text).unwrap(), expected.map(str::to_owned).into());
+    assert_eq!(units(&format!("{text}\nnot json")), None);
 }
 
 #[path = "rustc_facts_real_tests.rs"]

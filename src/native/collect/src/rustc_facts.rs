@@ -219,61 +219,60 @@ pub(crate) fn toolchain(tools: &FactsTools, channel: &str) -> Result<String, Una
     }
 }
 
-/// The units of the workspace that `cargo check` reported, fresh ones too. The name of a unit is the
-/// crate name and the metadata hash of its `.rmeta` file, as the driver names its file, and `-test`.
-pub(crate) fn units_of(stdout: &str, members: &BTreeSet<String>) -> Option<BTreeSet<String>> {
+/// Cargo 1.100 omits the metadata suffix on build scripts. Bind those by the same
+/// crate and source identity used for release analysis, never by a target directory name.
+fn units_of(
+    stdout: &str,
+    members: &BTreeSet<String>,
+    root: &str,
+    raw: &Path,
+) -> Option<BTreeSet<String>> {
     let mut units = BTreeSet::new();
-    for message in stdout
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-    {
-        let text =
-            |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
-        let member = text(&message, "manifest_path").is_some_and(|m| members.contains(&m));
-        if text(&message, "reason").as_deref() != Some("compiler-artifact") || !member {
+    let mut unhashed = BTreeSet::new();
+    for line in stdout.lines() {
+        let message: Value = serde_json::from_str(line).ok()?;
+        if message.get("reason")?.as_str()? != "compiler-artifact"
+            || !members.contains(message.get("manifest_path")?.as_str()?)
+        {
             continue;
         }
-        let kinds = message.pointer("/target/kind").and_then(Value::as_array);
-        let script = kinds.is_some_and(|k| k.iter().any(|kind| kind == "custom-build"));
-        if script {
-            units.insert(build_script_unit(&message)?);
-            continue;
+        let file = message
+            .get("filenames")?
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .find(|f| f.ends_with(".rmeta"));
+        if let Some(file) = file {
+            let stem = Path::new(file).file_stem()?.to_str()?.strip_prefix("lib")?;
+            let test = message.pointer("/profile/test")?.as_bool()?;
+            units.insert(format!("{stem}{}", if test { "-test" } else { "" }));
+        } else {
+            unhashed.insert(indirect::cargo_target(&message, root)?);
         }
-        let rmeta = message
-            .get("filenames")
-            .and_then(Value::as_array)
-            .and_then(|all| {
-                all.iter()
-                    .filter_map(Value::as_str)
-                    .find(|f| f.ends_with(".rmeta"))
-                    .map(str::to_string)
-            });
-        let stem = rmeta.and_then(|f| {
-            Path::new(&f)
-                .file_stem()
-                .map(|s| s.to_string_lossy().to_string())
-        });
-        let test = message.pointer("/profile/test") == Some(&Value::Bool(true));
-        units.extend(stem.map(|s| {
-            format!(
-                "{}{}",
-                s.trim_start_matches("lib"),
-                if test { "-test" } else { "" }
-            )
-        }));
     }
-    Some(units)
+    bind_unhashed_targets(raw, unhashed, units)
 }
 
-fn build_script_unit(artifact: &Value) -> Option<String> {
-    let name = artifact
-        .pointer("/target/name")?
-        .as_str()?
-        .replace('-', "_");
-    // Cargo exposes the executable alias and puts rustc's extra filename hash in its directory.
-    let output = Path::new(artifact.get("filenames")?.as_array()?.first()?.as_str()?);
-    let (_, hash) = output.parent()?.file_name()?.to_str()?.rsplit_once('-')?;
-    Some(format!("{name}-{hash}"))
+fn bind_unhashed_targets(
+    raw: &Path,
+    mut targets: BTreeSet<(String, String)>,
+    mut units: BTreeSet<String>,
+) -> Option<BTreeSet<String>> {
+    if targets.is_empty() {
+        return Some(units);
+    }
+    for entry in std::fs::read_dir(raw).ok()? {
+        let path = entry.ok()?.path();
+        let stem = path.file_stem()?.to_str()?;
+        if units.contains(stem) {
+            continue;
+        }
+        if path.extension()? != "jsonl" || !targets.remove(&indirect::unit_target(&path)?) {
+            return None;
+        }
+        units.insert(stem.to_owned());
+    }
+    targets.is_empty().then_some(units)
 }
 
 /// Run `cargo check` for one configuration against the shared workspace `CARGO_TARGET_DIR`:
@@ -326,19 +325,19 @@ fn run_check(
         return Ok(None);
     }
     let output = crate::progress::output(&mut cmd, Some(&log_path))?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let units = output
-        .status
-        .success()
-        .then(|| units_of(&text, &job.members.manifests))
-        .flatten();
-    if let Some(ref reported) = units {
-        let missing = reported
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let units = std::str::from_utf8(&output.stdout)
+        .ok()
+        .and_then(|text| units_of(text, &job.members.manifests, job.root, raw));
+    let missing = units.as_ref().is_none_or(|reported| {
+        reported
             .iter()
-            .any(|unit| !raw.join(format!("{unit}.jsonl")).is_file());
-        if missing && !force_clean {
-            return run_check(job, config, raw, true, verification);
-        }
+            .any(|unit| !raw.join(format!("{unit}.jsonl")).is_file())
+    });
+    if missing && !force_clean {
+        return run_check(job, config, raw, true, verification);
     }
     Ok(units)
 }
