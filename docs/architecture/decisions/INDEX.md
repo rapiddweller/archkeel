@@ -552,3 +552,4 @@ longer exists; both are kept as they were.
 | AD-539 | [A local `code` name is not a module binding](ad-539-a-local-code-name-is-not-a-module-binding.md) |
 | AD-546 | [A baseline accepts an UNKNOWN by what it is and the core compares it in both directions](ad-546-a-baseline-accepts-an-unknown-by-what-it-is-and-the-core-compares-it-both-ways.md) |
 | AD-526 | [The core compares the UML targets of the inside contracts as one declared intent](ad-526-the-core-compares-the-uml-targets-of-the-inside-contracts-as-one-declared-intent.md) |
+| AD-3910 | [An empty text check and the entry guard are no string dispatch](ad-3910-an-empty-text-check-and-the-entry-guard-are-no-string-dispatch.md) |
