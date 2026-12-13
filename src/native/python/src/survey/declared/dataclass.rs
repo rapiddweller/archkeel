@@ -4,9 +4,11 @@
 
 //! Prove the result of a standard dataclass decorator, including class recreation for slots.
 
+use super::shape_names::Hidden;
 use super::standard::Reader;
 use crate::module::Module;
 use crate::survey::annotation_forms::inert_annotation;
+use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::{ImportFact, Record};
@@ -154,6 +156,11 @@ pub(super) fn proven(node: &StmtClassDef, deferred: bool, reader: &Reader<'_>) -
         }
         expr => expr,
     };
+    let members = Bound::of(&node.body);
+    let hidden = Hidden {
+        names: members.names(),
+        lazy: None,
+    };
     let inert = |expr: Option<&Expr>| {
         deferred || inert_annotation(expr) || expr.is_some_and(|ty| reader.value(ty))
     };
@@ -166,7 +173,7 @@ pub(super) fn proven(node: &StmtClassDef, deferred: bool, reader: &Reader<'_>) -
                 && field.value.as_deref().is_none_or(|value| {
                     value.is_literal_expr()
                         || matches!(value, Expr::Tuple(t) if t.elts.is_empty())
-                        || reader.field_default(value)
+                        || reader.field_default(value, &hidden)
                 })
         }
         Stmt::FunctionDef(method) => reader.method(method, deferred),
@@ -177,5 +184,5 @@ pub(super) fn proven(node: &StmtClassDef, deferred: bool, reader: &Reader<'_>) -
         && node.type_params.is_none()
         && matches!(factory, Expr::Name(_))
         && reader.dataclass(factory)
-        && super::kind::no_annotation_hooks(node)
+        && super::kind::no_annotation_hooks(&members)
 }

@@ -372,7 +372,7 @@ impl Reader<'_> {
         let Some(args) = &node.arguments else {
             return false;
         };
-        if node.type_params.is_some() || !kind::no_annotation_hooks(node) {
+        if node.type_params.is_some() || !kind::no_annotation_hooks(&Bound::of(&node.body)) {
             return false;
         }
         let base = match &*args.args {

@@ -61,6 +61,11 @@ fn field_defaults_need_a_verified_constructor_or_member() {
     );
     assert!(!annotation_held("3.11.0", source, "Value", &[codes]));
     for bad in [
+        source.replace("severity: Level", "Level: int = 0\n    severity: int"),
+        source.replace(
+            "flags: frozenset[str]",
+            "frozenset: int = 0\n    flags: int",
+        ),
         source.replace("Level.ERROR", "Level.UNKNOWN"),
         format!("frozenset = factory\n{source}"),
         source.replace("frozenset()", "frozenset(opaque())"),

@@ -241,11 +241,10 @@ fn plain_annotation(
         matches!(base.expr, Expr::Name(name) if binders.builtin_visible(name.id.as_str())
             || project.plain_classes.contains(&base.target))
     });
-    plain && no_annotation_hooks(node)
+    plain && no_annotation_hooks(&Bound::of(&node.body))
 }
 
-pub(super) fn no_annotation_hooks(node: &StmtClassDef) -> bool {
-    let members = Bound::of(&node.body);
+pub(super) fn no_annotation_hooks(members: &Bound) -> bool {
     HOOKS.iter().all(|name| members.unbound(name))
 }
 

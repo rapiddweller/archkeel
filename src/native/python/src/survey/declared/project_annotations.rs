@@ -182,16 +182,19 @@ fn member(stmt: &Stmt) -> Option<&ruff_python_ast::ExprName> {
 }
 
 impl Reader<'_> {
-    pub(in crate::survey::declared) fn field_default(&self, value: &Expr) -> bool {
+    pub(in crate::survey::declared) fn field_default(
+        &self,
+        value: &Expr,
+        hidden: &Hidden<'_>,
+    ) -> bool {
         match value {
             Expr::Call(call)
                 if call.arguments.args.is_empty() && call.arguments.keywords.is_empty() =>
             {
-                matches!(self.names.binding(&call.func,&Hidden::default()), Binding::Builtin {target} if target=="frozenset" && !self.writes.can_write(&target))
+                matches!(self.names.binding(&call.func,hidden), Binding::Builtin {target} if target=="frozenset" && !self.writes.can_write(&target))
             }
             Expr::Attribute(a) if !self.writes.can_write(a.attr.as_str()) => {
-                let Binding::Imported { target } = self.names.binding(&a.value, &Hidden::default())
-                else {
+                let Binding::Imported { target } = self.names.binding(&a.value, hidden) else {
                     return false;
                 };
                 self.proof.members.contains(&format!("{target}.{}", a.attr))
