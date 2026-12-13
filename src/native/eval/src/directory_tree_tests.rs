@@ -283,7 +283,9 @@ fn owner_findings(
     let rows = crate::contract_hygiene(contract, &namespaces, &[], Some(model), owners, &[]);
     rows.findings
         .iter()
-        .filter(|(finding, _)| finding.0 == archkeel_facts::reason::GapKind::ReferencePublicOwner)
+        .filter(|((_, finding), _)| {
+            finding.0 == archkeel_facts::reason::GapKind::ReferencePublicOwner
+        })
         .count()
 }
 

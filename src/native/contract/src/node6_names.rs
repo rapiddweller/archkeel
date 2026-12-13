@@ -205,3 +205,34 @@ pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }
+
+pub(crate) fn external_reference<'de, D: Deserializer<'de>>(d: D) -> Result<ItemBinding, D::Error> {
+    ItemBinding::deserialize(d)
+        .map_err(|error| D::Error::custom(format!("reference must name module:Name. {error}")))
+}
+
+/// Keep the authoring index when serde rejects a type before projection.
+pub(crate) fn present_types<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Vec<T>>, D::Error> {
+    struct Types<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Types<T> {
+        type Value = Vec<T>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an array of type declarations")
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<T>, A::Error> {
+            let mut types = Vec::new();
+            while let Some(ty) = seq
+                .next_element()
+                .map_err(|error| A::Error::custom(format!("/types/{}: {error}", types.len())))?
+            {
+                types.push(ty);
+            }
+            Ok(types)
+        }
+    }
+    d.deserialize_seq(Types(std::marker::PhantomData)).map(Some)
+}
