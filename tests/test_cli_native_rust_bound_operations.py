@@ -77,13 +77,22 @@ def test_bound_operation_names_the_authored_trait(
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
     if expected == "UNKNOWN":
+        [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+        assert window["window_kind"] == "rust_dispatch"
+        [site] = window["evidence"]
+        assert frame["locations"][site]["line"] == 1
         held = {
-            row["written_cause"]
+            (row.get("written_cause"), row.get("id"), tuple(row["evidence"]))
             for page in frame["explain"]["audit"]["pages"]
             for row in page
             if row["rule"] == "REQUIRES"
         }
-        assert held == {"generic_or_virtual"}, held
+        assert {cause for cause, _, _ in held if cause} == {"generic_or_virtual"}
+        assert {(id_, sites) for cause, id_, sites in held if not cause} == {
+            (window["id"], (site,))
+        }
+        assert all(sites == (site,) for _, _, sites in held)
     if line is not None:
         assert any(
             frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"

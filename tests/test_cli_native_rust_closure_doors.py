@@ -23,9 +23,7 @@ STATIC = [
     "    let _e: Option<D::Error> = None;\n    1\n}\n",
     "pub fn f(x: &(String, String)) -> (String, String) {\n    x.clone()\n}\n",
 ]
-# AD-2616: the invocation of a generic callable names the trait `Fn` and no callback. The scan keeps
-# the trait binding and records the missing callback binding at the invocation: the rules that read
-# the module of the call hold UNKNOWN, with the named reason. The call is no window.
+# AD-3631 keeps the unknown target and records the caller's runtime choice separately.
 HELD = [
     "pub fn f<F: Fn() -> u32>(p: F) -> u32 {\n    p()\n}\n",
     "pub fn f(p: impl Fn() -> u32) -> u32 {\n    p()\n}\n",
@@ -68,19 +66,25 @@ def test_the_invocation_of_a_generic_callable_holds_the_rules_that_read_its_modu
 ) -> None:
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "PASS", frame["rules"]
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert frame["rust_indirect_calls"]["windows"] == []
+    [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+    assert window["window_kind"] == "rust_dispatch"
+    assert window["origin"] == {"kind": "gap", "id": window["id"]}
+    assert frame["rule_windows"]["REQUIRES"]["ids"] == [window["id"]]
+    [site] = window["evidence"]
+    assert frame["locations"][site]["path"] == "crates/app/src/a/mod.rs"
+    assert frame["locations"][site]["line"] == 2
     held = {
         (frame["locations"][site]["path"], frame["locations"][site]["line"], row["written_cause"])
         for page in frame["explain"]["audit"]["pages"]
         for row in page
-        if row["rule"] == "REQUIRES"
+        if row["rule"] == "REQUIRES" and row.get("written_cause")
         for site in row["evidence"]
     }
     assert held == {("crates/app/src/a/mod.rs", 2, "generic_or_virtual")}, held
     # The rules that no gap reaches keep their verdict.
-    others = {name: row[1] for name, row in frame["rules"].items() if name != "REQUIRES"}
-    assert set(others.values()) == {"PASS"}, others
+    assert frame["rules"]["FIXED-RUNTIME-LOAD"][1] == "PASS"
 
 
 def test_an_erased_receiver_handed_to_downcast_ref_is_a_window(
