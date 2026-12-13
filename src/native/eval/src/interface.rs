@@ -20,9 +20,14 @@ pub(crate) fn check(
     rule: &InterfaceBoundary,
     full_rule: &Rule,
     model: &Model,
+    scope: &crate::proof::Scope,
 ) -> (Check, Vec<Reason>) {
-    let crossings = crate::provider_door::interface_crossings(model, rule);
-    let written_holds = crate::written_coverage::holds_with_crossings(model, full_rule, &crossings);
+    let (crossings, written_holds) = crate::written_coverage::assess_crossings(
+        model,
+        full_rule,
+        scope,
+        crate::provider_door::interface_crossings(model, rule),
+    );
     let mut violations: Vec<Violation> = crossings
         .into_iter()
         .filter(|c| c.permission.verdict() == Some(false))

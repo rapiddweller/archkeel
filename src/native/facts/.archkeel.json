@@ -7470,6 +7470,10 @@
               }
             },
             {
+              "name": "field",
+              "type": "bool"
+            },
+            {
               "name": "nominal",
               "type": "bool"
             },

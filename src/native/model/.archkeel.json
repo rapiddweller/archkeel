@@ -1610,6 +1610,15 @@
           ]
         },
         {
+          "name": "DuplicateWindow",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        {
           "name": "DuplicateModule",
           "fields": [
             {
@@ -3359,6 +3368,10 @@
               }
             },
             {
+              "name": "field",
+              "type": "bool"
+            },
+            {
               "name": "through_impl",
               "type": "bool"
             }
@@ -3476,10 +3489,9 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "model reads and writes the architecture through the typed interface of the contract: assumption_words, bare_reference, merge_targets, premise_word.",
+      "rationale": "model reads and writes the architecture through the typed interface of the contract: bare_reference, merge_targets, premise_word.",
       "decided_by": "agent",
       "through": [
-        "public.assumption_words",
         "public.bare_reference",
         "public.merge_targets",
         "public.premise_word"

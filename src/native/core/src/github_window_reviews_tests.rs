@@ -6,13 +6,19 @@ use serde_json::json;
 
 use super::*;
 
+impl Grants {
+    pub(super) fn is_empty(&self) -> bool {
+        self.windows.is_empty() && self.external_users.is_empty()
+    }
+}
+
 pub(super) fn grants(
     pr: &PullRequest,
     scanned: &str,
     governance: Governance,
     authorized: &[&str],
     comparison: Option<&serde_json::Value>,
-) -> WindowReviews {
+) -> Grants {
     let owner = Actor {
         login: authorized
             .first()
@@ -78,7 +84,7 @@ fn owner_can_authorize_their_own_exact_head_without_protection() {
     let head = "a".repeat(40);
     let entry = "b".repeat(64);
     let review = json!({
-        "state":"COMMENTED", "lastEditedAt":null, "body":format!("ArchKeel-Window: {entry}"),
+        "state":"COMMENTED", "lastEditedAt":null, "body":format!("ArchKeel-Window: {entry}\nArchKeel-External-User: {entry}"),
         "submittedAt":"2026-12-11T05:30:59Z", "commit":{"oid":head}, "author":{"__typename":"User","login":"owner"}
     });
     let mut pr = json!({
@@ -89,40 +95,16 @@ fn owner_can_authorize_their_own_exact_head_without_protection() {
     let read =
         |value: &serde_json::Value| serde_json::from_value::<PullRequest>(value.clone()).unwrap();
     let authorized = &["owner"];
-    let expected = WindowReviews::from([(entry, ["owner".into()].into())]);
+    let expected = Grants {
+        windows: BTreeMap::from([(entry, ["owner".into()].into())]),
+        ..Grants::default()
+    };
     assert_eq!(
         grants(&read(&pr), &head, Governance::Owner, authorized, None),
         expected
     );
     assert!(grants(&read(&pr), &head, Governance::Independent, authorized, None).is_empty());
-    let org = Actor {
-        login: "org".into(),
-        kind: Some(ActorKind::Organization),
-    };
-    for (membership, accepted) in [
-        (None, false),
-        (Some("pending"), false),
-        (Some("active"), true),
-    ] {
-        let mut replies = BTreeMap::new();
-        if let Some(state) = membership {
-            replies.insert(
-                "orgs/org/memberships/owner".into(),
-                json!({"role":"admin","state":state}),
-            );
-        }
-        let result = fetch_grants(
-            &read(&pr),
-            &head,
-            Governance::Owner,
-            &org,
-            "org",
-            "org/app",
-            &ReviewApi::Fixture(replies),
-        )
-        .unwrap();
-        assert_eq!(!result.is_empty(), accepted);
-    }
+    check_owner_membership(&read(&pr), &head);
     // An open PR's synthetic merge has no attested integration.
     let mut synthetic = pr.clone();
     synthetic["mergeCommit"] = json!({
@@ -243,7 +225,7 @@ fn protected_reviews_bind_only_the_current_exact_entry() {
     let head = "a".repeat(40);
     let entry = "b".repeat(64);
     let review = json!({
-        "state":"APPROVED", "lastEditedAt":null, "body":format!("Reviewed.\nArchKeel-Window: {entry}"),
+        "state":"APPROVED", "lastEditedAt":null, "body":format!("Reviewed.\nArchKeel-Window: {entry}\nArchKeel-External-User: {entry}"),
         "submittedAt":"2026-12-11T05:30:59Z", "commit":{"oid":head}, "author":{"__typename":"User","login":"reviewer"}
     });
     let mut pr = json!({
@@ -257,7 +239,10 @@ fn protected_reviews_bind_only_the_current_exact_entry() {
     let authorize = &["reviewer"];
     assert_eq!(
         grants(&read(&pr), &head, Governance::Independent, authorize, None),
-        WindowReviews::from([(entry, ["reviewer".to_owned()].into())])
+        Grants {
+            windows: BTreeMap::from([(entry.clone(), ["reviewer".to_owned()].into())]),
+            external_users: BTreeMap::from([(entry, ["reviewer".to_owned()].into())])
+        }
     );
     assert!(grants(
         &read(&pr),
@@ -310,7 +295,10 @@ fn protected_reviews_bind_only_the_current_exact_entry() {
         &["reviewer", "reviewer-two"],
         None,
     );
-    assert!(simultaneous.values().any(|reviewers| reviewers.len() == 2));
+    assert!(simultaneous
+        .windows
+        .values()
+        .any(|reviewers| reviewers.len() == 2));
     let mut revoked = review;
     revoked["state"] = json!("CHANGES_REQUESTED");
     pr["reviews"]["nodes"].as_array_mut().unwrap().push(revoked);
@@ -324,4 +312,35 @@ fn the_review_response_must_explicitly_report_edit_status() {
         "commit":{"oid":"a".repeat(40)}, "author":{"__typename":"User","login":"reviewer"}
     });
     assert!(serde_json::from_value::<lineage::Review>(incomplete).is_err());
+}
+
+fn check_owner_membership(pr: &PullRequest, head: &str) {
+    let org = Actor {
+        login: "org".into(),
+        kind: Some(ActorKind::Organization),
+    };
+    for (membership, accepted) in [
+        (None, false),
+        (Some("pending"), false),
+        (Some("active"), true),
+    ] {
+        let mut replies = BTreeMap::new();
+        if let Some(state) = membership {
+            replies.insert(
+                "orgs/org/memberships/owner".into(),
+                json!({"role":"admin","state":state}),
+            );
+        }
+        let result = fetch_grants(
+            pr,
+            head,
+            Governance::Owner,
+            &org,
+            "org",
+            "org/app",
+            &ReviewApi::Fixture(replies),
+        )
+        .unwrap();
+        assert_eq!(!result.is_empty(), accepted);
+    }
 }

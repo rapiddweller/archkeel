@@ -14,7 +14,12 @@ An unresolved binding gives a hold when it can change the decision.
 A component grant alone cannot clear a gap that can hide an unpublished name.
 An execution pair has no known effect. Publication and a `through` grant do not clear its
 coverage gap or approve its window (AD-2260). The legacy drop category applies to other pairs.
-An operation can use a facade grant only when compiler evidence identifies the facade on its written route.
+A method can use a facade grant only when compiler evidence identifies the facade on its written route.
+If the module exposes several names for one owner, their order cannot select a method grant.
+A Rust field access has no written facade. Rustc must identify the field and its defining type.
+In that configuration, the defining component must publish exactly one exposed binding of that type identity.
+The caller must have a `uses` grant for that type and field. A module, a signature or a method with the same name cannot grant it.
+A missing or conflicting binding keeps the decision open when it can change the result.
 A binding in an unrelated facade gives no permission. A possible but unproved route gives a hold.
 One assessment of `complete_requires` retains unresolved implementation publication and other
 undecided permissions as separate holds. A proven violation still gives FAIL.
@@ -56,6 +61,8 @@ These controls check that behavior:
   A published module passes through a matching grant. An unresolved target holds the rule.
 - Rust operations: compare a facade on the actual receiver path with an unrelated re-export.
   An unproved receiver route stays UNKNOWN if another facade can supply permission.
+- Rust fields: compare a field with a method of the same name. Change the grant, the owner identity,
+  the binding visibility and the configuration. A second public name or conflicting identity must prevent PASS.
 - Interface: add an exact forbidden rule to the same Python scan. Both rules fail and cite the same original evidence.
 - Interface lifecycle: compare the full hygiene rows for the Python lifecycle plants and the
   M-review-workflow variants. The assessment shares named route evidence with `unused_public`.

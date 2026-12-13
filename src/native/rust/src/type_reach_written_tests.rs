@@ -235,7 +235,7 @@ fn indexed_fields_keep_their_meaning_and_refuse_invalid_indices() {
             &["/2", "/3", "/4", "/6/0", "/6/1"],
         ),
         (
-            json!([1, null, 2, 0, 5, 1, false, true, [3], [2, 4], 0]),
+            json!([1, null, 2, 0, 5, 1, false, true, [3], [2, 4], 0, false]),
             Use::Operation {
                 module: Some("provider".into()),
                 facade: Some("route".into()),
@@ -243,6 +243,7 @@ fn indexed_fields_keep_their_meaning_and_refuse_invalid_indices() {
                 owner: Some("owner".into()),
                 callable: "compiler-id".into(),
                 member: Some("written".into()),
+                field: false,
                 nominal: true,
                 implementation: Some("impl".into()),
             },
@@ -272,5 +273,40 @@ fn indexed_fields_keep_their_meaning_and_refuse_invalid_indices() {
             *malformed.pointer_mut(index).unwrap() = json!(names.len());
             assert_eq!(read_use(&malformed, None, &names), None, "{malformed}");
         }
+    }
+}
+
+#[test]
+fn operation_requires_the_compiler_field_discriminant() {
+    let names = ["module", "Type", "owner", "field", "member"].map(String::from);
+    let mut row = json!([1, 0, 0, 1, 2, 3, false, true, null, null, 4]);
+    assert_eq!(read_use(&row, None, &names), None);
+    let mut method = row.clone();
+    method.as_array_mut().unwrap().push(json!(false));
+    method[8] = json!([1]);
+    let used = read_use(&method, None, &names).unwrap();
+    assert_eq!(
+        bind(&used, &BTreeMap::from([("module", "app.provider".into())])),
+        None
+    );
+    row.as_array_mut().unwrap().push(json!(true));
+    let used = read_use(&row, None, &names).unwrap();
+    let bound = bind(&used, &BTreeMap::from([("module", "app.provider".into())])).unwrap();
+    assert_eq!(
+        serde_json::to_value(bound).unwrap()["Operation"]["field"],
+        true
+    );
+    for (index, bad) in [
+        (4, json!(null)),
+        (5, json!(2)),
+        (7, json!(false)),
+        (8, json!(0)),
+        (9, json!([0, 0])),
+        (10, json!(null)),
+        (11, json!(1)),
+    ] {
+        let mut malformed = row.clone();
+        malformed[index] = bad;
+        assert_eq!(read_use(&malformed, None, &names), None, "{malformed}");
     }
 }

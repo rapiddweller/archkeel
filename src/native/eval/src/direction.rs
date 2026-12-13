@@ -197,9 +197,14 @@ pub(crate) fn requires(
     rule: &CompleteRequires,
     full_rule: &archkeel_contract::Rule,
     model: &Model,
+    scope: &crate::proof::Scope,
 ) -> RequiresOutcome {
-    let crossings = crate::requires::crossings(model, rule);
-    let written_holds = crate::written_coverage::holds_with_crossings(model, full_rule, &crossings);
+    let (crossings, written_holds) = crate::written_coverage::assess_crossings(
+        model,
+        full_rule,
+        scope,
+        crate::requires::crossings(model, rule),
+    );
     let mut publication = false;
     let mut undecided = 0;
     for crossing in crossings

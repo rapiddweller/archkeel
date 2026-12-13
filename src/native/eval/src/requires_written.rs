@@ -10,19 +10,25 @@ use archkeel_contract::Component;
 use archkeel_facts::door::Binding;
 use archkeel_model::{owner_of, DoorInventory, Model, OwnedImport, WrittenCrossing, WrittenRoute};
 
-use crate::crossing::{has_grants, permits_written, publishes_nothing, Crossing, Permission};
+use crate::crossing::{
+    has_grants, permits_written, published_path, publishes_nothing, Crossing, Permission,
+};
 
 pub(super) const MISSING_MEMBER: &str =
     "written site does not identify accessed member for grant.uses";
 
-fn member_permission<'m>(permission: Permission<'m>, route: &WrittenRoute<'m>) -> Permission<'m> {
+fn member_permission<'m>(
+    model: &'m Model,
+    permission: Permission<'m>,
+    route: &WrittenRoute<'m>,
+) -> Permission<'m> {
     let Permission::Granted(provider, port, grant) = permission else {
         return permission;
     };
-    if grant.uses().is_empty() {
+    if grant.type_bindings().is_empty() {
         return permission;
     }
-    let (used, member) = match *route {
+    let (binding, member) = match *route {
         WrittenRoute::Operation {
             member, bindings, ..
         } => {
@@ -42,51 +48,56 @@ fn member_permission<'m>(permission: Permission<'m>, route: &WrittenRoute<'m>) -
             if types.next().is_some() {
                 return Permission::MissingMember;
             }
-            // A type reached through another signature need not grant any members.
-            let Some(used) = grant
-                .uses()
-                .iter()
-                .find(|u| u.type_binding.as_ref() == Some(binding))
-            else {
-                return Permission::MissingMember;
-            };
             let Some(member) = member else {
                 return Permission::MissingMember;
             };
-            (used, member)
+            let operation = format!("{}:{member}", binding.replacen(':', ".", 1));
+            if let Some((_, name)) = grant
+                .through()
+                .iter()
+                .zip(grant.granted_operations())
+                .find(|(p, _)| p.as_text() == operation)
+            {
+                return Permission::Granted(provider, name, grant);
+            }
+            (binding, member)
         }
         WrittenRoute::Entry {
             module,
             name: Some(member),
             ..
         } => {
-            let Some(used) = grant.uses().iter().find(|u| {
-                u.type_binding
-                    .as_deref()
-                    .is_some_and(|b| b.replacen(':', ".", 1) == module)
-            }) else {
+            let Some(binding) = grant
+                .type_bindings()
+                .iter()
+                .find(|b| b.replacen(':', ".", 1) == module)
+            else {
                 return permission;
             };
-            (used, member)
+            (binding, member)
         }
         _ => return permission,
     };
-    if used.members.iter().any(|m| m == member) {
-        permission
-    } else {
-        if matches!(route, WrittenRoute::Operation { .. }) {
-            let Some(binding) = &used.type_binding else {
-                return Permission::MissingMember;
-            };
-            let operation = format!("{}:{member}", binding.replacen(':', ".", 1));
-            if grant
-                .operation_and_module_ports()
-                .any(|p| p.as_text() == operation)
-            {
-                return permission;
-            }
-        }
-        Permission::DeniedMember(provider, &used.type_name, member)
+    if let Some(used) = grant
+        .uses()
+        .iter()
+        .find(|u| u.type_binding.as_ref() == Some(binding))
+    {
+        return if used.members.iter().any(|m| m == member) {
+            permission
+        } else {
+            Permission::DeniedMember(provider, &used.type_name, member)
+        };
+    }
+    // A signature permits transport. It does not grant the fields of the nested type.
+    let mut declarations = model.declared_types().iter().filter(|ty| {
+        ty.component == provider.label().as_text()
+            && ty.lifecycle.is_none()
+            && ty.binding.as_ref() == Some(binding)
+    });
+    match (declarations.next(), declarations.next()) {
+        (Some(ty), None) => Permission::DeniedMember(provider, &ty.name, member),
+        _ => Permission::MissingMember,
     }
 }
 
@@ -127,7 +138,9 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
             exposed,
         } => (
             if resolved || publishes_nothing(target) {
-                permits_written(model, source, target, module, name, prefix, exposed)
+                let permission =
+                    permits_written(model, source, target, module, name, prefix, exposed);
+                member_permission(model, permission, &site.route)
             } else {
                 Permission::Checked(None)
             },
@@ -135,6 +148,15 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
         ),
         WrittenRoute::Implementation(bindings) => (
             implementation(model, source, target, import.target_module(), bindings),
+            None,
+        ),
+        WrittenRoute::Operation {
+            field: true,
+            bindings,
+            member,
+            ..
+        } => (
+            field_permission(model, source, target, bindings, member),
             None,
         ),
         WrittenRoute::Operation {
@@ -163,7 +185,7 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
                     ),
                 ])
             };
-            (permission, None)
+            (member_permission(model, permission, &site.route), None)
         }
         WrittenRoute::Unresolved(cause) => (Permission::Checked(None), Some(cause)),
     };
@@ -171,10 +193,75 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
         import,
         source,
         target,
-        permission: member_permission(permission, &site.route),
+        permission,
         written_cause,
         from_written_doors: true,
     })
+}
+
+fn field_permission<'m>(
+    model: &'m Model,
+    caller: &'m Component,
+    provider: &'m Component,
+    bindings: &[Binding],
+    member: Option<&'m str>,
+) -> Permission<'m> {
+    if publishes_nothing(provider)
+        || !caller
+            .requires()
+            .iter()
+            .flatten()
+            .any(|r| r.component() == provider.label())
+    {
+        return Permission::Checked(Some(false));
+    }
+    let Some(member) = member else {
+        return Permission::MissingMember;
+    };
+    let mut public = bindings.iter().filter(|b| {
+        b.exposed
+            && owner_of(model, &b.module).and_then(|id| model.component_by_id(id)) == Some(provider)
+            && published_path(provider, &b.module, Some(&b.name), false, b.exposed)
+    });
+    let (Some(binding), None) = (public.next(), public.next()) else {
+        return Permission::Checked(None);
+    };
+    let permission = permits_written(
+        model,
+        caller,
+        provider,
+        &binding.module,
+        Some(&binding.name),
+        false,
+        binding.exposed,
+    );
+    let Permission::Granted(_, _, grant) = permission else {
+        return permission;
+    };
+    let mut types = model.declared_types().iter().filter(|ty| {
+        ty.component == provider.label().as_text()
+            && ty.lifecycle.is_none()
+            && ty.binding.as_deref().and_then(|b| b.split_once(':'))
+                == Some((&binding.module, &binding.name))
+    });
+    let (Some(ty), None) = (types.next(), types.next()) else {
+        return Permission::MissingMember;
+    };
+    if ty.fields.iter().any(|f| f.name == member) {
+        if let Some(port) = grant
+            .uses()
+            .iter()
+            .find(|u| {
+                u.type_binding == ty.binding
+                    && u.type_name == ty.name
+                    && u.members.iter().any(|m| m == member)
+            })
+            .and_then(|u| u.type_binding.as_deref())
+        {
+            return Permission::Granted(provider, port, grant);
+        }
+    }
+    Permission::DeniedMember(provider, &ty.name, member)
 }
 
 fn implementation<'a>(
@@ -229,30 +316,25 @@ fn operation<'a>(
             )
         })
     };
-    if let Some(facade) = facade {
-        if owner_of(model, facade).is_none() {
-            return Permission::Checked(None);
-        }
-        let at_facade = |binding: &&Binding| binding.module == facade;
-        // A facade that binds none of the owner's names did not publish the owner (a returned `impl
-        // Trait`, or a type that the facade does not re-export): the route is known, and the owner's
-        // own module decides with its own grant. A binding elsewhere (an unrelated re-export) lends none.
-        let wanted = |binding: &&Binding| {
-            if bindings.iter().any(|b| b.module == facade) {
-                at_facade(binding)
-            } else {
-                binding.module == module
-            }
-        };
-        return Permission::first(bindings.iter().filter(wanted).map(allowed));
+    if facade.is_some_and(|path| owner_of(model, path).is_none()) {
+        return Permission::Checked(None);
     }
-    let at_module = Permission::first(
-        bindings
-            .iter()
-            .filter(|binding| binding.module == module)
-            .map(allowed),
-    );
+    // A facade with no binding for the returned owner leaves the defining module responsible.
+    let route = facade
+        .filter(|path| bindings.iter().any(|b| b.module == *path))
+        .unwrap_or(module);
+    let at_route = bindings.iter().filter(|b| b.module == route);
+    let at_module = Permission::first(at_route.clone().map(allowed));
     if at_module.verdict() == Some(true) {
+        // The compiler identified the module but did not select between aliases in it.
+        let mut names = at_route.filter(|b| b.exposed).map(|b| &b.name);
+        if let Some(first) = names.next() {
+            if names.any(|name| name != first) {
+                return Permission::Checked(None);
+            }
+        }
+    }
+    if facade.is_some() || at_module.verdict() == Some(true) {
         return at_module;
     }
     if at_module.verdict().is_none()

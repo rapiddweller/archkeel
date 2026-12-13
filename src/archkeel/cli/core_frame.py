@@ -478,6 +478,7 @@ def read_frame(
             conditional,
             by_status[RuleStatus.PASS],
             {rule for rule, row in rules.items() if row.kind == _FORBIDDEN_CONSTRUCT},
+            {rule for rule, row in rules.items() if row.kind == "unused_public"},
         ),
         windows=windows,
         window_findings=findings,

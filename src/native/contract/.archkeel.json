@@ -37,19 +37,6 @@
           }
         },
         {
-          "name": "assumption_words",
-          "binding": "native.archkeel_contract:assumption_words",
-          "signature": {
-            "parameters": [
-              {
-                "name": "name",
-                "type": "PremiseName"
-              }
-            ],
-            "returns": "text"
-          }
-        },
-        {
           "name": "bare_reference",
           "binding": "native.archkeel_contract:bare_reference",
           "signature": {
@@ -1269,7 +1256,7 @@
     {
       "kind": "opaque",
       "name": "Requirement",
-      "binding": "native.archkeel_contract.model:Requirement",
+      "binding": "native.archkeel_contract:Requirement",
       "methods": [
         {
           "name": "component",
@@ -2086,11 +2073,6 @@
       "name": "NODE_FILE",
       "type": "text",
       "binding": "native.archkeel_contract.policy:NODE_FILE"
-    },
-    {
-      "name": "PREMISE_NAMES",
-      "type": "text",
-      "binding": "native.archkeel_contract:PREMISE_NAMES"
     },
     {
       "name": "SIGNATURE_CAPABILITY",

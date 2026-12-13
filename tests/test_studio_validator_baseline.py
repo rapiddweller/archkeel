@@ -31,15 +31,51 @@ EDGE = {
 }
 
 SCRIPT = """
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { standaloneEsm } from "%(studio)s/standalone-esm.mjs";
 import map from "%(built)s/map.mjs";
-import { validateInterface, validateDataType, validateGrant } from "%(built)s/contract.mjs";
-const cases = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const validators = {
-  map, interface: validateInterface, data_type: validateDataType, grant: validateGrant,
+import * as contract from "%(built)s/contract.mjs";
+import directMap from "%(studio)s/src/api/map-page-validate.ts";
+import * as directContract from "%(studio)s/src/design-interface/contract-validate.ts";
+
+assert.throws(
+  () => standaloneEsm("const helper = require(target).default;"),
+  /literal specifier/,
+);
+
+const require = createRequire(new URL("%(studio)s/package.json"));
+const Ajv = require("ajv");
+const Ajv2020 = require("ajv/dist/2020");
+const schema = name => JSON.parse(readFileSync(new URL(name, "%(schemas)s/"), "utf8"));
+const mapSchema = schema("studio-map-page.schema.json");
+const contractSchema = schema("archkeel-contract-6.schema.json");
+const reference = new Ajv2020({ strict: false }).addSchema(contractSchema, "contract6");
+const pack = (map, contract) => ({
+  map, interface: contract.validateInterface,
+  data_type: contract.validateDataType, grant: contract.validateGrant,
+});
+const expected = {
+  map: new Ajv().compile(mapSchema),
+  interface: reference.getSchema("contract6#/$defs/Interface"),
+  data_type: reference.getSchema("contract6#/$defs/DataType"),
+  grant: reference.getSchema("contract6#/$defs/Grant"),
 };
-console.log(JSON.stringify(
-  cases.map(([name, kind, value]) => [name, validators[kind](value) === true])));
+const bundled = pack(map, contract);
+const direct = pack(directMap, directContract);
+const cases = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const results = new Map();
+// Run in both orders to cover success after failure and failure after success.
+for (const [name, kind, value] of [...cases, ...cases.toReversed()]) {
+  const valid = expected[kind](value);
+  for (const [label, validator] of [["bundle", bundled[kind]], ["Node ESM", direct[kind]]]) {
+    assert.equal(validator(value), valid, `${label}: ${name}`);
+    assert.deepEqual(validator.errors, expected[kind].errors, `${label}: ${name}`);
+  }
+  results.set(name, valid);
+}
+console.log(JSON.stringify([...results]));
 """
 
 
@@ -69,14 +105,19 @@ def _run(tmp_path: Path, cases: list[tuple[str, str, object]]) -> dict[str, bool
     bundle_validators(tmp_path)
     (tmp_path / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
     script = tmp_path / "run.mjs"
-    script.write_text(SCRIPT % {"built": tmp_path.as_uri()}, encoding="utf-8")
+    inputs = {
+        "built": tmp_path.as_uri(),
+        "studio": (ROOT / "src/studio").as_uri(),
+        "schemas": (ROOT / "schema").as_uri(),
+    }
+    script.write_text(SCRIPT % inputs, encoding="utf-8")
     result = subprocess.run(
         ["node", str(script), str(tmp_path / "cases.json")],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert result.returncode == 0, result.stderr[-800:]
+    assert result.returncode == 0, result.stderr[-2500:]
     return {name: ok for name, ok in json.loads(result.stdout)}
 
 

@@ -144,11 +144,11 @@ use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_model::{ComponentCycle, Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
-pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RulePremise, RuleResult};
+pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
-pub use premises::{decide_reach, static_serving};
+pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
 pub use run::{
     decide_run, Evaluated, RunDecisionRequest, RunOutcome, RunRows, RunScope, VerificationRequest,
 };
@@ -163,9 +163,7 @@ pub use violation::{
     Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
     Violation,
 };
-pub use window_approval::{
-    ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision, WindowReviews,
-};
+pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals};
 pub use window_effects::rule_window_kinds;
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
@@ -297,7 +295,7 @@ fn outcome(
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
         Rule::InterfaceBoundary(spec) => {
-            let (check, written) = interface::check(id, spec, rule, model);
+            let (check, written) = interface::check(id, spec, rule, model, scope);
             written_holds = Some(written);
             check
         }
@@ -317,7 +315,7 @@ fn outcome(
         }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
         Rule::CompleteRequires(spec) => {
-            let out = direction::requires(id, spec, rule, model);
+            let out = direction::requires(id, spec, rule, model, scope);
             assessed_holds = Some(out.holds);
             written_holds = Some(out.written_holds);
             access_decisions = out.access_decisions;

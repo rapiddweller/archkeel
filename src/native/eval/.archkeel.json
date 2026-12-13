@@ -803,11 +803,23 @@
       "binding": "native.archkeel_eval:RulePremise",
       "values": [
         {
-          "name": "Declared",
+          "name": "ExternalUser",
           "fields": [
             {
-              "name": "value",
-              "type": "native-model.UsedPremise"
+              "name": "symbol",
+              "type": "text"
+            },
+            {
+              "name": "digest",
+              "type": "text"
+            },
+            {
+              "name": "revision",
+              "type": "text"
+            },
+            {
+              "name": "approved_by",
+              "type": "text"
             }
           ]
         },
@@ -1575,6 +1587,16 @@
       ]
     },
     {
+      "kind": "opaque",
+      "name": "WindowReviews",
+      "binding": "native.archkeel_eval:WindowReviews",
+      "methods": [
+        {
+          "name": "new"
+        }
+      ]
+    },
+    {
       "kind": "record",
       "name": "VerificationRequest",
       "binding": "native.archkeel_eval:VerificationRequest",
@@ -1653,7 +1675,7 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of.",
+      "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of. Eval compares a written access with the corresponding Requirement.",
       "decided_by": "agent",
       "through": [
         "public.declared_premise_id",
@@ -1798,6 +1820,10 @@
           "members": []
         },
         {
+          "type": "Requirement",
+          "members": []
+        },
+        {
           "type": "ResolutionKind",
           "members": []
         },
@@ -1877,10 +1903,11 @@
     },
     {
       "component": "native-facts",
-      "rationale": "eval builds or reads typed evidence with the shared kernel: stable_id.",
+      "rationale": "Eval identifies records with stable_id and binds external user reviews with sha256_hex.",
       "decided_by": "agent",
       "through": [
-        "public.stable_id"
+        "public.stable_id",
+        "public.sha256_hex"
       ],
       "uses": [
         {

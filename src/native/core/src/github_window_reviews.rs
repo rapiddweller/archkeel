@@ -2,10 +2,10 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Resolve authenticated GitHub PR decisions for exact window entries. Eval still decides whether
+//! Resolve authenticated GitHub PR decisions for windows and external users. Eval still decides whether
 //! each reviewed entry matches the observed operation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -161,15 +161,30 @@ fn review_scope_choice<'a>(
     review_scope(pr, scanned, governance)
 }
 
+#[derive(Default, Debug, PartialEq, Eq)]
+struct Grants {
+    windows: BTreeMap<String, BTreeSet<String>>,
+    external_users: BTreeMap<String, BTreeSet<String>>,
+}
+
+enum Entry<'a> {
+    Window(&'a str),
+    ExternalUser(&'a str),
+}
+
 struct EligibleReview<'a> {
     actor: String,
-    digests: Vec<&'a str>,
+    digests: Vec<Entry<'a>>,
 }
 
 impl EligibleReview<'_> {
-    fn grant(self, entries: &mut WindowReviews) {
-        for digest in self.digests {
-            entries
+    fn grant(self, entries: &mut Grants) {
+        for entry in self.digests {
+            let (domain, digest) = match entry {
+                Entry::Window(digest) => (&mut entries.windows, digest),
+                Entry::ExternalUser(digest) => (&mut entries.external_users, digest),
+            };
+            domain
                 .entry(digest.to_owned())
                 .or_default()
                 .insert(self.actor.clone());
@@ -212,8 +227,21 @@ fn eligible_reviews<'a>(
         let digests: Vec<_> = review
             .body
             .lines()
-            .filter_map(|line| line.strip_prefix("ArchKeel-Window: "))
-            .filter(|value| digest(value, 64))
+            .filter_map(|line| {
+                let (kind, value) = line.split_once(": ")?;
+                if !digest(value, 64) {
+                    return None;
+                }
+                match kind {
+                    "ArchKeel-Window" => Some(Entry::Window(value)),
+                    "ArchKeel-External-User"
+                        if governance == Governance::Independent && name(&pr.author.login) =>
+                    {
+                        Some(Entry::ExternalUser(value))
+                    }
+                    _ => None,
+                }
+            })
             .collect();
         if !digests.is_empty() {
             eligible.push(EligibleReview { actor, digests });
@@ -296,14 +324,20 @@ fn github_repo(remote: &str) -> Option<(&str, &str)> {
     (name(owner) && name(project)).then_some((owner, project))
 }
 
-pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
+pub(crate) fn fetch(scan: &Scanned, joined: bool) -> Option<WindowReviews> {
     let governance = match std::env::var("ARCHKEEL_GITHUB_GOVERNANCE").as_deref() {
         Err(std::env::VarError::NotPresent) | Ok("independent") => Governance::Independent,
         Ok("owner") => Governance::Owner,
         _ => return None,
     };
     let source = &scan.reply.reply().facts.source;
-    if source.dirty != Dirty::Known(false) || !digest(&source.git_head, 40) {
+    if (joined && governance != Governance::Independent)
+        || source.dirty != Dirty::Known(false)
+        || source.git_head != scan.request.snapshot.git_head
+        || scan.request.snapshot.dirty != Dirty::Known(false)
+        || !scan.reply.linked()
+        || !digest(&source.git_head, 40)
+    {
         return None;
     }
     let remote = scan.git_origin()?;
@@ -345,7 +379,7 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
     {
         return None;
     }
-    fetch_grants(
+    let grants = fetch_grants(
         &pr,
         &source.git_head,
         governance,
@@ -353,7 +387,12 @@ pub(crate) fn fetch(scan: &Scanned) -> Option<WindowReviews> {
         owner,
         &repo,
         &ReviewApi::Live,
-    )
+    )?;
+    Some(WindowReviews::new(
+        source.git_head.clone(),
+        grants.windows,
+        grants.external_users,
+    ))
 }
 
 fn fetch_grants(
@@ -364,11 +403,11 @@ fn fetch_grants(
     owner: &str,
     repo: &str,
     api: &ReviewApi,
-) -> Option<WindowReviews> {
+) -> Option<Grants> {
     if governance == Governance::Independent {
         branch_requires_approval(api, repo, &pr.base_ref_name)?;
     }
-    let mut entries = WindowReviews::new();
+    let mut entries = Grants::default();
     let Some(choice) = review_scope_choice(pr, scanned, governance) else {
         return Some(entries);
     };

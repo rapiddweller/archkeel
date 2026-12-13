@@ -62,7 +62,10 @@ def test_observed_generic_instances_do_not_close_the_callback_site(
         if frame["locations"][site]["path"] == "crates/app/src/a/mod.rs"
         and frame["locations"][site]["line"] == 2
     }
-    assert {"REQUIRES", "NO-S-EXEC"} <= held
+    assert "NO-S-EXEC" in held
+    assert "REQUIRES" not in held
+    assert frame["rules"]["REQUIRES"][1] == "FAIL"
+    assert window["id"] in frame["rule_windows"]["REQUIRES"]["ids"]
     assert "MODULE-CYCLE" not in held
     assert "NO-S" not in held
 

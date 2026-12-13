@@ -14,12 +14,19 @@
   "requires": [
     {
       "component": "model",
-      "rationale": "Name the item and edge records that a design scope holds.",
+      "rationale": "Name the item and edge records of a design scope. Carry JsonValue in contract documents.",
       "through": [],
       "modules": [
         "studio.src.studio.src.model.review_x2d_model_x2e_ts",
         "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
-      ]
+      ],
+      "uses": [
+        {
+          "type": "JsonValue",
+          "members": []
+        }
+      ],
+      "decided_by": "architect"
     }
   ]
 }

@@ -100,15 +100,32 @@ pub(super) fn read_use(value: &Value, cause: Option<&Value>, names: &[String]) -
 }
 
 fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
-    let [_, module, name, owner, callable, external, nominal, facade, implementation, member] =
+    let [_, module, name, owner, callable, external, nominal, facade, implementation, member, field] =
         fields
     else {
         return None;
     };
+    let field = field.as_bool()?;
+    let owner = read_optional(owner, names)?;
+    let callable = indexed_name(callable, names)?;
+    let member = read_optional(member, names)?;
+    let nominal = nominal.as_bool()?;
+    if field
+        && (!nominal
+            || external.as_bool()?
+            || !implementation.is_null()
+            || !facade.is_null()
+            || callable.is_empty()
+            || member.as_ref().is_none_or(String::is_empty)
+            || owner
+                .as_ref()
+                .is_none_or(|id| id.is_empty() || id == &callable))
+    {
+        return None;
+    }
     let (module, facade) = if external.as_bool()? {
         (None, None)
     } else {
-        // Older producers put the owner's crate root here, which proves no written route.
         let facade = match facade.as_array() {
             Some(values) => {
                 let [route] = values.as_slice() else {
@@ -116,7 +133,7 @@ fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
                 };
                 Some(indexed_name(route, names)?)
             }
-            None if facade.is_null() || facade.is_u64() => None,
+            None if facade.is_null() => None,
             None => return None,
         };
         (Some(indexed_name(module, names)?), facade)
@@ -125,10 +142,11 @@ fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
         module,
         facade,
         name: indexed_name(name, names)?,
-        owner: read_optional(owner, names)?,
-        callable: indexed_name(callable, names)?,
-        member: read_optional(member, names)?,
-        nominal: nominal.as_bool()?,
+        owner,
+        callable,
+        member,
+        field,
+        nominal,
         implementation: read_optional_pair(implementation, names)?.map(|(_, key)| key),
     })
 }

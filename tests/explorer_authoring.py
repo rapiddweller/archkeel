@@ -17,7 +17,7 @@ from explorer_support import Browser, browser
 from studio_dataset import READY
 
 from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_explorer_runs import attach_rescan
+from archkeel.explorer.snapshot.runs import attach_rescan
 
 SET = (
     "((id, value) => { const e = document.getElementById(id);"

@@ -25,3 +25,15 @@ open when it needs the runtime target.
 
 Both cases require a complete window inventory. Check the source
 and the window together. A marker alone proves neither case.
+
+The owner extends this decision to the written crossings in
+complete_requires and interface_boundary. A compiler-bound invocation
+on a local callable creates no cross-component port. The named access
+on a proven browser global creates no project import. Keep the written
+access to the callback field and each named dependency of its supplier.
+Never use an invocation to satisfy an obligation to call a port.
+
+Check the rule and WINDOWS-ACCEPTED together. A missing witness or
+incomplete inventory keeps the affected rule open. An unapproved window
+fails even when all written crossings pass. A forbidden dependency that
+needs the runtime target still requires evidence of that target.

@@ -347,6 +347,7 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             owner,
             callable,
             member,
+            field,
             implementation,
             nominal,
         } => Use::Operation {
@@ -354,11 +355,15 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
                 Some(key) => Some(lookup(key)?),
                 None => None,
             },
-            facade: facade.as_ref().and_then(lookup),
+            facade: match facade {
+                Some(key) => Some(lookup(key)?),
+                None => None,
+            },
             name: name.clone(),
             owner: owner.clone(),
             callable: callable.clone(),
             member: member.clone(),
+            field: *field,
             nominal: *nominal,
             implementation: match implementation {
                 Some(key) => Some(lookup(key)?),

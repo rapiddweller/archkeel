@@ -86,7 +86,7 @@ fn the_vendored_files_are_the_files_of_the_recorded_release() {
         })
         .collect();
     recorded.sort();
-    assert_eq!(recorded.len(), 8, "{recorded:?}");
+    assert_eq!(recorded.len(), 7, "{recorded:?}");
     let mut found: Vec<(String, String)> = Vec::new();
     let mut pending = vec![vendor.clone()];
     while let Some(directory) = pending.pop() {

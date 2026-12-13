@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
+from archkeel.explorer.snapshot.runs import attach_rescan
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     cache_path,
@@ -32,7 +33,6 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for
 from .core_explorer_http import _open_server
 from .core_explorer_identity import _fingerprint, snapshot_identity
-from .core_explorer_runs import attach_rescan
 from .core_explorer_verdict import _verdict_rows as _verdict_rows
 from .core_frame import CoreError, CoreFrame
 from .core_json import as_object, as_text

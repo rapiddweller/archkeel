@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -265,7 +266,9 @@ def readable(text: str) -> str:
 
     def back(found: re.Match[str]) -> str:
         code = int(found[1], 16)
-        char = chr(code) if code <= 0x10FFFF else ""
+        if code > sys.maxunicode:
+            return found[0]
+        char = chr(code)
         return char if char.isprintable() and not (char.isascii() and char.isalnum()) else found[0]
 
     return _ESCAPE.sub(back, text)

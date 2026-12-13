@@ -46,7 +46,6 @@
       "through": [
         "studio-http.query",
         "studio-http.contract",
-        "studio-http.contract_revision",
         "studio-http.contract_edit",
         "studio-http.rescan",
         "studio-http.stories",

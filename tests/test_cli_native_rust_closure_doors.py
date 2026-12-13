@@ -24,7 +24,7 @@ STATIC = [
     "pub fn f(x: &(String, String)) -> (String, String) {\n    x.clone()\n}\n",
 ]
 # AD-3631 keeps the unknown target and records the caller's runtime choice separately.
-HELD = [
+MEASURED = [
     "pub fn f<F: Fn() -> u32>(p: F) -> u32 {\n    p()\n}\n",
     "pub fn f(p: impl Fn() -> u32) -> u32 {\n    p()\n}\n",
     "pub fn f(p: &mut impl FnMut() -> u32) -> u32 {\n    p()\n}\n",
@@ -60,12 +60,12 @@ def test_a_release_window_keeps_the_check_profile_gap(
     assert check_gaps == {(window["file"], window["line"])}
 
 
-@pytest.mark.parametrize("source", HELD)
-def test_the_invocation_of_a_generic_callable_holds_the_rules_that_read_its_module(
+@pytest.mark.parametrize("source", MEASURED)
+def test_a_measured_local_callable_is_a_window_without_an_extra_written_dependency(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     frame = _generic(tmp_path, release_core, monkeypatch, source, [])
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["explained"]
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["explained"]
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     assert frame["rust_indirect_calls"]["windows"] == []
     [window] = frame["windows"]["WINDOWS-ACCEPTED"]
@@ -75,14 +75,13 @@ def test_the_invocation_of_a_generic_callable_holds_the_rules_that_read_its_modu
     [site] = window["evidence"]
     assert frame["locations"][site]["path"] == "crates/app/src/a/mod.rs"
     assert frame["locations"][site]["line"] == 2
-    held = {
-        (frame["locations"][site]["path"], frame["locations"][site]["line"], row["written_cause"])
+    assert "REQUIRES" not in frame.get("rule_holds", {})
+    assert not any(
+        row.get("written_cause")
         for page in frame["explain"]["audit"]["pages"]
         for row in page
-        if row["rule"] == "REQUIRES" and row.get("written_cause")
-        for site in row["evidence"]
-    }
-    assert held == {("crates/app/src/a/mod.rs", 2, "generic_or_virtual")}, held
+        if row["rule"] == "REQUIRES"
+    )
     # The rules that no gap reaches keep their verdict.
     assert frame["rules"]["FIXED-RUNTIME-LOAD"][1] == "PASS"
 

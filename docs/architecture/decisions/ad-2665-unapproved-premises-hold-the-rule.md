@@ -12,8 +12,8 @@ A proven FAIL remains FAIL and retains its cited site.
 The premise hold remains visible beside a proven FAIL or an independent UNKNOWN hold.
 
 The frame carries the UNKNOWN and its rule hold. It does not present the
-unapproved declaration as a passing premise. Shell keeps its strict admission
-rule: CONDITIONAL PASS requires an approved window decision.
+unapproved declaration as a passing premise. AD-3635 extends Shell admission to independently reviewed external users.
+An unreviewed declaration still holds the rule.
 
 ## Rejected alternatives
 

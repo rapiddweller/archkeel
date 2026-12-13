@@ -5,6 +5,7 @@
 
 import json
 from collections.abc import Mapping
+from enum import StrEnum
 from typing import Literal, NotRequired, TypedDict, TypeGuard
 
 
@@ -73,9 +74,38 @@ class _MapLayout(TypedDict):
     scope_truncated: NotRequired[bool]
 
 
-# The kinds of the contract and layout tree. Any other kind is a symbol: its record is the published
-# Symbol of the frame schema and passes through unchanged.
-_STRUCTURAL_KINDS = ("system", "part", "component", "module", "directory", "layer", "file_group")
+class _MapView(StrEnum):
+    COMPONENTS = "components"
+    MODULES = "modules"
+    HIERARCHY = "hierarchy"
+    CONTENTS = "contents"
+
+
+def _read_map_view(value: str) -> _MapView:
+    try:
+        return _MapView(value)
+    except ValueError:
+        raise ValueError("invalid map view") from None
+
+
+class _StructuralKind(StrEnum):
+    SYSTEM = "system"
+    PART = "part"
+    COMPONENT = "component"
+    MODULE = "module"
+    DIRECTORY = "directory"
+    LAYER = "layer"
+    FILE_GROUP = "file_group"
+
+
+def _structural_kind(value: object) -> _StructuralKind | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return _StructuralKind(value)
+    except ValueError:
+        # Symbol kinds belong to the published frame and pass through unchanged.
+        return None
 
 
 def _published(row: Mapping[str, object], kind: type) -> dict[str, object]:
@@ -85,7 +115,7 @@ def _published(row: Mapping[str, object], kind: type) -> dict[str, object]:
     keys of a structural node or an edge, and a test equates the declared keys of each TypedDict
     with the schema.
     """
-    if kind is _MapNode and row.get("kind") not in _STRUCTURAL_KINDS:
+    if kind is _MapNode and _structural_kind(row.get("kind")) is None:
         return dict(row)
     keep = kind.__annotations__
     kept = {key: value for key, value in row.items() if key in keep}
@@ -95,7 +125,11 @@ def _published(row: Mapping[str, object], kind: type) -> dict[str, object]:
 
 
 def _display_group(node: _MapNode) -> bool:
-    return node["kind"] in {"layer", "directory", "file_group"}
+    return _structural_kind(node["kind"]) in {
+        _StructuralKind.LAYER,
+        _StructuralKind.DIRECTORY,
+        _StructuralKind.FILE_GROUP,
+    }
 
 
 def _is_map_node(value: object) -> TypeGuard[_MapNode]:
@@ -131,4 +165,6 @@ def _map_node(body: str) -> _MapNode:
     value: object = json.loads(body)
     if not _is_map_node(value):
         raise ValueError("invalid map node in snapshot")
+    if (kind := _structural_kind(value["kind"])) is not None:
+        value["kind"] = kind
     return value

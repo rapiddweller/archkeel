@@ -343,7 +343,7 @@ fn generic_callback_holds_only_relevant_dependency_rules() {
             add_external_site(reply, "native.crate_a", "rs/a/lib.rs", "EVD-ext-control");
         });
         let (out, _) = eval_fixed(&model);
-        for id in ["NO-A-TO-B", "MOD-CYCLES"] {
+        for id in ["NO-A-TO-B", "MOD-CYCLES", "REQUIRES", "INTERFACE"] {
             assert_eq!(verdict(&out, id).0, "UNKNOWN", "{id}");
         }
         for id in ["NO-B-TO-A", "ASSIGN", "EXT-COMPLETE", "EXT-PKG"] {

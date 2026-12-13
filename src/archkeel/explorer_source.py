@@ -7,6 +7,7 @@ import codecs
 import hashlib
 import json
 import sqlite3
+from enum import Enum
 from pathlib import Path
 from typing import TypedDict
 
@@ -113,6 +114,12 @@ def _source(db: sqlite3.Connection, root: Path, args: Row) -> _SourceExcerpt:
         "lines": lines,
         "truncated_lines": truncated_lines,
     }
+
+
+class _Direction(Enum):
+    BOTH = "both"
+    INBOUND = "in"
+    OUTBOUND = "out"
 
 
 def _text(args: Row, name: str, default: str | None = None) -> str:

@@ -21,6 +21,8 @@ pub enum JoinRefusal {
     },
     /// The union has more rows than a table holds.
     Capacity(String),
+    /// A window ID must identify a single observation in the joined inventory.
+    DuplicateWindow(String),
     /// Two parts hold a module of the same name: their identity scopes would blur, and an external import that
     /// names the module would have two targets.
     DuplicateModule {

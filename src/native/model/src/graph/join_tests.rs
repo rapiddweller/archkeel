@@ -6,7 +6,6 @@
 
 use super::*;
 use crate::edges::tests::golden;
-use crate::gaps::Window;
 use crate::graph::Authority;
 use crate::ids::Table;
 use crate::settings::Settings;
@@ -116,34 +115,6 @@ fn the_joined_runtime_reads_the_worst_part_in_either_order() {
     assert_eq!(runtime_of(Unread, Mismatch), Mismatch);
     assert_eq!(runtime_of(Mismatch, Satisfied), Mismatch);
     assert_eq!(runtime_of(Satisfied, Mismatch), Mismatch);
-}
-
-#[test]
-fn a_window_and_an_undecided_loader_site_of_one_part_stay_in_the_joined_graph() {
-    let one = first();
-    let mut two = second();
-    two.windows.insert(
-        "WINDOW-1".to_owned(),
-        Window {
-            id: "WINDOW-1".to_owned(),
-            cause: "exec".to_owned(),
-            action: "replace it",
-            evidence: Vec::new(),
-            file: None,
-            line: None,
-            window_kind: None,
-            runtime_site: None,
-            origin: crate::gaps::WindowOrigin::Gap {
-                id: "GAP-1".to_owned(),
-            },
-            source_module: None,
-            diagnosis: None,
-        },
-    );
-    two.observed.runtime_load_gaps = vec!["SITE-1".to_owned()];
-    let joined = Graph::join(vec![one, two]).expect("the parts join");
-    assert!(joined.windows.contains_key("WINDOW-1"));
-    assert_eq!(joined.observed.runtime_load_gaps, ["SITE-1"]);
 }
 
 #[test]

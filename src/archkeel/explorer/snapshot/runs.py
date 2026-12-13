@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
-from pathlib import Path as Path
+from pathlib import Path
 from typing import Protocol
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity
@@ -24,7 +24,8 @@ KEPT = 2  # the before and after workflow needs the current run and the one befo
 class _RescanTarget(Protocol):
     """Minimal server/session surface that `attach_rescan` wires."""
 
-    snapshot: Path
+    @property
+    def snapshot(self) -> Path: ...
 
     def set_rescan(
         self,

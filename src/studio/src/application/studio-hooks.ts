@@ -57,26 +57,36 @@ export function useVerificationDrawerFocus(input: {
 }) {
   const { verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace } = input;
   const [viewportRestoreKey, setViewportRestoreKey] = useState(0);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const [measurementsOpen, setMeasurementsOpen] = useState(false);
+  const previousFocusRef = useRef<{ element: HTMLElement; fromMeasurements: boolean } | null>(null);
   const preOpenViewportRef = useRef<{ key: string; vp: { x: number; y: number; zoom: number } } | null>(null);
   const wasOpenRef = useRef(verificationOpen);
 
-  const openVerification = useCallback((verdict: VerdictWord | "") => {
-    if (!verificationOpen && typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
-      previousFocusRef.current = document.activeElement;
-      const details = document.activeElement.closest<HTMLDetailsElement>(".studio-measurements");
-      if (details) details.open = false;
+  const openVerification = useCallback((
+    verdict: VerdictWord | "", trigger: HTMLButtonElement, fromMeasurements = false,
+  ) => {
+    if (!verificationOpen) {
+      previousFocusRef.current = { element: trigger, fromMeasurements };
+      if (fromMeasurements) setMeasurementsOpen(false);
     }
     setVerificationVerdict(verdict);
     setVerificationOpen(true);
   }, [verificationOpen, setVerificationOpen, setVerificationVerdict]);
+
+  const changeVerificationOpen = useCallback((open: boolean) => {
+    const trigger = previousFocusRef.current;
+    if (!open && trigger?.fromMeasurements && trigger.element.isConnected) {
+      setMeasurementsOpen(true);
+    }
+    setVerificationOpen(open);
+  }, [setVerificationOpen]);
 
   useEffect(() => {
     const prev = wasOpenRef.current;
     wasOpenRef.current = verificationOpen;
     if (!prev && verificationOpen) {
       if (!previousFocusRef.current && typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
-        previousFocusRef.current = document.activeElement;
+        previousFocusRef.current = { element: document.activeElement, fromMeasurements: false };
       }
       const vp = activeViewportKey ? workspace.getViewport(activeViewportKey) : null;
       preOpenViewportRef.current = activeViewportKey && vp ? { key: activeViewportKey, vp } : null;
@@ -86,11 +96,9 @@ export function useVerificationDrawerFocus(input: {
         workspace.setViewport(saved.key, saved.vp);
         setViewportRestoreKey(n => n + 1);
       }
-      const targetEl = previousFocusRef.current;
+      const targetEl = previousFocusRef.current?.element;
       previousFocusRef.current = null;
       if (targetEl?.isConnected) {
-        const details = targetEl.closest<HTMLDetailsElement>(".studio-measurements");
-        if (details) details.open = true;
         targetEl.focus();
         requestAnimationFrame(() => {
           if (targetEl.isConnected && document.activeElement !== targetEl) targetEl.focus();
@@ -99,5 +107,5 @@ export function useVerificationDrawerFocus(input: {
     }
   }, [verificationOpen, activeViewportKey, workspace]);
 
-  return { viewportRestoreKey, openVerification };
+  return { viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen };
 }

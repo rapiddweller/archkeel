@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_eval::WindowReviews;
+use super::Grants;
 use serde_json::json;
+use std::collections::BTreeMap;
 
 use super::lineage::*;
 use super::tests::grants;
@@ -38,7 +39,10 @@ fn owner_decision_follows_the_attested_merge_parent() {
         |value: &serde_json::Value| serde_json::from_value::<PullRequest>(value.clone()).unwrap();
     let pr = read(&raw);
     let authorize = &["owner"];
-    let expected = WindowReviews::from([(entry, ["owner".into()].into())]);
+    let expected = Grants {
+        windows: BTreeMap::from([(entry, ["owner".into()].into())]),
+        ..Grants::default()
+    };
     for source in [&reviewed, &integrated] {
         assert_eq!(
             grants(&pr, source, Governance::Owner, authorize, None),
@@ -166,7 +170,10 @@ fn owner_can_verify_exact_head_after_one_parent_merge() {
     };
     assert_eq!(
         check(&raw, &reviewed),
-        WindowReviews::from([(entry, ["owner".into()].into())])
+        Grants {
+            windows: BTreeMap::from([(entry, ["owner".into()].into())]),
+            ..Grants::default()
+        }
     );
     for source in [&integrated, &descendant, &base] {
         assert!(check(&raw, source).is_empty());
@@ -219,7 +226,10 @@ fn owner_decision_follows_an_attested_equal_tree_squash() {
             (scanned == descendant).then_some(&comparison),
         )
     };
-    let expected = WindowReviews::from([(entry, ["owner".into()].into())]);
+    let expected = Grants {
+        windows: BTreeMap::from([(entry, ["owner".into()].into())]),
+        ..Grants::default()
+    };
     assert_eq!(check(&raw, &integrated), expected);
     assert_eq!(check(&raw, &descendant), expected);
 

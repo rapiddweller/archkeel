@@ -308,7 +308,7 @@
     },
     {
       "component": "native-eval",
-      "rationale": "core delegates verification, hygiene, premise decisions, and rule window metadata to eval.",
+      "rationale": "Core delegates verification, hygiene, premise decisions and rule window metadata to Eval. Core passes authenticated review evidence as WindowReviews.",
       "through": [
         "verification.decide_run",
         "verification.evaluate_verification",
@@ -338,6 +338,12 @@
         {
           "type": "WindowKind",
           "members": []
+        },
+        {
+          "type": "WindowReviews",
+          "members": [
+            "new"
+          ]
         }
       ]
     },

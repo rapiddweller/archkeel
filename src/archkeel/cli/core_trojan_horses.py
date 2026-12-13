@@ -39,11 +39,9 @@ class TrojanHorseRow:
     constant: str | None = None
 
 
-#: The word of a premise kind: `trojan_horse_reach`, `external_user` or the name of a declared
-# premise.
-_KIND: Final = re.compile(r"[a-z][a-z_]*")
 _APPROVED_WINDOW: Final = "approved_window"
 _EXACT_SOURCE: Final = "exact_source"
+_EXTERNAL_USER: Final = "external_user"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,12 +67,77 @@ class Premises:
         )
 
 
+def _external_review(frame: Mapping[str, object], fields: Mapping[str, object]) -> tuple[str, str]:
+    review = as_object(fields.get("external_review"), "external_review")
+    digest = as_text(review.get("digest"), "external_review.digest")
+    actor = as_text(review.get("approved_by"), "external_review.approved_by")
+    revision = as_text(review.get("revision"), "external_review.revision")
+    verification = as_object(frame.get("verification"), "verification")
+    source = as_object(verification.get("revision"), "verification.revision")
+    if (
+        set(review) != {"digest", "approved_by", "revision"}
+        or not re.fullmatch(r"[a-f0-9]{64}", digest)
+        or not re.fullmatch(r"[a-z0-9_.-]+", actor)
+        or actor in {".", ".."}
+        or source.get("git_head") != revision
+    ):
+        raise CoreError("the core frame has an invalid external user review")
+    return digest, actor
+
+
+def _reviewed_checkout(frame: Mapping[str, object]) -> None:
+    test = as_object(frame.get("self_test"), "self_test")
+    collect = as_object(test.get("collect"), "collect")
+    request = as_object(collect.get("request"), "request")
+    snapshot = as_object(request.get("snapshot"), "snapshot")
+    source = as_object(
+        as_object(frame.get("verification"), "verification").get("revision"), "revision"
+    )
+    head = as_text(source.get("git_head"), "revision.git_head")
+    if (
+        not re.fullmatch(r"[a-f0-9]{40}", head)
+        or source.get("dirty") is not False
+        or snapshot.get("git_head") != head
+        or snapshot.get("dirty") is not False
+    ):
+        raise CoreError("the review does not match the scan")
+    coverage = [as_object(row, "coverage[]") for row in _list(frame.get("coverage"), "coverage")]
+    parts = _list(test.get("parts", []), "self_test.parts")
+    if len(coverage) != len(parts) + 1 or len({row.get("part") for row in coverage}) != len(
+        coverage
+    ):
+        raise CoreError("the review has incomplete part coverage")
+    for row in coverage:
+        if row.get("linked") is not True or row.get("snapshot") != snapshot:
+            raise CoreError("the review requires the same linked checkout")
+    files = as_object(collect.get("contract_files"), "contract_files")
+    nodes = {
+        path: digest for path, digest in files.items() if path.split("/")[-1] == ".archkeel.json"
+    }
+    if nodes.get(".archkeel.json") != as_text(frame.get("contract_digest"), "contract_digest"):
+        raise CoreError("the review has no matching root contract")
+    for item, row in zip(parts, coverage[1:], strict=True):
+        part = as_object(item, "self_test.parts[]")
+        other = as_object(part.get("collect"), "part.collect")
+        if (
+            part.get("part") != row.get("part")
+            or as_object(other.get("request"), "request").get("snapshot") != snapshot
+            or other.get("contract_files") != nodes
+        ):
+            raise CoreError("the review has a different part or contract")
+
+
 def read_premises(
-    frame: Mapping[str, object], conditional: set[str], passing: set[str], constructs: set[str]
+    frame: Mapping[str, object],
+    conditional: set[str],
+    passing: set[str],
+    constructs: set[str],
+    unused_public: set[str],
 ) -> Premises:
     """The premises of passing rules and the words of the run (#1549)."""
     rules: dict[str, tuple[tuple[str, str], ...]] = {}
     approvals: dict[str, tuple[WindowDecision, ...]] = {}
+    external: dict[tuple[str, str], tuple[str, str]] = {}
     for rule, rows in as_object(frame.get("premises", {}), "premises").items():
         if not isinstance(rows, list) or not rows:
             raise CoreError(f"the core frame field premises.{rule} is not a list of premises")
@@ -83,9 +146,19 @@ def read_premises(
         for row in rows:
             fields = as_object(row, f"premises.{rule}[]")
             kind = as_text(fields["kind"], "premises.kind")
-            if not _KIND.fullmatch(kind):
+            if kind not in {_APPROVED_WINDOW, _EXACT_SOURCE, _EXTERNAL_USER}:
                 raise CoreError(f"the core frame names a premise of the kind {kind!r}")
             subject = as_text(fields["subject"], "premises.subject")
+            if kind == _EXTERNAL_USER:
+                if (
+                    rule not in unused_public
+                    or (rule, subject) in external
+                    or not re.fullmatch(r"[^:]+:.+", subject)
+                ):
+                    raise CoreError("the core frame names an invalid external user")
+                external[rule, subject] = _external_review(frame, fields)
+            elif "external_review" in fields:
+                raise CoreError("the core frame gives another premise an external user review")
             decision = WindowDecision.read(fields.get("approval"))
             if (kind == _APPROVED_WINDOW) != (decision is not None):
                 raise CoreError("the core frame names an approved premise without its decision")
@@ -102,7 +175,28 @@ def read_premises(
     }
     if not exceptions <= constructs:
         raise CoreError("the core frame grants an exact source outside a construct rule")
-    if set(approvals) | exceptions != conditional or not set(rules) <= passing | conditional:
+    published = as_object(frame.get("verification"), "verification")
+    projected = {}
+    for item in _list(published.get("premises", []), "verification.premises"):
+        flat = as_object(item, "verification.premises[]")
+        if flat.get("kind") != _EXTERNAL_USER:
+            continue
+        key = (as_text(flat.get("rule"), "rule"), as_text(flat.get("subject"), "subject"))
+        if (
+            key in projected
+            or flat.get("authored_by") is not None
+            or flat.get("decided_by") is not None
+        ):
+            raise CoreError("the verification result has an invalid external user")
+        projected[key] = (flat.get("premise_id"), flat.get("approved_by"))
+    if projected != external:
+        raise CoreError("the external user reviews differ from the verification result")
+    if approvals or external:
+        parts = as_object(frame.get("self_test"), "self_test").get("parts", [])
+        if external or parts or len(_list(frame.get("coverage", []), "coverage")) > 1:
+            _reviewed_checkout(frame)
+    approved_rules = set(approvals) | exceptions | {rule for rule, _ in external}
+    if approved_rules != conditional or set(rules) != conditional or conditional & passing:
         raise CoreError("the core frame premises and its passing rules differ")
     fails = {
         rule: _texts(ids, f"fail_from_declared_reach.{rule}")

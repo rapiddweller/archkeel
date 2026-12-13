@@ -35,15 +35,11 @@ pub enum PremiseName {
 }
 
 /// Each premise name, in the order of the frame.
-pub(crate) const PREMISE_NAMES_INTERNAL: [PremiseName; 3] = [
+const PREMISE_NAMES_INTERNAL: [PremiseName; 3] = [
     PremiseName::StandardLibraryUnchanged,
     PremiseName::UserCodeOutsideProduct,
     PremiseName::StaticPagesServedFromTheirDirectory,
 ];
-
-/// Each premise name, in the order of the frame.
-#[cfg(any(test, feature = "test-support"))]
-pub const PREMISE_NAMES: [PremiseName; 3] = PREMISE_NAMES_INTERNAL;
 
 /// The word of a premise in the contract and in the frame.
 pub fn premise_word(name: PremiseName) -> &'static str {
@@ -52,23 +48,6 @@ pub fn premise_word(name: PremiseName) -> &'static str {
         PremiseName::UserCodeOutsideProduct => "user_code_outside_product",
         PremiseName::StaticPagesServedFromTheirDirectory => {
             "static_pages_served_from_their_directory"
-        }
-    }
-}
-
-/// A premise in words, as "PASS under <words>" reads it.
-pub fn assumption_words(name: PremiseName) -> &'static str {
-    match name {
-        PremiseName::StandardLibraryUnchanged => {
-            "the premise that outside code leaves the standard library unchanged"
-        }
-        PremiseName::UserCodeOutsideProduct => {
-            "user_code_outside_product: the code that a declared user-code site runs is user input, \
-             not a module of the product; it adds no product edge and changes no product module, \
-             no sys.modules entry, no import hook and no builtin"
-        }
-        PremiseName::StaticPagesServedFromTheirDirectory => {
-            "the scanned HTML pages are served statically from their own directories"
         }
     }
 }

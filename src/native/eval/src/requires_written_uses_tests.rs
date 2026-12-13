@@ -55,14 +55,6 @@ fn written_access(
             {"type":"Cart", "members":["order"]}
         ]);
     }
-    let root_bytes = root.to_string().into_bytes();
-    let built = tree(&[
-        ("", root),
-        ("crates/provider", provider),
-        ("crates/consumer", consumer),
-    ])
-    .expect("tree");
-
     let mut reply = order_reply(entry_evidence, resolved);
     let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
     cfg.bindings.push(Binding {
@@ -102,6 +94,23 @@ fn written_access(
             .evidence
             .push(evidence_for("EVD-extra", "crates/consumer/src/lib.rs"));
     }
+    evaluate_reply(root, provider, consumer, reply)
+}
+
+fn evaluate_reply(
+    root: serde_json::Value,
+    provider: serde_json::Value,
+    consumer: serde_json::Value,
+    reply: Reply,
+) -> Vec<crate::Outcome> {
+    let root_bytes = root.to_string().into_bytes();
+    let built = tree(&[
+        ("", root),
+        ("crates/provider", provider),
+        ("crates/consumer", consumer),
+    ])
+    .expect("tree");
+
     let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
@@ -133,6 +142,12 @@ fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
                 "FILE-p",
                 "crates/provider/src/lib.rs",
                 "native.provider",
+                "native",
+            ),
+            (
+                "FILE-internal",
+                "crates/provider/src/source.rs",
+                "native.provider.source",
                 "native",
             ),
             (
@@ -172,6 +187,7 @@ fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
             name: "Order".to_owned(),
             owner: Some("ID-Order".to_owned()),
             member: None,
+            field: false,
             callable: "HASH-field".to_owned(),
             nominal: true,
             implementation: None,
@@ -257,4 +273,208 @@ fn compiler_selected_member_is_covered() {
     assert!(decisions
         .iter()
         .any(|d| d.evidence == ["EVD-field"] && d.verdict == crate::AccessVerdict::Covered));
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Proof {
+    Field,
+    Method,
+    MethodOnly,
+    GrantedMethod,
+    NoGrant,
+    WrongDefinition,
+    WrongMember,
+    Foreign,
+    Hidden,
+    Alias,
+    Conflict,
+    Missing,
+    OtherConfiguration,
+}
+
+fn field_access(proof: Proof) -> Result<Vec<crate::Outcome>, &'static str> {
+    let mut root = node("sys");
+    root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+    let mut provider = node("provider");
+    provider["types"] = json!([{
+        "kind":"record", "name":"Order", "binding":"native.provider:Order",
+        "fields":[{"name":"total","type":"integer"},{"name":"amount","type":"integer"}]
+    }]);
+    provider["provides"] = json!([{"id":"api","operations":[
+        {"name":"total","binding":"native.provider.Order:total"}
+    ]}]);
+    let mut consumer = node("consumer");
+    consumer["requires"] = json!([{
+        "component":"provider", "rationale":"Read a field.", "through":[],
+        "uses":[{"type":"Order","members":["total"]}]
+    }]);
+    if matches!(
+        proof,
+        Proof::MethodOnly | Proof::WrongMember | Proof::GrantedMethod
+    ) {
+        consumer["requires"][0]["uses"][0]["members"] = json!(["amount"]);
+        if matches!(proof, Proof::MethodOnly | Proof::GrantedMethod) {
+            consumer["requires"][0]["through"] = json!(["api.total"]);
+        }
+    }
+    let mut reply = order_reply("EVD-entry", true);
+    let all = &mut reply.facts.written_sites.as_mut().unwrap().configurations;
+    let cfg = &mut all[0];
+    cfg.sites.truncate(1);
+    let Use::Operation {
+        module,
+        member,
+        field,
+        facade,
+        ..
+    } = &mut cfg.sites[0].used
+    else {
+        return Err("fixture must supply an operation");
+    };
+    *module = Some("native.provider.source".into());
+    *field = !matches!(proof, Proof::Method | Proof::GrantedMethod);
+    *member = Some("total".into());
+    let mut definition = cfg.bindings[0].clone();
+    definition.module = "native.provider.source".into();
+    cfg.bindings.push(definition);
+    match proof {
+        Proof::GrantedMethod => *facade = Some("native.provider".into()),
+        Proof::NoGrant => consumer["requires"] = json!([]),
+        Proof::WrongDefinition => cfg.bindings[1].identity = "different".into(),
+        Proof::Foreign => *facade = Some("native.consumer".into()),
+        Proof::Hidden => cfg.bindings[0].exposed = false,
+        Proof::Missing => *member = None,
+        Proof::Conflict => {
+            let mut other = cfg.bindings[0].clone();
+            other.identity = "other-id".into();
+            cfg.bindings.push(other);
+        }
+        Proof::Alias => {
+            let mut alias = cfg.bindings[0].clone();
+            alias.name = "Other".into();
+            cfg.bindings.push(alias);
+            provider["types"].as_array_mut().unwrap().push(json!({
+                "kind":"record","name":"Other","binding":"native.provider:Other",
+                "fields":[{"name":"total","type":"integer"}]
+            }));
+        }
+        Proof::OtherConfiguration => {
+            let mut second = cfg.clone();
+            second.name = "second".into();
+            second.bindings[0].identity = "other-id".into();
+            all.push(second);
+        }
+        _ => {}
+    }
+    Ok(evaluate_reply(root, provider, consumer, reply))
+}
+
+#[test]
+fn field_requires_one_public_same_provider_binding_and_exact_member() {
+    for (proof, expected) in [
+        (Proof::Field, "PASS"),
+        (Proof::Method, "UNKNOWN"),
+        (Proof::WrongMember, "FAIL"),
+        (Proof::MethodOnly, "FAIL"),
+        (Proof::GrantedMethod, "PASS"),
+        (Proof::NoGrant, "FAIL"),
+        (Proof::WrongDefinition, "UNKNOWN"),
+        (Proof::Foreign, "UNKNOWN"),
+        (Proof::Hidden, "UNKNOWN"),
+        (Proof::Alias, "UNKNOWN"),
+        (Proof::Conflict, "UNKNOWN"),
+        (Proof::Missing, "UNKNOWN"),
+        (Proof::OtherConfiguration, "UNKNOWN"),
+    ] {
+        let out = field_access(proof).unwrap();
+        assert_eq!(verdict(&out, "REQ").0, expected, "{proof:?}");
+        if expected == "PASS" {
+            let decisions = out
+                .iter()
+                .find(|r| r.rule() == "REQ")
+                .unwrap()
+                .access_decisions();
+            assert_eq!(decisions.len(), 1);
+            let decision = &decisions[0];
+            assert_eq!(
+                decision.granted_operation.as_deref(),
+                Some(if matches!(proof, Proof::GrantedMethod) {
+                    "api.total"
+                } else {
+                    "native.provider:Order"
+                })
+            );
+            assert_eq!(decision.evidence, ["EVD-field"]);
+        }
+    }
+}
+
+#[test]
+fn return_type_transport_never_grants_an_unlisted_method() {
+    for unrelated in [false, true] {
+        let mut root = node("sys");
+        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+        let mut provider = node("provider");
+        provider["types"] = json!([
+            {"kind":"record", "name":"Order", "binding":"native.provider:Order",
+             "fields":[{"name":"total","type":"integer"}]},
+            {"kind":"record", "name":"Cart", "binding":"native.provider:Cart",
+             "fields":[{"name":"count","type":"integer"}]}
+        ]);
+        provider["provides"] = json!([{"id":"api","operations":[
+            {"name":"load","binding":"native.provider:load",
+             "signature":{"parameters":[],"returns":"Order"}},
+            {"name":"amount","binding":"native.provider.Order:amount"}
+        ]}]);
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([{
+            "component":"provider", "rationale":"Load an order.", "through":["api.load"]
+        }]);
+        if unrelated {
+            consumer["requires"][0]["uses"] = json!([{"type":"Cart","members":["count"]}]);
+        }
+        let mut reply = order_reply("EVD-entry", true);
+        let sites = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0].sites;
+        if let Use::Operation { member, .. } = &mut sites[0].used {
+            *member = Some("amount".into());
+        }
+        let out = evaluate_reply(root, provider, consumer, reply);
+        assert_eq!(
+            verdict(&out, "REQ").0,
+            "FAIL",
+            "unrelated uses: {unrelated}"
+        );
+    }
+}
+
+#[test]
+fn same_module_alias_cannot_lend_a_method_grant_in_either_order() {
+    for reverse in [false, true] {
+        let mut root = node("sys");
+        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+        let mut provider = node("provider");
+        provider["types"] = json!(["Order", "Other"].map(|name| json!({
+            "kind":"opaque", "name":name, "binding":format!("native.provider:{name}"),
+            "methods":[{"name":"amount"}]
+        })));
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([{
+            "component":"provider", "rationale":"Read only Order.", "through":[],
+            "uses":[{"type":"Order","members":["amount"]},{"type":"Other","members":[]}]
+        }]);
+        let mut reply = order_reply("EVD-entry", true);
+        let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
+        cfg.sites.truncate(1);
+        if let Use::Operation { member, .. } = &mut cfg.sites[0].used {
+            *member = Some("amount".into());
+        }
+        let mut alias = cfg.bindings[0].clone();
+        alias.name = "Other".into();
+        cfg.bindings.push(alias);
+        if reverse {
+            cfg.bindings.reverse();
+        }
+        let out = evaluate_reply(root, provider, consumer, reply);
+        assert_eq!(verdict(&out, "REQ").0, "UNKNOWN", "reverse: {reverse}");
+    }
 }

@@ -349,7 +349,8 @@ impl<'tcx> Written<'_, 'tcx> {
             |owner| self.identity(owner).to_string(),
         );
         let callable_id = self.identity(callable);
-        let selected = match self.tcx.def_kind(callable) {
+        let kind = self.tcx.def_kind(callable);
+        let selected = match kind {
             DefKind::Field => owner == Some(self.tcx.parent(callable)),
             DefKind::AssocFn | DefKind::AssocConst { .. } | DefKind::AssocTy => {
                 owner.is_some_and(|id| {
@@ -359,6 +360,7 @@ impl<'tcx> Written<'_, 'tcx> {
             }
             _ => false,
         };
+        let field = selected && kind == DefKind::Field;
         let member = if selected {
             self.state
                 .names
@@ -385,7 +387,7 @@ impl<'tcx> Written<'_, 'tcx> {
             },
         );
         self.site(source, span, &format!(
-            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation},{member}]",
+            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation},{member},{field}]",
             nominal || inherent_module.is_some()
         ));
     }

@@ -15,5 +15,12 @@
     "studio.src.studio.src.model.studio_x2d_model_x2e_ts",
     "studio.src.studio.src.model.type_x2d_shape_x2e_ts",
     "studio.src.studio.src.model.verification_x2d_model_x2e_ts"
+  ],
+  "types": [
+    {
+      "name": "JsonValue",
+      "kind": "opaque",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:JsonValue"
+    }
   ]
 }

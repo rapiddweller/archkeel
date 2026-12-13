@@ -118,6 +118,7 @@ fn order(subject: Subject<'_>) -> &'static [Source] {
 #[cfg(test)]
 pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
     let id = archkeel_contract::head_of(rule).id().as_text();
+    let scope = Scope::of(model);
     let precomputed = match rule {
         Rule::ForbiddenConstruct(r) => AssessedHolds {
             assessed: Some(crate::construct_match::assess(model, r).holds),
@@ -128,7 +129,7 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
             written: None,
         },
         Rule::CompleteRequires(s) => {
-            let out = crate::direction::requires(id, s, rule, model);
+            let out = crate::direction::requires(id, s, rule, model, &scope);
             AssessedHolds {
                 assessed: Some(out.holds),
                 written: Some(out.written_holds),
@@ -136,7 +137,7 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
         }
         _ => AssessedHolds::default(),
     };
-    read_rule(model, rule, users_proven, &Scope::of(model), precomputed)
+    read_rule(model, rule, users_proven, &scope, precomputed)
 }
 
 pub(crate) fn read_rule(

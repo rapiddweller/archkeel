@@ -361,7 +361,7 @@
         {
           "type": "string",
           "const": "CONDITIONAL_PASS",
-          "description": "Conformity holds under an approved window."
+          "description": "Conformity holds under an approved premise."
         },
         {
           "type": "string",
@@ -1484,6 +1484,16 @@
             }
           ],
           "description": "The roles and premise ID of an approved window."
+        },
+        "external_review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalReview"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1491,6 +1501,27 @@
         "subject"
       ],
       "description": "One premise of a PASS rule as the frame writes it: its kind word and its subject.",
+      "additionalProperties": false
+    },
+    "ExternalReview": {
+      "type": "object",
+      "properties": {
+        "digest": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "approved_by": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "digest",
+        "revision",
+        "approved_by"
+      ],
+      "description": "The independent decision for the subject of an external user premise.",
       "additionalProperties": false
     },
     "IndirectReport": {

@@ -73,6 +73,15 @@ def root_rules(node: Object) -> dict[str, str]:
     return rules
 
 
+def _external_digest(commit: str, rule: str, user: Object) -> str:
+    """Verify the AD-3635 wire digest against the pinned declaration independently of the wheel."""
+    digest = hashlib.sha256(b"ArchKeel-External-User/v1")
+    for value in (commit, rule, user["symbol"], user["consumer"], user["rationale"]):
+        data = text(value).encode()
+        digest.update(str(len(data)).encode() + b":" + data)
+    return digest.hexdigest()
+
+
 def check(
     result: object, root: Path, wheel: Path, commit: str, *, system: bool = True
 ) -> list[str]:
@@ -96,13 +105,6 @@ def check(
             and envelope["exit_code"] == exit_for(Outcome.VERDICT, verified),
             "release envelope disagrees with the verified frame",
         )
-        for rule, row in verified.rules.items():
-            if row.status is Status.CONDITIONAL_PASS:
-                require(
-                    bool(verified.premises.approved(rule))
-                    and not verified.premises.other_subjects(rule),
-                    f"rule {rule} has a premise without approval",
-                )
         revision = obj(obj(frame["verification"])["revision"])
         require(
             revision["git_head"] == commit
@@ -146,6 +148,28 @@ def check(
             NODE in documents and documents.keys() <= files.keys(),
             "frame omits a Contract node from the pinned checkout",
         )
+        declarations = {text(obj(item)["id"]): obj(item) for item in array(node.get("rules", []))}
+        for rule, row in verified.rules.items():
+            if row.status is not Status.CONDITIONAL_PASS:
+                continue
+            premises = verified.premises.rules[rule]
+            users = {
+                text(obj(item)["symbol"]): _external_digest(commit, rule, obj(item))
+                for item in array(declarations.get(rule, {}).get("external_users", []))
+            }
+            for raw in array(obj(frame["premises"])[rule]):
+                premise = obj(raw)
+                if premise["kind"] == "external_user":
+                    require(
+                        users.get(text(premise["subject"]))
+                        == text(obj(premise["external_review"])["digest"]),
+                        f"rule {rule} has a review for another declaration",
+                    )
+            require(
+                bool(premises)
+                and all(kind in {"approved_window", "external_user"} for kind, _ in premises),
+                f"rule {rule} has a premise without approval",
+            )
         expected = root_rules(node)
         require(
             {name: row.kind for name, row in verified.rules.items()} == expected,

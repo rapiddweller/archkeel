@@ -53,12 +53,13 @@ pub(crate) fn holds(model: &Model, rule: &Rule, scope: &crate::proof::Scope) -> 
     holds
 }
 
-/// Written-door holds derived from already-computed crossings for `CompleteRequires` or `InterfaceBoundary`.
-pub(crate) fn holds_with_crossings(
+/// Keep the written crossings used by grants, findings and proof in agreement.
+pub(crate) fn assess_crossings<'m>(
     model: &Model,
     rule: &Rule,
-    crossings: &[crate::crossing::Crossing<'_>],
-) -> Vec<Reason> {
+    scope: &crate::proof::Scope,
+    mut crossings: Vec<crate::crossing::Crossing<'m>>,
+) -> (Vec<crate::crossing::Crossing<'m>>, Vec<Reason>) {
     let mut holds = Vec::new();
     let mut has_doors = false;
     for evidence in crate::limits::rule_evidence(model, rule) {
@@ -67,9 +68,32 @@ pub(crate) fn holds_with_crossings(
         }
     }
     if has_doors {
+        crossings.retain(|site| !runtime_only(model, scope, site));
         push_crossings_holds(model, rule, crossings.iter().copied(), &mut holds);
     }
-    holds
+    (crossings, holds)
+}
+
+// A compiler-bound local callback names no other component. Its runtime choice
+// stays in the inventory and cannot satisfy an obligation to use a port.
+fn runtime_only(
+    model: &Model,
+    scope: &crate::proof::Scope,
+    site: &crate::crossing::Crossing<'_>,
+) -> bool {
+    site.from_written_doors
+        && site.source == site.target
+        && site
+            .written_cause
+            .is_some_and(|cause| scope.measured_callback(model, cause, site.import))
+        && model
+            .graph()
+            .evidence_of(site.import.source_module())
+            .is_some_and(|graph| {
+                graph
+                    .written_doors()
+                    .is_some_and(|doors| doors.complete() && doors.unavailable().is_none())
+            })
 }
 
 fn push_once(holds: &mut Vec<Reason>, hold: Reason) {
@@ -142,15 +166,21 @@ fn profile_holds(
         return holds;
     };
     match rule {
-        Rule::CompleteRequires(_) => {
+        Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_) => {
             door_coverage_holds(model, graph, &mut holds);
-            let found = crate::requires_written::crossings(model, doors);
-            push_crossings_holds(model, rule, found.into_iter(), &mut holds);
-        }
-        Rule::InterfaceBoundary(_) => {
-            door_coverage_holds(model, graph, &mut holds);
-            let found = crate::interface_written::crossings(model, doors);
-            push_crossings_holds(model, rule, found.into_iter(), &mut holds);
+            let found = if matches!(rule, Rule::CompleteRequires(_)) {
+                crate::requires_written::crossings(model, doors)
+            } else {
+                crate::interface_written::crossings(model, doors)
+            };
+            push_crossings_holds(
+                model,
+                rule,
+                found
+                    .into_iter()
+                    .filter(|site| !runtime_only(model, scope, site)),
+                &mut holds,
+            );
         }
         _ => {
             let missing = || Cause::Receipt("Missing Rust written site coverage").into();
@@ -170,8 +200,7 @@ fn profile_holds(
                 _ => false,
             };
             let unresolved = doors.unresolved().filter(|(cause, import)| {
-                // Only written cycles and written public-name uses can rely on the
-                // separately checked invocation. Target-sensitive rules still need its target.
+                // Crossing rules use runtime_only above. Target-sensitive rules still need the target.
                 if matches!(rule, Rule::NoComponentCycles(_) | Rule::UnusedPublic(_))
                     && doors.complete()
                     && doors.unavailable().is_none()

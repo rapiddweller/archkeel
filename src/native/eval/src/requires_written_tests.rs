@@ -12,7 +12,15 @@ use crate::decide::AccessVerdict;
 use crate::evidence_scope_tests::{base_reply, evidence_for, CONTRACT_PATH};
 use crate::rule_kind_tests::rule;
 
-fn eval_facade_written_op(restrict_type: bool, configs: Option<bool>) -> Vec<crate::Outcome> {
+#[derive(Clone, Copy)]
+enum Access {
+    Function,
+    Order,
+    Nested(&'static str),
+}
+
+fn eval_facade_written_op(access: Access, configs: Option<bool>) -> Vec<crate::Outcome> {
+    let restrict_type = !matches!(access, Access::Function);
     let mut root = node("sys");
     root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
     let mut facade = node("facade");
@@ -46,11 +54,18 @@ fn eval_facade_written_op(restrict_type: bool, configs: Option<bool>) -> Vec<cra
         consumer["requires"][0]["modules"] = json!(["native.facade"]);
         facade["types"] = json!([{
             "kind": "record", "name": "Order", "binding": "native.facade:Order",
-            "fields": [{"name": "total", "type": "integer"}]
+            "fields": [{"name": "total", "type": "Amount"}]
+        }, {
+            "kind": "record", "name": "Amount", "binding": "native.facade:Money",
+            "fields": [{"name": "value", "type": "integer"}]
         }]);
         consumer["requires"][0]["uses"] = json!([{"type":"Order", "members":["total"]}]);
     }
-    let item = if restrict_type { "Order" } else { "ping" };
+    let item = match access {
+        Access::Function => "ping",
+        Access::Order => "Order",
+        Access::Nested(_) => "Money",
+    };
     let root_bytes = root.to_string().into_bytes();
     let built = tree(&[
         ("", root),
@@ -61,6 +76,10 @@ fn eval_facade_written_op(restrict_type: bool, configs: Option<bool>) -> Vec<cra
     .expect("tree");
 
     let mut reply = facade_reply(item);
+    if let Access::Nested(member) = access {
+        let config = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
+        select_member(&mut config.sites[0], member);
+    }
     if let Some(reverse) = configs {
         let all = &mut reply.facts.written_sites.as_mut().unwrap().configurations;
         let mut second = all[0].clone();
@@ -151,6 +170,7 @@ fn facade_reply(item: &str) -> archkeel_facts::envelope::Reply {
             name: item.to_owned(),
             owner: Some(format!("ID-{item}")),
             member: None,
+            field: false,
             callable: "HASH-call".to_owned(),
             nominal: true,
             implementation: None,
@@ -161,7 +181,7 @@ fn facade_reply(item: &str) -> archkeel_facts::envelope::Reply {
 
 #[test]
 fn facade_written_operation_emits_covered_access_decision_for_facade_grant() {
-    let outcomes = eval_facade_written_op(false, None);
+    let outcomes = eval_facade_written_op(Access::Function, None);
     let decisions = outcomes
         .iter()
         .find(|o| o.rule() == "REQ")
@@ -180,7 +200,7 @@ fn facade_written_operation_emits_covered_access_decision_for_facade_grant() {
 
 #[test]
 fn facade_type_grant_cannot_cover_an_unidentified_member() {
-    let outcomes = eval_facade_written_op(true, None);
+    let outcomes = eval_facade_written_op(Access::Order, None);
     let req = outcomes.iter().find(|o| o.rule() == "REQ").unwrap();
     assert_eq!(req.access_decisions().len(), 1);
     let decision = &req.access_decisions()[0];
@@ -195,7 +215,7 @@ fn facade_type_grant_cannot_cover_an_unidentified_member() {
 #[test]
 fn configuration_order_preserves_both_grants() {
     let grants = |reverse| {
-        let out = eval_facade_written_op(false, Some(reverse));
+        let out = eval_facade_written_op(Access::Function, Some(reverse));
         let mut ports: Vec<_> = out
             .iter()
             .find(|r| r.rule() == "REQ")
@@ -223,7 +243,7 @@ fn configuration_order_preserves_both_grants() {
 #[test]
 fn a_module_port_cannot_hide_distinct_denied_members() {
     let findings = |reverse| {
-        let out = eval_facade_written_op(true, Some(reverse));
+        let out = eval_facade_written_op(Access::Order, Some(reverse));
         let req = out.iter().find(|r| r.rule() == "REQ").unwrap();
         assert!(
             req.access_decisions().is_empty(),
@@ -239,4 +259,17 @@ fn a_module_port_cannot_hide_distinct_denied_members() {
     assert_eq!(ids.len(), 2);
     assert_ne!(ids[0], ids[1]);
     assert_eq!(ids, findings(true));
+}
+
+#[test]
+fn transport_of_a_nested_type_does_not_grant_its_members() {
+    let outcomes = eval_facade_written_op(Access::Nested("value"), None);
+    let req = outcomes.iter().find(|r| r.rule() == "REQ").unwrap();
+    assert_eq!(crate::tree_tests::verdict(&outcomes, "REQ").0, "FAIL");
+    assert!(
+        matches!(req.violations(), [crate::violation::Violation::Unrequired {
+        symbol: Some(symbol), ..
+    }] if symbol == "uses:Amount.value")
+    );
+    assert!(req.access_decisions().is_empty());
 }

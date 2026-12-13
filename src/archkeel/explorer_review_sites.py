@@ -19,7 +19,7 @@ from .explorer_records import (
     _owned_elements,
     _site_locations,
 )
-from .explorer_source import Row
+from .explorer_source import Row, _Direction
 
 
 class _DefinitionEvidence(NamedTuple):
@@ -174,7 +174,7 @@ def _endpoint_clauses(
     c_owned: set[str],
     p_owned: set[str],
     k_owned: set[str],
-    direction: str,
+    direction: _Direction | None,
     scope_only: bool,
     allow_null_target: bool = False,
 ) -> tuple[list[str], list[object]]:
@@ -187,9 +187,9 @@ def _endpoint_clauses(
         qp.extend((json.dumps(sorted(c_owned)), json.dumps(sorted(p_owned))))
     elif c_owned or p_owned or k_owned:
         seed = json.dumps(sorted(c_owned or p_owned or k_owned))
-        if c_owned or (k_owned and direction == "out"):
+        if c_owned or (k_owned and direction is _Direction.OUTBOUND):
             clauses, qp = [f"source {in_json}"], [seed]
-        elif p_owned or (k_owned and direction == "in"):
+        elif p_owned or (k_owned and direction is _Direction.INBOUND):
             clauses, qp = [tgt], [seed]
         elif scope_only:
             clauses, qp = [f"source {in_json}", f"target {in_json}"], [seed, seed]
@@ -203,7 +203,7 @@ def _site_rows(
     c_owned: set[str],
     p_owned: set[str],
     k_owned: set[str],
-    direction: str,
+    direction: _Direction | None,
     scope_only: bool,
 ) -> list[tuple[str, str | None, str | None, str, str]]:
     ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, True)
@@ -268,7 +268,7 @@ def _collect_sites(
     consumer: str,
     provider: str,
     component: str,
-    direction: str,
+    direction: _Direction | None,
     scope_only: bool,
 ) -> _Sites:
     mod_rows = db.execute(
@@ -351,8 +351,8 @@ def _collect_sites(
         )
         if (consumer and src_comp != consumer) or (provider and dst_comp != provider):
             continue
-        if (direction == "in" and component and dst_comp != component) or (
-            direction == "out" and component and src_comp != component
+        if (direction is _Direction.INBOUND and component and dst_comp != component) or (
+            direction is _Direction.OUTBOUND and component and src_comp != component
         ):
             continue
         if scope_only and component and (src_comp != component or dst_comp != component):

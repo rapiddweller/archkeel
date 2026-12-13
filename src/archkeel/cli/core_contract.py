@@ -239,7 +239,7 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
         ) from error
 
 
-def read_revision(root: Path, binary: Path) -> str:
+def _read_revision(root: Path, binary: Path) -> str:
     """The revision of the marker-6 document: the value that the next edit must carry."""
     return str(read_tree(root, binary)["revision"])
 
@@ -363,7 +363,7 @@ def run(argv: Sequence[str]) -> int:
     try:
         binary = locate_core()
         if options.action == "revision":
-            print(json.dumps({"revision": read_revision(root, binary)}))
+            print(json.dumps({"revision": _read_revision(root, binary)}))
             return 0
         result = run_edit(root, binary, options.expected_revision, _read_edit(options))
     except (CoreError, OSError, ValueError, RecursionError) as error:

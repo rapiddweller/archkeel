@@ -153,7 +153,9 @@ fn collect_consumer_entries(dir: &Path) -> ConsumerSites {
             };
             if site[0] == 1 && names[site[3].as_u64().unwrap() as usize] == "Order" {
                 assert_ne!(site[4], site[5]);
-                selected.insert(names[site[10].as_u64().unwrap() as usize].clone());
+                let member = names[site[10].as_u64().unwrap() as usize].clone();
+                assert_eq!(site[11].as_bool(), Some(member == "total"), "{member}");
+                selected.insert(member);
             }
             if site.first().and_then(Value::as_u64) == Some(0) {
                 let module = names[site[1].as_u64().unwrap() as usize].clone();

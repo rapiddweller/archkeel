@@ -190,11 +190,18 @@ impl Graph {
     /// several profiles keeps one such graph for each profile and adds a union that holds the topology only.
     ///
     /// # Errors
-    /// No part, a module held by two parts, a part with one import set for each build configuration, or more rows
+    /// No part, a module or window ID held by two parts, a part with one import set for each build configuration, or more rows
     /// than a table holds: each is a named refusal, never a reduced scope.
     pub fn join(parts: Vec<Graph>) -> Result<Graph, JoinRefusal> {
         if parts.is_empty() {
             return Err(JoinRefusal::NoParts);
+        }
+        // Both profile and system unions index windows by ID.
+        let mut ids = HashSet::new();
+        for id in parts.iter().flat_map(|part| part.windows.keys()) {
+            if !ids.insert(id) {
+                return Err(JoinRefusal::DuplicateWindow(id.clone()));
+            }
         }
         let mut groups: Vec<(String, Vec<Graph>)> = Vec::new();
         for part in parts {

@@ -1,4 +1,3 @@
-import type { TargetHold } from "../model/verification-model.js";
 import type { fetchVerification } from "../api/studio-api.js";
 import type { DesignScope, UmlView } from "../design-model/contracts.js";
 import type { ReviewResponse } from "../model/review-model.js";
@@ -8,7 +7,7 @@ import type {
 
 type VerificationPage = Awaited<ReturnType<typeof fetchVerification>>;
 type Verification = NonNullable<VerificationPage["verification"]>;
-export type VerificationRows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises" | "rules" | "coverage" | "access_causes"> & { targetHolds?: readonly TargetHold[] };
+export type VerificationRows = Pick<Verification, "findings" | "gaps" | "unknown" | "premises" | "rules" | "coverage" | "access_causes"> & { targetHolds?: NonNullable<VerificationPage["target_holds"]>["items"] };
 
 export interface VerificationState {
   head: VerificationPage | null;

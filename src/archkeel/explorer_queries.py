@@ -6,14 +6,15 @@
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from enum import Enum
 from pathlib import Path
 
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_elements import _elements, _measure, _Reference, _symbols
+from .explorer_elements import _elements, _symbols
 from .explorer_finding import _is_sha256_text
-from .explorer_hierarchy import _element_status
+from .explorer_hierarchy import _element_status, _ElementStatus
 from .explorer_map import (
     _SYSTEM_SCOPE,
     MapScopePages,
@@ -26,28 +27,23 @@ from .explorer_map import (
 )
 from .explorer_proposals import proposals
 from .explorer_records import (
-    _OPEN_MODULE,
+    ArtifactKind,
     _artifact,
     _containing_module,
     _coverage,
-    _endpoint,
     _identity,
-    _imports,
-    _key,
-    _module_endpoint,
-    _object,
-    _origin_locations,
-    _records,
-    _source_calls,
     _story_step,
     _target_metadata,
+    _target_overview,
     _unmeasured_nodes,
 )
 from .explorer_records import (
     ContractRevision as ContractRevision,
 )
+from .explorer_relation_publish import _relations
 from .explorer_review import _relationship_review
 from .explorer_source import (
+    _Direction,
     _number,
     _relation_evidence,
     _source,
@@ -55,7 +51,7 @@ from .explorer_source import (
     _text,
     location_reference,
 )
-from .explorer_verdict import _ANSWERS, VerdictRows, _store
+from .explorer_verdict import VerdictRows, _findings, _rules, _store, _unknowns, _verdict, _verify
 from .explorer_verification import (
     VerificationProjectionCache,
     _findings_grouped,
@@ -75,6 +71,39 @@ _SCHEMA = (
 
 
 Row = dict[str, object]
+
+
+class _Operation(Enum):
+    OVERVIEW = "overview"
+    CHILDREN = "children"
+    CONTAINING_MODULE = "containing_module"
+    MAP = "map"
+    SEARCH = "search"
+    SOURCE = "source"
+    EVIDENCE = "evidence"
+    STORY = "story"
+    RELATIONS = "relations"
+    RELATIONSHIP_REVIEW = "relationship_review"
+    PROPOSALS = "proposals"
+    WINDOWS = "windows"
+    VERIFICATION = "verification"
+    VERDICT = "verdict"
+    VERIFY = "verify"
+    FINDINGS = "findings"
+    UNKNOWNS = "unknowns"
+    RULES = "rules"
+
+
+_Answer = Callable[
+    [sqlite3.Connection, Path, Row, str, SnapshotIdentity | None, Mapping[str, str] | None], Row
+]
+_ANSWERS: Mapping[_Operation, _Answer] = {
+    _Operation.VERDICT: _verdict,
+    _Operation.VERIFY: _verify,
+    _Operation.FINDINGS: _findings,
+    _Operation.UNKNOWNS: _unknowns,
+    _Operation.RULES: _rules,
+}
 
 
 def populate(
@@ -135,151 +164,6 @@ def populate(
     _relations(connection, topology, _symbols(connection, topology, element, reference), reference)
 
 
-def _relations(
-    connection: sqlite3.Connection,
-    topology: Row,
-    calls: list[Iterator[Row]],
-    reference: _Reference,
-) -> None:
-    interfaces = _records(topology.get("interfaces"))
-    locations = _object(topology.get("locations", {}))
-    parts = topology.get("system_part_ids")
-    if parts is None and (system_parts := list(_records(topology.get("system_parts")))):
-        parts = [_text(part, "id") for part in system_parts]
-    sections: tuple[tuple[str, str, str | None, Iterable[Row]], ...] = (
-        ("call", "call", None, (row for group in calls for row in group)),
-        ("source_call", "source_call", "module", _source_calls(topology)),
-        ("import_site", "import_site", "module", _imports(topology)),
-        ("interface", "interface", "part", interfaces),
-        ("module_import", "import", "module", _records(topology["edges"])),
-        ("component_import", "import", "component", _records(topology.get("component_edges"))),
-        ("requires", "requires", "component", _records(topology.get("requires"))),
-    )
-    declarations: dict[str, int] = {}
-    targets: dict[str, set[str]] = {}
-    partial: set[str] = set()
-    complete = {
-        row.get("part")
-        for row in _records(topology.get("coverage"))
-        if isinstance(states := row.get("states"), dict) and states.get("source") == "complete"
-    }
-    for section, kind, domain, rows in sections:
-        for row in rows:
-            relation_kind = kind
-            if kind == "import_site" and row.get("inferred_receiver"):
-                relation_kind = "inferred_receiver"
-            source, target = row["source"], row["target"]
-            source_name, target_name = source, target
-            part = row.get("part")
-            if domain is not None:
-                source = (
-                    _module_endpoint(connection, source, part, row.get("source_file"))
-                    if domain == "module"
-                    else _endpoint(domain, source)
-                )
-                if kind in {"import", "import_site"} and row.get("resolution") in {
-                    "external",
-                    "builtin",
-                    "unresolved",
-                }:
-                    target = _endpoint(_OPEN_MODULE, target)
-                elif kind == "import_site" and row.get("resolution") == "unknown":
-                    target = None
-                elif domain == "module":
-                    target = _module_endpoint(connection, target, part, row.get("target_file"))
-                else:
-                    target = _endpoint(domain, target)
-            # Reuse the checked, part-qualified endpoints before any aggregation or paging.
-            if relation_kind == "import_site":
-                if not isinstance(source, str):
-                    complete.discard(part)
-                elif isinstance(target, str) and row.get("resolution") in {
-                    "local",
-                    "builtin",
-                    "external",
-                }:
-                    targets.setdefault(source, set()).add(target)
-                else:
-                    partial.add(source)
-            identity = row.get("id") or json.dumps([source, target])
-            if section == "requires":
-                content = json.dumps(row, sort_keys=True, separators=(",", ":")).encode()
-                digest = hashlib.sha256(content).hexdigest()
-                occurrence = declarations.get(digest, 0)
-                declarations[digest] = occurrence + 1
-                identity = json.dumps([digest, occurrence], separators=(",", ":"))
-            if part is not None and section in {
-                "module_import",
-                "component_import",
-                "import_site",
-                "call",
-            }:
-                if not isinstance(part, str):
-                    raise ValueError("invalid relation part")
-                identity = json.dumps([part, identity], separators=(",", ":"))
-            key = _key("relation:" + section, str(identity))
-            refs = [
-                dict(
-                    loc, reference=reference(_text(loc, "path"), _number(loc, "line", 1, 2**31 - 1))
-                )
-                for loc in _records(row.get("evidence"))
-            ]
-            if part is not None:
-                for ref in refs:
-                    ref["part"] = part
-            refs, incomplete = _origin_locations(row, refs, locations, parts, reference)
-            body = dict(
-                row,
-                id=key,
-                kind=relation_kind,
-                source=source,
-                target=target,
-                evidence=refs,
-                resolution=row.get("resolution", "declared"),
-            )
-            if incomplete:
-                body["origin_evidence_incomplete"] = True
-            if section in {"module_import", "component_import"}:
-                body["edge_id"] = row["id"]
-            if domain is not None:
-                body.update(source_name=source_name, target_name=target_name)
-                if isinstance(source_name, str):
-                    body["source_display_name"] = readable(source_name)
-                if isinstance(target_name, str):
-                    body["target_display_name"] = readable(target_name)
-            if kind == "call":
-                for end in ("source", "target"):
-                    label = connection.execute(
-                        "SELECT name,parent FROM element WHERE id=?", (body[end],)
-                    ).fetchone()
-                    if label:
-                        body[end + "_name"], body[end + "_owner"] = label
-                        if isinstance(label[0], str):
-                            body[end + "_display_name"] = readable(label[0])
-            connection.execute(
-                "INSERT INTO relation VALUES (?,?,?,?,?)",
-                (key, source, target, relation_kind, json.dumps(body)),
-            )
-
-    for inventory in _records(topology.get("explorer")):
-        if inventory.get("imports") is None:
-            continue
-        scope = inventory.get("part")
-        for file in _records(inventory.get("files")):
-            key = _key("module", _text(file, "module"), scope)
-            hint = _measure(
-                len(targets.get(key, ())),
-                warning=15,
-                critical=30,
-                lower_bound=scope not in complete or key in partial,
-            )
-            connection.execute(
-                "UPDATE element SET body=json_set(body,'$.import_targets',json(?)) "
-                "WHERE id=? AND json_extract(body,'$.path')=?",
-                (json.dumps(hint), key, _text(file, "path")),
-            )
-
-
 def system_map_edges(db: sqlite3.Connection) -> Iterator[str]:
     """Encode the canonical system edges for the Store's publication transaction."""
     for edge in _map_project(db, *_SYSTEM_SCOPE).edges:
@@ -306,7 +190,12 @@ def query(
         if Path(saved_root) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
         artifact = _artifact(db)
-        if operation == "relationship_review":
+        is_target = artifact["kind"] is ArtifactKind.TARGET
+        try:
+            op = _Operation(operation)
+        except ValueError:
+            raise ValueError("unknown operation") from None
+        if op is _Operation.RELATIONSHIP_REVIEW:
             return _relationship_review(
                 db,
                 root,
@@ -314,54 +203,32 @@ def query(
                 path.stem,
                 current,
                 digests,
-                kind=str(artifact["kind"]),
+                kind=artifact["kind"].value,
                 coverage=json.loads(coverage) if coverage else None,
             )
-        if artifact["kind"] == "target" and operation in {*_ANSWERS, "windows", "verification"}:
+        if is_target and (op in _ANSWERS or op in {_Operation.WINDOWS, _Operation.VERIFICATION}):
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
-        if operation == "findings" and _text(args, "group_by", ""):
+        if op is _Operation.FINDINGS and _text(args, "group_by", ""):
             return _findings_grouped(db, root, args, path.stem, current, digests)
-        if operation == "verification":
+        if op is _Operation.VERIFICATION:
             return _verification(
                 db, root, args, path.stem, current, digests, path=path, cache=verification_cache
             )
-        if operation in _ANSWERS:
-            return _ANSWERS[operation](db, root, args, path.stem, current, digests)
-        if operation == "proposals":
+        if op in _ANSWERS:
+            return _ANSWERS[op](db, root, args, path.stem, current, digests)
+        if op is _Operation.PROPOSALS:
             return dict(proposals(db, root, path.stem, current))
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
-        if operation == "overview":
+        if op is _Operation.OVERVIEW:
             result["artifact"] = artifact
             result["identity"] = _identity(db, artifact)
-            if artifact["kind"] == "target":
-                result["layers"] = [
-                    json.loads(row[0]) for row in db.execute("SELECT body FROM declared_layers")
-                ]
-                rules, declarations = db.execute(
-                    "SELECT rules,declarations FROM contract_revision"
-                ).fetchone()
-                result.update(
-                    declared_rules=json.loads(rules), declarations=json.loads(declarations)
-                )
-                if db.execute(
-                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_document'"
-                ).fetchone():
-                    document = db.execute(
-                        "SELECT declared_document.path,declared_document.body "
-                        "FROM element JOIN declared_document ON declared_document.path="
-                        "json_extract(element.body,'$.contract_path') WHERE element.id=?",
-                        (_text(args, "parent", "system"),),
-                    ).fetchone()
-                    if document is not None:
-                        result.update(
-                            contract_path=document[0],
-                            contract_document=json.loads(document[1]),
-                        )
-        if operation == "containing_module":
+            if is_target:
+                _target_overview(db, args, result)
+        if op is _Operation.CONTAINING_MODULE:
             return result | {"module": _containing_module(db, _text(args, "parent"))}
-        if operation == "windows":
+        if op is _Operation.WINDOWS:
             return _windows(db, root, args, result, current, digests)
-        if operation == "map":
+        if op is _Operation.MAP:
             parent = _text(args, "parent", "system")
             view = _text(args, "view", "components")
             focus = _text(args, "focus", "")
@@ -378,10 +245,10 @@ def query(
                 focus,
                 map_pages,
                 stored,
-                measured=artifact["kind"] != "target",
+                measured=not is_target,
             )
             if (
-                artifact["kind"] == "target"
+                is_target
                 and db.execute(
                     "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_uml'"
                 ).fetchone()
@@ -391,7 +258,7 @@ def query(
                 if uml is not None:
                     scene["declared_uml"] = uml
             if (
-                artifact["kind"] == "target"
+                is_target
                 and db.execute(
                     "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_hold'"
                 ).fetchone()
@@ -400,51 +267,55 @@ def query(
                     json.loads(body) for (body,) in db.execute("SELECT body FROM declared_hold")
                 ]
             return result | scene
-        if operation == "source":
+        if op is _Operation.SOURCE:
             return {**result, **_source(db, root, args)}
-        if operation == "evidence":
+        if op is _Operation.EVIDENCE:
             return result | _relation_evidence(db, args)
-        if operation == "story":
+        if op is _Operation.STORY:
             return result | _story_step(db, args)
-        if operation == "relations" and "aggregate" in args:
+        if op is _Operation.RELATIONS and "aggregate" in args:
             aggregate = _aggregate_relations(
                 db,
                 _text(args, "aggregate"),
                 _text(args, "cursor", ""),
                 _number(args, "limit", 50, 200),
             )
-            if artifact["kind"] == "target":
+            if is_target:
                 aggregate.update(total=None, count=None)
             return result | aggregate
-        table = "element"
-        if operation in {"overview", "children"}:
+        if op in {_Operation.OVERVIEW, _Operation.CHILDREN}:
             where, params = "parent=?", [_text(args, "parent", "system")]
-        elif operation == "search":
+        elif op is _Operation.SEARCH:
             if "id" in args:
                 where, params = "id=?", [_text(args, "id")]
             else:
                 where, params = _map_search(db, _text(args, "text"), _text(args, "parent", ""))
-        elif operation == "relations":
-            table = "relation"
+        elif op is _Operation.RELATIONS:
             direction = _text(args, "direction", "both")
             elem = _text(args, "element")
-            result["element_status"] = _element_status(db, elem)
+            element_status = _element_status(db, elem)
+            result["element_status"] = element_status.value
             if args.get("scope") == "unlinked_calls":
                 where, params = (
-                    _call_scope(db, elem) if result["element_status"] == "known" else ("0", [])
+                    _call_scope(db, elem) if element_status is _ElementStatus.KNOWN else ("0", [])
                 )
                 where = "kind='call' AND target IS NULL AND " + where
-            elif direction == "both":
-                where, params = "(source=? OR target=?)", [elem, elem]
-            elif direction in {"in", "out"}:
-                where, params = ("target=?" if direction == "in" else "source=?"), [elem]
             else:
-                raise ValueError("invalid direction")
+                try:
+                    selected_direction = _Direction(direction)
+                except ValueError:
+                    raise ValueError("invalid direction") from None
+                if selected_direction is _Direction.BOTH:
+                    where, params = "(source=? OR target=?)", [elem, elem]
+                else:
+                    where = "target=?" if selected_direction is _Direction.INBOUND else "source=?"
+                    params = [elem]
             if "kind" in args:
                 where += " AND kind=?"
                 params.append(_text(args, "kind"))
         else:
             raise ValueError("unknown operation")
+        table = "relation" if op is _Operation.RELATIONS else "element"
         limit = _number(args, "limit", 50, 200)
         cursor = _text(args, "cursor", "")
         rows = db.execute(
@@ -452,11 +323,7 @@ def query(
             (*params, cursor, limit + 1),
         ).fetchall()
         items = [json.loads(r[1]) for r in rows[:limit]]
-        if table == "element":
-            _decorate_elements(db, items)
-            if artifact["kind"] == "target":
-                _unmeasured_nodes(items)
-        elif table == "relation":
+        if op is _Operation.RELATIONS:
             for item in items:
                 for key, display_key in (
                     ("source_name", "source_display_name"),
@@ -464,6 +331,10 @@ def query(
                 ):
                     if isinstance(text := item.get(key), str):
                         item[display_key] = readable(text)
+        else:
+            _decorate_elements(db, items)
+            if is_target:
+                _unmeasured_nodes(items)
         return result | {
             "items": items,
             "next_cursor": rows[limit - 1][0] if len(rows) > limit else None,

@@ -2,9 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! A CONDITIONAL PASS at the Rust level. No contract can prove a human approval today, so no run
-//! produces a decision: the test builds the approved decision that a trusted source would give, and
-//! publishes it through the same function as every run.
+//! Publish the typed decisions that Eval supplies for conditional results.
 
 use std::collections::BTreeMap;
 
@@ -417,4 +415,30 @@ fn coverage_and_access_evidence_are_independent_of_rule_verdicts() {
     assert!(complete["coverage"][1]["states"].is_null());
     assert_eq!(complete["undecided_accesses"], 3);
     assert_eq!(published(true)["applied_premises"], 1);
+}
+
+#[test]
+fn external_review_retains_its_own_identity_in_both_projections() {
+    let row = Premise::of(&RulePremise::ExternalUser {
+        symbol: "app.api:serve".to_owned(),
+        digest: "b".repeat(64),
+        revision: "a".repeat(40),
+        approved_by: "reviewer".to_owned(),
+    });
+    let wire = serde_json::to_value(&row).unwrap();
+    assert_eq!(wire["kind"], "external_user");
+    assert!(wire.get("approval").is_none());
+    assert_eq!(
+        wire["external_review"],
+        serde_json::json!({"revision": "a".repeat(40), "digest": "b".repeat(64), "approved_by": "reviewer"})
+    );
+    let rows = super::premises(&BTreeMap::from([("R1".to_owned(), vec![row])]));
+    let flat = serde_json::to_value(rows).unwrap();
+    assert_eq!(flat.as_array().unwrap().len(), 1);
+    assert_eq!(flat[0]["rule"], "R1");
+    assert_eq!(flat[0]["kind"], "external_user");
+    assert_eq!(flat[0]["subject"], "app.api:serve");
+    assert_eq!(flat[0]["premise_id"], "b".repeat(64));
+    assert_eq!(flat[0]["approved_by"], "reviewer");
+    assert!(flat[0]["authored_by"].is_null() && flat[0]["decided_by"].is_null());
 }

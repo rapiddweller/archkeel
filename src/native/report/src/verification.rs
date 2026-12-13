@@ -384,14 +384,19 @@ fn premises(by_rule: &BTreeMap<String, Vec<Premise>>) -> Vec<PremiseRow> {
         .flat_map(|(rule, rows)| rows.iter().map(move |row| (rule, row)))
         .map(|(rule, row)| {
             let approval = row.approval.as_ref();
+            let external = row.external_review.as_ref();
             PremiseRow {
                 rule: rule.clone(),
                 kind: row.kind.clone(),
                 subject: row.subject.clone(),
-                premise_id: approval.map(|a| a.premise_id.clone()),
+                premise_id: approval
+                    .map(|a| a.premise_id.clone())
+                    .or_else(|| external.map(|a| a.digest.clone())),
                 decided_by: approval.and_then(|a| serde_json::to_value(a.decided_by).ok()),
                 authored_by: approval.and_then(|a| serde_json::to_value(a.authored_by).ok()),
-                approved_by: approval.map(|a| a.approved_by.clone()),
+                approved_by: approval
+                    .map(|a| a.approved_by.clone())
+                    .or_else(|| external.map(|a| a.approved_by.clone())),
             }
         })
         .collect()

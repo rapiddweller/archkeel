@@ -142,7 +142,12 @@ pub(crate) fn held(model: &Model, rule: &Rule, browser_reads: &BTreeSet<String>)
     scoped_iter(
         effects.filter(|(id, effect)| {
             if matches!(effect, GapEffect::GlobalRead) {
-                return !matches!(rule, Rule::NoComponentCycles(_)) || !browser_reads.contains(*id);
+                return !matches!(
+                    rule,
+                    Rule::NoComponentCycles(_)
+                        | Rule::CompleteRequires(_)
+                        | Rule::InterfaceBoundary(_)
+                ) || !browser_reads.contains(*id);
             }
             !model.graph().windows().contains_key(*id)
         }),

@@ -57,8 +57,7 @@ export function connectionAnchors(lines: readonly EdgeBundle[], items: readonly 
   for (const { source, target } of lines) {
     for (const item of source.id === target.id ? [source] : [source, target]) {
       const existing = anchors.get(item.id);
-      if (existing) existing.count++;
-      else anchors.set(item.id, { item, count: 1 });
+      anchors.set(item.id, { item: existing?.item ?? item, count: (existing?.count ?? 0) + 1 });
     }
   }
   return [...anchors.values()].sort((a, b) => b.count - a.count || a.item.name.localeCompare(b.item.name) || a.item.id.localeCompare(b.item.id));

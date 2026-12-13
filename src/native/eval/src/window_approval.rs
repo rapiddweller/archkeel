@@ -12,25 +12,7 @@ use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, RuntimeWitness};
 use archkeel_model::{Model, Window};
 use serde::Serialize;
 
-/// Authenticated reviewer logins for each exact contract entry digest.
-pub type WindowReviews = BTreeMap<String, BTreeSet<String>>;
-
-/// The approved contract decision that a finding or a passing row uses.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
-pub struct WindowDecision {
-    /// The premise of the decision.
-    pub premise_id: String,
-    /// The role that made the decision.
-    #[schemars(with = "String")]
-    pub decided_by: DecidedBy,
-    /// The role of the author.
-    #[schemars(with = "String")]
-    pub authored_by: DecidedBy,
-    /// The person or agent role that approved the decision.
-    pub approved_by: String,
-    /// The ID of the contract approval.
-    pub pattern_id: String,
-}
+use crate::{WindowDecision, WindowReviews};
 
 /// Why an approval candidate does not apply to a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
@@ -58,6 +40,7 @@ pub struct RejectedApproval {
 /// Approval decisions and rejected candidates of one model.
 #[derive(Default)]
 pub struct WindowApprovals {
+    pub(crate) external_users: crate::premises::ExternalUsers,
     applied: BTreeMap<String, WindowDecision>,
     rejected: BTreeMap<String, Vec<RejectedApproval>>,
 }
@@ -88,7 +71,10 @@ impl WindowApprovals {
                 .or_default()
                 .push(pattern);
         }
-        let mut decisions = Self::default();
+        let mut decisions = Self {
+            external_users: crate::premises::external_users(model, reviews),
+            ..Self::default()
+        };
         let observations = || model.windows().filter_map(observation);
         let mut seen = BTreeSet::new();
         let ambiguous: BTreeSet<_> = observations()
@@ -124,7 +110,7 @@ impl WindowApprovals {
             } else if !entry.digest_matches() {
                 ApprovalRejection::DigestChanged
             } else if let Some(reviewer) = reviews
-                .and_then(|reviews| reviews.get(&entry.entry_digest))
+                .and_then(|reviews| reviews.windows.get(&entry.entry_digest))
                 .filter(|_| entry.decided_by == DecidedBy::Architect)
                 .and_then(|reviewers| reviewers.get(&entry.approved_by.to_ascii_lowercase()))
             {
@@ -270,8 +256,11 @@ mod tests {
             ambiguous,
         };
         let mut found = WindowApprovals::default();
-        let trusted =
-            WindowReviews::from([(entry.entry_digest.clone(), ["reviewer".to_owned()].into())]);
+        let trusted = WindowReviews::new(
+            String::new(),
+            BTreeMap::from([(entry.entry_digest.clone(), ["reviewer".to_owned()].into())]),
+            BTreeMap::new(),
+        );
         found.match_window(
             "authorized",
             &site(false, digest.clone()),
@@ -301,10 +290,14 @@ mod tests {
         trusted: &WindowReviews,
     ) {
         let mut found = WindowApprovals::default();
-        let wrong = WindowReviews::from([(
-            entry.entry_digest.clone(),
-            ["someone-else".to_owned()].into(),
-        )]);
+        let wrong = WindowReviews::new(
+            String::new(),
+            BTreeMap::from([(
+                entry.entry_digest.clone(),
+                ["someone-else".to_owned()].into(),
+            )]),
+            BTreeMap::new(),
+        );
         let mut stale = entry.clone();
         stale.entry_digest = "0".repeat(64);
         let changed = "e".repeat(64);

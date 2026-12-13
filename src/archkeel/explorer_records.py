@@ -7,8 +7,9 @@ import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 from pathlib import Path
+from typing import NotRequired, TypedDict
 
 from .explorer_origin import _origin_locations as _origin_locations
 from .explorer_source import Row, _text
@@ -22,6 +23,29 @@ class ArtifactKind(StrEnum):
     VERIFICATION = "verification"
     DISCOVERY = "discovery"
     TARGET = "target"
+
+
+class _Artifact(TypedDict):
+    kind: ArtifactKind
+    contract_revision: NotRequired[str]
+
+
+class _ImportResolution(Enum):
+    EXTERNAL = "external"
+    BUILTIN = "builtin"
+    UNRESOLVED = "unresolved"
+    UNKNOWN = "unknown"
+    LOCAL = "local"
+
+
+_IMPORT_RESOLUTIONS: Mapping[object, _ImportResolution] = {
+    item.value: item for item in _ImportResolution
+}
+
+
+def _import_resolution(value: object) -> _ImportResolution | None:
+    # Other resolution values remain in the row. They do not prove an import target.
+    return _IMPORT_RESOLUTIONS.get(value)
 
 
 @dataclass(frozen=True)
@@ -50,7 +74,26 @@ def _target_metadata(
     connection.execute("INSERT INTO analysis VALUES (?,NULL)", (str(root.resolve()),))
 
 
-def _artifact(connection: sqlite3.Connection) -> Row:
+def _target_overview(db: sqlite3.Connection, args: Row, result: Row) -> None:
+    result["layers"] = [
+        json.loads(row[0]) for row in db.execute("SELECT body FROM declared_layers")
+    ]
+    rules, declarations = db.execute("SELECT rules,declarations FROM contract_revision").fetchone()
+    result.update(declared_rules=json.loads(rules), declarations=json.loads(declarations))
+    if db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_document'"
+    ).fetchone():
+        document = db.execute(
+            "SELECT declared_document.path, declared_document.body "
+            "FROM element JOIN declared_document ON declared_document.path="
+            "json_extract(element.body,'$.contract_path') WHERE element.id=?",
+            (_text(args, "parent", "system"),),
+        ).fetchone()
+        if document is not None:
+            result.update(contract_path=document[0], contract_document=json.loads(document[1]))
+
+
+def _artifact(connection: sqlite3.Connection) -> _Artifact:
     target = connection.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='contract_revision'"
     ).fetchone()
@@ -122,7 +165,7 @@ def _frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | N
     return _extract_frame_revision(document) if isinstance(document, dict) else (None, None)
 
 
-def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
+def _identity(connection: sqlite3.Connection, artifact: _Artifact) -> Row:
     """Restate the identity that the core measured for this snapshot.
 
     It reads the stored frame. It computes no digest: the digest of the measured inputs, the Git
@@ -135,7 +178,7 @@ def _identity(connection: sqlite3.Connection, artifact: Row) -> Row:
         system_fields["system_id"] = system_id
     if system_name is not None:
         system_fields["system_name"] = system_name
-    if artifact["kind"] == "target":
+    if artifact["kind"] is ArtifactKind.TARGET:
         return {
             "git_head": None,
             "dirty": None,

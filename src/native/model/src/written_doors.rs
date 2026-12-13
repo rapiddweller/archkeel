@@ -49,6 +49,8 @@ pub enum WrittenRoute<'m> {
         through_impl: bool,
         /// Member selected on this owner, independent of its exported names.
         member: Option<&'m str>,
+        /// The compiler selected a field on this owner.
+        field: bool,
     },
     /// The compiler did not resolve the site.
     Unresolved(UnresolvedCause),
@@ -73,26 +75,31 @@ impl DoorInventory {
         model: &'m Model,
     ) -> impl Iterator<Item = WrittenCrossing<'m>> {
         let components = model.components();
-        let mut owner = move |module: &'m str| owner_of(model, module);
-        self.configurations()
-            .flat_map(|(bound, sites)| {
-                sites.flat_map(move |(used, imports)| {
-                    imports.iter().map(move |import| (bound, used, import))
+        self.configurations().flat_map(move |(bound, sites)| {
+            let unique = Self::unique_binding(bound);
+            sites
+                .flat_map(move |(used, imports)| imports.iter().map(move |import| (used, import)))
+                .filter_map(move |(used, import)| {
+                    let from = owner_of(model, import.source_module())?;
+                    let to = owner_of(model, import.target_module())?;
+                    let route = route(
+                        used,
+                        import.target_module(),
+                        bound,
+                        to,
+                        |module| owner_of(model, module),
+                        &unique,
+                    )?;
+                    Some(WrittenCrossing {
+                        owned: OwnedImport {
+                            import,
+                            source: components.get(from)?,
+                            target: components.get(to)?,
+                        },
+                        route,
+                    })
                 })
-            })
-            .filter_map(move |(bound, used, import)| {
-                let from = owner(import.source_module())?;
-                let to = owner(import.target_module())?;
-                let route = route(used, import.target_module(), bound, to, &mut owner)?;
-                Some(WrittenCrossing {
-                    owned: OwnedImport {
-                        import,
-                        source: components.get(from)?,
-                        target: components.get(to)?,
-                    },
-                    route,
-                })
-            })
+        })
     }
 
     /// At least one local written site lacks a unique component at one end.
@@ -136,7 +143,8 @@ fn route<'m>(
     at: &str,
     bound: &'m [Binding],
     target: ComponentId,
-    owner: &mut impl FnMut(&'m str) -> Option<ComponentId>,
+    owner: impl Fn(&'m str) -> Option<ComponentId>,
+    unique: &impl Fn(&Binding) -> bool,
 ) -> Option<WrittenRoute<'m>> {
     match used {
         Use::Entry {
@@ -146,9 +154,11 @@ fn route<'m>(
             prefix,
             ..
         } => {
-            let matching = bindings(bound, identity).iter().filter(|entry| {
-                entry.module == *module && Some(entry.name.as_str()) == name.as_deref()
-            });
+            let matching = DoorInventory::bindings(bound, identity)
+                .iter()
+                .filter(|entry| {
+                    entry.module == *module && Some(entry.name.as_str()) == name.as_deref()
+                });
             Some(WrittenRoute::Entry {
                 module,
                 name: name.as_deref(),
@@ -161,14 +171,26 @@ fn route<'m>(
             module,
             facade,
             owner: identity,
+            name,
             callable,
             member,
+            field,
             implementation,
             ..
         } => {
             let entries = identity
                 .as_deref()
-                .map_or(&[][..], |id| bindings(bound, id));
+                .map_or(&[][..], |id| DoorInventory::bindings(bound, id));
+            if *field
+                && (implementation.is_some()
+                    || facade.is_some()
+                    || !entries.iter().any(|b| b.module == at && b.name == *name)
+                    || entries.iter().any(|entry| !unique(entry)))
+            {
+                return Some(WrittenRoute::Unresolved(
+                    UnresolvedCause::UnresolvedOperation,
+                ));
+            }
             if module.as_deref() != Some(at) {
                 (module.as_deref().and_then(owner) != Some(target))
                     .then_some(WrittenRoute::Implementation(entries))
@@ -176,6 +198,7 @@ fn route<'m>(
                 Some(WrittenRoute::Operation {
                     facade: facade.as_deref(),
                     bindings: entries,
+                    field: *field,
                     member: member.as_deref().filter(|name| {
                         !name.is_empty()
                             && !callable.is_empty()
@@ -192,12 +215,6 @@ fn route<'m>(
         Use::Unresolved(cause) => Some(WrittenRoute::Unresolved(*cause)),
         Use::External { .. } | Use::Publication { .. } => None,
     }
-}
-
-fn bindings<'m>(bound: &'m [Binding], identity: &str) -> &'m [Binding] {
-    let start = bound.partition_point(|entry| entry.identity.as_str() < identity);
-    let end = bound.partition_point(|entry| entry.identity.as_str() <= identity);
-    bound.get(start..end).unwrap_or_default()
 }
 
 #[cfg(test)]

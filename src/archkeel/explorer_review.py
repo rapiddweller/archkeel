@@ -34,7 +34,7 @@ from .explorer_review_budget import (
 )
 from .explorer_review_identity import review_identity
 from .explorer_review_sites import _collect_sites, _interface_evidence, _Sites
-from .explorer_source import Row, _number, _text
+from .explorer_source import Row, _Direction, _number, _text
 from .explorer_verdict import _has_table
 from .explorer_verification import _scoped_gaps
 
@@ -171,14 +171,18 @@ class _ReviewScope:
     consumer: str
     provider: str
     component: str
-    direction: str
+    direction: _Direction | None
     scope_only: bool
     interface_operation: str
     compact: bool
 
     @property
     def direction_label(self) -> str:
-        return self.direction or ("both" if self.component else "")
+        return (
+            self.direction.value
+            if self.direction is not None
+            else (_Direction.BOTH.value if self.component else "")
+        )
 
 
 def _scoped_findings(
@@ -266,7 +270,13 @@ def _review_scope_data(
         ac_index,
         compact=selection.compact,
     )
-    targets = {provider} if provider else {component} if component and direction != "out" else set()
+    targets = (
+        {provider}
+        if provider
+        else {component}
+        if component and direction is not _Direction.OUTBOUND
+        else set()
+    )
     if not targets:
         targets = {str(g["provider"]) for g in grants if g.get("provider")}
     base: Row = (
@@ -364,9 +374,11 @@ def _relationship_review(
     coverage: Row | None,
 ) -> Row:
     consumer, provider = _selector(args, "consumer"), _selector(args, "provider")
-    component, direction = _selector(args, "component"), _text(args, "direction", "")
-    if direction not in {"", "both", "in", "out"}:
-        raise ValueError("invalid direction: expected '', 'both', 'in', or 'out'")
+    component, raw_direction = _selector(args, "component"), _text(args, "direction", "")
+    try:
+        direction = _Direction(raw_direction) if raw_direction else None
+    except ValueError:
+        raise ValueError("invalid direction: expected '', 'both', 'in', or 'out'") from None
     scope_only, cursor = _bool_arg(args, "scope_only"), _text(args, "cursor", "")
     interface_operation = _text(args, "interface_operation", "")
     if interface_operation and (
@@ -440,7 +452,7 @@ def _relationship_review(
             "consumer": consumer,
             "provider": provider,
             "component": component,
-            "direction": direction,
+            "direction": raw_direction,
             "scope_only": scope_only,
             "interface_operation": interface_operation,
             "compact": compact,

@@ -16,7 +16,7 @@ use archkeel_model::{Cause, Model, PremiseKind, Reason, UsedPremise};
 use crate::verdict::Decision;
 use crate::verdict::ScopeComplete;
 use crate::violation::{Check, Violation};
-use crate::window_approval::{WindowApprovals, WindowDecision};
+use crate::{RulePremise, WindowApprovals, WindowDecision};
 
 /// The result of a rule, a part or a system, ordered by strength of finding.
 #[derive(
@@ -35,7 +35,7 @@ use crate::window_approval::{WindowApprovals, WindowDecision};
 pub enum Conformity {
     /// Conformity is proven in the checked scope.
     Pass,
-    /// Conformity holds under an approved window.
+    /// Conformity holds under an approved premise.
     ConditionalPass,
     /// The evidence is not enough for a verdict.
     Unknown,
@@ -74,16 +74,6 @@ pub struct RuleResult {
     premises: Vec<RulePremise>,
     windows: Vec<String>,
     holds: Vec<Reason>,
-}
-
-/// A premise on which a passing rule rests.
-pub enum RulePremise {
-    /// A declaration that eval applies to the check.
-    Declared(UsedPremise),
-    /// A window approved in the contract.
-    Approved(WindowDecision),
-    /// An exact lexical owner actually exempted by the architect for this construct.
-    ExactSource(String),
 }
 
 impl RuleResult {
@@ -366,9 +356,15 @@ pub(crate) fn decide(
     result.add_holds(evidence.holds);
     result.add_holds(tree_hold.cloned());
     result.add_holds(test_scope.cloned());
+    let (missing, users) =
+        crate::premises::reviewed(id, evidence.premises, &approvals.external_users);
     let mut result = result
-        .with_declared(evidence.premises)
+        .with_declared(missing)
         .linked(approvals, evidence.windows);
+    if result.can_pass() && !users.is_empty() {
+        result.conformity = result.conformity.under_premise();
+        result.premises.extend(users);
+    }
     if result.can_pass() && !evidence.exceptions.is_empty() {
         result.conformity = result.conformity.under_premise();
         for owner in evidence.exceptions {
@@ -394,8 +390,6 @@ pub(crate) fn decide(
 #[cfg(test)]
 #[test]
 fn an_open_window_keeps_independent_verdicts_and_holds() {
-    use archkeel_model::PremiseKind;
-
     let result = |conformity| {
         RuleResult::new(conformity).with_declared(vec![UsedPremise {
             kind: PremiseKind::TrojanHorseReach,
@@ -425,8 +419,6 @@ fn an_open_window_keeps_independent_verdicts_and_holds() {
 #[test]
 fn an_approved_window_can_make_a_conditional_pass() {
     use archkeel_contract::DecidedBy;
-    use archkeel_model::PremiseKind;
-
     let approval = WindowDecision {
         premise_id: "P-approved".to_owned(),
         decided_by: DecidedBy::Architect,

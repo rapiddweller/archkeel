@@ -9,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
 
+import pytest
+
 from archkeel.cli import core_explorer_http as http
 from archkeel.explorer_map import MapScopePages
 
@@ -36,8 +38,9 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypa
 
     monkeypatch.setattr(http, "MapScopePages", delayed_cache)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        swap = pool.submit(state.run_rescan)
+        swap = pool.submit(http.run_rescan, state)
         assert constructing.wait(5)
+        assert http.run_rescan(state) is None
 
         def read_current():
             reading.set()
@@ -56,3 +59,20 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypa
     assert pages._layers(new_db)["part:shell"] == ["B", "A"]
     old_db.close()
     new_db.close()
+
+
+def test_failed_rescan_releases_locks_and_keeps_snapshot(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(http, "_ROUTES", {})
+    old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
+    state = http._ExplorerState(old, tmp_path)
+
+    def fail():
+        raise OSError("publication failed")
+
+    state.set_rescan(fail, ())
+    with pytest.raises(OSError, match="publication failed"):
+        http.run_rescan(state)
+    assert state.snapshot == old
+    assert not state.write_lock.locked()
+    state.set_rescan(lambda: (new, ()), ())
+    assert http.run_rescan(state) == "new"

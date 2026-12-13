@@ -240,7 +240,7 @@ def test_other_part_definition_does_not_close_provider_plan(db):
         (key, "pkg.mod.run", "function", module, json.dumps(body)),
     )
     components = {"component:provider": {"name": "provider", "planned_public": ["pkg.mod:run"]}}
-    planned = _collect_planned(db, components, {}, [], "", "provider", "", "", True)
+    planned = _collect_planned(db, components, {}, [], "", "provider", "", None, True)
     assert len(planned) == 1
     assert planned[0]["condition"] == "planned_unobserved"
     assert planned[0]["observed_implementation"] is None

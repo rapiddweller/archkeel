@@ -264,18 +264,26 @@ def test_missing_import_cites_its_own_site(release_core: Path, tmp_path: Path) -
         ("export function clear() { delete (window.name as any); }", False),
     ],
 )
-def test_only_measured_browser_members_separate_written_cycles(
+def test_only_measured_browser_members_separate_written_dependencies(
     release_core: Path, tmp_path: Path, code: str, measured: bool
 ) -> None:
     root = project(
         tmp_path,
         TYPESCRIPT,
         {"src/a/x.ts": code + "\n"},
-        extra_rules=({"id": "CYCLES", "kind": "no_component_cycles"},),
+        extra_rules=(
+            {"id": "CYCLES", "kind": "no_component_cycles"},
+            {"id": "REQUIRES", "kind": "complete_requires"},
+            {"id": "INTERFACE", "kind": "interface_boundary"},
+        ),
     )
     frame = verdict(release_core, root)["frame"]
     assert frame["rules"]["A-NO-B"][1] == "UNKNOWN"
-    assert frame["rules"]["CYCLES"][1] == ("PASS" if measured else "UNKNOWN")
+    for check in ("CYCLES", "REQUIRES", "INTERFACE"):
+        assert frame["rules"][check][1] == ("PASS" if measured else "UNKNOWN"), (
+            check,
+            frame["rules"],
+        )
     if measured:
         assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
         assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"complete": True, "count": 1}
@@ -283,6 +291,7 @@ def test_only_measured_browser_members_separate_written_cycles(
         assert window["window_kind"] == "typescript_runtime"
         assert window["runtime_site"]["path"] == "src/a/x.ts"
         assert "exact_operation" in window["runtime_site"]["witness"]
-        assert frame["rule_windows"]["CYCLES"]["ids"] == [window["id"]]
+        for check in ("CYCLES", "REQUIRES", "INTERFACE"):
+            assert frame["rule_windows"][check]["ids"] == [window["id"]]
         [site] = window["evidence"]
         assert frame["locations"][site]["line"] == 1

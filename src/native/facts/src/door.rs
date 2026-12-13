@@ -98,6 +98,8 @@ pub enum Use {
         callable: String,
         /// Name of the selected item when the compiler proves it belongs to the owner.
         member: Option<String>,
+        /// The compiler selected a field on this owner.
+        field: bool,
         /// A written path has not already checked the nominal owner.
         nominal: bool,
         /// Scan module that supplies the implementation.

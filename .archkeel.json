@@ -617,6 +617,11 @@
           "rationale": "Studio uses this operation through the local HTTP server (AD-3632)."
         },
         {
+          "symbol": "archkeel.cli.core_explorer_http:run_rescan",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP POST /api/v1/contract/rescan (studio-http.rescan, OD-5)",
+          "rationale": "Studio requests a new snapshot through the HTTP handler (AD-3632)."
+        },
+        {
           "symbol": "archkeel.explorer_stories:read_story",
           "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/stories?id=… (studio-http.story, OD-5)",
           "rationale": "Studio uses this operation through the local HTTP server (AD-3632)."
