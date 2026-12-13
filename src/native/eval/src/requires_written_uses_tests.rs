@@ -4,6 +4,9 @@
 
 use super::*;
 
+#[path = "requires_grant_isolation_tests.rs"]
+mod grant_isolation;
+
 fn order_entry(entry_evidence: &str, resolved: bool) -> Site {
     Site {
         source: "native.consumer".into(),
