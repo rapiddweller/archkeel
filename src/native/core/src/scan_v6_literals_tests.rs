@@ -209,25 +209,26 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
                     "the import has no proven unique binding or origin"
                 );
             }
-            if expected == "PASS" {
-                assert_eq!(entry["verdict"], "covered");
-                check_alias_import(name, &definition, "Other", "FAIL", facade);
+            if expected != "PASS" {
+                continue;
+            }
+            assert_eq!(entry["verdict"], "covered");
+            check_alias_import(name, &definition, "Other", "FAIL", facade);
+            check_alias_import(
+                name,
+                &definition,
+                "Element\nElement.other()",
+                "FAIL",
+                facade,
+            );
+            if facade {
                 check_alias_import(
                     name,
                     &definition,
-                    "Element\nElement.other()",
+                    "Element\nfrom shop.provider.origin import Element as Private",
                     "FAIL",
-                    facade,
+                    true,
                 );
-                if facade {
-                    check_alias_import(
-                        name,
-                        &definition,
-                        "Element\nfrom shop.provider.origin import Element as Private",
-                        "FAIL",
-                        true,
-                    );
-                }
             }
         }
     }

@@ -98,20 +98,21 @@ impl Facts {
             while let Some(at) = covered.next_if(|at| at.pos() <= node.pos()) {
                 end = Some(end.map_or(at.end(), |old| std::cmp::max(old, at.end())));
             }
-            if end.is_none_or(|end| end < node.end()) {
-                let (kind, operation, exact) = match (self.host, read.access) {
-                    (Host::Project, Access::Plain) => (EffectKind::GlobalRead, node, false),
-                    (Host::Project, Access::Browser) => {
-                        (EffectKind::GlobalRead, read.operation, measured)
-                    }
-                    _ => (page, node, false),
-                };
-                self.observations.push(Effect {
-                    kind,
-                    operation: describe_operation(operation)?,
-                    exact,
-                });
+            if end.is_some_and(|end| end >= node.end()) {
+                continue;
             }
+            let (kind, operation, exact) = match (self.host, read.access) {
+                (Host::Project, Access::Plain) => (EffectKind::GlobalRead, node, false),
+                (Host::Project, Access::Browser) => {
+                    (EffectKind::GlobalRead, read.operation, measured)
+                }
+                _ => (page, node, false),
+            };
+            self.observations.push(Effect {
+                kind,
+                operation: describe_operation(operation)?,
+                exact,
+            });
         }
         Ok(self.observations)
     }
