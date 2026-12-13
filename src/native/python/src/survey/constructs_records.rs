@@ -151,6 +151,18 @@ impl<'a> Records<'a> {
         }
     }
 
+    pub(super) fn count(&self) -> usize {
+        self.records.len()
+    }
+
+    pub(super) fn recorded_since(&self, start: usize, node: &impl Ranged, kind: &str) -> bool {
+        let id = self.site_id("CONSTRUCT", &self.module.location(node), kind);
+        self.records
+            .iter()
+            .skip(start)
+            .any(|record| record.fact_id().as_str() == id)
+    }
+
     pub(super) fn record(
         &mut self,
         node: &impl Ranged,

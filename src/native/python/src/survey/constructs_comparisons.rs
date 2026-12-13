@@ -6,9 +6,7 @@
 
 use archkeel_facts::vocab::ConstructForm;
 use archkeel_facts::ConstructFact;
-use ruff_python_ast::{
-    CmpOp, Expr, ExprCompare, ExprName, InterpolatedStringElement, Stmt, UnaryOp,
-};
+use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt, UnaryOp};
 use ruff_text_size::Ranged;
 
 use super::super::walk::Walk;
@@ -79,36 +77,40 @@ fn known_non_binding(expr: &Expr) -> bool {
         || matches!(expr, Expr::Attribute(attr) if matches!(&*attr.value, Expr::Call(_)))
 }
 
-fn assignment(stmt: &Stmt) -> Option<(&ExprName, &Expr)> {
+fn assignment(stmt: &Stmt) -> Option<(&[Expr], &Expr)> {
     match stmt {
-        Stmt::Assign(assign) => match assign.targets.as_slice() {
-            [Expr::Name(target)] => Some((target, &assign.value)),
-            _ => None,
-        },
-        Stmt::AnnAssign(assign) => match (&*assign.target, assign.value.as_deref()) {
-            (Expr::Name(target), Some(value)) => Some((target, value)),
-            _ => None,
-        },
+        Stmt::Assign(assign) => Some((&assign.targets, &assign.value)),
+        Stmt::AnnAssign(assign) => assign
+            .value
+            .as_deref()
+            .map(|value| (std::slice::from_ref(&*assign.target), value)),
         _ => None,
     }
 }
 
 impl Walk<'_> {
     pub(super) fn dictionary_rebinding_call(&self, stmt: &Stmt) -> bool {
-        let Some((target, value)) = assignment(stmt) else {
+        let Some((targets, value)) = assignment(stmt) else {
             return false;
         };
         matches!(value, Expr::Call(call) if !self.dictionary_lookup(&call.func))
-            && self
-                .dispatch_tables
-                .contains(&(self.rows.owner.clone(), target.id.to_string()))
+            && targets.iter().any(|target| {
+                matches!(target, Expr::Name(name)
+                if self.dispatch_tables.contains(&(self.rows.owner.clone(), name.id.to_string())))
+            })
     }
 
     pub(super) fn dictionary_dispatch(&mut self, stmt: &Stmt) {
-        if let Some((target, value)) = assignment(stmt) {
+        let Some((targets, value)) = assignment(stmt) else {
+            return;
+        };
+        let table = matches!(value, Expr::Dict(_) if literal_member(value));
+        let result = self.dictionary_lookup(value);
+        for target in targets {
+            let Expr::Name(target) = target else {
+                continue;
+            };
             let key = (self.rows.owner.clone(), target.id.to_string());
-            let table = matches!(value, Expr::Dict(_) if literal_member(value));
-            let result = self.dictionary_lookup(value);
             self.dispatch_tables.remove(&key);
             self.dispatch_results.remove(&key);
             if table {

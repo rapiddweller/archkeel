@@ -31,4 +31,5 @@ The survey reads branch conditions and assignment values before it changes the b
 The Python collector and `tests/test_cli_python_profile_limits.py` exercise the boundary and
 `tests/test_cli_python_string_dispatch.py` checks dictionary dispatch. The collector does not
 execute Python or establish arbitrary run-time value flow. Conditional rebinding can still hide
-dispatch; `docs/known-limits.md` records the probe. This decision does not change TypeScript.
+dispatch. An unrelated local binding can hide a module-level table. `docs/known-limits.md`
+records both probes. This decision does not change TypeScript.

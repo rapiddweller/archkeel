@@ -286,15 +286,17 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
-    fn branch<'a>(&mut self, expr: &'a Expr) {
+    fn branch(&mut self, expr: &Expr) {
         let prior = self.dispatch_condition.replace((expr.range(), false));
+        let start = self.rows.count();
         self.visit_expr(expr);
-        let direct_call = matches!(expr, Expr::Call(call) if self.dictionary_lookup(&call.func));
         if self
             .dispatch_condition
             .take()
             .is_some_and(|(_, found)| found)
-            && !direct_call
+            && !self
+                .rows
+                .recorded_since(start, expr, Construct::StringLiteralCompare.word())
         {
             self.dictionary_site(expr);
         }

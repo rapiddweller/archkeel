@@ -42,6 +42,14 @@ from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
             "    handler = table[value]\n    return handler()\n"
         ),
         'def dispatch(k):\n    t: dict = {"a": int}\n    return t[k]()\n',
+        'def dispatch(k):\n    t = unused = {"a": int}\n    return t[k]()\n',
+        'def dispatch(k):\n    t = unused = {"a": int}\n    return unused[k]()\n',
+        'def dispatch(k):\n    t = {"a": int}\n    t = unused = t[k]\n    return unused()\n',
+        'def dispatch(k):\n    t = {"a": "b"}\n    if t[k] == "b": return 1\n    return 0\n',
+        (
+            'def dispatch(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    if handler(): return 1\n    return 0\n"
+        ),
         'def dispatch(k):\n    t = {"a": 0, 1: 1}\n    if t[k]: return 1\n    return 0\n',
         'def dispatch(k):\n    t = {"a": 0, 1: 1}\n    if t[f"{k}"]: return 1\n    return 0\n',
         (
@@ -95,6 +103,10 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
         (
             'def use(value):\n    table = {"a": 1}\n    table: dict = {1: 1}\n'
             "    if table.get(value): return 1\n"
+        ),
+        (
+            'def use(value):\n    table = {"a": 1}\n    table = unused = {1: 1}\n'
+            "    if unused.get(value): return 1\n"
         ),
         pytest.param(
             'def use(value):\n    table = {"a": 1}\n'
@@ -163,6 +175,19 @@ def test_dictionary_dispatch_after_conditional_rebinding(
         "    if flag:\n        table = {1: 1}\n"
         "    result = table.get(value)\n    if result: return 1\n    return 0\n"
     )
+    compile(source, "counterexample.py", "exec")
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] in {"FAIL", "UNKNOWN"}
+
+
+@pytest.mark.xfail(strict=True, reason="Module bindings use a module-wide binder count")
+def test_module_dispatch_with_an_unrelated_local_binding(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = 'table = {"a": int}\ndef unrelated(table): pass\ndef dispatch(k): return table[k]()\n'
     compile(source, "counterexample.py", "exec")
     rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
     result = scanned(
