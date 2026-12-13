@@ -1,4 +1,4 @@
-# ArchKeel 5.0
+<h1><img src="docs/assets/archkeel-mark.svg" alt="" height="28" align="absmiddle"> ArchKeel</h1>
 
 **Architecture verification and compiler-backed code intelligence for coding agents and developers.**
 ArchKeel checks source code against your architecture contract. It shows which line crosses a boundary
@@ -14,7 +14,7 @@ Teal lines show inbound imports. Orange lines show outbound imports.*
 
 ## Quick start
 
-Try ArchKeel on this repository. Use a Git checkout of the 5.0 development line, Python 3.11+,
+Try ArchKeel on this repository. Use a Git checkout of `main`, Python 3.11+,
 [uv](https://docs.astral.sh/uv/), Make, Rust with Cargo, Node.js and npm.
 Node.js builds the Studio UI. The installed analyzer does not need it.
 
