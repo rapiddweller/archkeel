@@ -207,7 +207,8 @@ export function useWorkspace({
   const design = useDesignData({
     artifact: kind, mode, response, scope, tree: mode === "design" ? activeTree : designTree, treeError, view, revision, contractSnapshot,
     exploreOwner: relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined),
-    evaluated: !observedOnly ? verificationSummary?.contractRevision ?? null : null, contractIssues, interfaceProvider,
+    verificationSummary, contractIssues, interfaceProvider,
+    contractFailed: contractFailed || checkedRevision === null || (!verification.head && !!verification.error),
   });
   const { contents, levels } = useMapContents(response, selection);
   const relationships = useMemo(() => contents ? relationshipOptions(contents, kind) : [], [contents, kind]);

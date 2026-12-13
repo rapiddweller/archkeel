@@ -18,15 +18,20 @@ export type MapNode = CardNode | GroupNode;
 type Actions = Pick<WhiteboardProps, "onOpen" | "onSelect" | "onSelectBundle">;
 export const NodeActions = createContext<Actions | null>(null);
 
-function useItemKeys(item: StudioItem) {
+function useItemActions(item: StudioItem) {
   const actions = useContext(NodeActions);
-  return (event: KeyboardEvent<HTMLButtonElement>) => {
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     event.stopPropagation();
     if (event.key === "Enter") actions?.onOpen(item);
     else actions?.onSelect(item);
-  };
+  }
+  const title = item.kind === "component" ? `${itemName(item)} · Click to inspect. Double-click or press Enter to open.`
+    : `Open ${item.path ?? itemName(item)} · Shift-click or Space to select`;
+  const open = item.kind === "component" && <button type="button" className="ak-card-open nodrag nopan"
+    aria-label={`Open ${itemName(item)}`} onClick={event => { event.stopPropagation(); actions?.onOpen(item); }}>Open</button>;
+  return { onKeyDown, title, open };
 }
 
 function CardHandles({ vertical = false }: { vertical?: boolean }) {
@@ -89,7 +94,7 @@ function MapCard({ parentId, data: { item, observed, vertical, outside, internal
 
 export function ItemCard({ item, observed, outside, selected, vertical, internal, label, grouped, onClick }:
   CardNode["data"] & { selected?: boolean; grouped?: boolean; onClick?: React.MouseEventHandler<HTMLButtonElement> }) {
-  const onKeyDown = useItemKeys(item);
+  const { onKeyDown, title, open } = useItemActions(item);
   const memberId = useId();
   const fileCard = onClick && !item.module;
   const folder = !grouped && !onClick && item.kind === "module" ? folderPath(item) : undefined;
@@ -107,7 +112,7 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
   return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? classifierLabel(item) : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     {!onClick && <CardHandles vertical={vertical} />}
     <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button" aria-label={`${name}, ${classifierLabel(item)}`} aria-describedby={classCard || metrics ? memberId : undefined}
-      aria-pressed={selected} title={`Open ${item.path ?? name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
+      aria-pressed={selected} title={title} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className={fileCard ? "ak-wb-name ak-inventory-name" : "ak-wb-name"}>{label ?? name}</strong>
       {folder && <span className="ak-file-location" title={folder}>{folder}</span>}
@@ -124,26 +129,28 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
       {details.length > 0 && <span title={compartmentTitle}
         className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
         {details.join(" · ")}
-        {!!names?.length && <span className="ak-public-preview" title={names.map(name => name.display_name).join(" · ")}>
-          {names.map(name => <code key={name.identity}>{name.display_name}</code>)}
+        {!!names?.length && <span className="ak-public-preview">
+          {names.map(name => <code key={name.identity} title={name.display_name}>{name.display_name}</code>)}
         </span>}
       </span>}
     </button>
+    {component && open}
     {internal && <InternalRelations bundles={internal} />}
   </div>;
 }
 
 function GroupCard({ data: { item, observed, vertical, count, countLabel, layer, internal }, selected }: NodeProps<GroupNode>) {
-  const onKeyDown = useItemKeys(item);
+  const { onKeyDown, title, open } = useItemActions(item);
   const name = itemName(item);
   return <div className={`ak-wb-group${layer ? " ak-wb-layer" : ""}`}>
     <CardHandles vertical={vertical} />
     <div className="ak-wb-group-head">
       <button className="ak-wb-group-name" type="button" aria-label={`${name}, ${item.kind}`}
-        aria-pressed={selected} title={`Open ${item.path ?? name} · Shift-click or Space to select`} onKeyDown={onKeyDown}>
+        aria-pressed={selected} title={title} onKeyDown={onKeyDown}>
         <span className="ak-wb-stereotype">{cardKind(item, observed)}</span>
         <strong className="ak-wb-name">{item.kind === "directory" ? item.path ?? name : name}</strong>
       </button>
+      {open}
       <div className="ak-wb-group-tools">
         <span>{countLabel} › {count.toLocaleString()}</span>
         {layer && <span>{layer.publicCount.toLocaleString()} {observed ? "observed pub" : "declared public"} in total</span>}

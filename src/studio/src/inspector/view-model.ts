@@ -105,7 +105,7 @@ export function sectionState(input: {
   if (input.count === null) return { label: "Unknown", reason: "The count is not published." };
   if (input.hasMore) return { label: "Unknown", reason: "More pages are available." };
   if (input.reason) return { label: "Unknown", reason: input.reason };
-  if (!input.complete) return { label: "Unknown", reason: "Coverage is incomplete or not published." };
+  if (!input.complete) return { label: "Unknown", reason: null };
   if (input.count === 0) return { label: "None (confirmed)", reason: null };
   return { label: "Available", reason: null };
 }

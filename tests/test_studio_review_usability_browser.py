@@ -55,6 +55,9 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
                 ' [data-review-section="boundary"]\') !== null',
                 timeout=15,
             )
+            page.evaluate(
+                "document.querySelector('[data-review-section=boundary] summary').click()"
+            )
             boundary_text = page.evaluate(
                 "document.querySelector('#selection-details"
                 ' [data-review-section="boundary"]\').innerText'

@@ -133,10 +133,12 @@ li > .ak-inventory-open span { margin-left: 4px; }
 }
 
 .ak-wb .ak-wb-card[data-component-card] { border-radius: 9px; }
-.ak-wb .ak-wb-group { border: 1.5px solid var(--wb-control-border); border-radius: 10px; background: transparent; }
+.ak-card-open { font-size: 12px; min-height: 28px; padding: 3px 7px; }
+.ak-wb-card > .ak-card-open { position: absolute; inset: 3px 6px auto auto; }
+.ak-wb .ak-wb-group { border: 1.5px solid var(--wb-control-border); border-radius: 10px; }
 .ak-wb .ak-wb-group-head { border-bottom: 1px solid var(--wb-divider); border-radius: 9px 9px 0 0; }
 .ak-public-preview { display: grid; margin-top: 5px; gap: 2px; color: var(--wb-focus); }
-.ak-public-preview code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.ak-public-preview code { min-width: 0; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: left; }
 .ak-inventory .ak-package-boundary { background: transparent; border-color: var(--wb-control-border); margin-block: 0 24px; }
 .ak-inventory-section:has(.ak-card-stack) { border: 1px solid var(--wb-control-border); border-radius: 10px; padding: 18px; }
 .ak-package-boundary .ak-inventory-section { border: none; padding: 0; }

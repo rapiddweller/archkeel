@@ -101,6 +101,12 @@ def test_real_target_in_chrome(tmp_path: Path, release_core: Path, name: str) ->
                 page.select_map_card(
                     "document.querySelector('[data-id=\"component:store\"] button')"
                 )
+                surface = (
+                    "[...document.querySelectorAll('.inspector summary')]"
+                    ".find(s => s.textContent === 'Declared public surface (1)')"
+                )
+                page.wait(f"!!{surface}")
+                page.evaluate(f"{surface}.click()")
                 page.wait(
                     "document.querySelector('#selection-details').innerText"
                     ".includes('shop.store:save')"

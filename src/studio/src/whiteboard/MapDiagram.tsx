@@ -163,7 +163,13 @@ function Diagram({
     className: reading && node.id === focusId ? "ak-focus-card" : highlighted && node.type !== "scopeGroup" && !highlighted.has(node.id) ? "ak-wb-context-card" : undefined,
   })), [focusId, highlighted, nodes, reading, selectedId]);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
-  const inspect = useCallback((line: EdgeBundle) => setPreviewId(bundleId(line)), []);
+  // The Inspector can cover the second click or move the card when the map refocuses.
+  const pendingClick = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pendingClick.current), [key, facet, selectedId]);
+  const inspect = useCallback((line: EdgeBundle) => {
+    clearTimeout(pendingClick.current);
+    setPreviewId(bundleId(line));
+  }, []);
   function closePreview() {
     setPreviewId(null);
     if (previewId) document.querySelector<SVGGElement>(`.react-flow__edge[data-id="${CSS.escape(previewId)}"]`)?.focus();
@@ -227,16 +233,19 @@ function Diagram({
       zIndexMode="manual"
       minZoom={0.06} maxZoom={2.5} zoomOnDoubleClick={false}
       onNodeClick={(event, node) => {
+        clearTimeout(pendingClick.current);
         setPreviewId(null);
-        if (event.shiftKey || event.metaKey || event.ctrlKey) onSelect(node.data.item);
-        else onOpen(node.data.item);
+        const { item } = node.data;
+        if (event.shiftKey || event.metaKey || event.ctrlKey) onSelect(item);
+        else if (item.kind !== "component") onOpen(item);
+        else if (event.detail < 2) pendingClick.current = setTimeout(() => onSelect(item), 300);
       }}
-      onNodeDoubleClick={(_, node) => onOpen(node.data.item)}
+      onNodeDoubleClick={(_, node) => { clearTimeout(pendingClick.current); onOpen(node.data.item); }}
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}
       onNodeDragStop={(_, node) => { if (neighborFocus === "all") onMove(layoutKey, node.id, node.position); }}
       onMoveEnd={(_, nextViewport) => { if (neighborFocus === "all") onViewportChange?.(nextViewport); }}
-      onPaneClick={() => { setPreviewId(null); onSelect(null); }}
+      onPaneClick={() => { clearTimeout(pendingClick.current); setPreviewId(null); onSelect(null); }}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
       {preview && <Panel position="top-right" className="ak-link-preview nodrag nopan nowheel">
         <section role="dialog" aria-label="Published relationship" onKeyDown={event => {

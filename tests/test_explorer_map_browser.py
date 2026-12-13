@@ -69,6 +69,13 @@ def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
                     "document.querySelector('#selection-details')?.textContent"
                     ".includes('Outgoing Import · observed, static × 1')"
                 )
+                inspector = "document.querySelector('.inspector')"
+                warning = "Unknown: Coverage is incomplete or not published."
+                assert page.evaluate(f"{inspector}.textContent").count(warning) == 1
+                page.evaluate(
+                    f"[...{inspector}.querySelectorAll('summary')]"
+                    ".find(s => s.textContent.startsWith('Observed imports')).click()"
+                )
                 page.evaluate(
                     "[...document.querySelectorAll('.inspector-connections > summary')]"
                     ".find(e => e.textContent.includes('Outgoing Import · observed, static'))"

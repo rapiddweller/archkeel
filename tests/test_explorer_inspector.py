@@ -86,3 +86,47 @@ assert.equal(new Set(groups.map(group => group.id)).size, 4);
 assert.equal(groupConnections([{ ...edge, kind: "new-kind" }])[0].label, "new-kind");
 """
     subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, check=True)
+
+
+def test_review_distinguishes_trimmed_grants_from_empty_grants() -> None:
+    script = r"""
+const assert = require('node:assert/strict');
+const { RelationshipReview } = require('./src/inspector/RelationshipReview.tsx');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+function render(truncated, drilldown) {
+  const data = { contract_grants: [], findings: [], coverage_gaps: [], observed_accesses: [],
+    known_targets: [], unresolved_sites: [], planned_declarations: [], migration_candidates: [],
+    verification_evidence_present: true, counts: { underlying_sites: 0, unresolved_sites: null },
+    condition_counts: { covered: 0, uncovered: 0, planned_unobserved: 0, undecided: 0 },
+    truncated, drilldown };
+  return renderToStaticMarkup(createElement(RelationshipReview,
+    { review: { status: 'ready', data } }));
+}
+const trimmed = render(true, { contract_grants: { returned: 0, total: 1 },
+  findings: { returned: 0, total: 119 } });
+assert.doesNotMatch(trimmed, /No declared requires grant|No Eval findings/);
+assert.match(trimmed, /0 of 1 shown/);
+assert.match(trimmed, /0 of 119 shown/);
+for (const drilldown of [undefined, { coverage_gaps: { returned: 0, total: 3 } }]) {
+  const partial = render(true, drilldown);
+  assert.doesNotMatch(partial, /No declared requires grant|No Eval findings|None in scope/);
+  assert.doesNotMatch(partial, /<ul[^>]*><\/ul>/);
+  assert.match(partial, /Planned declarations \(0 shown · total unknown\)/);
+  assert.match(partial, /Known targets \(0 shown · total unknown\)/);
+  assert.match(partial, /The total is unknown/);
+}
+assert.match(render(false), /No declared requires grant matches this scope/);
+const emptyFindings = render(true, { findings: { returned: 0, total: 0 } });
+assert.match(emptyFindings, /No Eval findings in this scope/);
+"""
+    studio = Path(__file__).resolve().parents[1] / "src/studio"
+    bundle = subprocess.run(
+        ["node_modules/.bin/esbuild", "--bundle", "--platform=node", "--packages=external"],
+        cwd=studio,
+        input=script,
+        text=True,
+        stdout=subprocess.PIPE,
+        check=True,
+    )
+    subprocess.run(["node"], cwd=studio, input=bundle.stdout, text=True, check=True)

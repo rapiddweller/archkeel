@@ -255,7 +255,7 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
             layer_open_buttons = page.evaluate(
                 """[...document.querySelectorAll('.ak-wb-group')]
                   .filter(g => g.querySelector('.ak-wb-stereotype')?.textContent?.includes('layer'))
-                  .map(g => [...g.querySelectorAll('.ak-wb-group-tools button')]
+                  .map(g => [...g.querySelectorAll('.ak-wb-group-head button')]
                     .filter(b => b.textContent.trim() === 'Open').length)"""
             )
             assert layer_open_buttons and all(count == 0 for count in layer_open_buttons), (
@@ -268,21 +268,27 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
                 "document.querySelector('.ak-uml-title')?.textContent.includes('native')",
                 timeout=20,
             )
-            # Design -> Explore preserves `native`, then root breadcrumb succeeds (P0-E).
+            modes = "[...document.querySelectorAll('.studio-mode .studio-control')]"
+            visible = modes + ".filter(b => b.offsetWidth).map(b => b.innerText)"
+            assert page.evaluate(visible) == ["Explore", "Design", "Scenarios"]
+            active = modes + ".filter(b => b.ariaPressed === 'true').map(b => b.id)"
+            assert page.evaluate(active) == ["mode-design"]
+            page.evaluate("document.getElementById('story').click()")
+            page.wait(f"{active}.join() === 'story'")
+            # Scenarios suspends the map. Wait for Explore to restore the snapshot tree.
             page.evaluate("document.getElementById('mode-explore').click()")
+            page.wait(READY, timeout=20)
             page.wait(
                 "document.querySelector('#scope-breadcrumbs')?.textContent.includes('native')",
                 timeout=20,
             )
-            root_crumb = page.evaluate(
-                """(() => {
-                  const first = document.querySelector('#scope-breadcrumbs button');
-                  const text = first?.textContent?.trim();
-                  first?.click();
-                  return text;
-                })()"""
-            )
-            assert root_crumb == "archkeel", root_crumb
+            assert page.evaluate(active) == ["mode-explore"]
+            _wait_crumbs(page, 3)
+            crumb = "document.querySelector('#scope-breadcrumbs button:last-of-type')"
+            assert page.evaluate(f"{crumb}.textContent") == "archkeel"
+            assert page.evaluate(f"getComputedStyle({crumb}).fontSize") == "14px"
+            assert page.evaluate(f"{crumb}.offsetHeight") >= 32
+            page.evaluate(f"{crumb}.click()")
             _wait_crumbs(page, 2)
             assert not page.evaluate("document.querySelector('.studio-error')?.textContent")
 

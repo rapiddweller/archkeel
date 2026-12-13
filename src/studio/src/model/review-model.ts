@@ -166,6 +166,8 @@ export interface InterfaceImplementation {
 }
 
 export interface ReviewResponse {
+  readonly drilldown?: Partial<Record<"contract_grants" | "findings" | "coverage_gaps" | "known_targets" | "planned_declarations",
+    { readonly total: number; readonly returned: number }>>;
   readonly coverage?: { complete: boolean | null; truncated: boolean | null } | null;
   readonly missing_topology_components?: readonly string[];
   readonly snapshot: string;
