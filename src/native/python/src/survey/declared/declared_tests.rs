@@ -21,7 +21,7 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
         &binders,
         &Bound::of(&module.tree.body),
         None,
-        (&mut EvidenceMap::new(), &Project::empty(), None),
+        (&mut EvidenceMap::new(), &Project::default(), None),
     )
     .records
 }
@@ -236,7 +236,7 @@ fn sites_of(text: &str) -> (Vec<Record<CallFact>>, usize) {
         &binders,
         &Bound::of(&module.tree.body),
         None,
-        (&mut evidence, &Project::empty(), None),
+        (&mut evidence, &Project::default(), None),
     );
     let none = std::collections::HashSet::new();
     let mut writes = ClassWrites::default();
@@ -246,7 +246,7 @@ fn sites_of(text: &str) -> (Vec<Record<CallFact>>, usize) {
             std::slice::from_ref(&module),
             std::slice::from_ref(&binders),
         ),
-        (std::slice::from_ref(&found), &Project::empty()),
+        (std::slice::from_ref(&found), &Project::default()),
         &[],
         (&none, &none),
         (&[], &none),
@@ -314,7 +314,7 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
         &binders,
         &Bound::of(&module.tree.body),
         None,
-        (&mut evidence, &Project::empty(), None),
+        (&mut evidence, &Project::default(), None),
     );
     let none = std::collections::HashSet::new();
     let mut writes = ClassWrites::default();
@@ -324,7 +324,7 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
             std::slice::from_ref(&module),
             std::slice::from_ref(&binders),
         ),
-        (std::slice::from_ref(&found), &Project::empty()),
+        (std::slice::from_ref(&found), &Project::default()),
         &[],
         (&none, &none),
         (&[], &none),

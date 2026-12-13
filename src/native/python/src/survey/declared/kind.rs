@@ -78,6 +78,7 @@ pub(super) struct Class<'a> {
 /// bind a name to a name of another admitted module (#2129). A class that a module decorates, binds
 /// twice or builds with a keyword is not in it, and neither is a module that a hazard or an escape
 /// withholds. A module that is no admitted module of the scan has no entry: its name gives no kind.
+#[derive(Default)]
 pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
     routes: HashMap<(String, String), (String, String)>,
@@ -91,14 +92,6 @@ const HOPS: usize = 8;
 const ROUNDS: usize = 16;
 
 impl Project {
-    pub(super) fn empty() -> Project {
-        Project {
-            classes: HashMap::new(),
-            routes: HashMap::new(),
-            plain_classes: HashSet::new(),
-        }
-    }
-
     pub(super) fn plain_class(&self, target: &str, writes: &ClassWrites) -> bool {
         self.plain_classes.contains(target)
             && !writes.can_write("__bases__")
@@ -127,9 +120,13 @@ pub(crate) fn project(
     modules: &[Module],
     binders: &[Binders],
     bounds: &[Bound],
+    plain_classes: HashSet<String>,
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Project {
-    let mut table = Project::empty();
+    let mut table = Project {
+        plain_classes,
+        ..Project::default()
+    };
     let names: HashSet<&str> = modules
         .iter()
         .enumerate()

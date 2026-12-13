@@ -32,10 +32,10 @@ pub(crate) struct ClassWrites {
     // Extracting a value can expose a class even when the mapping is unchanged.
     indirect_read: bool,
     any: bool,
-    /// A store through a namespace (`vars(x)[k]`, `x.__dict__[k]`, `sys.modules[k]`,
-    /// `globals()[k]`) or code run from a text: it can change any name of any module (AD-782).
-    /// The lazy annotations of #1523 do not read it: a class namespace is no such mapping.
-    namespace: bool,
+    /// An exposed namespace or a store through a computed key (AD-1640).
+    mapping: bool,
+    /// Eval checks the declared effects of code run from text separately (AD-1640).
+    runner: bool,
 }
 
 /// The methods of a mapping that change it.
@@ -57,13 +57,13 @@ impl ClassWrites {
     pub(super) fn add(&mut self, tree: &ModModule) {
         Walk(self).visit_body(&tree.body);
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
-        self.namespace |= imports_from(tree, "sys", "modules");
+        self.mapping |= imports_from(tree, "sys", "modules");
     }
 
     /// A local construction is usable only if the class has no executable
     /// hooks and a write through another name cannot change the result.
     pub(super) fn preserves_instance(&self, node: &ruff_python_ast::StmtClassDef) -> bool {
-        !self.namespace
+        !self.opens_namespace()
             && !self.indirect_read
             && self.reads.get(&node.name.id) == Some(&1)
             && ![
@@ -100,14 +100,18 @@ impl ClassWrites {
     pub(super) fn in_class(node: &ruff_python_ast::StmtClassDef) -> Self {
         let mut writes = Self::default();
         Walk(&mut writes).visit_body(&node.body);
-        writes.any |= writes.namespace;
+        writes.any = writes.opens_namespace();
         writes
     }
 
     /// True when code runs from a text or changes a module namespace (`globals()[k] = v`): any
     /// name of the module, a class among them, can get another value.
     pub(crate) fn opens_namespace(&self) -> bool {
-        self.any || self.namespace
+        self.any || self.mapping || self.runner
+    }
+
+    pub(super) fn can_replace_binding(&self, name: &str) -> bool {
+        self.mapping || self.can_write(name)
     }
 
     /// True when a class namespace can get `name` after the class statement.
@@ -167,7 +171,8 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 return;
             }
             // Any other use of a namespace can change it, and so can code run from a text.
-            _ if namespace(expr) || runner(expr) => self.0.namespace = true,
+            _ if namespace(expr) => self.0.mapping = true,
+            _ if runner(expr) => self.0.runner = true,
             Expr::Attribute(node) if node.ctx != ExprContext::Load => {
                 self.0.names.insert(node.attr.to_string());
             }
@@ -197,7 +202,7 @@ impl Walk<'_> {
                     Expr::StringLiteral(key) => {
                         self.0.names.insert(key.value.to_str().to_owned());
                     }
-                    _ => self.0.namespace = true,
+                    _ => self.0.mapping = true,
                 }
                 self.read(&node.value);
                 self.visit_expr(&node.slice);
