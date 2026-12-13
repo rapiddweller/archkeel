@@ -60,9 +60,51 @@ def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
     )
     assert review["contract_grants"][0]["uses"] == [{"type": "Item", "members": ["ok"]}]
     assert any(":uses:Item.secret" in str(f.get("observed_binding")) for f in review["findings"])
+    assert any(
+        f["cause"] == "dependency member access not granted"
+        and f["observed_binding"].endswith(":uses:Item.secret")
+        for f in review["findings"]
+    )
     secret = [s for s in review["observed_accesses"] if "secret" in str(s.get("binding"))]
     assert secret and all(
         s["condition"] == "uncovered" and s["finding_ids"] and s["causes"] for s in secret
     )
     ok = [s for s in review["observed_accesses"] if s.get("binding") == "app.provider.api:Item.ok"]
     assert ok and all(s["condition"] == "covered" for s in ok)
+
+
+def test_real_core_missing_port_keeps_its_distinct_cause(
+    tmp_path: Path, core_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "missing_port"
+    prov = node(
+        "provider",
+        provides=[
+            {
+                "id": "api",
+                "operations": [
+                    {"name": "allowed", "binding": "app.provider.api:allowed"},
+                    {"name": "missing", "binding": "app.provider.api:missing"},
+                ],
+            }
+        ],
+    )
+    make_repo(
+        root,
+        "from app.provider.api import missing\n",
+        "def allowed(): pass\ndef missing(): pass\n",
+        prov,
+        req(["api.allowed"]),
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    current, digests = fp() or (None, None)
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider"},
+        current=current,
+        digests=digests,
+    )
+    assert any(f["cause"] == "missing dependency port" for f in review["findings"])
+    assert all(f["cause"] != "dependency member access not granted" for f in review["findings"])

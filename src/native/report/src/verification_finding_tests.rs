@@ -86,12 +86,14 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
             has_grant: true,
+            denied_member: false,
             symbol: Some("refund".to_owned()),
         },
     );
     assert_eq!(granted["source_component"], "checkout");
     assert_eq!(granted["target_component"], "billing");
     assert_eq!(granted["observed_binding"], "billing.api:refund");
+    assert_eq!(granted["cause"], "missing dependency port");
     assert_eq!(granted["fact_ids"], json!(["IMP-1"]));
     assert_eq!(
         granted["contract_declaration"],
@@ -107,11 +109,35 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
             has_grant: false,
+            denied_member: false,
             symbol: None,
         },
     );
     assert_eq!(ungranted["observed_binding"], "billing.api");
     assert_eq!(ungranted["contract_declaration"], Value::Null);
+}
+
+#[test]
+fn finding_distinguishes_a_denied_member_from_a_missing_port() {
+    let finding = publish_finding(
+        "REQUIRES",
+        "complete_requires",
+        &archkeel_eval::Violation::Unrequired {
+            id: "VIO-MEMBER".to_owned(),
+            rule: "REQUIRES".to_owned(),
+            cited: sample_cited("checkout.app", "billing.api"),
+            source_component: "checkout".to_owned(),
+            target_component: "billing".to_owned(),
+            has_grant: true,
+            denied_member: true,
+            symbol: Some("uses:Invoice.total".to_owned()),
+        },
+    );
+    assert_eq!(finding["cause"], "dependency member access not granted");
+    assert_eq!(
+        finding["observed_binding"],
+        "billing.api:uses:Invoice.total"
+    );
 }
 
 #[test]
@@ -187,6 +213,7 @@ fn a_failing_member_without_a_site_keeps_fail_and_has_no_fact_id() {
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
             has_grant: true,
+            denied_member: false,
             symbol: Some("uses:Item.secret".to_owned()),
         },
     );

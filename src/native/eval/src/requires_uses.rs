@@ -185,7 +185,7 @@ fn check_symbol_edges(
                     reason,
                 );
             }
-            Permission::Denied(reason_sym) => {
+            Permission::Denied(reason_sym, denied_member) => {
                 violations.push(symbol_edge_violation(
                     rule_id,
                     symbols,
@@ -196,7 +196,7 @@ fn check_symbol_edges(
                         edge.fact_id.as_deref(),
                     ),
                     (source_comp, target_comp, req.is_some()),
-                    (member, reason_sym),
+                    (member, reason_sym, denied_member),
                 ));
             }
         }
@@ -223,7 +223,7 @@ fn resolve_member_target<'a, 'm>(
 enum Permission {
     Allowed,
     Ambiguous,
-    Denied(String),
+    Denied(String, bool),
 }
 
 enum UseMatch {
@@ -251,7 +251,7 @@ fn check_member_permission(
             aliases,
         ) {
             Some(true) => {
-                return Permission::Denied(format!("planned:{owner_short}.{member_short}"))
+                return Permission::Denied(format!("planned:{owner_short}.{member_short}"), false)
             }
             None => return Permission::Ambiguous,
             Some(false) => {}
@@ -286,7 +286,7 @@ fn check_member_permission(
         if ambiguous || through_match.is_none() {
             return Permission::Ambiguous;
         }
-        return Permission::Denied(format!("uses:{owner_short}.{member_short}"));
+        return Permission::Denied(format!("uses:{owner_short}.{member_short}"), true);
     }
     if member.kind == EntityKind::Attribute {
         let opaque_bindings = opaque_types
@@ -294,7 +294,7 @@ fn check_member_permission(
             .into_iter()
             .flatten();
         return match any_equivalent(aliases, opaque_bindings, &owner_entity.name) {
-            Some(true) => Permission::Denied(format!("opaque:{owner_short}.{member_short}")),
+            Some(true) => Permission::Denied(format!("opaque:{owner_short}.{member_short}"), false),
             None => Permission::Ambiguous,
             Some(false) => Permission::Allowed,
         };
@@ -307,7 +307,7 @@ fn symbol_edge_violation(
     symbols: &Symbols,
     (src_id, dst_id, ev, fact_id): (&str, &str, &[String], Option<&str>),
     (source_comp, target_comp, has_grant): (&Component, &Component, bool),
-    (member, symbol): (&SymbolEntity, String),
+    (member, symbol, denied_member): (&SymbolEntity, String, bool),
 ) -> Violation {
     let src_mod =
         entity_module_of(symbols, src_id).unwrap_or_else(|| source_comp.label().as_text());
@@ -337,6 +337,7 @@ fn symbol_edge_violation(
         source_component: source_comp.label().as_text().to_owned(),
         target_component: target_comp.label().as_text().to_owned(),
         has_grant,
+        denied_member,
         symbol: Some(symbol),
     }
 }

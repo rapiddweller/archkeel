@@ -282,6 +282,7 @@ fn direction_record(violation: &Violation) -> Value {
             target_component,
             has_grant,
             symbol,
+            ..
         } => import_record(
             [id, rule],
             cited,

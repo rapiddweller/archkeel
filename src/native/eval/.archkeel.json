@@ -1424,6 +1424,10 @@
               "type": "bool"
             },
             {
+              "name": "denied_member",
+              "type": "bool"
+            },
+            {
               "name": "symbol",
               "type": {
                 "optional": "text"

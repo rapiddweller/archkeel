@@ -251,6 +251,10 @@ pub(crate) fn requires(
                 source_component: crossing.source.label().as_text().to_owned(),
                 target_component: target.label().as_text().to_owned(),
                 has_grant,
+                denied_member: matches!(
+                    crossing.permission,
+                    crate::crossing::Permission::DeniedMember(..)
+                ),
                 symbol,
             }
         })
