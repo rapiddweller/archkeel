@@ -417,6 +417,9 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
 ) -> None:
     root = tmp_path / "repo"
     logic = python_project(root)
+    # The digest cache would hide the reads that this test counts.
+    monkeypatch.setattr(identity, "_DIGESTS", {})
+    monkeypatch.setattr(identity, "_POSIX", False)
     with ExitStack() as lease:
         digest = patch.object(identity, "_file_digest", wraps=identity._file_digest)
         reads = lease.enter_context(digest).call_args_list

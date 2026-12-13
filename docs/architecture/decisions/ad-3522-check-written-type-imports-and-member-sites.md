@@ -90,4 +90,6 @@ This is a body-wide test. It can hold a read before a later write. It does not f
 arbitrary value flow, containers or effects in called functions.
 
 The Orders matrix compares M-local-member with M-replaced-member. Both activate a type
-grant. Check REQUIRES-COMPLETE separately from the hygiene holds and the write window.
+grant. Check REQUIRES-COMPLETE separately from the hygiene holds. The write of
+M-replaced-member is on a fresh local instance, so it is own state and opens no window
+(AD-3647). Only REQUIRES-COMPLETE stays UNKNOWN.

@@ -263,7 +263,8 @@ def test_additive_fields_preserved_and_missing_contract_declaration_stays_none(
     # `component="billing"` matches when `target_component == "billing"` even without source.
     billing = query(snap, tmp_path, "findings", {"component": "billing"})
     assert billing["total"] == 2
-    assert query(snap, tmp_path, "findings", {"component": "other"})["total"] == 0
+    with pytest.raises(ValueError, match="unknown component"):
+        query(snap, tmp_path, "findings", {"component": "other"})
 
     verif = query(snap, tmp_path, "verification", {"limit": 50})
     f_by_id = {row["id"]: _canonical_slice(row) for row in billing["items"]}
@@ -343,7 +344,8 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
     fail_snap, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
     by_billing = query(fail_snap, root, "findings", {"component": "billing"})
     assert by_billing["total"] == 1
-    assert query(fail_snap, root, "findings", {"component": "other"})["total"] == 0
+    with pytest.raises(ValueError, match="unknown component"):
+        query(fail_snap, root, "findings", {"component": "other"})
     verif_fail = query(fail_snap, root, "verification", {})["verification"]
     assert [_canonical_slice(row) for row in by_billing["items"]] == [
         _canonical_slice(row) for row in verif_fail["findings"]

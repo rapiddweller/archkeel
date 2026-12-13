@@ -5,7 +5,7 @@
 //! Identify written CommonJS loader calls and values that escape a direct call.
 
 use tsrs_ast::{
-    Kind, Node, OuterExpressionKinds, is_declaration_name_or_import_property_name,
+    Kind, Node, NodeFlags, OuterExpressionKinds, is_declaration_name_or_import_property_name,
     is_outer_expression, is_string_literal_like, skip_outer_expressions,
 };
 use tsrs_core::P;
@@ -20,7 +20,11 @@ pub(super) fn root(callee: P<Node>) -> Option<P<Node>> {
 }
 
 pub(super) fn escape(node: P<Node>) -> Option<P<Node>> {
-    if node.kind() != Kind::Identifier || !matches!(node.text(), "require" | "module") {
+    // The tag name of `@module` is an identifier of the JSDoc, not a use of the loader.
+    if node.kind() != Kind::Identifier
+        || !matches!(node.text(), "require" | "module")
+        || node.flags().contains(NodeFlags::JSDoc)
+    {
         return None;
     }
     if is_declaration_name_or_import_property_name(node) {

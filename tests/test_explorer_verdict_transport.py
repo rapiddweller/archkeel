@@ -230,6 +230,13 @@ def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan, endpoint
         else {step[endpoint] for step in canonical["path"]}
     )
     assert owners and (endpoint != "unrelated" or owners.isdisjoint(all_owners))
+    if endpoint == "unrelated":
+        # A component that the snapshot does not hold is refused, not answered with no findings.
+        with pytest.raises(ValueError, match="unknown component"):
+            query(
+                broken.snapshot, broken.root, "findings", {"rule": rule, "component": "COMP-RENDER"}
+            )
+        return
     registered = {}
 
     class Server:

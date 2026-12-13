@@ -147,7 +147,7 @@ export async function fetchRelations(args: {
       new Set(value.items.map(edge => edge.id)).size !== value.items.length ||
       value.items.some(edge => edge.id === args.cursor) ||
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
-      (value.next_cursor !== null && (value.items.length !== args.limit ||
+      (value.next_cursor !== null && (value.items.length === 0 ||
         value.next_cursor !== value.items.at(-1)?.id)) ||
       (value.total !== undefined && !isCount(value.total)) ||
       (value.count !== undefined && !isCount(value.count))) {
@@ -187,7 +187,7 @@ export async function fetchSearch(args: { text: string; parent?: string; limit: 
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
       (value.total !== undefined && !isCount(value.total)) ||
       new Set(value.items.map(item => item.id)).size !== value.items.length ||
-      (value.next_cursor !== null && (value.items.length !== args.limit ||
+      (value.next_cursor !== null && (value.items.length === 0 ||
         value.next_cursor !== value.items.at(-1)?.id)) ||
       (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
     throw new Error("Invalid search reply.");
@@ -207,7 +207,7 @@ export async function fetchChildren(
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
       new Set(value.items.map(item => item.id)).size !== value.items.length ||
       value.items.some(item => item.id === cursor) ||
-      (value.next_cursor !== null && (value.items.length !== limit ||
+      (value.next_cursor !== null && (value.items.length === 0 ||
         value.next_cursor !== value.items.at(-1)?.id)) ||
       (value.total !== undefined && !isCount(value.total)) ||
       (value.count !== undefined && !isCount(value.count)) ||
@@ -244,7 +244,7 @@ export async function fetchAggregate(aggregate: string, limit: number, cursor?: 
         (origin.source_kind === null || typeof origin.source_kind === "string") &&
         isCount(origin.total) && isCount(origin.count)) ||
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
-      (value.next_cursor !== null && (value.items.length !== limit ||
+      (value.next_cursor !== null && (value.items.length === 0 ||
         value.next_cursor !== value.items.at(-1)?.id)) ||
       (value.total !== undefined && value.total !== null && !isCount(value.total)) ||
       (value.count !== undefined && value.count !== null && !isCount(value.count))) {

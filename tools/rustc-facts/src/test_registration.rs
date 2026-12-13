@@ -6,7 +6,7 @@
 
 use rustc_hir::def::{CtorKind, CtorOf, DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId};
-use rustc_hir::{find_attr, Expr, ExprKind, QPath, StmtKind, StructTailExpr};
+use rustc_hir::{find_attr, Expr, ExprKind, QPath, StructTailExpr};
 use rustc_middle::ty::TyCtxt;
 use rustc_span::hygiene::{AstPass, ExpnKind, MacroKind};
 use rustc_span::{sym, FileName, Span};
@@ -47,7 +47,7 @@ fn libtest(tcx: TyCtxt<'_>, def: DefId) -> bool {
 
 fn descriptor<'hir>(tcx: TyCtxt<'hir>, id: LocalDefId, runner: DefId) -> Option<Registration> {
     let expansion = tcx.def_span(id).ctxt().outer_expn_data();
-    if !matches!(tcx.def_kind(id), DefKind::Const)
+    if !matches!(tcx.def_kind(id), DefKind::Static { .. })
         || !matches!(expansion.kind, ExpnKind::Macro(MacroKind::Attr, sym::test))
         || !find_attr!(tcx, id.to_def_id(), RustcTestMarker(..))
         || !expansion
@@ -127,9 +127,9 @@ pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Vec<Registration>> {
     let ExprKind::Block(block, None) = tcx.hir_body_owned_by(main).value.kind else {
         return None;
     };
-    let run = match (block.stmts, block.expr) {
-        ([external], Some(run)) if matches!(external.kind, StmtKind::Item(_)) => run,
-        _ => return None,
+    // Rust 1.100 no longer puts `extern crate test;` into the block of the generated main.
+    let ([], Some(run)) = (block.stmts, block.expr) else {
+        return None;
     };
     let (runner, [tests]) = call(run)? else {
         return None;
@@ -138,7 +138,7 @@ pub(crate) fn match_unit(tcx: TyCtxt<'_>) -> Option<Vec<Registration>> {
         || !libtest(tcx, runner)
         || !matches!(
             tcx.item_name(runner).as_str(),
-            "test_main_static" | "test_main_static_abort"
+            "test_main_static" | "test_main_static_abort" | "test_main_env_args"
         )
     {
         return None;
