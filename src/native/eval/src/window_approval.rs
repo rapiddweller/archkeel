@@ -257,7 +257,7 @@ mod tests {
         };
         let mut found = WindowApprovals::default();
         let trusted = WindowReviews::new(
-            String::new(),
+            "c".repeat(40),
             BTreeMap::from([(entry.entry_digest.clone(), ["reviewer".to_owned()].into())]),
             BTreeMap::new(),
         );
@@ -338,7 +338,7 @@ mod tests {
                 AmbiguousOperation,
             ),
             (
-                "changed",
+                "changed-on-integration",
                 &changed,
                 false,
                 entry,
@@ -372,6 +372,11 @@ mod tests {
             );
             assert!(found.get(id).is_none());
             assert_eq!(found.rejected(id)[0].reason, reason);
+            let result = crate::decide::RuleResult::new(crate::Conformity::Fail)
+                .linked(&found, vec![id.to_owned()]);
+            assert_eq!(result.windows(), [id]);
+            assert!(result.premises().is_empty());
+            assert_eq!(result.conformity(), crate::Conformity::Fail);
         }
         assert_eq!(
             serde_json::to_value(HumanAuthorizationMissing).unwrap(),

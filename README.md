@@ -88,7 +88,10 @@ checkout's GitHub `origin`. Include one line
   eligible reviewer other than its author must approve the exact head.
 
 For an open PR, check out its exact head SHA and set `ARCHKEEL_GITHUB_PR`.
-A synthetic merge such as `refs/pull/<number>/merge` cannot establish integration.
+Owner mode also accepts GitHub's current `refs/pull/<number>/merge` preview.
+GitHub must confirm the preview SHA and its parents: the current base and the reviewed head, in order.
+Without a PR number, ArchKeel looks for a unique matching PR through the preview's second parent.
+A preview cannot prove a completed merge or authorize later commits.
 Run `archkeel validate --json` on a clean, single-part checkout.
 Both modes require a GitHub submission time and an unedited review body.
 Submit a new review to change the decision. An issue comment does not count.

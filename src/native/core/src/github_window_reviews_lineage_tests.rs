@@ -9,12 +9,105 @@ use std::collections::BTreeMap;
 use super::lineage::*;
 use super::tests::grants;
 
+#[test]
+fn owner_review_on_the_head_also_covers_only_the_current_github_preview() {
+    let head = "a".repeat(40);
+    let base = "b".repeat(40);
+    let preview = "c".repeat(40);
+    let other = "d".repeat(40);
+    let entry = "e".repeat(64);
+    let raw = json!({
+        "headRefOid":head, "baseRefOid":base, "baseRefName":"development",
+        "merged":false, "closed":false, "author":{"login":"writer"},
+        "potentialMergeCommit":{"oid":preview,
+            "parents":{"totalCount":2,"nodes":[{"oid":base},{"oid":head}]}},
+        "reviews":{"pageInfo":{"hasPreviousPage":false},"nodes":[{
+            "state":"COMMENTED","body":format!("ArchKeel-Window: {entry}"),
+            "lastEditedAt":null,"submittedAt":"2026-12-11T05:30:59Z",
+            "commit":{"oid":head},"author":{"__typename":"User","login":"owner"}
+        }]}
+    });
+    let check = |value: &serde_json::Value, scanned: &str| {
+        let pr = serde_json::from_value(value.clone()).unwrap();
+        grants(&pr, scanned, Governance::Owner, &["owner"], None)
+    };
+    let expected = Grants {
+        windows: BTreeMap::from([(entry, ["owner".into()].into())]),
+        ..Grants::default()
+    };
+    assert_eq!(check(&raw, &head), expected);
+    assert_eq!(check(&raw, &preview), expected);
+    assert!(check(&raw, &other).is_empty());
+    for (field, invalid) in [
+        ("/closed", json!(true)),
+        ("/baseRefOid", json!(other)),
+        ("/headRefOid", json!(other)),
+        ("/potentialMergeCommit", json!(null)),
+        ("/potentialMergeCommit/parents/totalCount", json!(3)),
+        ("/potentialMergeCommit/parents/nodes/1/oid", json!(other)),
+        ("/reviews/nodes/0/commit/oid", json!(other)),
+        ("/reviews/nodes/0/author/login", json!("maintainer")),
+        ("/reviews/nodes/0/author", json!(null)),
+        ("/reviews/nodes", json!([])),
+        ("/reviews/pageInfo/hasPreviousPage", json!(true)),
+    ] {
+        let mut changed = raw.clone();
+        *changed.pointer_mut(field).unwrap() = invalid;
+        assert!(check(&changed, &preview).is_empty(), "{field}");
+    }
+}
+
 fn ahead_of(integrated: &str) -> serde_json::Value {
     json!({
         "status":"ahead",
         "base_commit":{"sha":integrated},
         "merge_base_commit":{"sha":integrated}
     })
+}
+
+#[test]
+fn owner_discovery_checks_the_integration_or_the_preview_head_without_a_pr_number() {
+    let head = "a".repeat(40);
+    let base = "b".repeat(40);
+    let scanned = "c".repeat(40);
+    let preview = json!({
+        "number":917, "state":"open", "merge_commit_sha":scanned, "merged_at":null,
+        "base":{"repo":{"full_name":"org/app"}}
+    });
+    let discover = |direct, via_head| {
+        let api = super::ReviewApi::Fixture(BTreeMap::from([
+            (
+                format!("repos/org/app/commits/{scanned}/pulls?per_page=100"),
+                direct,
+            ),
+            (
+                format!("repos/org/app/git/commits/{scanned}"),
+                json!({"sha":scanned,"parents":[{"sha":base},{"sha":head}]}),
+            ),
+            (
+                format!("repos/org/app/commits/{head}/pulls?per_page=100"),
+                via_head,
+            ),
+        ]));
+        api.discover("org/app", &scanned)
+    };
+    assert_eq!(
+        discover(json!([]), json!([preview])),
+        Some((917, Integration::Preview))
+    );
+    let mut merged = preview.clone();
+    merged["state"] = json!("closed");
+    merged["merged_at"] = json!("2026-12-11T06:08:14Z");
+    assert_eq!(
+        discover(json!([merged]), json!([])),
+        Some((917, Integration::Merged))
+    );
+    assert_eq!(discover(json!([]), json!([merged])), None);
+    assert_eq!(discover(json!([]), json!([preview, preview])), None);
+    assert_eq!(discover(json!([merged, merged]), json!([preview])), None);
+    let mut unrelated = preview.clone();
+    unrelated["merge_commit_sha"] = json!(base);
+    assert_eq!(discover(json!([]), json!([unrelated])), None);
 }
 
 #[test]
@@ -311,6 +404,7 @@ fn owner_pr_discovery_requires_a_unique_exact_integration() {
             serde_json::from_value(pages).unwrap(),
             "rapiddweller/datamimic",
             &scanned,
+            Integration::Merged,
         )
     };
     assert_eq!(choose(json!([open, other_repo, older_merge])), None);
