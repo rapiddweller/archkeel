@@ -9,58 +9,77 @@ import json
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from enum import Enum
 
 from .explorer_finding import _str_list
-from .explorer_source import Row
+from .explorer_map_relations import _scope_clauses
+from .explorer_review_sites import _WRITTEN_ACCESS
+from .explorer_source import Row, _Direction
 from .explorer_verdict import _ANSWER_BYTES, _bounded, _has_table
 
+
+class _Bucket(Enum):
+    OBSERVED_ACCESSES = "observed_accesses"
+    FINDINGS = "findings"
+    COVERAGE_GAPS = "coverage_gaps"
+    MIGRATION_CANDIDATES_SITES = "migration_candidates_sites"
+    UNRESOLVED_SITES = "unresolved_sites"
+    KNOWN_TARGETS = "known_targets"
+    DEPENDENCY_RULES = "dependency_rules"
+    DESIGN_INTENT = "design_intent"
+    PLANNED_DECLARATIONS = "planned_declarations"
+    CONTRACT_GRANTS = "contract_grants"
+    INTERFACE_IMPLEMENTATIONS = "interface_implementations"
+    PROVIDER_PUBLIC_MODULES = "provider_public_modules"
+
+
 _PRIMARY_BUCKETS = (
-    "observed_accesses",
-    "findings",
-    "coverage_gaps",
-    "migration_candidates_sites",
-    "unresolved_sites",
-    "known_targets",
-    "dependency_rules",
-    "design_intent",
+    _Bucket.OBSERVED_ACCESSES,
+    _Bucket.FINDINGS,
+    _Bucket.COVERAGE_GAPS,
+    _Bucket.MIGRATION_CANDIDATES_SITES,
+    _Bucket.UNRESOLVED_SITES,
+    _Bucket.KNOWN_TARGETS,
+    _Bucket.DEPENDENCY_RULES,
+    _Bucket.DESIGN_INTENT,
 )
 _FALLBACK_BUCKETS = (
-    "planned_declarations",
-    "contract_grants",
-    "interface_implementations",
-    "provider_public_modules",
+    _Bucket.PLANNED_DECLARATIONS,
+    _Bucket.CONTRACT_GRANTS,
+    _Bucket.INTERFACE_IMPLEMENTATIONS,
+    _Bucket.PROVIDER_PUBLIC_MODULES,
 )
 
 
-def _bucket_items(answer: Row, key: str) -> list[object]:
-    if key == "migration_candidates_sites":
+def _bucket_items(answer: Row, key: _Bucket) -> list[object]:
+    if key is _Bucket.MIGRATION_CANDIDATES_SITES:
         cands = answer.get("migration_candidates")
         if isinstance(cands, list) and cands and isinstance(cands[0], dict):
             sites = cands[0].get("observed_sites")
             return sites if isinstance(sites, list) else []
         return []
-    val = answer.get(key)
+    val = answer.get(key.value)
     return val if isinstance(val, list) else []
 
 
-def _can_shrink(answer: Row, key: str) -> bool:
-    if key == "migration_candidates_sites":
+def _can_shrink(answer: Row, key: _Bucket) -> bool:
+    if key is _Bucket.MIGRATION_CANDIDATES_SITES:
         cands = answer.get("migration_candidates")
         return isinstance(cands, list) and bool(cands)
     items = _bucket_items(answer, key)
-    if key == "observed_accesses":
+    if key is _Bucket.OBSERVED_ACCESSES:
         return len(items) > 1
     return bool(items)
 
 
-def _bucket_bytes(answer: Row, key: str) -> int:
-    if key == "migration_candidates_sites":
+def _bucket_bytes(answer: Row, key: _Bucket) -> int:
+    if key is _Bucket.MIGRATION_CANDIDATES_SITES:
         return len(json.dumps(answer.get("migration_candidates", [])).encode())
     return len(json.dumps(_bucket_items(answer, key)).encode())
 
 
-def _shrink_bucket(answer: Row, key: str) -> bool:
-    if key == "migration_candidates_sites":
+def _shrink_bucket(answer: Row, key: _Bucket) -> bool:
+    if key is _Bucket.MIGRATION_CANDIDATES_SITES:
         cands = answer.get("migration_candidates")
         if not isinstance(cands, list) or not cands:
             return False
@@ -73,14 +92,14 @@ def _shrink_bucket(answer: Row, key: str) -> bool:
             answer["migration_candidates"] = []
         return True
     items = _bucket_items(answer, key)
-    if key == "observed_accesses":
+    if key is _Bucket.OBSERVED_ACCESSES:
         if len(items) <= 1:
             return False
-        answer[key] = items[: max(1, len(items) // 2)]
+        answer[key.value] = items[: max(1, len(items) // 2)]
         return True
     if not items:
         return False
-    answer[key] = items[: len(items) // 2] if len(items) > 1 else []
+    answer[key.value] = items[: len(items) // 2] if len(items) > 1 else []
     return True
 
 
@@ -96,7 +115,7 @@ def _boundary_for_drawn(base_boundary: Row | None, drawn: int) -> Row | None:
 def _build_drilldown(
     answer: Row,
     *,
-    initial_totals: dict[str, int],
+    initial_totals: dict[_Bucket, int],
     total_accesses: int,
     shown_accesses: int,
     next_cursor: str | None,
@@ -109,7 +128,7 @@ def _build_drilldown(
         if isinstance(v := scope_params.get(k), str) and v
     }
     drilldown: Row = {}
-    if next_cursor is not None or shown_accesses < initial_totals["observed_accesses"]:
+    if next_cursor is not None or shown_accesses < initial_totals[_Bucket.OBSERVED_ACCESSES]:
         drilldown["observed_accesses"] = {
             "returned": shown_accesses,
             "total": total_accesses,
@@ -117,29 +136,33 @@ def _build_drilldown(
             "args": review_args | ({"cursor": next_cursor} if next_cursor else {}),
         }
     for key, op, args in (
-        ("findings", "findings", pair_args),
-        ("coverage_gaps", "unknowns", {}),
-        ("contract_grants", "contract_read", {}),
-        ("provider_public_modules", "contract_read", {"component": scope_params.get("provider")}),
-        ("design_intent", "contract_read", {}),
-        ("dependency_rules", "contract_read", {}),
-        ("planned_declarations", "contract_read", {}),
-        ("interface_implementations", "contract_read", {}),
+        (_Bucket.FINDINGS, "findings", pair_args),
+        (_Bucket.COVERAGE_GAPS, "unknowns", {}),
+        (_Bucket.CONTRACT_GRANTS, "contract_read", {}),
+        (
+            _Bucket.PROVIDER_PUBLIC_MODULES,
+            "contract_read",
+            {"component": scope_params.get("provider")},
+        ),
+        (_Bucket.DESIGN_INTENT, "contract_read", {}),
+        (_Bucket.DEPENDENCY_RULES, "contract_read", {}),
+        (_Bucket.PLANNED_DECLARATIONS, "contract_read", {}),
+        (_Bucket.INTERFACE_IMPLEMENTATIONS, "contract_read", {}),
     ):
         init_n = initial_totals[key]
         cur_n = len(_bucket_items(answer, key))
         if cur_n < init_n:
             entry: Row = {"returned": cur_n, "total": init_n, "operation": op, "args": args}
-            if key == "dependency_rules":
+            if key is _Bucket.DEPENDENCY_RULES:
                 entry["note"] = "Read rules for the stored verdict of each declaration."
-            if key == "interface_implementations":
+            if key is _Bucket.INTERFACE_IMPLEMENTATIONS:
                 entry["note"] = (
                     "Read the contract for operation names; query relationship_review with "
                     "provider and interface_operation for each exact definition evidence."
                 )
-            drilldown[key] = entry
-    unres_init = initial_totals["unresolved_sites"]
-    unres_cur = len(_bucket_items(answer, "unresolved_sites"))
+            drilldown[key.value] = entry
+    unres_init = initial_totals[_Bucket.UNRESOLVED_SITES]
+    unres_cur = len(_bucket_items(answer, _Bucket.UNRESOLVED_SITES))
     if unres_cur < unres_init:
         drilldown["unresolved_sites"] = {
             "returned": unres_cur,
@@ -147,8 +170,8 @@ def _build_drilldown(
             "operation": "relationship_review" if next_cursor else "relations",
             "args": (review_args | {"cursor": next_cursor}) if next_cursor else {"kind": "call"},
         }
-    known_init = initial_totals["known_targets"]
-    known_cur = len(_bucket_items(answer, "known_targets"))
+    known_init = initial_totals[_Bucket.KNOWN_TARGETS]
+    known_cur = len(_bucket_items(answer, _Bucket.KNOWN_TARGETS))
     if known_cur < known_init:
         drilldown["known_targets"] = {
             "returned": known_cur,
@@ -156,9 +179,9 @@ def _build_drilldown(
             "operation": "relations",
             "args": {"kind": "import"},
         }
-    cand_init = initial_totals["migration_candidates_sites"]
+    cand_init = initial_totals[_Bucket.MIGRATION_CANDIDATES_SITES]
     if cand_init > 0:
-        cand_cur = len(_bucket_items(answer, "migration_candidates_sites"))
+        cand_cur = len(_bucket_items(answer, _Bucket.MIGRATION_CANDIDATES_SITES))
         if cand_cur < cand_init:
             drilldown["migration_candidates"] = {
                 "returned": cand_cur,
@@ -181,10 +204,10 @@ def _refresh_metadata(
     unres_count: int,
     trimmed: bool,
     base_boundary: Row | None,
-    initial_totals: dict[str, int],
+    initial_totals: dict[_Bucket, int],
     scope_params: Row,
 ) -> None:
-    shown = len(_bucket_items(answer, "observed_accesses"))
+    shown = len(_bucket_items(answer, _Bucket.OBSERVED_ACCESSES))
     drawn = shown if has_scan else grant_count
     cut = offset + shown < total
     next_cursor = f"{scope}:{offset + shown}" if cut and shown > 0 else None
@@ -200,7 +223,7 @@ def _refresh_metadata(
         "scope": scope_desc,
     }
     answer["interface_implementations_total"] = (
-        initial_totals["interface_implementations"]
+        initial_totals[_Bucket.INTERFACE_IMPLEMENTATIONS]
         if answer.get("interface_implementations") is not None
         else None
     )
@@ -273,33 +296,31 @@ def load_access_conformance(
     consumer: str,
     provider: str,
     component: str,
-    direction: str,
+    direction: _Direction | None,
+    scope_only: bool,
 ) -> list[Row]:
     """Load Core-published `access_conformance` rows relevant to the review scope."""
     if not _has_table(db, "access_conformance"):
         return []
-    if consumer and provider:
-        rows = db.execute(
-            "SELECT body FROM access_conformance "
-            "WHERE source_component=? AND (target_component=? OR target_component='')",
-            (consumer, provider),
-        ).fetchall()
-    elif component and direction == "out":
-        rows = db.execute(
-            "SELECT body FROM access_conformance WHERE source_component=?", (component,)
-        ).fetchall()
-    elif component and direction == "in":
-        rows = db.execute(
-            "SELECT body FROM access_conformance WHERE target_component=? OR target_component=''",
-            (component,),
-        ).fetchall()
-    elif component:
-        rows = db.execute(
-            "SELECT body FROM access_conformance WHERE source_component=? OR target_component=?",
-            (component, component),
-        ).fetchall()
-    else:
-        rows = db.execute("SELECT body FROM access_conformance").fetchall()
+    clauses, params = _scope_clauses(
+        consumer,
+        provider,
+        component,
+        direction,
+        scope_only,
+        "source_component",
+        "target_component",
+        "(source_component=? OR target_component=?)",
+    )
+    where = " AND ".join(clauses) if clauses else "1=1"
+    if provider or (component and direction is _Direction.INBOUND and not scope_only):
+        # Retain unbound evidence for conservative matching without assigning it to the provider.
+        unresolved = "target_component=''"
+        if consumer:
+            unresolved += " AND source_component=?"
+            params.append(consumer)
+        where = f"({where}) OR ({unresolved})"
+    rows = db.execute(f"SELECT body FROM access_conformance WHERE {where}", params)
     return [json.loads(raw) for (raw,) in rows]
 
 
@@ -326,7 +347,7 @@ def match_access_conformance(site: Row, index: AccessConformanceIndex) -> Row | 
     matches: list[Row] = []
     if isinstance(fid := site.get("fact_id"), str) and fid:
         matches.extend(by_fact.get((src, dst, fid), ()))
-    for eid in _str_list(site.get("evidence_ids")):
+    for eid in () if site.get("kind") == _WRITTEN_ACCESS else _str_list(site.get("evidence_ids")):
         for row in by_evidence.get((eid, src), ()):
             r_dst = str(row.get("target_component") or "")
             if row.get("verdict") == "undecided":
@@ -382,7 +403,7 @@ def match_indexed_findings(site: Row, index: FindingIndex) -> list[Row]:
     if isinstance(fact_id, str) and fact_id:
         hits.update(index.by_fact.get((src, dst, fact_id), ()))
     binding = site.get("binding")
-    if isinstance(binding, str) and binding:
+    if site.get("kind") != _WRITTEN_ACCESS and isinstance(binding, str) and binding:
         for evidence in _str_list(site.get("evidence_ids")):
             for idx in index.by_evidence.get((src, dst, evidence), ()):
                 if index.entries[idx].get("observed_binding") == binding:
@@ -407,16 +428,16 @@ def fit_review_answer(
     # Component boundary depends on `drawn` only via `outside_view_relationships`; fetch once.
     base_boundary = boundary_for(0)
     params = scope_params or {}
-    initial_totals: dict[str, int] = {
+    initial_totals: dict[_Bucket, int] = {
         key: len(_bucket_items(answer, key)) for key in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS)
     }
     if answer.get("compact"):
         # Compact pages attach matched findings to sites. Keep a route to the rest.
         count = answer.get("finding_count")
         if isinstance(count, int) and count != answer.get("matched_finding_count"):
-            initial_totals["findings"] = count
+            initial_totals[_Bucket.FINDINGS] = count
         if isinstance(gaps := answer.get("coverage_gap_count"), int):
-            initial_totals["coverage_gaps"] = gaps
+            initial_totals[_Bucket.COVERAGE_GAPS] = gaps
     trimmed = False
     _refresh_metadata(
         answer,

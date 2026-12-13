@@ -10,33 +10,67 @@
 //! The macro bodies are typed rows of the split (`MacroBody`): the fan counts of the modules
 //! read them while the graph is derived, and nothing reads them after.
 
-use archkeel_facts::envelope::Facts;
-use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_store::Ingested;
-
 use crate::constructs::Constructs;
-use crate::coverage::{self, Incomplete};
-use crate::cycles::{self, Cycle};
-use crate::door_reach::{self, TrojanHorses};
-use crate::edges::{self, Edge, Level};
-use crate::gap_class::{self, Class};
+use crate::coverage::Incomplete;
+use crate::cycles::Cycle;
+use crate::door_reach::TrojanHorses;
+use crate::edges::{Edge, Level};
 use crate::ids::{id_of, Id, ModuleId, PackageId, Table};
 use crate::imports::{self, FixedRuntimeLoad, Import};
-use crate::modules::{self, Module, Package};
-use crate::needs::Needs;
-use crate::observed::{self, Observed};
-use crate::reason::Reason;
-use crate::settings::{Producer, Settings};
+use crate::modules::{Module, Package};
+use crate::observed::Observed;
+use crate::settings::Settings;
 use crate::topology::{self, Measure};
 
+mod construction;
 pub(crate) mod join;
 pub(crate) mod pair_cycles;
 mod part;
 mod profiles;
 mod written;
 
-pub use profiles::Authority;
 pub use written::DoorInventory;
+
+#[derive(Clone, Debug)]
+enum Origin {
+    Unbound,
+    Known(String),
+    Unknown,
+}
+
+/// An authority that exists only for the part that produced it: a joined graph does not have it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Authority {
+    /// The typed statements of the profile of the linked collector, unless every part states the same ones.
+    ProfileLimits,
+    /// The compiler's written-site inventory, for a profile that requires it.
+    WrittenDoors,
+    /// The public module-level items of a part.
+    PublicItems,
+    /// The construct inventory of a part.
+    ConstructEvidence,
+    /// The declared trojan horse reach of a part, when a part declared some.
+    TrojanHorseReach,
+}
+
+impl Authority {
+    /// The hold text of a rule that needs this authority from a joined graph.
+    pub fn hold(self) -> &'static str {
+        match self {
+            Authority::ProfileLimits => {
+                "authority exists only per part, not joined: profile limits"
+            }
+            Authority::WrittenDoors => "authority exists only per part, not joined: written doors",
+            Authority::PublicItems => "authority exists only per part, not joined: public items",
+            Authority::TrojanHorseReach => {
+                "authority exists only per part, not joined: declared trojan horse reach"
+            }
+            Authority::ConstructEvidence => {
+                "authority exists only per part, not joined: construct evidence"
+            }
+        }
+    }
+}
 
 /// The reply part of the model of one run.
 #[derive(Debug)]
@@ -83,181 +117,15 @@ pub struct Graph {
     /// The profile of each module of a system of several profiles.
     module_profiles: std::collections::BTreeMap<String, String>,
     module_parts: std::collections::BTreeMap<String, Option<String>>,
-    import_parts: std::collections::BTreeMap<String, part::Origin>,
-    evidence_parts: std::collections::BTreeMap<String, part::Origin>,
-    part_binding: part::Origin,
+    import_parts: std::collections::BTreeMap<String, Origin>,
+    evidence_parts: std::collections::BTreeMap<String, Origin>,
+    part_binding: Origin,
     source_targets: std::collections::BTreeMap<String, Option<archkeel_facts::envelope::Target>>,
     origin_targets:
         std::collections::BTreeMap<(String, String), Option<archkeel_facts::envelope::Target>>,
 }
 
-fn cycles_for_inputs(
-    modules: &Table<ModuleId, Module>,
-    packages: &Table<PackageId, Package>,
-    facts: &Facts,
-    settings: &Settings,
-    imports: &[Import],
-    configurations: Option<&[std::ops::Range<usize>]>,
-    static_facades: bool,
-) -> Vec<Cycle> {
-    if let Some(configurations) = configurations {
-        cycles::compiled(
-            modules,
-            packages,
-            &facts.files,
-            settings,
-            configurations.iter().map(|range| &imports[range.clone()]),
-            |_| static_facades,
-        )
-    } else {
-        cycles::from_imports(modules, packages, imports, settings, |_| static_facades)
-    }
-}
-
 impl Graph {
-    /// Derive the reply part for a run with `needs`: a need that reads the symbols adds the
-    /// symbol table (AD-512), when the collector of the profile states symbol facts.
-    pub fn derive_for(
-        reply: &Ingested,
-        settings: Settings,
-        needs: &Needs,
-        reach: TrojanHorses,
-    ) -> Result<Graph, Reason> {
-        let facts = profiles::admitted(reply, &settings)?;
-        let mut graph = Self::from_facts(
-            facts,
-            reply.analysis_capabilities(),
-            settings,
-            reach,
-            reply.linked(),
-        )?;
-        graph.linked = reply.linked();
-        if !reply.linked() {
-            graph.observed.scope_premise = None;
-        }
-        if needs.symbols() && graph.observed.analysis.symbol_facts {
-            graph.symbols = Some(crate::symbol_table::derive(
-                facts,
-                &graph.modules,
-                graph.observed.analysis.symbol_sites,
-            ));
-        }
-        if needs.published() {
-            graph.published = Some(crate::published_items::items(facts));
-        }
-        Ok(graph)
-    }
-
-    pub(crate) fn from_facts(
-        facts: &Facts,
-        analysis: AnalysisCapabilities,
-        settings: Settings,
-        mut trojan_horses: TrojanHorses,
-        linked: bool,
-    ) -> Result<Graph, Reason> {
-        let settings = settings.bound(&facts.adapter.name, facts.profile.as_str());
-        let (modules, packages) = modules::tables(&facts.files)?;
-        // AD-664: the declared reach of the trojan horses; a declared gap names no unresolved import.
-        let written_doors = if linked && settings.producer() == Producer::Trusted {
-            facts.written_sites.as_ref().map(DoorInventory::read)
-        } else {
-            None
-        };
-        let (split, configuration_imports) =
-            import_inputs(facts, analysis, written_doors.as_ref(), &mut trojan_horses);
-        let builtins = imports::builtins(facts, &settings, &split.imports);
-        let (module_edges, package_edges) = edges::both(&facts.files, &split.imports, &settings);
-        let module_measured = topology::modules(&modules, &module_edges, &split.macro_bodies);
-        let package_measured = topology::packages(&packages, &package_edges);
-        let static_facades = analysis.static_facade_reexports;
-        let cycles = cycles_for_inputs(
-            &modules,
-            &packages,
-            facts,
-            &settings,
-            &split.imports,
-            configuration_imports.as_deref(),
-            static_facades,
-        );
-        // AD-564: each gap has one class; the state, the gap rows and the scope facts read it.
-        let names: std::collections::HashSet<&str> =
-            modules.iter().map(|(_, module)| module.name()).collect();
-        let classes = gap_class::classes(&facts.coverage, |name| names.contains(name));
-        let whole = classes.iter().filter(|c| **c == Class::Whole).count();
-        let live_target = match settings.producer() {
-            Producer::Trusted if facts.profile_limits.is_some() => facts.runtime.target_source,
-            Producer::Trusted | Producer::External => None,
-        };
-        let mut observed = observed::observed(facts, analysis, &classes, live_target);
-        pair_cycles::measure_module_cycles(
-            &mut observed.pair_gaps,
-            &names,
-            &modules,
-            &packages,
-            &split.imports,
-            static_facades,
-        );
-        let windows = if settings.door_rules() {
-            crate::gaps::windows(facts, &classes, |name| names.contains(name))
-        } else {
-            std::collections::BTreeMap::new()
-        };
-        observed.effect_gaps = door_reach::narrowed(&trojan_horses, observed.effect_gaps, |id| {
-            windows.contains_key(id)
-        });
-        let gaps = crate::gaps::coverage_gaps(&facts.coverage, &classes);
-        let constructs = Constructs::derive(facts, &names);
-        let (import_parts, evidence_parts) = part::indexes(facts, &split.imports);
-        Ok(Graph {
-            symbol_counts: modules::symbol_counts(facts, &modules),
-            modules,
-            packages,
-            incomplete: coverage::incomplete(&facts.coverage, whole, split.unknown.len()),
-            gaps,
-            windows,
-            linked: false,
-            settings,
-            imports: split.imports,
-            fixed_runtime_loads: split.fixed_runtime_loads,
-            names: split.names,
-            macro_bodies: split
-                .macro_bodies
-                .iter()
-                .map(|body| {
-                    (
-                        body.source_module().to_owned(),
-                        body.target_module().to_owned(),
-                    )
-                })
-                .collect(),
-            published: None,
-            module_edges,
-            package_edges,
-            module_measures: module_measured.measures,
-            package_measures: package_measured.measures,
-            cycles,
-            observed,
-            builtins,
-            constructs,
-            symbols: None,
-            written_doors,
-            joined_platform_coverage: Vec::new(),
-            configuration_imports,
-            trojan_horses,
-            unresolved_imports: split.unknown,
-            joined: false,
-            lost_reach: false,
-            profile_graphs: Vec::new(),
-            module_profiles: std::collections::BTreeMap::new(),
-            module_parts: std::collections::BTreeMap::new(),
-            import_parts,
-            evidence_parts,
-            part_binding: part::Origin::Unbound,
-            source_targets: part::source_targets(facts),
-            origin_targets: std::collections::BTreeMap::new(),
-        })
-    }
-
     /// The declared reach of the trojan horse sites, matched to the trojan horses of the reply (AD-664).
     pub fn trojan_horses(&self) -> &TrojanHorses {
         &self.trojan_horses
@@ -404,10 +272,13 @@ impl Graph {
         self.names.renamed(symbol)
     }
 
-    /// Whether a module-level symbol of this name lies in a module that `of_target` accepts
+    /// Whether a module-level symbol of this name lies in a module that the target selects
     /// (AD-1048).
-    pub fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
-        self.names.declared(of_target, symbol)
+    pub fn declared(&self, target: crate::ownership::ModuleSelection<'_>, symbol: &str) -> bool {
+        self.names
+            .declared
+            .iter()
+            .any(|(module, name)| name == symbol && target.matches(module))
     }
 
     /// The edges of one level, in the order of their (source, target) pairs.
@@ -469,29 +340,6 @@ impl Graph {
     pub fn builtins(&self) -> &[String] {
         &self.builtins
     }
-}
-
-fn import_inputs(
-    facts: &Facts,
-    analysis: AnalysisCapabilities,
-    doors: Option<&DoorInventory>,
-    trojan_horses: &mut TrojanHorses,
-) -> (imports::Split, Option<Vec<std::ops::Range<usize>>>) {
-    let (mut split, ranges) = if analysis.written_sites_required {
-        let mut split = imports::Split::default();
-        let ranges = doors
-            .map(|doors| doors.project(facts, &mut split.imports))
-            .unwrap_or_default();
-        (split, Some(ranges))
-    } else {
-        let mut split = imports::split(facts, analysis.target_marks, |gap| {
-            trojan_horses.of_gap(gap).is_some()
-        });
-        split.imports.extend(trojan_horses.take_imports());
-        (split, None)
-    };
-    split.names.declared = crate::published_items::declared(facts);
-    (split, ranges)
 }
 
 fn add_reexport_facades<'a>(

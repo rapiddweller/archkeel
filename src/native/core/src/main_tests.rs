@@ -76,8 +76,11 @@ fn heartbeat_names_thread_and_survives_spawn_failure() {
     );
     beating.stop();
 
-    let fallback =
-        super::heartbeat::start_with(|_| Err(std::io::Error::other("thread limit reached")));
+    let (stop, _) = std::sync::mpsc::channel();
+    let fallback = super::heartbeat::Beating::from_spawn(
+        stop,
+        Err(std::io::Error::other("thread limit reached")),
+    );
     assert_eq!(super::heartbeat::thread_name(&fallback), None);
     fallback.stop();
 }

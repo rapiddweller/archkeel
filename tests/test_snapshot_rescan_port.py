@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.core_explorer_runs import attach_rescan as legacy_attach
 from archkeel.explorer.snapshot.runs import Run, attach_rescan
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
@@ -25,10 +24,6 @@ class Server:
     ) -> None:
         self.publish = publish
         self.runs = initial_runs
-
-
-def test_legacy_rescan_binding_is_the_same_function() -> None:
-    assert legacy_attach is attach_rescan
 
 
 @pytest.mark.parametrize("failure", ["scan", "callback"])

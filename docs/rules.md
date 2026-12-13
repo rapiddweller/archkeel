@@ -272,9 +272,10 @@ A Dart caller can use an inferred type without naming it. Record an external pro
 in `declarations.public_api`. For an external user of `unused_public`, also use
 `external_users`; the declaration alone is not an exemption.
 
-A PASS needs a collector that states every public symbol. A PASS that holds only
-because of an `external_users` entry is never a plain PASS: it reads
-"PASS under N stated external users" (AD-764).
+A PASS needs a collector that states every public symbol. If the rule needs an
+`external_users` entry, an independent review of the exact entry and commit can give
+CONDITIONAL PASS. Without that review, the rule stays UNKNOWN unless a violation proves FAIL.
+See [AD-3635](architecture/decisions/ad-3635-review-external-users-at-the-scanned-commit.md).
 
 Contract **3.17.0** adds `declarations.premises` (AD-764): the premises that the
 contract states by name, each with an `id`, a `name`, a `rationale` and a

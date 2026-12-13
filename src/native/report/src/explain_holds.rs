@@ -14,7 +14,7 @@ use super::interface::{InterfaceEvidence, OriginCount, UmlEvidence};
 use crate::why::WhyUnknown;
 
 /// What kind of gap holds a rule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum HoldKind {
     CoverageGaps,
@@ -33,7 +33,7 @@ pub(super) enum HoldKind {
 }
 
 /// The pair of a gap between two modules.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Pair {
     pub(super) source: String,
     pub(super) target: String,
@@ -43,7 +43,7 @@ pub(super) struct Pair {
 }
 
 /// The gaps that hold one rule.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct RuleHolds {
     pub(super) cause: WhyUnknown,
     pub(super) kind: HoldKind,
@@ -69,7 +69,7 @@ pub(super) struct RuleHolds {
     pub(super) uml: Option<UmlEvidence>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Holds {
     pub(super) rules: BTreeMap<String, RuleHolds>,
     pub(super) gaps: Vec<GapHolds>,

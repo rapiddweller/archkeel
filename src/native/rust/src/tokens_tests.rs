@@ -175,3 +175,60 @@ fn restricted_visibility_pub_crate_is_not_a_relative_module_path() {
         assert!(names_relative(stream(body)), "{body}");
     }
 }
+
+#[test]
+fn a_macro_definition_keeps_distinct_calls_methods_and_members() {
+    let source = "macro_rules! gen_items { ($name:ident) => {
+        fn $name() { outer!(nested!(obj.run::<T>())); obj.field; }
+        const A: u8 = 0;
+        fn r#type() {}
+    }; }";
+    let scan = crate::scan::scan(source, &BTreeSet::new(), false).unwrap();
+    let def = &scan.macro_defs[0];
+    assert_eq!(def.calls, BTreeSet::from(["outer".into(), "nested".into()]));
+    assert_eq!(def.methods, BTreeSet::from(["run".into()]));
+    assert_eq!(
+        def.members,
+        BTreeSet::from(["$".into(), "A".into(), "type".into()])
+    );
+}
+
+#[test]
+fn nested_calls_preserve_absolute_paths_and_visibility() {
+    let source = "wrap!(::a::b::make!(pub(crate) struct Hidden; pub fn run() {}));";
+    let scan = crate::scan::scan(source, &BTreeSet::new(), false).unwrap();
+    assert_eq!(scan.macro_calls.len(), 2);
+    let nested = &scan.macro_calls[0];
+    assert_eq!(nested.path, ["a", "b", "make"]);
+    assert!(nested.absolute && !nested.placed);
+    let call = &scan.macro_calls[1];
+    assert!(call.idents.contains("Hidden") && call.idents.contains("run"));
+    assert!(call.public.bare_pub);
+    assert_eq!(
+        call.public.items,
+        BTreeSet::from([("fn".into(), "run".into(), false)])
+    );
+}
+
+#[test]
+fn a_truncated_argument_does_not_prove_private_visibility() {
+    let groups = MAX_DEPTH + 1;
+    let source = format!(
+        "wrap!({}unread!(){});",
+        "(".repeat(groups),
+        ")".repeat(groups)
+    );
+    let scan = crate::scan::scan(&source, &BTreeSet::new(), false).unwrap();
+    assert_eq!(scan.macro_calls.len(), 1);
+    let call = &scan.macro_calls[0];
+    assert!(!call.idents.contains("unread"));
+    assert!(call.public.bare_pub);
+    assert!(call
+        .public
+        .items
+        .contains(&("item".into(), String::new(), false)));
+    assert!(scan
+        .concerns
+        .iter()
+        .any(|issue| issue.reason.contains("nested too deep")));
+}

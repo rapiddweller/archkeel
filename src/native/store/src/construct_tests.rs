@@ -69,5 +69,5 @@ fn new_construct_variants_keep_the_existing_owner_and_evidence_checks() -> Resul
 
 fn records(reply: &Value) -> Result<(), String> {
     let facts: Facts = serde_json::from_value(reply["facts"].clone()).map_err(|e| e.to_string())?;
-    crate::records::records(&facts, &crate::validate::index(&facts)).map(|_| ())
+    crate::records::records(&facts, &crate::validate::envelope(&facts)?)
 }

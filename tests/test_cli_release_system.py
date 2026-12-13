@@ -21,11 +21,15 @@ from tools import release_system
 @pytest.fixture
 def evidence(tmp_path, monkeypatch):
     """A system of two parts, `one` and `two`, below one root node with two rules."""
+    user = {"symbol": "pyapp.a:Widget", "consumer": "Studio", "rationale": "API ü"}
     root = {
         "schema": "archkeel-contract-6",
         "id": "system",
         "responsibilities": ["Hold the two parts."],
-        "rules": [{"id": "one", "kind": "test"}, {"id": "two", "kind": "test"}],
+        "rules": [
+            {"id": "one", "kind": "unused_public", "external_users": [user]},
+            {"id": "two", "kind": "test"},
+        ],
     }
     (tmp_path / ".archkeel.json").write_text(json.dumps(root))
     for name in ("one", "two"):
@@ -124,6 +128,17 @@ def test_system_rejects_an_accepted_frame_from_a_failed_or_different_command(
 
 def conditional_result(result):
     base = result["frame"]
+    test = base["self_test"]
+    primary = test["collect"]
+    other = {
+        "request": dict(primary["request"], snapshot=dict(primary["request"]["snapshot"])),
+        "contract_files": {
+            name: digest
+            for name, digest in primary["contract_files"].items()
+            if name.endswith(".archkeel.json")
+        },
+    }
+    test["parts"] = [dict(part="two", collect=other)]
     published = base["verification"]
     result["status"] = base["status"] = published["status"] = "CONDITIONAL_PASS"
     base["rules"]["one"][1] = published["rules"][0]["status"] = "CONDITIONAL_PASS"
@@ -143,29 +158,6 @@ def conditional_result(result):
             )
         ]
     }
-
-
-@pytest.mark.parametrize(
-    "change",
-    ["approved", "absent", "external", "wrong_rule", "verification", "revision", "contract_node"],
-)
-def test_system_binds_the_conditional_rule_and_every_marker(evidence, change):
-    result = evidence[2]
-    base = result["frame"]
-    conditional_result(result)
-    if change == "absent":
-        del base["premises"]
-    elif change == "external":
-        base["premises"]["one"].append({"kind": "external", "subject": "client"})
-    elif change == "wrong_rule":
-        base["premises"] = {"two": base["premises"]["one"]}
-    elif change == "verification":
-        base["verification"]["rules"][0]["status"] = "PASS"
-    elif change == "revision":
-        base["verification"]["revision"]["contract_revision"] = "e" * 64
-    elif change == "contract_node":
-        del base["self_test"]["collect"]["contract_files"]["one/.archkeel.json"]
-    assert (check(evidence) == []) is (change == "approved")
 
 
 @pytest.mark.parametrize("status", ["FAIL", "UNKNOWN"])

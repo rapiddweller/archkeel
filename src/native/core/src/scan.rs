@@ -16,7 +16,7 @@ use std::time::Duration;
 #[cfg(test)]
 use serde_json::Value;
 
-use archkeel_collect::Identity;
+use archkeel_collect::{Identity, PhaseClock};
 #[cfg(test)]
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 
@@ -25,11 +25,6 @@ use crate::contract_result::ContractResult;
 use crate::dual_run::CODE_DIGEST;
 use crate::dual_run::{self, Answered, Phases};
 use crate::scan_contracts::{self, Preflight, PreparedScan};
-
-#[path = "scan_trust.rs"]
-mod trust_scan;
-#[cfg(test)]
-pub(crate) use trust_scan::in_process;
 
 #[path = "scan_decision.rs"]
 mod decision;
@@ -42,8 +37,8 @@ mod parts_part;
 use parts_part::parts_run;
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
-#[cfg(any(test, feature = "harness"))]
-pub(crate) use trust_scan::PRODUCER_NOT_VERIFIED;
+#[cfg(test)]
+use crate::dual_run::PRODUCER_NOT_VERIFIED;
 /// The protocol of the scan request.
 const PROTOCOL: &str = "archkeel-core-scan-2";
 
@@ -57,7 +52,7 @@ pub(crate) enum ScanResult {
 /// Read declared architecture or run collection as specified by the scan request.
 pub(crate) fn operation(
     input: &[u8],
-    now: &impl Fn() -> Duration,
+    phase_clock: &PhaseClock,
 ) -> Result<ScanResult, crate::refusal::Error> {
     let request: ScanRequest = crate::decode::decode(input, PROTOCOL)?;
     if request.code_index && !matches!(request.mode, ScanMode::Run(dual_run::RunMode::Discovery)) {
@@ -91,7 +86,7 @@ pub(crate) fn operation(
                 &identity, MAX_BYTES, expected, edit,
             ))))
         }
-        ScanMode::Run(mode) => measure(&request, &identity, mode, now)
+        ScanMode::Run(mode) => measure(&request, &identity, mode, phase_clock)
             .map(|answer| ScanResult::Measured(Box::new(answer))),
     }
 }
@@ -100,10 +95,10 @@ fn measure(
     request: &ScanRequest,
     identity: &Identity<'_>,
     mode: dual_run::RunMode,
-    now: &impl Fn() -> Duration,
+    phase_clock: &PhaseClock,
 ) -> Result<Answered, crate::refusal::Error> {
-    let clock = request.timings.then_some(now);
-    let started = clock.map(|now| now());
+    let clock = request.timings.then_some(phase_clock);
+    let started = clock.map(PhaseClock::now);
     let mut answered = match of_request(request, identity, mode, clock) {
         Ok(answered) => answered,
         Err(error) => {
@@ -119,9 +114,7 @@ fn measure(
     };
     answered.timings_asked = request.timings;
     answered.timings = answered.timings.map(|phases| Phases {
-        wall: clock
-            .zip(started)
-            .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start)),
+        wall: PhaseClock::elapsed(clock, started),
         ..phases
     });
     Ok(answered)
@@ -131,7 +124,7 @@ fn of_request(
     request: &ScanRequest,
     identity: &Identity<'_>,
     mode: dual_run::RunMode,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
     if matches!(mode, dual_run::RunMode::Discovery) && !(request.system && request.code_index) {
         return discover(request, identity, clock);
@@ -145,7 +138,7 @@ fn of_request(
 fn discover(
     request: &ScanRequest,
     identity: &Identity<'_>,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
     let prepared = archkeel_collect::LanguagePrepared::prepare_discovery(
         identity,
@@ -172,9 +165,9 @@ fn discover(
 fn one(
     request: &ScanRequest,
     identity: &Identity<'_>,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
-    let preparing = clock.map(|now| now());
+    let preparing = clock.map(PhaseClock::now);
     // Pass no clock into `preflight_single` so this single span covers `LanguagePrepared::prepare`,
     // guarded tree assembly, capability checks, and `check_inputs` without double counting.
     let part = scan_contracts::preflight_single(
@@ -182,7 +175,7 @@ fn one(
         MAX_BYTES,
         request.is_config_optional(),
         request.explorer,
-        None::<&fn() -> Duration>,
+        None,
     )?;
     if let Ok(ready) = &part {
         ready
@@ -190,9 +183,7 @@ fn one(
             .check_inputs()
             .map_err(crate::refusal::Error::Refused)?;
     }
-    let preflight_time = clock
-        .zip(preparing)
-        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    let preflight_time = PhaseClock::elapsed(clock, preparing);
     let (mut evaluated, producer_prepared) = collect_scan(request, part, clock)?;
     evaluated.timings.prepare += preflight_time;
     evaluated.timings.prepare_repo = evaluated.timings.prepare.saturating_sub(producer_prepared);
@@ -203,7 +194,7 @@ fn one(
 fn collect_scan(
     request: &ScanRequest,
     preflight: Preflight,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<(dual_run::EvaluatedScan, Duration), crate::refusal::Error> {
     let PreparedScan {
         collector,

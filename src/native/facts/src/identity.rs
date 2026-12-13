@@ -52,19 +52,10 @@ fn stable_digest(parts: &[Part<'_>]) -> [u8; 32] {
 
 /// `archkeel.ir.facts.stable_id`: the prefix and 16 hex digits of SHA-256 over the parts.
 pub fn stable_id(prefix: &str, parts: &[Part<'_>]) -> String {
-    let digest = stable_digest(parts);
-    let mut out = String::with_capacity(prefix.len() + 1 + 16);
-    out.push_str(prefix);
-    out.push('-');
-    for byte in &digest[..8] {
-        use std::fmt::Write;
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+    format!("{prefix}-{:016x}", stable_key(parts))
 }
 
-/// The 64-bit big-endian prefix of `stable_id`, giving identical sort order without string formatting.
-pub fn stable_key(parts: &[Part<'_>]) -> u64 {
+fn stable_key(parts: &[Part<'_>]) -> u64 {
     let digest = stable_digest(parts);
     u64::from_be_bytes([
         digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
@@ -171,41 +162,6 @@ fn encoded_segment(value: &str) -> String {
         encoded = format!("_x{:x}_{}", u32::from(first), &encoded[1..]);
     }
     encoded
-}
-
-/// A module identity with its real characters, for a person (#1617): `encoded_segment` writes each
-/// character that is no ASCII letter or digit as `_x<hex>_`; only such an escape is read back, and
-/// a character that is not printable stays escaped. The identity itself is never changed.
-pub fn readable(text: &str) -> String {
-    let mut shown = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find("_x") {
-        shown.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let decoded = after.find('_').and_then(|end| {
-            let digits = &after[..end];
-            let valid = (1..=6).contains(&digits.len())
-                && digits.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'));
-            let character = valid
-                .then(|| {
-                    u32::from_str_radix(digits, 16)
-                        .ok()
-                        .and_then(char::from_u32)
-                })
-                .flatten()
-                .filter(|c| !c.is_control() && !c.is_ascii_alphanumeric());
-            character.map(|c| (c, end))
-        });
-        if let Some((character, end)) = decoded {
-            shown.push(character);
-            rest = &after[end + 1..];
-        } else {
-            shown.push_str("_x");
-            rest = after;
-        }
-    }
-    shown.push_str(rest);
-    shown
 }
 
 /// An ASCII identifier. The request decoder accepts only ASCII namespaces.

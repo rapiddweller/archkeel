@@ -56,7 +56,7 @@ pub(super) struct CycleStepPart {
 }
 
 /// One possible import that a declaration supplies to a step of a cycle.
-#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, ::schemars::JsonSchema)]
 pub(super) struct DeclaredEdge {
     pub(super) source: String,
     pub(super) target: String,
@@ -108,7 +108,7 @@ pub(super) struct CollectionGap {
     pub(super) evidence: Vec<String>,
 }
 
-#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Deserialize, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Coverage {
     part: Option<String>,
     states: Option<archkeel_facts::envelope::ScopeStates>,
@@ -125,14 +125,14 @@ pub(super) struct Snapshot {
     pub(super) dirty: bool,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Revision {
     pub(super) git_head: Option<String>,
     pub(super) dirty: bool,
     pub(super) contract_revision: Option<String>,
 }
 
-#[derive(Default, Serialize, schemars::JsonSchema)]
+#[derive(Default, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Counts {
     #[serde(rename = "PASS")]
     pub(super) pass: usize,
@@ -144,7 +144,7 @@ pub(super) struct Counts {
     pub(super) fail: usize,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Located {
     pub(super) path: String,
     pub(super) line: i64,
@@ -163,7 +163,7 @@ impl Located {
     }
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Finding {
     pub(super) id: Option<String>,
     pub(super) rule: String,
@@ -189,7 +189,7 @@ pub(super) struct Finding {
 }
 
 /// One step of the closed path of a cycle or of a chain, with the evidence of its first import.
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Step {
     pub(super) from: String,
     pub(super) to: String,
@@ -200,7 +200,7 @@ pub(super) struct Step {
     pub(super) declared: Vec<DeclaredEdge>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Gap {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) affected_rules: Vec<String>,
@@ -216,7 +216,7 @@ pub(super) struct Gap {
     pub(super) locations: Vec<Located>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Unknown {
     pub(super) rule: String,
     pub(super) why: Option<Value>,
@@ -226,7 +226,7 @@ pub(super) struct Unknown {
     pub(super) rationale: Option<String>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct PremiseRow {
     pub(super) rule: String,
     pub(super) kind: String,
@@ -238,25 +238,25 @@ pub(super) struct PremiseRow {
 }
 
 /// Whether a verification rule row came from the contract or from a built-in core check.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum RuleOrigin {
     Declared,
     BuiltIn,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct GapBreakdown {
     pub(super) collection: usize,
     pub(super) contract: usize,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct AccessConformance {
     pub(super) items: Vec<crate::rule_publication::AccessConformanceRow>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct RuleRow {
     pub(super) id: String,
     pub(super) kind: String,

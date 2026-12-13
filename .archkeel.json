@@ -696,7 +696,8 @@
       "id": "SHELL-PUBLIC-HAS-A-USER",
       "rationale": "A module-level name without a leading underscore that no other component imports is a public surface without a need: give it a leading underscore or delete it (PEP 8, AD-670, owner decision).",
       "provenance": [
-        "docs/architecture/decisions/ad-670-a-public-name-that-no-other-component-uses-is-a-violation.md"
+        "docs/architecture/decisions/ad-670-a-public-name-that-no-other-component-uses-is-a-violation.md",
+        "docs/architecture/decisions/ad-3632-record-studio-users-of-shell-operations.md"
       ],
       "decided_by": "agent",
       "source": "archkeel",
@@ -712,44 +713,34 @@
           "rationale": "The installed MCP command calls main without importing it into the shell."
         },
         {
-          "symbol": "archkeel.cli.core_binding:parse_scan_toml",
-          "consumer": "the release runner (tools/release_system.py)",
-          "rationale": "The release tools read the same scan configuration as the shell."
-        },
-        {
           "symbol": "archkeel.explorer_queries:query",
           "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/* (studio-http.query, OD-5)",
-          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+          "rationale": "Studio uses this operation through the local HTTP server (AD-3632)."
         },
         {
           "symbol": "archkeel.cli.core_contract:read_tree",
-          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/contract (studio-http.contract, OD-5)",
-          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
-        },
-        {
-          "symbol": "archkeel.cli.core_contract:read_revision",
-          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/contract/revision (studio-http.contract_revision, OD-5)",
-          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/contract and /api/v1/contract/revision (studio-http.contract, OD-5)",
+          "rationale": "Studio uses this operation through the local HTTP server (AD-3632)."
         },
         {
           "symbol": "archkeel.cli.core_contract:run_edit",
           "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/contract/edit (studio-http.contract_edit, OD-5)",
-          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
-        },
-        {
-          "symbol": "archkeel.cli.core_explorer_runs:attach_rescan",
-          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/rescan (studio-http.rescan, OD-5)",
-          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+          "rationale": "Studio uses this operation through the local HTTP server (AD-3632)."
         },
         {
           "symbol": "archkeel.explorer_stories:list_stories",
           "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/stories (studio-http.stories, OD-5)",
-          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+          "rationale": "Studio uses this operation through the local HTTP server (AD-3632)."
+        },
+        {
+          "symbol": "archkeel.cli.core_explorer_http:run_rescan",
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP POST /api/v1/contract/rescan (studio-http.rescan, OD-5)",
+          "rationale": "Studio requests a new snapshot through the HTTP handler (AD-3632)."
         },
         {
           "symbol": "archkeel.explorer_stories:read_story",
-          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/stories/<id> (studio-http.story, OD-5)",
-          "rationale": "Consumed cross-process over the local Studio HTTP server rather than by a static Python import."
+          "consumer": "Studio API client (src/studio/src/api) over local HTTP /api/v1/stories?id=… (studio-http.story, OD-5)",
+          "rationale": "Studio uses this operation through the local HTTP server (AD-3632)."
         }
       ]
     },

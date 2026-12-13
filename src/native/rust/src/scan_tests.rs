@@ -479,3 +479,17 @@ fn macro_rules_with_pub_crate_visibility_only_does_not_emit_relative_path_gap() 
         ["The macro_rules! definition bad names crate, super or self: the scan does not know where it expands"]
     );
 }
+
+#[test]
+fn a_qualified_macro_does_not_inherit_the_plain_name_string_exception() {
+    for name in ["other::format", "::format", "::other::format"] {
+        let text = format!(r#"fn f() {{ assert!({name}!("base_crate")); }}"#);
+        assert!(scanned(&text).mentioned.contains("base_crate"), "{name}");
+    }
+    assert!(scanned(r#"fn f() { ::format!("base_crate"); }"#)
+        .mentioned
+        .contains("base_crate"));
+    assert!(!scanned(r#"fn f() { assert!(format!("base_crate")); }"#)
+        .mentioned
+        .contains("base_crate"));
+}

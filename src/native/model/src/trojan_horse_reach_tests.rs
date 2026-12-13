@@ -8,7 +8,10 @@
 use archkeel_facts::data::{GapEffect, TrojanHorseForm};
 use archkeel_facts::vocab::SiteNamespace;
 
-use super::{Applied, TrojanHorseProblem};
+use super::{narrowed, Applied, TrojanHorseProblem, TrojanHorses};
+use crate::gap_class::EffectGap;
+use crate::gaps::{Window, WindowOrigin};
+use std::collections::BTreeMap;
 
 #[test]
 fn each_problem_has_its_code_and_says_that_it_is_not_applied() {
@@ -64,9 +67,8 @@ fn each_problem_has_its_code_and_says_that_it_is_not_applied() {
         .contains("eval, exec, compile"));
 }
 
-#[test]
-fn an_applied_declaration_names_its_site() {
-    let applied = Applied {
+fn applied() -> Applied {
+    Applied {
         id: "D-1".to_owned(),
         rationale: "The text is a formula of numbers.".to_owned(),
         gap: "UNKNOWN-1".to_owned(),
@@ -81,8 +83,43 @@ fn an_applied_declaration_names_its_site() {
         covered: Vec::new(),
         effect: None,
         stated: GapEffect::EveryModule,
+    }
+}
+
+#[test]
+fn an_applied_declaration_names_its_site() {
+    assert_eq!(applied().site(), "D-1 (p.a:12 loader)");
+}
+
+#[test]
+fn an_applied_declaration_keeps_the_original_effect_of_a_window() {
+    let declaration = applied();
+    let id = declaration.gap.clone();
+    let declarations = TrojanHorses::from_decisions([(declaration, Vec::new())], Vec::new());
+    let original = EffectGap {
+        id: id.clone(),
+        effect: GapEffect::EveryModule,
     };
-    assert_eq!(applied.site(), "D-1 (p.a:12 loader)");
+    assert!(narrowed(&declarations, vec![original.clone()], &BTreeMap::new()).is_empty());
+
+    let window = Window {
+        id: id.clone(),
+        cause: "runtime effect".to_owned(),
+        action: "Bound the effect.",
+        evidence: Vec::new(),
+        file: None,
+        line: None,
+        window_kind: None,
+        runtime_site: None,
+        origin: WindowOrigin::Gap { id: id.clone() },
+        source_module: None,
+        diagnosis: None,
+    };
+    let windows = BTreeMap::from([(id, window)]);
+    assert_eq!(
+        narrowed(&declarations, vec![original.clone()], &windows),
+        [original]
+    );
 }
 
 #[test]

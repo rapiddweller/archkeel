@@ -62,6 +62,12 @@ fn validate(mut section: Value) -> Result<(), String> {
         .ok_or("no sections")?
         .clone();
     sections.retain(|s| s["name"] != section["name"]);
+    let declared = reply["facts"]["capabilities"]["sections"]
+        .as_array_mut()
+        .ok_or("no capability sections")?;
+    if !declared.contains(&section["name"]) {
+        declared.push(section["name"].clone());
+    }
     sections.push(section);
     reply["facts"]["sections"] = json!(sections);
     reply["facts"]["capabilities"]["constructs"] = json!(PAYLOADS
@@ -69,7 +75,7 @@ fn validate(mut section: Value) -> Result<(), String> {
         .map(|name| json!({"name": name, "status": "supported"}))
         .collect::<Vec<_>>());
     let facts: Facts = serde_json::from_value(reply["facts"].clone()).map_err(|e| e.to_string())?;
-    crate::records::records(&facts, &crate::validate::index(&facts)).map(|_| ())
+    crate::records::records(&facts, &crate::validate::envelope(&facts)?)
 }
 
 fn construct_data(kind: &str, payload: &str) -> Value {

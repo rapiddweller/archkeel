@@ -46,11 +46,20 @@ pub(crate) fn try_acquire(path: &Path) -> io::Result<Option<File>> {
 }
 
 pub(crate) fn acquire(path: &Path) -> io::Result<Guard> {
-    acquire_with(path, |progress, wait| {
-        std::thread::Builder::new()
-            .name("archkeel-facts-lock".into())
-            .spawn(move || publish_progress(progress, wait))
-    })
+    acquire_with(
+        path,
+        #[cfg(test)]
+        spawn_publisher,
+    )
+}
+
+fn spawn_publisher(
+    progress: std::path::PathBuf,
+    wait: mpsc::Receiver<()>,
+) -> io::Result<JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name("archkeel-facts-lock".into())
+        .spawn(move || publish_progress(progress, wait))
 }
 
 fn publish_progress(progress: std::path::PathBuf, wait: mpsc::Receiver<()>) {
@@ -66,7 +75,10 @@ fn publish_progress(progress: std::path::PathBuf, wait: mpsc::Receiver<()>) {
 
 fn acquire_with(
     path: &Path,
-    spawn_publisher: impl FnOnce(std::path::PathBuf, mpsc::Receiver<()>) -> io::Result<JoinHandle<()>>,
+    #[cfg(test)] spawn_publisher: impl FnOnce(
+        std::path::PathBuf,
+        mpsc::Receiver<()>,
+    ) -> io::Result<JoinHandle<()>>,
 ) -> io::Result<Guard> {
     let lock = open(path)?;
     let progress = path.with_extension("progress");
@@ -203,6 +215,7 @@ mod tests {
             .err()
             .expect("spawn failure must propagate");
         assert_eq!(error.kind(), std::io::ErrorKind::Other);
+        assert_eq!(error.to_string(), "spawn failed");
         assert!(super::try_acquire(&path).unwrap().is_some());
     }
 

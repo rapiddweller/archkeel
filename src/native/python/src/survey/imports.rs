@@ -93,6 +93,26 @@ pub(super) fn collect_for_hazard_tests(input: (&[Module], &[Binders], &[Bound]))
 }
 
 impl Collected {
+    /// Whole-module bindings and their possible targets, in record order.
+    pub(super) fn whole_modules(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.records
+            .iter()
+            .filter_map(|record| {
+                let ImportFact::Import(data) = &record.data else {
+                    return None;
+                };
+                let (Some(binding), None) = (data.binding.as_deref(), data.symbol.as_deref())
+                else {
+                    return None;
+                };
+                Some(
+                    self.bound_modules(record)
+                        .map(move |module| (data.source_module.as_str(), binding, module)),
+                )
+            })
+            .flatten()
+    }
+
     /// What a whole-module import binds. The dependency target can differ from the bound module.
     pub(super) fn bound_modules<'a>(
         &'a self,

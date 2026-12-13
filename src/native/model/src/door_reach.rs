@@ -12,7 +12,7 @@
 //! is a hint. An edit above the site moves the line and the declaration still applies. Without a
 //! `scope` the line must equal the line of the site, as before.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use archkeel_contract::TrojanHorseReach as Declaration;
 use archkeel_facts::data::{GapEffect, TrojanHorseForm};
@@ -24,6 +24,7 @@ use archkeel_facts::vocab::SiteNamespace;
 use crate::coverage::data_of;
 use crate::door_match::{trojan_horse, TrojanHorse};
 use crate::gap_class::EffectGap;
+use crate::gaps::Window;
 use crate::imports::{Import, Resolved};
 use crate::ownership::in_scope;
 use crate::settings::Settings;
@@ -247,12 +248,12 @@ impl TrojanHorses {
 pub(crate) fn narrowed(
     trojan_horses: &TrojanHorses,
     gaps: Vec<EffectGap>,
-    window: impl Fn(&str) -> bool,
+    windows: &BTreeMap<String, Window>,
 ) -> Vec<EffectGap> {
     gaps.into_iter()
         .filter_map(|gap| match trojan_horses.of_gap(&gap.id) {
             None => Some(gap),
-            Some(_) if window(&gap.id) => Some(gap),
+            Some(_) if windows.contains_key(&gap.id) => Some(gap),
             Some(applied) => applied
                 .effect
                 .clone()

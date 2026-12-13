@@ -6,6 +6,7 @@
 
 pub(super) enum Cause {
     ClosureCall,
+    BoundCallback { field: bool, signature: String },
     GenericOrVirtual,
     MacroGenerated,
     NoTypeck,
@@ -18,7 +19,7 @@ impl Cause {
     pub(super) fn name(&self) -> &'static str {
         match self {
             Self::ClosureCall => "closure_call",
-            Self::GenericOrVirtual => "generic_or_virtual",
+            Self::BoundCallback { .. } | Self::GenericOrVirtual => "generic_or_virtual",
             Self::MacroGenerated => "macro_generated",
             Self::NoTypeck => "no_typeck",
             Self::UnresolvedBinding => "unresolved_binding",

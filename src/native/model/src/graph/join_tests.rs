@@ -6,7 +6,6 @@
 
 use super::*;
 use crate::edges::tests::golden;
-use crate::gaps::Window;
 use crate::graph::Authority;
 use crate::ids::Table;
 use crate::settings::Settings;
@@ -116,34 +115,6 @@ fn the_joined_runtime_reads_the_worst_part_in_either_order() {
     assert_eq!(runtime_of(Unread, Mismatch), Mismatch);
     assert_eq!(runtime_of(Mismatch, Satisfied), Mismatch);
     assert_eq!(runtime_of(Satisfied, Mismatch), Mismatch);
-}
-
-#[test]
-fn a_window_and_an_undecided_loader_site_of_one_part_stay_in_the_joined_graph() {
-    let one = first();
-    let mut two = second();
-    two.windows.insert(
-        "WINDOW-1".to_owned(),
-        Window {
-            id: "WINDOW-1".to_owned(),
-            cause: "exec".to_owned(),
-            action: "replace it",
-            evidence: Vec::new(),
-            file: None,
-            line: None,
-            window_kind: None,
-            runtime_site: None,
-            origin: crate::gaps::WindowOrigin::Gap {
-                id: "GAP-1".to_owned(),
-            },
-            source_module: None,
-            diagnosis: None,
-        },
-    );
-    two.observed.runtime_load_gaps = vec!["SITE-1".to_owned()];
-    let joined = Graph::join(vec![one, two]).expect("the parts join");
-    assert!(joined.windows.contains_key("WINDOW-1"));
-    assert_eq!(joined.observed.runtime_load_gaps, ["SITE-1"]);
 }
 
 #[test]
@@ -448,6 +419,9 @@ fn a_module_reads_the_capabilities_of_its_own_profile() {
 fn a_capability_that_a_rule_needs_from_every_profile_and_a_requirement_of_any_profile_are_read_per_profile(
 ) {
     let (graph, _) = mixed();
+    let single = first();
+    assert!(!single.every_profile(|_| false));
+    assert!(single.any_profile(|_| true));
     assert!(!graph.every_profile(|g| g.observed().analysis().public_symbols));
     assert!(graph.any_profile(|g| g.observed().analysis().public_symbols));
     assert!(graph.every_profile(|g| g.observed().analysis().cycle_scope

@@ -144,7 +144,7 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
             config: "shop/archkeel.toml",
             ..crate::tests::identity(root.to_str().unwrap())
         };
-        let clock = None::<&fn() -> Duration>;
+        let clock = None;
         LanguagePrepared::prepare(&identity, Some(1 << 26), clock, true)
             .unwrap()
             .collect(clock, true)

@@ -15,8 +15,16 @@ use archkeel_eval::RulePremise;
 use archkeel_model::{Applied, Model, PremiseKind};
 use serde::Serialize;
 
+/// The independent decision for the subject of an external user premise.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
+pub(super) struct ExternalReview {
+    pub(super) digest: String,
+    revision: String,
+    pub(super) approved_by: String,
+}
+
 /// One premise of a PASS rule as the frame writes it: its kind word and its subject.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct Premise {
     /// `trojan_horse_reach`, `external_user`, or the name of a declared premise (AD-764).
     pub(super) kind: String,
@@ -25,32 +33,46 @@ pub(crate) struct Premise {
     /// The roles and premise ID of an approved window.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) approval: Option<archkeel_eval::WindowDecision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) external_review: Option<ExternalReview>,
 }
 
 impl Premise {
     pub(super) fn of(premise: &RulePremise) -> Self {
         match premise {
-            RulePremise::Declared(premise) => Self {
-                kind: archkeel_model::kind_word(premise.kind).to_owned(),
-                subject: premise.subject.clone(),
+            RulePremise::ExternalUser {
+                symbol,
+                digest,
+                revision,
+                approved_by,
+            } => Self {
+                kind: archkeel_model::kind_word(PremiseKind::ExternalUser).to_owned(),
+                subject: symbol.clone(),
+                external_review: Some(ExternalReview {
+                    digest: digest.clone(),
+                    revision: revision.clone(),
+                    approved_by: approved_by.clone(),
+                }),
                 approval: None,
             },
             RulePremise::ExactSource(owner) => Self {
                 kind: "exact_source".to_owned(),
                 subject: owner.clone(),
+                external_review: None,
                 approval: None,
             },
             RulePremise::Approved(approval) => Self {
                 kind: archkeel_model::kind_word(PremiseKind::ApprovedWindow).to_owned(),
                 subject: approval.premise_id.clone(),
                 approval: Some(approval.clone()),
+                external_review: None,
             },
         }
     }
 }
 
 /// A note of the run: a fact that the reader must see and that changes no verdict (AD-1054).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct Note {
     /// The stable code of the note.
     code: &'static str,
@@ -59,7 +81,7 @@ pub(crate) struct Note {
 }
 
 /// The premises of a run as the frame writes them. The first two keys are the keys of AD-664.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct Premises {
     /// The notes of the run: facts that change no verdict (AD-1054).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -110,7 +132,7 @@ impl Premises {
 }
 
 /// One applied declaration as the frame writes it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct TrojanHorseRow {
     /// The id of the declaration.
     id: String,

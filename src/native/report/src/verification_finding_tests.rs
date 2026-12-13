@@ -7,15 +7,24 @@ use super::*;
 fn publish_finding(rule: &str, kind: &str, violation: &archkeel_eval::Violation) -> Value {
     use crate::violation_detail::ViolationDetail;
 
+    use archkeel_contract::testing::{node, tree};
+
+    let contract = tree(&[
+        ("", node("shop")),
+        ("src/checkout", node("checkout")),
+        ("src/billing", node("billing")),
+        ("src/consumer", node("consumer")),
+        ("src/provider", node("provider")),
+    ])
+    .unwrap();
+    let model = crate::run_tests::model(contract.comparison(), true);
     let mut publication = RulePublication::default();
     publication
         .rules
         .insert(rule.to_owned(), (kind.to_owned(), Conformity::Fail));
     publication.details.insert(
         rule.to_owned(),
-        vec![ViolationDetail::of(violation, |label| {
-            Some(label.to_owned())
-        })],
+        vec![ViolationDetail::of(violation, &model)],
     );
     let parts = Map::from_iter([("mode".into(), json!("verification"))]);
     let run = Run {
@@ -80,6 +89,8 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
             symbol: Some("refund".to_owned()),
         },
     );
+    assert_eq!(granted["source_component"], "checkout");
+    assert_eq!(granted["target_component"], "billing");
     assert_eq!(granted["observed_binding"], "billing.api:refund");
     assert_eq!(granted["fact_ids"], json!(["IMP-1"]));
     assert_eq!(
@@ -120,6 +131,7 @@ fn finding_publishes_boundary_and_file_size_binding_and_declaration() {
                 target_component: "provider".to_owned(),
                 target_has_public: true,
             },
+            (json!("consumer"), json!("provider")),
             json!("rs_app.provider.internal:InternalRow"),
             json!("component:provider#provides"),
         ),
@@ -133,6 +145,7 @@ fn finding_publishes_boundary_and_file_size_binding_and_declaration() {
                 name: "secret_op".to_owned(),
                 component: "provider".to_owned(),
             })),
+            (json!("provider"), Value::Null),
             json!("rs_app.provider:secret_op"),
             json!("component:provider#provides"),
         ),
@@ -145,12 +158,15 @@ fn finding_publishes_boundary_and_file_size_binding_and_declaration() {
                 path: "src/big.rs".to_owned(),
                 lines: 600,
             })),
+            (Value::Null, Value::Null),
             Value::Null,
             json!("rule:FILE-SIZE"),
         ),
     ];
-    for (rule, kind, violation, binding, decl) in cases {
+    for (rule, kind, violation, (source, target), binding, decl) in cases {
         let row = publish_finding(rule, kind, &violation);
+        assert_eq!(row["source_component"], source, "{rule}");
+        assert_eq!(row["target_component"], target, "{rule}");
         assert_eq!(row["observed_binding"], binding, "{rule}");
         assert_eq!(row["contract_declaration"], decl, "{rule}");
     }

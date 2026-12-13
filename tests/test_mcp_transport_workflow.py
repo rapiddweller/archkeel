@@ -198,6 +198,7 @@ def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
             assert overview["artifact"]["kind"] == "target"
             tools = {tool.name for tool in await client.list_tools()}
             assert tools.isdisjoint({"code_search", "code_source", "call_paths", "change_impact"})
+            assert {"story_template", "story_save"}.isdisjoint(tools)
             assert overview["identity"]["git_head"] is None
 
             # Target mode must NOT report a verification verdict.
@@ -256,6 +257,7 @@ def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
             assert info["session_mode"] == "pinned_snapshot"
             assert info["capabilities"]["code_analysis"] is False
             assert tools.isdisjoint({"code_search", "code_source", "call_paths", "change_impact"})
+            assert "story_template" not in tools
             assert tools == set(info["available_tools"])
             assert {"story_read", "stories", "contract_read", "contract_revision", "map"} <= tools
             revision = (await client.call_tool("contract_revision", {})).structured_content
@@ -422,3 +424,37 @@ def test_host_setup_and_missing_fastmcp_diagnostics(
         explorer_mcp.main()
     assert exited.value.code == 2
     assert "pip install 'archkeel[mcp]'" in capsys.readouterr().err
+
+
+def test_story_template_to_checked_playback(tmp_path: Path, release_core: Path) -> None:
+    root = tmp_path / "repo"
+    make_repo(root)
+
+    async def drive() -> None:
+        async with client_for(root, tmp_path / "cache") as client:
+            args = {
+                "id": "read-value",
+                "title": "Read the value",
+                "functions": ["app.b.value", "app.missing", "app.b.value"],
+            }
+            template = (await client.call_tool("story_template", args)).structured_content
+            assert template["nodes"] == ["app.b.value", "app.missing"]
+            assert [step["node"] for step in template["steps"]] == args["functions"]
+            assert not (root / ".archkeel/stories/read-value.story.json").exists()
+            template["steps"][1]["claim"] = True
+            template["steps"][1]["external"] = [
+                {"system": "postgresql", "direction": "reads"},
+                {"system": "billing-api", "direction": "writes"},
+            ]
+            saved = (await client.call_tool("story_save", {"spec": template})).structured_content
+            assert saved["steps"][1]["status"] == "claim"
+            assert saved["steps"][2]["status"] == "unknown"
+            assert all(item["status"] == "claim" for item in saved["steps"][1]["external"])
+            read = (await client.call_tool("story_read", {"id": args["id"]})).structured_content
+            assert read == saved
+            invalid = await client.call_tool(
+                "story_template", {**args, "functions": []}, raise_on_error=False
+            )
+            assert invalid.is_error
+
+    asyncio.run(drive())

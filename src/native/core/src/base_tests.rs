@@ -9,9 +9,8 @@ use serde_json::{json, Value};
 
 use super::BASE;
 use crate::check::answer;
-use crate::dual_run::CODE_DIGEST;
+use crate::dual_run::{CODE_DIGEST, PRODUCER_NOT_VERIFIED};
 use crate::engine::tests::{forbidden_contract, golden_reply_with, no_rules_contract, node_texts};
-use crate::scan::PRODUCER_NOT_VERIFIED;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()

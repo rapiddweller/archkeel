@@ -24,6 +24,25 @@ pub fn in_scope(name: &str, scope: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
+/// A single module or a whole dotted namespace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModuleSelection<'a> {
+    /// Only this module.
+    Exact(&'a str),
+    /// This module and its descendants.
+    Prefix(&'a str),
+}
+
+impl ModuleSelection<'_> {
+    /// Does this selection include the module?
+    pub fn matches(self, module: &str) -> bool {
+        match self {
+            Self::Exact(name) => module == name,
+            Self::Prefix(prefix) => in_scope(module, prefix),
+        }
+    }
+}
+
 /// True when a component claims a module: one of its exact modules.
 pub fn claims(component: &Component, module: &str) -> bool {
     component

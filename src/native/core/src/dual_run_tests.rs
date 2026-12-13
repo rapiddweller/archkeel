@@ -2,15 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use std::time::Duration;
-
 use archkeel_collect::Identity;
 use archkeel_report::Section;
 use serde_json::{json, Value};
 
 use super::{answer, hex};
 use crate::contract::RunTree;
-use crate::dual_run::{ReplyInput, Run, Shared};
+use crate::dual_run::{ReplyInput, Run, RunTrust};
 use crate::engine::import_level::{import_level_contract, import_level_rule_count};
 use crate::engine::tests::{
     golden_profile, golden_reply, no_rules_contract, node_texts, shop_nodes, Nodes,
@@ -349,14 +347,10 @@ fn paired_held_failure_empty_and_named_sections_once() {
         git_head: None,
         dirty: None,
     };
-    let prepared =
-        crate::scan_contracts::preflight(&identity, 1 << 30, false, None::<&fn() -> Duration>)
-            .unwrap()
-            .unwrap();
-    let scanned = prepared
-        .collector
-        .collect(None::<&fn() -> Duration>, false)
+    let prepared = crate::scan_contracts::preflight(&identity, 1 << 30, false, None)
+        .unwrap()
         .unwrap();
+    let scanned = prepared.collector.collect(None, false).unwrap();
     let contract = std::fs::read(root.join(".archkeel.json")).unwrap();
     let rule = "RESERVATION-NO-STOCK";
     let mut frames = Vec::new();
@@ -367,11 +361,10 @@ fn paired_held_failure_empty_and_named_sections_once() {
         let reply = archkeel_store::ingest_typed(scanned.reply.reply().clone()).unwrap();
         let before = archkeel_eval::testing::rule_execution_count();
         // A v6 tree is read from the directories: each run prepares its own tree.
-        let (tree, _) =
-            crate::scan_contracts::preflight(&identity, 1 << 30, false, None::<&fn() -> Duration>)
-                .unwrap()
-                .unwrap()
-                .contracts;
+        let (tree, _) = crate::scan_contracts::preflight(&identity, 1 << 30, false, None)
+            .unwrap()
+            .unwrap()
+            .contracts;
         let answered = crate::dual_run::run(
             Run {
                 window_reviews: None,
@@ -388,8 +381,10 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 topology: false,
                 explorer: false,
                 deployment: crate::connectors::Deployment::default(),
-                base: None::<fn(Option<&archkeel_store::Ingested>, Shared) -> Option<String>>,
-                trust: crate::scan::in_process(collector, file_sizes),
+                trust: RunTrust::Linked {
+                    collector,
+                    file_sizes: std::sync::Arc::new(file_sizes),
+                },
                 collect: None,
                 documents: None,
                 sdk_libraries: Vec::new(),
@@ -398,7 +393,7 @@ fn paired_held_failure_empty_and_named_sections_once() {
                 part_id: None,
                 others: Vec::new(),
             },
-            None::<&fn() -> Duration>,
+            None,
         )
         .unwrap();
         let got = Value::Object(answered.frame);

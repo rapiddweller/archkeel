@@ -135,6 +135,21 @@ pub(crate) struct Declaration {
     pub(crate) written: Option<String>,
 }
 
+impl Declaration {
+    pub(crate) fn stated(&self) -> &Place {
+        self.alias_site.as_ref().unwrap_or(&self.declaration)
+    }
+
+    // A re-export names the definition. Its fields belong only to the defining module.
+    pub(crate) fn local_fields(&self) -> &[Field] {
+        if self.alias {
+            &[]
+        } else {
+            self.fields.as_deref().unwrap_or_default()
+        }
+    }
+}
+
 /// The id of a declaration: its module, its qualified name and the place of its declaration.
 pub(crate) fn identity(module: &str, qualified: &str, place: &Place) -> FactId {
     FactId::new(stable_id(

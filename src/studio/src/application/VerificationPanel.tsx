@@ -130,6 +130,10 @@ export function VerificationPanel({
     return Math.max(MIN_DRAWER_HEIGHT, Math.min(maxDrawerHeight(), Math.round(next)));
   }
 
+  function expandForEvidence() {
+    setPanelHeight(height => Math.max(height ?? 0, clampHeight(window.innerHeight * 0.45)));
+  }
+
   function go(id: string, scope: boolean) {
     setLookup(null);
     void fetchSearch({ id, limit: 1 }, head?.snapshot).then(page => {
@@ -357,7 +361,7 @@ export function VerificationPanel({
                   return;
                 }
                 setSourceFinding(row);
-                setPanelHeight(height => Math.max(height ?? 0, clampHeight(window.innerHeight * 0.45)));
+                expandForEvidence();
                 const finding = event.currentTarget;
                 requestAnimationFrame(() => finding.scrollIntoView({ block: "start" }));
               }}><summary onKeyDown={event => {
@@ -415,7 +419,7 @@ export function VerificationPanel({
               <details open={openGap === row.id} onToggle={event => {
                 if (event.currentTarget.open) {
                   setOpenGap(row.id);
-                  setPanelHeight(height => Math.max(height ?? 0, clampHeight(window.innerHeight * 0.45)));
+                  expandForEvidence();
                 } else setOpenGap(current => current === row.id ? null : current);
               }}>
                 <summary>{row.rule ? `${row.rule}: ` : ""}{row.reason}{!!row.locations?.length && <small>

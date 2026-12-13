@@ -69,7 +69,9 @@ DART = Language(
 WORKSPACE = "name: app\nworkspace:\n  - other\nenvironment:\n  sdk: ^3.5.0\n"
 
 
-def project(root: Path, language: Language, more: dict[str, str]) -> Path:
+def project(
+    root: Path, language: Language, more: dict[str, str], *, extra_rules: tuple[dict, ...] = ()
+) -> Path:
     rule = {"rationale": "r", "provenance": ["README.md"], "decided_by": "architect"}
     rules = [
         {**rule, "id": "ASSIGN", "kind": "complete_assignment", "source": "app"},
@@ -82,6 +84,7 @@ def project(root: Path, language: Language, more: dict[str, str]) -> Path:
             "include_type_checking": True,
         },
     ]
+    rules.extend({**rule, **extra} for extra in extra_rules)
     files = {
         "archkeel.toml": f"[scan]\n{language.config}",
         "README.md": "# Fixture\n",
@@ -181,3 +184,116 @@ def test_an_unreadable_typescript_source_refuses_without_a_verdict(
     result = json.loads(done.stdout)
     assert done.returncode == 2 and result["status"] is None and "frame" not in result
     assert "unavailable TypeScript input: src/a/x.ts" in result["refusal"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("code", "external"),
+    [
+        ("export const size = window.innerWidth;", "PASS"),
+        ("window.addEventListener('focus', () => {});", "PASS"),
+        ("export const host = window;", "UNKNOWN"),
+        ("declare const key: string; window[key];", "UNKNOWN"),
+        ("window.require('pkg');", "UNKNOWN"),
+        ("window['require']('pkg');", "UNKNOWN"),
+        ("window.loader.require('pkg');", "UNKNOWN"),
+        ("(window.loader).load('pkg');", "UNKNOWN"),
+        ("window.loader!.load('pkg');", "UNKNOWN"),
+        ("(window.loader as any).load('pkg');", "UNKNOWN"),
+        ("(window.module).require('pkg');", "UNKNOWN"),
+        ("window.module!.require('pkg');", "UNKNOWN"),
+        ("window.innerHeight; import('missing');", "UNKNOWN"),
+        ("import 'pkg'; window.innerHeight;", "FAIL"),
+    ],
+)
+def test_global_reads_keep_component_uncertainty_separate_from_package_imports(
+    release_core: Path, tmp_path: Path, code: str, external: str
+) -> None:
+    root = project(
+        tmp_path,
+        TYPESCRIPT,
+        {
+            "src/a/x.ts": code + "\nexport {};\n",
+            "src/b/y.ts": "import 'pkg';\n",
+            "node_modules/pkg/package.json": '{"name":"pkg","main":"index.js"}',
+            "node_modules/pkg/index.js": "export {};\n",
+        },
+        extra_rules=(
+            {
+                "id": "PKG",
+                "kind": "external_dependency_scope",
+                "dependency": "pkg",
+                "allowed_sources": ["app.src.b"],
+            },
+            {"id": "ALL-PACKAGES", "kind": "complete_external_scope", "source": "app"},
+        ),
+    )
+    result = verdict(release_core, root)
+    assert rows(result)["PKG"] == external
+    assert rows(result)["ALL-PACKAGES"] == ("UNKNOWN" if external == "UNKNOWN" else "PASS")
+    assert rows(result)["A-NO-B"] == "UNKNOWN"
+    frame = result["frame"]
+    gaps = frame["collection_gaps"]
+    assert any(g["reason"] == "global access not decided" and g["evidence"] for g in gaps)
+
+
+def test_missing_import_cites_its_own_site(release_core: Path, tmp_path: Path) -> None:
+    root = project(tmp_path, TYPESCRIPT, {"src/a/x.ts": "window.innerHeight;\nimport 'missing';\n"})
+    result = verdict(release_core, root)
+    assert rows(result)["A-NO-B"] == "UNKNOWN"
+    frame = result["frame"]
+    [gap] = [g for g in frame["collection_gaps"] if g["reason"] == "Unresolved module: missing"]
+    [site] = gap["evidence"]
+    location = frame["locations"][site]
+    assert (location["path"], location["line"]) == ("src/a/x.ts", 2)
+    assert all("no gap names" not in h["reason"] for h in frame["rule_holds"]["A-NO-B"])
+
+
+@pytest.mark.parametrize(
+    ("code", "measured"),
+    [
+        ("export const size = window.innerWidth;", True),
+        ("export function start() { window.addEventListener('focus', () => {}); }", True),
+        ("export function size(window: Window) { return window.innerWidth; }", False),
+        ("export const size = window.innerWidth; const {window} = host;", False),
+        (r"export const size = window.innerWidth; const w\u0069ndow = host;", False),
+        ("export const size = window[key];", False),
+        ("export const size = window.require('pkg');", False),
+        ("export const size = window.loader.value;", False),
+        ("const size = window.innerWidth;", False),
+        ("function size() { return window.innerWidth; }", False),
+        ("import A = Intl.DateTimeFormat; void window.innerWidth;", False),
+        ("export function clear() { delete (window.name); }", False),
+        ("export function clear() { delete (window.name as any); }", False),
+    ],
+)
+def test_only_measured_browser_members_separate_written_dependencies(
+    release_core: Path, tmp_path: Path, code: str, measured: bool
+) -> None:
+    root = project(
+        tmp_path,
+        TYPESCRIPT,
+        {"src/a/x.ts": code + "\n"},
+        extra_rules=(
+            {"id": "CYCLES", "kind": "no_component_cycles"},
+            {"id": "REQUIRES", "kind": "complete_requires"},
+            {"id": "INTERFACE", "kind": "interface_boundary"},
+        ),
+    )
+    frame = verdict(release_core, root)["frame"]
+    assert frame["rules"]["A-NO-B"][1] == "UNKNOWN"
+    for check in ("CYCLES", "REQUIRES", "INTERFACE"):
+        assert frame["rules"][check][1] == ("PASS" if measured else "UNKNOWN"), (
+            check,
+            frame["rules"],
+        )
+    if measured:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+        assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"complete": True, "count": 1}
+        [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+        assert window["window_kind"] == "typescript_runtime"
+        assert window["runtime_site"]["path"] == "src/a/x.ts"
+        assert "exact_operation" in window["runtime_site"]["witness"]
+        for check in ("CYCLES", "REQUIRES", "INTERFACE"):
+            assert frame["rule_windows"][check]["ids"] == [window["id"]]
+        [site] = window["evidence"]
+        assert frame["locations"][site]["line"] == 1

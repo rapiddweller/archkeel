@@ -25,6 +25,7 @@ from verification_literals import gap, result
 from archkeel.cli import core_binary, core_only, core_text, native_scan
 from archkeel.cli.core_exit import Outcome
 from archkeel.cli.core_frame import CoreError, Status
+from archkeel.cli.core_words import readable
 
 
 @pytest.mark.parametrize(
@@ -222,6 +223,24 @@ def test_lookup_uses_the_build_output_only_from_a_real_checkout(
         (tmp_path / "pyproject.toml").touch()
     with pytest.raises(core_binary.CoreBinaryNotFound, match="holds no core binary"):
         core_binary.locate_core(package)
+
+
+@pytest.mark.parametrize(
+    "encoded,display",
+    [
+        ("a_x20_b", "a b"),
+        ("x_x2d_y_x2e_z", "x-y.z"),
+        ("_xe9_", "é"),
+        ("_x5f_x2e_x5f_", "_x2e_"),
+        ("a_x41_b", "a_x41_b"),
+        ("a_x7_b", "a_x7_b"),
+        ("pkg_xyz_name_x", "pkg_xyz_name_x"),
+        ("a_x2e", "a_x2e"),
+        ("_x110000_", "_x110000_"),
+    ],
+)
+def test_module_display_decodes_printable_escapes_once(encoded: str, display: str) -> None:
+    assert readable(f"ns.{encoded}") == f"ns.{display}"
 
 
 def test_the_text_shows_the_real_characters_of_an_escaped_module_name() -> None:

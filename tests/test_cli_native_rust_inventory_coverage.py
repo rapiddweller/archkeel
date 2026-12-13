@@ -21,8 +21,8 @@ GAP = "pub fn invoke(callback: impl FnOnce()) { callback(); }\n"
     [
         (True, False, "PASS"),
         (False, False, "FAIL"),
-        (True, True, "UNKNOWN"),
-        (False, True, "UNKNOWN"),
+        (True, True, "PASS"),
+        (False, True, "FAIL"),
     ],
 )
 def test_unused_public_requires_coverage_of_written_users(
@@ -49,6 +49,9 @@ def test_unused_public_requires_coverage_of_written_users(
     assert "frame" in result, result
     frame = result["frame"]
     assert frame["rules"]["USERS"][1] == expected, frame["rules"]
+    if gap:
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+        assert frame["window_inventory"]["WINDOWS-ACCEPTED"] == {"complete": True, "count": 1}
 
 
 @pytest.mark.parametrize(

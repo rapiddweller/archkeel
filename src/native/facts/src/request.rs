@@ -223,7 +223,7 @@ fn dirty<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Dirty, D::Error> 
 }
 
 fn always_true(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({"const": true})
+    ::schemars::json_schema!({"const": true})
 }
 
 fn is_false(value: &bool) -> bool {

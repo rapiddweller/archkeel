@@ -27,8 +27,8 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
             "#[inline(never)] fn invoke<F: Fn() -> u32>(f: F) -> u32 { f() }\n"
             "fn target() -> u32 { 1 }\n"
             "pub fn run() -> u32 { invoke(target) + invoke(|| 1) }\n",
-            # AD-2616: the invocation of a generic callable holds the rules of its module.
-            "UNKNOWN",
+            # The invocation stays visible through its independent runtime check.
+            "PASS",
             None,
         ),
         (
@@ -76,14 +76,23 @@ def test_bound_operation_names_the_authored_trait(
     )
     frame = validate(root)["frame"]
     assert frame["rules"]["REQUIRES"][1] == expected, frame["explained"]
-    if expected == "UNKNOWN":
+    if expected == "PASS":
+        [window] = frame["windows"]["WINDOWS-ACCEPTED"]
+        assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+        assert window["window_kind"] == "rust_dispatch"
+        [site] = window["evidence"]
+        assert frame["locations"][site]["line"] == 1
         held = {
-            row["written_cause"]
+            (row.get("written_cause"), row.get("id"), tuple(row["evidence"]))
             for page in frame["explain"]["audit"]["pages"]
             for row in page
             if row["rule"] == "REQUIRES"
         }
-        assert held == {"generic_or_virtual"}, held
+        assert not any(cause for cause, _, _ in held)
+        assert {(id_, sites) for cause, id_, sites in held if not cause} == {
+            (window["id"], (site,))
+        }
+        assert all(sites == (site,) for _, _, sites in held)
     if line is not None:
         assert any(
             frame["locations"][key]["path"] == "crates/app/src/a/mod.rs"

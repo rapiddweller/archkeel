@@ -7,7 +7,9 @@
 use crate::selection::dependency_sides;
 use archkeel_contract::Rule;
 use archkeel_facts::door::{Unavailability, UnresolvedCause};
-use archkeel_model::{in_scope, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason};
+use archkeel_model::{
+    in_scope, owner_of, Cause, Graph, Import, InterfaceGap, Model, Producer, Reason,
+};
 
 /// The compiler import receipt used by an import comparison: the first profile that lacks its inventory names it.
 pub(crate) fn import_gap(graph: &Graph) -> Option<String> {
@@ -30,7 +32,7 @@ pub(super) fn profile_gap(graph: &Graph) -> Option<String> {
 
 /// The holds of a rule over the written-site evidence of each profile that it reads: a profile that requires the
 /// compiler's inventory holds the rule when its own inventory is missing or incomplete.
-pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
+pub(crate) fn holds(model: &Model, rule: &Rule, scope: &crate::proof::Scope) -> Vec<Reason> {
     if matches!(
         rule,
         Rule::CompleteAssignment(_)
@@ -44,19 +46,20 @@ pub(crate) fn holds(model: &Model, rule: &Rule) -> Vec<Reason> {
     }
     let mut holds: Vec<Reason> = Vec::new();
     for evidence in crate::limits::rule_evidence(model, rule) {
-        for hold in profile_holds(model, rule, evidence) {
+        for hold in profile_holds(model, rule, evidence, scope) {
             push_once(&mut holds, hold);
         }
     }
     holds
 }
 
-/// Written-door holds derived from already-computed crossings for `CompleteRequires` or `InterfaceBoundary`.
-pub(crate) fn holds_with_crossings(
+/// Keep the written crossings used by grants, findings and proof in agreement.
+pub(crate) fn assess_crossings<'m>(
     model: &Model,
     rule: &Rule,
-    crossings: &[crate::crossing::Crossing<'_>],
-) -> Vec<Reason> {
+    scope: &crate::proof::Scope,
+    mut crossings: Vec<crate::crossing::Crossing<'m>>,
+) -> (Vec<crate::crossing::Crossing<'m>>, Vec<Reason>) {
     let mut holds = Vec::new();
     let mut has_doors = false;
     for evidence in crate::limits::rule_evidence(model, rule) {
@@ -65,9 +68,32 @@ pub(crate) fn holds_with_crossings(
         }
     }
     if has_doors {
+        crossings.retain(|site| !runtime_only(model, scope, site));
         push_crossings_holds(model, rule, crossings.iter().copied(), &mut holds);
     }
-    holds
+    (crossings, holds)
+}
+
+// A compiler-bound local callback names no other component. Its runtime choice
+// stays in the inventory and cannot satisfy an obligation to use a port.
+fn runtime_only(
+    model: &Model,
+    scope: &crate::proof::Scope,
+    site: &crate::crossing::Crossing<'_>,
+) -> bool {
+    site.from_written_doors
+        && site.source == site.target
+        && site
+            .written_cause
+            .is_some_and(|cause| scope.measured_callback(model, cause, site.import))
+        && model
+            .graph()
+            .evidence_of(site.import.source_module())
+            .is_some_and(|graph| {
+                graph
+                    .written_doors()
+                    .is_some_and(|doors| doors.complete() && doors.unavailable().is_none())
+            })
 }
 
 fn push_once(holds: &mut Vec<Reason>, hold: Reason) {
@@ -109,7 +135,16 @@ fn push_crossings_holds<'m>(
     holds: &mut Vec<Reason>,
 ) {
     let unresolved = crossings
-        .filter(|site| site.from_written_doors && site.permission.is_none())
+        .filter(|site| {
+            if matches!(site.permission, crate::crossing::Permission::MissingMember) {
+                push_once(
+                    holds,
+                    Cause::Receipt(crate::requires_written::MISSING_MEMBER).into(),
+                );
+                return false;
+            }
+            site.from_written_doors && site.permission.verdict().is_none()
+        })
         .map(|site| (site.import, site.written_cause));
     if let Some(reason) = binding_reason(unresolved) {
         push_once(holds, reason);
@@ -119,22 +154,33 @@ fn push_crossings_holds<'m>(
     }
 }
 
-fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
+fn profile_holds(
+    model: &Model,
+    rule: &Rule,
+    graph: &Graph,
+    scope: &crate::proof::Scope,
+) -> Vec<Reason> {
     let mut holds = Vec::new();
     let Some(doors) = graph.written_doors() else {
         door_coverage_holds(model, graph, &mut holds);
         return holds;
     };
     match rule {
-        Rule::CompleteRequires(_) => {
+        Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_) => {
             door_coverage_holds(model, graph, &mut holds);
-            let found = crate::requires_written::crossings(model, doors);
-            push_crossings_holds(model, rule, found.into_iter(), &mut holds);
-        }
-        Rule::InterfaceBoundary(_) => {
-            door_coverage_holds(model, graph, &mut holds);
-            let found = crate::interface_written::crossings(model, doors);
-            push_crossings_holds(model, rule, found.into_iter(), &mut holds);
+            let found = if matches!(rule, Rule::CompleteRequires(_)) {
+                crate::requires_written::crossings(model, doors)
+            } else {
+                crate::interface_written::crossings(model, doors)
+            };
+            push_crossings_holds(
+                model,
+                rule,
+                found
+                    .into_iter()
+                    .filter(|site| !runtime_only(model, scope, site)),
+                &mut holds,
+            );
         }
         _ => {
             let missing = || Cause::Receipt("Missing Rust written site coverage").into();
@@ -154,23 +200,47 @@ fn profile_holds(model: &Model, rule: &Rule, graph: &Graph) -> Vec<Reason> {
                 _ => false,
             };
             let unresolved = doors.unresolved().filter(|(cause, import)| {
+                // Crossing rules use runtime_only above. Target-sensitive rules still need the target.
+                if matches!(rule, Rule::NoComponentCycles(_) | Rule::UnusedPublic(_))
+                    && doors.complete()
+                    && doors.unavailable().is_none()
+                    && scope.measured_callback(model, *cause, import)
+                {
+                    return false;
+                }
+                // Field calls retain the original generic cause for all other rules.
+                let cause = match cause {
+                    UnresolvedCause::WindowedField => &UnresolvedCause::GenericOrVirtual,
+                    other => other,
+                };
                 // A generic callback can reach another module even when its trait door is bound.
                 if edge_only_rule && *cause == UnresolvedCause::ClosureCall {
                     return false;
                 }
                 // External rules read the written crate, not the callback's chosen target (AD-2550).
-                if *cause == UnresolvedCause::GenericOrVirtual
-                    && matches!(
-                        rule,
-                        Rule::ExternalDependencyScope(_) | Rule::CompleteExternalScope(_)
-                    )
-                {
+                if matches!(
+                    cause,
+                    UnresolvedCause::GenericOrVirtual
+                        | UnresolvedCause::BoundCallback
+                        | UnresolvedCause::WindowedCallback
+                ) && matches!(
+                    rule,
+                    Rule::ExternalDependencyScope(_) | Rule::CompleteExternalScope(_)
+                ) {
                     return false;
                 }
                 let source = import.source_module();
                 match rule {
                     Rule::ForbiddenDependency(rule) if !*rule.indirect() => {
-                        dependency_sides(rule)[0].matches(source)
+                        let bound_name = *rule.source_symbol_only()
+                            && matches!(
+                                cause,
+                                UnresolvedCause::BoundCallback | UnresolvedCause::WindowedCallback
+                            )
+                            && doors.complete()
+                            && doors.unavailable().is_none()
+                            && owner_of(model, source).is_some();
+                        !bound_name && dependency_sides(rule)[0].matches(source)
                     }
                     Rule::SiblingIsolation(rule) => rule
                         .members()

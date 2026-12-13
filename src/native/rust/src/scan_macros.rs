@@ -7,19 +7,19 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream, TokenTree};
 use syn::{ItemMacro, Macro};
 
 use super::attributes::concern;
 use super::state::{Local, MacroCall, MacroDef, Via, Walker};
 use crate::definitions::Holder;
-use crate::macro_items::{holds_impl, item_level, macro_paths};
+use crate::macro_items::{holds_impl, item_level, path_before};
 use crate::net;
 use crate::plant;
 use crate::std_macros;
 use crate::tokens::{
-    chains, fn_names, idents, macro_names, method_names, names_relative, only_dollar_crate, plain,
-    string_paths, writes_use, Chain,
+    called, chains, definition_names, names_relative, only_dollar_crate, plain, string_paths,
+    writes_use, Chain, MAX_DEPTH,
 };
 
 /// A `macro_rules!` definition. Its expansion stays in this crate, so its body is read as code
@@ -40,7 +40,8 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     // The reasons below belong to each call in this crate; an exported macro may get one more.
     let first_unknown = walker.out.concerns.len();
     net::walk(node.mac.tokens.clone(), &mut walker.out.mentioned);
-    if names_relative(node.mac.tokens.clone()) {
+    let relative = names_relative(node.mac.tokens.clone());
+    if relative {
         let reason = format!(
             "The macro_rules! definition {name} names crate, super or self: the scan does not know where it expands"
         );
@@ -48,14 +49,18 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
     }
     walker.in_macro = Some(name.clone());
     let (mut calls, mut methods) = (BTreeSet::new(), BTreeSet::new());
-    macro_names(node.mac.tokens.clone(), 0, &mut calls);
-    method_names(node.mac.tokens.clone(), 0, &mut methods);
     let mut members = BTreeSet::new();
-    fn_names(node.mac.tokens.clone(), 0, &mut members);
+    definition_names(
+        node.mac.tokens.clone(),
+        0,
+        &mut calls,
+        &mut methods,
+        &mut members,
+    );
     let mut found = Vec::new();
     let strings = string_paths(node.mac.tokens.clone(), 0, &mut found);
     let mut portable = exported
-        && !names_relative(node.mac.tokens.clone())
+        && !relative
         && only_dollar_crate(node.mac.tokens.clone(), 0)
         && calls.iter().all(|call| {
             *call == name
@@ -112,29 +117,32 @@ pub(super) fn macro_rules(walker: &mut Walker<'_>, node: &ItemMacro) {
 }
 
 /// The facts of one macro call that the walk reads at its place.
-fn call_of(
-    walker: &Walker<'_>,
-    node: &Macro,
-    (name, site, local, module_level): (String, crate::site::Site, bool, bool),
-) -> MacroCall {
-    MacroCall {
-        name,
-        site,
-        placed: local,
-        fills: module_level,
-        writes_use: writes_use(node.tokens.clone(), 0),
-        path: node.path.segments.iter().map(|s| plain(&s.ident)).collect(),
-        idents: {
-            let mut found = BTreeSet::new();
-            idents(node.tokens.clone(), 0, &mut found);
-            found
-        },
-        scope: walker.inline.clone(),
-        block: walker.blocks() > 0,
-        prelude: walker.tools,
-        absolute: node.path.leading_colon.is_some(),
-        writes_impl: holds_impl(node.tokens.clone()),
-        public: crate::macro_public::CallTokens::of(node.tokens.clone()),
+/// A nested call keeps its full path even when the outer call cannot be placed (#1371).
+fn read_arguments(
+    call: &mut MacroCall,
+    stream: TokenStream,
+    depth: usize,
+    paths: &mut BTreeSet<(bool, Vec<String>)>,
+) {
+    if depth > MAX_DEPTH {
+        call.public.unknown_item();
+        return;
+    }
+    let tokens: Vec<_> = stream.into_iter().collect();
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Group(group) => read_arguments(call, group.stream(), depth + 1, paths),
+            TokenTree::Ident(word) => {
+                call.idents.insert(plain(word));
+                if word == "pub" {
+                    call.public.visibility(&tokens, at);
+                }
+                if called(tokens.get(at + 1), tokens.get(at + 2)) {
+                    paths.insert(path_before(&tokens, at));
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -153,10 +161,26 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
         });
     let site = walker.site(span);
     let module_level = walker.blocks() == 0 && matches!(walker.holder, Holder::Module);
-    let call = call_of(walker, node, (name.clone(), site, local, module_level));
-    // The tokens of a macro are not code that the scan reads: a call in them is not placed.
-    let mut inner = BTreeSet::new();
-    macro_names(node.tokens.clone(), 0, &mut inner);
+    let mut call = MacroCall {
+        name: name.clone(),
+        site,
+        placed: local,
+        fills: module_level,
+        writes_use: writes_use(node.tokens.clone(), 0),
+        path: node.path.segments.iter().map(|s| plain(&s.ident)).collect(),
+        idents: BTreeSet::new(),
+        scope: walker.inline.clone(),
+        block: walker.blocks() > 0,
+        prelude: walker.tools,
+        absolute: node.path.leading_colon.is_some(),
+        writes_impl: holds_impl(node.tokens.clone()),
+        public: crate::macro_public::CallTokens {
+            head: crate::macro_public::head(node.tokens.clone()),
+            ..Default::default()
+        },
+    };
+    let mut paths = BTreeSet::new();
+    read_arguments(&mut call, node.tokens.clone(), 0, &mut paths);
     // AD-614: a silent or expression macro of `std`, by its plain name, with only such macros in
     // its tokens, reads no string as a path. A macro of the file of that name is not `std`.
     let std_only = |name: &str| {
@@ -164,13 +188,13 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
             || std_macros::has(name, std_macros::PLACE_EXPRESSION)
     };
     let local = |name: &str| walker.out.macro_defs.iter().any(|def| def.name == name);
-    let plain_strings = node.path.segments.len() == 1
+    let plain_strings = !call.absolute
+        && call.path.len() == 1
         && std_only(&name)
         && !local(&name)
-        && inner.iter().all(|inner| std_only(inner) && !local(inner));
-    // A call in the tokens keeps its own path: the proof of a macro identity reads it (#1371).
-    let mut paths = BTreeSet::new();
-    macro_paths(node.tokens.clone(), &mut paths);
+        && paths.iter().all(|(absolute, path)| {
+            !absolute && matches!(path.as_slice(), [inner] if std_only(inner) && !local(inner))
+        });
     let hidden = paths.into_iter().map(|(absolute, path)| MacroCall {
         name: path.last().cloned().unwrap_or_default(),
         placed: false,
@@ -193,7 +217,7 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
         );
         return;
     }
-    if plain_strings {
+    if plain_strings && references.is_some() {
         net::walk_code(node.tokens.clone(), &mut walker.out.mentioned);
     } else {
         net::walk(node.tokens.clone(), &mut walker.out.mentioned);

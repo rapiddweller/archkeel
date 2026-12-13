@@ -17,7 +17,7 @@ use archkeel_eval::{
 };
 use archkeel_model::{Model, Window, WindowComponent};
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub(crate) struct PublishedWindow {
     #[serde(flatten)]
     pub(crate) observed: Window,
@@ -28,7 +28,7 @@ pub(crate) struct PublishedWindow {
     rejected_approvals: Vec<RejectedApproval>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum ComponentAssignment {
     Assigned {
@@ -70,32 +70,32 @@ impl PublishedWindow {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub(crate) struct InventoryCoverage {
     pub(crate) count: usize,
     pub(crate) complete: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub(crate) struct RuleWindows {
     pub(crate) count: usize,
     pub(crate) ids: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub(crate) struct PatternCoverage {
     pub(crate) expected: usize,
     pub(crate) accepted: RuleWindows,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum AccessConformanceVerdict {
     Covered,
     Undecided,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct AccessConformanceRow {
     pub(crate) rule: String,
     pub(crate) verdict: AccessConformanceVerdict,
@@ -130,7 +130,7 @@ impl AccessConformanceRow {
 }
 
 /// The published verdict and evidence rows indexed by rule ID.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct RulePublication {
     #[serde(skip)]
     pub(crate) declared_rules: BTreeSet<String>,

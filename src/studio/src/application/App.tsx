@@ -248,9 +248,10 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const activeViewportKey = designScope
     ? `${mode}:${designScope.owner.id}:${designScope.view}`
     : response ? exploreViewportKey : null;
-  const { viewportRestoreKey, openVerification } = useVerificationDrawerFocus({
-    verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace,
-  });
+  const { viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen } =
+    useVerificationDrawerFocus({
+      verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace,
+    });
   const selectedId = exploreInterfaces ? detail.component ?? detail.provider : selection?.id ?? (edge ? null : designScope?.owner.id ?? null);
   const operations = useOperationEvidence(exploreInterfaces && !detail.access && response && evaluatedRevision ? {
     snapshot: response.snapshot, revision: evaluatedRevision, provider: detail.provider.replace(/^component:/, ""),
@@ -289,7 +290,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   useEffect(() => {
     if (!storyActive) return;
     setMoreOpen(false);
-    setVerificationOpen(false);
+    changeVerificationOpen(false);
   }, [storyActive]);
 
   function showMode(next: Workspace["mode"]) {
@@ -301,7 +302,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
       setShowInspector(false);
     }
     setMoreOpen(false);
-    setVerificationOpen(false);
+    changeVerificationOpen(false);
   }
 
   return <ViolationContext.Provider value={violations}><div className="studio-shell" data-theme={theme} data-relationship-workspace={!target && !exploreInterfaces && facet !== "structure"} data-tree-open={showTree} data-context-open={target || showInspector}>
@@ -365,7 +366,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     <main className="studio-main" hidden={storyActive}>
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
-        onSelectVerification={openVerification}>
+        onSelectVerification={openVerification} measurementsOpen={measurementsOpen}
+        onMeasurementsOpenChange={setMeasurementsOpen}>
         {target ? null : <>
           <ExploreControls workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces}
             onMap={() => { setDetail(null); setShowInspector(Boolean(selection)); }}
@@ -462,7 +464,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
       </div>
       <VerificationPanel available={verified} verification={workspace.verification}
         summary={workspace.verificationSummary} rescanning={rescanning}
-        open={verificationOpen} onOpenChange={setVerificationOpen}
+        open={verificationOpen} onOpenChange={changeVerificationOpen}
         verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
         onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} onOpen={open}
         onActivateRelationship={({ consumer, provider, sourceElement, targetElement }) => {

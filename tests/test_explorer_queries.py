@@ -80,6 +80,17 @@ def test_bounded_navigation_and_stale_evidence(tmp_path: Path) -> None:
     missing = query(path, tmp_path, "relations", {"element": "missing"})
     assert known["element_status"] == "known" and known["items"] == []
     assert missing["element_status"] == "unknown" and missing["items"] == []
+    for direction in ("both", "out"):
+        answer = query(path, tmp_path, "relations", {"element": "module:a", "direction": direction})
+        assert [item["id"] for item in answer["items"]] == ["relation:module_import:edge"]
+    with pytest.raises(ValueError, match="^invalid direction$"):
+        query(path, tmp_path, "relations", {"element": "module:a", "direction": "OUT"})
+    with pytest.raises(ValueError, match="^unknown operation$"):
+        query(path, tmp_path, "RELATIONS", {})
+    with pytest.raises(
+        ValueError, match="^invalid direction: expected '', 'both', 'in', or 'out'$"
+    ):
+        query(path, tmp_path, "relationship_review", {"direction": "OUT"})
     ref = query(path, tmp_path, "evidence", {"relation": "relation:module_import:edge"})["items"][
         0
     ]["reference"]

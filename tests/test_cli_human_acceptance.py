@@ -119,7 +119,7 @@ def test_contract_read_tree_marks_long_issue_truncation(
         lambda *_a, **_k: (json.dumps({"outcome": "refused", "issues": issues}).encode(), 0),
     )
     with pytest.raises(core_contract.RevisionUnavailable) as exc:
-        core_contract.read_revision(tmp_path, Path("core"))
+        core_contract._read_revision(tmp_path, Path("core"))
     message = str(exc.value)
     assert "chars total; 4 issues)" in message and "..." in message
 

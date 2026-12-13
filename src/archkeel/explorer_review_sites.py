@@ -9,6 +9,7 @@ import json
 import sqlite3
 from collections import Counter
 from collections.abc import Mapping
+from itertools import chain
 from typing import Literal, NamedTuple, TypedDict
 
 from .explorer_finding import _dict_list, _str_list
@@ -19,7 +20,7 @@ from .explorer_records import (
     _owned_elements,
     _site_locations,
 )
-from .explorer_source import Row
+from .explorer_source import Row, _Direction, indexed_location_reference
 
 
 class _DefinitionEvidence(NamedTuple):
@@ -167,6 +168,7 @@ def _interface_evidence(
     return result
 
 
+_WRITTEN_ACCESS = "written_access"
 _SITE_KINDS = ("import_site", "inferred_receiver", "call", "source_call")
 
 
@@ -174,7 +176,7 @@ def _endpoint_clauses(
     c_owned: set[str],
     p_owned: set[str],
     k_owned: set[str],
-    direction: str,
+    direction: _Direction | None,
     scope_only: bool,
     allow_null_target: bool = False,
 ) -> tuple[list[str], list[object]]:
@@ -187,9 +189,9 @@ def _endpoint_clauses(
         qp.extend((json.dumps(sorted(c_owned)), json.dumps(sorted(p_owned))))
     elif c_owned or p_owned or k_owned:
         seed = json.dumps(sorted(c_owned or p_owned or k_owned))
-        if c_owned or (k_owned and direction == "out"):
+        if c_owned or (k_owned and direction is _Direction.OUTBOUND):
             clauses, qp = [f"source {in_json}"], [seed]
-        elif p_owned or (k_owned and direction == "in"):
+        elif p_owned or (k_owned and direction is _Direction.INBOUND):
             clauses, qp = [tgt], [seed]
         elif scope_only:
             clauses, qp = [f"source {in_json}", f"target {in_json}"], [seed, seed]
@@ -203,7 +205,7 @@ def _site_rows(
     c_owned: set[str],
     p_owned: set[str],
     k_owned: set[str],
-    direction: str,
+    direction: _Direction | None,
     scope_only: bool,
 ) -> list[tuple[str, str | None, str | None, str, str]]:
     ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, True)
@@ -259,6 +261,7 @@ class _Sites(NamedTuple):
     accesses: list[Row]
     source_modules: set[str]
     provider_modules: set[str] | None
+    rust: frozenset[str] = frozenset()
 
 
 def _collect_sites(
@@ -268,22 +271,23 @@ def _collect_sites(
     consumer: str,
     provider: str,
     component: str,
-    direction: str,
+    direction: _Direction | None,
     scope_only: bool,
 ) -> _Sites:
     mod_rows = db.execute(
-        "SELECT id,name,parent,json_extract(body,'$.path'),json_extract(body,'$.part') "
+        "SELECT id,name,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),"
+        "json_extract(body,'$.language') "
         "FROM element WHERE kind='module'"
     ).fetchall()
-    module_paths = {str(mid): path for mid, _, _, path, _ in mod_rows}
+    module_paths = {str(mid): path for mid, _, _, path, _, _ in mod_rows}
     module_ids = set(module_paths)
     module_owners = _element_owners(db, module_ids, comp_names)
     groups: dict[tuple[str, str], list[tuple[str, object, object]]] = {}
-    for mid, name, parent, path, part in mod_rows:
+    for mid, name, parent, path, part, _ in mod_rows:
         if path:
             groups.setdefault((name, path), []).append((str(mid), parent, part))
     aliases: dict[str, str] = {}
-    for mid, name, parent, path, part in mod_rows:
+    for mid, name, parent, path, part, _ in mod_rows:
         if parent != "system" or not path or not part:
             continue
         group = groups[(name, path)]
@@ -321,7 +325,10 @@ def _collect_sites(
     ).fetchall()
     owners.update({str(key): str(owner) for key, owner in alias_rows if key in elem_ids})
     name_owners: dict[str, set[str | None]] = {}
-    for mid, name, _, _, _ in mod_rows:
+    languages: dict[str, set[str | None]] = {}
+    for mid, name, _, _, _, language in mod_rows:
+        if owner := owners.get(str(mid)):
+            languages.setdefault(owner, set()).add(language)
         name_owners.setdefault(str(name), set()).add(owners.get(str(mid)))
     mod_comps = {
         name: owner
@@ -351,8 +358,8 @@ def _collect_sites(
         )
         if (consumer and src_comp != consumer) or (provider and dst_comp != provider):
             continue
-        if (direction == "in" and component and dst_comp != component) or (
-            direction == "out" and component and src_comp != component
+        if (direction is _Direction.INBOUND and component and dst_comp != component) or (
+            direction is _Direction.OUTBOUND and component and src_comp != component
         ):
             continue
         if scope_only and component and (src_comp != component or dst_comp != component):
@@ -401,11 +408,12 @@ def _collect_sites(
     sites.sort(key=_site_sort_key)
     # Include files without an incoming edge. Only exact names in the provider scope count.
     observed = (
-        {str(name) for mid, name, _, path, _ in mod_rows if path and mid in p_owned}
+        {str(name) for mid, name, _, path, _, _ in mod_rows if path and mid in p_owned}
         if provider
         else None
     )
-    return _Sites(sites, owned_modules, observed)
+    rust = frozenset(owner for owner, kinds in languages.items() if kinds == {"rust"})
+    return _Sites(sites, owned_modules, observed, rust)
 
 
 def _site_sort_key(site: Row) -> tuple[str, int, int, str, str]:
@@ -418,3 +426,72 @@ def _site_sort_key(site: Row) -> tuple[str, int, int, str, str]:
         str(site["binding"]),
         str(site["relation_id"]),
     )
+
+
+def _written_accesses(
+    db: sqlite3.Connection,
+    observed: _Sites,
+    accesses: list[Row],
+    findings: list[Row],
+) -> tuple[list[Row], list[Row]]:
+    """Use Eval's scoped identities. A compiler site and a topology import can share evidence."""
+    rules = {
+        rule
+        for (rule,) in db.execute(
+            "SELECT id FROM rule_verdict WHERE json_extract(body,'$.kind')='complete_requires'"
+        )
+    }
+    sites: dict[tuple[str, str, str], Row] = {}
+    for row in chain(accesses, findings):
+        src, dst = row.get("source_component"), row.get("target_component")
+        if (
+            not isinstance(src, str)
+            or src not in observed.rust
+            or not isinstance(dst, str)
+            or not dst
+        ):
+            continue
+        if row.get("rule") not in rules:
+            continue
+        ids = _str_list(row.get("fact_ids"))
+        if isinstance(fid := row.get("fact_id"), str):
+            ids = [fid]
+        if len(ids) != 1 or not ids[0]:
+            continue
+        key = src, dst, ids[0]
+        if key in sites:
+            continue
+        locations = _site_locations(row.get("locations"))
+        for place in locations:
+            path, line = place["path"], place["line"]
+            if isinstance(path, str) and isinstance(line, int):
+                place["reference"] = indexed_location_reference(db, path, line)
+        evidence = _str_list(row.get("evidence"))
+        sites[key] = dict(
+            relation_id=_key(_WRITTEN_ACCESS, json.dumps(key, separators=(",", ":"))),
+            fact_id=ids[0],
+            kind=_WRITTEN_ACCESS,
+            source_component=src,
+            target_component=dst,
+            source_module=row.get("source"),
+            target_module=None,
+            target_path=None,
+            symbol=None,
+            binding=row.get("observed_binding") or "",
+            origin="observed",
+            resolution="evaluated",
+            evidence_id=evidence[0] if evidence else None,
+            evidence_ids=evidence,
+            locations=locations,
+        )
+    pairs = {(src, dst) for src, dst, _ in sites}
+    imports, remaining = list[Row](), list[Row]()
+    for site in observed.accesses:
+        pair = site["source_component"], site["target_component"]
+        if pair in pairs and site["kind"] in {"import_site", "import", "inferred_receiver"}:
+            imports.append(site)
+        else:
+            remaining.append(site)
+    remaining.extend(sites.values())
+    remaining.sort(key=_site_sort_key)
+    return remaining, imports

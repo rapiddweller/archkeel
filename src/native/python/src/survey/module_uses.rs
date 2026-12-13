@@ -75,25 +75,21 @@ pub(super) struct ModuleUses {
 }
 
 /// The uses of each whole-module binding that `imports` states.
-pub(super) fn find<'a, Targets: IntoIterator<Item = &'a str>>(
+pub(super) fn find<'a>(
     modules: &[Module],
     (names, directories): (&HashSet<&str>, &HashSet<&str>),
     guards: &[Guard],
-    imports: &'a [Record<ImportFact>],
-    bound_modules: impl Fn(&'a Record<ImportFact>) -> Targets,
+    imports: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
 ) -> ModuleUses {
     let mut bindings: HashMap<&str, HashMap<&str, HashSet<String>>> = HashMap::new();
-    for record in imports {
-        let ImportFact::Import(data) = &record.data else {
-            continue;
-        };
-        let (Some(binding), None) = (data.binding.as_deref(), data.symbol.as_deref()) else {
-            continue;
-        };
-        let local = |module: &&str| names.contains(module) || directories.contains(module);
-        for module in bound_modules(record).into_iter().filter(local) {
-            let source = bindings.entry(data.source_module.as_str()).or_default();
-            source.entry(binding).or_default().insert(module.to_owned());
+    for (source_module, binding, module) in imports {
+        if names.contains(module) || directories.contains(module) {
+            bindings
+                .entry(source_module)
+                .or_default()
+                .entry(binding)
+                .or_default()
+                .insert(module.to_owned());
         }
     }
     let mut found = ModuleUses::default();

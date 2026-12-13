@@ -144,11 +144,11 @@ use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_model::{ComponentCycle, Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
-pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RulePremise, RuleResult};
+pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
-pub use premises::{decide_reach, static_serving};
+pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
 pub use run::{
     decide_run, Evaluated, RunDecisionRequest, RunOutcome, RunRows, RunScope, VerificationRequest,
 };
@@ -163,9 +163,7 @@ pub use violation::{
     Cited, ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
     Violation,
 };
-pub use window_approval::{
-    ApprovalRejection, RejectedApproval, WindowApprovals, WindowDecision, WindowReviews,
-};
+pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals};
 pub use window_effects::rule_window_kinds;
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
@@ -218,37 +216,45 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
     } = request;
     let mut approvals = BTreeMap::new();
     let mut coverage = BTreeMap::new();
-    let derived = model.map(|model| (model, proof::Scope::of(model)));
-    let scoped = derived.as_ref().map_err(|reason| *reason);
-    let rules = scoped
-        .ok()
-        .into_iter()
-        .map(|(model, scope)| {
-            let decisions = WindowApprovals::decide(model, window_reviews);
-            let rows = evaluate_scanned(model, tree_hold, test_scope, &decisions, scope);
-            coverage.insert(
-                model.serial(),
-                scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
-            );
-            approvals.insert(model.serial(), decisions);
-            (*model, rows)
-        })
-        .collect();
+    let mut derived = model.map(|model| (model, proof::Scope::of(model)));
+    if let Ok(model) = model {
+        approvals.insert(
+            model.serial(),
+            WindowApprovals::decide(model, window_reviews),
+        );
+    }
     let no_approvals = WindowApprovals::default();
     let root = model
         .ok()
         .and_then(|model| approvals.get(&model.serial()))
         .unwrap_or(&no_approvals);
-    let uml = uml.map(|(id, target)| {
-        let comparison =
-            scoped.map(|(model, scope)| uml::decide_uml(model, target, test_scope, root, scope));
-        (id, comparison.map_err(Clone::clone))
-    });
+    let scoped = derived.as_ref().map_err(|reason| *reason);
     let builtins = fixed.map(|rule| {
         (
             builtin::windows_accepted(scoped, rule, test_scope, root),
             builtin::fixed_runtime_load(scoped, rule, test_scope, root),
         )
+    });
+    if let (Ok((model, scope)), Some((inventory, _))) = (&mut derived, &builtins) {
+        scope.record_inventory(model, inventory.complete);
+    }
+    let scoped = derived.as_ref().map_err(|reason| *reason);
+    let rules = scoped
+        .ok()
+        .into_iter()
+        .map(|(model, scope)| {
+            let rows = evaluate_scanned(model, tree_hold, test_scope, root, scope);
+            coverage.insert(
+                model.serial(),
+                scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
+            );
+            (*model, rows)
+        })
+        .collect();
+    let uml = uml.map(|(id, target)| {
+        let comparison =
+            scoped.map(|(model, scope)| uml::decide_uml(model, target, test_scope, root, scope));
+        (id, comparison.map_err(Clone::clone))
     });
     RunRows {
         rules,
@@ -272,7 +278,7 @@ fn outcome(
     construct_match::record_rule_execution(id);
     let test_scope = test_scope.filter(|_| gap_effects::reads_excluded_sources(model, rule));
     let public = match rule {
-        Rule::UnusedPublic(rule) => published::judge(model, rule),
+        Rule::UnusedPublic(rule) => published::judge(model, rule, scope),
         _ => published::PublicUse::default(),
     };
     let mut exceptions = std::collections::BTreeSet::new();
@@ -289,7 +295,7 @@ fn outcome(
         }
         Rule::RootLayout(rule) => layout::check(id, rule, model),
         Rule::InterfaceBoundary(spec) => {
-            let (check, written) = interface::check(id, spec, rule, model);
+            let (check, written) = interface::check(id, spec, rule, model, scope);
             written_holds = Some(written);
             check
         }
@@ -309,7 +315,7 @@ fn outcome(
         }
         Rule::SiblingIsolation(rule) => direction::siblings(id, rule, model).into(),
         Rule::CompleteRequires(spec) => {
-            let out = direction::requires(id, spec, rule, model);
+            let out = direction::requires(id, spec, rule, model, scope);
             assessed_holds = Some(out.holds);
             written_holds = Some(out.written_holds);
             access_decisions = out.access_decisions;

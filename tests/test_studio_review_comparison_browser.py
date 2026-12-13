@@ -336,9 +336,9 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             )
             pre_open_vp = page.evaluate(viewport)
             viol_btn = '#verification-summary button[data-verif-action="violations"]'
-            page.evaluate(
-                f"document.querySelector({json.dumps(viol_btn)}).closest('details').open = true"
-            )
+            measurements = "document.querySelector('.studio-measurements')"
+            page.evaluate(f"{measurements}.querySelector('summary').click()")
+            page.wait(f"{measurements}.open")
             page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).focus()")
             page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).click()")
             page.wait("document.getElementById('verification').open === true", timeout=15)
@@ -352,6 +352,11 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             )
             ratio = open_height / pre_open_height
             assert ratio >= 0.80, (pre_open_height, open_height, ratio)
+            assert not page.evaluate(f"{measurements}.open")
+            page.evaluate(f"{measurements}.querySelector('summary').click()")
+            page.wait(f"{measurements}.open")
+            page.evaluate(f"document.querySelector({json.dumps(viol_btn)}).click()")
+            page.wait(f"!{measurements}.open")
 
             # Resize panel via pointer drag and keyboard ArrowUp.
             before_panel_h = page.evaluate(

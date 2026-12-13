@@ -186,27 +186,22 @@ fn admit(parts: &[Graph]) -> Result<(), JoinRefusal> {
 }
 
 impl Graph {
-    pub(super) fn joined_platform_coverage(
-        parts: &[Self],
-    ) -> Vec<archkeel_facts::door::PlatformGap> {
-        let mut rows: Vec<_> = parts
-            .iter()
-            .flat_map(|part| part.platform_coverage().iter().cloned())
-            .collect();
-        rows.sort_unstable();
-        rows.dedup();
-        rows
-    }
-
     /// Join the derived graphs of the parts of a system. Parts of one profile are joined into one graph; a system of
     /// several profiles keeps one such graph for each profile and adds a union that holds the topology only.
     ///
     /// # Errors
-    /// No part, a module held by two parts, a part with one import set for each build configuration, or more rows
+    /// No part, a module or window ID held by two parts, a part with one import set for each build configuration, or more rows
     /// than a table holds: each is a named refusal, never a reduced scope.
     pub fn join(parts: Vec<Graph>) -> Result<Graph, JoinRefusal> {
         if parts.is_empty() {
             return Err(JoinRefusal::NoParts);
+        }
+        // Both profile and system unions index windows by ID.
+        let mut ids = HashSet::new();
+        for id in parts.iter().flat_map(|part| part.windows.keys()) {
+            if !ids.insert(id) {
+                return Err(JoinRefusal::DuplicateWindow(id.clone()));
+            }
         }
         let mut groups: Vec<(String, Vec<Graph>)> = Vec::new();
         for part in parts {
@@ -269,9 +264,8 @@ impl Graph {
             .filter(|group| group.observed().analysis().static_facade_reexports)
             .flat_map(|group| group.modules.iter().map(|(_, module)| module.name()))
             .collect();
-        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings, |module| {
-            facade_modules.contains(module)
-        });
+        let facades = edges::StaticFacades::Selected(&facade_modules);
+        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings, facades);
         let (named, builtins) = names_and_builtins(&groups);
         Ok(Graph {
             modules,
@@ -323,7 +317,7 @@ impl Graph {
             module_parts,
             import_parts,
             evidence_parts,
-            part_binding: super::part::Origin::Unknown,
+            part_binding: super::Origin::Unknown,
             source_targets: Default::default(),
             origin_targets,
             profile_graphs: groups,
@@ -364,8 +358,8 @@ impl Graph {
         let package_measured = topology::packages(&packages, &package_edges);
         let mut observed = joined_observed(&parts);
         let static_facades = observed.analysis().static_facade_reexports;
-        let cycles =
-            cycles::from_imports(&modules, &packages, &imports, &settings, |_| static_facades);
+        let facades = edges::StaticFacades::Uniform(static_facades);
+        let cycles = cycles::from_imports(&modules, &packages, &imports, &settings, facades);
         super::pair_cycles::measure_module_cycles(
             &mut observed.pair_gaps,
             &names,
@@ -429,7 +423,7 @@ impl Graph {
             module_parts,
             import_parts,
             evidence_parts,
-            part_binding: super::part::Origin::Unknown,
+            part_binding: super::Origin::Unknown,
             source_targets: Default::default(),
             origin_targets,
         })

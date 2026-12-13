@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
-use archkeel_facts::door::{Binding, Site, Use, WrittenSites};
+use archkeel_facts::door::{Binding, Site, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::{ImportFact, Section};
@@ -142,9 +142,9 @@ impl DoorInventory {
     pub(crate) fn named_uses(&self) -> Vec<(&Import, &Binding, Option<&str>, bool)> {
         self.configurations()
             .flat_map(|(bindings, sites)| {
-                let (bound, identities) = index_bindings(bindings);
+                let unique = Self::unique_binding(bindings);
                 sites
-                    .flat_map(|(used, imports)| site_uses(used, imports, &bound, &identities))
+                    .flat_map(|(used, imports)| site_uses(used, imports, bindings, &unique))
                     .collect::<Vec<_>>()
             })
             .collect()
@@ -181,6 +181,29 @@ impl DoorInventory {
     }
 
     pub(crate) fn read(facts: &WrittenSites) -> Self {
+        // An older or mixed observation at the same site keeps the binding open in either order.
+        let open: HashSet<_> = facts
+            .configurations
+            .iter()
+            .flat_map(|config| &config.sites)
+            .filter(|site| site.used == Use::Unresolved(UnresolvedCause::GenericOrVirtual))
+            .map(|site| (&site.source, &site.evidence, &site.identity))
+            .collect();
+        let use_at = |site: &Site| {
+            if matches!(
+                site.used,
+                Use::Unresolved(
+                    UnresolvedCause::BoundCallback
+                        | UnresolvedCause::WindowedCallback
+                        | UnresolvedCause::WindowedField
+                )
+            ) && open.contains(&(&site.source, &site.evidence, &site.identity))
+            {
+                Use::Unresolved(UnresolvedCause::GenericOrVirtual)
+            } else {
+                site.used.clone()
+            }
+        };
         let configurations = facts
             .configurations
             .iter()
@@ -188,7 +211,7 @@ impl DoorInventory {
                 let sites = config
                     .sites
                     .iter()
-                    .map(|site| (site.used.clone(), imports(site)))
+                    .map(|site| (use_at(site), imports(site)))
                     .collect();
                 let mut bindings = config.bindings.clone();
                 bindings.sort_by(|a, b| a.identity.cmp(&b.identity));
@@ -303,20 +326,29 @@ fn publication_sites(config: &Configuration) -> HashSet<(&str, &str)> {
         .collect()
 }
 
-type Bound<'a> = BTreeMap<(&'a str, &'a str), Option<&'a str>>;
-
-fn index_bindings(bindings: &[Binding]) -> (Bound<'_>, BTreeMap<&str, Vec<&Binding>>) {
-    let mut bound = Bound::new();
-    let mut identities: BTreeMap<&str, Vec<&Binding>> = BTreeMap::new();
-    for entry in bindings {
-        let identity = entry.identity.as_str();
-        identities.entry(identity).or_default().push(entry);
-        bound
-            .entry((entry.module.as_str(), entry.name.as_str()))
-            .and_modify(|known| *known = known.filter(|old| *old == identity))
-            .or_insert(Some(identity));
+impl DoorInventory {
+    pub(crate) fn unique_binding(bindings: &[Binding]) -> impl Fn(&Binding) -> bool + '_ {
+        let mut bound = BTreeMap::new();
+        for entry in bindings {
+            let identity = entry.identity.as_str();
+            bound
+                .entry((entry.module.as_str(), entry.name.as_str()))
+                .and_modify(|known: &mut Option<&str>| {
+                    *known = known.filter(|old| *old == identity)
+                })
+                .or_insert(Some(identity));
+        }
+        move |binding| {
+            bound.get(&(binding.module.as_str(), binding.name.as_str()))
+                == Some(&Some(binding.identity.as_str()))
+        }
     }
-    (bound, identities)
+
+    pub(crate) fn bindings<'m>(bound: &'m [Binding], identity: &str) -> &'m [Binding] {
+        let start = bound.partition_point(|entry| entry.identity.as_str() < identity);
+        let end = bound.partition_point(|entry| entry.identity.as_str() <= identity);
+        bound.get(start..end).unwrap_or_default()
+    }
 }
 
 type Found<'a> = (&'a Import, &'a Binding, Option<&'a str>, bool);
@@ -324,8 +356,8 @@ type Found<'a> = (&'a Import, &'a Binding, Option<&'a str>, bool);
 fn site_uses<'a>(
     used: &'a Use,
     imports: &'a [Import],
-    bound: &Bound<'_>,
-    identities: &BTreeMap<&str, Vec<&'a Binding>>,
+    bound: &'a [Binding],
+    unique: &impl Fn(&Binding) -> bool,
 ) -> Vec<Found<'a>> {
     let Some(identity) = used_identity(used) else {
         return Vec::new();
@@ -335,14 +367,14 @@ fn site_uses<'a>(
         _ => None,
     };
     let operation = matches!(used, Use::Operation { .. });
-    let bindings = identities.get(identity.as_str()).into_iter().flatten();
-    bindings
-        .filter(|binding| is_unique(bound, binding) && names_binding(used, binding))
+    DoorInventory::bindings(bound, identity)
+        .iter()
+        .filter(|binding| unique(binding) && names_binding(used, binding))
         .flat_map(|binding| {
             imports
                 .iter()
                 .filter(|import| reaches(used, import))
-                .map(move |import| (import, *binding, facade, operation))
+                .map(move |import| (import, binding, facade, operation))
         })
         .collect()
 }
@@ -359,24 +391,14 @@ fn used_identity(used: &Use) -> Option<&String> {
     }
 }
 
-fn is_unique(bound: &Bound<'_>, binding: &Binding) -> bool {
-    bound.get(&(binding.module.as_str(), binding.name.as_str()))
-        == Some(&Some(binding.identity.as_str()))
-}
-
 fn names_binding(used: &Use, binding: &Binding) -> bool {
     match used {
         Use::Entry {
             module,
             name: Some(name),
-            identity,
             ..
-        } => binding.module == *module && binding.name == *name && binding.identity == *identity,
-        Use::Operation {
-            owner: Some(identity),
-            nominal: true,
-            ..
-        } => binding.identity == *identity,
+        } => binding.module == *module && binding.name == *name,
+        Use::Operation { .. } => true,
         _ => false,
     }
 }

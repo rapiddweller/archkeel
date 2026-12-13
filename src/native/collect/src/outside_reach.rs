@@ -21,12 +21,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// The sealed Cargo runs and the operator's build permission.
-pub(crate) struct Runs<R, C> {
-    pub(crate) resolve: R,
-    pub(crate) check: C,
-    pub(crate) build: bool,
-}
+use crate::rustc_facts_command::check_json;
 
 /// The canonical directory of each member (a key of `dirs`) and the package name of each member.
 struct Cx<'a> {
@@ -41,24 +36,14 @@ pub(crate) fn dependents(
     ids: &BTreeSet<&str>,
     dirs: &BTreeMap<String, BTreeSet<String>>,
     names: &BTreeSet<String>,
-    runs: Runs<
-        impl Fn(&Path) -> Option<Value>,
-        impl Fn(&Path, &[String], &Path, bool) -> Option<String>,
-    >,
+    resolved: Option<(&Path, Value)>,
+    build: bool,
 ) -> BTreeSet<String> {
-    let cx = Cx {
-        dirs,
-        names,
-        build: runs.build,
-    };
-    let root = meta.get("workspace_root").and_then(Value::as_str);
-    let resolved = root.and_then(|r| (runs.resolve)(Path::new(r)));
-    match (resolved, root) {
-        (Some(full), Some(root)) if consistent_members(meta, &full, ids) => {
-            by_graph(&full, Path::new(root), &cx, &runs.check)
-        }
-        (Some(_), Some(_)) => dirs.keys().cloned().collect(),
-        _ => by_direct_facts(meta, ids, &cx),
+    let cx = Cx { dirs, names, build };
+    match resolved {
+        Some((root, full)) if consistent_members(meta, &full, ids) => by_graph(&full, root, &cx),
+        Some(_) => dirs.keys().cloned().collect(),
+        None => by_direct_facts(meta, ids, &cx),
     }
 }
 
@@ -210,12 +195,7 @@ fn reachable_complete<'a>(member: &'a str, full: &'a Value, pkgs: &BTreeMap<Stri
 }
 
 /// The graph analysis (point 1 and 2 above).
-fn by_graph(
-    full: &Value,
-    root: &Path,
-    cx: &Cx,
-    check: &impl Fn(&Path, &[String], &Path, bool) -> Option<String>,
-) -> BTreeSet<String> {
+fn by_graph(full: &Value, root: &Path, cx: &Cx) -> BTreeSet<String> {
     let pkgs = packages(full, cx.names);
     let graph = edges(full);
     // A workspace member that no scan root holds is code outside the scan: it is no member here.
@@ -271,7 +251,7 @@ fn by_graph(
         let _ = dir;
     }
     let local: BTreeSet<&str> = outside.values().flatten().copied().collect();
-    let proven = proven_harmless(&local, &pkgs, root, cx, check);
+    let proven = proven_harmless(&local, &pkgs, root, cx);
     for (&member, needs) in &outside {
         let unproven = needs.iter().any(|id| !proven.contains(id));
         if let (true, Some(dir)) = (unproven, pkgs.get(member).and_then(|p| p.dir.clone())) {
@@ -322,7 +302,6 @@ fn proven_harmless<'a>(
     pkgs: &BTreeMap<String, Pkg>,
     root: &Path,
     cx: &Cx,
-    check: &impl Fn(&Path, &[String], &Path, bool) -> Option<String>,
 ) -> BTreeSet<&'a str> {
     let plain: Vec<&str> = local
         .iter()
@@ -338,7 +317,7 @@ fn proven_harmless<'a>(
     // axes (a target, a custom flag) are not checked: they stay an open limit of the proof (AD-1097).
     let outputs: Vec<Option<String>> = [false, true]
         .iter()
-        .map(|release| check(root, &specs, &target.join(release.to_string()), *release))
+        .map(|release| check_json(root, &specs, &target.join(release.to_string()), *release))
         .collect();
     let proven = plain
         .iter()

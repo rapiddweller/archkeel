@@ -18,6 +18,7 @@ use archkeel_contract::{CompleteRequires, ForbiddenDependency, LayerOrder, Sibli
 use archkeel_facts::identity::{stable_id, Part as IdPart};
 use archkeel_model::{Cause, Import, Input, Model, Part, Reason};
 
+use crate::crossing::PortQuery;
 use crate::dependency_match::{
     forbidden as matching_imports, forbidden_chains, named_imports, peers, target_symbol_observed,
     unused_dependency_allowances,
@@ -196,14 +197,19 @@ pub(crate) fn requires(
     rule: &CompleteRequires,
     full_rule: &archkeel_contract::Rule,
     model: &Model,
+    scope: &crate::proof::Scope,
 ) -> RequiresOutcome {
-    let crossings = crate::requires::crossings(model, rule);
-    let written_holds = crate::written_coverage::holds_with_crossings(model, full_rule, &crossings);
+    let (crossings, written_holds) = crate::written_coverage::assess_crossings(
+        model,
+        full_rule,
+        scope,
+        crate::requires::crossings(model, rule),
+    );
     let mut publication = false;
     let mut undecided = 0;
     for crossing in crossings
         .iter()
-        .filter(|crossing| crossing.permission.is_none() && !crossing.from_written_doors)
+        .filter(|crossing| crossing.permission.verdict().is_none() && !crossing.from_written_doors)
     {
         if crossing.import.selected_impl() {
             publication = true;
@@ -218,19 +224,34 @@ pub(crate) fn requires(
         .collect();
     let mut violations: Vec<Violation> = crossings
         .iter()
-        .filter(|crossing| crossing.permission == Some(false))
+        .filter(|crossing| crossing.permission.verdict() == Some(false))
         .map(|crossing| {
-            let target = crossing.target.label();
-            let has_grant = crate::requires::has_grant(crossing.source, crossing.target);
-            let (id, rule, cited) = Cited::of(id, crossing.import);
+            let (mut id, rule, cited) = Cited::of(id, crossing.import);
+            let (target, symbol) = match crossing.permission {
+                crate::crossing::Permission::DeniedMember(provider, ty, member) => {
+                    id = stable_id(
+                        "VIO",
+                        &[
+                            IdPart::Text(&rule),
+                            IdPart::Text(crossing.import.id()),
+                            IdPart::Text(provider.label().as_text()),
+                            IdPart::Text(ty),
+                            IdPart::Text(member),
+                        ],
+                    );
+                    (provider, Some(format!("uses:{ty}.{member}")))
+                }
+                _ => (crossing.target, crossing.import.symbol().map(str::to_owned)),
+            };
+            let has_grant = crate::requires::has_grant(crossing.source, target);
             Violation::Unrequired {
                 id,
                 rule,
                 cited,
                 source_component: crossing.source.label().as_text().to_owned(),
-                target_component: target.as_text().to_owned(),
+                target_component: target.label().as_text().to_owned(),
                 has_grant,
-                symbol: crossing.import.symbol().map(str::to_owned),
+                symbol,
             }
         })
         .collect();
@@ -263,10 +284,13 @@ fn crossing_decisions(
                 || c.import.target_module().to_owned(),
                 |sym| format!("{}:{sym}", c.import.target_module()),
             ));
-            let (verdict, decl, op, reason, uses_constrained) = match c.permission {
+            let (verdict, decl, op, reason, uses_constrained) = match c.permission.verdict() {
                 Some(false) => return None,
                 None => {
-                    let msg = if c.written_cause.is_some() {
+                    let msg = if matches!(c.permission, crate::crossing::Permission::MissingMember)
+                    {
+                        crate::requires_written::MISSING_MEMBER
+                    } else if c.written_cause.is_some() {
                         "written site does not resolve cross-component port"
                     } else if c.import.selected_impl() {
                         "published implementation without a granted port"
@@ -318,8 +342,12 @@ fn crossing_grant<'m>(
         crossing.import.target_module(),
         crossing.import.symbol(),
     );
-    if crossing.from_written_doors {
-        return crate::requires_written::grant(model, crossing);
+    if let crate::crossing::Permission::Granted(provider, operation, grant) = crossing.permission {
+        return Some((
+            provider,
+            Some(operation.to_owned()),
+            !grant.uses().is_empty(),
+        ));
     }
     let named = crate::requires::known_port_name(import);
     if let Some((op, u)) = crate::crossing::find_req_match(
@@ -327,7 +355,7 @@ fn crossing_grant<'m>(
         crossing.source,
         crossing.target,
         import.binding_operation(),
-        |p| crate::crossing::port_matches(p, module, symbol, named),
+        PortQuery::Import(module, symbol, named),
     ) {
         return Some((crossing.target, op, u));
     }
@@ -346,7 +374,7 @@ fn crossing_grant<'m>(
                     crossing.source,
                     crossing.target,
                     import.binding_operation(),
-                    |p| crate::crossing::port_matches(p, hm, Some(hn), true),
+                    PortQuery::Import(hm, Some(hn), true),
                 )
             });
         if let Some((op, u)) = matched {
@@ -369,7 +397,7 @@ fn crossing_grant<'m>(
                 crossing.source,
                 pub_comp,
                 import.binding_operation(),
-                |p| crate::crossing::port_matches(p, hm, Some(hn), true),
+                PortQuery::Import(hm, Some(hn), true),
             )
             .map(|(op, u)| (pub_comp, op, u));
         }

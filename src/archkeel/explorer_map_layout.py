@@ -12,38 +12,45 @@ from .explorer_hierarchy import (
     _scope_id,
 )
 from .explorer_layers import _layer_cards, _scope_order
-from .explorer_map_nodes import _display_group, _map_node, _MapLayout, _MapNode
+from .explorer_map_nodes import (
+    _display_group,
+    _map_node,
+    _MapLayout,
+    _MapNode,
+    _MapView,
+    _structural_kind,
+    _StructuralKind,
+)
 
 
 def _map_layout(
-    db: sqlite3.Connection, parent: str, view: str, orders: dict[str, list[str]]
+    db: sqlite3.Connection, parent: str, view: _MapView, orders: dict[str, list[str]]
 ) -> tuple[_MapLayout, list[tuple[str, str]]]:
     scope = db.execute("SELECT kind FROM element WHERE id=?", (parent,)).fetchone()
+    scope_kind = _structural_kind(scope[0]) if scope is not None else None
     has_parts = db.execute(
         "SELECT 1 FROM element WHERE parent='system' AND kind='part' LIMIT 1"
     ).fetchone()
-    layer_scope = view in {"hierarchy", "contents"} and parent.startswith(
+    layer_scope = view in {_MapView.HIERARCHY, _MapView.CONTENTS} and parent.startswith(
         ('["layer","part:', '["layer","system",')
     )
     if not layer_scope and (
-        view in {"hierarchy", "contents"}
+        view in {_MapView.HIERARCHY, _MapView.CONTENTS}
         and parent.startswith("[")
-        or view == "hierarchy"
+        or view is _MapView.HIERARCHY
         and not has_parts
-        and (scope is None or scope[0] == "component")
-        or view == "contents"
+        and (scope is None or scope_kind is _StructuralKind.COMPONENT)
+        or view is _MapView.CONTENTS
         and scope is not None
-        and scope[0] == "component"
+        and scope_kind is _StructuralKind.COMPONENT
         and _dense_multi_package_component(db, parent)
     ):
         return _module_hierarchy(db, parent, view=view)
-    if view not in {"components", "modules", "hierarchy", "contents"}:
-        raise ValueError("invalid map view")
     if parent != "system" and scope is None and not layer_scope:
         raise ValueError("unknown map parent")
     module_total, overview = None, False
     params: tuple[object, ...] = (parent,)
-    if view == "modules" and (scope is None or scope[0] == "component"):
+    if view is _MapView.MODULES and (scope is None or scope_kind is _StructuralKind.COMPONENT):
         base = (
             "WITH RECURSIVE scope(id) AS (SELECT ? UNION SELECT element.id FROM element "
             "JOIN scope ON element.parent=scope.id WHERE element.kind='component') "
@@ -74,9 +81,11 @@ def _map_layout(
                 base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
             else:
                 base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
-        elif scope is not None and scope[0] == "part":
+        elif scope is not None and scope_kind is _StructuralKind.PART:
             base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
-        elif view != "contents" and (scope is None or scope[0] == "component"):
+        elif view is not _MapView.CONTENTS and (
+            scope is None or scope_kind is _StructuralKind.COMPONENT
+        ):
             base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
             if not db.execute(base + " LIMIT 1", params).fetchone():
                 base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
@@ -93,9 +102,9 @@ def _map_layout(
             item["layer_group"] = parent
             if layer in order:
                 item["layer_rank"] = order.index(layer)
-    elif view == "hierarchy" and scope is not None and scope[0] == "part":
+    elif view is _MapView.HIERARCHY and scope is not None and scope_kind is _StructuralKind.PART:
         items, aliases = _layer_cards(db, orders, parent, items)
-    if view in {"components", "modules", "contents"} and not layer_scope:
+    if view in {_MapView.COMPONENTS, _MapView.MODULES, _MapView.CONTENTS} and not layer_scope:
         groups = _groups(db, parent, items, orders)
     else:
         groups = []

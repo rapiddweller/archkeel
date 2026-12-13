@@ -44,13 +44,11 @@ impl Builder {
         index: &Index<'_>,
         module: &Module,
         modules: &[Module],
-        excluded: &BTreeSet<(String, i64, i64)>,
+        platform: &crate::builder::PlatformSites,
     ) {
         let local = Local::of(module);
         for concern in &module.scan.concerns {
-            if concern.cfg_gate
-                && excluded.contains(&(module.rel.clone(), concern.site.line, concern.site.column))
-            {
+            if concern.cfg_gate && platform.decides(&module.rel, &concern.site) {
                 continue;
             }
             if crate::derive_identity::proven(workspace, index, &local, concern, modules) {

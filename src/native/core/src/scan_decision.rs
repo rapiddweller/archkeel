@@ -11,20 +11,16 @@
 #[cfg(test)]
 use std::cell::Cell;
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde::Deserialize;
 
-use archkeel_collect::Scanned;
+use archkeel_collect::{PhaseClock, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
-use archkeel_store::Ingested;
 
 use crate::contract::{RunTree, Usable};
-use crate::dual_run::{self, Answered, ReplyInput, Run, Shared};
+use crate::dual_run::{self, Answered, ReplyInput, Run, RunTrust};
 use crate::scan_contracts;
-
-use super::trust_scan::in_process_shared;
 
 /// The byte bound for scan inputs.
 pub(super) const MAX_BYTES: u64 = 64 << 20;
@@ -108,6 +104,26 @@ pub(super) enum ContractMode {
     Edit,
 }
 
+fn shares_checkout(
+    primary: &archkeel_facts::request::Snapshot,
+    part: &dual_run::ExtraPart,
+    contract_files: &std::collections::BTreeMap<String, String>,
+) -> bool {
+    let dual_run::Collect::Derived {
+        request,
+        contract_files: files,
+        ..
+    } = &part.collect;
+    let source = &part.reply.reply().facts.source;
+    part.trust.settings.producer() == archkeel_model::Producer::Trusted
+        && part.reply.linked()
+        && &part.snapshot == primary
+        && request.snapshot == part.snapshot
+        && source.git_head == part.snapshot.git_head
+        && source.dirty == part.snapshot.dirty
+        && files == contract_files
+}
+
 /// The run of a scan that `archkeel-collect` completed. `joined` names the primary part of a
 /// system run and its further parts; `shared_file_sizes` supplies a pre-measured batch inventory
 /// when the system run already measured file sizes once for all parts.
@@ -117,10 +133,10 @@ pub(super) fn decide(
     options: &ScanRequest,
     joined: Option<(String, Vec<dual_run::ExtraPart>)>,
     shared_file_sizes: Option<Arc<FileSizeInventory>>,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     let (part_id, others) = joined.map_or((None, Vec::new()), |(id, others)| (Some(id), others));
-    let reading = clock.map(|now| now());
+    let reading = clock.map(PhaseClock::now);
     let (tree, inside_bytes) = contracts;
     // AD-466: the core reads and binds each provenance document of the tree.
     let documents = crate::provenance::read(&scanned, &tree, inside_bytes, MAX_BYTES)?;
@@ -136,8 +152,17 @@ pub(super) fn decide(
                     .filter(|(file, _)| file != path)
                     .cloned(),
             )
-            .chain(documents.bound())
             .collect();
+    let window_reviews = if others
+        .iter()
+        .all(|part| shares_checkout(&scanned.request.snapshot, part, &contract_files))
+    {
+        crate::github_window_reviews::fetch(&scanned, !others.is_empty())
+    } else {
+        None
+    };
+    let mut contract_files = contract_files;
+    contract_files.extend(documents.bound());
     let collector = scanned.collector();
     let file_sizes = shared_file_sizes
         .unwrap_or_else(|| Arc::new(scan_contracts::file_sizes(&scanned, &tree, MAX_BYTES)));
@@ -147,11 +172,6 @@ pub(super) fn decide(
         crate::connectors::read_bindings(&scanned).map_err(crate::refusal::Error::contract)?
     } else {
         crate::connectors::Deployment::default()
-    };
-    let window_reviews = if others.is_empty() {
-        crate::github_window_reviews::fetch(&scanned)
-    } else {
-        None
     };
     let Scanned {
         roots,
@@ -171,9 +191,7 @@ pub(super) fn decide(
         .collect();
     // End `read` right before `dual_run::evaluate` so provenance, file sizes, and entry points are
     // accounted for in `prepare` with zero overlap against `evaluate`.
-    let read = clock
-        .zip(reading)
-        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    let read = PhaseClock::elapsed(clock, reading);
     let mut evaluated = dual_run::evaluate(
         Run {
             window_reviews,
@@ -190,8 +208,10 @@ pub(super) fn decide(
             topology: options.topology,
             explorer: options.explorer,
             deployment,
-            base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
-            trust: in_process_shared(collector, file_sizes),
+            trust: RunTrust::Linked {
+                collector,
+                file_sizes,
+            },
             collect: Some(crate::dual_run::Collect::Derived {
                 request,
                 contract_files,
@@ -221,4 +241,59 @@ pub(super) fn refused(request: &ScanRequest, reason: &str) -> Result<Answered, S
         },
         mode,
     )
+}
+
+#[cfg(test)]
+#[test]
+fn system_reviews_require_the_same_linked_checkout_and_contract_for_each_part() {
+    let root = super::tests::repository("review-snapshot");
+    let identity = archkeel_collect::Identity {
+        root: root.to_str().unwrap(),
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let scan = archkeel_collect::LanguagePrepared::prepare(&identity, None, None, false)
+        .unwrap()
+        .collect(None, false)
+        .unwrap();
+    let snapshot = scan.request.snapshot.clone();
+    let files = std::collections::BTreeMap::from([(".archkeel.json".to_owned(), "a".repeat(64))]);
+    let trust = dual_run::linked_trust(
+        scan.collector(),
+        Arc::default(),
+        scan.namespace.clone(),
+        Some(&scan.reply),
+    );
+    let mut part = dual_run::ExtraPart {
+        id: "part".to_owned(),
+        namespace: scan.namespace,
+        trust,
+        roots: scan.roots,
+        snapshot: snapshot.clone(),
+        entry_points: None,
+        reply: scan.reply,
+        collect: dual_run::Collect::Derived {
+            request: scan.request,
+            contract_files: files.clone(),
+            target: None,
+        },
+    };
+    assert!(shares_checkout(&snapshot, &part, &files));
+    assert!(!shares_checkout(&snapshot, &part, &Default::default()));
+    let mut other = snapshot.clone();
+    other.root.push_str("/other");
+    assert!(!shares_checkout(&other, &part, &files));
+    let dual_run::Collect::Derived { request, .. } = &mut part.collect;
+    request.snapshot.git_head = "b".repeat(40);
+    assert!(!shares_checkout(&snapshot, &part, &files));
+    let dual_run::Collect::Derived { request, .. } = &mut part.collect;
+    request.snapshot = snapshot.clone();
+    assert!(shares_checkout(&snapshot, &part, &files));
+    part.trust.settings = part
+        .trust
+        .settings
+        .with_producer(archkeel_model::Producer::External);
+    assert!(!shares_checkout(&snapshot, &part, &files));
 }

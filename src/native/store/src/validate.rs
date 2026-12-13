@@ -143,30 +143,8 @@ pub(crate) struct Envelope<'a> {
     pub(crate) features: HashSet<&'a str>,
 }
 
-/// The sets that the record checks read. They are taken from an envelope that `envelope` checked.
-pub(crate) fn index(facts: &Facts) -> Envelope<'_> {
-    Envelope {
-        inputs: facts.inputs.iter().map(|item| item.path.as_str()).collect(),
-        selected_inputs: facts
-            .inputs
-            .iter()
-            .filter(|item| item.role == Role::Selected)
-            .map(|item| item.path.as_str())
-            .collect(),
-        file_ids: facts.files.iter().map(|item| item.id.as_str()).collect(),
-        evidence_ids: facts.evidence.iter().map(|item| item.id.as_str()).collect(),
-        features: facts
-            .capabilities
-            .resolution_features
-            .iter()
-            .map(String::as_str)
-            .collect(),
-    }
-}
-
-/// The envelope checks. They run on the typed reply, before its records are converted.
-/// `names` are the section names of the reply, in reply order.
-pub(crate) fn envelope(facts: &Facts, names: &[&str]) -> Result<(), String> {
+/// Keep the validated sets for reference checks on the same reply.
+pub(crate) fn envelope(facts: &Facts) -> Result<Envelope<'_>, String> {
     decoder_checks(facts)?;
     let selected = coverage_checks(&facts.coverage)?;
     let inputs = unique(
@@ -182,8 +160,8 @@ pub(crate) fn envelope(facts: &Facts, names: &[&str]) -> Result<(), String> {
     if !selected_inputs.is_subset(&selected) {
         return Err("selected input is outside selected coverage".to_owned());
     }
-    unique(facts.files.iter().map(|item| item.id.as_str()), "file id")?;
-    unique(
+    let file_ids = unique(facts.files.iter().map(|item| item.id.as_str()), "file id")?;
+    let modules = unique(
         facts.files.iter().map(|item| item.module.as_str()),
         "module identity",
     )?;
@@ -198,7 +176,7 @@ pub(crate) fn envelope(facts: &Facts, names: &[&str]) -> Result<(), String> {
     if files > facts.coverage.files_parsed {
         return Err("observed modules exceed parsed files".to_owned());
     }
-    owned_files(facts)?;
+    owned_files(facts, &modules, &selected_inputs)?;
     // A parsed file that belongs to another module (a Dart part, AD-468) has no module of its own.
     let owned = facts.owned_files.len() as u64;
     if files.checked_add(owned) != Some(facts.coverage.files_parsed) {
@@ -207,28 +185,36 @@ pub(crate) fn envelope(facts: &Facts, names: &[&str]) -> Result<(), String> {
     if facts.coverage.full_scope && facts.coverage.files_parsed > 0 && files == 0 {
         return Err("complete parsed source needs an observed module".to_owned());
     }
-    unique(
+    let evidence_ids = unique(
         facts.evidence.iter().map(|item| item.id.as_str()),
         "evidence id",
     )?;
     evidence_checks(facts, &inputs)?;
-    capability_checks(facts, names)?;
-    Ok(())
+    let features = capability_checks(facts)?;
+    Ok(Envelope {
+        inputs,
+        selected_inputs,
+        file_ids,
+        evidence_ids,
+        features,
+    })
 }
 
 /// Each owned file (a Dart part, AD-468) is a selected input that is no module file, has one owner
 /// that is a module, and names a module that is no module. The store relies on these files for the
 /// evidence of a part and for the parsed count (AD-688), so the check is part of its minimum.
-fn owned_files(facts: &Facts) -> Result<(), String> {
+fn owned_files(
+    facts: &Facts,
+    modules: &HashSet<&str>,
+    selected_inputs: &HashSet<&str>,
+) -> Result<(), String> {
     // The owned files are few (the parts of a library), so a scan of the modules is cheap.
-    let is_module = |name: &str| facts.files.iter().any(|file| file.module.as_str() == name);
     let is_module_file = |path: &str| facts.files.iter().any(|file| file.rel_path == path);
-    let selected = &facts.coverage.selected_files;
     let mut owned: HashSet<&str> = HashSet::new();
     for file in &facts.owned_files {
         if is_module_file(&file.rel_path)
-            || !is_module(file.owner.as_str())
-            || is_module(file.module.as_str())
+            || !modules.contains(file.owner.as_str())
+            || modules.contains(file.module.as_str())
             || !owned.insert(file.rel_path.as_str())
         {
             return Err(format!(
@@ -236,7 +222,7 @@ fn owned_files(facts: &Facts) -> Result<(), String> {
                 file.rel_path
             ));
         }
-        if !selected.contains(&file.rel_path) {
+        if !selected_inputs.contains(file.rel_path.as_str()) {
             return Err("an owned file needs a selected input".to_owned());
         }
     }
@@ -369,14 +355,14 @@ fn navigation_checks(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Result<
     Ok(())
 }
 
-fn capability_checks(facts: &Facts, names: &[&str]) -> Result<(), String> {
-    let names = unique(names.iter().copied(), "section")?;
+fn capability_checks(facts: &Facts) -> Result<HashSet<&str>, String> {
+    let names = unique(facts.sections.iter().map(Section::name), "section")?;
     let capabilities = &facts.capabilities;
     let declared = unique(
         capabilities.sections.iter().map(|name| name.as_str()),
         "capability section",
     )?;
-    unique(
+    let features = unique(
         capabilities.resolution_features.iter().map(String::as_str),
         "resolution feature",
     )?;
@@ -390,7 +376,7 @@ fn capability_checks(facts: &Facts, names: &[&str]) -> Result<(), String> {
     if names != declared {
         return Err("source sections disagree with declared capabilities".to_owned());
     }
-    Ok(())
+    Ok(features)
 }
 
 /// Admit a non-language observation without inventing a module or language profile.

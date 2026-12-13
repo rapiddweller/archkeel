@@ -267,6 +267,17 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
     assert {item["id"] for item in root_shape["items"]} == {"component:A", "component:B"}
     with pytest.raises(ValueError, match="unknown map parent"):
         query(path, tmp_path, "map", {"parent": "made-up"})
+    with pytest.raises(ValueError, match="^invalid map view$"):
+        query(path, tmp_path, "map", {"view": "Hierarchy"})
+    with pytest.raises(ValueError, match="^unknown map parent$"):
+        query(path, tmp_path, "map", {"view": "hierarchy", "parent": '["module","system","x"]'})
+    with pytest.raises(ValueError, match="^invalid map view$"):
+        query(
+            path,
+            tmp_path,
+            "relations",
+            {"aggregate": '["system","Hierarchy","","source",null,"call","resolved"]'},
+        )
 
 
 def test_large_flat_hierarchy_has_a_scoped_find_for_every_module(tmp_path: Path) -> None:

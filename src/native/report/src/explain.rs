@@ -35,7 +35,7 @@ use limits::{budgets_schema, version_schema, Budgets, BUDGETS, MAX_GAPS, MAX_HEL
 use crate::why::WhyUnknown;
 
 /// The shape of one rule.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct RuleShape {
     kind: &'static str,
     direction: &'static str,
@@ -191,7 +191,7 @@ impl Collected {
 }
 
 /// The `explain` part of the frame.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub struct Explain {
     #[schemars(schema_with = "version_schema")]
     version: u8,
@@ -439,5 +439,8 @@ fn audit_reason(
         let gap = gap_by_id.get(&id).copied();
         let blocker = gap.map_or_else(|| reason.to_string(), |gap| gap.title.clone());
         rows.push(AuditRow::gap(rule, blocker, id, gap));
+        if let Some(gap) = gap {
+            rows.extend(AuditRow::unresolved(rule, &gap.unresolved_imports));
+        }
     }
 }

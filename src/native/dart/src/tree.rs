@@ -11,7 +11,8 @@ use std::cell::Cell;
 use tree_sitter::{Node, TreeCursor};
 
 use crate::pytext::first_chars;
-use crate::syntax::Span;
+use crate::syntax::{Concern, ConcernKind, Declaration, DeclarationBody, Span};
+use archkeel_facts::vocab::ClassKind;
 
 /// The excerpt of a span holds at most 400 characters. A character uses at most 4 bytes; 4 more
 /// bytes let the decoder see the whole last character.
@@ -226,4 +227,118 @@ pub(crate) fn text_children(node: Node<'_>, source: &Source<'_>) -> String {
         .map(|item| source.text(item))
         .collect::<Vec<_>>()
         .join(".")
+}
+
+pub(crate) fn declarations(
+    root: Node<'_>,
+    source: &Source<'_>,
+    concerns: &mut Vec<Concern>,
+) -> Vec<Declaration> {
+    let mut result = Vec::new();
+    for node in named_children(root) {
+        let declaration = match node.kind() {
+            "class_definition" => class(node, source, ClassKind::Class),
+            "enum_declaration" => class(node, source, ClassKind::Enum),
+            "mixin_declaration" => {
+                if children(node).iter().any(|child| child.kind() == "on") {
+                    concerns.push(Concern {
+                        kind: ConcernKind::UnsupportedDeclaration,
+                        message: "Mixin on-constraints are not modeled by this parser.".to_owned(),
+                        span: source.span(node),
+                    });
+                    continue;
+                }
+                class(node, source, ClassKind::Mixin)
+            }
+            "type_alias" => function_alias(node, source),
+            "extension_declaration" | "extension_type_declaration" => None,
+            _ => continue,
+        };
+        if let Some(declaration) = declaration {
+            result.push(declaration);
+        } else {
+            concerns.push(Concern {
+                kind: ConcernKind::UnsupportedDeclaration,
+                message: "Dart declaration is not represented by the symbol collector.".to_owned(),
+                span: source.span(node),
+            });
+        }
+    }
+    result
+}
+
+fn function_alias(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
+    if node.has_error()
+        || !children(node).iter().any(|child| child.kind() == "=")
+        || first_named_of(node, &["function_type"]).is_none()
+    {
+        return None;
+    }
+    let name = first_named_of(node, &["type_identifier"])?;
+    Some(Declaration {
+        name: source.text(name),
+        site: source.span(name),
+        body: DeclarationBody::FunctionAlias,
+    })
+}
+
+fn class(node: Node<'_>, source: &Source<'_>, kind: ClassKind) -> Option<Declaration> {
+    let (name_node, body) = if kind == ClassKind::Mixin {
+        // The Dart grammar has no name or body field on a mixin.
+        (
+            first_named_of(node, &["identifier"])?,
+            first_named_of(node, &["class_body"])?,
+        )
+    } else {
+        (
+            node.child_by_field_name("name")?,
+            node.child_by_field_name("body")?,
+        )
+    };
+    let name = source.text(name_node);
+    let mut fields = Vec::new();
+    let mut enum_members = Vec::new();
+    for member in named_children(body) {
+        if member.kind() == "enum_constant" {
+            if let Some(name) = member.child_by_field_name("name") {
+                enum_members.push(source.text(name));
+                fields.push((source.text(name), source.span(name)));
+            }
+        } else if member.kind() == "declaration" {
+            collect_fields(member, source, &mut fields);
+        }
+    }
+    Some(Declaration {
+        name,
+        site: source.span(name_node),
+        body: DeclarationBody::Class {
+            kind,
+            enum_members,
+            fields,
+        },
+    })
+}
+
+fn collect_fields(member: Node<'_>, source: &Source<'_>, fields: &mut Vec<(String, Span)>) {
+    for list in named_children(member) {
+        match list.kind() {
+            "initialized_identifier_list" | "static_final_declaration_list" => {
+                let names = named_children(list).into_iter().filter_map(|entry| {
+                    named_children(entry)
+                        .into_iter()
+                        .find(|n| n.kind() == "identifier")
+                });
+                fields.extend(names.map(|name| (source.text(name), source.span(name))));
+            }
+            "identifier_list" => {
+                for name in named_children(list)
+                    .into_iter()
+                    .filter(|n| n.kind() == "identifier")
+                {
+                    fields.push((source.text(name), source.span(name)));
+                }
+            }
+            _ => {}
+        }
+    }
 }

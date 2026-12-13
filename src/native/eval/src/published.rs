@@ -52,13 +52,25 @@ pub(crate) struct PublicUse<'m> {
     pub(crate) stated_users: Vec<&'m PublicItem>,
 }
 
+pub(crate) struct PairReads<'m>(Option<HashSet<(&'m str, &'m str)>>);
+
+impl PairReads<'_> {
+    pub(crate) fn reads(&self, observed: bool, dispatch: bool, pair: (&str, &str)) -> bool {
+        !(observed
+            && self
+                .0
+                .as_ref()
+                .is_some_and(|selected| dispatch || selected.contains(&pair)))
+    }
+}
+
 /// An observed pair can add a user. It cannot remove a proven user or add a public item.
 pub(crate) fn reads_pair<'m>(
     model: &'m Model,
     rule: &Rule,
     no_unproved_user: bool,
     has_observed_dispatch: bool,
-) -> impl Fn(bool, bool, (&str, &str)) -> bool + 'm {
+) -> PairReads<'m> {
     let graph = model.graph();
     let mut selected = HashSet::new();
     let users_proven = match rule {
@@ -73,13 +85,15 @@ pub(crate) fn reads_pair<'m>(
         }
         _ => false,
     };
-    move |observed, dispatch, pair| {
-        !(users_proven && observed && (dispatch || selected.contains(&pair)))
-    }
+    PairReads(users_proven.then_some(selected))
 }
 
 /// Use the same user decision for findings, premises and pair coverage.
-pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> {
+pub(crate) fn judge<'m>(
+    model: &'m Model,
+    rule: &UnusedPublic,
+    scope: &crate::proof::Scope,
+) -> PublicUse<'m> {
     let Some(items) = model.graph().published() else {
         return PublicUse::default();
     };
@@ -90,9 +104,12 @@ pub(crate) fn judge<'m>(model: &'m Model, rule: &UnusedPublic) -> PublicUse<'m> 
         .into_iter()
         .filter(|graph| {
             crate::written_coverage::profile_gap(graph).is_some()
-                || graph
-                    .written_doors()
-                    .is_some_and(|doors| doors.unresolved().next().is_some())
+                || graph.written_doors().is_some_and(|doors| {
+                    doors.unavailable().is_some()
+                        || doors
+                            .unresolved()
+                            .any(|(cause, site)| !scope.measured_callback(model, cause, site))
+                })
         })
         .map(|graph| graph.settings().profile_name())
         .collect();
@@ -392,4 +409,25 @@ impl<'a> Users<'a> {
             },
         )
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_observed_pair_can_be_excluded_only_with_proven_users() {
+    let pair = ("app", "api");
+    let other = ("other", "api");
+
+    let unproven = PairReads(None);
+    assert!(unproven.reads(true, true, pair));
+    assert!(unproven.reads(true, false, pair));
+
+    let dispatch_only = PairReads(Some(HashSet::new()));
+    assert!(!dispatch_only.reads(true, true, pair));
+    assert!(dispatch_only.reads(true, false, pair));
+    assert!(dispatch_only.reads(false, true, pair));
+
+    let selected = PairReads(Some(HashSet::from([pair])));
+    assert!(!selected.reads(true, false, pair));
+    assert!(selected.reads(false, false, pair));
+    assert!(selected.reads(true, false, other));
 }

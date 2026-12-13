@@ -113,10 +113,6 @@ impl Rows {
         }
         let count = outcome.violations().len();
         fits(verdict, count, &id)?;
-        let component_id = |label: &str| {
-            let component = model.component_by_id(model.component(label)?)?;
-            Some(component.id().as_text().to_owned())
-        };
         if verdict == Status::Fail {
             if !outcome.declared_reach().is_empty() {
                 self.fail_from_declared_reach
@@ -128,7 +124,7 @@ impl Rows {
                 outcome
                     .violations()
                     .iter()
-                    .map(|violation| ViolationDetail::of(violation, component_id))
+                    .map(|violation| ViolationDetail::of(violation, model))
                     .collect(),
             );
         }

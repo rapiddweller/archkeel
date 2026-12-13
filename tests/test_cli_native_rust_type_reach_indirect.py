@@ -150,10 +150,17 @@ def test_indirect_calls_use_the_caller_and_span_and_refuse_legacy_approval(
     # An unapproved site is a FAIL of the inventory that cites the site.
     assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL", frame["rules"]
     inventory = frame["windows"]["WINDOWS-ACCEPTED"]
-    assert len(inventory) == len(result["windows"]) and all(
-        window["id"].startswith("INDIRECT-") and "approval" not in window for window in inventory
-    ), inventory
     windows = result["windows"]
+    indirect = [w for w in inventory if w["origin"]["kind"] == "indirect_call"]
+    assert len(indirect) == len(windows)
+    assert all(w["id"].startswith("INDIRECT-") for w in indirect)
+    assert all("approval" not in w for w in inventory)
+    [generic] = [w for w in inventory if w["origin"]["kind"] != "indirect_call"]
+    assert generic["window_kind"] == "rust_dispatch"
+    assert generic["origin"] == {"kind": "gap", "id": generic["id"]}
+    [site] = generic["evidence"]
+    assert frame["locations"][site]["path"] == "crates/app/src/lib.rs"
+    assert frame["locations"][site]["line"] == 10
     # Library code inlined into our units (core::fmt) is a door, not a window.
     assert all((root / row["site"]["file"]).is_file() for row in windows), windows
     pointers = [row for row in windows if row["kinds"] == ["fn_pointer"]]

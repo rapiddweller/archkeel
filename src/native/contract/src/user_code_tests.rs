@@ -81,6 +81,10 @@ fn a_user_code_record_with_its_premise_parses_and_keeps_the_flag() -> Result<(),
             return Err("one premise".to_owned());
         };
         assert_eq!(*premise.name(), PremiseName::UserCodeOutsideProduct);
+        assert_eq!(
+            crate::premise_word(*premise.name()),
+            "user_code_outside_product"
+        );
         let written = serde_json::to_value(item).map_err(|error| error.to_string())?;
         assert_eq!(written["user_code"], true, "{form}");
     }
@@ -149,10 +153,4 @@ fn each_malformed_user_code_record_is_refused() {
         let found = read(&text).err().unwrap_or_default();
         assert!(found.contains(word), "{word}: {found}");
     }
-}
-
-#[test]
-fn the_premise_has_its_own_words() {
-    let words = crate::assumption_words(PremiseName::UserCodeOutsideProduct);
-    assert!(words.contains("user input") && words.contains("no product edge"));
 }

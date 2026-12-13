@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { BrokenPath } from "../inspector/BrokenPath.js";
-import { proofClass, proofMark, storyDirection, systemIcon, systemLabel } from "./proof.js";
+import { proofClass, proofMark, observed, storyDirection, systemLabel } from "./proof.js";
 import type { StoryExternal, StorySite, StoryStep } from "../model/story-model.js";
 
 function Box({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
@@ -57,12 +57,13 @@ function Calls({ step, first, onSource }: { step: StoryStep; first: boolean; onS
 }
 
 function External({ system, onSource }: { system: StoryExternal; onSource(reference: string): void }) {
-  const observed = system.status === "observed_call" && system.evidence.length > 0;
+  const hasCall = observed(system);
   return <>
-    <p>{observed ? `${systemIcon(system.system)} ` : "? "}{systemLabel(system)}{observed ? " · Static call" : " · Claim"}</p>
+    <p>{systemLabel(system)}{hasCall ? " · Static call" : system.status === "claim" ? " · Claim" : " · Unknown"}</p>
+    {system.status === "claim" && system.direction && <p className="meta">{storyDirection(system)}</p>}
     <p className="meta">{system.reason ?? "Runtime use is not verified."}</p>
-    {observed && system.evidence.map((site, index) => <SourceSite key={index} site={site} onSource={onSource} />)}
-    {observed && system.direction_evidence?.length ? <>
+    {hasCall && system.evidence.map((site, index) => <SourceSite key={index} site={site} onSource={onSource} />)}
+    {hasCall && system.direction_evidence?.length ? <>
       <p className="meta">{storyDirection(system)}</p>
       <p className="meta">{system.direction_reason ?? "Static evidence; runtime execution is not verified."}</p>
       {system.direction_evidence.map((site, index) => <SourceSite key={index} site={site} onSource={onSource} />)}
@@ -82,7 +83,7 @@ export function StepDetails({ step, first, onSource }: { step: StoryStep; first:
     </Box>
     <Calls step={step} first={first} onSource={onSource} />
     {step.external?.length ? <Box title="External systems">
-      {step.external.map(system => <External key={system.system} system={system} onSource={onSource} />)}
+      {step.external.map((system, index) => <External key={index} system={system} onSource={onSource} />)}
     </Box> : null}
     {step.question && <Box title="Question for the architect · Claim" className="question"><p>{step.question}</p></Box>}
   </>;

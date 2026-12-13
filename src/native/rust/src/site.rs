@@ -4,7 +4,9 @@
 
 //! A place in a source file: the evidence that a fact cites.
 
+use archkeel_facts::envelope::Evidence;
 use proc_macro2::{LineColumn, Span};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Site {
@@ -18,6 +20,13 @@ pub(super) const MAX_SIGNATURE_BYTES: usize = 4096;
 pub(super) const MAX_CALL_LINE_BYTES: usize = 4096;
 
 impl Site {
+    pub(crate) fn cite(&self, file: &str, records: &mut BTreeMap<String, Evidence>) -> String {
+        let evidence = Evidence::at(file, self.line, self.end_line, self.column, &self.excerpt);
+        let id = evidence.id.as_str().to_owned();
+        records.insert(id.clone(), evidence);
+        id
+    }
+
     pub(super) fn preview(lines: &[&str], span: Span) -> Self {
         let (start, end) = (span.start(), span.end());
         let line = lines.get(start.line.saturating_sub(1)).copied();

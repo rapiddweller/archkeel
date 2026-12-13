@@ -4,9 +4,12 @@
 
 //! Typed run inputs shared between `dual_run` and `dual_run_join`.
 
-use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_facts::data::file_sizes::FileSizeInventory;
+#[cfg(any(test, feature = "harness"))]
+use archkeel_model::Producer;
 use archkeel_model::Settings;
 use archkeel_store::Ingested;
 
@@ -31,21 +34,29 @@ impl ReplyInput {
     }
 }
 
-/// The inputs of the candidate that the base shares: the namespace, the contract and the roots.
-// Only the check request of a test build reads the base (`base.rs`).
-#[cfg_attr(not(any(test, feature = "harness")), expect(dead_code))]
-pub(crate) struct Shared {
-    pub(crate) namespace: String,
-    pub(crate) input: ContractInput,
-    /// The node files of the contract that the base shares (a harness request supplies them).
-    pub(crate) nodes: BTreeMap<String, Vec<u8>>,
-    pub(crate) roots: Vec<String>,
-}
+/// The shell uses these first words to identify a reply whose producer cannot be verified.
+pub(crate) const PRODUCER_NOT_VERIFIED: &str = "producer not verified";
 
 /// The settings for the reply and the reason it cannot supply evidence, if any.
 pub(crate) struct Trust {
     pub(crate) settings: Settings,
     pub(crate) gap: Option<String>,
+}
+
+/// The trust inputs of each request kind.
+pub(crate) enum RunTrust {
+    Linked {
+        collector: &'static str,
+        file_sizes: Arc<FileSizeInventory>,
+    },
+    #[cfg(any(test, feature = "harness"))]
+    ShellCheck { base: Option<Vec<u8>> },
+    #[cfg(any(test, feature = "harness"))]
+    Harness {
+        profile: String,
+        standard_library: Vec<String>,
+        producer: Producer,
+    },
 }
 
 /// A further part of a system run (D1): its id, the reply of its collector, the settings that its trust decided and
@@ -62,9 +73,8 @@ pub(crate) struct ExtraPart {
     pub(crate) collect: Collect,
 }
 
-/// What a request kind gives to the one engine path (`run`): the dual run of the harness
-/// (`answer`) or the check request of the shell (`check.rs`). The two kinds differ only here.
-pub(crate) struct Run<B, T> {
+/// The inputs of a scan, harness dual run, or shell check to the one engine path.
+pub(crate) struct Run {
     pub(crate) window_reviews: Option<archkeel_eval::WindowReviews>,
     pub(crate) explorer: bool,
     pub(crate) deployment: crate::connectors::Deployment,
@@ -82,10 +92,7 @@ pub(crate) struct Run<B, T> {
     /// Request a static presentation of the same ruling in the frame.
     /// The reserved id of the mandatory rule in this linked scan.
     pub(crate) fixed_runtime_load: Option<FixedRuntimeLoadRule>,
-    /// The reading of the base reply of a check request (AD-399); the dual run has none.
-    pub(crate) base: Option<B>,
-    /// The settings for the validated reply and the reason it cannot supply evidence, if any.
-    pub(crate) trust: T,
+    pub(crate) trust: RunTrust,
     /// The `collect` part of the self-test of a scan request (AD-406); `None` for the others.
     pub(crate) collect: Option<Collect>,
     /// The provenance documents that a scan request read (AD-466); `None` for the others.

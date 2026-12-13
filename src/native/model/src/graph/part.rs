@@ -6,15 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use super::Graph;
+use super::{Graph, Origin};
 use archkeel_facts::envelope::{Facts, Target};
-
-#[derive(Clone, Debug)]
-pub(super) enum Origin {
-    Unbound,
-    Known(String),
-    Unknown,
-}
 
 pub(super) fn identities<'a>(ids: impl Iterator<Item = &'a str>) -> BTreeMap<String, Origin> {
     let mut result = BTreeMap::new();
@@ -205,8 +198,51 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph::join::tests::{first, other_profile};
+    use crate::gaps::Window;
+    use crate::graph::join::tests::{first, other_profile, second};
     use crate::graph_join::JoinRefusal;
+
+    fn with_window(mut part: Graph) -> Graph {
+        let id = String::from("WINDOW-1");
+        part.windows.insert(
+            id.clone(),
+            Window {
+                id,
+                cause: "exec".to_owned(),
+                action: "replace it",
+                evidence: Vec::new(),
+                file: None,
+                line: None,
+                window_kind: None,
+                runtime_site: None,
+                origin: crate::gaps::WindowOrigin::Gap {
+                    id: "GAP-1".to_owned(),
+                },
+                source_module: None,
+                diagnosis: None,
+            },
+        );
+        part
+    }
+
+    #[test]
+    fn a_window_and_an_undecided_loader_site_of_one_part_stay_in_the_joined_graph() {
+        let mut two = with_window(second());
+        two.observed.runtime_load_gaps = vec!["SITE-1".to_owned()];
+        let joined = Graph::join(vec![first(), two]).expect("the parts join");
+        assert!(joined.windows.contains_key("WINDOW-1"));
+        assert_eq!(joined.observed.runtime_load_gaps, ["SITE-1"]);
+    }
+
+    #[test]
+    fn duplicate_windows_cannot_overwrite_another_parts_proof() {
+        for part in [second(), other_profile("python", "py.main")] {
+            assert!(matches!(
+                Graph::join(vec![with_window(first()), with_window(part)]),
+                Err(JoinRefusal::DuplicateWindow(id)) if id == "WINDOW-1"
+            ));
+        }
+    }
 
     #[test]
     fn module_part_is_explicit_and_survives_the_existing_join() {

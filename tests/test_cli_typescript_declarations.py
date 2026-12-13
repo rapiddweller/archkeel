@@ -33,7 +33,10 @@ export function inferred(value: number) { return { total: value }; }
 export function shadow<Item>(value: Item): Item { return value; }
 export function open(value: Thing): Thing { return value; }
 """
-INDEX = 'export { fetchPage as load } from "./api.js";\n'
+INDEX = """\
+export { fetchPage as load } from "./api.js";
+export type { Page as ResultPage } from "./model.js";
+"""
 
 
 def _project(
@@ -113,6 +116,9 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     assert load["module"].endswith(
         "index_x2e_ts"
     )  # the origin text is a Facts field, not published yet
+    alias = next(i for i in items("ResultPage") if i["kind"] == "alias")
+    assert alias["declaration_evidence"][0]["line"] == 2
+    assert not query(path, root, "children", {"parent": alias["id"]})["items"]
     # An inferred return type is never shown as written: no text, no shape, an incomplete signature.
     inferred = next(i for i in items("inferred") if i["kind"] == "function")
     assert inferred.get("returns") is None and "returns_shape" not in inferred

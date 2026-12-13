@@ -282,21 +282,6 @@
           }
         },
         {
-          "name": "stable_key",
-          "binding": "native.archkeel_facts.identity:stable_key",
-          "signature": {
-            "parameters": [
-              {
-                "name": "parts",
-                "type": {
-                  "list": "Part"
-                }
-              }
-            ],
-            "returns": "integer"
-          }
-        },
-        {
           "name": "string",
           "binding": "native.archkeel_facts.pyrepr:string",
           "signature": {
@@ -1836,9 +1821,12 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "ClassKind",
-      "binding": "native.archkeel_facts.vocab:ClassKind"
+      "binding": "native.archkeel_facts.vocab:ClassKind",
+      "values": [
+        "Mixin"
+      ]
     },
     {
       "kind": "enumeration",
@@ -3589,6 +3577,7 @@
           ]
         },
         "EveryModule",
+        "GlobalRead",
         {
           "name": "Symbols",
           "fields": [
@@ -4605,7 +4594,27 @@
     {
       "kind": "opaque",
       "name": "OperationAnchor",
-      "binding": "native.archkeel_facts.data:OperationAnchor"
+      "binding": "native.archkeel_facts.data:OperationAnchor",
+      "methods": [
+        {
+          "name": "of",
+          "signature": {
+            "parameters": [
+              {
+                "name": "item",
+                "type": "text"
+              },
+              {
+                "name": "expression",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "OperationAnchor"
+            }
+          }
+        }
+      ]
     },
     {
       "kind": "record",
@@ -6741,9 +6750,12 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "SymbolCategory",
-      "binding": "native.archkeel_facts.vocab:SymbolCategory"
+      "binding": "native.archkeel_facts.vocab:SymbolCategory",
+      "values": [
+        "TypeAlias"
+      ]
     },
     {
       "kind": "enumeration",
@@ -7456,6 +7468,16 @@
             {
               "name": "callable",
               "type": "text"
+            },
+            {
+              "name": "member",
+              "type": {
+                "optional": "text"
+              }
+            },
+            {
+              "name": "field",
+              "type": "bool"
             },
             {
               "name": "nominal",

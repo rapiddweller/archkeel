@@ -196,7 +196,7 @@ fn duplicate_declarations_and_unsupported_types_stay_unknown() {
 }
 
 #[test]
-fn real_dart_fixture_yields_explicit_class_fields() {
+fn real_dart_fixture_yields_explicit_class_fields() -> Result<(), String> {
     let source = include_bytes!("../../../../fixtures/G-dart/lib/domain/entities.dart");
     let (syntax, _, _, declarations) = crate::parse::DartParser::new().unwrap().directives(source);
     assert!(syntax.first_error.is_none());
@@ -205,12 +205,15 @@ fn real_dart_fixture_yields_explicit_class_fields() {
         .find(|row| row.name == "OrderLine")
         .unwrap();
     assert_eq!(order.site.line, 5);
+    let crate::syntax::DeclarationBody::Class { fields, .. } = &order.body else {
+        return Err("OrderLine must be a class".into());
+    };
     for (name, line) in [("description", 8), ("quantity", 9), ("unitCents", 10)] {
-        assert!(order
-            .fields
+        assert!(fields
             .iter()
             .any(|(actual, site)| actual == name && site.line == line));
     }
+    Ok(())
 }
 
 #[test]
@@ -360,4 +363,91 @@ fn enum_fields_are_not_enum_values() {
         .attribute_declarations
         .iter()
         .any(|f| f.name == "field"));
+}
+
+#[test]
+fn mixin_and_function_alias_keep_part_evidence_without_proving_targets() -> Result<(), String> {
+    use archkeel_facts::Section;
+    let reply = reply_of(&[
+        ("pubspec.yaml", "name: shop\n"),
+        ("lib/a.dart", "part 'p.dart';\n"),
+        (
+            "lib/p.dart",
+            "part of 'a.dart';\nmixin M<T> { T? value; }\ntypedef Callback<T> = T Function(T);\n",
+        ),
+    ]);
+    assert!(reply.facts.coverage.gaps.is_empty());
+    let rows = reply
+        .facts
+        .sections
+        .iter()
+        .find_map(|s| match s {
+            Section::Symbols(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        let line = declaration_line(&row.data)?;
+        let evidence = reply
+            .facts
+            .evidence
+            .iter()
+            .find(|e| e.id == row.evidence_ids[0])
+            .unwrap();
+        assert_eq!(
+            (evidence.file.as_str(), evidence.line),
+            ("lib/p.dart", line)
+        );
+    }
+    Ok(())
+}
+
+fn declaration_line(symbol: &archkeel_facts::SymbolFact) -> Result<i64, String> {
+    use archkeel_facts::vocab::{ClassKind, InventoryStatus, SymbolCategory};
+    use archkeel_facts::SymbolFact;
+    let line = match symbol {
+        SymbolFact::Class(data) => {
+            assert_eq!(data.name, "M");
+            assert_eq!(data.class_kind, Some(ClassKind::Mixin));
+            assert_eq!(data.attribute_declarations[0].name, "value");
+            assert_eq!(data.member_inventories.len(), 2);
+            assert!(data
+                .member_inventories
+                .iter()
+                .all(|i| i.status == InventoryStatus::Partial));
+            assert!(!data.source_member_binding_static);
+            2
+        }
+        SymbolFact::TypeAlias(data) => {
+            assert_eq!(data.name, "Callback");
+            assert_eq!(data.symbol_category, Some(SymbolCategory::TypeAlias));
+            assert!(data.alias.is_none());
+            assert!(!data.source_binding_unique);
+            3
+        }
+        _ => return Err("unexpected Dart symbol".into()),
+    };
+    Ok(line)
+}
+
+#[test]
+fn constrained_mixins_and_other_aliases_stay_open() {
+    let (syntax, _, _, declarations) = crate::parse::DartParser::new().unwrap().directives(
+        b"mixin M on A {}\ntypedef Names = List<String>;\ntypedef int Function() Old(int x);\n",
+    );
+    assert!(declarations.is_empty());
+    assert_eq!(
+        syntax
+            .concerns
+            .iter()
+            .map(|c| (c.kind.as_str(), c.span.line))
+            .collect::<Vec<_>>(),
+        [
+            ("unsupported_declaration", 1),
+            ("unsupported_declaration", 2),
+            ("unsupported_declaration", 3)
+        ]
+    );
+    assert!(syntax.concerns[0].message.contains("on-constraints"));
 }

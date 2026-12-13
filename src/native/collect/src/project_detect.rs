@@ -20,32 +20,42 @@ trait ProjectFiles {
     fn child_names(&self, dir: &str) -> Result<Vec<String>, Refusal>;
 }
 
+fn entry_type(root: &Root, path: &str) -> Result<Option<std::fs::FileType>, Refusal> {
+    match root.contained(path) {
+        Some(target) => target
+            .metadata()
+            .map(|m| Some(m.file_type()))
+            .map_err(|_| refused("config", format!("cannot inspect {path}"))),
+        None if root.absent(path) => Ok(None),
+        None => Err(refused("config", format!("cannot inspect {path}"))),
+    }
+}
+
 impl ProjectFiles for Root {
     fn root_name(&self) -> Option<&str> {
         self.path().file_name().and_then(|name| name.to_str())
     }
 
     fn read_file(&self, path: &str) -> Result<Option<Vec<u8>>, Refusal> {
-        Ok(self
-            .read(path, repository::MAX_CONFIG_BYTES)
-            .ok()
-            .flatten()
-            .map(|(_, bytes)| bytes))
+        match self.read(path, repository::MAX_CONFIG_BYTES) {
+            Ok(Some((_, bytes))) => Ok(Some(bytes)),
+            Ok(None) if self.absent(path) => Ok(None),
+            Ok(None) => Err(refused("config", format!("cannot read {path}"))),
+            Err(repository::Over(_)) => Err(refused("config", format!("{path} is too large"))),
+        }
     }
 
     fn is_file(&self, path: &str) -> Result<bool, Refusal> {
-        Ok(Root::is_file(self, path))
+        Ok(entry_type(self, path)?.is_some_and(|kind| kind.is_file()))
     }
 
     fn is_dir(&self, path: &str) -> Result<bool, Refusal> {
-        Ok(self.is_dir_or_file(path, false))
+        Ok(entry_type(self, path)?.is_some_and(|kind| kind.is_dir()))
     }
 
     fn child_names(&self, dir: &str) -> Result<Vec<String>, Refusal> {
-        Ok(self
-            .names_of(dir)
-            .map(|text| text.lines().map(str::to_owned).collect())
-            .unwrap_or_default())
+        self.names_of(dir, false)
+            .ok_or_else(|| refused("config", format!("cannot list {dir}")))
     }
 }
 
@@ -395,4 +405,21 @@ fn is_python_identifier(name: &str) -> bool {
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
         && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn discovery_refuses_unreadable_inputs_but_allows_absent_manifests() {
+    let dir = crate::repository::tests::scratch("project-detect");
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    assert!(root.read_file("Cargo.toml").unwrap().is_none());
+    std::fs::write(dir.join("LICENSE"), "").unwrap();
+    assert!(root.child_names(".").unwrap().is_empty());
+    for name in ["tsconfig.json", "pyproject.toml", "setup.py"] {
+        std::os::unix::fs::symlink("missing", dir.join(name)).unwrap();
+        assert!(ProjectFiles::is_file(&root, name).is_err());
+    }
+    std::os::unix::fs::symlink("missing", dir.join("Cargo.toml")).unwrap();
+    assert!(root.read_file("Cargo.toml").is_err());
+    assert!(root.child_names(".").is_err());
 }

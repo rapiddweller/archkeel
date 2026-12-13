@@ -14,6 +14,8 @@ publish.workspace = true
 [features]
 # Test-only execution counters for `archkeel-core` tests (never enabled in default/release builds).
 test-prep-count = []
+# Deterministic phase times for Collect and Core tests.
+test-phase-clock = []
 
 # AD-406: this crate selects a linked collector. It reads
 # the configuration of the repository, derives the collection request, runs the collector

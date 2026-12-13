@@ -5,8 +5,9 @@
 // The phase timings of a scan request (#659): asked for, they leave the frame as it is, and they
 // are positive times that sum to no more than the time of the scan in the core.
 
-use std::cell::Cell;
 use std::time::Duration;
+
+use archkeel_collect::PhaseClock;
 
 use super::*;
 
@@ -39,18 +40,14 @@ fn a_scan_without_timings_does_not_read_the_clock() {
     let root = repository("no-clock");
     import_only(&root);
     let input = request(&root).to_string();
-    let calls = Cell::new(0);
-    let now = || {
-        calls.set(calls.get() + 1);
-        Duration::from_millis(calls.get())
-    };
-    let answer = match operation(input.as_bytes(), &now).unwrap() {
+    let clock = PhaseClock::stepping();
+    let answer = match operation(input.as_bytes(), &clock).unwrap() {
         ScanResult::Measured(answer) => Some(*answer),
         ScanResult::Contract(_) | ScanResult::Edit(_) => None,
     }
     .expect("expected a measurement result");
     assert!(!answer.timings_asked);
-    assert_eq!(calls.get(), 0);
+    assert_eq!(clock.stepping_reads(), Some(0));
 }
 
 #[test]
@@ -73,8 +70,8 @@ fn system_request(root: &Path, timings: bool) -> serde_json::Value {
     asked
 }
 
-fn measure_with_clock(input: &[u8], now: &impl Fn() -> Duration) -> Answered {
-    match operation(input, now).unwrap() {
+fn measure_with_clock(input: &[u8], clock: &PhaseClock) -> Answered {
+    match operation(input, clock).unwrap() {
         ScanResult::Measured(answer) => Some(*answer),
         ScanResult::Contract(_) | ScanResult::Edit(_) => None,
     }
@@ -160,13 +157,8 @@ fn a_system_run_aggregates_all_parts_and_join_without_double_counting() {
 
     // Deterministic monotonic stepping clock proves every executed phase is measured with zero
     // double counting across both parts and join (`join_parts` + `Graph::join`).
-    let ticks = Cell::new(0_u64);
-    let stepping = || {
-        let next = ticks.get() + 1;
-        ticks.set(next);
-        Duration::from_millis(next)
-    };
-    let stepped = measure_with_clock(timed_req.to_string().as_bytes(), &stepping);
+    let clock = PhaseClock::stepping();
+    let stepped = measure_with_clock(timed_req.to_string().as_bytes(), &clock);
     assert_eq!(stepped.frame, plain.frame);
     assert!(stepped.timings_asked);
     let stepped_phases = stepped.timings.expect("stepped system run was measured");
@@ -188,13 +180,8 @@ fn a_single_part_scan_keeps_join_at_zero_under_stepping_clock() {
     import_only(&root);
     let mut asked = request(&root);
     asked["timings"] = serde_json::json!(true);
-    let ticks = Cell::new(0_u64);
-    let stepping = || {
-        let next = ticks.get() + 1;
-        ticks.set(next);
-        Duration::from_millis(next)
-    };
-    let stepped = measure_with_clock(asked.to_string().as_bytes(), &stepping);
+    let clock = PhaseClock::stepping();
+    let stepped = measure_with_clock(asked.to_string().as_bytes(), &clock);
     let phases = stepped.timings.expect("single-part scan was measured");
     assert_eq!(phases.join, Duration::ZERO);
     assert!(sum_phases(&phases) <= phases.wall);
@@ -205,14 +192,10 @@ fn a_single_part_scan_keeps_join_at_zero_under_stepping_clock() {
 fn a_system_run_without_timings_does_not_read_the_clock() {
     let root = fixture_repository("timings-system-no-clock", "U-two-parts");
     let input = system_request(&root, false).to_string();
-    let calls = Cell::new(0_u64);
-    let now = || {
-        calls.set(calls.get() + 1);
-        Duration::from_millis(calls.get())
-    };
-    let answered = measure_with_clock(input.as_bytes(), &now);
+    let clock = PhaseClock::stepping();
+    let answered = measure_with_clock(input.as_bytes(), &clock);
     assert!(!answered.timings_asked);
-    assert_eq!(calls.get(), 0);
+    assert_eq!(clock.stepping_reads(), Some(0));
 }
 
 #[test]
@@ -234,13 +217,8 @@ fn a_refused_system_run_has_no_phases_but_still_marks_timings_asked() {
 fn prepare_timings_distinguish_producer_prepare_from_repo_and_contract_prepare() {
     let root = fixture_repository("timings-producer-split", "U-two-parts");
     let timed_req = system_request(&root, true);
-    let ticks = Cell::new(0_u64);
-    let stepping = || {
-        let next = ticks.get() + 1;
-        ticks.set(next);
-        Duration::from_millis(next)
-    };
-    let stepped = measure_with_clock(timed_req.to_string().as_bytes(), &stepping);
+    let clock = PhaseClock::stepping();
+    let stepped = measure_with_clock(timed_req.to_string().as_bytes(), &clock);
     let phases = stepped.timings.expect("stepped system run was measured");
     let (repo_prepare, producer_prepare) = phases.prepare_breakdown();
     // 2 parts => 2 ticks of producer preparation, separated from repo/contract preparation,

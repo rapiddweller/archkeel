@@ -23,13 +23,17 @@ export function ScopeBar({
   verificationOpen = false,
   verificationVerdict = "",
   onSelectVerification,
+  measurementsOpen,
+  onMeasurementsOpenChange,
   children,
 }: {
   workspace: Workspace;
   designScope: DesignScope | null;
   verificationOpen?: boolean;
   verificationVerdict?: VerdictKey | "";
-  onSelectVerification?: (verdict: VerdictKey | "") => void;
+  onSelectVerification?: (verdict: VerdictKey | "", trigger: HTMLButtonElement, fromMeasurements?: boolean) => void;
+  measurementsOpen: boolean;
+  onMeasurementsOpenChange: (open: boolean) => void;
   children?: ReactNode;
 }) {
   const { tree, scope, view } = workspace;
@@ -83,15 +87,19 @@ export function ScopeBar({
       <span className="studio-verif-group" role="group" aria-label="Rules by verdict">
         {VERDICT_BUTTONS.map(word => <button key={word} type="button" className="studio-verif-count"
           data-verdict={word} aria-pressed={verificationOpen && verificationVerdict === word}
-          onClick={() => onSelectVerification?.(word)}>
+          onClick={event => onSelectVerification?.(word, event.currentTarget)}>
           {verdictLabel(word)} {verification.counts[word]}
         </button>)}
       </span>
       <button type="button" className="studio-verif-btn" data-verif-action="coverage"
-        onClick={() => onSelectVerification?.("")}>
+        onClick={event => onSelectVerification?.("", event.currentTarget)}>
         Gaps {verification.gapsCount} · Undecided accesses {workspace.verification.head?.verification?.undecided_accesses ?? "not published"}
       </button>
-      <details className="studio-measurements"><summary>Snapshot details</summary><div>
+      <details className="studio-measurements" open={measurementsOpen}>
+      <summary onClick={event => {
+        event.preventDefault();
+        onMeasurementsOpenChange(!measurementsOpen);
+      }}>Snapshot details</summary><div>
       <span className="studio-verif-group" role="group" aria-label="Rule counts">
         <span className="studio-verif-metric" data-metric="declared">
           Declared {verification.declaredRulesCount ?? "not published"}
@@ -101,18 +109,18 @@ export function ScopeBar({
         </span> : null}
         <button type="button" className="studio-verif-btn" data-verif-action="evaluated"
           aria-pressed={verificationOpen && verificationVerdict === ""}
-          onClick={() => onSelectVerification?.("")}>
+          onClick={event => onSelectVerification?.("", event.currentTarget, true)}>
           Evaluated {verification.evaluatedRulesCount ?? "not published"}
         </button>
       </span>
 
       <span className="studio-verif-group" role="group" aria-label="Proven violations and gaps">
         <button type="button" className="studio-verif-btn" data-verif-action="violations"
-          onClick={() => onSelectVerification?.("FAIL")}>
+          onClick={event => onSelectVerification?.("FAIL", event.currentTarget, true)}>
           Violations {verification.findingsCount}
         </button>
         <button type="button" className="studio-verif-btn" data-verif-action="gaps"
-          onClick={() => onSelectVerification?.("")}>
+          onClick={event => onSelectVerification?.("", event.currentTarget, true)}>
           Gaps {verification.gapsCount}
         </button>
       </span>

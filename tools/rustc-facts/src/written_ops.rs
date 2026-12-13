@@ -81,12 +81,14 @@ impl<'tcx> Written<'_, 'tcx> {
         def: DefId,
         args: ty::GenericArgsRef<'tcx>,
         nominal: bool,
-    ) {
+    ) -> bool {
         if let Some(owner) = bound(self.tcx, def, args) {
             let facade = self.operation_facade(at);
             self.operation(source, span, def, Some(owner), None, (nominal, facade));
+            true
         } else {
             self.instance(source, span, at, def, args, nominal);
+            false
         }
     }
 
@@ -135,25 +137,67 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
             }
             ExprKind::Call(callee, _) => {
-                if let ExprKind::Path(ref path) = callee.kind {
-                    if matches!(types.qpath_res(path, callee.hir_id), Res::Def(..)) {
-                        return;
+                let local = match callee.kind {
+                    ExprKind::Path(ref path) => match types.qpath_res(path, callee.hir_id) {
+                        Res::Def(..) => return,
+                        Res::Local(_) => true,
+                        _ => false,
+                    },
+                    // The field operation has its own door. Require a local receiver and a
+                    // field of this module, with no user-defined dereference in between.
+                    ExprKind::Field(base, _) if !base.span.from_expansion() => {
+                        matches!(base.kind, ExprKind::Path(ref path)
+                            if matches!(types.qpath_res(path, base.hir_id), Res::Local(_)))
+                            && matches!(types.expr_ty(base).peel_refs().kind(), ty::Adt(adt, _)
+                                if !adt.is_enum() && adt.did().is_local()
+                                && types.expr_ty_adjusted(base).peel_refs() == types.expr_ty(base).peel_refs()
+                                && super::module_of(self.tcx, adt.did()) == super::module_of(self.tcx, source))
                     }
-                }
+                    _ => false,
+                };
                 // A reference to a callable is called through it, so the written type is the one behind the reference.
                 match *types.expr_ty(callee).peel_refs().kind() {
                     ty::FnDef(def, args) => match args.no_bound_vars() {
-                        Some(args) => self.bound_operation(source, span, at, def, args, true),
+                        Some(args) => {
+                            self.bound_operation(source, span, at, def, args, true);
+                        }
                         None => self.unresolved(source, span, super::Cause::GenericOrVirtual),
                     },
                     // A bound trait does not identify the callback that a concrete caller supplies.
-                    ty::Param(_) | ty::Alias(..) => {
-                        if let Some(def) = types.type_dependent_def_id(at) {
-                            self.bound_operation(source, span, at, def, types.node_args(at), true);
-                            self.unresolved(source, span, super::Cause::GenericOrVirtual);
-                        } else {
+                    kind @ (ty::Param(_) | ty::Alias(..)) => {
+                        let Some(def) = types.type_dependent_def_id(at) else {
                             self.unresolved(source, span, super::Cause::UnresolvedOperation);
-                        }
+                            return;
+                        };
+                        let bound =
+                            self.bound_operation(source, span, at, def, types.node_args(at), true);
+                        // A local parameter names no provider. The visitor checks the arguments separately.
+                        let cause = if bound
+                            && local
+                            && matches!(kind, ty::Param(_))
+                            && !span.from_expansion()
+                            && !callee.span.from_expansion()
+                        {
+                            let signature = self
+                                .tcx
+                                .fn_sig(def)
+                                .instantiate(self.tcx, types.node_args(at));
+                            let env = ty::TypingEnv::post_analysis(self.tcx, source);
+                            match self.tcx.try_normalize_erasing_regions(env, signature) {
+                                Ok(signature) => super::Cause::BoundCallback {
+                                    field: matches!(callee.kind, ExprKind::Field(..)),
+                                    signature: format!(
+                                        "{} {}",
+                                        crate::names::path(self.tcx, def),
+                                        crate::names::type_path(signature)
+                                    ),
+                                },
+                                Err(_) => super::Cause::GenericOrVirtual,
+                            }
+                        } else {
+                            super::Cause::GenericOrVirtual
+                        };
+                        self.unresolved(source, span, cause);
                     }
                     // The run time chooses the callee: a window. The collector drops this row only where the MIR
                     // inventory holds a window at the same site.
@@ -166,7 +210,9 @@ impl<'tcx> Written<'_, 'tcx> {
                 }
             }
             _ => match types.type_dependent_def_id(at) {
-                Some(def) => self.bound_operation(source, span, at, def, types.node_args(at), true),
+                Some(def) => {
+                    self.bound_operation(source, span, at, def, types.node_args(at), true);
+                }
                 None if matches!(expr.kind, ExprKind::MethodCall(..)) => {
                     self.unresolved(source, span, super::Cause::UnresolvedOperation)
                 }

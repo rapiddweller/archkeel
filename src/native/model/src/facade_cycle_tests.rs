@@ -17,7 +17,7 @@ use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::sections::{ImportFact, Section};
 
 use crate::cycles::{from_imports, Cycle};
-use crate::edges::Level;
+use crate::edges::{Level, StaticFacades};
 use crate::graph::DoorInventory;
 use crate::imports::Import;
 use crate::modules::tables;
@@ -30,11 +30,17 @@ fn settings() -> Settings {
 
 fn module_cycles(files: &[FileFact], imports: &[Import]) -> Vec<Vec<String>> {
     let (modules, packages) = tables(files).expect("module tables");
-    from_imports(&modules, &packages, imports, &settings(), |_| true)
-        .into_iter()
-        .filter(|cycle| cycle.level() == Level::Module)
-        .map(|cycle: Cycle| cycle.members().to_vec())
-        .collect()
+    from_imports(
+        &modules,
+        &packages,
+        imports,
+        &settings(),
+        StaticFacades::Uniform(true),
+    )
+    .into_iter()
+    .filter(|cycle| cycle.level() == Level::Module)
+    .map(|cycle: Cycle| cycle.members().to_vec())
+    .collect()
 }
 
 fn reexport(id: &str, source: &str, target: &str, symbol: &str) -> Import {
@@ -89,7 +95,7 @@ fn positive_control_idiomatic_facade_and_sibling_reexport_use_has_no_cycle() {
 
 #[test]
 fn positive_control_parent_reexporting_child_while_child_uses_parent_type_has_no_cycle() {
-    // Mirrors `graph.rs` (`pub use profiles::Authority;`) and `graph/profiles.rs` (`use super::Graph;`).
+    // The parent exposes the child type as part of its public API.
     let files = [
         file("native.pkg.graph", "native.pkg"),
         file("native.pkg.graph.profiles", "native.pkg"),
@@ -374,11 +380,41 @@ fn non_rust_parent_child_reexport_cycle_is_never_omitted() {
     let imports = vec![parent_to_child, import("i2", "app.child", "app")];
     let (modules, packages) = tables(&files).expect("module tables");
     let py_settings = Settings::new("app".to_owned(), "python".to_owned(), Vec::new());
-    let found: Vec<Vec<String>> =
-        from_imports(&modules, &packages, &imports, &py_settings, |_| false)
-            .into_iter()
-            .filter(|cycle| cycle.level() == Level::Module)
-            .map(|cycle| cycle.members().to_vec())
-            .collect();
+    let found: Vec<Vec<String>> = from_imports(
+        &modules,
+        &packages,
+        &imports,
+        &py_settings,
+        StaticFacades::Uniform(false),
+    )
+    .into_iter()
+    .filter(|cycle| cycle.level() == Level::Module)
+    .map(|cycle| cycle.members().to_vec())
+    .collect();
     assert_eq!(found, vec![vec!["app".to_owned(), "app.child".to_owned()]]);
+}
+
+#[test]
+fn a_mixed_profile_applies_facade_resolution_to_its_selected_sources() {
+    let files = vec![file("app", "app"), file("app.child", "app")];
+    let mut parent_to_child = reexport("i1", "app", "app.child", "child");
+    parent_to_child.published.chain = vec!["app.child.child".to_owned()];
+    parent_to_child.published.complete = true;
+    let imports = vec![parent_to_child, import("i2", "app.child", "app")];
+    let (modules, packages) = tables(&files).expect("module tables");
+
+    for (facade, has_cycle) in [("app", false), ("app.child", true)] {
+        let selections = std::collections::HashSet::from([facade]);
+        let cycles = from_imports(
+            &modules,
+            &packages,
+            &imports,
+            &settings(),
+            StaticFacades::Selected(&selections),
+        );
+        assert_eq!(
+            cycles.iter().any(|cycle| cycle.level() == Level::Module),
+            has_cycle,
+        );
+    }
 }

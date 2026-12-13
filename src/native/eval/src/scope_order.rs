@@ -118,6 +118,7 @@ fn order(subject: Subject<'_>) -> &'static [Source] {
 #[cfg(test)]
 pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec<Reason> {
     let id = archkeel_contract::head_of(rule).id().as_text();
+    let scope = Scope::of(model);
     let precomputed = match rule {
         Rule::ForbiddenConstruct(r) => AssessedHolds {
             assessed: Some(crate::construct_match::assess(model, r).holds),
@@ -128,7 +129,7 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
             written: None,
         },
         Rule::CompleteRequires(s) => {
-            let out = crate::direction::requires(id, s, rule, model);
+            let out = crate::direction::requires(id, s, rule, model, &scope);
             AssessedHolds {
                 assessed: Some(out.holds),
                 written: Some(out.written_holds),
@@ -136,7 +137,7 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
         }
         _ => AssessedHolds::default(),
     };
-    read_rule(model, rule, users_proven, &Scope::of(model), precomputed)
+    read_rule(model, rule, users_proven, &scope, precomputed)
 }
 
 pub(crate) fn read_rule(
@@ -216,7 +217,7 @@ fn read(
             } else if let Subject::Rule(rule) = subject {
                 carry
                     .holds
-                    .extend(crate::written_coverage::holds(model, rule));
+                    .extend(crate::written_coverage::holds(model, rule, scope));
             }
             Ok(())
         }
@@ -232,7 +233,7 @@ fn read(
             profile_limit(model, subject, carry);
             Ok(())
         }
-        Source::ScopedGaps => scoped_gaps(model, subject),
+        Source::ScopedGaps => scoped_gaps(model, subject, scope),
         Source::PageLoads => match subject {
             Subject::Rule(rule) if !crate::gap_effects::reads_profile_page_loads(model, rule) => {
                 Ok(())
@@ -327,9 +328,9 @@ fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
 }
 
 // AD-564: a gap that states its effect holds the subject when it reads the effect.
-fn scoped_gaps(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
+fn scoped_gaps(model: &Model, subject: Subject<'_>, scope: &Scope) -> Result<(), Reason> {
     let found = match subject {
-        Subject::Rule(rule) => crate::gap_effects::held(model, rule),
+        Subject::Rule(rule) => crate::gap_effects::held(model, rule, &scope.browser_reads),
         Subject::Run(RunCoverage::All) => crate::gap_effects::every(model),
         Subject::Run(RunCoverage::Written) => None,
     };
@@ -354,7 +355,9 @@ fn pair_gaps(model: &Model, subject: Subject<'_>, carry: &mut Carry) -> Result<(
                 .iter()
                 .filter(|gap| !crate::requires::pair_dropped(model, gap))
                 .map(identity);
-            holds(kept, Cause::PairGaps)
+            Held::with_ids(kept).map_or(Ok(()), |held| {
+                Err(Reason::NotComplete(Cause::PairGaps(held)))
+            })
         }
     }
 }
@@ -365,14 +368,6 @@ fn retain_reason(model: &Model, rule: &Rule, reason: Reason, holds: &mut Vec<Rea
         holds.push(primary);
     }
     holds.push(reason);
-}
-
-/// The pair gaps that hold, as the cause that `cause` makes of them; `Ok` for no gap.
-fn holds<'a>(
-    gaps: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
-    cause: impl Fn(Held) -> Cause,
-) -> Result<(), Reason> {
-    Held::with_ids(gaps).map_or(Ok(()), |held| Err(Reason::NotComplete(cause(held))))
 }
 
 // The gaps that the drop rule drops hold the run when they can change a rule of the contract; a
@@ -388,7 +383,9 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
                         .iter()
                         .any(|rule| dropped_gaps::holds(model, gap, rule, &reads(rule, model)))
             });
-            holds(dropped.map(identity), Cause::AllowedPairGaps)
+            Held::with_ids(dropped.map(identity)).map_or(Ok(()), |held| {
+                Err(Reason::NotComplete(Cause::AllowedPairGaps(held)))
+            })
         }
     }
 }

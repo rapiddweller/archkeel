@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use archkeel_collect::PhaseClock;
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, Input, JoinRefusal, Model, Needs, Reason, Settings};
@@ -233,7 +234,7 @@ impl Engine {
     /// Populate the cached derivation if empty and return `(contract, derived, graph_join_time)`.
     fn derived_timed(
         &mut self,
-        clock: Option<&impl Fn() -> Duration>,
+        clock: Option<&PhaseClock>,
     ) -> (Option<&Contract>, &Derived, Duration) {
         let mut join_time = Duration::ZERO;
         let contract = self.contract.as_ref().map(|usable| &usable.root);
@@ -266,14 +267,14 @@ impl Engine {
 
     /// Derive the model once with an optional monotonic clock and return the time spent in
     /// `Graph::join` (zero for single-part runs or when no clock is supplied).
-    pub(crate) fn derive_timed(&mut self, clock: Option<&impl Fn() -> Duration>) -> Duration {
+    pub(crate) fn derive_timed(&mut self, clock: Option<&PhaseClock>) -> Duration {
         self.derived_timed(clock).2
     }
 
     /// The contract and the derivation of the inputs. The derivation is made one time and kept
     /// until an input changes.
     fn derived(&mut self) -> (Option<&Contract>, &Derived) {
-        let (contract, derived, _) = self.derived_timed(None::<&fn() -> Duration>);
+        let (contract, derived, _) = self.derived_timed(None);
         (contract, derived)
     }
 
@@ -335,47 +336,37 @@ fn derive_model(
     ((reply, settings), others): Inputs<'_>,
     own_part: Option<&str>,
     needs: &Needs,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
 ) -> (Derived, Duration) {
     let mut join_time = Duration::ZERO;
-    let part = |reply: &Ingested, settings: &Settings| {
-        let reach = contract.map_or_else(Default::default, |contract| {
-            archkeel_eval::decide_reach(contract, &reply.reply().facts, settings)
-        });
-        Graph::derive_for(reply, settings.clone(), needs, reach)
-    };
     let graph = match (reply, settings) {
-        (Some(reply), Some(settings)) => part(reply, settings).and_then(|own| {
-            let own = if let Some(id) = own_part {
-                own.with_part(id)
-            } else {
-                own
-            };
-            if others.is_empty() {
-                return Ok(own);
-            }
-            let mut graphs = vec![own];
-            for (reply, settings, id) in others {
-                let graph = part(reply, settings)?;
-                graphs.push(if let Some(id) = id {
-                    graph.with_part(id)
-                } else {
-                    graph
-                });
-            }
-            let joining = clock.map(|now| now());
-            let joined = Graph::join(graphs);
-            join_time = clock
-                .zip(joining)
-                .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
-            joined.map_err(|refusal| {
-                let text = join_refusal_text(&refusal, (reply, settings), others, &part);
-                Reason::from(Cause::InputHold(
-                    GapKind::TreeScope,
-                    format!("the parts of the system cannot be joined: {text}"),
-                ))
-            })
-        }),
+        (Some(reply), Some(settings)) => derive_part(reply, settings, contract, needs, own_part)
+            .and_then(|own| {
+                if others.is_empty() {
+                    return Ok(own);
+                }
+                let mut graphs = vec![own];
+                for (reply, settings, id) in others {
+                    graphs.push(derive_part(
+                        reply,
+                        settings,
+                        contract,
+                        needs,
+                        id.as_deref(),
+                    )?);
+                }
+                let joining = clock.map(PhaseClock::now);
+                let joined = Graph::join(graphs);
+                join_time = PhaseClock::elapsed(clock, joining);
+                joined.map_err(|refusal| {
+                    let text =
+                        join_refusal_text(&refusal, (reply, settings), others, contract, needs);
+                    Reason::from(Cause::InputHold(
+                        GapKind::TreeScope,
+                        format!("the parts of the system cannot be joined: {text}"),
+                    ))
+                })
+            }),
         (None, _) => Err(Reason::MissingInput(Input::Reply)),
         (_, None) => Err(Reason::MissingInput(Input::Settings)),
     };
@@ -404,11 +395,29 @@ fn derive_model(
     (derived, join_time)
 }
 
+fn derive_part(
+    reply: &Ingested,
+    settings: &Settings,
+    contract: Option<&Contract>,
+    needs: &Needs,
+    part: Option<&str>,
+) -> Result<Graph, Reason> {
+    let reach = contract.map_or_else(Default::default, |contract| {
+        archkeel_eval::decide_reach(contract, &reply.reply().facts, settings)
+    });
+    let graph = Graph::derive_for(reply, settings.clone(), needs, reach)?;
+    Ok(match part {
+        Some(id) => graph.with_part(id),
+        None => graph,
+    })
+}
+
 fn join_refusal_text<'a>(
     refusal: &JoinRefusal,
     first: (&'a Ingested, &'a Settings),
     others: &'a [(Ingested, Settings, Option<String>)],
-    part: &impl Fn(&Ingested, &Settings) -> Result<Graph, Reason>,
+    contract: Option<&Contract>,
+    needs: &Needs,
 ) -> String {
     // The part indices of the refusal are no name: say which parts hold the module.
     let JoinRefusal::DuplicateModule { module, .. } = refusal else {
@@ -417,7 +426,7 @@ fn join_refusal_text<'a>(
     let parts = std::iter::once(first).chain(others.iter().map(|(r, s, _)| (r, s)));
     let holders: Vec<String> = parts
         .filter(|(reply, settings)| {
-            part(reply, settings)
+            derive_part(reply, settings, contract, needs, None)
                 .is_ok_and(|graph| graph.module_rows().any(|(_, row)| row.name() == module))
         })
         .map(|(_, settings)| {

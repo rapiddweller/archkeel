@@ -53,9 +53,9 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use archkeel_collect::PhaseClock;
+
 // The request kinds that carry a reply (#1095): test builds and the feature `harness` only.
-#[cfg(any(test, feature = "harness"))]
-mod base;
 #[cfg(any(test, feature = "harness"))]
 mod check;
 
@@ -159,9 +159,8 @@ fn check_build_tree(native: &Path) -> ExitCode {
 }
 
 fn write_scan(input: &[u8], out: &mut impl Write) -> (u8, Option<refusal::Error>) {
-    let started = std::cell::OnceCell::new();
-    let now = || started.get_or_init(std::time::Instant::now).elapsed();
-    match scan::operation(input, &now) {
+    let clock = PhaseClock::monotonic();
+    match scan::operation(input, &clock) {
         Ok(scan::ScanResult::Measured(answer)) => {
             write_response(Ok::<_, refusal::Error>(*answer), out)
         }
@@ -179,9 +178,8 @@ fn write_scan(input: &[u8], out: &mut impl Write) -> (u8, Option<refusal::Error>
 
 #[cfg(test)]
 fn scan_answer(input: &[u8]) -> Result<dual_run::Answered, refusal::Error> {
-    let started = std::cell::OnceCell::new();
-    let now = || started.get_or_init(std::time::Instant::now).elapsed();
-    match scan::operation(input, &now)? {
+    let clock = PhaseClock::monotonic();
+    match scan::operation(input, &clock)? {
         scan::ScanResult::Measured(answer) => Ok(*answer),
         scan::ScanResult::Contract(_) | scan::ScanResult::Edit(_) => {
             Err("expected a measurement result".to_owned().into())
@@ -226,20 +224,11 @@ mod heartbeat {
     pub(super) struct Beating(Sender<()>, Option<JoinHandle<()>>);
 
     pub(super) fn start() -> Beating {
-        start_with(|wait| {
-            std::thread::Builder::new()
-                .name("archkeel-heartbeat".into())
-                .spawn(move || beat(&wait))
-        })
-    }
-
-    pub(super) fn start_with(
-        spawn: impl FnOnce(Receiver<()>) -> io::Result<JoinHandle<()>>,
-    ) -> Beating {
-        let (stop, wait) = channel::<()>();
-        // Keep answering requests even when thread spawning fails under `panic = "abort"`.
-        let thread = spawn(wait).ok();
-        Beating(stop, thread)
+        let (stop, wait) = channel();
+        let thread = std::thread::Builder::new()
+            .name("archkeel-heartbeat".into())
+            .spawn(move || beat(&wait));
+        Beating::from_spawn(stop, thread)
     }
 
     #[cfg(test)]
@@ -261,6 +250,11 @@ mod heartbeat {
     }
 
     impl Beating {
+        // A missing progress thread must not prevent the core from answering.
+        pub(super) fn from_spawn(stop: Sender<()>, thread: io::Result<JoinHandle<()>>) -> Self {
+            Self(stop, thread.ok())
+        }
+
         pub(super) fn stop(self) {
             drop(self.0);
             if let Some(thread) = self.1 {
@@ -311,7 +305,7 @@ fn write_response<E: From<String>>(
     (if answered.names_a_gap { NAMES_A_GAP } else { 0 }, None)
 }
 
-#[derive(serde::Serialize)]
+#[derive(::serde::Serialize)]
 struct Response<'a> {
     frame: &'a serde_json::Map<String, serde_json::Value>,
 }

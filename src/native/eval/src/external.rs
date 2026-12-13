@@ -68,12 +68,9 @@ pub(crate) fn dependency_scope(
     violations.sort_by(|a, b| a.id().cmp(b.id()));
     violations.dedup_by(|a, b| a.id() == b.id());
     let modules: Vec<_> = imports.into_iter().map(Import::source_module).collect();
-    let unused = unused_by_module(
-        rule.allowed_sources(),
-        rule.exact_sources(),
-        &modules,
-        |entry| crate::dependency_match::unresolved(model, entry),
-    );
+    let unused = unused_by_module(rule.allowed_sources(), rule.exact_sources(), &modules)
+        .filter(|item| !crate::dependency_match::unresolved(model, &item.entry))
+        .collect();
     (violations, unused)
 }
 

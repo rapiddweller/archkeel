@@ -14,11 +14,7 @@ const SCAN_BYTES_CAP: u64 = 64 << 20;
 #[test]
 fn preparation_timing_includes_the_producer() {
     let root = repository("H-typescript");
-    let calls = std::cell::Cell::new(0);
-    let clock = || {
-        calls.set(calls.get() + 1);
-        Duration::from_millis(calls.get())
-    };
+    let clock = PhaseClock::stepping();
     let scanned = LanguagePrepared::prepare(
         &identity(root.to_str().unwrap()),
         Some(1 << 26),
@@ -100,9 +96,7 @@ fn measure_scan_input_from_public_corpus_roots() {
             config: &config_path,
             ..identity(&path)
         };
-        let prepared =
-            LanguagePrepared::prepare(&identity, Some(1 << 26), None::<&fn() -> Duration>, false)
-                .unwrap();
+        let prepared = LanguagePrepared::prepare(&identity, Some(1 << 26), None, false).unwrap();
         let request = serde_json::to_vec(&prepared.request.request).unwrap();
         let profile = config.profile;
         let reply = reply_of(profile, &request).unwrap();

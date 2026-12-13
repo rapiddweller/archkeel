@@ -194,6 +194,8 @@ export interface ReviewResponse {
   readonly unresolved_sites: readonly ReviewObservedAccess[];
   readonly findings: readonly ReviewFinding[];
   readonly coverage_gaps: readonly ReviewCoverageGap[];
+  readonly import_observations?: number;
+  readonly imports_only?: boolean;
   readonly condition_counts: Readonly<Record<ReviewCondition, number>>;
   readonly component_boundary: ReviewComponentBoundary | null;
   readonly counts: ReviewCounts;

@@ -173,6 +173,19 @@ def test_real_rust_compiler_site_survives_shared_relations(
             (root / "src" / name).mkdir()
             (root / f"src/{name}.rs").rename(root / f"src/{name}/mod.rs")
             (root / f"src/{name}/.archkeel.json").write_text(json.dumps(node(name)))
+        contract = root / ".archkeel.json"
+        document = json.loads(contract.read_text())
+        document["rules"].append(
+            {
+                "kind": "complete_requires",
+                "id": "PORTS",
+                "include_type_checking": False,
+                "rationale": "Require written access through a grant.",
+                "provenance": ["docs/architecture/inventory.md"],
+                "decided_by": "architect",
+            }
+        )
+        contract.write_text(json.dumps(document))
         commit_tree(root)
         reservation = root / "src/reservation/mod.rs"
         source = reservation.read_text()
@@ -199,6 +212,41 @@ def test_real_rust_compiler_site_survives_shared_relations(
         finding = frame["details"]["RESERVATION-NO-STOCK"][0]
         site, evidence = finding["fact_ids"][0], finding["evidence"][0]
         assert site.startswith("SITE-")
+        review_args = {"consumer": "reservation", "provider": "stock", "limit": 1}
+        review = query(snapshot, root, "relationship_review", review_args)
+        observed = review["observed_accesses"][0]
+        denied = {
+            fid
+            for row in frame["verification"]["findings"]
+            if row["rule"] == "PORTS"
+            and row["source_component"] == "reservation"
+            and row["target_component"] == "stock"
+            for fid in row["fact_ids"]
+        }
+        assert len(denied) >= 7
+        assert review["condition_counts"]["uncovered"] == len(denied)
+        assert observed["kind"] == "written_access"
+        assert observed["fact_id"] in denied
+        assert observed["condition"] == "uncovered"
+        assert (
+            query(snapshot, root, "source", {"reference": observed["locations"][0]["reference"]})[
+                "path"
+            ]
+            == "src/reservation/mod.rs"
+        )
+        imports = query(snapshot, root, "relationship_review", review_args | {"imports_only": True})
+        assert imports["counts"]["underlying_sites"] == review["import_observations"] > 0
+        assert imports["condition_counts"] == review["condition_counts"]
+        assert imports["observed_accesses"][0]["kind"] == "import_site"
+        assert imports["observed_accesses"][0]["fact_id"] not in denied
+        assert review["next_cursor"]
+        with pytest.raises(ValueError, match="cursor"):
+            query(
+                snapshot,
+                root,
+                "relationship_review",
+                review_args | {"imports_only": True, "cursor": review["next_cursor"]},
+            )
         edge = next(
             row
             for row in frame["topology"]["edges"]
@@ -249,6 +297,12 @@ def test_real_rust_compiler_site_survives_shared_relations(
                 registered[operation.__name__] = operation
 
         explorer_mcp._query_tools(Server(), snapshot, root)
+        explorer_mcp._verdict_tools(Server(), snapshot, root)
+        for raw in (False, True):
+            via_mcp = registered["relationship_review"](**review_args, imports_only=raw)
+            expected = imports if raw else review
+            assert via_mcp["observed_accesses"] == expected["observed_accesses"]
+            assert via_mcp["condition_counts"] == expected["condition_counts"]
         assert registered["relations"](args["element"], "out") == answer
         with _ExplorerServer(snapshot, root, 0) as server, ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
@@ -334,6 +388,27 @@ def test_real_rust_compiler_site_survives_shared_relations(
                     marked = page.evaluate("window.citation.querySelector('.marked').textContent")
                     assert int(marked.partition(":")[0]) == beyond["line"]
                     assert "stock" in marked
+                    page.evaluate("document.getElementById('search').value='reservation'")
+                    page.evaluate("document.getElementById('search-form').requestSubmit()")
+                    selector = '[data-result-id="component:reservation"] button'
+                    component = f"document.querySelector({json.dumps(selector)})"
+                    page.wait(f"{component} !== null")
+                    page.evaluate(f"{component}.click()")
+                    toggle = """[...document.querySelectorAll('.inspector-review button')].find(
+                        el => el.textContent.startsWith('Show import observations'))"""
+                    page.wait(f"{toggle} !== undefined")
+                    page.evaluate(f"{toggle}.click()")
+                    back = """[...document.querySelectorAll('.inspector-review button')].find(
+                        el => el.textContent === 'Show evaluated accesses')"""
+                    page.wait(f"{back} !== undefined")
+                    observed_section = (
+                        """document.querySelector('[data-review-section="observed-accesses"]')"""
+                    )
+                    assert "import_site" in page.evaluate(f"{observed_section}.innerText")
+                    page.evaluate(f"{back}.click()")
+                    page.wait(f"{toggle} !== undefined")
+                    assert "written_access" in page.evaluate(f"{observed_section}.innerText")
+
             finally:
                 server.shutdown()
                 running.result(timeout=3)

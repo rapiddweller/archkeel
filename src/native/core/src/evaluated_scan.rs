@@ -4,7 +4,7 @@
 
 //! The evaluated scan before it is published alone or joined into a system.
 
-use std::time::Duration;
+use archkeel_collect::PhaseClock;
 
 use serde::Serialize;
 
@@ -20,13 +20,7 @@ struct Publication<'a> {
 }
 
 #[cfg(any(test, feature = "harness"))]
-pub(crate) fn run(
-    run: super::Run<
-        impl FnOnce(Option<&archkeel_store::Ingested>, super::Shared) -> Option<String>,
-        impl FnOnce(String, Option<&archkeel_store::Ingested>) -> super::Trust,
-    >,
-    clock: Option<&impl Fn() -> Duration>,
-) -> Result<Answered, String> {
+pub(crate) fn run(run: super::Run, clock: Option<&PhaseClock>) -> Result<Answered, String> {
     super::evaluate(run, clock)?.publish(clock, false)
 }
 
@@ -42,10 +36,10 @@ pub(crate) struct EvaluatedScan {
 impl EvaluatedScan {
     pub(crate) fn publish(
         self,
-        clock: Option<&impl Fn() -> Duration>,
+        clock: Option<&PhaseClock>,
         bind_verification: bool,
     ) -> Result<Answered, String> {
-        let started = clock.map(|now| now());
+        let started = clock.map(PhaseClock::now);
         let publication = Publication {
             parts: &self.parts,
             binding: bind_verification.then(|| self.verification.binding()),
@@ -56,9 +50,7 @@ impl EvaluatedScan {
             .map_err(|error| format!("{}: an inconsistent frame: {error}", self.case))?
             .into_document();
         let mut timings = self.timings;
-        if let Some((now, start)) = clock.zip(started) {
-            timings.render += now().saturating_sub(start);
-        }
+        timings.render += PhaseClock::elapsed(clock, started);
         Ok(Answered {
             frame,
             names_a_gap: self.names_a_gap,

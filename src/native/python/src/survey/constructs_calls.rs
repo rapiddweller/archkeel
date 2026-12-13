@@ -4,8 +4,6 @@
 
 //! Which construct a call names: a loader, a cast or a builtin, by its written callee.
 
-use archkeel_facts::data::PlainConstructData;
-use archkeel_facts::ConstructFact;
 use ruff_python_ast::{Expr, ExprCall};
 use ruff_text_size::Ranged;
 
@@ -93,17 +91,6 @@ impl Walk<'_> {
         if name.value.to_str() != "__dict__" {
             return;
         }
-        let place = self.rows.module.location(name);
-        let evidence = self.rows.module.evidence(self.rows.evidence, name);
-        self.rows.record(
-            place,
-            evidence,
-            "dunder_dict",
-            "dunder_dict",
-            ConstructFact::DunderDict(PlainConstructData {
-                construct: "dunder_dict".to_owned(),
-                owner: self.rows.owner.clone(),
-            }),
-        );
+        self.rows.dunder_dict(name);
     }
 }

@@ -21,6 +21,7 @@
 //! gap with an effect that names no module, or a module that the reply does not have, or that
 //! also has the form of a gap between two modules, leaves the whole scope unknown.
 
+use std::collections::HashSet;
 use std::fmt;
 
 use archkeel_facts::data::GapEffect;
@@ -48,11 +49,7 @@ pub(crate) enum Nature {
     MissingInput,
 }
 
-pub(crate) fn nature(
-    gap: &Record<GapFact>,
-    class: Class,
-    observed: &impl Fn(&str) -> bool,
-) -> Nature {
+pub(crate) fn nature(gap: &Record<GapFact>, class: Class, observed: &HashSet<&str>) -> Nature {
     if !has_site(gap) {
         return Nature::MissingInput;
     }
@@ -68,11 +65,21 @@ pub(crate) fn nature(
                 && data
                     .source_module
                     .as_ref()
-                    .is_some_and(|name| observed(name.as_str()))
+                    .is_some_and(|name| observed.contains(name.as_str()))
                 && data
                     .module
                     .as_ref()
-                    .is_some_and(|name| observed(name.as_str()))
+                    .is_some_and(|name| observed.contains(name.as_str()))
+        }
+        (GapFact::CollectionGap(_), Class::Effect) => {
+            data.runtime_hazard
+                && data.runtime_site_kind
+                    == Some(archkeel_facts::data::RuntimeSiteKind::RustDispatch)
+                && data.runtime_site.is_some()
+                && gap.evidence_ids.len() == 1
+                && data.source_module.is_none()
+                && matches!(&data.effect, Some(GapEffect::Edges { sources })
+                    if matches!(sources.as_slice(), [source] if Some(source) == data.module.as_ref()))
         }
         (GapFact::SourceResolutionGap(_), Class::Effect) => {
             !matches!(data.effect, Some(GapEffect::Layout { .. }))
@@ -100,29 +107,54 @@ pub(crate) fn has_site(gap: &Record<GapFact>) -> bool {
 }
 
 /// The class of each gap of the coverage, in the order of the reply.
-pub(crate) fn classes(coverage: &Coverage, is_module: impl Fn(&str) -> bool) -> Vec<Class> {
+pub(crate) fn classes(coverage: &Coverage, modules: &HashSet<&str>) -> Vec<Class> {
     coverage
         .gaps
         .iter()
-        .map(|gap| class(&gap.data, &is_module))
+        .map(|gap| {
+            if matches!(data_of(&gap.data).effect, Some(GapEffect::GlobalRead))
+                && gap.evidence_ids.is_empty()
+            {
+                Class::Whole
+            } else {
+                class(&gap.data, modules)
+            }
+        })
         .collect()
 }
 
-fn class(gap: &GapFact, is_module: &impl Fn(&str) -> bool) -> Class {
+fn class(gap: &GapFact, known_modules: &HashSet<&str>) -> Class {
     let data = data_of(gap);
     let pair = is_pair(data);
     let Some(effect) = effect_of(gap) else {
         return if pair { Class::Pair } else { Class::Whole };
     };
-    let named = match &effect {
+    let modules = match &effect {
         GapEffect::Edges { sources: names }
         | GapEffect::Modules { modules: names }
         | GapEffect::Symbols { modules: names }
-        | GapEffect::Layout { modules: names } => {
-            !names.is_empty() && names.iter().all(|name| is_module(name.as_str()))
+        | GapEffect::Layout { modules: names } => Some(names.as_slice()),
+        GapEffect::GlobalRead => {
+            if !matches!(gap, GapFact::SourceResolutionGap(_))
+                || data.resolution_dimension != Some(ResolutionDimension::Imports)
+                || (data.runtime_hazard
+                    && (data.runtime_site.is_none()
+                        || data.runtime_site_kind
+                            != Some(archkeel_facts::data::RuntimeSiteKind::TypescriptRuntime)))
+                || data.window_inventory_incomplete
+            {
+                return Class::Whole;
+            }
+            Some(data.module.as_slice())
         }
-        GapEffect::EveryModule => true,
+        GapEffect::EveryModule => None,
     };
+    let named = modules.is_none_or(|names| {
+        !names.is_empty()
+            && names
+                .iter()
+                .all(|name| known_modules.contains(name.as_str()))
+    });
     if named && !pair {
         Class::Effect
     } else {
@@ -172,6 +204,8 @@ pub enum Doubt {
     Code(String),
     /// The code of every module.
     EveryModule,
+    /// A global read whose runtime target is unknown.
+    GlobalRead,
     /// The symbol records of this module.
     Symbols(String),
     /// The file and the place in the layout of this module.
@@ -198,6 +232,7 @@ impl Doubt {
         match self {
             Doubt::Edges(module) => ("edges", "the import edges of", Some(module)),
             Doubt::Code(module) => ("modules", "the code of", Some(module)),
+            Doubt::GlobalRead => ("global_read", "the runtime target of a global read", None),
             Doubt::EveryModule => ("every_module", "the code of every module", None),
             Doubt::Symbols(module) => ("symbols", "the symbol records of", Some(module)),
             Doubt::Layout(module) => ("layout", "the file and the layout of", Some(module)),

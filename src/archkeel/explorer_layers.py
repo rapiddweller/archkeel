@@ -6,7 +6,7 @@
 import json
 import sqlite3
 
-from .explorer_map_nodes import _MapNode
+from .explorer_map_nodes import _MapNode, _StructuralKind
 
 
 def _layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
@@ -72,8 +72,8 @@ def _scope_order(db: sqlite3.Connection, owner: str, orders: dict[str, list[str]
 
 def _layer_node(owner: str, name: str, rank: int | None = None) -> _MapNode:
     node: _MapNode = {
-        "id": json.dumps(["layer", owner, name], separators=(",", ":")),
-        "kind": "layer",
+        "id": json.dumps([_StructuralKind.LAYER, owner, name], separators=(",", ":")),
+        "kind": _StructuralKind.LAYER,
         "name": name,
         "parent": owner,
     }
@@ -87,7 +87,7 @@ def _layer_of(
 ) -> _MapNode | None:
     """The layer group of a component under its owner. It has a rank only from a declared order."""
     name = item.get("layer")
-    if item["kind"] != "component" or not isinstance(name, str) or not name:
+    if item["kind"] is not _StructuralKind.COMPONENT or not isinstance(name, str) or not name:
         return None
     order = _scope_order(db, owner, orders)
     return _layer_node(owner, name, order.index(name) if name in order else None)

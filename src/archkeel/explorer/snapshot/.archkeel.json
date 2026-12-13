@@ -5,7 +5,7 @@
     "Publish, lease and read immutable Explorer snapshots with their identity and coverage.",
     "Own snapshot metadata, the optional system edge table and the existing shared rescan history: keep current and previous leases and release dropped or failed runs. Callers own their projection schema and transport state.",
     "Serialize repository writers and publication. Hold each lease until its read-only SQLite connection closes. Run supplied population and edge callbacks inside the private build transaction; a full cache can retry them. Reject invalid identity, coverage or budget and propagate read and publication failures.",
-    "The shared attach_rescan accepts the existing target, rescan callback, ExitStack and optional publication callback. The target receives publish() -> (pathlib.Path, Sequence[Run]) and the initial Sequence[Run]; rescan(ExitStack) -> (pathlib.Path, SnapshotIdentity). Run.path is pathlib.Path and Run.at is float; the provider owns Run.lease (ExitStack or None). Marker 6 cannot fully express Python callbacks, context managers or external standard-library types; preserve the real Python signatures and treat unprovable signature coverage as UNKNOWN.",
+    "The shared attach_rescan accepts the existing target, rescan callback, ExitStack and optional publication callback. The target receives publish() -> (pathlib.Path, Sequence[Run]) and the initial Sequence[Run]; rescan(ExitStack) -> (pathlib.Path, SnapshotIdentity). Run.path is pathlib.Path and Run.at is float; the provider owns Run.lease (ExitStack or None). The external Path type names pathlib.Path. Keep Python callback and context manager signatures intact. Missing signature evidence stays UNKNOWN.",
     "If rescan or the publication callback raises before history advances, close the new lease and propagate the failure. Keep the existing current and previous run history and release dropped leases. The caller owns atomic replacement of its active transport state."
   ],
   "forbidden_responsibilities": [
@@ -71,9 +71,9 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "external",
       "name": "Path",
-      "binding": "archkeel.explorer.snapshot.runs:Path"
+      "reference": "pathlib:Path"
     },
     {
       "kind": "record",

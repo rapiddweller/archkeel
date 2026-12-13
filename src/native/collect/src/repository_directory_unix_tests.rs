@@ -111,13 +111,9 @@ fn an_open_child_that_moves_outside_the_repository_before_the_rename_refuses_the
     let moved = files.write_with(
         "child/node",
         b"outside",
-        (
-            || {
-                fs::rename(root.join("child"), outside.join("child")).unwrap();
-            },
-            || {},
-            false,
-        ),
+        Some(Fault::BeforeCheck(&|| {
+            fs::rename(root.join("child"), outside.join("child")).unwrap();
+        })),
     );
     assert_eq!(moved, Err(Escape));
     assert!(
@@ -144,11 +140,9 @@ fn a_directory_moved_after_the_check_is_reported_after_the_rename_never_as_a_suc
     let moved = files.write_with(
         "child/node",
         b"data",
-        (
-            || {},
-            || fs::rename(root.join("child"), outside.join("child")).unwrap(),
-            false,
-        ),
+        Some(Fault::BeforeRename(&|| {
+            fs::rename(root.join("child"), outside.join("child")).unwrap()
+        })),
     );
     assert_eq!(moved, Err(Misplaced));
     // The file went to the moved directory, outside the root; the root has nothing of it.
@@ -173,14 +167,10 @@ fn a_root_that_is_replaced_by_a_link_before_the_rename_refuses_the_write() {
     let moved = files.write_with(
         "node",
         b"x",
-        (
-            || {
-                fs::rename(&root, holder.join("moved")).unwrap();
-                symlink(&outside, &root).unwrap();
-            },
-            || {},
-            false,
-        ),
+        Some(Fault::BeforeCheck(&|| {
+            fs::rename(&root, holder.join("moved")).unwrap();
+            symlink(&outside, &root).unwrap();
+        })),
     );
     assert_eq!(moved, Err(Escape));
     assert!(!outside.join("node").exists());
@@ -194,11 +184,9 @@ fn a_target_that_changes_between_the_read_and_the_rename_refuses_the_write() {
     let moved = files.write_with(
         "node",
         b"mine",
-        (
-            || fs::write(root.join("node"), "another writer").unwrap(),
-            || {},
-            false,
-        ),
+        Some(Fault::BeforeCheck(&|| {
+            fs::write(root.join("node"), "another writer").unwrap()
+        })),
     );
     assert_eq!(moved, Err(Changed));
     assert_eq!(fs::read(root.join("node")).unwrap(), b"another writer");
@@ -243,7 +231,7 @@ fn a_failed_data_write_leaves_the_tree_exactly_as_it_was() {
     let before = tree_of(&root);
     let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
     // The directories `a/b/c` below the existing `a` are made, the temporary file is made, the data write fails.
-    let failed = files.write_with("a/b/c/node", b"data", (|| {}, || {}, true));
+    let failed = files.write_with("a/b/c/node", b"data", Some(Fault::Write));
     assert_eq!(failed, Err(Unreadable));
     assert_eq!(
         tree_of(&root),
@@ -262,7 +250,7 @@ fn a_failure_that_cannot_be_undone_is_not_a_refusal() {
     };
     // The target changes after the directory was made (the write fails with `Changed`), and another
     // process has put a file into the new directory: the writer cannot remove it, so it says so.
-    let failed = files.write_with("made/node", b"data", (stranger, || {}, false));
+    let failed = files.write_with("made/node", b"data", Some(Fault::BeforeCheck(&stranger)));
     assert_eq!(failed, Err(Residue));
     assert!(
         root.join("made/stranger").exists(),

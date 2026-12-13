@@ -25,7 +25,7 @@
 //! A fact comes first. The dependency scope cause of AD-418 holds a rule when the core cannot
 //! replay the former host proof; it does not claim that the former host gave UNKNOWN.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_contract::{Component, Contract, Rule};
 
@@ -37,11 +37,70 @@ pub(crate) struct Scope {
     pub(crate) holds: Vec<Reason>,
     pub(crate) unread: Vec<Part>,
     contract_holds: Vec<Reason>,
+    callbacks: BTreeMap<String, BTreeSet<String>>,
+    pub(crate) browser_reads: BTreeSet<String>,
 }
 
 impl Scope {
     pub(crate) fn of(model: &Model) -> Self {
         state_with(model, model.graph())
+    }
+
+    /// Only the separate acceptance check can establish complete runtime coverage.
+    pub(crate) fn record_inventory(&mut self, model: &Model, complete: bool) {
+        if !complete {
+            return;
+        }
+        for gap in model.graph().coverage_gaps() {
+            let Some(window) = model.window(&gap.id) else {
+                continue;
+            };
+            if gap.source.is_some() || gap.evidence != window.evidence {
+                continue;
+            }
+            let (Some(module), [site], Some(_)) = (
+                &gap.module,
+                window.evidence.as_slice(),
+                &window.runtime_site,
+            ) else {
+                continue;
+            };
+            use archkeel_facts::data::RuntimeSiteKind;
+            match window.window_kind {
+                Some(RuntimeSiteKind::RustDispatch) => {
+                    self.callbacks
+                        .entry(module.clone())
+                        .or_default()
+                        .insert(site.clone());
+                }
+                Some(RuntimeSiteKind::TypescriptRuntime)
+                    if archkeel_model::owner_of(model, module).is_some() =>
+                {
+                    self.browser_reads.insert(gap.id.clone());
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn measured_callback(
+        &self,
+        model: &Model,
+        cause: archkeel_facts::door::UnresolvedCause,
+        site: &archkeel_model::Import,
+    ) -> bool {
+        let [evidence] = site.evidence() else {
+            return false;
+        };
+        use archkeel_facts::door::UnresolvedCause;
+        matches!(
+            cause,
+            UnresolvedCause::WindowedCallback | UnresolvedCause::WindowedField
+        ) && archkeel_model::owner_of(model, site.source_module()).is_some()
+            && self
+                .callbacks
+                .get(site.source_module())
+                .is_some_and(|ids| ids.contains(evidence))
     }
 
     pub(crate) fn rule_holds(&self, layout: bool) -> impl Iterator<Item = &Reason> {
@@ -194,6 +253,8 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
         holds,
         unread,
         contract_holds,
+        callbacks: BTreeMap::new(),
+        browser_reads: BTreeSet::new(),
     }
 }
 

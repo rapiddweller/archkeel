@@ -178,12 +178,23 @@ fn evaluate_unused_public_mixed(
     py_coverage_gap: bool,
     rs_opts: &RustOpts,
 ) -> Vec<crate::Outcome> {
+    let model = unused_public_model(
+        py_widget_used,
+        py_coverage_gap,
+        rs_opts,
+        json!({"source": "pyapp"}),
+    );
+    crate::evaluate(&model, None)
+}
+
+pub(super) fn unused_public_model(
+    py_widget_used: bool,
+    py_coverage_gap: bool,
+    rs_opts: &RustOpts,
+    spec: Value,
+) -> Model {
     let mut root = node("sys");
-    root["rules"] = json!([rule(
-        "PY-UNUSED",
-        "unused_public",
-        json!({"source": "pyapp"})
-    )]);
+    root["rules"] = json!([rule("PY-UNUSED", "unused_public", spec)]);
     let mut py_a = node("py_a");
     py_a["provides"] =
         json!([{"id": "pub", "operations": [{"name": "widget", "binding": "pyapp.a:Widget"}]}]);
@@ -246,10 +257,9 @@ fn evaluate_unused_public_mixed(
     let rs_g = rust_graph_with_needs(rs_opts, &root_bytes, &needs);
 
     let graph = Graph::join(vec![py_g, rs_g]).expect("profiles join");
-    let model = Model::of_directories(&contract, graph, None)
+    Model::of_directories(&contract, graph, None)
         .map_err(|refused| refused.1)
-        .expect("model derives");
-    crate::evaluate(&model, None)
+        .expect("model derives")
 }
 
 #[test]

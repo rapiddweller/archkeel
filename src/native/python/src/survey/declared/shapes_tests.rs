@@ -133,6 +133,23 @@ fn object_and_any_are_dynamic_and_only_by_binding() {
 }
 
 #[test]
+fn only_a_trailing_ellipsis_on_a_two_argument_tuple_is_open() {
+    let found = positions(
+        "def f(a: tuple[int, ...], b: tuple[..., int], c: list[int, ...]): ...\n",
+        "f",
+    );
+    assert_eq!(
+        found,
+        [
+            "tuple[prim:int, ...]",
+            "unreadable:not_a_type_form",
+            "unreadable:not_a_type_form",
+            "missing"
+        ]
+    );
+}
+
+#[test]
 fn collections_carry_their_arguments_and_a_bare_name_has_none() {
     let source = "from typing import Sequence, Mapping, List\n\n\ndef f(a: list[int], b: dict[str, int], c: tuple[int, ...], d: tuple[int, str], e: dict, g: Sequence[str], h: Mapping[str, int], i: List[int]): ...\n";
     assert_eq!(
@@ -400,4 +417,59 @@ fn a_method_annotation_without_a_namespace_write_or_with_future_annotations_is_p
         positions(&future, "Box.f")[1],
         "unproven:lazy_class_namespace"
     );
+}
+
+#[test]
+fn an_unread_default_does_not_erase_other_written_positions() {
+    // Python 3.12 reads the escapes in a raw format specifier differently.
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        (
+            "src/app/m.py",
+            concat!(
+                "class C:\n",
+                "    async def _f(self, /, a: list[int] = 42, *args, ",
+                "b: str = rf'{1:\\n}', c: bool = True, **kw) -> dict[str, int]: ...\n"
+            ),
+        ),
+    ]);
+    let method = found
+        .symbols
+        .iter()
+        .find_map(|r| match &r.data {
+            SymbolFact::Method(m) if m.name == "_f" => Some(m),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(method.signature_complete, Some(false));
+    assert_eq!(method.is_async, Some(true));
+    assert_eq!(method.visibility_detail.kind, "private");
+    assert_eq!(
+        method.receiver_parameter,
+        archkeel_facts::nullable::Nullable::Value("self".to_owned())
+    );
+    let params = &method.parameters;
+    assert_eq!(
+        params
+            .iter()
+            .map(|p| (p.name.as_str(), p.kind.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("self", "positional_only"),
+            ("a", "positional"),
+            ("*args", "varargs"),
+            ("b", "keyword_only"),
+            ("c", "keyword_only"),
+            ("**kw", "kwargs")
+        ]
+    );
+    assert!(!params[3].default_known);
+    assert_eq!(params[3].default, None);
+    assert_eq!(params[3].annotation.as_deref(), Some("str"));
+    assert!(params[0].default_known && params[0].default.is_none());
+    assert_eq!(params[1].annotation.as_deref(), Some("list[int]"));
+    assert_eq!(params[1].default.as_deref(), Some("42"));
+    assert_eq!(params[4].default.as_deref(), Some("True"));
+    assert_eq!(method.returns.as_deref(), Some("dict[str, int]"));
+    assert!(params.iter().all(|p| p.shape.is_some()));
 }

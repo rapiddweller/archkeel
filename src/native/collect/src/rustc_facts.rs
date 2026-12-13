@@ -443,14 +443,7 @@ pub(super) fn produce_for_scan(
         excludes_tests,
         navigation,
     };
-    cache::reuse_shared_target(&job.donors, job.work, job.identity, || {
-        let mut cmd = sealed(job.rustup, job.channel, "clean");
-        cmd.args(["--workspace", "--locked", "--manifest-path"])
-            .arg(job.manifest)
-            .current_dir(job.manifest.parent().unwrap_or(job.manifest));
-        cmd
-    })
-    .map_err(|error| Unavailable::SpawnFailed {
+    cache::reuse_shared_target(&job).map_err(|error| Unavailable::SpawnFailed {
         cause: Box::new(Unavailable::CargoCheckFailed(Config::Default)),
         error,
     })?;

@@ -39,7 +39,7 @@ from pathlib import Path
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from archkeel.explorer_queries import query
-from archkeel.explorer_records import _artifact
+from archkeel.explorer_records import ArtifactKind, _artifact, _import_resolution, _ImportResolution
 
 from .core_binary import locate_core
 from .core_binding import CONTRACT_FILE
@@ -235,7 +235,7 @@ def derive(snapshot: Path, repo: Path) -> Derived:
         with open_snapshot(snapshot) as db:
             # The artifact kind is the Core's metadata: a Target with the old `declared_node`
             # table is still a Target.
-            if _artifact(db)["kind"] == "target":
+            if _artifact(db)["kind"] is ArtifactKind.TARGET:
                 raise SnapshotRefused("a target snapshot holds no source facts")
             row = db.execute(
                 "SELECT revision,contract,source FROM snapshot WHERE complete=1"
@@ -296,15 +296,15 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
     consumers: dict[tuple[str, str], set[str]] = defaultdict(set)
     for row in db.execute("SELECT body FROM relation WHERE kind='import_site'"):
         body = _body(row["body"])
-        resolution = body.get("resolution")
-        if resolution in {"external", "builtin"}:
+        resolution = _import_resolution(body.get("resolution"))
+        if resolution in {_ImportResolution.EXTERNAL, _ImportResolution.BUILTIN}:
             continue
         source, target = str(body.get("source_module")), str(body.get("target_module"))
         consumer, provider = modules.get(source, (None, ""))[0], modules.get(target, (None, ""))[0]
         if consumer is None:
             gaps.append(Gap("(no owner)", "unowned_module", source))
             continue
-        if resolution != "local":
+        if resolution is not _ImportResolution.LOCAL:
             gaps.append(Gap(consumer, "unresolved_import", str(body.get("specifier"))))
             continue
         if provider is None:

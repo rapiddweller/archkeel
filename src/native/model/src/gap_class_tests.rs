@@ -4,6 +4,8 @@
 
 //! The class of a gap and the stable key of the cause (AD-564).
 
+use std::collections::HashSet;
+
 use archkeel_facts::data::{GapData, GapEffect};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::vocab::ResolutionDimension;
@@ -27,7 +29,7 @@ fn gap(source: Option<&str>, effect: Option<GapEffect>) -> GapData {
 
 #[test]
 fn each_doubt_of_a_gap_goes_to_the_wider_class() {
-    let known = |name: &str| name == "shop.a" || name == "shop.b";
+    let known = HashSet::from(["shop.a", "shop.b"]);
     let edges = |sources: &[&str]| {
         Some(GapEffect::Edges {
             sources: names(sources),
@@ -51,6 +53,7 @@ fn each_doubt_of_a_gap_goes_to_the_wider_class() {
         (gap(None, edges(&["shop.a"])), Class::Effect),
         (gap(None, modules(&["shop.a", "shop.b"])), Class::Effect),
         (gap(None, Some(GapEffect::EveryModule)), Class::Effect),
+        (gap(None, Some(GapEffect::GlobalRead)), Class::Whole),
         (gap(None, edges(&[])), Class::Whole),
         (gap(None, modules(&[])), Class::Whole),
         (gap(None, edges(&["shop.a", "shop.c"])), Class::Whole),
@@ -73,7 +76,7 @@ fn each_doubt_of_a_gap_goes_to_the_wider_class() {
 
 #[test]
 fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_not_the_layout() {
-    let known = |name: &str| name == "shop.a" || name == "shop.b";
+    let known = HashSet::from(["shop.a", "shop.b"]);
     let resolution = |data: GapData| GapFact::SourceResolutionGap(data);
     // No effect, no pair: the code of every module, so `L` stays known (a collection gap of the
     // same shape keeps the whole scope unknown).
@@ -100,8 +103,23 @@ fn a_resolution_gap_without_an_effect_leaves_the_code_unknown_and_not_the_layout
 }
 
 #[test]
+fn a_global_read_needs_an_observed_module_and_cannot_cover_a_hazard() {
+    let mut data = gap(None, Some(GapEffect::GlobalRead));
+    data.resolution_dimension = Some(ResolutionDimension::Imports);
+    let known = HashSet::from(["shop.a"]);
+    let fact = GapFact::SourceResolutionGap(data.clone());
+    assert_eq!(class(&fact, &known), Class::Effect);
+    assert_eq!(class(&fact, &HashSet::new()), Class::Whole);
+    data.runtime_hazard = true;
+    assert_eq!(
+        class(&GapFact::SourceResolutionGap(data), &known),
+        Class::Whole
+    );
+}
+
+#[test]
 fn only_a_cited_runtime_effect_with_observed_endpoints_is_a_window() {
-    let observed = |name: &str| name == "shop.a" || name == "shop.b";
+    let observed = HashSet::from(["shop.a", "shop.b"]);
     let mut written = gap(None, Some(GapEffect::EveryModule));
     let unresolved = GapFact::SourceResolutionGap(written.clone());
     written.runtime_hazard = true;
@@ -110,6 +128,8 @@ fn only_a_cited_runtime_effect_with_observed_endpoints_is_a_window() {
     dispatch.dispatch = true;
     dispatch.resolution_dimension = Some(ResolutionDimension::RuntimeEffects);
     let internal = GapFact::CollectionGap(dispatch.clone());
+    let mut missing_target = dispatch.clone();
+    missing_target.module = Some(ModuleName::new("shop.unobserved"));
     dispatch.source_module = Some(ModuleName::new("shop.unobserved"));
     let unobserved = GapFact::CollectionGap(dispatch);
     for (fact, site, expected) in [
@@ -118,6 +138,11 @@ fn only_a_cited_runtime_effect_with_observed_endpoints_is_a_window() {
         (runtime, None, Nature::MissingInput),
         (internal, Some("E1"), Nature::Window),
         (unobserved, Some("E1"), Nature::MissingInput),
+        (
+            GapFact::CollectionGap(missing_target),
+            Some("E1"),
+            Nature::MissingInput,
+        ),
     ] {
         let class = class(&fact, &observed);
         let record = Record::unknown(FactId::new("G"), "ambiguous text", site, "shop.a", fact);

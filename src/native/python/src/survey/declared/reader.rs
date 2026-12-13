@@ -5,11 +5,8 @@
 //! The reading of one module for its declarations (AD-518): the evidence of a node, and the text
 //! of an annotation or a default.
 //!
-//! The text is written for a name, a dotted name, a call of one without arguments, `None`, `True`
-//! and `False` only. That is what
-//! `ast.unparse` writes for them in every Python of the request. Any other expression (a
-//! subscript, a string, a number, a call) gives `Unwritable`, and the declaration that holds it
-//! gets no record: the survey never guesses a text.
+//! A signature keeps each readable position even if another expression cannot be
+//! rendered consistently on all supported Python versions.
 
 use crate::module::builtin_roles::{self, Role};
 use ruff_python_ast::Expr;
@@ -17,7 +14,6 @@ use ruff_text_size::Ranged;
 
 use archkeel_facts::data::Declared;
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
-use archkeel_facts::nested::VisibilityDetail;
 
 use crate::declare::visibility;
 use crate::module::{EvidenceMap, Module};
@@ -105,12 +101,6 @@ pub(super) fn header(
     (name, holder): (&str, &str),
     parent: Option<(&str, &str)>,
 ) -> Declared {
-    let detail =
-        serde_json::from_value::<VisibilityDetail>(visibility(name)).unwrap_or(VisibilityDetail {
-            basis: "convention".to_owned(),
-            kind: "public".to_owned(),
-            spelling: name.to_owned(),
-        });
     Declared {
         module: ModuleName::new(&module.name),
         package: PackageName::new(&module.package),
@@ -119,6 +109,6 @@ pub(super) fn header(
         parent: parent.map(|(qualname, _)| qualname.to_owned()),
         lexical_parent_id: parent.map(|(_, id)| FactId::new(id)),
         unique: true,
-        visibility: detail,
+        visibility: visibility(name),
     }
 }

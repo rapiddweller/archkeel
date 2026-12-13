@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrokenPath } from "../inspector/BrokenPath.js";
 import { paddedLabel, SourceExcerpt } from "../inspector/SourceExcerpt.js";
 import { proofClass, storyStatus } from "./proof.js";
@@ -28,8 +28,8 @@ function useStoryKeys(story: Story, active: boolean) {
         story.togglePlay();
       } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
         event.preventDefault();
-        story.stop();
-        story.go(screen.index + (event.key === "ArrowRight" ? 1 : -1));
+        if (event.key === "ArrowRight") story.next();
+        else story.back();
       }
     }
     document.addEventListener("keydown", onKey);
@@ -38,7 +38,8 @@ function useStoryKeys(story: Story, active: boolean) {
 }
 
 export function StoryScreen({ story }: { story: Story }) {
-  const { screen, error, playing, context } = story;
+  const { screen, error, playing, context, motion, overview } = story;
+  const [showDetails, setShowDetails] = useState(true);
   const viewport = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLElement>(null);
   const board = screen?.kind === "story" && screen.source === null && screen.story.steps.length > 0 ? screen : null;
@@ -47,6 +48,7 @@ export function StoryScreen({ story }: { story: Story }) {
 
   const open = screen?.kind === "story" ? screen : null;
   const steps = open?.story.steps ?? [];
+  useEffect(() => { details.current?.scrollTo(0, 0); }, [open?.index, open?.story.id]);
   const step = board ? steps[board.index] : null;
   const chat = <StoryChat key={`${open?.story.id}:${open?.index}`} story={open?.story.id ?? null} selection={context}
     drafting={story.drafting} failure={story.draftFailure}
@@ -65,11 +67,20 @@ export function StoryScreen({ story }: { story: Story }) {
           {screen && <button type="button" onClick={open?.source ? story.closeSource : () => story.openLibrary()}>
             {open?.source ? "Story" : "Stories"}</button>}
           {open && !open.source && <>
-            <span className="muted">/</span><strong>{open.story.title}</strong>
-            <span className="story-status">{storyStatus(steps, open.index)}</span>
+            <span className="muted">/</span><strong>{steps.length} steps</strong>
+            <span className="story-status">{storyStatus(steps, overview ? steps.length - 1 : open.index)}</span>
           </>}
           {open?.source && <><span className="muted">/</span><strong>Source</strong></>}
         </nav>
+        {board && <div className="story-tools">
+          <div className="story-legend" aria-label="Connection evidence">
+            <span>Static call</span><span>Interpretation</span><span>Unknown</span>
+          </div>
+          <button type="button" id="story-overview" aria-pressed={overview}
+            onClick={story.toggleOverview}>Full path</button>
+          <button type="button" aria-controls="details" aria-expanded={showDetails}
+            onClick={() => setShowDetails(!showDetails)}>Evidence</button>
+        </div>}
       </div>
       <div className="body-grid">
         <section className="work-area">
@@ -85,13 +96,13 @@ export function StoryScreen({ story }: { story: Story }) {
                 <SourceExcerpt excerpt={open.source.page} label={paddedLabel}
                   onPage={start => story.showSource(open.source?.reference ?? "", start)} />
               </article>}
-              {board && <StoryBoard story={board.story} index={board.index} viewport={viewport} details={details}
-                onGo={index => { story.stop(); story.go(index); }} />}
+              {board && <StoryBoard overview={overview} story={board.story} index={board.index} viewport={viewport} details={details}
+                motion={motion} onArrival={story.arrive} onGo={story.go} />}
               {open && steps.length === 0 && <p>This story has no steps.</p>}
             </div></div>
           </div>
         </section>
-        <aside id="details" aria-label="Story evidence" tabIndex={-1} ref={details}>
+        <aside hidden={!!board && !showDetails} id="details" aria-label="Story evidence" tabIndex={-1} ref={details}>
           {screen?.kind === "library" && <><Heading kind="Story" title="Story library" />{chat}</>}
           {step && board && <>
             <Heading kind={`Step ${board.index + 1} / ${steps.length}`} title={step.title ?? step.function ?? step.node} />
@@ -113,16 +124,16 @@ export function StoryScreen({ story }: { story: Story }) {
             return <button key={position} type="button" title={label} aria-label={label}
               aria-current={board && position === board.index ? "step" : undefined}
               className={board && position < board.index ? proofClass(item.status) : undefined}
-              onClick={() => { story.stop(); story.go(position); }} />;
+              onClick={() => story.go(position)} />;
           })}
         </div>
         <output id="story-position">{board ? `Step ${board.index + 1} / ${steps.length}` : ""}</output>
-        <button type="button" id="story-back" disabled={board?.index === 0}
-          onClick={() => { story.stop(); story.go((board?.index ?? 0) - 1); }}>← Back</button>
+        <button type="button" id="story-back" disabled={!motion && board?.index === 0}
+          onClick={story.back}>← Back</button>
         <button type="button" id="story-play" disabled={steps.length < 2} onClick={story.togglePlay}>
-          {playing ? "Pause" : "Play story"}</button>
+          {playing ? "Pause" : motion === "paused" ? "Resume" : "Play story"}</button>
         <button type="button" id="story-next" disabled={board === null || board.index + 1 >= steps.length}
-          onClick={() => { story.stop(); story.go((board?.index ?? 0) + 1); }}>Next →</button>
+          onClick={story.next}>{motion ? "Skip →" : "Next →"}</button>
       </div>
     </div>
   </main>;

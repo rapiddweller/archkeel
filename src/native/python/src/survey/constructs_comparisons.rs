@@ -46,10 +46,10 @@ fn known_non_binding(expr: &Expr) -> bool {
 impl Walk<'_> {
     fn written_comparison(&mut self, node: &impl Ranged, form: ConstructForm) {
         let name = Construct::StringLiteralCompare.word();
-        self.rows.construct(node, name, name, |mut data| {
-            data.form = Some(form);
-            ConstructFact::StringLiteralCompare(data)
-        });
+        let mut data = self.rows.data(name);
+        data.form = Some(form);
+        self.rows
+            .record(node, name, name, ConstructFact::StringLiteralCompare(data));
     }
 
     pub(super) fn value_pattern(&mut self, value: &Expr) {

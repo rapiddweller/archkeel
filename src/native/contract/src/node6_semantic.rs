@@ -51,47 +51,66 @@ fn signature_names(signature: Option<&Signature>) -> Option<&str> {
     )
 }
 
-/// SM1: names that must be unique inside one component.
-fn unique_names(parts: &Parts<'_>) -> Result<(), String> {
-    let repeat = |what: &str, name: Option<&str>| match name {
+fn repeat(component: &str, what: &str, name: Option<&str>) -> Result<(), String> {
+    match name {
         Some(name) => Err(format!(
-            "SM1 {what} {name:?} repeats in component {:?}",
-            parts.id
+            "SM1 {what} {name:?} repeats in component {component:?}"
         )),
         None => Ok(()),
-    };
+    }
+}
+
+/// SM1: names that must be unique inside one component.
+fn unique_names(parts: &Parts<'_>) -> Result<(), String> {
     repeat(
+        parts.id,
         "interface",
         first_repeat(parts.provides.iter().map(|i| i.id.as_str())),
     )?;
-    repeat("type", first_repeat(parts.types.iter().map(DataType::name)))?;
     repeat(
+        parts.id,
+        "type",
+        first_repeat(parts.types.iter().map(DataType::name)),
+    )?;
+    repeat(
+        parts.id,
         "constant",
         first_repeat(parts.constants.iter().map(|c| c.name.as_str())),
     )?;
     for interface in parts.provides {
         repeat(
+            parts.id,
             "operation",
             first_repeat(interface.operations.0.iter().map(|o| o.name.as_str())),
         )?;
         for operation in &interface.operations.0 {
-            repeat("parameter", signature_names(operation.signature.as_ref()))?;
+            repeat(
+                parts.id,
+                "parameter",
+                signature_names(operation.signature.as_ref()),
+            )?;
         }
     }
     for data in parts.types {
         repeat(
+            parts.id,
             "method",
             first_repeat(data.methods().iter().map(|m| m.name.as_str())),
         )?;
         for method in data.methods() {
-            repeat("parameter", signature_names(method.signature.as_ref()))?;
+            repeat(
+                parts.id,
+                "parameter",
+                signature_names(method.signature.as_ref()),
+            )?;
         }
         match data {
             DataType::Record { fields, .. } => repeat(
+                parts.id,
                 "field",
                 first_repeat(fields.0.iter().map(|f| f.name.as_str())),
             )?,
-            DataType::Enumeration { values, .. } => enumeration_names(&values.0, &repeat)?,
+            DataType::Enumeration { values, .. } => enumeration_names(&values.0, parts.id)?,
             DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => {}
         }
     }
@@ -99,20 +118,18 @@ fn unique_names(parts: &Parts<'_>) -> Result<(), String> {
 }
 
 /// SM1 for the values of an enumeration and the fields of the values that carry fields.
-fn enumeration_names(
-    values: &[EnumValue],
-    repeat: &impl Fn(&str, Option<&str>) -> Result<(), String>,
-) -> Result<(), String> {
+fn enumeration_names(values: &[EnumValue], component: &str) -> Result<(), String> {
     let names = values.iter().map(|value| match value {
         EnumValue::Plain(name) => name.as_str(),
         EnumValue::Carrying(variant) => variant.name.as_str(),
     });
-    repeat("value", first_repeat(names))?;
+    repeat(component, "value", first_repeat(names))?;
     for variant in values.iter().filter_map(|value| match value {
         EnumValue::Carrying(variant) => Some(variant),
         EnumValue::Plain(_) => None,
     }) {
         repeat(
+            component,
             "variant field",
             first_repeat(variant.fields.0.iter().map(|f| f.name.as_str())),
         )?;

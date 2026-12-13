@@ -184,6 +184,14 @@ fn a_star_import_of_a_module_that_holds_no_hazard_name_is_no_site() {
 }
 
 #[test]
+fn annotation_strings_follow_each_assigned_target_only_when_a_value_exists() {
+    for assignment in ["a = b = \"eval('x')\"", "b: str = \"eval('x')\""] {
+        assert!(!details(&format!("{assignment}\nclass C:\n    x: b\n")).is_empty());
+    }
+    assert!(details("b: str\nclass C:\n    x: b\n").is_empty());
+}
+
+#[test]
 fn a_string_annotation_is_read_as_code_and_a_hazard_in_it_is_a_site() {
     for source in [
         "class K:\n    x: \"__import__('a.b')\"\n",

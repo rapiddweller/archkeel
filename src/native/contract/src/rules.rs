@@ -7,6 +7,7 @@
 use crate::construct::forbidden_construct;
 use crate::dependency::{external_dependency_scope, forbidden_dependency};
 use crate::error::{invalid, ErrorKind, ParseError, Parsed};
+use crate::file_size::parse as file_size;
 use crate::json::{field, Json};
 use crate::model::RuleKind;
 use crate::read::object;
@@ -15,6 +16,7 @@ use crate::structure::{
     complete_requires, interface_boundary, layer_order, no_component_cycles, root_layout,
     sibling_isolation, signature_conformity, source_rule,
 };
+use crate::unused_public::unused_public;
 use crate::words::value_of;
 
 /// `_rule_kind`.
@@ -68,7 +70,7 @@ macro_rules! rule_parsers {
         /// Parse one rule of a validated kind.
         pub(crate) fn parse_rule($raw: &Json, $label: &str, $kind: RuleKind) -> Parsed<Rule> {
             match $kind {
-                $(RuleKind::$variant => $parse),+
+                $(RuleKind::$variant => $parse.map(Rule::$variant)),+
             }
         }
     };
@@ -76,18 +78,18 @@ macro_rules! rule_parsers {
 
 rule_parsers! {
     raw, label, kind;
-    FileSize => crate::file_size::parse(raw, label).map(Rule::FileSize),
-    ForbiddenDependency => forbidden_dependency(raw, label).map(Rule::ForbiddenDependency),
-    ForbiddenConstruct => forbidden_construct(raw, label).map(Rule::ForbiddenConstruct),
-    ExternalDependencyScope => external_dependency_scope(raw, label).map(Rule::ExternalDependencyScope),
-    CompleteAssignment => source_rule(raw, label, kind).map(Rule::CompleteAssignment),
-    RootLayout => root_layout(raw, label).map(Rule::RootLayout),
-    CompleteExternalScope => source_rule(raw, label, kind).map(Rule::CompleteExternalScope),
-    CompleteRequires => complete_requires(raw, label).map(Rule::CompleteRequires),
-    LayerOrder => layer_order(raw, label).map(Rule::LayerOrder),
-    NoComponentCycles => no_component_cycles(raw, label).map(Rule::NoComponentCycles),
-    InterfaceBoundary => interface_boundary(raw, label).map(Rule::InterfaceBoundary),
-    SiblingIsolation => sibling_isolation(raw, label).map(Rule::SiblingIsolation),
-    UnusedPublic => crate::unused_public::unused_public(raw, label).map(Rule::UnusedPublic),
-    SignatureConformity => signature_conformity(raw, label).map(Rule::SignatureConformity),
+    FileSize => file_size(raw, label),
+    ForbiddenDependency => forbidden_dependency(raw, label),
+    ForbiddenConstruct => forbidden_construct(raw, label),
+    ExternalDependencyScope => external_dependency_scope(raw, label),
+    CompleteAssignment => source_rule(raw, label, kind),
+    RootLayout => root_layout(raw, label),
+    CompleteExternalScope => source_rule(raw, label, kind),
+    CompleteRequires => complete_requires(raw, label),
+    LayerOrder => layer_order(raw, label),
+    NoComponentCycles => no_component_cycles(raw, label),
+    InterfaceBoundary => interface_boundary(raw, label),
+    SiblingIsolation => sibling_isolation(raw, label),
+    UnusedPublic => unused_public(raw, label),
+    SignatureConformity => signature_conformity(raw, label),
 }

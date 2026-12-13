@@ -8,10 +8,6 @@
 //! each part with `_str_literal_helper`, and its fields avoid backslashes: a backslash in the text
 //! of a field raises `ValueError`.
 
-use ruff_python_ast::Expr;
-
-use crate::pyast::{fstring, Piece};
-
 use super::literal::{self, ALL_QUOTES, MULTI_QUOTES};
 use super::outcome::TextFailure as Failure;
 use super::writer::{legacy, Writer};
@@ -35,92 +31,44 @@ fn field_quotes(value: &str, mut quotes: Vec<&'static str>) -> Vec<&'static str>
 }
 
 impl Writer<'_> {
-    pub(super) fn ftext(
-        &mut self,
-        pieces: &[Piece<'_>],
-        prefix: &str,
-        render: &impl Fn(&Expr) -> Result<String, Failure>,
-    ) -> Result<(), Failure> {
-        self.write(prefix);
-        let mut parts: Vec<(String, bool)> = Vec::with_capacity(pieces.len());
-        for piece in pieces {
-            let mut buffer = String::new();
-            self.inner_piece(piece, (false, render), &mut buffer)?;
-            parts.push((buffer, matches!(piece, Piece::Text(_))));
-        }
+    pub(super) fn write_parts(&mut self, parts: Vec<(String, bool)>) {
         if legacy(self.minor) && self.avoid_backslashes {
             let joined: String = parts.into_iter().map(|(text, _)| text).collect();
             let text = literal::avoiding_backslashes(&joined, &ALL_QUOTES, self.minor);
             self.write(&text);
-            return Ok(());
+            return;
         }
         let text = self.quoted(&parts);
         self.write(&text);
-        Ok(())
     }
 
-    /// `_write_fstring_inner` of one value.
-    fn inner_piece(
+    pub(super) fn start_field(
         &self,
-        piece: &Piece<'_>,
-        (spec, render): (bool, &impl Fn(&Expr) -> Result<String, Failure>),
+        text: &str,
+        conversion: ruff_python_ast::ConversionFlag,
         out: &mut String,
     ) -> Result<(), Failure> {
-        match piece {
-            Piece::Text(text) => {
-                out.push_str(&self.text_piece(text, spec));
-                Ok(())
-            }
-            Piece::Value {
-                expr,
-                conversion,
-                spec: format_spec,
-                template,
-            } => {
-                let text = match template {
-                    Some(field) => fstring::interpolation_text(field, self.source).to_owned(),
-                    None => render(expr)?,
-                };
-                if legacy(self.minor) && text.contains('\\') {
-                    return Err(Failure::Invalid);
-                }
-                out.push('{');
-                out.push_str(if text.starts_with('{') { " " } else { "" });
-                out.push_str(&text);
-                let code = match conversion {
-                    ruff_python_ast::ConversionFlag::None => None,
-                    ruff_python_ast::ConversionFlag::Str => Some('s'),
-                    ruff_python_ast::ConversionFlag::Repr => Some('r'),
-                    ruff_python_ast::ConversionFlag::Ascii => Some('a'),
-                };
-                if let Some(code) = code {
-                    out.push('!');
-                    out.push(code);
-                }
-                if let Some(format_spec) = format_spec {
-                    out.push(':');
-                    self.spec_pieces(format_spec, render, out)?;
-                }
-                out.push('}');
-                Ok(())
-            }
+        if legacy(self.minor) && text.contains('\\') {
+            return Err(Failure::Invalid);
         }
-    }
-
-    fn spec_pieces(
-        &self,
-        pieces: &[Piece<'_>],
-        render: &impl Fn(&Expr) -> Result<String, Failure>,
-        out: &mut String,
-    ) -> Result<(), Failure> {
-        for piece in pieces {
-            self.inner_piece(piece, (true, render), out)?;
+        out.push('{');
+        out.push_str(if text.starts_with('{') { " " } else { "" });
+        out.push_str(text);
+        let code = match conversion {
+            ruff_python_ast::ConversionFlag::None => None,
+            ruff_python_ast::ConversionFlag::Str => Some('s'),
+            ruff_python_ast::ConversionFlag::Repr => Some('r'),
+            ruff_python_ast::ConversionFlag::Ascii => Some('a'),
+        };
+        if let Some(code) = code {
+            out.push('!');
+            out.push(code);
         }
         Ok(())
     }
 
     /// A text part: braces doubled, and from 3.12 on the escapes of a format spec.
-    fn text_piece(&self, text: &str, spec: bool) -> String {
+    pub(super) fn text_piece(&self, text: &str, spec: bool) -> String {
         let text = text.replace('{', "{{").replace('}', "}}");
         if spec && !legacy(self.minor) {
             text.replace('\\', "\\\\")

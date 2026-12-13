@@ -24,7 +24,8 @@ KEPT = 2  # the before and after workflow needs the current run and the one befo
 class _RescanTarget(Protocol):
     """Minimal server/session surface that `attach_rescan` wires."""
 
-    snapshot: Path
+    @property
+    def snapshot(self) -> Path: ...
 
     def set_rescan(
         self,

@@ -7,7 +7,7 @@
 use archkeel_store::Ingested;
 use serde_json::{json, Value};
 
-use super::super::{in_process, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
+use crate::dual_run::{linked_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
 
 fn ingested(change: impl FnOnce(&mut Value)) -> Ingested {
     let reply = crate::engine::tests::golden_reply_with(change);
@@ -28,15 +28,10 @@ fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
         git_head: None,
         dirty: None,
     };
-    let scanned = archkeel_collect::LanguagePrepared::prepare(
-        &identity,
-        None,
-        None::<&fn() -> std::time::Duration>,
-        false,
-    )
-    .unwrap()
-    .collect(None::<&fn() -> std::time::Duration>, false)
-    .unwrap();
+    let scanned = archkeel_collect::LanguagePrepared::prepare(&identity, None, None, false)
+        .unwrap()
+        .collect(None, false)
+        .unwrap();
     let mut reply = scanned.reply.reply().clone();
     let evidence = reply.facts.evidence.first().unwrap().id.as_str().to_owned();
     reply.facts.written_sites = Some(archkeel_facts::door::WrittenSites {
@@ -247,7 +242,7 @@ fn check_driver_sources(fixture: &std::path::Path, driver: &str) {
 #[test]
 fn the_in_process_trust_needs_the_profile_the_adapter_and_the_digest_of_this_build() {
     let trust = |profile, reply: &Ingested| {
-        in_process(profile, Default::default())("shop".to_owned(), Some(reply))
+        linked_trust(profile, Default::default(), "shop".to_owned(), Some(reply))
     };
     assert_eq!(
         trust("archkeel-typescript-imports", &ingested(ours)).gap,
@@ -300,10 +295,45 @@ fn the_in_process_trust_refuses_a_reply_of_another_profile_with_the_adapter_of_t
         foreign.reply().facts.adapter.name,
         "archkeel-typescript-imports"
     );
-    let gap = in_process("archkeel-typescript-imports", Default::default())(
+    let gap = linked_trust(
+        "archkeel-typescript-imports",
+        Default::default(),
         "shop".to_owned(),
         Some(&foreign),
     )
     .gap;
     assert!(gap.is_some_and(|gap| gap.starts_with(PRODUCER_NOT_VERIFIED)));
+}
+
+#[test]
+fn shell_and_linked_checks_use_the_same_pinned_library() {
+    const PYTHON: &str = "archkeel-python-analyzer";
+    for (version, key, distutils, missing) in [
+        ("3.11.0", "archkeel-python-analyzer@3.11", true, false),
+        ("3.12.0", "archkeel-python-analyzer@3.12", false, false),
+        ("3.12.0", PYTHON, false, false),
+        ("3.10.0", "archkeel-python-analyzer@3.10", false, true),
+    ] {
+        let reply = ingested(|value| {
+            ours(value);
+            let facts = &mut value["facts"];
+            facts["profile"] = json!(PYTHON);
+            facts["adapter"]["name"] = json!(PYTHON);
+            facts["runtime"]["name"] = json!("python");
+            facts["runtime"]["version"] = json!(version);
+            facts["validation"]["standard_library"] = json!(key);
+        });
+        let shell = crate::dual_run::stage_one_shell_trust("shop".into(), Some(&reply));
+        let linked = linked_trust(PYTHON, Default::default(), "shop".into(), Some(&reply));
+        for trust in [linked, shell] {
+            assert_eq!(trust.settings.standard("distutils"), distutils, "{key}");
+            assert!(trust.settings.standard("os"));
+            assert_eq!(trust.gap.is_some(), missing, "{key}");
+            assert_eq!(
+                trust.settings.producer() == archkeel_model::Producer::Trusted,
+                !missing,
+                "{key}"
+            );
+        }
+    }
 }

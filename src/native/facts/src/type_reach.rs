@@ -11,7 +11,7 @@ use std::path::PathBuf;
 pub const MAX_FEATURES: usize = 16;
 
 /// One Cargo configuration of the matrix that the facts cover.
-#[derive(Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
 pub enum Config {
     /// No feature flag.
     #[default]
@@ -30,7 +30,7 @@ pub enum Config {
 }
 
 /// One verified-input candidate from Cargo and the external compiler driver.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
 pub struct CompilerRun {
     /// The Cargo configuration used to build the units.
     pub config: Config,
@@ -41,7 +41,7 @@ pub struct CompilerRun {
 }
 
 /// One compiler analysis run and whether its unit list is complete.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
 pub struct AnalysisRun {
     /// The receipts of the run.
     pub run: CompilerRun,
@@ -50,7 +50,7 @@ pub struct AnalysisRun {
 }
 
 /// The compiler analysis configurations available for the indirect call inventory.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
 pub struct AnalysisReceipts {
     /// The observed analysis runs.
     pub runs: Vec<AnalysisRun>,
@@ -61,7 +61,7 @@ pub struct AnalysisReceipts {
 }
 
 /// Compiler receipt locations and the identity that each receipt must prove.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
 pub struct CompilerReceipts {
     /// The pinned compiler version and host.
     pub rustc: String,
@@ -202,7 +202,7 @@ closed! {
 }
 
 /// A compiler facts refusal that the collector can record as a gap.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FactsRefusal {
     /// The typed cause that the gap identity reads.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { fetchSearch, type Page } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
@@ -10,10 +10,10 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
   onOpen(item: StudioItem): void;
   onSelect(item: StudioItem): void;
 }) {
-  const disclosure = useRef<HTMLDetailsElement>(null);
+  const [disclosureOpen, setDisclosureOpen] = useState(false);
   function choose(action: (item: StudioItem) => void, item: StudioItem) {
     search(null);
-    if (disclosure.current) disclosure.current.open = false;
+    setDisclosureOpen(false);
     action(item);
   }
   const [wholeSnapshot, setWholeSnapshot] = useState(false);
@@ -45,7 +45,11 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
     if (typeof input === "string" && input.trim()) search({ text: input.trim(), previous: [] });
   }
 
-  return <details className="studio-structure-search" ref={disclosure}><summary>Search</summary>
+  return <details className="studio-structure-search" open={disclosureOpen}>
+    <summary onClick={event => {
+      event.preventDefault();
+      setDisclosureOpen(open => !open);
+    }}>Search</summary>
     <section className="studio-search" aria-label="Search">
     {parent && <label>Search in <select value={wholeSnapshot ? "snapshot" : "scope"}
       onChange={event => { setWholeSnapshot(event.currentTarget.value === "snapshot"); if (request) search({ text: request.text, previous: [] }); }}>

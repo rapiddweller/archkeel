@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 
 use archkeel_model::Producer;
 
-use super::{answer, stage_one_shell_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
+use super::answer;
+use crate::dual_run::{stage_one_shell_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
 use crate::engine::import_level::{import_level_contract, import_level_rule_count};
 use crate::engine::tests::{forbidden_contract, golden_reply, node_texts};
 

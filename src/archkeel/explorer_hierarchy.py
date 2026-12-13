@@ -6,10 +6,18 @@
 import json
 import sqlite3
 from collections import defaultdict
+from enum import Enum
 from pathlib import PurePosixPath
 
 from .explorer_layers import _layer_groups
-from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
+from .explorer_map_nodes import (
+    _map_node,
+    _MapLayout,
+    _MapNode,
+    _MapView,
+    _structural_kind,
+    _StructuralKind,
+)
 
 
 def _groups(
@@ -32,7 +40,7 @@ def _groups(
     owners: dict[str, list[tuple[_MapNode, PurePosixPath]]] = {}
     for item in items:
         path_text = item.get("path")
-        if item["kind"] == "module" and path_text is not None:
+        if item["kind"] is _StructuralKind.MODULE and path_text is not None:
             owners.setdefault(item["parent"], []).append((item, PurePosixPath(path_text).parent))
     for owner, modules in owners.items():
         paths = [path for _, path in modules]
@@ -46,13 +54,13 @@ def _groups(
             current = owner
             for index in range(len(common) + 1, len(path.parts) + 1):
                 folder = PurePosixPath(*path.parts[:index]).as_posix()
-                key = json.dumps(["directory", owner, folder], separators=(",", ":"))
+                key = json.dumps([_StructuralKind.DIRECTORY, owner, folder], separators=(",", ":"))
                 groups.setdefault(
                     key,
                     {
                         "id": key,
                         "name": path.parts[index - 1],
-                        "kind": "directory",
+                        "kind": _StructuralKind.DIRECTORY,
                         "parent": current,
                         "owner": owner,
                         "path": folder,
@@ -113,26 +121,30 @@ def _hierarchy_branch(
     def visit(key: str) -> None:
         for node in children.get(key, []):
             underneath = descendants(node["id"])
-            count = sum(child["kind"] == "module" for child in underneath)
+            count = sum(child["kind"] is _StructuralKind.MODULE for child in underneath)
             kind = node["kind"]
-            threshold = 20 if kind == "layer" else 12
+            threshold = 20 if kind is _StructuralKind.LAYER else 12
             collapsed = bool(underneath) and (
-                kind == "component"
-                or (collapse_packages and kind == "directory")
+                kind is _StructuralKind.COMPONENT
+                or (collapse_packages and kind is _StructuralKind.DIRECTORY)
                 or len(underneath) > threshold
                 or (forced is not None and node["id"] in forced)
             )
-            if kind in {"layer", "directory", "component"}:
+            if kind in {
+                _StructuralKind.LAYER,
+                _StructuralKind.DIRECTORY,
+                _StructuralKind.COMPONENT,
+            }:
                 node["module_count"] = count
             if not underneath or collapsed:
                 card = node.copy()
                 card["collapsed"] = collapsed
                 items.append(card)
-                if collapsed and kind in {"layer", "directory"}:
+                if collapsed and kind in {_StructuralKind.LAYER, _StructuralKind.DIRECTORY}:
                     aliases.extend(
                         (node["id"], child["id"])
                         for child in underneath
-                        if child["kind"] in {"component", "module"}
+                        if child["kind"] in {_StructuralKind.COMPONENT, _StructuralKind.MODULE}
                     )
             else:
                 groups.append(node)
@@ -173,19 +185,21 @@ def _grouped_branch(
     )
 
 
-def _scope_id(db: sqlite3.Connection, parent: str) -> tuple[str, str, str]:
+def _scope_id(db: sqlite3.Connection, parent: str) -> tuple[_StructuralKind, str, str]:
     if parent.startswith("["):
         identity: object = json.loads(parent)
         if (
             not isinstance(identity, list)
             or len(identity) != 3
             or not all(isinstance(value, str) for value in identity)
-            or identity[0] not in {"layer", "directory"}
         ):
             raise ValueError("unknown map parent")
-        kind, owner, name = identity
+        kind = _structural_kind(identity[0])
+        if kind is not _StructuralKind.LAYER and kind is not _StructuralKind.DIRECTORY:
+            raise ValueError("unknown map parent")
+        owner, name = identity[1:]
     else:
-        kind, owner, name = "component", parent, ""
+        kind, owner, name = _StructuralKind.COMPONENT, parent, ""
     if (
         owner != "system"
         and db.execute(
@@ -197,8 +211,8 @@ def _scope_id(db: sqlite3.Connection, parent: str) -> tuple[str, str, str]:
     return kind, owner, name
 
 
-def _scope_query(kind: str, owner: str, name: str) -> tuple[str, tuple[str, ...]]:
-    if kind == "directory":
+def _scope_query(kind: _StructuralKind, owner: str, name: str) -> tuple[str, tuple[str, ...]]:
+    if kind is _StructuralKind.DIRECTORY:
         path = PurePosixPath(name)
         if not name or path.is_absolute() or ".." in path.parts:
             raise ValueError("unknown map parent")
@@ -209,7 +223,7 @@ def _scope_query(kind: str, owner: str, name: str) -> tuple[str, tuple[str, ...]
             (owner, prefix, prefix),
         )
     params: tuple[str, ...]
-    if kind == "layer":
+    if kind is _StructuralKind.LAYER:
         seed = (
             "SELECT id FROM element WHERE parent=? AND kind='component' "
             "AND json_extract(body,'$.layer')=?"
@@ -256,12 +270,14 @@ def _bound_branch(
     for start in range(0, len(ordered), width):
         chunk = ordered[start : start + width]
         first, last = chunk[0], chunk[-1]
-        key = json.dumps(["file_group", root, first["id"], last["id"]], separators=(",", ":"))
+        key = json.dumps(
+            [_StructuralKind.FILE_GROUP, root, first["id"], last["id"]], separators=(",", ":")
+        )
         cards.append(
             {
                 "id": key,
                 "name": f"{first['name']} – {last['name']}",
-                "kind": "file_group",
+                "kind": _StructuralKind.FILE_GROUP,
                 "parent": parent,
                 "collapsed": True,
                 "module_count": sum(_module_count(item) for item in chunk),
@@ -275,7 +291,7 @@ def _bound_branch(
 
 
 def _module_count(item: _MapNode) -> int:
-    return 1 if item["kind"] == "module" else item.get("module_count") or 0
+    return 1 if item["kind"] is _StructuralKind.MODULE else item.get("module_count") or 0
 
 
 def _directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[_MapNode]:
@@ -294,12 +310,12 @@ def _directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[_M
     parent_id = owner
     for index in range(start, len(target.parts) + 1):
         prefix = PurePosixPath(*target.parts[:index]).as_posix()
-        key = json.dumps(["directory", owner, prefix], separators=(",", ":"))
+        key = json.dumps([_StructuralKind.DIRECTORY, owner, prefix], separators=(",", ":"))
         nodes.append(
             {
                 "id": key,
                 "name": target.parts[index - 1],
-                "kind": "directory",
+                "kind": _StructuralKind.DIRECTORY,
                 "parent": parent_id,
                 "owner": owner,
                 "path": prefix,
@@ -313,10 +329,10 @@ def _module_hierarchy(
     db: sqlite3.Connection,
     parent: str,
     *,
-    view: str = "hierarchy",
+    view: _MapView = _MapView.HIERARCHY,
 ) -> tuple[_MapLayout, list[tuple[str, str]]]:
     """Contents uses cursor paging. Only the hierarchy needs synthetic range nodes."""
-    collapse_packages = view == "contents"
+    collapse_packages = view is _MapView.CONTENTS
     narrowed = _range_scope(parent)
     root = narrowed[0] if narrowed else parent
     kind, owner, name = _scope_id(db, root)
@@ -325,18 +341,24 @@ def _module_hierarchy(
         _map_node(row[0])
         for row in db.execute("SELECT body FROM (" + base + ") ORDER BY id", params)
     ]
-    if kind != "component" and not scoped:
+    if kind is not _StructuralKind.COMPONENT and not scoped:
         raise ValueError("unknown map parent")
     parents = {item["parent"] for item in scoped}
     leaves = [node for node in scoped if node["id"] not in parents]
     nodes = [*_groups(db, owner, leaves, {}), *leaves]
-    if kind == "directory":
+    if kind is _StructuralKind.DIRECTORY:
         for node in nodes:
             if node["parent"] == owner:
                 node["parent"] = root
     items, groups, aliases = _grouped_branch(root, nodes, collapse_packages=collapse_packages)
     if collapse_packages:
-        items.sort(key=lambda item: (item["kind"] != "directory", item["name"].lower(), item["id"]))
+        items.sort(
+            key=lambda item: (
+                item["kind"] is not _StructuralKind.DIRECTORY,
+                item["name"].lower(),
+                item["id"],
+            )
+        )
     if narrowed:
         _, first, last = narrowed
         items = [item.copy() for item in items if first <= item["id"] <= last]
@@ -350,11 +372,11 @@ def _module_hierarchy(
     module_total = (
         sum(_module_count(item) for item in items)
         if narrowed
-        else sum(node["kind"] == "module" for node in scoped)
+        else sum(node["kind"] is _StructuralKind.MODULE for node in scoped)
     )
-    if view == "hierarchy":
+    if view is _MapView.HIERARCHY:
         items, aliases = _bound_branch(root, parent, items, aliases)
-        if items and items[0]["kind"] == "file_group":
+        if items and items[0]["kind"] is _StructuralKind.FILE_GROUP:
             groups = []
     return {
         "parent": parent,
@@ -375,7 +397,11 @@ def _scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tup
     params: tuple[str, ...]
     if _range_scope(parent) is not None:
         layout, aliases = _module_hierarchy(db, parent)
-        seeds = [item["id"] for item in layout["items"] if item["kind"] in {"module", "component"}]
+        seeds = [
+            item["id"]
+            for item in layout["items"]
+            if item["kind"] in {_StructuralKind.MODULE, _StructuralKind.COMPONENT}
+        ]
         seeds.extend(member for _, member in aliases)
         base = (
             "WITH RECURSIVE scope(id) AS (SELECT value FROM json_each(?) UNION "
@@ -394,13 +420,18 @@ def _scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tup
     return where, [*params, text, text]
 
 
-def _element_status(db: sqlite3.Connection, element: str) -> str:
+class _ElementStatus(Enum):
+    KNOWN = "known"
+    UNKNOWN = "unknown"
+
+
+def _element_status(db: sqlite3.Connection, element: str) -> _ElementStatus:
     if element == "system" or db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone():
-        return "known"
+        return _ElementStatus.KNOWN
     if element.startswith("["):
         try:
             _module_hierarchy(db, element)
         except ValueError:
-            return "unknown"
-        return "known"
-    return "unknown"
+            return _ElementStatus.UNKNOWN
+        return _ElementStatus.KNOWN
+    return _ElementStatus.UNKNOWN

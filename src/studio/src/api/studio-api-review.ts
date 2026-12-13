@@ -131,7 +131,9 @@ export function decodeReviewResponse(value: unknown): ReviewResponse {
   const cond = isRecord(value.condition_counts) ? value.condition_counts : null;
   const counts = isRecord(value.counts) ? value.counts : null;
   const boundary = value.component_boundary;
-  if (!cond || !(["covered", "uncovered", "planned_unobserved", "undecided"] as const).every(k => isCount(cond[k])) ||
+  if ((value.import_observations !== undefined && !isCount(value.import_observations)) ||
+      (value.imports_only !== undefined && typeof value.imports_only !== "boolean") ||
+      !cond || !(["covered", "uncovered", "planned_unobserved", "undecided"] as const).every(k => isCount(cond[k])) ||
       !counts || !isCount(counts.drawn_relationships) ||
       !(counts.underlying_sites === null || isCount(counts.underlying_sites)) ||
       !isCount(counts.omitted_relationships) ||
@@ -177,6 +179,7 @@ export interface ReviewQueryArgs {
   readonly component?: string;
   readonly direction?: "" | "both" | "in" | "out";
   readonly scope_only?: boolean;
+  readonly imports_only?: boolean;
   readonly cursor?: string;
   readonly limit?: number;
 }
@@ -188,6 +191,7 @@ export async function fetchReview(args: ReviewQueryArgs): Promise<ReviewResponse
   if (args.provider) query.set("provider", args.provider);
   if (args.component) query.set("component", args.component);
   if (args.direction) query.set("direction", args.direction);
+  if (args.imports_only) query.set("imports_only", "true");
   if (args.scope_only !== undefined) query.set("scope_only", args.scope_only ? "true" : "false");
   if (args.cursor) query.set("cursor", args.cursor);
   if (args.limit !== undefined) query.set("limit", String(args.limit));

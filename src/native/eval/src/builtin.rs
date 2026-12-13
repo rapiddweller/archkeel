@@ -127,7 +127,7 @@ pub(crate) fn windows_accepted(
                 .iter()
                 .filter_map(|window| approvals.get(&window.id)),
         )
-        .with_declared(|| crate::premises::page_load(model).into_iter().collect());
+        .with_declared(crate::premises::page_load(model).into_iter().collect());
     result.add_holds(holds.into_iter().chain(test_scope.cloned()));
     Inventory {
         result,

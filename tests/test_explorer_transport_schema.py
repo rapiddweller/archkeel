@@ -12,7 +12,7 @@ import jsonschema
 import pytest
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_map_nodes import _STRUCTURAL_KINDS, _MapNode
+from archkeel.explorer_map_nodes import _MapNode, _StructuralKind
 from archkeel.explorer_map_relations import _ScopedEdge
 from archkeel.explorer_queries import populate, query
 
@@ -27,6 +27,8 @@ REMOVED = {
     "component", "evidence_id", "exact_modules", "ownership", "packages", "part_candidates",
     "planned_public", "provenance",
 }  # fmt: skip
+
+STRUCTURAL_KINDS = frozenset(kind.value for kind in _StructuralKind)
 
 
 def _topology() -> dict:
@@ -121,14 +123,14 @@ def test_the_schema_is_valid_and_the_real_replies_match_it(tmp_path: Path) -> No
     for name, reply in replies.items():
         assert _errors(reply) == [], name
     kinds = {item["kind"] for reply in replies.values() for item in reply["items"]}
-    assert "function" in kinds and kinds & set(_STRUCTURAL_KINDS)
+    assert "function" in kinds and kinds & STRUCTURAL_KINDS
     assert any(edge["kind"] == "requires" for r in replies.values() for edge in r["edges"])
 
 
 def test_a_structural_node_or_edge_never_carries_a_removed_key(tmp_path: Path) -> None:
     for reply in _replies(tmp_path).values():
         for node in (n for key in ("items", "groups", "stubs", "scope_chain") for n in reply[key]):
-            if node["kind"] in _STRUCTURAL_KINDS:
+            if node["kind"] in STRUCTURAL_KINDS:
                 assert not REMOVED & node.keys(), node["id"]
         for edge in reply["edges"]:
             assert not REMOVED & edge.keys(), edge["id"]
@@ -140,7 +142,7 @@ def test_the_declared_keys_of_the_python_types_equal_the_schema() -> None:
         schema = definitions[name]
         assert set(typed.__annotations__) == set(schema["properties"]), name
         assert typed.__required_keys__ == set(schema["required"]), name
-    assert set(definitions["MapItem"]["properties"]["kind"]["enum"]) == set(_STRUCTURAL_KINDS)
+    assert set(definitions["MapItem"]["properties"]["kind"]["enum"]) == STRUCTURAL_KINDS
 
 
 @pytest.mark.parametrize(
@@ -176,7 +178,7 @@ def test_null_and_absent_are_different_things(tmp_path: Path) -> None:
 
 def test_a_symbol_reply_with_a_non_string_kind_is_rejected(tmp_path: Path) -> None:
     reply = copy.deepcopy(_replies(tmp_path)["symbols"])
-    symbols = [item for item in reply["items"] if item["kind"] not in _STRUCTURAL_KINDS]
+    symbols = [item for item in reply["items"] if item["kind"] not in STRUCTURAL_KINDS]
     assert symbols and _errors(reply) == []
     symbols[0]["kind"] = 5  # `not: enum` alone accepts it, and the generated type is an object
     assert _errors(reply)

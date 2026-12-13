@@ -22,7 +22,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, stable_key, test_features.",
+      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features. The architect added only OperationAnchor.of, RuntimeSite.exact and RuntimeSiteKind.RustDispatch for generic callback evidence.",
       "through": [
         "public.inventory_written",
         "public.matrix",
@@ -30,10 +30,9 @@
         "public.package_of",
         "public.sha256_hex",
         "public.stable_id",
-        "public.stable_key",
         "public.test_features"
       ],
-      "decided_by": "agent",
+      "decided_by": "architect",
       "uses": [
         {
           "type": "AttributeDeclaration",
@@ -172,6 +171,24 @@
           "members": []
         },
         {
+          "type": "OperationAnchor",
+          "members": [
+            "of"
+          ]
+        },
+        {
+          "type": "RuntimeSite",
+          "members": [
+            "exact"
+          ]
+        },
+        {
+          "type": "RuntimeSiteKind",
+          "members": [
+            "RustDispatch"
+          ]
+        },
+        {
           "type": "RustRequest",
           "members": []
         },
@@ -219,7 +236,7 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "rust reads the scanned snapshot only through the snapshot reader: basename, dirname, is_outside, join, normpath, within.",
+      "rationale": "Rust reads paths through the snapshot reader. The architect added only input_digest to the existing agent grant. Rust uses it after a successful read to verify compiler receipts and call evidence.",
       "through": [
         "public.basename",
         "public.dirname",
@@ -228,12 +245,13 @@
         "public.normpath",
         "public.within"
       ],
-      "decided_by": "agent",
+      "decided_by": "architect",
       "uses": [
         {
           "type": "Snapshot",
           "members": [
             "entries",
+            "input_digest",
             "is_dir",
             "is_file",
             "new",

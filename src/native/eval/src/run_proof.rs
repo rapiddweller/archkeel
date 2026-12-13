@@ -15,8 +15,6 @@ use archkeel_contract::head_of;
 use archkeel_model::{Model, Reason};
 
 use crate::decide::RuleResult;
-#[cfg(test)]
-use crate::verdict::Decision;
 
 /// A PASS of a whole run. It names the serial of each model whose run proof it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,39 +41,33 @@ pub enum RunGap {
 }
 
 #[cfg(test)]
-pub(crate) fn run_proof(model: &Model, decisions: &[&Decision]) -> Result<u64, RunGap> {
-    crate::scope_order::run(model).map_err(RunGap::Scope)?;
-    rule_proof(model, decisions, |d, m, id| d.passes(m, id))
-}
-
-fn rule_proof<T>(
+pub(crate) fn run_proof<'r>(
     model: &Model,
-    items: &[&T],
-    passes: impl Fn(&T, &Model, &str) -> bool,
-) -> Result<u64, RunGap> {
-    let rules: Vec<_> = crate::construct_match::rules(model)
-        .map(|r| head_of(r).id().as_text())
-        .collect();
-    let ids = || rules.iter().copied();
-    if let Some(index) = items
-        .iter()
-        .position(|item| !ids().any(|id| passes(item, model, id)))
-    {
-        return Err(RunGap::NotPass(index));
-    }
-    if let Some(id) = ids().find(|id| !items.iter().any(|item| passes(item, model, id))) {
-        return Err(RunGap::Rule(id.to_owned()));
-    }
-    Ok(model.serial())
+    results: impl IntoIterator<Item = &'r RuleResult>,
+) -> Result<RunPass, RunGap> {
+    crate::scope_order::run(model).map_err(RunGap::Scope)?;
+    pass_run(model, results)
 }
 
 pub(crate) fn pass_run<'r>(
     model: &Model,
     results: impl IntoIterator<Item = &'r RuleResult>,
 ) -> Result<RunPass, RunGap> {
-    let collected: Vec<&RuleResult> = results.into_iter().collect();
-    let serial = rule_proof(model, &collected, |result, m, id| result.passes(m, id))?;
+    let items: Vec<_> = results.into_iter().collect();
+    let rules: Vec<_> = crate::construct_match::rules(model)
+        .map(|r| head_of(r).id().as_text())
+        .collect();
+    let ids = || rules.iter().copied();
+    if let Some(index) = items
+        .iter()
+        .position(|item| !ids().any(|id| item.passes(model, id)))
+    {
+        return Err(RunGap::NotPass(index));
+    }
+    if let Some(id) = ids().find(|id| !items.iter().any(|item| item.passes(model, id))) {
+        return Err(RunGap::Rule(id.to_owned()));
+    }
     Ok(RunPass {
-        serials: vec![serial],
+        serials: vec![model.serial()],
     })
 }

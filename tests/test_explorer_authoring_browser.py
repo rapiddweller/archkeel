@@ -20,7 +20,7 @@ from explorer_authoring import git_diff, git_diff_files, studio_editor
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
 from archkeel import explorer_mcp
-from archkeel.cli.core_contract import apply_edit, read_revision, read_tree
+from archkeel.cli.core_contract import _read_revision, apply_edit, read_tree
 
 B = "src/app/b/.archkeel.json"
 A = "src/app/a/.archkeel.json"
@@ -60,7 +60,7 @@ def test_an_inspector_edit_of_a_component_is_saved_to_the_tree_and_reloaded(
             again.fill("ce-component", "b")
             assert "Hold the value." in again.text("ce-responsibilities")
             shown = again.text("ce-revision")
-        assert read_revision(scan.root, release_core)[:12] in shown
+        assert _read_revision(scan.root, release_core)[:12] in shown
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -124,7 +124,7 @@ def test_a_stale_revision_shows_the_conflict_and_the_current_revision_and_keeps_
             editor.fill("ce-resp-text", "Studio edit.")
             editor.press("ce-resp-add")
             # Another writer moves the Contract first, from the revision that Studio loaded.
-            loaded = read_revision(scan.root, release_core)
+            loaded = _read_revision(scan.root, release_core)
             other = {"op": "add_responsibility", "component": "b", "text": "Other writer."}
             moved = apply_edit(scan.root, release_core, loaded, other)
             assert moved.applied
@@ -237,7 +237,7 @@ def test_a_lost_answer_after_the_writer_ran_reads_the_disk_and_never_claims_save
                 "document.querySelector('.design-review').innerText"
             )
             assert editor.page.evaluate("document.getElementById('ce-save').disabled")
-            assert read_revision(scan.root, release_core)[:12] in shown
+            assert _read_revision(scan.root, release_core)[:12] in shown
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -293,7 +293,7 @@ def test_a_saved_edit_makes_the_old_result_historical_and_the_new_one_a_draft_of
             assert "not established by ArchKeel" in ed.text("verification-draft")
             assert "authorized." not in ed.text("verification-draft").replace("not authorized.", "")
             # The revision of the editor is the one that the command line reads.
-            assert read_revision(scan.root, release_core)[:12] in ed.text("ce-revision")
+            assert _read_revision(scan.root, release_core)[:12] in ed.text("ce-revision")
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -380,4 +380,4 @@ def test_a_child_edit_and_a_rescan_show_the_full_revision_that_the_cli_and_mcp_r
 
             explorer_mcp._contract_tools(Server(), scan.root, mode="live_part")
             assert registered["contract_revision"]()["revision"] == tree["revision"]
-            assert read_revision(scan.root, release_core) == tree["revision"]
+            assert _read_revision(scan.root, release_core) == tree["revision"]

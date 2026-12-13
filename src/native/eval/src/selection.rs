@@ -22,24 +22,8 @@ pub(crate) fn source_has_modules(graph: &Graph, source: &str) -> bool {
         .any(|(_, module)| in_scope(module.name(), source))
 }
 
-/// The modules that one side of a dependency rule selects (`ModuleSelection`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Selection<'c> {
-    packages: Vec<&'c str>,
-    exact: Vec<&'c str>,
-}
+pub(crate) use archkeel_model::ModuleSelection as Selection;
 
-impl<'c> Selection<'c> {
-    /// True when the side selects `module` (`module_in_ownership`).
-    pub(crate) fn matches(&self, module: &str) -> bool {
-        self.exact.contains(&module) || self.packages.iter().any(|p| in_scope(module, p))
-    }
-}
-
-/// The source and the target side of a `forbidden_dependency` rule (`forbidden_dependency_scopes`,
-/// `DependencySelector.select`): a whole-package module ban whose source and target each name a
-/// package of exactly one component selects the whole ordered component pair; any other rule
-/// selects its own names. The subject check and the matcher read the same sides.
 /// The two sides of a forbidden dependency, by the selectors that the rule states.
 pub(crate) fn dependency_sides(rule: &ForbiddenDependency) -> [Selection<'_>; 2] {
     [
@@ -50,14 +34,8 @@ pub(crate) fn dependency_sides(rule: &ForbiddenDependency) -> [Selection<'_>; 2]
 
 fn literal(name: &str, mode: SelectorMatch) -> Selection<'_> {
     match mode {
-        SelectorMatch::Exact => Selection {
-            packages: Vec::new(),
-            exact: vec![name],
-        },
-        SelectorMatch::Prefix => Selection {
-            packages: vec![name],
-            exact: Vec::new(),
-        },
+        SelectorMatch::Exact => Selection::Exact(name),
+        SelectorMatch::Prefix => Selection::Prefix(name),
     }
 }
 
@@ -89,33 +67,31 @@ pub(crate) struct UnusedAllowance {
     pub entry: String,
 }
 
-/// Each entry of `field` that `used` does not accept.
-pub(crate) fn unused_entries(
+/// Keep the contract position even when earlier entries matched.
+pub(crate) fn unused_entries<'a>(
     field: &'static str,
-    entries: &[Selector],
-    used: impl Fn(&str) -> bool,
-) -> Vec<UnusedAllowance> {
-    let rows = entries.iter().enumerate();
-    let unused = rows.filter(|(_, entry)| !used(entry.as_text()));
-    let entry = |(index, entry): (usize, &Selector)| UnusedAllowance {
+    entries: impl Iterator<Item = (usize, &'a Selector)> + 'a,
+) -> impl Iterator<Item = UnusedAllowance> + 'a {
+    entries.map(move |(index, entry)| UnusedAllowance {
         field,
         index,
         entry: entry.as_text().to_owned(),
-    };
-    unused.map(entry).collect()
+    })
 }
 
-/// Both entry fields of a rule against the modules of its subjects: `allowed_sources` by scope,
-/// `exact_sources` by name. `hidden` names an entry that a gap of the scan can use.
-pub(crate) fn unused_by_module(
-    allowed: &[Selector],
-    exact: &[Selector],
-    modules: &[&str],
-    hidden: impl Fn(&str) -> bool,
-) -> Vec<UnusedAllowance> {
-    let by_scope = |entry: &str| hidden(entry) || modules.iter().any(|m| in_scope(m, entry));
-    let by_name = |entry: &str| hidden(entry) || modules.contains(&entry);
-    let mut found = unused_entries("allowed_sources", allowed, by_scope);
-    found.extend(unused_entries("exact_sources", exact, by_name));
-    found
+/// Candidates with no observed subject. Each rule checks its own gaps.
+pub(crate) fn unused_by_module<'a>(
+    allowed: &'a [Selector],
+    exact: &'a [Selector],
+    modules: &'a [&str],
+) -> impl Iterator<Item = UnusedAllowance> + 'a {
+    let scopes = allowed
+        .iter()
+        .enumerate()
+        .filter(move |(_, entry)| !modules.iter().any(|m| in_scope(m, entry.as_text())));
+    let names = exact
+        .iter()
+        .enumerate()
+        .filter(move |(_, entry)| !modules.contains(&entry.as_text()));
+    unused_entries("allowed_sources", scopes).chain(unused_entries("exact_sources", names))
 }

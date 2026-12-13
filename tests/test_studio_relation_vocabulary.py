@@ -50,9 +50,16 @@ def _literal(node: ast.expr | None, where: str) -> str | None:
 
 
 def python_kinds(source: str) -> set[str]:
-    """The kind of each section tuple (section, kind, scope, rows), and the inferred receiver."""
+    """Read the closed relation kind vocabulary and reject unsupported literal forms."""
     kinds: set[str] = set()
     for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ClassDef) and node.name == "_RelationKind":
+            for member in node.body:
+                if isinstance(member, ast.Assign):
+                    value = _str(member.value)
+                    if value is None:
+                        raise CannotRead("cannot read this form of a relation kind")
+                    kinds.add(value)
         if isinstance(node, ast.Tuple) and len(node.elts) == 4 and _str(node.elts[0]) is not None:
             scope = node.elts[2]
             if _str(scope) is not None or (isinstance(scope, ast.Constant) and scope.value is None):
@@ -61,6 +68,11 @@ def python_kinds(source: str) -> set[str]:
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "relation_kind" for t in node.targets
         ):
+            if (
+                isinstance(node.value, ast.Attribute)
+                and ast.unparse(node.value.value) == "_RelationKind"
+            ):
+                continue
             if (kind := _literal(node.value, "relation_kind")) is not None:
                 kinds.add(kind)
     return kinds
@@ -251,7 +263,7 @@ def rust_import_resolutions(explorer: str) -> set[str]:
 
 
 def publisher_kinds() -> set[str]:
-    return python_kinds(_text("src/archkeel/explorer_queries.py"))
+    return python_kinds(_text("src/archkeel/explorer_relation_publish.py"))
 
 
 def publisher_resolutions() -> set[str]:
@@ -259,7 +271,8 @@ def publisher_resolutions() -> set[str]:
         rust_status(_text("src/native/facts/src/vocab.rs"))
         | rust_import_resolutions(_text("src/native/report/src/explorer.rs"))
         | python_resolutions(
-            _text("src/archkeel/explorer_records.py"), _text("src/archkeel/explorer_queries.py")
+            _text("src/archkeel/explorer_records.py"),
+            _text("src/archkeel/explorer_relation_publish.py"),
         )
     )
 

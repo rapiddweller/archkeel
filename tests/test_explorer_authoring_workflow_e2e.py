@@ -31,7 +31,7 @@ from test_explorer_verification_view_browser import _explore_scan
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_only
-from archkeel.cli.core_contract import read_revision, read_tree
+from archkeel.cli.core_contract import _read_revision, read_tree
 
 FIXTURE = Path(__file__).parents[1] / "fixtures/R-authoring"
 ROOT_NODE = ".archkeel.json"
@@ -141,7 +141,7 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
     assert need["component"] == "base-crate" and need["through"] == ["api.make"]
 
     # 7. The CLI and MCP read the same revision as Studio showed.
-    from_cli = read_revision(root, release_core)
+    from_cli = _read_revision(root, release_core)
     registered: dict[str, object] = {}
 
     class Server:

@@ -74,18 +74,11 @@ impl<'a> Records<'a> {
     /// A form that can hide a site of `construct`. The first one of each construct in a module
     /// is a record: the model reads it as a module in which the absence is not proven (#1537).
     pub(super) fn hide(&mut self, construct: Construct, node: &impl Ranged) {
-        self.hide_one(construct, node);
-    }
-
-    fn hide_one(&mut self, construct: Construct, node: &impl Ranged) {
         if Construct::PER_MODULE.contains(&construct)
             && self.support.of(construct) == Seen::Supported
         {
-            let place = self.module.location(node);
-            let evidence = self.module.evidence(self.evidence, node);
             self.record(
-                place,
-                evidence,
+                node,
                 &format!("unseen_form_{}", construct.word()),
                 "unseen_form",
                 ConstructFact::UnseenForm(PlainConstructData {
@@ -98,19 +91,11 @@ impl<'a> Records<'a> {
         self.support.downgrade(construct);
     }
 
-    pub(super) fn call_signal(
-        &mut self,
-        expr: &Expr,
-        func: &Expr,
-        kind: &str,
-        name: &str,
-        signal: Signal,
-        fact: impl Fn(SignalData) -> SignalFact,
-    ) {
+    pub(super) fn call_data(&self, func: &Expr, signal: Signal) -> SignalData {
         let mut data = self.signal_data(signal, None);
         data.expression =
             Some(self.module.text()[func.start().to_usize()..func.end().to_usize()].to_owned());
-        self.signal(expr, kind, name, fact(data));
+        data
     }
 
     pub(super) fn getattr(&mut self, node: &impl Ranged) {
@@ -144,16 +129,17 @@ impl<'a> Records<'a> {
         self.signals.push(record);
     }
 
-    pub(super) fn construct(
-        &mut self,
-        node: &impl Ranged,
-        kind: &str,
-        name: &str,
-        fact: impl Fn(ConstructData) -> ConstructFact,
-    ) {
-        let place = self.module.location(node);
-        let evidence = self.module.evidence(self.evidence, node);
-        self.record(place, evidence, kind, name, fact(self.data(name)));
+    pub(super) fn dunder_dict(&mut self, node: &impl Ranged) {
+        let name = Construct::DunderDict.word();
+        self.record(
+            node,
+            name,
+            name,
+            ConstructFact::DunderDict(PlainConstructData {
+                construct: name.to_owned(),
+                owner: self.owner.clone(),
+            }),
+        );
     }
 
     pub(super) fn data(&self, name: &str) -> ConstructData {
@@ -167,12 +153,13 @@ impl<'a> Records<'a> {
 
     pub(super) fn record(
         &mut self,
-        place: Location,
-        evidence: String,
+        node: &impl Ranged,
         kind: &str,
         name: &str,
         data: ConstructFact,
     ) {
+        let place = self.module.location(node);
+        let evidence = self.module.evidence(self.evidence, node);
         let id = self.site_id("CONSTRUCT", &place, kind);
         let record = self.make(id, evidence, name, Area::Constructs, data);
         self.records.push(record);

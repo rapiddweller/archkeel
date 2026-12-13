@@ -17,7 +17,7 @@ from explorer_authoring import git_diff_files, studio_editor
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
 from archkeel import explorer_mcp
-from archkeel.cli.core_contract import read_revision
+from archkeel.cli.core_contract import _read_revision
 
 A = "src/app/a/.archkeel.json"
 B = "src/app/b/.archkeel.json"
@@ -149,7 +149,7 @@ def test_a_new_component_with_an_interface_and_a_dependency_is_one_revision_for_
             assert need["component"] == "c" and need["through"] == ["ports.ping"]
             shown = editor.text("ce-revision")
         # The same revision through the command line and through MCP.
-        from_cli = read_revision(scan.root, release_core)
+        from_cli = _read_revision(scan.root, release_core)
         registered: dict[str, object] = {}
 
         class Server:

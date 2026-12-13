@@ -61,26 +61,13 @@ fn an_explicit_imported_standard_type_resolves_once_without_changing_layout() {
     contract["types"] =
         json!([{"kind":"external","name":"PythonRandom","reference":"random:Random"}]);
     let referenced = scan(&contract);
-    assert_eq!(referenced["rules"]["ENGINE-LAYOUT"][1], "PASS");
-    let gaps = referenced["gaps"].as_array().unwrap();
-    assert_eq!(gaps.len(), 1, "{gaps:?}");
-    assert!(gaps[0]["subject"]
-        .as_str()
-        .unwrap()
-        .contains("S8 member conformity"));
-    assert_eq!(referenced["status"], "UNKNOWN");
+    assert_reference_gaps(&referenced);
     contract["rules"].as_array_mut().unwrap().push(json!({
         "id":"REQ", "kind":"complete_requires", "rationale":"Only grant the ports in use.",
         "decided_by":"architect", "provenance":["README.md"]
     }));
     let checked = scan(&contract);
-    assert_eq!(
-        checked["rules"]["REQ"][1], "PASS",
-        "{}",
-        checked["rule_holds"]
-    );
-    assert_eq!(checked["gaps"], json!([]));
-    assert_eq!(checked["status"], "PASS");
+    assert_checked_reference(&checked);
     fs::write(root.join("example/engine/extra.py"), "VALUE = True\n").unwrap();
     let extra = scan(&contract);
     assert_eq!(extra["rules"]["ENGINE-LAYOUT"][1], "FAIL", "{extra}");
@@ -98,6 +85,27 @@ fn an_explicit_imported_standard_type_resolves_once_without_changing_layout() {
     contract["rules"][0]["allowed_children"] = json!(["foreign.engine.worker"]);
     let outside = scan(&contract);
     assert_eq!(outside["rules"]["ENGINE-LAYOUT"][1], "UNKNOWN", "{outside}");
+}
+
+fn assert_reference_gaps(referenced: &Value) {
+    assert_eq!(referenced["rules"]["ENGINE-LAYOUT"][1], "PASS");
+    let gaps = referenced["gaps"].as_array().unwrap();
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert!(gaps[0]["subject"]
+        .as_str()
+        .unwrap()
+        .contains("S8 member conformity"));
+    assert_eq!(referenced["status"], "UNKNOWN");
+}
+
+fn assert_checked_reference(checked: &Value) {
+    assert_eq!(
+        checked["rules"]["REQ"][1], "PASS",
+        "{}",
+        checked["rule_holds"]
+    );
+    assert_eq!(checked["gaps"], json!([]));
+    assert_eq!(checked["status"], "PASS");
 }
 
 #[test]

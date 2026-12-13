@@ -136,13 +136,13 @@ pub(super) fn identity(root: &str) -> Identity<'_> {
 }
 
 pub(super) fn scan(identity: &Identity<'_>, budget: u64) -> Result<Scanned, Refusal> {
-    scan_with_options(identity, budget, None::<&fn() -> Duration>, false)
+    scan_with_options(identity, budget, None, false)
 }
 
 fn scan_with_options(
     identity: &Identity<'_>,
     budget: u64,
-    clock: Option<&impl Fn() -> Duration>,
+    clock: Option<&PhaseClock>,
     explorer: bool,
 ) -> Result<Scanned, Refusal> {
     LanguagePrepared::prepare(identity, Some(budget), clock, explorer)
@@ -225,11 +225,7 @@ fn language_reply_must_name_and_stay_within_the_requested_scope() {
     let mut alternate = reply.clone();
     alternate.facts.source.scope = vec!["other/**".to_owned()];
     let error = Prepared::new(request.clone())
-        .collect(
-            None::<&fn() -> Duration>,
-            move |_| Ok(alternate),
-            |_| Ok(()),
-        )
+        .collect(None, move |_| Ok(alternate), |_| Ok(()))
         .err()
         .expect("another scope must be refused");
     assert!(error.reason.contains("scope"));
@@ -243,11 +239,7 @@ fn language_reply_must_name_and_stay_within_the_requested_scope() {
     site.file = "outside-resolution.json".to_owned();
     resolution.facts.evidence.push(site);
     Prepared::new(request.clone())
-        .collect(
-            None::<&fn() -> Duration>,
-            move |_| Ok(resolution),
-            |_| Ok(()),
-        )
+        .collect(None, move |_| Ok(resolution), |_| Ok(()))
         .expect("language resolution evidence outside the roots remains valid");
     let mut outside = reply;
     outside
@@ -256,7 +248,7 @@ fn language_reply_must_name_and_stay_within_the_requested_scope() {
         .selected_files
         .push("other/file.ts".to_owned());
     let error = Prepared::new(request)
-        .collect(None::<&fn() -> Duration>, move |_| Ok(outside), |_| Ok(()))
+        .collect(None, move |_| Ok(outside), |_| Ok(()))
         .err()
         .expect("an outside selected file must be refused");
     assert!(error.reason.contains("scope"));
@@ -269,7 +261,7 @@ fn discovery_collects_when_the_configured_contract_is_missing() {
     let root = repository("H-typescript");
     fs::remove_file(root.join(".archkeel.json")).unwrap();
     let input = identity(root.to_str().unwrap());
-    let clock = None::<&fn() -> Duration>;
+    let clock = None;
     assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
     let scanned = LanguagePrepared::prepare(&input, None, clock, true)
         .unwrap()
@@ -465,13 +457,8 @@ fn explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_
         let scans: Vec<_> = [false, true]
             .into_iter()
             .map(|explorer| {
-                scan_with_options(
-                    &identity(root.to_str().unwrap()),
-                    1 << 26,
-                    None::<&fn() -> Duration>,
-                    explorer,
-                )
-                .unwrap()
+                scan_with_options(&identity(root.to_str().unwrap()), 1 << 26, None, explorer)
+                    .unwrap()
             })
             .collect();
         for scanned in &scans {

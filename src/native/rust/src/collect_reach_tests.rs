@@ -55,7 +55,7 @@ fn typed_source(
         resolver: RustSettings::default(),
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
-    crate::collect::collect_with(&request, provenance, None, |_, _| announce)
+    super::collect_with(&request, provenance, None, |_, _| announce)
         .typed(Version::V8)
         .unwrap()
 }

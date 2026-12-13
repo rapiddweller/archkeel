@@ -51,7 +51,7 @@ impl CheckedBodies {
         let (header, body) = split(text)?;
         let digest = sha256_hex(body.as_bytes());
         if !self.0.contains(&digest) {
-            if !decode(body, drop)? {
+            if !decode(body, None)? {
                 return None;
             }
             self.0.insert(digest);
@@ -68,11 +68,11 @@ fn split(text: &str) -> Option<(Value, &str)> {
 pub(super) fn load(text: &str) -> Option<(Value, Vec<Value>, bool)> {
     let (header, body) = split(text)?;
     let mut records = Vec::new();
-    let complete = decode(body, |row| records.push(row))?;
+    let complete = decode(body, Some(&mut records))?;
     Some((header, records, complete))
 }
 
-fn decode(body: &str, mut emit: impl FnMut(Value)) -> Option<bool> {
+fn decode(body: &str, mut records: Option<&mut Vec<Value>>) -> Option<bool> {
     let mut lines = body.lines();
     let end: Value = serde_json::from_str(lines.next_back()?).ok()?;
     let table: Value = serde_json::from_str(lines.next()?).ok()?;
@@ -96,7 +96,9 @@ fn decode(body: &str, mut emit: impl FnMut(Value)) -> Option<bool> {
                 Some(record)
             });
         if let Some(record) = record {
-            emit(record);
+            if let Some(rows) = &mut records {
+                rows.push(record);
+            }
         } else {
             complete = false;
         }
@@ -201,6 +203,7 @@ mod tests {
         );
         let (_, rows, complete) = load(text).unwrap();
         assert!(!complete);
+        assert!(CheckedBodies::default().header(text).is_none());
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[1]["callbacks"], serde_json::json!([[0, "dyn Fn()"]]));
     }

@@ -381,26 +381,16 @@ impl Model {
 
     /// Resolve an import's semantic target module for intra-crate Rust module-cycle analysis,
     /// omitting pure parent-to-child facade re-exports whose complete route proves containment.
-    pub fn semantic_target<'a>(
-        &self,
-        import: &'a crate::imports::Import,
-        known_modules: impl Fn(&str) -> bool,
-    ) -> Option<&'a str> {
+    pub fn semantic_target<'a>(&self, import: &'a crate::imports::Import) -> Option<&'a str> {
         let is_facade = self
             .graph
             .analysis_of(import.source_module())
             .is_some_and(|analysis| analysis.static_facade_reexports);
-        let package_of = |name: &str| {
-            self.graph
-                .module_rows()
-                .find(|(_, row)| row.name() == name)
-                .map(|(_, row)| row.package())
-        };
-        crate::edges::semantic_target(import, known_modules, is_facade, |a, b| {
-            package_of(a)
-                .zip(package_of(b))
-                .is_some_and(|(pa, pb)| pa == pb)
-        })
+        crate::edges::semantic_target(
+            import,
+            is_facade,
+            crate::edges::ModulePackages::Rows(self.graph.modules()),
+        )
     }
 
     /// Group observed local imports by the owners of their source and resolved target.

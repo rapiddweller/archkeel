@@ -11,7 +11,7 @@ use serde::Serialize;
 use super::limits::{MAX_CYCLES, MAX_EVIDENCE, MAX_STEPS};
 
 /// One step of a cycle path.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 struct Step {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     possible: bool,
@@ -29,7 +29,7 @@ struct Step {
 }
 
 /// One possible import that a declaration supplies to a cycle step.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 struct DeclaredEdge {
     declaration: String,
     source: String,
@@ -37,7 +37,7 @@ struct DeclaredEdge {
 }
 
 /// One cycle: its members and one closed path through them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 struct CyclePath {
     id: String,
     /// The position of the violation in `details` of the rule.
@@ -49,7 +49,7 @@ struct CyclePath {
 }
 
 /// The cycles of one rule.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Cycles {
     total: usize,
     truncated: bool,

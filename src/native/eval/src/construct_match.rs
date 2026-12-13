@@ -470,7 +470,9 @@ fn unused_construct_allowances(
             words.contains(hidden) && (in_scope(module, entry) || in_scope(entry, module))
         })
     };
-    let mut found = unused_by_module(allowed, exact, &owners, hidden);
+    let mut found: Vec<_> = unused_by_module(allowed, exact, &owners)
+        .filter(|item| !hidden(&item.entry))
+        .collect();
     let used: Vec<usize> = sites
         .iter()
         .flat_map(|site| ignores_at(rule, site))

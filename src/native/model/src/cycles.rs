@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 use archkeel_facts::envelope::FileFact;
 use archkeel_facts::identity::{stable_id, Part};
 
-use crate::edges::{Edge, Level};
+use crate::edges::{Edge, Level, StaticFacades};
 use crate::ids::{ModuleId, PackageId, Table};
 use crate::imports::Import;
 use crate::modules::{Module, Package};
@@ -74,7 +74,7 @@ pub(crate) fn compiled<'a>(
     files: &[FileFact],
     settings: &crate::settings::Settings,
     configurations: impl Iterator<Item = &'a [Import]>,
-    is_rust_module: impl Fn(&str) -> bool,
+    facades: StaticFacades<'_>,
 ) -> Vec<Cycle> {
     let module_packages: HashMap<&str, &str> = files
         .iter()
@@ -82,8 +82,7 @@ pub(crate) fn compiled<'a>(
         .collect();
     let mut found = Vec::new();
     for imports in configurations {
-        let (me, pe) =
-            crate::edges::for_cycles(&module_packages, imports, settings, &is_rust_module);
+        let (me, pe) = crate::edges::for_cycles(&module_packages, imports, settings, facades);
         let mm = crate::topology::modules(modules, &me, &[]);
         let pm = crate::topology::packages(packages, &pe);
         found.extend(cycles(modules, packages, (&mm, &me), (&pm, &pe)));
@@ -100,13 +99,13 @@ pub(crate) fn from_imports(
     packages: &Table<PackageId, Package>,
     imports: &[Import],
     settings: &crate::settings::Settings,
-    is_rust_module: impl Fn(&str) -> bool,
+    facades: StaticFacades<'_>,
 ) -> Vec<Cycle> {
     let module_packages: HashMap<&str, &str> = modules
         .iter()
         .filter_map(|(_, row)| Some((row.name(), packages.get(row.package())?.name())))
         .collect();
-    let (me, pe) = crate::edges::for_cycles(&module_packages, imports, settings, is_rust_module);
+    let (me, pe) = crate::edges::for_cycles(&module_packages, imports, settings, facades);
     let mm = crate::topology::modules(modules, &me, &[]);
     let pm = crate::topology::packages(packages, &pe);
     cycles(modules, packages, (&mm, &me), (&pm, &pe))

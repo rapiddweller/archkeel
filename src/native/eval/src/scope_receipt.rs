@@ -53,7 +53,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         && pairs
             .iter()
             .any(|gap| pair_in_evidence(model, &evidence, gap) && gap.observed && gap.dispatch);
-    let reads_pair = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
+    let pairs_read = published::reads_pair(model, rule, users_proven, has_observed_dispatch);
     let held = pairs
         .iter()
         .filter(|gap| pair_in_evidence(model, &evidence, gap))
@@ -75,7 +75,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
             if let Reads::Modules(scope) = &reading {
                 return missing_assignment(model, gap, scope);
             }
-            reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target))
+            pairs_read.reads(gap.observed, gap.dispatch, (&gap.source, &gap.target))
                 && (!matches!(rule, Rule::CompleteRequires(_)) || !pair_permitted(model, gap))
                 && intersects(gap, &reading)
         });
@@ -88,7 +88,7 @@ pub(crate) fn pair_holds(model: &Model, rule: &Rule, users_proven: bool) -> Vec<
         .iter()
         .filter(|gap| pair_in_evidence(model, &evidence, gap))
         .filter(|gap| pair_dropped(model, gap))
-        .filter(|gap| reads_pair(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
+        .filter(|gap| pairs_read.reads(gap.observed, gap.dispatch, (&gap.source, &gap.target)))
         .filter(|gap| dropped_gaps::holds(model, gap, rule, &reading))
         .map(identity);
     kept.into_iter()

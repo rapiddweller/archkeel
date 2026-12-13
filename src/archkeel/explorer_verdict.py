@@ -455,16 +455,6 @@ def _rules(
     )
 
 
-_Answer = Callable[[sqlite3.Connection, Path, Row, str, _Current, _Digests], Row]
-_ANSWERS: Mapping[str, _Answer] = {
-    "verdict": _verdict,
-    "verify": _verify,
-    "findings": _findings,
-    "unknowns": _unknowns,
-    "rules": _rules,
-}
-
-
 def _is_contract_path(rel: str) -> bool:
     return rel in {"archkeel.toml", ".archkeel.json"} or rel.endswith("/.archkeel.json")
 

@@ -27,6 +27,17 @@ pub(super) fn check(
 ) {
     check_obligations(rule_id, model, crossings, violations, holds);
     let mut audit = requires_uses::check(rule_id, model, violations, holds);
+    for crossing in crossings {
+        if matches!(
+            crossing.permission,
+            crate::crossing::Permission::MissingMember
+        ) {
+            audit.hold_sites(
+                crossing.import.evidence(),
+                crate::requires_written::MISSING_MEMBER,
+            );
+        }
+    }
     decisions.append(&mut audit.decisions);
     for d in decisions.iter_mut() {
         if d.verdict == AccessVerdict::Covered && d.uses_constrained {

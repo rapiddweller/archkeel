@@ -14,7 +14,7 @@ closed! {
         /// An older receipt does not state a cause.
         Unavailable = "unavailable",
         /// The operand is generic or its dispatch is virtual.
-        GenericOrVirtual = "generic_or_virtual",
+        GenericOrVirtual = "generic_or_virtual" [live BoundCallback] [live WindowedCallback] [live WindowedField],
         /// The site calls a closure.
         ClosureCall = "closure_call",
         /// The compiler has no type-checking result for the site.
@@ -42,7 +42,7 @@ closed! {
 
 /// One binding in a module in one compiler configuration.
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
 )]
 pub struct Binding {
     /// Scan module that binds the name.
@@ -57,7 +57,7 @@ pub struct Binding {
 
 /// The item that a written entry or a selected operation uses.
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
 )]
 pub enum Use {
     /// A written path or declaration that binds to a crate outside the scanned workspace.
@@ -96,6 +96,10 @@ pub enum Use {
         owner: Option<String>,
         /// Compiler definition hash of the selected item.
         callable: String,
+        /// Name of the selected item when the compiler proves it belongs to the owner.
+        member: Option<String>,
+        /// The compiler selected a field on this owner.
+        field: bool,
         /// A written path has not already checked the nominal owner.
         nominal: bool,
         /// Scan module that supplies the implementation.
@@ -122,7 +126,7 @@ pub enum Use {
     Ord,
     Serialize,
     Deserialize,
-    schemars::JsonSchema,
+    ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum SourceTarget {
@@ -139,7 +143,7 @@ pub enum SourceTarget {
 
 /// One authored site; the compiler's configuration is the containing `Configuration`.
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
 )]
 pub struct Site {
     /// Scan module where the author wrote the site.
@@ -160,7 +164,7 @@ pub struct Site {
 }
 
 /// Identities compare only inside this configuration.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 pub struct Configuration {
     /// Build configuration ID.
     pub name: String,
@@ -174,7 +178,7 @@ pub struct Configuration {
 ///
 /// `NotConfigured` means that no facts were requested or the compiler premise is missing.
 /// `Failed` means that facts were requested and did not come, including when a build is denied.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Unavailability {
     /// No compiler facts were asked for or allowed.
@@ -199,7 +203,7 @@ impl Unavailability {
 /// Code that only another platform builds. The scope premise names the checked platform, so the row
 /// holds no rule and claims nothing about the code (AD-2406).
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
 )]
 pub struct PlatformGap {
     /// The source file of the item.
@@ -211,7 +215,7 @@ pub struct PlatformGap {
 }
 
 /// Available only from the linked Rust worker. An incomplete inventory keeps a door held.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 pub struct WrittenSites {
     /// Why there are no compiler facts, when there are none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

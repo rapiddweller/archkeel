@@ -11,9 +11,8 @@ use tree_sitter::{Node, Parser};
 use crate::dartstr::unclosed_block_comment;
 use crate::directives::directives;
 use crate::pytext::{is_assigned, is_space_byte};
-use crate::symbols::{self, Declaration};
-use crate::syntax::{Concern, ConcernKind, Directive, Span, Syntax};
-use crate::tree::{children, walk, Source};
+use crate::syntax::{Concern, ConcernKind, Declaration, Directive, Span, Syntax};
+use crate::tree::{self, walk, Source};
 
 /// The deepest node that the parse reads. Python stops the whole scan with `RecursionError`
 /// near a depth of 987; native gives a syntax concern and so a gap for the file (AD-369).
@@ -54,7 +53,7 @@ impl DartParser {
                     finish(front.directives, front.concerns, front.language_version),
                     loader,
                     mirrors,
-                    symbols::declarations(front.tree.root_node(), &source),
+                    front.declarations,
                 )
             }
             Err(stopped) => (*stopped, Vec::new(), Vec::new(), Vec::new()),
@@ -88,21 +87,9 @@ impl DartParser {
         concerns.extend(encoding_concern(content, source));
         let language_version = language_version(source, &mut concerns);
         let directives = directives(root, source, &mut concerns);
-        concerns.extend(unsupported_concerns(root, source));
-        for span in symbols::unsupported(root, source) {
-            if !concerns.iter().any(|c| {
-                c.kind == ConcernKind::UnsupportedDeclaration
-                    && c.span.start_byte == span.start_byte
-            }) {
-                concerns.push(Concern {
-                    kind: ConcernKind::UnsupportedDeclaration,
-                    message: "Dart declaration is not represented by the symbol collector."
-                        .to_owned(),
-                    span,
-                });
-            }
-        }
+        let declarations = tree::declarations(root, source, &mut concerns);
         Ok(Front {
+            declarations,
             tree,
             concerns,
             directives,
@@ -206,6 +193,7 @@ fn expression_of(mut node: Node<'_>) -> Node<'_> {
 
 /// The parse of one source up to its directives.
 struct Front {
+    declarations: Vec<Declaration>,
     tree: tree_sitter::Tree,
     concerns: Vec<Concern>,
     directives: Vec<Directive>,
@@ -292,19 +280,6 @@ fn tree_concerns(root: Node<'_>, source: &Source<'_>) -> (Vec<Concern>, bool) {
         }
     }
     (concerns, deep)
-}
-
-/// `_unsupported_concerns`: a mixin with an `on` clause.
-fn unsupported_concerns(root: Node<'_>, source: &Source<'_>) -> Vec<Concern> {
-    walk(root)
-        .filter(|node| node.kind() == "mixin_declaration")
-        .filter(|node| children(*node).iter().any(|child| child.kind() == "on"))
-        .map(|node| Concern {
-            kind: ConcernKind::UnsupportedDeclaration,
-            message: "Mixin on-constraints are not modeled by this parser.".to_owned(),
-            span: source.span(node),
-        })
-        .collect()
 }
 
 /// `_language_version`: the first `// @dart=<major>.<minor>` line, as

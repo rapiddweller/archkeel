@@ -24,9 +24,23 @@ use crate::tree::Module;
 #[path = "builder_gap_record.rs"]
 mod gap_record;
 mod written;
-use gap_record::{pool_str, unknown_id_key, CompactNamedSite, CompactPairGap};
 
-/// Interned strings shared across pair gaps and named sites (#1942).
+use gap_record::CompactPairGap;
+
+#[derive(Default)]
+pub(crate) struct PlatformSites {
+    pub(crate) excluded: BTreeSet<(String, i64, i64)>,
+    pub(crate) built: BTreeSet<(String, i64, i64)>,
+}
+
+impl PlatformSites {
+    pub(crate) fn decides(&self, file: &str, site: &Site) -> bool {
+        let at = (file.to_owned(), site.line, site.column);
+        self.excluded.contains(&at) || self.built.contains(&at)
+    }
+}
+
+/// Interned strings shared across pair gaps (#1942).
 #[derive(Default)]
 struct StringPool {
     values: Vec<String>,
@@ -93,8 +107,6 @@ pub(crate) struct Builder {
     strings: StringPool,
     pair_gaps: Vec<CompactPairGap>,
     pair_gap_index: HashMap<(u32, u32, u32), u32>,
-    named_sites: Vec<CompactNamedSite>,
-    named_site_index: HashMap<(u32, u32, u32), u32>,
     pub(crate) evidence: BTreeMap<String, Evidence>,
     pub(crate) files: Vec<FileFact>,
     pub(crate) calls: Vec<Record<archkeel_facts::CallFact>>,
@@ -138,14 +150,11 @@ impl Builder {
         }
     }
 
-    /// Take materialized gaps and return a lightweight `Builder` holding only compact named sites.
-    pub(crate) fn take_gaps_and_named_sites(&mut self) -> (Vec<Record<GapFact>>, Self) {
+    pub(crate) fn take_gaps(&mut self) -> Vec<Record<GapFact>> {
         self.pair_gap_index = HashMap::new();
-        self.named_site_index = HashMap::new();
         self.gapped = HashMap::new();
         let gaps = std::mem::take(&mut self.gaps);
         let pair_gaps = std::mem::take(&mut self.pair_gaps);
-        let named_sites = std::mem::take(&mut self.named_sites);
         let mut strings = std::mem::take(&mut self.strings);
         strings.index = HashMap::new();
         let mut all = Vec::with_capacity(BTreeMap::len(&gaps) + Vec::len(&pair_gaps));
@@ -161,38 +170,7 @@ impl Builder {
         }
         all.sort_by(|left, right| left.id.cmp(&right.id));
         all.dedup_by(|later, earlier| later.id == earlier.id);
-        (
-            all,
-            Self {
-                strings,
-                named_sites,
-                ..Self::default()
-            },
-        )
-    }
-
-    /// Stream compact named sites in exact `UNKNOWN-*` id order without bulk `Record` allocation.
-    pub(crate) fn stream_named_sites(&self, emit: &mut impl FnMut(&Record<GapFact>)) {
-        let strings = &self.strings.values;
-        let mut order: Vec<(u64, usize)> = self
-            .named_sites
-            .iter()
-            .enumerate()
-            .map(|(slot, entry)| {
-                let key = unknown_id_key(
-                    pool_str(strings, entry.reason),
-                    pool_str(strings, entry.evidence),
-                    pool_str(strings, entry.source),
-                );
-                (key, slot)
-            })
-            .collect();
-        order.sort_unstable_by_key(|&(key, _)| key);
-        for (_, slot) in order {
-            if let Some(entry) = self.named_sites.get(slot) {
-                emit(&entry.to_record(strings));
-            }
-        }
+        all
     }
 
     pub(crate) fn gap(&mut self, reason: &str, evidence: Option<&str>, module: &str) {
@@ -254,10 +232,7 @@ impl Builder {
     }
 
     pub(crate) fn cite(&mut self, rel: &str, site: &Site) -> String {
-        let evidence = Evidence::at(rel, site.line, site.end_line, site.column, &site.excerpt);
-        let id = evidence.id.as_str().to_owned();
-        self.evidence.insert(id.clone(), evidence);
-        id
+        site.cite(rel, &mut self.evidence)
     }
 
     pub(crate) fn cite_span(&mut self, rel: &str, site: &Site) -> EvidenceId {

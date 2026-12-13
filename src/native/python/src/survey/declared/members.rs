@@ -11,7 +11,7 @@
 
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_facts::nested::{AttributeDeclaration, VisibilityDetail};
+use archkeel_facts::nested::AttributeDeclaration;
 use archkeel_facts::vocab::MethodKind;
 use std::collections::HashSet;
 
@@ -216,7 +216,6 @@ fn declaration(
             Part::Text(name),
         ],
     );
-    let detail = visibility(name);
     AttributeDeclaration {
         annotation,
         constant: archkeel_facts::nullable::Nullable::Absent,
@@ -228,13 +227,7 @@ fn declaration(
         literal_value: None,
         name: name.to_owned(),
         is_static: matches!(statement, Stmt::Assign(_)).then_some(true),
-        visibility: serde_json::from_value::<VisibilityDetail>(detail).unwrap_or_else(|_| {
-            VisibilityDetail {
-                basis: "convention".to_owned(),
-                kind: "public".to_owned(),
-                spelling: name.to_owned(),
-            }
-        }),
+        visibility: visibility(name),
     }
 }
 

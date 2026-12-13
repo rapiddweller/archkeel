@@ -154,7 +154,7 @@ fn only_a_witnessed_execution_pair_leaves_the_named_interface_known() {
 fn source_names_keep_unread_routes_but_not_proven_execution() -> Result<(), String> {
     let contract = dependency("a", "b").ok_or("dependency contract")?;
     let selected = selected(&contract).ok_or("one dependency rule")?;
-    let reading = Reads::SourceNames(selected.clone());
+    let reading = Reads::SourceNames(selected);
     let mut gap = kept("a.x", "b.y", true, OWNED, false);
     gap.dispatch = true;
     assert!(intersects(&gap, &reading));

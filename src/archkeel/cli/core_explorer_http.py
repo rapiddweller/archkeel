@@ -11,7 +11,6 @@ from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from archkeel.explorer.snapshot.runs import Run
@@ -142,6 +141,17 @@ class _ExplorerState:
         return path.stem
 
 
+def run_rescan(state: _ExplorerState) -> str | None:
+    """Return the published snapshot ID, or None if a scan is already running."""
+    if not state.rescan_lock.acquire(blocking=False):
+        return None
+    try:
+        with state.write_lock:
+            return state.run_rescan()
+    finally:
+        state.rescan_lock.release()
+
+
 class _ExplorerServer(ThreadingHTTPServer):
     # A browser loads the Studio module graph in parallel.
     request_queue_size = 64
@@ -164,13 +174,9 @@ class _ExplorerServer(ThreadingHTTPServer):
     def state(self) -> _ExplorerState:
         return self._state
 
-    if TYPE_CHECKING:
-        snapshot: Path
-    else:
-
-        @property
-        def snapshot(self) -> Path:
-            return self._state.snapshot
+    @property
+    def snapshot(self) -> Path:
+        return self._state.snapshot
 
     @property
     def runs(self) -> list[Run]:
@@ -179,10 +185,6 @@ class _ExplorerServer(ThreadingHTTPServer):
     @property
     def assets(self) -> dict[str, tuple[bytes, str]]:
         return self._state.assets
-
-    @property
-    def rescan_lock(self) -> Lock:
-        return self._state.rescan_lock
 
     @property
     def write_lock(self) -> Lock:
@@ -311,18 +313,15 @@ class _Browse(BaseHTTPRequestHandler):
         if not state.can_rescan():
             self._json(409, {"error": "This Studio cannot scan again."})
             return
-        if not state.rescan_lock.acquire(blocking=False):
-            self._json(409, {"error": "A scan is running."})
-            return
         try:
-            with state.write_lock:
-                snapshot = state.run_rescan()
+            snapshot = run_rescan(state)
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
             self._json(500, {"error": f"The scan failed: {error}"})
         else:
-            self._json(200, {"snapshot": snapshot})
-        finally:
-            self.server.rescan_lock.release()
+            if snapshot is None:
+                self._json(409, {"error": "A scan is running."})
+            else:
+                self._json(200, {"snapshot": snapshot})
 
     def do_POST(self) -> None:
         if self.path == "/api/v1/contract/edit":

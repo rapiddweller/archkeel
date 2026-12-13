@@ -17,7 +17,15 @@ from .explorer_elements import _signature_links
 from .explorer_hierarchy import _scoped_module_filter
 from .explorer_layers import _layer_orders
 from .explorer_map_layout import _focus_projection, _map_layout
-from .explorer_map_nodes import _display_group, _MapLayout, _MapNode, _published
+from .explorer_map_nodes import (
+    _display_group,
+    _MapLayout,
+    _MapNode,
+    _MapView,
+    _published,
+    _read_map_view,
+    _StructuralKind,
+)
 from .explorer_map_relations import (
     _boundary_stubs,
     _classify,
@@ -29,8 +37,9 @@ from .explorer_map_relations import (
     _ScopedEdge,
 )
 from .explorer_records import _unmeasured_nodes
+from .explorer_relation_publish import _read_relation_kind, _RelationKind
 
-_SYSTEM_SCOPE = ("system", "components", "")
+_SYSTEM_SCOPE = ("system", _MapView.COMPONENTS, "")
 
 
 _SITE_WEIGHT = (
@@ -99,6 +108,7 @@ def _map_edge(body: str) -> _MapEdge:
     value: object = json.loads(body)
     if not _is_map_edge(value):
         raise ValueError("invalid map edge in snapshot")
+    value["kind"] = _read_relation_kind(value["kind"])
     if isinstance(source_name := value.get("source_name"), str):
         value["source_name"] = readable(source_name)
     if isinstance(target_name := value.get("target_name"), str):
@@ -208,7 +218,7 @@ def _projected(
                 "source": source,
                 "target": target,
                 "count": count,
-                "kind": kind,
+                "kind": _read_relation_kind(kind),
                 "resolution": resolution,
                 "aggregate": True,
             }
@@ -243,7 +253,7 @@ def _count_calls(layout: _MapLayout, edges: list[_MapEdge]) -> None:
     nodes = {item["id"]: item for item in [*layout["items"], *layout["groups"]]}
     counts = dict.fromkeys(nodes, (0, 0))
     for edge in edges:
-        if edge["kind"] == "call" and edge["source"] in counts:
+        if edge["kind"] is _RelationKind.CALL and edge["source"] in counts:
             total, unlinked = counts[edge["source"]]
             weight = edge.get("count", 1)
             unresolved = edge["target"] is None or edge["resolution"] != "resolved"
@@ -257,7 +267,7 @@ def _count_calls(layout: _MapLayout, edges: list[_MapEdge]) -> None:
 
 
 def _count_modules(db: sqlite3.Connection, items: list[_MapNode]) -> None:
-    owners = [item["id"] for item in items if item["kind"] == "component"]
+    owners = [item["id"] for item in items if item["kind"] is _StructuralKind.COMPONENT]
     if not owners:
         return
     marks = ",".join("?" for _ in owners)
@@ -307,7 +317,7 @@ def _count_modules(db: sqlite3.Connection, items: list[_MapNode]) -> None:
             if isinstance(owner, str) and isinstance(part, str) and owner not in owner_parts:
                 owner_parts[owner] = part
     for item in items:
-        if item["kind"] == "component":
+        if item["kind"] is _StructuralKind.COMPONENT:
             if item["id"] in counts:
                 item["module_count"] = counts[item["id"]]
             elif scanned_parts and owner_parts.get(item["id"]) not in scanned_parts:
@@ -343,7 +353,7 @@ def _map_offset(cursor: str, scope: str) -> int:
 def _map_project(
     db: sqlite3.Connection,
     parent: str,
-    view: str,
+    view: _MapView,
     focus: str,
     stored: list[str] | None = None,
     pages: MapScopePages | None = None,
@@ -385,11 +395,15 @@ def _map_view(
     scope = sha256(json.dumps([snapshot, parent, view, focus]).encode()).hexdigest()
     offset = _map_offset(cursor, scope)
     end = offset + limit
+    selected_view = _read_map_view(view)
     projection = (
-        _map_project(db, parent, view, focus, stored)
+        _map_project(db, parent, selected_view, focus, stored)
         if pages is None
         else pages._read(
-            scope, offset, end, lambda: _map_project(db, parent, view, focus, stored, pages)
+            scope,
+            offset,
+            end,
+            lambda: _map_project(db, parent, selected_view, focus, stored, pages),
         )
     )
     layout, stubs, edges, counts = projection
@@ -409,7 +423,7 @@ def _map_view(
     }
     if not measured:
         page["module_total"] = None
-        if view in {"modules", "hierarchy"}:
+        if selected_view in {_MapView.MODULES, _MapView.HIERARCHY}:
             page["total"] = None
         for key, nodes in (
             ("items", layout["items"]),
@@ -433,7 +447,7 @@ def _aggregate_relations(
         isinstance(item, str) for item in (parent, view, focus, source, kind, resolution)
     ) or (target is not None and not isinstance(target, str)):
         raise ValueError("invalid aggregate")
-    layout, aliases = _map_layout(db, parent, view, _layer_orders(db))
+    layout, aliases = _map_layout(db, parent, _read_map_view(view), _layer_orders(db))
     visible, aliases = _focus_projection(layout, aliases, focus)
     if focus and focus not in {source, target}:
         raise ValueError("invalid aggregate")

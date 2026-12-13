@@ -142,26 +142,29 @@
           "signature": {
             "parameters": [
               {
-                "name": "model",
-                "type": "Model"
+                "name": "graph",
+                "type": "Graph"
               },
               {
                 "name": "source",
-                "type": "text"
+                "type": "ModuleSelection"
               },
               {
                 "name": "target",
-                "type": "text"
+                "type": "ModuleSelection"
               },
               {
-                "name": "limit",
-                "type": "integer"
+                "name": "include_type_checking",
+                "type": "bool"
               }
             ],
             "returns": {
-              "list": {
-                "list": "Import"
-              }
+              "map": [
+                "text",
+                {
+                  "list": "Import"
+                }
+              ]
             }
           }
         }
@@ -771,6 +774,12 @@
       "binding": "native.archkeel_model:CoverageGap",
       "fields": [
         {
+          "name": "unresolved_imports",
+          "type": {
+            "list": "UnresolvedImport"
+          }
+        },
+        {
           "name": "id",
           "type": "text"
         },
@@ -897,6 +906,7 @@
           ]
         },
         "EveryModule",
+        "GlobalRead",
         {
           "name": "Symbols",
           "fields": [
@@ -1179,11 +1189,17 @@
               {
                 "name": "self",
                 "type": "Graph"
+              },
+              {
+                "name": "target",
+                "type": "ModuleSelection"
+              },
+              {
+                "name": "symbol",
+                "type": "text"
               }
             ],
-            "returns": {
-              "optional": "UmlDeclared"
-            }
+            "returns": "bool"
           }
         },
         {
@@ -1586,6 +1602,15 @@
         },
         {
           "name": "Capacity",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "DuplicateWindow",
           "fields": [
             {
               "name": "value",
@@ -2017,10 +2042,14 @@
               {
                 "name": "self",
                 "type": "Model"
+              },
+              {
+                "name": "import",
+                "type": "Import"
               }
             ],
             "returns": {
-              "optional": "UmlTarget"
+              "optional": "text"
             }
           }
         }
@@ -2035,6 +2064,49 @@
       "kind": "opaque",
       "name": "ModuleId",
       "binding": "native.archkeel_model:ModuleId"
+    },
+    {
+      "kind": "enumeration",
+      "name": "ModuleSelection",
+      "binding": "native.archkeel_model:ModuleSelection",
+      "values": [
+        {
+          "name": "Exact",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "Prefix",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        }
+      ],
+      "methods": [
+        {
+          "name": "matches",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "ModuleSelection"
+              },
+              {
+                "name": "module",
+                "type": "text"
+              }
+            ],
+            "returns": "bool"
+          }
+        }
+      ]
     },
     {
       "kind": "enumeration",
@@ -3290,6 +3362,16 @@
               }
             },
             {
+              "name": "member",
+              "type": {
+                "optional": "text"
+              }
+            },
+            {
+              "name": "field",
+              "type": "bool"
+            },
+            {
               "name": "through_impl",
               "type": "bool"
             }
@@ -3407,10 +3489,9 @@
   "requires": [
     {
       "component": "native-contract",
-      "rationale": "model reads and writes the architecture through the typed interface of the contract: assumption_words, bare_reference, merge_targets, premise_word.",
+      "rationale": "model reads and writes the architecture through the typed interface of the contract: bare_reference, merge_targets, premise_word.",
       "decided_by": "agent",
       "through": [
-        "public.assumption_words",
         "public.bare_reference",
         "public.merge_targets",
         "public.premise_word"

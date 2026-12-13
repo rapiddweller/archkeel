@@ -80,7 +80,7 @@ CRATE_RULES = (
 
 
 _SUPPORTED = {
-    "id", "label", "packages", "exact_modules", "public", "layer", "responsibilities",
+    "id", "label", "packages", "exact_modules", "public", "types", "layer", "responsibilities",
     "forbidden_responsibilities", "provenance", "requires", "decided_by",
 }  # fmt: skip
 
@@ -151,8 +151,9 @@ def _write_tree(
         fields: dict[str, Any] = {"requires": grants(part["requires"], provided)}
         if provided[part["label"]]:
             fields["provides"] = provides(provided[part["label"]])
-        if "layer" in part:
-            fields["layer"] = part["layer"]
+        for key in ("layer", "types"):
+            if key in part:
+                fields[key] = part[key]
         nodes[directory] = node(part["label"], **fields)
     write_tree(root, node("native", rules=list(rules)), nodes)
 

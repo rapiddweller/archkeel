@@ -37,7 +37,10 @@ impl Site<'_> {
             GapEffect::Modules { modules } => {
                 modules.iter().any(|module| module.as_str() == source)
             }
-            GapEffect::Edges { .. } | GapEffect::Symbols { .. } | GapEffect::Layout { .. } => false,
+            GapEffect::GlobalRead
+            | GapEffect::Edges { .. }
+            | GapEffect::Symbols { .. }
+            | GapEffect::Layout { .. } => false,
         };
         names && code
     }
@@ -58,6 +61,22 @@ pub(super) fn resolution_sites(facts: &Facts) -> Vec<Site<'_>> {
                 effect: crate::gap_class::effect_of(&gap.data),
             })
         })
+        .collect()
+}
+
+pub(super) fn targets(facts: &Facts) -> HashMap<&str, &Target> {
+    facts
+        .imports
+        .iter()
+        .map(|target| (target.import_id().as_str(), target))
+        .collect()
+}
+
+pub(super) fn named<'a>(sites: &[Site<'a>]) -> HashSet<(Option<&'a str>, Vec<&'a str>)> {
+    sites
+        .iter()
+        .filter(|site| site.effect.is_none())
+        .map(|site| (site.module, site.evidence.clone()))
         .collect()
 }
 

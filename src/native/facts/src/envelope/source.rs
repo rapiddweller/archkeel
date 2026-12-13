@@ -68,7 +68,7 @@ pub enum EntityKind {
 }
 
 /// A bounded source kind that does not imply a language module.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SourceKind {
     /// A manifest with named entities.
@@ -76,7 +76,7 @@ pub enum SourceKind {
 }
 
 /// `dirty` is a Boolean, or the text `unknown` when the host could not read the work tree.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Dirty {
     /// Whether the tree has uncommitted changes.
@@ -94,7 +94,7 @@ closed! {
 }
 
 /// The source that the reply covers: commit, dirty state, scope and digest.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
     /// Whether the tree has uncommitted changes.
@@ -108,7 +108,7 @@ pub struct Source {
 }
 
 /// One input that the scan digests.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Input {
     /// The digest of the content.
@@ -120,7 +120,7 @@ pub struct Input {
 }
 
 /// How much of the scope the collection read, and its gaps.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Coverage {
     /// Measured states of the collected streams. An older archive does not state these.
@@ -142,7 +142,7 @@ pub struct Coverage {
 }
 
 /// One place in a source file that a fact cites.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Evidence {
     /// The id of the evidence record.

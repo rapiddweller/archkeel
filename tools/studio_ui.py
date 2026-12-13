@@ -44,6 +44,7 @@ def generator_inputs() -> list[Path]:
         ROOT / "schema/archkeel-contract-6.schema.json",
         STUDIO / "generate-schema.mjs",
         STUDIO / "generate-contract.mjs",
+        STUDIO / "standalone-esm.mjs",
         ROOT / "src/archkeel/cli/core_edit_schema.py",
         ROOT / "tools/studio_ui.py",
     ]

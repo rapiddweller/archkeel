@@ -23,6 +23,8 @@ pub mod internal {
 }
 pub use internal::PublicEnum;
 pub mod flags { pub struct Flag; }
+pub struct Order { pub total: u32 }
+impl Order { pub fn amount(&self) -> u32 { self.total } }
 ";
 
 const CONSUMER_HEAD: &str = "\
@@ -72,6 +74,10 @@ type NestedType = Nested;
 pub fn via_group() -> GroupedType { GroupedType::Variant }
 pub fn via_nested() -> NestedType { NestedType::Secret }
 pub use provider::{flags::*};
+use provider::Order as Invoice;
+pub fn read(order: &Invoice) -> u32 {
+    order.total + order.amount()
+}
 ";
 
 fn write(dir: &Path, name: &str, text: &str) {
@@ -121,6 +127,7 @@ fn collect_consumer_entries(dir: &Path) -> ConsumerSites {
         .unwrap();
     let run = &made.runs[0];
     let mut entries = Vec::new();
+    let mut selected = std::collections::BTreeSet::new();
     let mut unresolved = Vec::new();
     let mut publications = std::collections::BTreeSet::new();
     for unit in &run.units {
@@ -153,6 +160,12 @@ fn collect_consumer_entries(dir: &Path) -> ConsumerSites {
             let Some(site) = rec["site"].as_array() else {
                 continue;
             };
+            if site[0] == 1 && names[site[3].as_u64().unwrap() as usize] == "Order" {
+                assert_ne!(site[4], site[5]);
+                let member = names[site[10].as_u64().unwrap() as usize].clone();
+                assert_eq!(site[11].as_bool(), Some(member == "total"), "{member}");
+                selected.insert(member);
+            }
             if site.first().and_then(Value::as_u64) == Some(0) {
                 let module = names[site[1].as_u64().unwrap() as usize].clone();
                 let name = site[3]
@@ -165,6 +178,7 @@ fn collect_consumer_entries(dir: &Path) -> ConsumerSites {
             }
         }
     }
+    assert_eq!(selected, ["amount".to_owned(), "total".to_owned()].into());
     ConsumerSites {
         entries,
         unresolved,
@@ -244,7 +258,7 @@ fn enum_type_alias_preserves_facade_and_keeps_private_submodule_fail() {
 
     let grouped: std::collections::BTreeSet<_> = entries
         .iter()
-        .filter(|(line, _, name)| *line >= 36 && !name.is_empty())
+        .filter(|(line, _, name)| (36..=41).contains(line) && !name.is_empty())
         .map(|(line, module, name)| (*line, module.as_str(), name.as_str()))
         .collect();
     assert_eq!(

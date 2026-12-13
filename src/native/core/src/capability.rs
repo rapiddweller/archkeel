@@ -306,17 +306,10 @@ pub(crate) struct Catalog {
     pub(crate) window_diagnoses: &'static [WindowDiagnosis],
 }
 
-fn profiles<T>(support: impl Fn(Language) -> T) -> BTreeMap<&'static str, T> {
-    Language::ALL
-        .iter()
-        .copied()
-        .map(|profile| (profile.as_str(), support(profile)))
-        .collect()
-}
-
 impl Catalog {
     pub(crate) fn new() -> Self {
         let builtin = FixedRuntimeLoadRule::Standalone;
+        let decided = Language::ALL.map(|profile| (profile.as_str(), RuleSupport::Decided));
         Self {
             version: 2,
             languages: Language::ALL
@@ -324,10 +317,14 @@ impl Catalog {
                 .map(|profile| profile.as_str())
                 .collect(),
             statuses: RuleSupport::ALL,
-            contract_limits: profiles(Capability::contract_limits),
+            contract_limits: Language::ALL
+                .map(|p| (p.as_str(), Capability::contract_limits(p)))
+                .into(),
             rules: rule_forms()
                 .map(|form| RuleEntry {
-                    status: profiles(|profile| Capability::rule_support(profile, form.kind)),
+                    status: Language::ALL
+                        .map(|p| (p.as_str(), Capability::rule_support(p, form.kind)))
+                        .into(),
                     decides_doors: true,
                     window_kinds: rule_window_kinds(form.kind),
                     form,
@@ -338,7 +335,7 @@ impl Catalog {
                     id: builtin.id(),
                     kind: FixedRuntimeLoadRule::KIND,
                     need: "Reject a runtime loader with a proved fixed target.",
-                    status: profiles(|_| RuleSupport::Decided),
+                    status: decided.into(),
                     decides_doors: true,
                     window_kinds: [WindowKind::RuntimeLoad],
                 },
@@ -346,7 +343,7 @@ impl Catalog {
                     id: builtin.windows_id(),
                     kind: FixedRuntimeLoadRule::WINDOWS_KIND,
                     need: "Require a complete inventory with no unapproved runtime window.",
-                    status: profiles(|_| RuleSupport::Decided),
+                    status: decided.into(),
                     decides_doors: false,
                     window_kinds: [WindowKind::All],
                 },

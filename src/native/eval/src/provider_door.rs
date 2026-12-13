@@ -11,7 +11,8 @@ use archkeel_facts::envelope::LimitSupport;
 use archkeel_model::{owner_of, Graph, HeldImport, Import, InterfaceGap, Model, OwnedImport};
 
 use crate::crossing::{
-    constant_binding, published_names, published_path, publishes_nothing, Crossing, Publication,
+    constant_binding, covers_port, published_names, published_path, publishes_nothing, Crossing,
+    Publication,
 };
 
 /// Crossings and their relation to the target component's published names.
@@ -60,13 +61,15 @@ fn profile_crossings<'m>(
                     import,
                     source,
                     target,
-                    permission: import_publication(
-                        model,
-                        target,
-                        import,
-                        module_object_granted(rule, import),
-                    )
-                    .ok(),
+                    permission: crate::crossing::Permission::Checked(
+                        import_publication(
+                            model,
+                            target,
+                            import,
+                            module_object_granted(rule, import),
+                        )
+                        .ok(),
+                    ),
                     written_cause: None,
                     from_written_doors: false,
                 })
@@ -375,31 +378,4 @@ fn surface_stated(model: &Model, module: &str) -> bool {
         .evidence_of(module)
         .and_then(|evidence| evidence.observed().profile_limits())
         .is_some_and(|p| p.publication_surface == LimitSupport::Supported)
-}
-
-/// `facade_covers`: one hop of a route against the public entries of the target component.
-pub(super) fn covers_port(
-    model: &Model,
-    target: &Component,
-    module: &str,
-    name: &str,
-) -> Result<bool, InterfaceGap> {
-    if name.starts_with('_') {
-        return Ok(false);
-    }
-    if published_path(target, module, Some(name), false, false) {
-        return Ok(true);
-    }
-    if !published_path(target, module, None, false, false) {
-        return Ok(false);
-    }
-    let file = model
-        .graph()
-        .module_rows()
-        .find(|(_, m)| m.name() == module)
-        .map(|(_, m)| m);
-    file.map(|m| {
-        m.exports().is_empty() && !m.exports_literal() || m.exports().iter().any(|n| n == name)
-    })
-    .ok_or(InterfaceGap::PublicationSurface)
 }

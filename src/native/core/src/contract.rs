@@ -95,7 +95,7 @@ pub(crate) struct Usable {
 }
 
 /// What the node walk skipped: shown in the frame, so a reader sees what the tree does not hold.
-#[derive(Clone, Debug, Default, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, ::serde::Serialize, ::schemars::JsonSchema)]
 pub(crate) struct NodeWalk {
     pub(crate) excluded: Vec<String>,
     pub(crate) node_files_skipped: usize,

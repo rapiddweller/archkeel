@@ -42,7 +42,7 @@ pub(super) fn budgets_schema(_: &mut schemars::SchemaGenerator) -> schemars::Sch
         .map(|(name, value)| (name.clone(), serde_json::json!({"const": value})))
         .collect();
     let required: Vec<&String> = fields.keys().collect();
-    schemars::json_schema!({
+    ::schemars::json_schema!({
         "type": "object",
         "properties": fields,
         "required": required,
@@ -52,7 +52,7 @@ pub(super) fn budgets_schema(_: &mut schemars::SchemaGenerator) -> schemars::Sch
 
 /// The schema of the version of the part: the constant `VERSION`.
 pub(super) fn version_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({"const": VERSION})
+    ::schemars::json_schema!({"const": VERSION})
 }
 
 pub(super) const BUDGETS: Budgets = Budgets {

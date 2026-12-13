@@ -10,46 +10,12 @@ use archkeel_facts::envelope::Facts;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
 use archkeel_store::Ingested;
 
-use super::{DoorInventory, Graph};
+use super::{Authority, DoorInventory, Graph};
 use crate::constructs::Constructs;
 use crate::imports::Import;
 use crate::ownership::in_scope;
 use crate::reason::Reason;
 use crate::settings::Settings;
-
-/// An authority that exists only for the part that produced it: a joined graph does not have it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Authority {
-    /// The typed statements of the profile of the linked collector, unless every part states the same ones.
-    ProfileLimits,
-    /// The compiler's written-site inventory, for a profile that requires it.
-    WrittenDoors,
-    /// The public module-level items of a part.
-    PublicItems,
-    /// The construct inventory of a part.
-    ConstructEvidence,
-    /// The declared trojan horse reach of a part, when a part declared some.
-    TrojanHorseReach,
-}
-
-impl Authority {
-    /// The hold text of a rule that needs this authority from a joined graph.
-    pub fn hold(self) -> &'static str {
-        match self {
-            Authority::ProfileLimits => {
-                "authority exists only per part, not joined: profile limits"
-            }
-            Authority::WrittenDoors => "authority exists only per part, not joined: written doors",
-            Authority::PublicItems => "authority exists only per part, not joined: public items",
-            Authority::TrojanHorseReach => {
-                "authority exists only per part, not joined: declared trojan horse reach"
-            }
-            Authority::ConstructEvidence => {
-                "authority exists only per part, not joined: construct evidence"
-            }
-        }
-    }
-}
 
 impl Graph {
     /// Exact imported class identities. A library module or a declared edge alone proves none.
@@ -89,29 +55,42 @@ impl Graph {
             .copied()
     }
 
+    pub(super) fn joined_platform_coverage(
+        parts: &[Self],
+    ) -> Vec<archkeel_facts::door::PlatformGap> {
+        let mut rows: Vec<_> = parts
+            .iter()
+            .flat_map(|part| part.platform_coverage().iter().cloned())
+            .collect();
+        rows.sort_unstable();
+        rows.dedup();
+        rows
+    }
+
     /// True for a system of several profiles (the Rust, Python and TypeScript parts of one tree).
     pub fn is_mixed(&self) -> bool {
         !self.profile_graphs.is_empty()
     }
 
-    /// The profiles of the graph: one for a graph of one profile.
-    pub fn profile_names(&self) -> Vec<&str> {
-        if self.profile_graphs.is_empty() {
-            vec![self.settings.profile_name()]
+    fn profiles(&self) -> &[Graph] {
+        if self.is_mixed() {
+            &self.profile_graphs
         } else {
-            self.profile_graphs
-                .iter()
-                .map(|graph| graph.settings.profile_name())
-                .collect()
+            std::slice::from_ref(self)
         }
     }
 
-    /// The graph that holds the evidence of `profile`: this graph when it has one profile.
+    /// The profiles of the graph: one for a graph of one profile.
+    pub fn profile_names(&self) -> Vec<&str> {
+        self.profiles()
+            .iter()
+            .map(|graph| graph.settings.profile_name())
+            .collect()
+    }
+
+    /// The graph that holds the evidence of this profile.
     pub fn profile_graph(&self, profile: &str) -> Option<&Graph> {
-        if self.profile_graphs.is_empty() {
-            return (self.settings.profile_name() == profile).then_some(self);
-        }
-        self.profile_graphs
+        self.profiles()
             .iter()
             .find(|graph| graph.settings.profile_name() == profile)
     }
@@ -146,11 +125,7 @@ impl Graph {
 
     /// The graph of each profile: this graph when it has one profile.
     pub fn evidence_all(&self) -> Vec<&Graph> {
-        if self.profile_graphs.is_empty() {
-            vec![self]
-        } else {
-            self.profile_graphs.iter().collect()
-        }
+        self.profiles().iter().collect()
     }
 
     /// Include observed module roots for parts scanned without a namespace.
@@ -211,18 +186,12 @@ impl Graph {
 
     /// True when `holds` is true of the graph of EVERY profile (a capability that the rule needs from all of them).
     pub fn every_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
-        if self.profile_graphs.is_empty() {
-            return holds(self);
-        }
-        self.profile_graphs.iter().all(holds)
+        self.profiles().iter().all(holds)
     }
 
     /// True when `holds` is true of the graph of ANY profile (a requirement that one profile makes).
     pub fn any_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
-        if self.profile_graphs.is_empty() {
-            return holds(self);
-        }
-        self.profile_graphs.iter().any(holds)
+        self.profiles().iter().any(holds)
     }
 
     /// True for the join of several parts: each authority of `Authority` that a part held on its own is then absent.

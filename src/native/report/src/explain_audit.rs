@@ -14,13 +14,13 @@ use super::limits::MAX_RULES;
 
 const AUDIT_PAGE_SIZE: usize = 100;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Audit {
     total: usize,
     pages: Vec<Vec<AuditRow>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct AuditRow {
     rule: String,
     blocker: String,
@@ -39,27 +39,27 @@ pub(super) struct AuditRow {
     first_action: &'static str,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(untagged)]
 enum WrittenCause {
     Compiler(UnresolvedCause),
     Unattributed(UnattributedCause),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum UnattributedCause {
     CauseNotRecorded,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 struct AuditSite {
     file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     line: Option<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 struct AuditRoute {
     source: String,
     target: String,
@@ -69,7 +69,7 @@ struct AuditRoute {
     withheld_at: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum AuditUml {
     AbsentSymbol {
@@ -299,7 +299,7 @@ pub(super) fn route_blocker(
 }
 
 /// One coverage gap and the rules that it holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct GapHolds {
     id: String,
     kind: String,

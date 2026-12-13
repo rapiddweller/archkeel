@@ -274,7 +274,7 @@ def test_the_revision_read_names_why_it_failed_and_holds_no_grammar_knowledge(
 ) -> None:
     def read(document: dict[str, object]) -> str:
         _canned(monkeypatch, json.dumps(document).encode())
-        return core_contract.read_revision(tmp_path, Path("core"))
+        return core_contract._read_revision(tmp_path, Path("core"))
 
     with pytest.raises(RevisionUnavailable) as refused:
         read({"outcome": "refused", "issues": [{"kind": "missing_root"}]})

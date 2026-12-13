@@ -117,3 +117,18 @@ pub(crate) struct Syntax {
     pub(crate) complete: bool,
     pub(crate) language_version: Option<String>,
 }
+
+pub(crate) struct Declaration {
+    pub name: String,
+    pub site: Span,
+    pub body: DeclarationBody,
+}
+
+pub(crate) enum DeclarationBody {
+    Class {
+        kind: archkeel_facts::vocab::ClassKind,
+        enum_members: Vec<String>,
+        fields: Vec<(String, Span)>,
+    },
+    FunctionAlias,
+}

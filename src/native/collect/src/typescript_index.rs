@@ -312,12 +312,7 @@ pub(super) fn admit(
     let mut symbols = Vec::new();
     for row in &definitions.rows {
         let declaration = row.declaration;
-        let evidence = citations.cite(
-            declaration
-                .alias_site
-                .as_ref()
-                .unwrap_or(&declaration.declaration),
-        )?;
+        let evidence = citations.cite(declaration.stated())?;
         let data = fact(
             declaration,
             definitions.header(row),
@@ -327,7 +322,7 @@ pub(super) fn admit(
             &mut unread,
         )
         .ok_or_else(|| format!("unknown TypeScript declaration {}", declaration.kind))?;
-        for field in declaration.fields.iter().flatten() {
+        for field in declaration.local_fields() {
             symbols.push(field_record(
                 (row.file, &row.qualified, &row.id),
                 field,

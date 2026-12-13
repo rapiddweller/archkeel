@@ -1,20 +1,20 @@
 ---
 name: explain-flow
-description: Not available on this development line. Use when the owner asks for a flow to be explained as a checked story, to say so and to offer the static report.
+description: Use when someone asks for a checked ArchKeel Studio story or wants to follow a data path across functions, modules and external systems.
 ---
 
 # Explain a flow
 
-The story trace and the checked view are not available on this development line: the shell
-refuses `story` and `view` with exit 2. No release has them.
+1. Check `session_info()` for the worktree and available tools. Use a live scan to create a story.
+2. Use `search` and outgoing `relations` of kind `call`. Start at the entry function. Follow one path.
+3. Call `story_template(id, title, functions)` with qualified names in order. Repeat names for revisits.
+4. Add short step titles and notes about the data. Use a separate story for each alternative branch.
+5. For a return, set `transition` to `return`. Use `process_request` or `process_response` at process boundaries.
+6. Mark an inferred link with `claim: true`. The first step has no incoming link.
+7. For an external system, add a step field such as `"external":[{"system":"postgresql","direction":"reads"}]`.
+   Use `reads`, `writes`, `reads_writes` or `touches`. Treat each external entry as an author claim.
+8. Send the revised template to `story_save(spec)`. Keep both digests. If they change, check the path again.
+9. Inspect the returned steps and calls. Report the story ID and any gaps. Open **Scenarios → Full path** in Studio.
 
-Do not run `story` or `view`. A refusal is not a result. Do not write a flow from
-memory and call it checked: agent text is a claim, never a fact.
-
-What this line offers:
-
-1. Run `archkeel report --topology --output report.html` in the repository. It writes one static HTML
-   page from the Rust core with the components and the dependencies between them.
-2. Tell the owner what the page shows and which rules are UNKNOWN. UNKNOWN is not PASS.
-
-For the checks of this line, use the `archkeel` skill.
+A resolved call shows a static relation. It cannot prove runtime order, data values or a database operation.
+Never supply a lane, evidence or a verdict. For an existing story, use `stories()` and `story_read(id)`.

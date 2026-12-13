@@ -102,23 +102,35 @@ fn the_producer_gives_facts_for_the_native_workspace() {
         .produce(&root, &root.join("src/native/Cargo.toml"), &cache)
         .map_err(|e| e.describe())
         .unwrap();
-    let names: Vec<String> = made.runs.iter().map(|run| run.config.cfg_name()).collect();
+    // Cargo lists only workspace packages with --no-deps. Their features change with the manifests.
+    let output = Command::new("cargo")
+        .current_dir(root.join("src/native"))
+        .args(["metadata", "--locked", "--no-deps", "--format-version=1"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let metadata: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut features = Vec::new();
+    for package in metadata["packages"].as_array().unwrap() {
+        let name = package["name"].as_str().unwrap();
+        for feature in package["features"].as_object().unwrap().keys() {
+            if feature != "default" {
+                features.push((name, feature));
+            }
+        }
+    }
+    features.sort_unstable();
+    let names: Vec<_> = made.runs.iter().map(|run| run.config.cfg_name()).collect();
     assert_eq!(
-        names,
-        [
-            "default",
-            "no-default-features",
-            "all-features",
-            "feature:archkeel-collect/test-prep-count",
-            "feature:archkeel-contract/test-parse-count",
-            "feature:archkeel-contract/test-support",
-            "feature:archkeel-core/harness",
-            "feature:archkeel-eval/test-rule-count",
-            "feature:archkeel-python-collector/dump",
-            "feature:archkeel-rust-collector/dump",
-            "feature:archkeel-snapshot/test-tree",
-        ]
+        names[..3],
+        ["default", "no-default-features", "all-features"]
     );
+    let expected: Vec<_> = features
+        .into_iter()
+        .map(|(name, feature)| format!("feature:{name}/{feature}"))
+        .collect();
+    assert_eq!(names[3..], expected);
     write("native.json", made);
 }
 

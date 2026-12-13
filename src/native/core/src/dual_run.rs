@@ -8,12 +8,11 @@
 //! records the result and the contract rules and reply count that the harness can check.
 
 use std::collections::BTreeMap;
-use std::time::Duration;
 
+use archkeel_collect::PhaseClock;
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_model::{Producer, Settings};
-use archkeel_store::Ingested;
 #[cfg(any(test, feature = "harness"))]
 use serde::Deserialize;
 
@@ -32,20 +31,33 @@ pub(crate) use collection_frame::discovered;
 #[cfg(test)]
 pub(crate) use collection_frame::{Discovered, ScopedCoverage};
 #[cfg(test)]
-pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, StoppedScan, COMPLETED};
-pub(crate) use frame_parts::{Answered, Collect, Phases, RunMode, RunStop, StopKind, CODE_DIGEST};
+pub(crate) use frame_parts::{
+    typed_rows, Parts as FrameParts, StoppedScan, CODE_DIGEST, COMPLETED,
+};
+pub(crate) use frame_parts::{Answered, Collect, Phases, RunMode, RunStop, StopKind};
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
+#[cfg(any(test, feature = "harness"))]
+#[path = "base.rs"]
+mod base;
 #[path = "evaluated_scan.rs"]
 mod evaluated_scan;
 #[path = "dual_run_join.rs"]
 mod join;
+#[path = "scan_trust.rs"]
+mod scan_trust;
 #[path = "dual_run_types.rs"]
 mod types;
 #[cfg(any(test, feature = "harness"))]
 pub(crate) use evaluated_scan::run;
 pub(crate) use evaluated_scan::EvaluatedScan;
 use join::{join_parts, Rows};
-pub(crate) use types::{settings_of, ExtraPart, ReplyInput, Run, Shared, Trust};
+pub(crate) use scan_trust::linked_trust;
+#[cfg(test)]
+pub(crate) use scan_trust::stage_one_shell_trust;
+pub(crate) use types::{settings_of, ExtraPart, ReplyInput, Run, RunTrust, Trust};
+
+#[cfg(test)]
+pub(crate) use types::PRODUCER_NOT_VERIFIED;
 
 /// Versions 2 to 5 added and removed fields of the settings (AD-372, AD-379, AD-384, AD-388).
 /// Version 6 removes `insides` and makes `contracts` the node files of a marker-6 tree (path to text).
@@ -103,7 +115,6 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
         )
     })?;
     let producer = producer(request.collector_argv.as_ref());
-    let (profile, standard_library) = (request.profile, request.standard_library);
     run(
         Run {
             window_reviews: None,
@@ -120,11 +131,10 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             roots: request.roots,
             report: true,
             fixed_runtime_load: None,
-            base: None::<fn(Option<&Ingested>, Shared) -> Option<String>>,
-            trust: move |namespace, _: Option<&Ingested>| Trust {
-                settings: Settings::new(namespace, profile, standard_library)
-                    .with_producer(producer),
-                gap: None,
+            trust: RunTrust::Harness {
+                profile: request.profile,
+                standard_library: request.standard_library,
+                producer,
             },
             collect: None,
             documents: None,
@@ -134,7 +144,7 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
             part_id: None,
             others: Vec::new(),
         },
-        None::<&fn() -> Duration>,
+        None,
     )
 }
 
@@ -142,42 +152,69 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
     clippy::too_many_lines,
     reason = "the engine path of one request is one ordered sequence (AD-1090 adds two lines)"
 )]
-pub(crate) fn evaluate(
-    run: Run<
-        impl FnOnce(Option<&Ingested>, Shared) -> Option<String>,
-        impl FnOnce(String, Option<&Ingested>) -> Trust,
-    >,
-    clock: Option<&impl Fn() -> Duration>,
-) -> Result<EvaluatedScan, String> {
-    let evaluating = clock.map(|now| now());
+pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<EvaluatedScan, String> {
+    let evaluating = clock.map(PhaseClock::now);
     let mut engine = Engine::default();
     let reply = ingest(&mut engine, run.reply);
     let input = ContractInput {
         path: run.path,
         bytes: run.contract,
     };
-    #[cfg_attr(not(any(test, feature = "harness")), allow(unused_mut))]
+    #[cfg(any(test, feature = "harness"))]
     let mut shared_nodes = BTreeMap::new();
     let contract = match run.tree {
         RunTree::Prepared(usable) => engine.install_contract(*usable),
         #[cfg(any(test, feature = "harness"))]
         RunTree::Supplied(nodes) => {
-            shared_nodes.clone_from(&nodes);
+            if matches!(&run.trust, RunTrust::ShellCheck { base: Some(_) }) {
+                shared_nodes.clone_from(&nodes);
+            }
             engine.take_contract(nodes)
         }
     };
-    // Both commits in a harness check use the baseline contract (AD-399).
-    let base = run.base.and_then(|base| {
-        let shared = Shared {
-            namespace: run.namespace.clone(),
-            input: input.clone(),
-            nodes: shared_nodes,
-            roots: run.roots.clone(),
-        };
-        base(engine.reply(), shared)
-    });
     let namespace = run.namespace.clone();
-    let trust = (run.trust)(run.namespace, engine.reply());
+    let (trust, base): (Trust, Option<String>) = match run.trust {
+        RunTrust::Linked {
+            collector,
+            file_sizes,
+        } => (
+            linked_trust(collector, file_sizes, run.namespace, engine.reply()),
+            None,
+        ),
+        #[cfg(any(test, feature = "harness"))]
+        RunTrust::ShellCheck { base } => {
+            // Both commits use the baseline contract (AD-399).
+            let gap = base.as_deref().and_then(|bytes| {
+                base::gap(
+                    bytes,
+                    engine.reply(),
+                    base::Shared {
+                        namespace: run.namespace.clone(),
+                        input: input.clone(),
+                        nodes: shared_nodes,
+                        roots: run.roots.clone(),
+                    },
+                )
+            });
+            (
+                scan_trust::stage_one_shell_trust(run.namespace, engine.reply()),
+                gap,
+            )
+        }
+        #[cfg(any(test, feature = "harness"))]
+        RunTrust::Harness {
+            profile,
+            standard_library,
+            producer,
+        } => (
+            Trust {
+                settings: Settings::new(run.namespace, profile, standard_library)
+                    .with_producer(producer),
+                gap: None,
+            },
+            None,
+        ),
+    };
     let explorer_enabled = run.explorer && trust.gap.is_none();
     let tag = run.part_id.clone();
     engine.set_part(tag.clone());
@@ -227,7 +264,7 @@ pub(crate) fn evaluate(
     // Measure part-join work only when there are further parts so single-part scans keep
     // `join == Duration::ZERO` with zero extra clock reads.
     let joining_parts = (!run.others.is_empty())
-        .then(|| clock.map(|now| now()))
+        .then(|| clock.map(PhaseClock::now))
         .flatten();
     let joined = join_parts(
         &mut engine,
@@ -235,9 +272,7 @@ pub(crate) fn evaluate(
         &mut rows,
         (&input, run.explorer, run.fixed_runtime_load.is_some()),
     )?;
-    let mut join_time = clock
-        .zip(joining_parts)
-        .map_or(Duration::ZERO, |(now, start)| now().saturating_sub(start));
+    let mut join_time = PhaseClock::elapsed(clock, joining_parts);
     // The measures of one part do not state the system: they are not measured.
     if !joined.ids.is_empty() {
         measures = None;
@@ -366,7 +401,7 @@ pub(crate) fn evaluate(
         coverage.observe_records(reply, ruling.cited_facts());
         verification.coverage.push(coverage);
     }
-    let rendering = clock.map(|now| now());
+    let rendering = clock.map(PhaseClock::now);
     Ok(EvaluatedScan {
         ruling,
         parts,

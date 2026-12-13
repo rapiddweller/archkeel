@@ -13,10 +13,11 @@ from .cli.core_words import readable
 from .explorer_finding import _dict_list, _str_list
 from .explorer_hierarchy import _directory_chain, _range_scope, _scope_id
 from .explorer_layers import _layer_of
-from .explorer_map_nodes import _map_node, _MapLayout, _MapNode
-from .explorer_records import _OPEN_MODULE, _owned_elements
+from .explorer_map_nodes import _map_node, _MapLayout, _MapNode, _StructuralKind
+from .explorer_records import _OPEN_MODULE, _import_resolution, _ImportResolution, _owned_elements
+from .explorer_relation_publish import _RelationKind
 from .explorer_review_sites import _definition_evidence
-from .explorer_source import Row
+from .explorer_source import Row, _Direction
 
 
 def _display_names(node: _MapNode) -> None:
@@ -38,7 +39,7 @@ def _scope_chain(db: sqlite3.Connection, parent: str) -> list[_MapNode]:
     dir_nodes: list[_MapNode] = []
     if key.startswith("["):
         kind, key, name = _scope_id(db, key)
-        if kind == "directory":
+        if kind is _StructuralKind.DIRECTORY:
             dir_nodes = _directory_chain(db, key, name)
             for node in dir_nodes:
                 _display_names(node)
@@ -124,9 +125,15 @@ class _RelationCounts(TypedDict):
 
 
 def _origin(edge: _MapEdge) -> _Origin:
-    if edge["kind"] in {"requires", "interface"}:
+    if edge["kind"] in {_RelationKind.REQUIRES, _RelationKind.INTERFACE}:
         return _Origin.DECLARED
-    if edge["kind"] in {"call", "source_call", "import", "import_site", "inferred_receiver"}:
+    if edge["kind"] in {
+        _RelationKind.CALL,
+        _RelationKind.SOURCE_CALL,
+        _RelationKind.IMPORT,
+        _RelationKind.IMPORT_SITE,
+        _RelationKind.INFERRED_RECEIVER,
+    }:
         return _Origin.STATIC
     # The current collector records static sites. It does not record runtime traces.
     return _Origin.UNKNOWN
@@ -150,7 +157,7 @@ def _boundary_stubs(
     )
     nodes = {node["id"]: node for node in (_map_node(body) for (body,) in rows)}
     for node in list(nodes.values()):
-        if node["kind"] != "component":
+        if node["kind"] is not _StructuralKind.COMPONENT:
             continue
         layer = _layer_of(db, orders, node["parent"], node)
         if layer is not None:
@@ -207,9 +214,11 @@ def _classify(
             kind = _ScopeClass.INTERNAL
         elif target in inside or target in outside:
             kind = _ScopeClass.BOUNDARY
-        elif target.partition(":")[0] == _OPEN_MODULE and edge["resolution"] in {
-            "external",
-            "builtin",
+        elif target.partition(":")[0] == _OPEN_MODULE and _import_resolution(
+            edge["resolution"]
+        ) in {
+            _ImportResolution.EXTERNAL,
+            _ImportResolution.BUILTIN,
         }:
             kind = _ScopeClass.EXTERNAL
         else:
@@ -219,11 +228,11 @@ def _classify(
             and source != target
             and (
                 source in endpoints
-                or (show_owner and source == parent and edge["kind"] == "requires")
+                or (show_owner and source == parent and edge["kind"] is _RelationKind.REQUIRES)
             )
             and (
                 target in endpoints
-                or (show_owner and target == parent and edge["kind"] == "requires")
+                or (show_owner and target == parent and edge["kind"] is _RelationKind.REQUIRES)
             )
         )
         classified.append({**edge, "scope_class": kind, "origin": _origin(edge), "drawn": drawn})
@@ -241,7 +250,7 @@ def _scope_clauses(
     consumer: str,
     provider: str,
     component: str,
-    direction: str,
+    direction: _Direction | None,
     scope_only: bool,
     src_expr: str,
     dst_expr: str,
@@ -259,10 +268,10 @@ def _scope_clauses(
         if scope_only:
             clauses.append(f"({src_expr}=? AND ({dst_expr}=? OR {dst_expr} IS NULL))")
             params.extend((component, component))
-        elif direction == "out":
+        elif direction is _Direction.OUTBOUND:
             clauses.append(f"{src_expr}=?")
             params.append(component)
-        elif direction == "in":
+        elif direction is _Direction.INBOUND:
             clauses.append(f"{dst_expr}=?")
             params.append(component)
         else:
@@ -277,7 +286,7 @@ def _collect_grants(
     consumer: str,
     provider: str,
     component: str,
-    direction: str,
+    direction: _Direction | None,
     scope_only: bool,
 ) -> list[Row]:
     """Read scoped `requires` grants with operations, type bindings, and member uses."""
@@ -338,13 +347,12 @@ def _collect_planned(
     consumer: str,
     provider: str,
     component: str,
-    direction: str,
+    direction: _Direction | None,
     has_scan: bool,
 ) -> list[Row]:
     """Collect planned operations/grants in scope lacking observed implementation evidence."""
-    targets = (
-        {provider} if provider else ({component} if component and direction != "out" else set())
-    )
+    target = provider or (component if direction is not _Direction.OUTBOUND else "")
+    targets = {target} if target else set()
     if not targets:
         targets = {str(g["provider"]) for g in grants if g.get("provider")}
         if not targets and not consumer and not component:

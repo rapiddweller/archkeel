@@ -3,11 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The imports of a reply, split as the reference engine splits them (slice S2).
-//!
-//! Reference engine: `check/evaluation/imports.py` `split_imports` (an unresolved import and a
-//! macro body leave the imports), `check/evaluation/evaluate.py` `evaluate_source` (the external
-//! package and the builtin mark of a resolved import) and `ir/import_gaps.py`
-//! `derived_unresolved_imports` (an unresolved import whose site no collector gap names).
+//! A covered import keeps its route for the audit without adding a second coverage failure.
 //!
 //! The store accepts a reply only when each import has exactly one typed target, so each
 //! import record has its target here.
@@ -281,6 +277,7 @@ pub(crate) struct Split {
     pub(crate) macro_bodies: Vec<MacroBody>,
     /// The unresolved imports that no collector gap names (each is a coverage failure).
     pub(crate) unknown: Vec<UnresolvedImport>,
+    pub(crate) covered: HashMap<String, Vec<UnresolvedImport>>,
     /// The names that the records of the reply bind or declare.
     pub(crate) names: Names,
 }
@@ -319,13 +316,6 @@ impl Names {
     pub(crate) fn renamed(&self, symbol: &str) -> bool {
         self.renamed.contains(symbol)
     }
-
-    /// True when a module-level symbol of this name lies in a module that `of_target` accepts.
-    pub(crate) fn declared(&self, of_target: impl Fn(&str) -> bool, symbol: &str) -> bool {
-        self.declared
-            .iter()
-            .any(|(module, name)| name == symbol && of_target(module))
-    }
 }
 
 pub(crate) fn builtins(
@@ -352,21 +342,39 @@ pub(crate) fn builtins(
         .collect()
 }
 
-/// Split the imports of a reply. An unresolved import leaves first, then a macro body, as
-/// `split_imports` checks them.
-pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -> bool) -> Split {
-    let targets: HashMap<&str, &Target> = facts
-        .imports
-        .iter()
-        .map(|target| (target.import_id().as_str(), target))
-        .collect();
+fn record_unresolved(
+    found: &mut Split,
+    record: &archkeel_facts::Record<ImportFact>,
+    sites: &[resolution::Site<'_>],
+    named: &HashSet<(Option<&str>, Vec<&str>)>,
+) {
+    let data = record.data.data();
+    let source = data.source_module.as_str();
+    let site = (Some(source), evidence(record));
+    let covered = sites.iter().find(|gap| gap.covers(source, &site.1));
+    let imports = match covered {
+        Some(gap) => found.covered.entry(gap.id.to_owned()).or_default(),
+        None if named.contains(&site) => return,
+        None => &mut found.unknown,
+    };
+    imports.push(UnresolvedImport {
+        id: record.id.as_str().to_owned(),
+        source: source.to_owned(),
+        target: data.target_module.as_str().to_owned(),
+        evidence: site.1.into_iter().map(str::to_owned).collect(),
+    });
+}
+
+/// Classify unresolved imports before macro bodies. Only applied declarations exclude gaps.
+pub(crate) fn split<'a>(
+    facts: &Facts,
+    marks: TargetMarks,
+    declared: impl Iterator<Item = &'a str> + Clone,
+) -> Split {
+    let targets = resolution::targets(facts);
     let mut sites = resolution_sites(facts);
-    sites.retain(|site| !declared(site.id));
-    let named: HashSet<(Option<&str>, Vec<&str>)> = sites
-        .iter()
-        .filter(|site| site.effect.is_none())
-        .map(|site| (site.module, site.evidence.clone()))
-        .collect();
+    sites.retain(|site| !declared.clone().any(|id| id == site.id));
+    let named = resolution::named(&sites);
     // A profile without marks reads every resolved target by its module (AD-450).
     let typed = marks == TargetMarks::Typed;
     let analysis = facts.analysis_capabilities();
@@ -388,19 +396,7 @@ pub(crate) fn split(facts: &Facts, marks: TargetMarks, declared: impl Fn(&str) -
         }
         let resolved = match targets.get(record.id.as_str()) {
             Some(Target::Unresolved { .. }) => {
-                let source = data.source_module.as_str();
-                let site = (Some(source), evidence(record));
-                let covered = sites.iter().any(|gap| gap.covers(source, &site.1));
-                found
-                    .unknown
-                    .extend(
-                        (!named.contains(&site) && !covered).then(|| UnresolvedImport {
-                            id: record.id.as_str().to_owned(),
-                            source: source.to_owned(),
-                            target: data.target_module.as_str().to_owned(),
-                            evidence: site.1.into_iter().map(str::to_owned).collect(),
-                        }),
-                    );
+                record_unresolved(&mut found, record, &sites, &named);
                 continue;
             }
             _ if matches!(record.data, ImportFact::MacroBody(_)) => {
@@ -458,10 +454,7 @@ pub(crate) fn importers(
         facts
             .sections
             .iter()
-            .flat_map(|section| match section {
-                archkeel_facts::Section::Imports(records) => records.as_slice(),
-                _ => &[],
-            })
+            .flat_map(records)
             .map(|record| record.data.data())
             .filter(|data| {
                 data.source_module.as_str() != module
@@ -482,8 +475,8 @@ fn sorted(mut ids: Vec<&str>) -> Vec<String> {
     ids.into_iter().map(str::to_owned).collect()
 }
 
-/// The referring site of an unresolved import that no coverage gap names.
-#[derive(Clone, Debug)]
+/// The referring site of an unresolved import.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnresolvedImport {
     /// The identity of the import record.
     pub id: String,

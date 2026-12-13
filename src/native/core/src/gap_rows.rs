@@ -9,7 +9,7 @@ use archkeel_report::{RuleReasons, Ruling};
 use serde::Serialize;
 
 /// One gap of the result, with the word that the shell reads (AD-546).
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct GapRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) part: Option<String>,

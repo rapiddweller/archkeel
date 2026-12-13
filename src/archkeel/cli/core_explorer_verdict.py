@@ -19,7 +19,7 @@ from archkeel.explorer_verdict import _ANSWER_BYTES, Finding, Unknown, VerdictRo
 
 from .core_exit import Outcome, exit_for, rule_views, verdict_view
 from .core_frame import CoreError, CoreFrame, RuleStatus
-from .core_json import as_object, as_text, as_texts
+from .core_json import as_object, as_text, as_text_list, as_texts
 
 
 def _owner_of(
@@ -171,11 +171,14 @@ def _verdict_rows(
     verif = document.get("verification")
     ac = verif.get("access_conformance") if isinstance(verif, Mapping) else None
     ac_items = ac.get("items") if isinstance(ac, Mapping) else None
-    access_conformance = (
-        tuple(dict(row) for row in ac_items if isinstance(row, Mapping))
-        if isinstance(ac_items, list)
-        else ()
-    )
+    locations = as_object(document.get("locations", {}), "locations")
+    accesses = []
+    for item in ac_items if isinstance(ac_items, list) else ():
+        row = as_object(item, "access_conformance.items[]")
+        evidence = as_text_list(row.get("evidence", []), "access_conformance.evidence")
+        accesses.append(
+            {**row, "locations": [locations[key] for key in evidence if key in locations]}
+        )
     digest = document.get("contract_digest")
     # Approved windows can bind launch files outside the scanned module roots.
     freshness_inputs = digests if frame.premises.approvals else assessed
@@ -196,5 +199,5 @@ def _verdict_rows(
         frame.excluded_sources,
         tuple(rule_views(frame)),
         verdict_view(frame),
-        access_conformance,
+        tuple(accesses),
     )

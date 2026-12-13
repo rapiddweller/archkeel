@@ -4,7 +4,7 @@
 
 // Consumer: `declarations.premises` (contract 3.17.0, AD-764), the opt-in premises of a contract.
 
-use super::{assumption_words, PremiseName};
+use super::{premise_word, PremiseName};
 use crate::contract::read_rules_and_declarations;
 use crate::document::Contract;
 
@@ -32,15 +32,12 @@ fn a_declared_premise_parses_with_its_name_and_reason() -> Result<(), String> {
     assert_eq!(*premise.name(), PremiseName::StandardLibraryUnchanged);
     assert_eq!(premise.id().as_text(), "P-1");
     assert!(premise.rationale().contains("patches"));
-    assert_eq!(
-        assumption_words(*premise.name()),
-        "the premise that outside code leaves the standard library unchanged"
-    );
+    assert_eq!(premise_word(*premise.name()), "standard_library_unchanged");
     Ok(())
 }
 
 #[test]
-fn a_static_page_serving_premise_has_its_own_name_and_words() -> Result<(), String> {
+fn a_static_page_serving_premise_round_trips_its_name() -> Result<(), String> {
     let text = STDLIB.replace(
         "standard_library_unchanged",
         "static_pages_served_from_their_directory",
@@ -54,7 +51,10 @@ fn a_static_page_serving_premise_has_its_own_name_and_words() -> Result<(), Stri
         *premise.name(),
         PremiseName::StaticPagesServedFromTheirDirectory
     );
-    assert!(assumption_words(*premise.name()).contains("pages"));
+    assert_eq!(
+        premise_word(*premise.name()),
+        "static_pages_served_from_their_directory"
+    );
     Ok(())
 }
 

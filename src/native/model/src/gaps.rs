@@ -21,6 +21,8 @@ use crate::gap_class::{has_site, Class, EffectGap, Nature};
 /// One coverage gap of the reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoverageGap {
+    /// Imports explained by this gap, in source record order.
+    pub unresolved_imports: Vec<crate::imports::UnresolvedImport>,
     /// The id of the gap.
     pub id: String,
     /// The kind of the gap.
@@ -41,7 +43,11 @@ pub struct CoverageGap {
 }
 
 /// The coverage gaps of a reply, in the order of the reply.
-pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<CoverageGap> {
+pub(crate) fn coverage_gaps(
+    coverage: &Coverage,
+    classes: &[Class],
+    mut covered: std::collections::HashMap<String, Vec<crate::imports::UnresolvedImport>>,
+) -> Vec<CoverageGap> {
     coverage
         .gaps
         .iter()
@@ -49,6 +55,7 @@ pub(crate) fn coverage_gaps(coverage: &Coverage, classes: &[Class]) -> Vec<Cover
         .map(|(gap, class)| {
             let data = data_of(&gap.data);
             CoverageGap {
+                unresolved_imports: covered.remove(gap.id.as_str()).unwrap_or_default(),
                 id: gap.id.as_str().to_owned(),
                 kind: gap.kind().as_str().to_owned(),
                 title: gap.title.clone(),
@@ -104,7 +111,7 @@ impl Window {
 }
 
 /// The source observation cited by a runtime window.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum WindowOrigin {
     /// A record in the coverage gap inventory.
@@ -148,7 +155,7 @@ pub enum WindowComponent<'a> {
 pub(crate) fn windows(
     facts: &Facts,
     classes: &[Class],
-    observed: impl Fn(&str) -> bool,
+    observed: &std::collections::HashSet<&str>,
 ) -> BTreeMap<String, Window> {
     let coverage = facts
         .coverage
@@ -156,7 +163,7 @@ pub(crate) fn windows(
         .iter()
         .zip(classes)
         .filter_map(|(gap, class)| {
-            (crate::gap_class::nature(gap, *class, &observed) == Nature::Window).then_some(gap)
+            (crate::gap_class::nature(gap, *class, observed) == Nature::Window).then_some(gap)
         });
     let dynamic = facts
         .sections
@@ -284,7 +291,7 @@ fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
             .source_module
             .as_ref()
             .or_else(|| {
-                matches!(&gap.data, GapFact::SourceResolutionGap(_) | GapFact::ExceptionGap { .. })
+                matches!(&gap.data, GapFact::SourceResolutionGap(_) | GapFact::CollectionGap(_) | GapFact::ExceptionGap { .. })
                     .then_some(data.module.as_ref())
                     .flatten()
             })
@@ -295,7 +302,7 @@ fn window(gap: &Record<GapFact>, origin: WindowOrigin) -> (String, Window) {
 }
 
 /// The evidence behind an open window. It is not a rule input (AD-1900).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WindowDiagnosis {
     /// The evidence permits selection at run time without proving the target.
@@ -318,6 +325,11 @@ impl WindowDiagnosis {
 
     fn of(gap: &GapFact) -> Self {
         match gap {
+            GapFact::CollectionGap(data)
+                if data.runtime_site_kind == Some(RuntimeSiteKind::RustDispatch) =>
+            {
+                Self::RuntimeSelection
+            }
             GapFact::SourceResolutionGap(_)
             | GapFact::DynamicImportLimit(_)
             | GapFact::ExceptionGap { .. } => Self::RuntimeSelection,

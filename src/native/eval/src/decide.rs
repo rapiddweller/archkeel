@@ -16,7 +16,7 @@ use archkeel_model::{Cause, Model, PremiseKind, Reason, UsedPremise};
 use crate::verdict::Decision;
 use crate::verdict::ScopeComplete;
 use crate::violation::{Check, Violation};
-use crate::window_approval::{WindowApprovals, WindowDecision};
+use crate::{RulePremise, WindowApprovals, WindowDecision};
 
 /// The result of a rule, a part or a system, ordered by strength of finding.
 #[derive(
@@ -27,15 +27,15 @@ use crate::window_approval::{WindowApprovals, WindowDecision};
     Eq,
     PartialOrd,
     Ord,
-    serde::Serialize,
-    serde::Deserialize,
+    ::serde::Serialize,
+    ::serde::Deserialize,
     schemars::JsonSchema,
 )]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Conformity {
     /// Conformity is proven in the checked scope.
     Pass,
-    /// Conformity holds under an approved window.
+    /// Conformity holds under an approved premise.
     ConditionalPass,
     /// The evidence is not enough for a verdict.
     Unknown,
@@ -74,16 +74,6 @@ pub struct RuleResult {
     premises: Vec<RulePremise>,
     windows: Vec<String>,
     holds: Vec<Reason>,
-}
-
-/// A premise on which a passing rule rests.
-pub enum RulePremise {
-    /// A declaration that eval applies to the check.
-    Declared(UsedPremise),
-    /// A window approved in the contract.
-    Approved(WindowDecision),
-    /// An exact lexical owner actually exempted by the architect for this construct.
-    ExactSource(String),
 }
 
 impl RuleResult {
@@ -126,9 +116,9 @@ impl RuleResult {
         self
     }
 
-    pub(crate) fn with_declared(mut self, collect: impl FnOnce() -> Vec<UsedPremise>) -> Self {
+    pub(crate) fn with_declared(mut self, premises: Vec<UsedPremise>) -> Self {
         self.add_holds(
-            collect()
+            premises
                 .into_iter()
                 .map(|premise| Cause::Receipt(unapproved_premise(premise.kind)).into()),
         );
@@ -366,9 +356,15 @@ pub(crate) fn decide(
     result.add_holds(evidence.holds);
     result.add_holds(tree_hold.cloned());
     result.add_holds(test_scope.cloned());
+    let (missing, users) =
+        crate::premises::reviewed(id, evidence.premises, &approvals.external_users);
     let mut result = result
-        .with_declared(|| evidence.premises)
+        .with_declared(missing)
         .linked(approvals, evidence.windows);
+    if result.can_pass() && !users.is_empty() {
+        result.conformity = result.conformity.under_premise();
+        result.premises.extend(users);
+    }
     if result.can_pass() && !evidence.exceptions.is_empty() {
         result.conformity = result.conformity.under_premise();
         for owner in evidence.exceptions {
@@ -394,15 +390,11 @@ pub(crate) fn decide(
 #[cfg(test)]
 #[test]
 fn an_open_window_keeps_independent_verdicts_and_holds() {
-    use archkeel_model::PremiseKind;
-
     let result = |conformity| {
-        RuleResult::new(conformity).with_declared(|| {
-            vec![UsedPremise {
-                kind: PremiseKind::TrojanHorseReach,
-                subject: "site".to_owned(),
-            }]
-        })
+        RuleResult::new(conformity).with_declared(vec![UsedPremise {
+            kind: PremiseKind::TrojanHorseReach,
+            subject: "site".to_owned(),
+        }])
     };
     let passing = result(Conformity::Pass);
     assert_eq!(passing.conformity(), Conformity::Unknown);
@@ -427,8 +419,6 @@ fn an_open_window_keeps_independent_verdicts_and_holds() {
 #[test]
 fn an_approved_window_can_make_a_conditional_pass() {
     use archkeel_contract::DecidedBy;
-    use archkeel_model::PremiseKind;
-
     let approval = WindowDecision {
         premise_id: "P-approved".to_owned(),
         decided_by: DecidedBy::Architect,
@@ -447,7 +437,7 @@ fn an_approved_window_can_make_a_conditional_pass() {
     let approved = RuleResult::new(Conformity::Pass).approved([&approval]);
     assert_eq!(approved.conformity(), Conformity::ConditionalPass);
     assert_eq!(approved.premises().len(), 1);
-    let unsupported = approved.with_declared(declared);
+    let unsupported = approved.with_declared(declared());
     assert_eq!(unsupported.conformity(), Conformity::Unknown);
     assert!(unsupported.premises().is_empty());
     assert_eq!(unsupported.holds().len(), 1);
@@ -455,7 +445,7 @@ fn an_approved_window_can_make_a_conditional_pass() {
         .contains("static_pages_served_from_their_directory"));
     let failed = RuleResult::new(Conformity::Fail)
         .approved([&approval])
-        .with_declared(declared);
+        .with_declared(declared());
     assert_eq!(failed.conformity(), Conformity::Fail);
     assert!(failed.premises().is_empty());
     assert_eq!(failed.holds().len(), 1);
@@ -464,7 +454,7 @@ fn an_approved_window_can_make_a_conditional_pass() {
     let existing = Cause::Receipt("a separate missing fact").into();
     let mut unknown = RuleResult::new(Conformity::Unknown);
     unknown.add_holds([existing]);
-    let unknown = unknown.with_declared(declared);
+    let unknown = unknown.with_declared(declared());
     assert_eq!(unknown.conformity(), Conformity::Unknown);
     assert_eq!(unknown.holds().len(), 2);
     assert!(
@@ -475,20 +465,18 @@ fn an_approved_window_can_make_a_conditional_pass() {
 #[cfg(test)]
 #[test]
 fn a_static_page_premise_cannot_make_a_conditional_pass() {
-    let static_page = RuleResult::new(Conformity::Pass).with_declared(|| {
-        vec![
-            UsedPremise {
-                kind: PremiseKind::Declared(
-                    archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
-                ),
-                subject: "P-pages".to_owned(),
-            },
-            UsedPremise {
-                kind: PremiseKind::TrojanHorseReach,
-                subject: "another gap".to_owned(),
-            },
-        ]
-    });
+    let static_page = RuleResult::new(Conformity::Pass).with_declared(vec![
+        UsedPremise {
+            kind: PremiseKind::Declared(
+                archkeel_contract::PremiseName::StaticPagesServedFromTheirDirectory,
+            ),
+            subject: "P-pages".to_owned(),
+        },
+        UsedPremise {
+            kind: PremiseKind::TrojanHorseReach,
+            subject: "another gap".to_owned(),
+        },
+    ]);
     assert_eq!(static_page.conformity(), Conformity::Unknown);
     assert!(format!("{:?}", static_page.holds()[0])
         .contains("static_pages_served_from_their_directory"));

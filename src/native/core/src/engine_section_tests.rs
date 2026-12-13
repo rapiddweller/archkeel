@@ -100,5 +100,8 @@ fn two_parts_that_hold_the_same_modules_are_refused_by_name_and_never_reduced_to
         refused.to_string().contains("cannot be joined"),
         "{refused}"
     );
-    assert!(refused.to_string().contains("DuplicateModule"), "{refused}");
+    let refusal = refused.to_string();
+    assert!(refusal.contains("DuplicateModule"), "{refusal}");
+    assert!(refusal.contains("is held by 2 parts"), "{refusal}");
+    assert_eq!(refusal.matches("namespace ").count(), 2, "{refusal}");
 }

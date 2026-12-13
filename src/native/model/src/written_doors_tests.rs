@@ -205,7 +205,8 @@ fn repeated_configurations_keep_one_gap_per_site_and_cause(
         other_crate: false,
         used: Use::Unresolved(cause),
     };
-    let sites = vec![
+    let mut sites = vec![
+        gap(None, UnresolvedCause::BoundCallback),
         gap(None, UnresolvedCause::ClosureCall),
         gap(None, UnresolvedCause::MissingCompilerBinding),
         gap(Some("owner:1"), UnresolvedCause::UnlocatedSpan),
@@ -221,7 +222,10 @@ fn repeated_configurations_keep_one_gap_per_site_and_cause(
             },
             Configuration {
                 name: "all-features".to_owned(),
-                sites,
+                sites: {
+                    sites[0].used = Use::Unresolved(UnresolvedCause::GenericOrVirtual);
+                    sites
+                },
                 ..Configuration::default()
             },
         ],
@@ -236,7 +240,13 @@ fn repeated_configurations_keep_one_gap_per_site_and_cause(
         Model::of_directories(&contract, graph, None).map_err(|refused| refused.1.to_string())?;
     let doors = model.graph().written_doors().ok_or("written doors")?;
     let sites: Vec<_> = doors.unresolved().collect();
-    assert_eq!(sites.len(), 4);
+    assert_eq!(sites.len(), 5);
+    assert!(sites
+        .iter()
+        .any(|(cause, _)| *cause == UnresolvedCause::GenericOrVirtual));
+    assert!(!sites
+        .iter()
+        .any(|(cause, _)| *cause == UnresolvedCause::BoundCallback));
     let ids: std::collections::BTreeSet<_> = sites
         .iter()
         .filter(|(cause, _)| *cause == UnresolvedCause::UnlocatedSpan)

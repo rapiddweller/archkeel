@@ -5,6 +5,7 @@
 //! The evidence of a failed rule, copied from its evaluated violation without a second verdict.
 
 use archkeel_eval::{Cited, CycleStep, EvidenceOrigin, Violation};
+use archkeel_model::Model;
 use serde::Serialize;
 
 #[path = "violation_refs.rs"]
@@ -13,7 +14,7 @@ mod refs;
 /// One violation row. `source` and `target` are the baseline key (AD-546):
 /// for a cycle the sorted members joined by ` -> ` and the first member, as before #1657. That
 /// text is no path; `members` and `path` (AD-786) name the set and the closed path of a cycle.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct ViolationDetail {
     /// Eval's ID. Some built-in and UML results carry observations without a violation record.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,7 +55,7 @@ pub(crate) struct ViolationDetail {
     contract_declaration: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum FindingOrigin {
     Observed,
@@ -65,7 +66,7 @@ enum FindingOrigin {
 
 /// One step of the closed path of a cycle: the importing member, the imported member, the number
 /// of imports that make the step and the evidence of the first of them (one import site).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct PathStep {
     from: String,
     to: String,
@@ -142,6 +143,11 @@ impl PathStep {
             possible: step.possible,
         }
     }
+}
+
+fn component_id(model: &Model, label: &str) -> Option<String> {
+    let component = model.component_by_id(model.component(label)?)?;
+    Some(component.id().as_text().to_owned())
 }
 
 /// One detail without a cycle: the shared shape of the arms of `ViolationDetail::of`.
@@ -259,11 +265,8 @@ impl ViolationDetail {
         }
     }
 
-    fn signature(
-        row: &archkeel_eval::MismatchedSignature,
-        component_id: impl Fn(&str) -> Option<String>,
-    ) -> Self {
-        let owner = component_id(&row.component).unwrap_or_else(|| row.component.clone());
+    fn signature(row: &archkeel_eval::MismatchedSignature, model: &Model) -> Self {
+        let owner = component_id(model, &row.component).unwrap_or_else(|| row.component.clone());
         let cause = if row.place == "definition" && row.observed == "missing" {
             "declared operation binding has no observed definition in the scanned module"
         } else {
@@ -285,14 +288,11 @@ impl ViolationDetail {
         }
     }
 
-    fn layer(
-        layer: &archkeel_eval::Layered,
-        component_id: impl Fn(&str) -> Option<String>,
-    ) -> Self {
+    fn layer(layer: &archkeel_eval::Layered, model: &Model) -> Self {
         Self {
             receipt_id: Some(layer.receipt.clone()),
-            source_component: component_id(&layer.source_component),
-            target_component: component_id(&layer.target_component),
+            source_component: component_id(model, &layer.source_component),
+            target_component: component_id(model, &layer.target_component),
             evidence_origin: FindingOrigin::Declared,
             ..detail(
                 layer.source_component.clone(),
@@ -308,11 +308,11 @@ impl ViolationDetail {
         cited: &Cited,
         symbol: Option<&str>,
         [src, dst]: [&str; 2],
-        component_id: impl Fn(&str) -> Option<String>,
+        model: &Model,
     ) -> Self {
         let mut row = Self::cited(cause, cited);
-        row.source_component = component_id(src);
-        row.target_component = component_id(dst);
+        row.source_component = component_id(model, src);
+        row.target_component = component_id(model, dst);
         if let Some(name) = symbol {
             row.target = Some(format!("{}:{name}", cited.target_module));
         }
@@ -333,7 +333,7 @@ impl ViolationDetail {
         }
     }
 
-    pub(crate) fn of(violation: &Violation, component_id: impl Fn(&str) -> Option<String>) -> Self {
+    pub(crate) fn of(violation: &Violation, model: &Model) -> Self {
         let mut row = match violation {
             Violation::FileSize(row) => Self {
                 line_count: Some(row.lines),
@@ -345,7 +345,7 @@ impl ViolationDetail {
                     &[],
                 )
             },
-            Violation::SignatureMismatch(row) => Self::signature(row, &component_id),
+            Violation::SignatureMismatch(row) => Self::signature(row, model),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),
             Violation::Undeclared { cited, .. } => {
@@ -364,7 +364,7 @@ impl ViolationDetail {
                 cited,
                 (*has_grant).then_some(symbol.as_deref()).flatten(),
                 [source_component, target_component],
-                &component_id,
+                model,
             ),
             Violation::Unassigned {
                 name,
@@ -391,7 +391,7 @@ impl ViolationDetail {
                 "child outside root layout",
                 std::slice::from_ref(evidence),
             ),
-            Violation::OuterLayer(layer) => Self::layer(layer, &component_id),
+            Violation::OuterLayer(layer) => Self::layer(layer, model),
             Violation::Cycle(cycle) => Self::cycle(cycle),
             Violation::Construct(row) => Self {
                 provenance: row.provenance.clone(),
@@ -423,12 +423,12 @@ impl ViolationDetail {
                 cited,
                 symbol.as_deref(),
                 [source_component, target_component],
-                &component_id,
+                model,
             ),
             // AD-608: the target is the published name in the selector form `module:name`.
             Violation::Publication(found) => Self {
                 target: Some(format!("{}:{}", found.cited.source_module, found.name)),
-                source_component: component_id(&found.component),
+                source_component: component_id(model, &found.component),
                 ..Self::cited("publication outside the public interface", &found.cited)
             },
         };
