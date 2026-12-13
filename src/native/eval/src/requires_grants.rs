@@ -14,10 +14,19 @@ use archkeel_model::{Cause, ComponentId, Graph, Model, Reason};
 mod requires_uses;
 
 use crate::cited::Cited;
-use crate::crossing::Crossing;
+use crate::crossing::{Crossing, Permission};
 use crate::decide::{AccessDecision, AccessVerdict};
 use crate::requires_cause::RequiresCause;
 use crate::violation::Violation;
+
+/// The cause of one crossing that no `requires` entry covers, with its provider `target`.
+pub(crate) fn cause_of(crossing: &Crossing<'_>, target: &Component) -> RequiresCause {
+    match crossing.permission {
+        Permission::DeniedMember(..) => RequiresCause::DeniedMember,
+        _ if super::has_grant(crossing.source, target) => RequiresCause::MissingPort,
+        _ => RequiresCause::Undeclared,
+    }
+}
 
 pub(super) fn check(
     rule_id: &str,

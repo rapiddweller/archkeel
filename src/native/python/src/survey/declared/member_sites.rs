@@ -15,6 +15,43 @@ use ruff_text_size::{Ranged, TextSize};
 
 use super::member_index::{Context, ModuleBinding, TypeRef};
 use super::member_scope::{AttributeUses, LocalBindings};
+use crate::survey::binders::Binders;
+
+/// True when `call` invokes a plain unshadowed builtin or imported stdlib/external callable.
+pub(super) fn is_unshadowed_non_local_call(
+    (call, dead): (&ruff_python_ast::ExprCall, bool),
+    (module, hidden): (&str, &HashSet<String>),
+    binders: &Binders,
+    index: &Context<'_>,
+    has_local_sym: bool,
+) -> bool {
+    if dead || has_local_sym {
+        return false;
+    }
+    let Expr::Name(name) = &*call.func else {
+        return false;
+    };
+    let id = name.id.as_str();
+    if hidden.contains(id) {
+        return false;
+    }
+    if crate::survey::call_count::builtin(id)
+        && binders.builtin_visible(id)
+        && index
+            .imports
+            .get(module)
+            .is_none_or(|map| !map.contains_key(id))
+    {
+        return true;
+    }
+    matches!(
+        index
+            .module_bindings
+            .get(module)
+            .and_then(|map| map.get(id)),
+        Some(ModuleBinding::ExternalSymbol(_))
+    )
+}
 
 /// Resolve deterministic member accesses and method calls within a module or function body.
 pub(super) struct MemberResolver<'a> {

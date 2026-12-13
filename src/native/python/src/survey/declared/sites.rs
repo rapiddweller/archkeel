@@ -39,22 +39,10 @@ use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
-use member_index::is_unshadowed_non_local_call;
 pub(crate) use member_index::{Context, Sym};
 use member_scope::result_binding;
 use member_scope::{record, AttributeUses, LocalBindings};
-use member_sites::{MemberResolver, ResolvedAttr};
-
-impl Context<'_> {
-    fn class_decorators(&self, module: &str, decorators: &[ruff_python_ast::Decorator]) -> bool {
-        decorators.iter().all(|decorator| {
-            let expr = &decorator.expression;
-            let callee = expr.as_call_expr().map_or(expr, |call| &call.func);
-            matches!(self.annotation(callee, module, &HashSet::new()),
-                Some(member_index::TypeRef::External(name)) if name == "dataclasses.dataclass")
-        })
-    }
-}
+use member_sites::{is_unshadowed_non_local_call, MemberResolver, ResolvedAttr};
 
 /// The sites of the sources of one module.
 pub(crate) fn site_records(

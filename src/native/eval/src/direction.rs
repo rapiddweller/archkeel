@@ -25,7 +25,6 @@ use crate::dependency_match::{
     forbidden as matching_imports, forbidden_chains, named_imports, peers, target_symbol_observed,
     unused_dependency_allowances,
 };
-use crate::requires_cause::RequiresCause;
 use crate::selection::{dependency_sides, UnusedAllowance};
 use crate::violation::{CycleStep, Layered, Violation};
 
@@ -252,7 +251,7 @@ pub(crate) fn requires(
                 cited,
                 source_component: crossing.source.label().as_text().to_owned(),
                 target_component: target.label().as_text().to_owned(),
-                cause: RequiresCause::of(crossing, target),
+                cause: crate::requires::requires_grants::cause_of(crossing, target),
                 symbol,
             }
         })

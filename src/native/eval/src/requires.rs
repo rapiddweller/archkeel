@@ -20,7 +20,7 @@ use crate::violation::Violation;
 #[path = "requires_aliases.rs"]
 pub(crate) mod requires_aliases;
 #[path = "requires_grants.rs"]
-mod requires_grants;
+pub(crate) mod requires_grants;
 
 pub(super) fn has_grant(source: &Component, target: &Component) -> bool {
     source.requires().iter().flatten().any(|entry| {

@@ -18,42 +18,6 @@ use super::super::found::Found;
 use crate::module::Module;
 use crate::survey::binders::Binders;
 
-/// True when `call` invokes a plain unshadowed builtin or imported stdlib/external callable.
-pub(super) fn is_unshadowed_non_local_call(
-    (call, dead): (&ruff_python_ast::ExprCall, bool),
-    (module, hidden): (&str, &HashSet<String>),
-    binders: &Binders,
-    index: &Context<'_>,
-    has_local_sym: bool,
-) -> bool {
-    if dead || has_local_sym {
-        return false;
-    }
-    let Expr::Name(name) = &*call.func else {
-        return false;
-    };
-    let id = name.id.as_str();
-    if hidden.contains(id) {
-        return false;
-    }
-    if crate::survey::call_count::builtin(id)
-        && binders.builtin_visible(id)
-        && index
-            .imports
-            .get(module)
-            .is_none_or(|map| !map.contains_key(id))
-    {
-        return true;
-    }
-    matches!(
-        index
-            .module_bindings
-            .get(module)
-            .and_then(|map| map.get(id)),
-        Some(ModuleBinding::ExternalSymbol(_))
-    )
-}
-
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
     pub(in crate::survey) plain_class: bool,
@@ -344,6 +308,19 @@ impl<'a> Context<'a> {
 }
 
 impl Context<'_> {
+    pub(super) fn class_decorators(
+        &self,
+        module: &str,
+        decorators: &[ruff_python_ast::Decorator],
+    ) -> bool {
+        decorators.iter().all(|decorator| {
+            let expr = &decorator.expression;
+            let callee = expr.as_call_expr().map_or(expr, |call| &call.func);
+            matches!(self.annotation(callee, module, &HashSet::new()),
+                Some(TypeRef::External(name)) if name == "dataclasses.dataclass")
+        })
+    }
+
     // Use the original expression in its declaring scope. Never reparse a rendered signature.
     fn index_annotations(&mut self, module: &Module, found: &Found<'_>) {
         for source in &found.sources {
