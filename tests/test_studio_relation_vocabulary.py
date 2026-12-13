@@ -53,7 +53,7 @@ def python_kinds(source: str) -> set[str]:
     """Read the closed relation kind vocabulary and reject unsupported literal forms."""
     kinds: set[str] = set()
     for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.ClassDef) and node.name == "_RelationKind":
+        if isinstance(node, ast.ClassDef) and node.name == "RelationKind":
             for member in node.body:
                 if isinstance(member, ast.Assign):
                     value = _str(member.value)
@@ -70,7 +70,7 @@ def python_kinds(source: str) -> set[str]:
         ):
             if (
                 isinstance(node.value, ast.Attribute)
-                and ast.unparse(node.value.value) == "_RelationKind"
+                and ast.unparse(node.value.value) == "RelationKind"
             ):
                 continue
             if (kind := _literal(node.value, "relation_kind")) is not None:
