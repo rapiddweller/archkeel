@@ -4,11 +4,12 @@
 ArchKeel checks source code against your architecture contract. It shows which line crosses a boundary
 and where the evidence stops. It never claims more than it can prove.
 
-<img src="docs/assets/studio-architecture.png" alt="ArchKeel Studio Import Currents highlights workspace on a ring of components. The Inspector lists 137 inbound and 168 outbound imports." width="100%">
+<img src="docs/assets/studio-architecture.png" alt="The ArchKeel Vessel groups 844 modules on four decks: Studio and shell, collectors, evaluation, and facts and storage. White outlines mark declared doors, amber lights mark runtime windows, and crimson arcs show dependency violations." width="100%">
 
-*What depends on `workspace`, and what does it depend on? In ArchKeel’s own code,
-`application` imports from `workspace` 20 times. `workspace` imports from `model` 43 times.
-Teal lines show inbound imports. Orange lines show outbound imports.*
+*The ArchKeel Vessel is a concept illustration based on a SQLite snapshot of ArchKeel itself:
+844 modules, 34 components and 5,112 import links. The decks group modules by role.
+Doors show dependencies the contract allows. Amber lights mark runtime windows.
+Crimson arcs highlight dependencies that break the contract.*
 
 [Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
 
@@ -27,7 +28,7 @@ archkeel studio --system --config src/archkeel/archkeel.toml
 ```
 
 Keep the terminal open. In **Explore**, select **Atlas → Currents**.
-The screenshot shows commit `a25b4ef24`. Select `workspace` on the ring to reproduce the first image at that commit.
+Select `workspace` on the ring to inspect its inbound and outbound imports.
 
 Stop Studio with Ctrl+C. Run the same system check in the terminal:
 
