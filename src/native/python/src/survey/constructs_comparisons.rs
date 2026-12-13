@@ -6,13 +6,11 @@
 
 use archkeel_facts::vocab::ConstructForm;
 use archkeel_facts::ConstructFact;
-use ruff_python_ast::visitor::Visitor;
-use ruff_python_ast::{CmpOp, Comprehension, Expr, ExprCompare, InterpolatedStringElement, Stmt};
+use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt};
 use ruff_text_size::Ranged;
 
 use super::super::walk::Walk;
 use crate::survey::bound_kind::scalar_literal;
-use crate::survey::module_scopes::Scope;
 use crate::survey::support::Construct;
 
 fn text(expr: &Expr) -> bool {
@@ -130,29 +128,6 @@ impl Walk<'_> {
         if selected {
             self.dispatch_condition = Some((range, true));
         }
-    }
-
-    pub(super) fn dictionary_comprehension<'a>(
-        &mut self,
-        generators: &'a [Comprehension],
-        values: [Option<&'a Expr>; 2],
-    ) {
-        let Some((first, rest)) = generators.split_first() else {
-            return;
-        };
-        self.visit_expr(&first.iter);
-        self.dispatch_scopes.push(Scope::comprehension(generators));
-        self.visit_expr(&first.target);
-        for test in &first.ifs {
-            self.visit_expr(test);
-        }
-        for generator in rest {
-            self.visit_comprehension(generator);
-        }
-        for value in values.into_iter().flatten() {
-            self.visit_expr(value);
-        }
-        self.dispatch_scopes.pop();
     }
 
     fn dictionary_shadowed(&self, name: &str) -> bool {

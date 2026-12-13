@@ -20,6 +20,7 @@ use super::ignores;
 use super::records::{Findings, Records};
 use super::walk::Walk;
 use crate::module::{EvidenceMap, Module};
+use crate::survey::module_scopes::Scope;
 
 #[path = "constructs_calls.rs"]
 mod calls;
@@ -179,27 +180,31 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         self.dictionary_observe(expr);
-        match expr {
-            Expr::ListComp(node) => {
-                self.dictionary_comprehension(&node.generators, [Some(&node.elt), None]);
-                return;
+        let comprehension = match expr {
+            Expr::ListComp(node) => Some((node.generators.as_slice(), [Some(&*node.elt), None])),
+            Expr::SetComp(node) => Some((node.generators.as_slice(), [Some(&*node.elt), None])),
+            Expr::Generator(node) => Some((node.generators.as_slice(), [Some(&*node.elt), None])),
+            Expr::DictComp(node) => Some((
+                &node.generators[..],
+                [node.key.as_deref(), Some(&*node.value)],
+            )),
+            _ => None,
+        };
+        if let Some((generators, values)) = comprehension {
+            if let Some((first, rest)) = generators.split_first() {
+                self.visit_expr(&first.iter);
+                self.dispatch_scopes.push(Scope::comprehension(generators));
+                self.visit_expr(&first.target);
+                first.ifs.iter().for_each(|test| self.visit_expr(test));
+                rest.iter()
+                    .for_each(|generator| self.visit_comprehension(generator));
+                values
+                    .into_iter()
+                    .flatten()
+                    .for_each(|value| self.visit_expr(value));
+                self.dispatch_scopes.pop();
             }
-            Expr::SetComp(node) => {
-                self.dictionary_comprehension(&node.generators, [Some(&node.elt), None]);
-                return;
-            }
-            Expr::Generator(node) => {
-                self.dictionary_comprehension(&node.generators, [Some(&node.elt), None]);
-                return;
-            }
-            Expr::DictComp(node) => {
-                self.dictionary_comprehension(
-                    &node.generators,
-                    [node.key.as_deref(), Some(&node.value)],
-                );
-                return;
-            }
-            _ => {}
+            return;
         }
         match expr {
             Expr::Name(name) => self.name(expr, name.id.as_str()),
