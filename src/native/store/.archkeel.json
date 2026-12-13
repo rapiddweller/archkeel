@@ -218,7 +218,7 @@
       ]
     }
   ],
-  "decided_by": "agent",
+  "decided_by": "architect",
   "requires": [
     {
       "component": "native-facts",

@@ -554,9 +554,7 @@
         },
         {
           "type": "Facts",
-          "members": [
-            "mark_ambiguity"
-          ]
+          "members": []
         },
         {
           "type": "FactsRefusal",
@@ -672,6 +670,7 @@
           "type": "Record",
           "members": [
             "fact_id",
+            "gap_site_mut",
             "payload"
           ]
         },

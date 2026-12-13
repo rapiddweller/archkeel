@@ -290,6 +290,29 @@ pub enum GapFact {
     },
 }
 
+macro_rules! gap_data {
+    ($gap:expr) => {
+        match $gap {
+            GapFact::CollectionGap(data)
+            | GapFact::SourceResolutionGap(data)
+            | GapFact::DynamicImportLimit(data)
+            | GapFact::PrivateAttributeAccessLimit(data)
+            | GapFact::ExceptionGap { data, .. } => data,
+        }
+    };
+}
+
+impl Record<GapFact> {
+    /// Borrow the site key and gap together so a producer can update the site without changing its identity.
+    pub fn gap_site_mut(&mut self) -> (&str, &mut GapData) {
+        let site = self
+            .evidence_ids
+            .first()
+            .map_or_else(|| self.id.as_str(), |id| id.as_str());
+        (site, gap_data!(&mut self.data))
+    }
+}
+
 impl GapFact {
     /// The free text that the collector wrote beside the reason, if any (AD-540). It is no part of
     /// the gap key. The name is unique so that no call of it reads as a call of another `data`.
@@ -299,13 +322,7 @@ impl GapFact {
 
     /// The data of the gap, whatever its kind (AD-546: the baseline key reads it).
     pub fn data(&self) -> &GapData {
-        match self {
-            GapFact::CollectionGap(data)
-            | GapFact::SourceResolutionGap(data)
-            | GapFact::DynamicImportLimit(data)
-            | GapFact::PrivateAttributeAccessLimit(data)
-            | GapFact::ExceptionGap { data, .. } => data,
-        }
+        gap_data!(self)
     }
 }
 

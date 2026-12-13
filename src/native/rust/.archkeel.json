@@ -32,7 +32,7 @@
         "public.stable_id",
         "public.test_features"
       ],
-      "decided_by": "agent",
+      "decided_by": "architect",
       "uses": [
         {
           "type": "AttributeDeclaration",

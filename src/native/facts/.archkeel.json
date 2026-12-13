@@ -2851,18 +2851,6 @@
             ],
             "returns": "AnalysisCapabilities"
           }
-        },
-        {
-          "name": "mark_ambiguity",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Facts"
-              }
-            ],
-            "returns": "bool"
-          }
         }
       ],
       "fields": [
@@ -5180,6 +5168,23 @@
             ],
             "returns": {
               "optional": "CallableData"
+            }
+          }
+        },
+        {
+          "name": "gap_site_mut",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Record"
+              }
+            ],
+            "returns": {
+              "tuple": [
+                "text",
+                "GapData"
+              ]
             }
           }
         }
@@ -8007,6 +8012,6 @@
       "binding": "native.archkeel_facts:STANDARD_LIBRARY"
     }
   ],
-  "decided_by": "agent",
+  "decided_by": "architect",
   "requires": []
 }
