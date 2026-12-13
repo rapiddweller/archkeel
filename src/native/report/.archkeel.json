@@ -623,6 +623,13 @@
           "members": []
         },
         {
+          "type": "RequiresCause",
+          "members": [
+            "has_grant",
+            "label"
+          ]
+        },
+        {
           "type": "RulePremise",
           "members": [
             "ExactSource"

@@ -244,14 +244,13 @@ pub(crate) fn requires(
                 }
                 _ => (crossing.target, crossing.import.symbol().map(str::to_owned)),
             };
-            let cause = RequiresCause::of(crossing, target);
             Violation::Unrequired {
                 id,
                 rule,
                 cited,
                 source_component: crossing.source.label().as_text().to_owned(),
                 target_component: target.label().as_text().to_owned(),
-                cause,
+                cause: RequiresCause::of(crossing, target),
                 symbol,
             }
         })

@@ -1579,6 +1579,32 @@
         "Undeclared",
         "MissingPort",
         "DeniedMember"
+      ],
+      "methods": [
+        {
+          "name": "has_grant",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "RequiresCause"
+              }
+            ],
+            "returns": "bool"
+          }
+        },
+        {
+          "name": "label",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "RequiresCause"
+              }
+            ],
+            "returns": "text"
+          }
+        }
       ]
     },
     {
