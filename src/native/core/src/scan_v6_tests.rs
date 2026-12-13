@@ -271,6 +271,12 @@ fn each_hold_type_gives_one_named_row() {
     member[1].1["types"] =
         json!([{"kind": "record", "name": "Order", "fields": [{"name": "id", "type": "text"}]}]);
     member[2].1["requires"][0]["uses"] = json!([{"type": "Order", "members": ["id"]}]);
+    let unbound = run("v6-member-unbound", &member);
+    assert_eq!(unbound["rules"]["S8-CONFORMITY"][1], "UNKNOWN");
+    assert!(unbound["rule_holds"]["S8-CONFORMITY"]
+        .to_string()
+        .contains("binding missing"));
+    member[1].1["types"][0]["fields"][0]["omittable"] = json!(true);
     for (name, nodes, row) in [
         ("x9", x9, "hygiene:X9 obligation:.archkeel.json"),
         (
