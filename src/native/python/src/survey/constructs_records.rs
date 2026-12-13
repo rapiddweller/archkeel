@@ -34,6 +34,7 @@ pub(super) struct Records<'a> {
     pub(super) owner: String,
     pub(super) support: Support,
     records: Vec<Record<ConstructFact>>,
+    comparisons: BTreeMap<String, usize>,
     signals: Vec<Record<SignalFact>>,
 }
 
@@ -45,6 +46,7 @@ impl<'a> Records<'a> {
             owner: module.name.clone(),
             support: Support::start(),
             records: Vec::new(),
+            comparisons: BTreeMap::new(),
             signals: Vec::new(),
         }
     }
@@ -151,18 +153,6 @@ impl<'a> Records<'a> {
         }
     }
 
-    pub(super) fn count(&self) -> usize {
-        self.records.len()
-    }
-
-    pub(super) fn recorded_since(&self, start: usize, node: &impl Ranged, kind: &str) -> bool {
-        let id = self.site_id("CONSTRUCT", &self.module.location(node), kind);
-        self.records
-            .iter()
-            .skip(start)
-            .any(|record| record.fact_id().as_str() == id)
-    }
-
     pub(super) fn record(
         &mut self,
         node: &impl Ranged,
@@ -173,6 +163,19 @@ impl<'a> Records<'a> {
         let place = self.module.location(node);
         let evidence = self.module.evidence(self.evidence, node);
         let id = self.site_id("CONSTRUCT", &place, kind);
+        // A branch, comparison and call can start at one site but end on different lines.
+        if matches!(data, ConstructFact::StringLiteralCompare(_)) {
+            let index = self
+                .comparisons
+                .entry(id.clone())
+                .or_insert(self.records.len());
+            if let Some(record) = self.records.get_mut(*index) {
+                record.evidence_ids.push(EvidenceId::new(evidence));
+                record.evidence_ids.sort_unstable();
+                record.evidence_ids.dedup();
+                return;
+            }
+        }
         let record = self.make(id, evidence, name, Area::Constructs, data);
         self.records.push(record);
     }

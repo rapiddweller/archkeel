@@ -6,11 +6,13 @@
 
 use archkeel_facts::vocab::ConstructForm;
 use archkeel_facts::ConstructFact;
+use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt, UnaryOp};
 use ruff_text_size::Ranged;
 
-use super::super::walk::Walk;
+use super::super::walk::{Binding, Bindings, Walk};
 use crate::survey::bound_kind::scalar_literal;
+use crate::survey::module_scopes::{owner, Scope};
 use crate::survey::support::Construct;
 
 fn text(expr: &Expr) -> bool {
@@ -89,44 +91,85 @@ fn assignment(stmt: &Stmt) -> Option<(&[Expr], &Expr)> {
 }
 
 impl Walk<'_> {
-    pub(super) fn dictionary_rebinding_call(&self, stmt: &Stmt) -> bool {
-        let Some((targets, value)) = assignment(stmt) else {
-            return false;
-        };
-        matches!(value, Expr::Call(call) if !self.dictionary_lookup(&call.func))
-            && targets.iter().any(|target| {
-                matches!(target, Expr::Name(name)
-                if self.dispatch_tables.contains(&(self.rows.owner.clone(), name.id.to_string())))
-            })
-    }
-
-    pub(super) fn dictionary_dispatch(&mut self, stmt: &Stmt) {
-        let Some((targets, value)) = assignment(stmt) else {
-            return;
-        };
-        let table = matches!(value, Expr::Dict(_) if literal_member(value));
-        let result = self.dictionary_lookup(value);
-        for target in targets {
-            let Expr::Name(target) = target else {
-                continue;
-            };
-            let key = (self.rows.owner.clone(), target.id.to_string());
-            self.dispatch_tables.remove(&key);
-            self.dispatch_results.remove(&key);
-            if table {
-                self.dispatch_tables.insert(key);
-            } else if result {
-                self.dispatch_results.insert(key);
-            }
+    pub(super) fn enter_scope(&mut self, scope: Scope, body: &[Stmt]) {
+        self.dispatch_scopes.push(scope);
+        self.dispatch_bindings.push(Bindings::default());
+        // A nested function can run after the enclosing body has finished.
+        for (targets, value) in body.iter().filter_map(assignment) {
+            self.bind_targets(targets, self.binding(value));
+        }
+        if let Some(frame) = self.dispatch_bindings.last_mut() {
+            frame.deferred = std::mem::take(&mut frame.current);
         }
     }
 
-    pub(super) fn dictionary_call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
-        if self.dictionary_lookup(&call.func)
-            || matches!(&*call.func, Expr::Name(name) if !self.dictionary_shadowed(name.id.as_str()) && self.dispatch_results.contains(
-                &(self.rows.owner.clone(), name.id.to_string())
-            ))
+    pub(super) fn leave_scope(&mut self) {
+        self.dispatch_bindings.pop();
+        self.dispatch_scopes.pop();
+    }
+
+    fn visible(&self, name: &str) -> Option<Binding> {
+        // A global or nonlocal write affects this path, not every caller of the function.
+        if let Some(binding) = self.dispatch_bindings.last()?.current.get(name) {
+            return Some(*binding);
+        }
+        let at = owner(&self.dispatch_scopes, name)?;
+        let frame = self.dispatch_bindings.get(at)?;
+        if self.dispatch_scopes[at + 1..]
+            .iter()
+            .any(Scope::is_function)
         {
+            if let Some(binding) = frame.deferred.get(name) {
+                return Some(*binding);
+            }
+        }
+        frame.current.get(name).copied()
+    }
+
+    fn binding(&self, value: &Expr) -> Binding {
+        match value {
+            Expr::Dict(_) if literal_member(value) => Binding::Table,
+            Expr::Name(name) => self.visible(name.id.as_str()).unwrap_or(Binding::Other),
+            _ if self.dictionary_lookup(value) => Binding::Selection,
+            _ => Binding::Other,
+        }
+    }
+
+    fn bind_targets(&mut self, targets: &[Expr], binding: Binding) {
+        let Some(frame) = self.dispatch_bindings.last_mut() else {
+            return;
+        };
+        for target in targets.iter().filter_map(Expr::as_name_expr) {
+            frame.current.insert(target.id.to_string(), binding);
+        }
+    }
+
+    pub(super) fn assignment(&mut self, stmt: &Stmt) {
+        let Some((targets, value)) = assignment(stmt) else {
+            ruff_python_ast::visitor::walk_stmt(self, stmt);
+            return;
+        };
+        let binding = self.binding(value);
+        if matches!(value, Expr::Call(_))
+            && targets
+                .iter()
+                .any(|target| self.binding(target) == Binding::Table)
+        {
+            self.branch(value);
+        } else {
+            self.visit_expr(value);
+        }
+        if let Stmt::AnnAssign(node) = stmt {
+            self.visit_annotation(&node.annotation);
+        }
+        for target in targets {
+            self.visit_expr(target);
+        }
+        self.bind_targets(targets, binding);
+    }
+
+    pub(super) fn dictionary_call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
+        if self.binding(&call.func) == Binding::Selection {
             self.dictionary_site(expr);
         }
     }
@@ -142,29 +185,16 @@ impl Walk<'_> {
     }
 
     pub(super) fn dictionary_observe(&mut self, expr: &Expr) {
-        let Some((range, _)) = self.dispatch_condition else {
-            return;
-        };
-        if !range.contains_range(expr.range()) {
+        if matches!(expr, Expr::Name(name) if !name.ctx.is_load()) {
+            self.bind_targets(std::slice::from_ref(expr), Binding::Other);
             return;
         }
-        let selected = self.dictionary_lookup(expr)
-            || matches!(expr, Expr::Name(name) if name.ctx.is_load()
-                && !self.dictionary_shadowed(name.id.as_str())
-                && self.dispatch_results.contains(&(self.rows.owner.clone(), name.id.to_string())));
-        if selected {
-            self.dispatch_condition = Some((range, true));
+        if self.dispatch_condition == Some(false) && self.binding(expr) == Binding::Selection {
+            self.dispatch_condition = Some(true);
         }
     }
 
-    fn dictionary_shadowed(&self, name: &str) -> bool {
-        self.dispatch_scopes
-            .iter()
-            .rev()
-            .any(|scope| scope.defines(name))
-    }
-
-    pub(super) fn dictionary_lookup(&self, expr: &Expr) -> bool {
+    fn dictionary_lookup(&self, expr: &Expr) -> bool {
         let (table, key) = match expr {
             Expr::Subscript(node) => (&*node.value, &*node.slice),
             Expr::Call(node) => {
@@ -184,17 +214,7 @@ impl Walk<'_> {
         !fixed_key(key)
             && match table {
                 Expr::Dict(_) => literal_member(table),
-                Expr::Name(name) => {
-                    !self.dictionary_shadowed(name.id.as_str())
-                        && (self
-                            .dispatch_tables
-                            .contains(&(self.rows.owner.clone(), name.id.to_string()))
-                            || (self.binders.count(name.id.as_str()) == Some(1)
-                                && self.dispatch_tables.contains(&(
-                                    self.rows.module.name.clone(),
-                                    name.id.to_string(),
-                                ))))
-                }
+                Expr::Name(name) => self.visible(name.id.as_str()) == Some(Binding::Table),
                 _ => false,
             }
     }

@@ -22,7 +22,7 @@ use super::ignores;
 use super::records::{Findings, Records};
 use super::walk::Walk;
 use crate::module::{EvidenceMap, Module};
-use crate::survey::module_scopes::Scope;
+use crate::survey::module_scopes::{Kind, Scope};
 
 #[path = "constructs_calls.rs"]
 mod calls;
@@ -43,8 +43,7 @@ pub(super) fn one(
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
         comments: ignores::Comments::new(module.text(), crate::parse::comments(module.text())),
-        dispatch_tables: HashSet::new(),
-        dispatch_results: HashSet::new(),
+        dispatch_bindings: Vec::new(),
         dispatch_condition: None,
         dispatch_scopes: Vec::new(),
     };
@@ -64,6 +63,10 @@ pub(super) fn one(
             }
         }
     }
+    walk.enter_scope(
+        Scope::of(Kind::Module, &module.tree.body, None),
+        &module.tree.body,
+    );
     walk.visit_body(&module.tree.body);
     if !walk.comments.complete() {
         // A module of comments only has no statement: the comment range stands for the module.
@@ -142,6 +145,13 @@ impl<'a> Visitor<'a> for Walk<'_> {
         }
         match stmt {
             Stmt::FunctionDef(node) => self.function(node),
+            Stmt::ClassDef(_) => {
+                if let Some((scope, body)) = crate::survey::module_scopes::definition(self, stmt) {
+                    self.enter_scope(scope, body);
+                    self.visit_body(body);
+                    self.leave_scope();
+                }
+            }
             Stmt::If(node) => {
                 self.branch(&node.test);
                 self.visit_body(&node.body);
@@ -160,22 +170,13 @@ impl<'a> Visitor<'a> for Walk<'_> {
                     self.visit_expr(msg);
                 }
             }
-            Stmt::Assign(node) if self.dictionary_rebinding_call(stmt) => {
-                self.branch(&node.value);
-                node.targets
-                    .iter()
-                    .for_each(|target| self.visit_expr(target));
-            }
-            Stmt::AnnAssign(node) if self.dictionary_rebinding_call(stmt) => {
-                if let Some(value) = &node.value {
-                    self.branch(value);
-                }
+            // A bare annotation declares a local but does not replace its value.
+            Stmt::AnnAssign(node) if node.value.is_none() && node.target.is_name_expr() => {
                 self.visit_annotation(&node.annotation);
-                self.visit_expr(&node.target);
             }
+            Stmt::Assign(_) | Stmt::AnnAssign(_) => self.assignment(stmt),
             _ => visitor::walk_stmt(self, stmt),
         }
-        self.dictionary_dispatch(stmt);
         self.rows.owner.truncate(length);
     }
 
@@ -219,6 +220,10 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         self.dictionary_observe(expr);
+        if let Expr::BoolOp(node) = expr {
+            self.short_circuit(&node.values);
+            return;
+        }
         if let Expr::If(node) = expr {
             self.branch(&node.test);
             self.visit_expr(&node.body);
@@ -238,7 +243,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
         if let Some((generators, values)) = comprehension {
             if let Some((first, rest)) = generators.split_first() {
                 self.visit_expr(&first.iter);
-                self.dispatch_scopes.push(Scope::comprehension(generators));
+                self.enter_scope(Scope::comprehension(generators), &[]);
                 self.visit_expr(&first.target);
                 first.ifs.iter().for_each(|test| self.branch(test));
                 rest.iter()
@@ -247,7 +252,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                     .into_iter()
                     .flatten()
                     .for_each(|value| self.visit_expr(value));
-                self.dispatch_scopes.pop();
+                self.leave_scope();
             }
             return;
         }
@@ -277,7 +282,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
             let length = self.rows.owner.len();
             self.rows.owner.push_str(".<lambda>");
+            self.enter_scope(
+                Scope::lambda(lambda.parameters.as_deref(), &lambda.body),
+                &[],
+            );
+            let prior = self.dispatch_condition.take();
             self.visit_expr(&lambda.body);
+            self.dispatch_condition = prior;
+            self.leave_scope();
             self.rows.owner.truncate(length);
         } else {
             visitor::walk_expr(self, expr);
@@ -286,18 +298,21 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn short_circuit(&mut self, values: &[Expr]) {
+        if let Some((last, tests)) = values.split_last() {
+            tests.iter().for_each(|test| self.branch(test));
+            if self.dispatch_condition.is_some() {
+                self.branch(last);
+            } else {
+                self.visit_expr(last);
+            }
+        }
+    }
+
     fn branch(&mut self, expr: &Expr) {
-        let prior = self.dispatch_condition.replace((expr.range(), false));
-        let start = self.rows.count();
+        let prior = self.dispatch_condition.replace(false);
         self.visit_expr(expr);
-        if self
-            .dispatch_condition
-            .take()
-            .is_some_and(|(_, found)| found)
-            && !self
-                .rows
-                .recorded_since(start, expr, Construct::StringLiteralCompare.word())
-        {
+        if self.dispatch_condition == Some(true) {
             self.dictionary_site(expr);
         }
         self.dispatch_condition = prior;
@@ -330,7 +345,12 @@ impl Walk<'_> {
                 self.rows.owner.truncate(length);
             }
         }
+        self.enter_scope(
+            Scope::of(Kind::Function, &node.body, Some(&node.parameters)),
+            &node.body,
+        );
         self.visit_body(&node.body);
+        self.leave_scope();
     }
 
     fn type_ignore(&mut self, stmt: &Stmt) {

@@ -4,14 +4,26 @@
 
 //! The state of one walk over the nodes of a module. A leaf: the walk and its call reader both use it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::aliases::{Aliases, NamedCalls};
 use super::ignores;
 use super::records::Records;
 use crate::survey::binders::Binders;
 use crate::survey::module_scopes::Scope;
-use ruff_text_size::TextRange;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Binding {
+    Table,
+    Selection,
+    Other,
+}
+
+#[derive(Default)]
+pub(super) struct Bindings {
+    pub(super) current: HashMap<String, Binding>,
+    pub(super) deferred: HashMap<String, Binding>,
+}
 
 pub(super) struct Walk<'a> {
     pub(super) rows: Records<'a>,
@@ -22,8 +34,7 @@ pub(super) struct Walk<'a> {
     /// The callee of each recorded site has no hidden use (#1537).
     pub(super) consumed: HashSet<(usize, usize)>,
     pub(super) comments: ignores::Comments,
-    pub(super) dispatch_tables: HashSet<(String, String)>,
-    pub(super) dispatch_results: HashSet<(String, String)>,
-    pub(super) dispatch_condition: Option<(TextRange, bool)>,
+    pub(super) dispatch_bindings: Vec<Bindings>,
+    pub(super) dispatch_condition: Option<bool>,
     pub(super) dispatch_scopes: Vec<Scope>,
 }

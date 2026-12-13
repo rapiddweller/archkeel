@@ -125,8 +125,8 @@ impl Scope {
         self.unproven = bounded.err();
     }
 
-    fn binds(&self, name: &str) -> bool {
-        self.imported.contains_key(name) || self.other.contains(name)
+    pub(super) fn is_function(&self) -> bool {
+        self.kind == Kind::Function
     }
 }
 
@@ -223,7 +223,7 @@ pub(super) fn constructed_class<'a>(stack: &'a [Scope], name: &str) -> Option<&'
         return None;
     };
     let class = function.constructed.get(name)?;
-    (!stack[1..].iter().any(|scope| scope.binds(class))).then_some(class.as_str())
+    (!stack[1..].iter().any(|scope| scope.defines(class))).then_some(class.as_str())
 }
 
 /// The reason that a write on `name` is no own state, when `name` is the receiver of a method of a class
@@ -258,7 +258,7 @@ pub(super) fn unbound(stack: &[Scope], name: &str) -> bool {
         && stack.iter().all(|scope| !scope.imported.contains_key("*"))
 }
 
-fn owner(stack: &[Scope], name: &str) -> Option<usize> {
+pub(super) fn owner(stack: &[Scope], name: &str) -> Option<usize> {
     let innermost = stack.len().saturating_sub(1);
     for (at, scope) in stack.iter().enumerate().rev() {
         if scope.kind == Kind::Class && at != innermost {
@@ -270,7 +270,7 @@ fn owner(stack: &[Scope], name: &str) -> Option<usize> {
         if scope.nonlocal.contains(name) {
             continue;
         }
-        if scope.binds(name) {
+        if scope.defines(name) {
             return Some(at);
         }
     }

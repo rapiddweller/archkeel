@@ -42,6 +42,19 @@ from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
             "    handler = table[value]\n    return handler()\n"
         ),
         'def dispatch(k):\n    t: dict = {"a": int}\n    return t[k]()\n',
+        'def dispatch(k):\n    t = {"a": int}\n    t: dict\n    return t[k]()\n',
+        'def dispatch(k):\n    global t\n    t = {"a": int}\n    return t[k]()\n',
+        (
+            "def outer():\n    t = None\n    def inner(k):\n        nonlocal t\n"
+            '        t = {"a": int}\n        return t[k]()\n    return inner\n'
+        ),
+        'def dispatch(k):\n    t = {"a": int}\n    alias = t\n    return alias[k]()\n',
+        'def dispatch(k):\n    t = {"a": int}\n    f = t[k]\n    g = f\n    return g()\n',
+        'def dispatch(k):\n    t = {"a": 1}\n    return ready or t[k] or action()\n',
+        'def dispatch(k):\n    t = {"a": 1}\n    if ready and t[k]: return 1\n',
+        'def outer():\n    def inner(k): return t[k]()\n    t = {"a": int}\n    return inner\n',
+        'def outer(k):\n    t = {"a": int}\n    return lambda: t[k]()\n',
+        't = {"a": int}\nclass C:\n    t = {1: int}\n    def run(self, k): return t[k]()\n',
         'def dispatch(k):\n    t = unused = {"a": int}\n    return t[k]()\n',
         'def dispatch(k):\n    t = unused = {"a": int}\n    return unused[k]()\n',
         'def dispatch(k):\n    t = {"a": int}\n    t = unused = t[k]\n    return unused()\n',
@@ -66,6 +79,7 @@ from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
         ),
         'def dispatch(k):\n    t = {"a": int}\n    t = t[k]()\n    return t\n',
         'def dispatch(k):\n    t = {"a": int}\n    if t[k](): return 1\n    return 0\n',
+        'def dispatch(k):\n    t = {"a": str}\n    return t[k]() == "b"\n',
         'def dispatch(k):\n    t = {"a": int}\n    handler = t[k]\n    handler = handler()\n',
         'def dispatch(k, pick):\n    t = {"a": 1}\n    t = pick(t[k])\n    return t\n',
         'def dispatch(k, pick):\n    t = {"a": 1}\n    t: dict = pick(t[k])\n    return t\n',
@@ -108,10 +122,13 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
             'def use(value):\n    table = {"a": 1}\n    table = unused = {1: 1}\n'
             "    if unused.get(value): return 1\n"
         ),
-        pytest.param(
+        't = {"a": int}\ndef use(t, k): return t[k]()\n',
+        't = {"a": int}\ndef use(k): return lambda t: t[k]()\n',
+        't = {"a": int}\ndef use(k):\n    t = {1: int}\n    return t[k]()\n',
+        'def use(k):\n    t = {"a": 1}\n    return ready and t.get(k)\n',
+        (
             'def use(value):\n    table = {"a": 1}\n'
-            "    for table in [{1: 1}]:\n        if table.get(value): return 1\n",
-            marks=pytest.mark.xfail(strict=True, reason="Loop targets do not clear binding state"),
+            "    for table in [{1: 1}]:\n        if table.get(value): return 1\n"
         ),
         'def use():\n    table = {"a": 0, 1: 1}\n    if table[1]: return 1\n',
         'def use():\n    table = {"a": 0, 1: 1}\n    if table.get(1): return 1\n',
@@ -166,6 +183,23 @@ def test_dictionary_dispatch_with_repeated_local_names(release_core: Path, tmp_p
     assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
 
 
+def test_call_and_comparison_at_one_position_keep_both_locations(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = 'def dispatch(k):\n    t = {"a": str}\n    return t[k]() == (\n        "b"\n    )\n'
+    compile(source, "counterexample.py", "exec")
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
+    frame = result["frame"]
+    details = frame["details"]["NO-STRING-COMPARE"]
+    assert len(details) == 1
+    locations = [frame["locations"][item] for item in details[0]["evidence"]]
+    assert {location["end_line"] for location in locations} == {3, 5}
+
+
 @pytest.mark.xfail(strict=True, reason="Conditional rebindings are not joined across branches")
 def test_dictionary_dispatch_after_conditional_rebinding(
     release_core: Path, tmp_path: Path
@@ -183,7 +217,6 @@ def test_dictionary_dispatch_after_conditional_rebinding(
     assert rows(result)["NO-STRING-COMPARE"] in {"FAIL", "UNKNOWN"}
 
 
-@pytest.mark.xfail(strict=True, reason="Module bindings use a module-wide binder count")
 def test_module_dispatch_with_an_unrelated_local_binding(
     release_core: Path, tmp_path: Path
 ) -> None:
@@ -193,4 +226,29 @@ def test_module_dispatch_with_an_unrelated_local_binding(
     result = scanned(
         release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
-    assert rows(result)["NO-STRING-COMPARE"] in {"FAIL", "UNKNOWN"}
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
+
+
+def test_module_dispatch_with_a_later_table(release_core: Path, tmp_path: Path) -> None:
+    source = 'def dispatch(k): return table[k]()\ntable = {"a": int}\n'
+    compile(source, "counterexample.py", "exec")
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
+
+
+@pytest.mark.parametrize("operator", ["and", "or"])
+def test_dictionary_dispatch_in_short_circuit_operand(
+    release_core: Path, tmp_path: Path, operator: str
+) -> None:
+    source = (
+        f'def dispatch(k, action):\n    t = {{"a": 1}}\n    return t.get(k) {operator} action()\n'
+    )
+    compile(source, "counterexample.py", "exec")
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"

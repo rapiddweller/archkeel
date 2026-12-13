@@ -25,11 +25,14 @@ Literal-keyed dictionaries can also select behavior without a written comparison
 not report PASS when such a selection drives a branch.
 An explicitly written fixed key does not select among string cases.
 The survey reads branch conditions and assignment values before it changes the binding state.
+It reads each tested operand of `and` and `or` as a condition. The last operand supplies the result.
+The lexical scope decides which binding a lookup reads. A module-wide name count cannot do this.
+The survey collects direct assignments before it reads nested functions. It reads local writes in execution order.
+The collector keeps one comparison fact per start position and retains each distinct evidence range.
 
 ## Checks and limits
 
 The Python collector and `tests/test_cli_python_profile_limits.py` exercise the boundary and
 `tests/test_cli_python_string_dispatch.py` checks dictionary dispatch. The collector does not
 execute Python or establish arbitrary run-time value flow. Conditional rebinding can still hide
-dispatch. An unrelated local binding can hide a module-level table. `docs/known-limits.md`
-records both probes. This decision does not change TypeScript.
+dispatch. `docs/known-limits.md` records the probe. This decision does not change TypeScript.
