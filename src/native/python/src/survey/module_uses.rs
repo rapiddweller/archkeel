@@ -245,6 +245,14 @@ impl<'a> Visitor<'a> for Walk<'_, '_> {
         if let Some((scope, body)) = definition(self, stmt) {
             return self.scoped(scope, |walk| walk.visit_body(body));
         }
+        if let Stmt::AnnAssign(node) = stmt {
+            // A bare attribute annotation evaluates the receiver but does not store a value.
+            if let (Expr::Attribute(attr), None) = (&*node.target, &node.value) {
+                self.visit_expr(&attr.value);
+                self.visit_annotation(&node.annotation);
+                return;
+            }
+        }
         let Stmt::If(node) = stmt else {
             return visitor::walk_stmt(self, stmt);
         };

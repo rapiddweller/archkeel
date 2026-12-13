@@ -407,6 +407,9 @@ REPLACED = "import typing as t\nt.overload = lambda f: f\n" + QUALIFIED
 REASSIGNED = OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n"
 LOCAL = "import typing as t\nclass Other: pass\ndef helper(): t = Other(); t.overload = None\n"
 GLOBAL = "import typing as t\ndef helper(): global t; t.overload = None\nhelper()\n"
+ANNOTATED = "import typing as t\nt.overload: object\n" + QUALIFIED
+SHADOWED = "overload = other\n" + OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION
+SEPARATED = OVERLOAD_DECLARATIONS + "marker = 0\n" + OVERLOAD_IMPLEMENTATION
 
 
 @pytest.mark.parametrize(
@@ -425,6 +428,9 @@ GLOBAL = "import typing as t\ndef helper(): global t; t.overload = None\nhelper(
         ("import typing as t\n" + QUALIFIED, False, True, "PASS"),
         (REPLACED, False, True, "UNKNOWN"),
         (REPLACED, True, True, "UNKNOWN"),
+        (ANNOTATED, False, True, "PASS"),
+        (ANNOTATED, True, True, "PASS"),
+        ("import typing as t\nt.overload: object = f\n" + QUALIFIED, False, True, "UNKNOWN"),
         (LOCAL + QUALIFIED, False, True, "PASS"),
         (LOCAL + QUALIFIED, True, True, "PASS"),
         (GLOBAL + QUALIFIED, False, True, "UNKNOWN"),
@@ -435,20 +441,10 @@ GLOBAL = "import typing as t\ndef helper(): global t; t.overload = None\nhelper(
         ("import typing as t\ndel t.overload\n" + QUALIFIED, False, True, "UNKNOWN"),
         ("import typing as t\nt = other\n" + QUALIFIED, False, True, "UNKNOWN"),
         ("import typing as t\nother.overload = f\n" + QUALIFIED, False, True, "PASS"),
-        (
-            "overload = other\n" + OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION,
-            False,
-            True,
-            "UNKNOWN",
-        ),
+        (SHADOWED, False, True, "UNKNOWN"),
         (REASSIGNED, False, True, "UNKNOWN"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION * 2, False, True, "UNKNOWN"),
-        (
-            OVERLOAD_DECLARATIONS + "marker = 0\n" + OVERLOAD_IMPLEMENTATION,
-            False,
-            True,
-            "UNKNOWN",
-        ),
+        (SEPARATED, False, True, "UNKNOWN"),
     ],
 )
 def test_overloaded_operation_import_uses_written_binding(
