@@ -16,6 +16,8 @@ use ruff_text_size::Ranged;
 
 use super::shape_names::{Hidden, Names};
 use super::{dataclass, kind, shapes};
+#[path = "project_annotations.rs"]
+mod project_annotations;
 use crate::module::{first_part, Module};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
@@ -152,6 +154,7 @@ pub(in crate::survey) struct Proof {
     invalidated: HashSet<String>,
     forms: HashMap<String, Form>,
     leaves: HashSet<String>,
+    members: HashSet<String>,
 }
 
 impl Proof {
@@ -235,16 +238,20 @@ pub(in crate::survey) fn standard(
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     ((modules, binders, bounds), written): Files<'_>,
-) -> (HashSet<String>, Proof) {
-    let mut bases = HashSet::new();
+) -> (kind::Project, Proof) {
+    let seed = kind::Project::default();
     let mut proof = Proof::default();
     if !complete
         || !(10..=13).contains(&minor.number())
         || shadows.shadows("abc")
         || writes.can_replace_binding("abc")
     {
-        return (bases, proof);
+        return (
+            kind::project(modules, binders, bounds, seed, |_, _| true),
+            proof,
+        );
     }
+    let mut seed = seed;
     let roots: HashSet<_> = modules.iter().map(|m| first_part(&m.name)).collect();
     let stable = |name: &str| {
         !writes.can_replace_binding(name) && !shadows.shadows(name) && !roots.contains(name)
@@ -265,27 +272,22 @@ pub(in crate::survey) fn standard(
             continue;
         }
         if matches!(form, Form::Base | Form::Protocol) {
-            bases.insert(target.clone());
+            seed.plain_classes.insert(target.clone());
         }
         proof.forms.insert(target, form);
     }
     if !dataclass::intact(modules, targets, writes, imports, sets) {
         proof.forms.retain(|_, form| *form != Form::Dataclass);
     }
-    for ((module, binder), bound) in modules.iter().zip(binders).zip(bounds) {
-        if written.contains(&module.name) {
-            continue;
-        }
-        let names = shapes::module_names(module, binder, bound, &by_module, sets);
-        let reader = Reader {
-            names: &names,
-            proof: &proof,
-            writes,
-        };
-        let found = reader.definitions(module, bound, &mut bases);
-        proof.leaves.extend(found);
-    }
-    (bases, proof)
+    project_annotations::compose(
+        seed,
+        proof,
+        ((modules, binders, bounds), written),
+        writes,
+        targets,
+        by_module,
+        sets,
+    )
 }
 
 pub(super) struct Reader<'a> {
@@ -295,36 +297,16 @@ pub(super) struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn definitions(
-        &self,
-        module: &Module,
-        bound: &Bound,
-        bases: &mut HashSet<String>,
-    ) -> Vec<String> {
+    fn definitions(&self, module: &Module, bound: &Bound) -> Vec<String> {
         let mut found = Vec::new();
         let deferred = future_annotations(&module.tree);
         for (name, target) in self.names.imported_names() {
-            if matches!(
-                self.proof.forms.get(target),
-                Some(Form::Leaf | Form::Generic)
-            ) && !self.writes.can_replace_binding(name)
-            {
+            if self.proof.reads(target, false) && !self.writes.can_replace_binding(name) {
                 found.push(format!("{}.{name}", module.name));
             }
         }
         for stmt in &module.tree.body {
-            let name = match stmt {
-                Stmt::ClassDef(node)
-                    if bound.sole(node.name.as_str(), stmt.start())
-                        && !self.writes.can_replace_binding(node.name.as_str())
-                        && dataclass::proven(node, deferred, self) =>
-                {
-                    bases.insert(format!("{}.{}", module.name, node.name));
-                    continue;
-                }
-                _ => self.definition(stmt, deferred),
-            };
-            let Some(name) = name else {
+            let Some(name) = self.definition(stmt, deferred) else {
                 continue;
             };
             if bound.sole(name, stmt.start()) && !self.writes.can_replace_binding(name) {
@@ -443,10 +425,9 @@ impl Reader<'_> {
             Expr::Name(_) | Expr::Attribute(_) => {
                 match self.names.binding(expr, &Hidden::default()) {
                     Binding::Builtin { target } => !self.writes.can_replace_binding(&target),
-                    Binding::Imported { target } => matches!(
-                        self.proof.forms.get(&target),
-                        Some(Form::Leaf | Form::Generic)
-                    ),
+                    Binding::Imported { target } | Binding::Defined { target, .. } => {
+                        self.proof.reads(&target, false)
+                    }
                     _ => false,
                 }
             }

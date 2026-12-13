@@ -1,0 +1,70 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use super::annotation_held;
+
+#[test]
+fn composed_aliases_need_every_part() {
+    let source = "from .facade import Item\nPair = tuple[Item, int]\nValue = list[Pair] | None";
+    let facade = ("src/app/facade.py", "from .items import Row as Item");
+    for (row, held) in [
+        ("class Row: pass", false),
+        ("from typing import Any\nRow = list[Any]", true),
+        ("class Row(metaclass=M): pass", true),
+        ("class Row:\n    def __ror__(cls,x): return Any", true),
+        ("from .types import Value as Row", true),
+        ("class Row: pass\nRow = opaque()", true),
+    ] {
+        assert_eq!(
+            annotation_held(
+                "3.11.0",
+                source,
+                "Value",
+                &[facade, ("src/app/items.py", row)]
+            ),
+            held,
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn a_relative_facade_needs_a_stable_class() {
+    let source = "from app.api import Base\nclass Value(Base): pass";
+    let base = ("src/app/api/base.py", "class Root: pass");
+    for (route, held) in [
+        ("from .base import Root as Base", false),
+        ("from .base import Root as Base\nBase = other", true),
+        ("from .missing import Root as Base", true),
+        ("from ..types import Value as Base", true),
+    ] {
+        assert_eq!(
+            annotation_held(
+                "3.11.0",
+                source,
+                "Value | int",
+                &[base, ("src/app/api/__init__.py", route)]
+            ),
+            held,
+            "{route}"
+        );
+    }
+}
+
+#[test]
+fn field_defaults_need_a_verified_constructor_or_member() {
+    let source = "from dataclasses import dataclass\nfrom .codes import Level\n@dataclass(frozen=True)\nclass Value:\n    severity: Level = Level.ERROR\n    flags: frozenset[str] = frozenset()";
+    let codes = (
+        "src/app/codes.py",
+        "from enum import StrEnum\nclass Level(StrEnum):\n    ERROR = 'error'",
+    );
+    assert!(!annotation_held("3.11.0", source, "Value", &[codes]));
+    for bad in [
+        source.replace("Level.ERROR", "Level.UNKNOWN"),
+        format!("frozenset = factory\n{source}"),
+        source.replace("frozenset()", "frozenset(opaque())"),
+    ] {
+        assert!(annotation_held("3.11.0", &bad, "Value", &[codes]));
+    }
+}

@@ -81,15 +81,15 @@ pub(super) struct Class<'a> {
 #[derive(Default)]
 pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
-    routes: HashMap<(String, String), (String, String)>,
-    plain_classes: HashSet<String>,
+    pub(super) routes: HashMap<(String, String), (String, String)>,
+    pub(super) plain_classes: HashSet<String>,
 }
 
 /// The hops that one name follows through re-exports.
 const HOPS: usize = 8;
 
 /// The rounds of the fixpoint. A round only adds classes, so a stop before the end only loses some.
-const ROUNDS: usize = 16;
+pub(super) const ROUNDS: usize = 16;
 
 impl Project {
     pub(super) fn plain_class(&self, target: &str, writes: &ClassWrites) -> bool {
@@ -120,13 +120,9 @@ pub(crate) fn project(
     modules: &[Module],
     binders: &[Binders],
     bounds: &[Bound],
-    plain_classes: HashSet<String>,
+    mut table: Project,
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Project {
-    let mut table = Project {
-        plain_classes,
-        ..Project::default()
-    };
     let names: HashSet<&str> = modules
         .iter()
         .enumerate()
@@ -471,6 +467,10 @@ pub(super) fn imported(base: &Expr, reading: &Reading<'_>) -> Option<(String, St
     reading.body.iter().find_map(|statement| {
         let start = statement.range().start();
         match (statement, attribute) {
+            (Stmt::ImportFrom(node), None) if node.level > 0 && reading.bound.sole(root, start) => {
+                let key = (reading.module.to_owned(), root.to_owned());
+                reading.project.routes.get(&key).cloned()
+            }
             (Stmt::ImportFrom(node), None) if node.level == 0 => {
                 let module = node.module.as_ref()?;
                 node.names

@@ -164,7 +164,9 @@ pub(super) fn proven(node: &StmtClassDef, deferred: bool, reader: &Reader<'_>) -
             matches!(&*field.target, Expr::Name(name) if name.id.starts_with(char::is_alphabetic))
                 && inert(Some(&field.annotation))
                 && field.value.as_deref().is_none_or(|value| {
-                    value.is_literal_expr() || matches!(value, Expr::Tuple(t) if t.elts.is_empty())
+                    value.is_literal_expr()
+                        || matches!(value, Expr::Tuple(t) if t.elts.is_empty())
+                        || reader.field_default(value)
                 })
         }
         Stmt::FunctionDef(method) => reader.method(method, deferred),
