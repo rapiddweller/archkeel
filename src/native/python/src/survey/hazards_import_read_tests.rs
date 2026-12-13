@@ -105,22 +105,66 @@ fn each_other_form_of_the_table_access_is_a_site_with_another_witness() {
     }
 }
 
-/// The witness covers the read expression only. A later use of the returned module is another
-/// site with its own witness, and no approval of the read applies to it.
+/// The reason (`kind: detail`) and kind of each site that the source states.
+fn reasons(source: &str) -> Vec<(String, RuntimeSiteKind)> {
+    let found = surveyed(&[("src/app/__init__.py", ""), ("src/app/client.py", source)]);
+    found
+        .unknowns
+        .iter()
+        .filter_map(|gap| {
+            let data = gap.payload().data();
+            data.runtime_site.as_ref()?;
+            Some((data.reason.clone()?, data.runtime_site_kind?))
+        })
+        .collect()
+}
+
+/// A mutator chained on the read adds its own site beside the import-table site. Each site has
+/// its own hazard, so no approval of the read closes the mutator.
 #[test]
-fn a_loader_or_mutator_use_of_the_result_stays_a_second_open_site() {
+fn a_mutator_chained_on_the_read_adds_a_second_site() {
+    let source =
+        "import sys\n\ndef seed():\n    return sys.modules.get(\"pandas\").__dict__.update(a=1)\n";
+    let found = reasons(source);
+    assert_eq!(
+        found,
+        [
+            (
+                "import_system_change: sys.modules".to_owned(),
+                RuntimeSiteKind::PythonImportSystem
+            ),
+            (
+                "dynamic_import: __dict__".to_owned(),
+                RuntimeSiteKind::PythonRuntime
+            ),
+        ],
+        "{source}"
+    );
+    // The read keeps its witness, so its entry still applies. Only the mutator site is new and
+    // it has a witness of its own, so the open window is the mutator.
+    let witnesses = exact(source, None);
     let read = exact(READ, None);
-    assert_eq!(read.len(), 1);
-    for source in [
-        "import sys\n\ndef seed():\n    return sys.modules.get(\"pandas\").__loader__.exec_module(x)\n",
-        "import sys\n\ndef seed():\n    return sys.modules.get(\"pandas\").__dict__.update(a=1)\n",
-    ] {
-        let found = exact(source, None);
-        assert!(
-            found.iter().any(|site| !read.contains(site)),
-            "the use needs a site of its own: {source}"
-        );
-    }
+    assert_eq!(witnesses.len(), 2);
+    assert_eq!(witnesses[0], read[0]);
+    assert_ne!(witnesses[1], read[0]);
+}
+
+/// A loader chained on the read is reported as the loader hazard. The survey emits no separate
+/// import-table site for it, so the one site is the open window and the read's entry cannot apply.
+#[test]
+fn a_loader_chained_on_the_read_is_its_own_loader_site() {
+    let source = "import sys\n\ndef seed():\n    return sys.modules.get(\"pandas\").__loader__.exec_module(x)\n";
+    assert_eq!(
+        reasons(source),
+        [(
+            "dynamic_import: __loader__".to_owned(),
+            RuntimeSiteKind::PythonRuntime
+        )],
+        "{source}"
+    );
+    assert!(!exact(source, None)
+        .iter()
+        .any(|site| exact(READ, None).contains(site)));
 }
 
 /// #2345: a `find_spec` probe and a resource anchor are exact `python_runtime` sites today. Each

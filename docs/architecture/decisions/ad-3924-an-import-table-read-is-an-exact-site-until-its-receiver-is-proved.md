@@ -15,8 +15,10 @@ This gives the behaviour that #2346 asks for, with one exception:
 - A changed literal changes the digest. The entry is stale and the window is open.
 - A computed key, a write, `del`, `setdefault`, `pop`, iteration and an alias of `modules` are
   other statements. They do not share the witness of the approved read.
-- A chained use of the result (`.__loader__`, `.__dict__.update(...)`) is a second site with its
-  own witness. No approval of the read applies to it.
+- A mutator chained on the read (`.__dict__.update(...)`) adds a second site beside the read. The
+  read keeps its witness. The mutator site has its own witness, and it stays open.
+- A loader chained on the read (`.__loader__.exec_module(...)`) is reported as one loader site.
+  The survey emits no separate import-table site, so the read's entry cannot apply to it.
 - An equal second site in one item shares the anchor. It is ambiguous and open.
 - A comment or a blank line keeps the witness.
 
