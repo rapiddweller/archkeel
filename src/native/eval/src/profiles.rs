@@ -90,17 +90,15 @@ pub(crate) fn target_in_profile_scope(
     if !component_evidence(model, id, target, &mut target_graphs) || target_graphs.is_empty() {
         return true;
     }
-    if model.observed_crossings().any(|c| {
-        c.source == source
-            && c.target == target
-            && in_profile(model, evidence, c.import.source_module())
-    }) {
-        return true;
-    }
     let source_profile = evidence.settings().profile_name();
     target_graphs
         .iter()
         .any(|graph| graph.settings().profile_name() == source_profile)
+        || model.observed_crossings().any(|c| {
+            c.source == source
+                && c.target == target
+                && in_profile(model, evidence, c.import.source_module())
+        })
 }
 
 /// True when the source and the target of a dependency rule lie in different profiles: only a declared edge joins
