@@ -127,7 +127,7 @@ impl Uses<'_, '_> {
 /// A header runs in the class body when the class statement runs. A default or an annotation can
 /// hold a walrus or a call that binds a class attribute from another module (AD-3647), so the
 /// header holds no default and only names or texts as annotations.
-fn inert_header(method: &StmtFunctionDef) -> bool {
+pub(super) fn inert_header(method: &StmtFunctionDef) -> bool {
     method.type_params.is_none()
         && inert_annotation(method.returns.as_deref())
         && method
@@ -136,7 +136,7 @@ fn inert_header(method: &StmtFunctionDef) -> bool {
             .all(|param| param.default().is_none() && inert_annotation(param.annotation()))
 }
 
-fn inert_annotation(annotation: Option<&Expr>) -> bool {
+pub(super) fn inert_annotation(annotation: Option<&Expr>) -> bool {
     annotation.is_none_or(|expr| {
         matches!(
             expr,

@@ -4,18 +4,58 @@
 
 //! Check the attribute store separately from the receiver identity (AD-3941).
 
-use ruff_python_ast::{Expr, Stmt, StmtClassDef};
+use ruff_python_ast::visitor::{self, Visitor};
+use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
 use std::collections::HashSet;
 
 use super::super::uses_scan::Scan;
+use super::own_state::{inert_annotation, inert_header};
 use super::state::Uses;
 use crate::module::Module;
+use crate::parse::mangled_name;
 
 type Class<'a> = (&'a str, &'a str);
 
+/// An outside or nested subclass has no indexed body. It cannot certify any store.
+struct Inventory<'a, 'm> {
+    scan: &'a Scan<'m>,
+    owner: Option<&'a str>,
+    closed: bool,
+}
+
+impl<'a> Visitor<'a> for Inventory<'_, '_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        if let Stmt::ClassDef(node) = stmt {
+            self.closed &= node.bases().is_empty()
+                || self.owner.is_some_and(|owner| {
+                    self.scan
+                        .classes
+                        .get(&(owner, node.name.as_str()))
+                        .is_some_and(|indexed| indexed.start() == node.start())
+                });
+        }
+        visitor::walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Call(call) = expr {
+            let factory = match &*call.func {
+                Expr::Name(n) => n.id.as_str() == "type",
+                Expr::Attribute(a) => a.attr.as_str() == "type",
+                _ => false,
+            };
+            if factory {
+                self.closed &= matches!(call.arguments.args.as_ref(), [arg] if !arg.is_starred_expr())
+                    && call.arguments.keywords.is_empty();
+            }
+        }
+        visitor::walk_expr(self, expr);
+    }
+}
+
 impl<'m> Scan<'m> {
-    pub(super) fn index_classes(&mut self, modules: &'m [Module]) {
+    pub(super) fn index_classes(&mut self, modules: &'m [Module], outside: &[Module]) {
         for module in modules {
             let owner = module.name.as_str();
             for node in module
@@ -29,33 +69,51 @@ impl<'m> Scan<'m> {
             }
         }
         let mut children = std::collections::HashMap::<_, Vec<_>>::new();
-        for (&key, node) in &self.classes {
-            for parent in node
-                .bases()
-                .iter()
-                .filter_map(|base| self.class_key(key.0, base))
-            {
+        let edges = self
+            .classes
+            .iter()
+            .flat_map(|(&key, node)| node.bases().iter().map(move |base| (key, base)));
+        for (key, base) in edges {
+            let parent = self.class_key(key.0, base);
+            self.complete &= matches!(base, Expr::Name(_))
+                && (parent.is_some()
+                    || self.builtin_name(key.0, base).is_some()
+                    || self.standard(key.0, base));
+            if let Some(parent) = parent {
                 children.entry(parent).or_default().push(key);
             }
         }
-        // A base can extract an override from an instance of any descendant.
-        let mut pending: Vec<_> = self
-            .classes
-            .iter()
-            .filter_map(|(&key, node)| {
-                node.body
-                    .iter()
-                    .filter_map(Stmt::as_function_def_stmt)
-                    .any(super::proof::exposes_receiver)
-                    .then_some(key)
-            })
-            .collect();
-        while let Some(key) = pending.pop() {
-            if self.exposed_receivers.insert(key) {
-                pending.extend(children.get(&key).into_iter().flatten().copied());
-            }
-        }
         self.children = children;
+        for (module, owner) in modules
+            .iter()
+            .map(|m| (m, Some(m.name.as_str())))
+            .chain(outside.iter().map(|m| (m, None)))
+        {
+            if !self.complete {
+                break;
+            }
+            let mut inventory = Inventory {
+                scan: self,
+                owner,
+                closed: true,
+            };
+            inventory.visit_body(&module.tree.body);
+            self.complete = inventory.closed;
+        }
+    }
+
+    fn standard(&self, owner: &str, base: &Expr) -> bool {
+        let Expr::Name(name) = base else { return false };
+        let Some((module, Some(symbol))) = self.written_import(owner, name.id.as_str()) else {
+            return false;
+        };
+        !self.modules.contains(module)
+            && matches!(
+                (module, symbol),
+                ("abc", "ABC")
+                    | ("contextlib", "AbstractContextManager")
+                    | ("typing", "Generic" | "Protocol")
+            )
     }
 
     pub(super) fn class_key(&self, module: &str, expr: &Expr) -> Option<Class<'m>> {
@@ -64,7 +122,11 @@ impl<'m> Scan<'m> {
             Expr::Attribute(attr) => (self.module_expr(module, &attr.value)?, attr.attr.as_str()),
             _ => return None,
         };
-        let mut key = (owner.as_str(), name);
+        self.class_origin(&owner, name)
+    }
+
+    pub(super) fn class_origin(&self, owner: &str, name: &str) -> Option<Class<'m>> {
+        let mut key = (owner, name);
         for _ in 0..=self.modules.len() {
             if let Some(&node) = self.classes.get(&key) {
                 return Some((*self.modules.get(key.0)?, node.name.as_str()));
@@ -143,32 +205,19 @@ impl<'m> Scan<'m> {
         true
     }
 
-    fn standard(&self, owner: &str, base: &Expr) -> bool {
-        let base = match base {
-            Expr::Subscript(node) => &*node.value,
-            _ => base,
-        };
-        let Expr::Name(name) = base else { return false };
-        let Some((module, Some(symbol))) = self.written_import(owner, name.id.as_str()) else {
-            return false;
-        };
-        !self.modules.contains(module)
-            && matches!(
-                (module, symbol),
-                ("abc", "ABC")
-                    | ("contextlib", "AbstractContextManager")
-                    | ("typing", "Generic" | "Protocol")
-            )
+    fn builtin(&self, owner: &str, base: &Expr, attr: &str) -> bool {
+        self.builtin_name(owner, base)
+            .is_some_and(|name| name == "object" || attr != "args")
     }
 
-    fn builtin(&self, owner: &str, base: &Expr, attr: &str) -> bool {
-        let Expr::Name(name) = base else { return false };
-        self.bounds[owner].unbound(name.id.as_str())
-            && match name.id.as_str() {
-                "object" => true,
-                "Exception" | "ValueError" | "RuntimeError" | "KeyError" => attr != "args",
-                _ => false,
-            }
+    fn builtin_name<'a>(&self, owner: &str, base: &'a Expr) -> Option<&'a str> {
+        let name = base.as_name_expr()?.id.as_str();
+        (self.bounds[owner].unbound(name)
+            && matches!(
+                name,
+                "object" | "Exception" | "ValueError" | "RuntimeError" | "KeyError"
+            ))
+        .then_some(name)
     }
 }
 
@@ -177,76 +226,81 @@ impl Uses<'_, '_> {
         let Some(name) = self.current_class.as_deref() else {
             return false;
         };
-        !self
-            .scan
-            .exposed_receivers
-            .contains(&(self.module.name.as_str(), name))
-            && (bounded
-                || (self.scan.writes.sole_store(attr)
-                    && self.scan.unproven.cause(&self.module.name, name).is_none()))
+        bounded
+            || (self.scan.writes.sole_store(attr)
+                && self.scan.unproven.cause(&self.module.name, name).is_none())
     }
 
     pub(super) fn safe_store(&self, attr: &str) -> bool {
         self.scan.complete
             && self.scopes.len() == 3
             && !attr.starts_with("__")
-            && self
-                .current_class
-                .as_deref()
-                .is_some_and(|name| self.scan.safe_shape((&self.module.name, name), attr))
+            && self.current_class.as_deref().is_some_and(|name| {
+                self.scan
+                    .safe_shape((&self.module.name, name), &mangled_name(name, attr))
+            })
     }
 }
 
 fn plain_body(node: &StmtClassDef, attr: &str) -> bool {
     node.decorator_list.is_empty()
         && node.keywords().is_empty()
-        && !ruff_python_ast::helpers::any_over_body(&node.body, |expr| {
-            matches!(expr, Expr::Named(n) if matches!(&*n.target, Expr::Name(t)
-                if hook(t.id.as_str()) || t.id.as_str() == attr || t.id.as_str() == "__slots__"))
-        })
+        && node.type_params.is_none()
         && node.body.iter().all(|stmt| match stmt {
             Stmt::FunctionDef(method) => {
-                !hook(method.name.as_str())
-                    && (method.name.as_str() != attr || method.decorator_list.is_empty())
+                let name = method.name.as_str();
+                (name == "__init__" || !name.starts_with("__") || !name.ends_with("__"))
+                    && mangled_name(node.name.as_str(), name) != attr
+                    && plain_method(method)
             }
-            Stmt::Assign(item) => item
-                .targets
-                .iter()
-                .all(|target| field(target, Some(&item.value), attr)),
-            Stmt::AnnAssign(item) => field(&item.target, item.value.as_deref(), attr),
             Stmt::Expr(item) => matches!(&*item.value, Expr::StringLiteral(_)),
             Stmt::Pass(_) => true,
             _ => false,
         })
 }
 
-fn hook(name: &str) -> bool {
-    matches!(
-        name,
-        "__setattr__" | "__delattr__" | "__getattribute__" | "__init_subclass__"
-    )
-}
-
-fn field(target: &Expr, value: Option<&Expr>, attr: &str) -> bool {
-    let Expr::Name(name) = target else {
+fn plain_method(method: &StmtFunctionDef) -> bool {
+    let Some(first) = method
+        .parameters
+        .posonlyargs
+        .first()
+        .or(method.parameters.args.first())
+    else {
         return false;
     };
-    let name = name.id.as_str();
-    if name == "__slots__" {
-        return match value {
-            Some(Expr::Tuple(tuple)) => tuple.elts.iter().all(|v| other_slot(v, attr)),
-            Some(Expr::List(list)) => list.elts.iter().all(|v| other_slot(v, attr)),
-            Some(v) => other_slot(v, attr),
-            None => false,
-        };
-    }
-    !hook(name)
-        && (name != attr
-            || value.is_none_or(|v| {
-                v.is_literal_expr() || matches!(v, Expr::Tuple(t) if t.elts.is_empty())
-            }))
-}
-
-fn other_slot(value: &Expr, attr: &str) -> bool {
-    matches!(value, Expr::StringLiteral(text) if text.value.to_str() != attr)
+    let receiver = &first.parameter.name.id;
+    let field = |expr: &Expr| {
+        matches!(expr, Expr::Attribute(a)
+        if !a.attr.as_str().starts_with("__") && matches!(&*a.value, Expr::Name(n) if n.id == *receiver))
+    };
+    let value = |expr: &Expr| {
+        expr.is_literal_expr()
+            || matches!(expr, Expr::Name(n)
+        if n.id != *receiver && method.parameters.iter().any(|p| p.name().id == n.id))
+    };
+    !method.is_async
+        && method.decorator_list.is_empty()
+        && inert_header(method)
+        && !receiver.as_str().starts_with("__")
+        && method.body.iter().all(|stmt| match stmt {
+            Stmt::Pass(_) => true,
+            Stmt::Return(r) => r.value.as_deref().is_none_or(value),
+            Stmt::Assign(a) => matches!(a.targets.as_slice(), [t] if field(t)) && value(&a.value),
+            Stmt::AnnAssign(a) => {
+                field(&a.target)
+                    && inert_annotation(Some(&a.annotation))
+                    && a.value.as_deref().is_some_and(value)
+            }
+            Stmt::AugAssign(a) => field(&a.target) && value(&a.value),
+            Stmt::Expr(e) => match &*e.value {
+                Expr::StringLiteral(_) => true,
+                Expr::Call(c) => {
+                    field(&c.func)
+                        && c.arguments.args.iter().all(value)
+                        && c.arguments.keywords.is_empty()
+                }
+                _ => false,
+            },
+            _ => false,
+        })
 }

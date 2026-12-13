@@ -116,6 +116,53 @@ fn a_foreign_receiver_in_a_method_keeps_the_window() {
 }
 
 #[test]
+fn incomplete_subclass_inventory_blocks_even_a_plain_chain() {
+    let writer =
+        "from app.lib import Base\nclass Child(Base):\n    def write(self): self.x = 1\nChild()\n";
+    for (path, code) in [
+        ("src/app/client.py", "Alias = object\nclass D(Alias): pass"),
+        (
+            "src/app/client.py",
+            "def choose(): return object\nclass D(choose()): pass",
+        ),
+        (
+            "scripts/client.py",
+            "from app.lib import Base\nclass D(Base): pass",
+        ),
+    ] {
+        let found = surveyed(&[
+            ("src/app/lib.py", "class Base: pass\n"),
+            ("src/app/writer.py", writer),
+            (path, code),
+        ]);
+        assert!(
+            found.unknowns.iter().any(|gap| {
+                let data = gap.payload().data();
+                data.file.as_deref() == Some("src/app/writer.py")
+                    && data.line == Some(3)
+                    && gap.title.contains("own-state not proven")
+            }),
+            "{path}: {code}"
+        );
+    }
+}
+
+#[test]
+fn an_assigned_constructor_can_extract_the_child_method() {
+    let found = surveyed(&[
+        ("src/app/other.py", "class Other:\n    def __setattr__(self, k, v): raise RuntimeError\ndef initialize(obj): obj.write.__func__(Other())\n"),
+        ("src/app/base.py", "from app.other import initialize\nclass Base:\n    __init__ = initialize\n"),
+        ("src/app/writer.py", "from app.base import Base\nclass Child(Base):\n    def write(self): self.x = 1\nChild()\n"),
+    ]);
+    assert!(found.unknowns.iter().any(|gap| {
+        let data = gap.payload().data();
+        data.file.as_deref() == Some("src/app/writer.py")
+            && data.line == Some(3)
+            && gap.title.contains("own-state not proven")
+    }));
+}
+
+#[test]
 fn inherited_code_can_call_a_child_method_on_a_foreign_receiver() {
     let other = "class Other:\n    def __setattr__(self, k, v): raise RuntimeError\n";
     for (body, open) in [
@@ -199,7 +246,7 @@ fn check_every_base_and_the_written_attribute() {
         ("def __getattribute__(self, k): pass", "", "Base", true),
         ("@property\n    def x(self): return 1", "", "Base", true),
         ("__slots__ = ('x',)", "", "Base", true),
-        ("__slots__ = ('other',)", "", "Base", false),
+        ("__slots__ = ('other',)", "", "Base", true),
         ("x = descriptor()", "", "Base", true),
         ("pass", "Base = unknown", "Base", true),
         ("pass", "class Mid(Mid): pass", "Mid", true),

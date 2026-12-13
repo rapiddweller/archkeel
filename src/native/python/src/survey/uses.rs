@@ -91,7 +91,6 @@ pub(super) fn escaped(
     );
     let mut scan = Scan {
         writes,
-        exposed_receivers: Default::default(),
         complete,
         classes: Default::default(),
         children: Default::default(),
@@ -104,7 +103,7 @@ pub(super) fn escaped(
             .collect(),
         imports: import_origins,
     };
-    scan.index_classes(modules);
+    scan.index_classes(modules, outside);
     let mut found = Escapes::default();
     let inside_imports = by_source(&imports.records);
     for (module, binders) in modules.iter().zip(binders) {

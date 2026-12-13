@@ -46,6 +46,16 @@ pub(crate) mod work;
 
 const NULL_BYTES: &str = "source code string cannot contain null bytes";
 
+/// Python uses the defining class, without leading underscores, for private names.
+pub(crate) fn mangled_name<'a>(class: &str, name: &'a str) -> std::borrow::Cow<'a, str> {
+    let prefix = class.trim_start_matches('_');
+    if !prefix.is_empty() && name.starts_with("__") && !name.ends_with("__") {
+        format!("_{prefix}{name}").into()
+    } else {
+        name.into()
+    }
+}
+
 /// The byte ranges of comments in a parsed source.
 pub(crate) fn comments(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut lexer = ruff_python_parser::lexer::lex(text, Mode::Module);
