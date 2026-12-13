@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { BrokenPath } from "../inspector/BrokenPath.js";
-import { proofClass, proofMark, observed, storyDirection, systemLabel } from "./proof.js";
+import { proofClass, proofMark, observed, stepName, stepProof, storyDirection, systemLabel, transitionLabel } from "./proof.js";
 import type { StoryExternal, StorySite, StoryStep } from "../model/story-model.js";
 
 function Box({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
@@ -12,14 +12,32 @@ function Proof({ status }: { status: string }) {
   return <span className={`story-proof ${proofClass(status)}`}>{mark} {name}</span>;
 }
 
-function SourceSite({ site, onSource }: { site: StorySite; onSource(reference: string): void }) {
-  const path = site.path ?? site.file;
-  if (!path) return <p className="meta">No indexed source location.</p>;
+function SourceSite({ site, onSource }: { site?: StorySite | null; onSource?(reference: string): void }) {
+  const path = site?.path ?? site?.file;
+  if (!site || !path) return <p className="meta">No indexed source location.</p>;
   const text = site.line ? `${path}:${site.line}` : path;
   const { reference } = site;
-  return reference
+  return reference && onSource
     ? <button type="button" className="detail-btn" title={text} onClick={() => onSource(reference)}><BrokenPath text={text} /></button>
     : <p className="meta" title={text}><BrokenPath text={text} /></p>;
+}
+
+export function StoryCaption({ step, index }: { step: StoryStep; index: number }) {
+  const transition = transitionLabel(step.transition);
+  return <section className="story-caption" aria-live="polite">
+    <div>
+      <h2>{step.title ?? stepName(step)}</h2>
+      <div className="story-location">
+        {step.title && <strong>{stepName(step)}</strong>}
+        <SourceSite site={step.defined_at} />
+      </div>
+    </div>
+    <div>
+      {transition && <strong>Boundary · {transition} </strong>}
+      <Proof status={stepProof(step, index)} />
+      {step.reason && <p>{step.reason}</p>}
+    </div>
+  </section>;
 }
 
 function Meta({ text, className = "meta", title }: { text: string; className?: string; title?: string }) {
@@ -71,17 +89,17 @@ function External({ system, onSource }: { system: StoryExternal; onSource(refere
   </>;
 }
 
-export function StepDetails({ step, first, onSource }: { step: StoryStep; first: boolean; onSource(reference: string): void }) {
+export function StepDetails({ step, index, onSource }: { step: StoryStep; index: number; onSource(reference: string): void }) {
   return <>
     {step.note && <Box title="Story · Author claim"><p>{step.note}</p></Box>}
     <Box title="Evidence">
-      <Proof status={step.status} />
+      <Proof status={stepProof(step, index)} />
       <p className="story-symbol" title={step.node}><BrokenPath text={step.node} /></p>
       {step.reason && <p>{step.reason}</p>}
       {step.defined_at && <SourceSite site={step.defined_at} onSource={onSource} />}
       {(step.evidence ?? []).map((site, index) => <SourceSite key={index} site={site} onSource={onSource} />)}
     </Box>
-    <Calls step={step} first={first} onSource={onSource} />
+    <Calls step={step} first={index === 0} onSource={onSource} />
     {step.external?.length ? <Box title="External systems">
       {step.external.map((system, index) => <External key={index} system={system} onSource={onSource} />)}
     </Box> : null}

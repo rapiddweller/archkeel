@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { BrokenPath } from "../inspector/BrokenPath.js";
 import {
-  observed, proofClass, proofMark, routeStyle, serviceName, serviceStyle, storyDirection, stepName, systemLabel, transitionLabel,
+  observed, proofMark, routeStyle, serviceName, serviceStyle, storyDirection, stepName, stepProof, systemLabel, transitionLabel,
 } from "./proof.js";
 import type { CheckedStory, StoryStep } from "../model/story-model.js";
 import type { Story } from "./use-story.js";
@@ -176,17 +176,18 @@ function Routes({ routes, external = false, children }: { routes: Route[]; exter
   </svg>;
 }
 
-export function StoryBoard({ story, index, onGo, viewport, details, overview, motion, onArrival }: Motion & {
+export function StoryBoard({ story, index, onGo, viewport, details, overview, motion, onArrival, presenting }: Motion & {
   story: CheckedStory;
   index: number;
   onGo(index: number): void;
   overview: boolean;
+  presenting: boolean;
 }) {
   const { steps, chapters } = story;
   const timeline = useRef<HTMLDivElement>(null);
   const [paint, setPaint] = useState<ReturnType<typeof measureRoutes>>({ routes: [], external: [], flight: undefined });
   const drawing = motion !== null;
-  const opening = !overview && !drawing && index === 0 && !steps[0].external?.length && !steps[0].chapter;
+  const opening = !presenting && !overview && !drawing && index === 0 && !steps[0].external?.length && !steps[0].chapter;
   const lanes = new Map<string, number>();
   for (const step of steps) {
     const lane = step.lane ?? unknownLane;
@@ -207,7 +208,7 @@ export function StoryBoard({ story, index, onGo, viewport, details, overview, mo
     observer.observe(grid);
     redraw();
     return () => observer.disconnect();
-  }, [steps, index, overview, drawing]);
+  }, [steps, index, overview, drawing, presenting]);
 
   useLayoutEffect(() => {
     const view = viewport.current;
@@ -226,9 +227,14 @@ export function StoryBoard({ story, index, onGo, viewport, details, overview, mo
       const target = timeline.current?.querySelector(".story-external-card.active")?.getBoundingClientRect();
       const width = target && target.right - active.left <= frame.width ? target.right - active.left : active.width;
       const header = timeline.current?.previousElementSibling?.clientHeight ?? 0;
+      const previous = presenting && index > 0
+        ? timeline.current?.querySelectorAll(".story-node")[index - 1].getBoundingClientRect() : null;
+      const top = previous && active.bottom - previous.top < height - header ? previous.top : active.top;
+      const pair = previous && !target && Math.abs(previous.x - active.x) + width < frame.width;
+      const centerX = pair ? (previous.x + active.x + width) / 2 : active.x + width / 2;
       view.scrollTo({
-        top: view.scrollTop + active.top - frame.top - (height + header - active.height) / 2,
-        left: view.scrollLeft + active.left - frame.left - (frame.width - width) / 2,
+        top: view.scrollTop + (top + active.bottom - height - header) / 2 - frame.top,
+        left: view.scrollLeft + centerX - frame.left - frame.width / 2,
         behavior: reducedMotion() ? "auto" : "smooth",
       });
     }
@@ -237,14 +243,14 @@ export function StoryBoard({ story, index, onGo, viewport, details, overview, mo
     observer.observe(view);
     if (details.current) observer.observe(details.current);
     return () => observer.disconnect();
-  }, [steps, index, viewport, details, drawing, opening]);
+  }, [steps, index, viewport, details, drawing, opening, presenting]);
 
   let row = 1, railEnd = 1;
   let chapter: string | undefined;
   const entries = steps.flatMap((step, position) => {
     const parts = [];
     const visibility = position > index && !overview ? "hidden" : undefined;
-    if (step.chapter && step.chapter !== chapter) {
+    if (!presenting && step.chapter && step.chapter !== chapter) {
       chapter = step.chapter;
       parts.push(<h3 key={`chapter:${position}`} className="story-chapter" style={{ gridRow: row++, visibility }}>
         {chapterTitles.get(chapter) ?? chapter}
@@ -254,13 +260,14 @@ export function StoryBoard({ story, index, onGo, viewport, details, overview, mo
     const site = step.defined_at;
     const file = site?.path ? site.path.split("/").at(-1) + (site.line ? ":" + site.line : "") : null;
     const style: CSSProperties = { gridColumn: lanes.get(step.lane ?? unknownLane), gridRow: row, visibility };
-    const [mark, markName] = proofMark(step.status);
+    const status = stepProof(step, position);
+    const [mark, markName] = proofMark(status);
     parts.push(<button key={`step:${position}`} type="button" className="story-node" style={style}
       aria-current={position === index ? "step" : undefined} onClick={() => onGo(position)}>
       <span className="story-step-head"><span>{position + 1}</span><strong>{stepName(step)}</strong></span>
       {file && <span className="story-step-title" title={file}><BrokenPath text={file} /></span>}
       {narration && <span className="story-narration" title={`Author · ${narration}`}>{narration}</span>}
-      <span className={`story-proof ${proofClass(step.status)}`}>{mark} {markName}</span>
+      <span className={`story-proof ${status}`}>{mark} {markName}</span>
       {step.external?.filter(observed).map((system, item) => <span key={item} className="story-system">
         {systemLabel(system)}
       </span>)}
