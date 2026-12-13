@@ -145,7 +145,9 @@ fn constants_without_a_rule() {
     for (tag, code, expected) in [
         ("literal", "LIMIT = 3", "PASS"),
         ("typed", "LIMIT: int = 3", "PASS"),
-        ("wrong", "LIMIT = 'three'", "FAIL"),
+        ("str", "LIMIT = 'three'", "FAIL"),
+        ("bool", "LIMIT = True", "FAIL"),
+        ("float", "LIMIT = 3.0", "FAIL"),
         ("any", "from typing import Any\nLIMIT: Any = 3", "UNKNOWN"),
         ("opaque", "LIMIT = int('3')", "UNKNOWN"),
         ("unbound", "LIMIT = 3", "UNKNOWN"),
@@ -165,7 +167,7 @@ fn constants_without_a_rule() {
         if expected == "FAIL" {
             let detail = f["details"]["S8-CONFORMITY"].to_string();
             assert!(
-                detail.contains("integer") && detail.contains("str"),
+                detail.contains(&format!("declared integer, measured {tag}")),
                 "{detail}"
             );
         }

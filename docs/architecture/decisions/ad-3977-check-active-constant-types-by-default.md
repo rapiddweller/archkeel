@@ -7,7 +7,9 @@ An authored rule replaces the default. The contract document does not change.
 This supersedes the rule selection limit of AD-3527 and AD-3636 for active constants.
 Hygiene gaps alone cannot report a FAIL. A second comparison can disagree with Eval.
 
-Python records unannotated JSON scalar literals in the existing FACTS constant field.
+Python records the scalar value in `constant` and its measured type in `literal_type`.
+Only the linked collector supplies `literal_type`, as for inferred local types.
+Model preserves this provenance. Eval compares the supplied type without reading the value.
 Use the written annotation when present. Do not infer a type from a call, alias,
 unmapped annotation or missing binding. Rust and TypeScript use written annotations.
 The comparison checks the published type. It does not check assignment compatibility.

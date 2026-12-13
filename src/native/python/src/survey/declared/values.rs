@@ -263,14 +263,14 @@ fn reexports(
     .collect()
 }
 
-fn literal(value: &Expr) -> Option<Literal> {
+fn literal(value: &Expr) -> Option<(Literal, &'static str)> {
     use ruff_python_ast::Number;
     match value {
-        Expr::StringLiteral(text) => Some(Literal::Text(text.value.to_str().to_owned())),
-        Expr::BooleanLiteral(item) => Some(Literal::Bool(item.value)),
+        Expr::StringLiteral(text) => Some((Literal::Text(text.value.to_str().to_owned()), "str")),
+        Expr::BooleanLiteral(item) => Some((Literal::Bool(item.value), "bool")),
         Expr::NumberLiteral(item) => match &item.value {
-            Number::Int(n) => n.as_i64().map(Literal::Integer),
-            Number::Float(n) if n.is_finite() => Some(Literal::Float(*n)),
+            Number::Int(n) => Some((Literal::Integer(n.as_i64()?), "int")),
+            Number::Float(n) if n.is_finite() => Some((Literal::Float(*n), "float")),
             _ => None,
         },
         _ => None,
@@ -299,7 +299,10 @@ fn record(
         }
         (None, false, _) => {
             if let Stmt::Assign(node) = statement {
-                data.constant = literal(&node.value).map_or(Nullable::Absent, Nullable::Value);
+                if let Some((value, ty)) = literal(&node.value) {
+                    data.constant = Nullable::Value(value);
+                    data.literal_type = Some(ty.to_owned());
+                }
             }
             SymbolFact::StaticConstant(data)
         }
