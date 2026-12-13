@@ -6,6 +6,7 @@
 
 use ruff_python_ast::{Expr, Stmt, StmtClassDef};
 use ruff_text_size::Ranged;
+use std::collections::HashSet;
 
 use super::super::uses_scan::Scan;
 use super::state::Uses;
@@ -75,15 +76,72 @@ impl<'m> Scan<'m> {
     }
 
     fn safe_shape(&self, key: Class<'_>, attr: &str) -> bool {
+        let mut receivers = vec![key];
+        let mut checked = HashSet::new();
+        let mut seen = HashSet::new();
+        while let Some(receiver) = receivers.pop() {
+            if !seen.insert(receiver) {
+                continue;
+            }
+            if !self.chain(receiver, attr, &mut checked, &mut HashSet::new()) {
+                return false;
+            }
+            if let Some(children) = self.children.get(&receiver) {
+                receivers.extend(children);
+            }
+        }
+        true
+    }
+
+    fn chain<'a>(
+        &'a self,
+        key: Class<'a>,
+        attr: &str,
+        checked: &mut HashSet<Class<'a>>,
+        path: &mut HashSet<Class<'a>>,
+    ) -> bool {
+        if checked.contains(&key) {
+            return true;
+        }
+        // Bound recursion even on hostile source. A completed diamond arm is not a cycle.
+        if path.len() >= 64 || !path.insert(key) {
+            return false;
+        }
         let Some(node) = self.classes.get(&key) else {
             return false;
         };
-        !self.children.contains_key(&key)
-            && plain_body(node, attr)
-            && node
-                .bases()
-                .iter()
-                .all(|base| self.builtin(key.0, base, attr))
+        if !plain_body(node, attr)
+            || !node.bases().iter().all(|base| {
+                self.builtin(key.0, base, attr)
+                    || self.standard(key.0, base)
+                    || self
+                        .class_key(key.0, base)
+                        .is_some_and(|parent| self.chain(parent, attr, checked, path))
+            })
+        {
+            return false;
+        }
+        path.remove(&key);
+        checked.insert(key);
+        true
+    }
+
+    fn standard(&self, owner: &str, base: &Expr) -> bool {
+        let base = match base {
+            Expr::Subscript(node) => &*node.value,
+            _ => base,
+        };
+        let Expr::Name(name) = base else { return false };
+        let Some((module, Some(symbol))) = self.written_import(owner, name.id.as_str()) else {
+            return false;
+        };
+        !self.modules.contains(module)
+            && matches!(
+                (module, symbol),
+                ("abc", "ABC")
+                    | ("contextlib", "AbstractContextManager")
+                    | ("typing", "Generic" | "Protocol")
+            )
     }
 
     fn builtin(&self, owner: &str, base: &Expr, attr: &str) -> bool {
@@ -98,6 +156,14 @@ impl<'m> Scan<'m> {
 }
 
 impl Uses<'_, '_> {
+    pub(super) fn receiver_proven(&self, attr: &str) -> bool {
+        self.scan.writes.sole_store(attr)
+            && self
+                .current_class
+                .as_ref()
+                .is_some_and(|name| self.scan.unproven.cause(&self.module.name, name).is_none())
+    }
+
     pub(super) fn safe_store(&self, attr: &str) -> bool {
         self.scan.complete
             && self.scopes.len() == 3

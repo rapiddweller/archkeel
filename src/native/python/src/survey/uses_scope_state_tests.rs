@@ -105,13 +105,79 @@ fn a_class_with_a_hook_or_a_foreign_base_keeps_the_write_on_its_instance_open() 
 #[test]
 fn a_foreign_receiver_in_a_method_keeps_the_window() {
     for writer in [
-        "from app.lib import Store\nclass Local(Store):\n    def f(self):\n        self.x = 1\n",
+        "from third_party import Store\nclass Local(Store):\n    def f(self):\n        self.x = 1\n",
         "from app.lib import Store\nclass Local:\n    def f(self):\n        self = Store()\n        self.x = 1\n",
         "from app.lib import Store\nclass Local:\n    def f(self, other):\n        other.x = 1\n",
         "from app.lib import Store\nclass Local:\n    def f(self):\n        other = Store()\n        other.x = 1\n",
         "from app.lib import Store\nclass Local:\n    def __new__(cls):\n        obj = Store()\n        obj.x = 1\n        return obj\n",
     ] {
         assert!(writer_window(writer), "{writer}");
+    }
+}
+
+#[test]
+fn a_patch_of_a_scanned_base_in_another_module_blocks_the_store_proof() {
+    let found = surveyed(&[
+        ("src/app/lib.py", "class Base: pass\n"),
+        (
+            "src/app/client.py",
+            "from app.lib import Base as Alias\nAlias.x = descriptor\n",
+        ),
+        (
+            "src/app/writer.py",
+            "from app.lib import Base\nclass Child(Base):\n    def write(self): self.x = 1\n",
+        ),
+    ]);
+    assert!(found.unknowns.iter().any(|gap| {
+        let data = gap.payload().data();
+        data.file.as_deref() == Some("src/app/writer.py") && data.line == Some(3)
+    }));
+}
+
+#[test]
+fn check_every_base_and_the_written_attribute() {
+    for (base, middle, leaf, open) in [
+        (
+            "pass",
+            "class Left(Base): pass\nclass Right(Base): pass",
+            "Left, Right",
+            false,
+        ),
+        (
+            "def __setattr__(self, k, v): pass",
+            "class Mid(Base): pass",
+            "Mid",
+            true,
+        ),
+        ("def __delattr__(self, k): pass", "", "Base", true),
+        ("def __getattribute__(self, k): pass", "", "Base", true),
+        ("@property\n    def x(self): return 1", "", "Base", true),
+        ("__slots__ = ('x',)", "", "Base", true),
+        ("__slots__ = ('other',)", "", "Base", false),
+        ("x = descriptor()", "", "Base", true),
+        ("pass", "Base = unknown", "Base", true),
+        ("pass", "class Mid(Mid): pass", "Mid", true),
+        ("pass", "", "Missing", true),
+    ] {
+        let lib = format!("class Original:\n    {base}\n");
+        let writer = format!("from app.api import Public as Base\n{middle}\nclass Child({leaf}):\n    def write(self):\n        self.x = 1\n");
+        let found = surveyed(&[
+            ("src/app/lib.py", &lib),
+            ("src/app/api.py", "from app.lib import Original as Public\n"),
+            ("src/app/writer.py", &writer),
+        ]);
+        assert_eq!(
+            found
+                .unknowns
+                .iter()
+                .any(
+                    |gap| gap.payload().data().file.as_deref() == Some("src/app/writer.py")
+                        && gap.payload().data().line
+                            == Some(i64::try_from(writer.lines().count()).unwrap())
+                ),
+            open,
+            "{lib}{writer}"
+        );
     }
 }
 

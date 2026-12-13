@@ -54,6 +54,7 @@ pub(super) fn escaped(
     (modules, binders, imports): Sources<'_>,
     (outside, outside_binders, outside_imports): Sources<'_>,
     bounds: &[Bound],
+    writes: &ClassWrites,
     complete: bool,
 ) -> (Escapes, Vec<Escapes>) {
     let import_origins = origins(imports);
@@ -89,6 +90,7 @@ pub(super) fn escaped(
         &stars,
     );
     let mut scan = Scan {
+        writes,
         complete,
         classes: Default::default(),
         children: Default::default(),

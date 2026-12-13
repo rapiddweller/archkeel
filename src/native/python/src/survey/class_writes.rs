@@ -25,7 +25,7 @@ pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__d
 /// The attribute names that the files store, or every name.
 #[derive(Default)]
 pub(crate) struct ClassWrites {
-    names: HashSet<String>,
+    names: HashMap<String, usize>,
     // A second read may expose a class to opaque code. Counts only veto a
     // resolved construction. Matching names never establish identity.
     reads: HashMap<Name, usize>,
@@ -112,7 +112,26 @@ impl ClassWrites {
 
     /// True when a class namespace can get `name` after the class statement.
     pub(crate) fn can_write(&self, name: &str) -> bool {
-        self.any || self.names.contains(name)
+        self.any || self.names.contains_key(name)
+    }
+
+    /// A second store could install a descriptor on an exposed base.
+    pub(super) fn sole_store(&self, name: &str) -> bool {
+        !self.opens_namespace()
+            && self.names.get(name) == Some(&1)
+            && ![
+                "__bases__",
+                "__class__",
+                "__setattr__",
+                "__delattr__",
+                "__getattribute__",
+            ]
+            .iter()
+            .any(|hook| self.can_write(hook))
+    }
+
+    fn store(&mut self, name: String) {
+        *self.names.entry(name).or_default() += 1;
     }
 }
 
@@ -169,7 +188,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             // Any other use of a namespace can change it, and so can code run from a text.
             _ if namespace(expr) || runner(expr) => self.0.namespace = true,
             Expr::Attribute(node) if node.ctx != ExprContext::Load => {
-                self.0.names.insert(node.attr.to_string());
+                self.0.store(node.attr.to_string());
             }
             Expr::Call(node) if writer(&node.func) => {
                 self.call(node);
@@ -195,7 +214,7 @@ impl Walk<'_> {
             Expr::Subscript(node) if node.ctx != ExprContext::Load && namespace(&node.value) => {
                 match &*node.slice {
                     Expr::StringLiteral(key) => {
-                        self.0.names.insert(key.value.to_str().to_owned());
+                        self.0.store(key.value.to_str().to_owned());
                     }
                     _ => self.0.namespace = true,
                 }
@@ -309,7 +328,7 @@ impl Walk<'_> {
             });
         match literal {
             Some(name) => {
-                self.0.names.insert(name);
+                self.0.store(name);
             }
             None => self.0.any = true,
         }
