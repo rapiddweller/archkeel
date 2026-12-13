@@ -4,6 +4,61 @@
 
 use super::*;
 
+#[test]
+fn ownership_refuses_unsafe_or_repeated_paths() {
+    for paths in [json!(["../errors"]), json!(["/errors"]), json!(["a", "a"])] {
+        refused_child(|v| v["owns"] = paths);
+    }
+}
+
+#[test]
+fn ownership_conflicts_fail_before_the_scan() {
+    use crate::testing::{node, tree};
+    for (a, b) in [
+        ("errors/base.py", "errors/base.py"),
+        ("clients", "clients"),
+        ("clients", "clients/api.py"),
+        ("clients/nested", "clients"),
+    ] {
+        let mut left = node("left");
+        left["owns"] = json!([a]);
+        let mut right = node("right");
+        right["owns"] = json!([b]);
+        let error = tree(&[("", left), ("right", right)])
+            .expect_err("overlap")
+            .to_string();
+        assert!(
+            error.contains("SM21") && error.contains(a) && error.contains(b),
+            "{error}"
+        );
+    }
+    let mut root = node("root");
+    root["owns"] = json!(["clients"]);
+    let error = tree(&[("", root), ("clients/api", node("api"))]).expect_err("implicit owner");
+    assert!(error.to_string().contains("SM21"));
+
+    let mut io = node("io");
+    io["owns"] = json!(["io", "io/clients"]);
+    let error = tree(&[("", io)]).expect_err("nested claims on one node");
+    assert!(error.to_string().contains("SM21"));
+}
+
+#[test]
+fn ownership_respects_segments_and_can_narrow_an_implicit_directory() {
+    use crate::testing::{node, tree};
+    let mut client = node("client");
+    client["owns"] = json!(["io/client"]);
+    let mut clients = node("clients");
+    clients["owns"] = json!(["io/clients"]);
+    tree(&[("", client), ("contracts/clients", clients.clone())]).expect("distinct segments");
+    tree(&[
+        ("", node("root")),
+        ("io", node("io")),
+        ("contracts/clients", clients),
+    ])
+    .expect("an explicit claim narrows the implicit io directory");
+}
+
 /// Review of #2494 (P2): a marker-6 root that declares `uml` must serialize back, with its presence kept.
 #[test]
 fn a_root_with_uml_declarations_serializes_back_to_the_same_document() {
@@ -63,6 +118,7 @@ fn absent_and_empty_stay_distinct_and_null_is_refused() {
             "provides",
             "types",
             "requires",
+            "owns",
         ]
         .as_slice(),
         ["modules"].as_slice(),

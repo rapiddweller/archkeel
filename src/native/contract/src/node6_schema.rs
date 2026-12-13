@@ -14,7 +14,8 @@ use crate::node6::{ChildNode, LayoutFile, RootNode};
 use crate::node_schema::RuleGrammar;
 
 /// The semantic rules of the grammar (frozen text). Two numbers are retired and keep their place.
-pub(crate) const SEMANTIC: [&str; 19] = [
+pub(crate) const SEMANTIC: [&str; 20] = [
+    "SM21 Explicit ownership paths must be disjoint. They can narrow an implicit directory but cannot contain one.",
     "SM1 names are unique: component ids in the tree; interface ids, type names and constant names in one component; operation names in one interface; parameter names in one signature; field names in one record.",
     "SM2 requires.component and required_interfaces.provider name a declared component; no self-require; one grant for each provider.",
     "SM3 requires.through[i] = interface.operation resolves to an operation that the provider declares. requires.constants names only active provider constants with explicit bindings.",
@@ -37,7 +38,8 @@ pub(crate) const SEMANTIC: [&str; 19] = [
 ];
 
 /// The mark of each property: whether it exists today, is new, or was removed.
-const TAGS: [(&str, &str); 16] = [
+const TAGS: [(&str, &str); 17] = [
+    ("owns", "today"),
     ("schema", "today"),
     ("id", "today"),
     ("responsibilities", "today"),

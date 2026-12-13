@@ -5,7 +5,7 @@
 //! The common structural view of a parsed marker-6 root or child node.
 
 use crate::node6::{Constant, DataType, DecidedBy, Grant, Interface, Lifecycle};
-use crate::node6_names::{ModulePath, Text};
+use crate::node6_names::{ModulePath, SafePath, Text};
 use crate::node6_parse::Node6;
 
 /// One node of the tree and the file that holds it.
@@ -25,6 +25,7 @@ pub(crate) struct Parts<'a> {
     pub(crate) lifecycle: Option<&'a Lifecycle>,
     pub(crate) decided_by: Option<&'a DecidedBy>,
     pub(crate) modules: &'a [ModulePath],
+    pub(crate) owns: Option<&'a [SafePath]>,
     pub(crate) provides: &'a [Interface],
     pub(crate) types: &'a [DataType],
     pub(crate) constants: &'a [Constant],
@@ -46,6 +47,7 @@ pub(crate) fn parts(node: &Node6) -> Parts<'_> {
                 lifecycle: $n.lifecycle.as_ref(),
                 decided_by: $n.decided_by.as_ref(),
                 modules: $n.modules.as_ref().map_or(&[], |m| m.0.as_slice()),
+                owns: $n.owns.as_ref().map(|paths| paths.0.as_slice()),
                 provides: $n.provides.as_deref().unwrap_or_default(),
                 types: $n.types.as_deref().unwrap_or_default(),
                 constants: $n.constants.as_deref().unwrap_or_default(),

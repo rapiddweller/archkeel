@@ -52,6 +52,7 @@ pub(crate) fn cycle(
     }
     match rule.level() {
         CycleLevel::Component => {
+            holds.extend(missing_owner(model));
             let any = model.graph().module_rows().any(|(id, _)| {
                 model
                     .owner(id)
@@ -101,8 +102,9 @@ pub(crate) fn cycle(
             }
         }
     }
-    if let Err(missing) = scan {
-        holds.extend(missing);
+    match scan {
+        Ok(roots) => holds.extend(missing_claims(model, &roots)),
+        Err(missing) => holds.extend(missing),
     }
     holds.extend(planned_hold(model));
     holds
@@ -181,6 +183,9 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
                 .iter()
                 .all(|scan_root| roots.covers_directory(scan_root));
     }
+    if component.owns().is_some() {
+        return true;
+    }
     match component.path().as_deref() {
         Some(directory) => roots.covers_directory(directory),
         // No directory: a flat component. The parser refuses a flat component with no claim unless it is
@@ -188,6 +193,14 @@ fn directory_scanned(roots: &Roots<'_>, component: &archkeel_contract::Component
         // so an unplanned pathless component always has a claim here. A marker-6 component has a directory.
         None => true,
     }
+}
+
+fn missing_claims(model: &Model, roots: &Roots<'_>) -> Option<Reason> {
+    let paths = model
+        .component_rows()
+        .flat_map(|component| component.owns().iter().flatten())
+        .map(String::as_str);
+    (!roots.covers_paths(paths)).then(|| Cause::Receipt("an ownership path lacks evidence").into())
 }
 
 /// The module name that the modules of `directory` carry as a prefix, when every scanned module names its
@@ -211,6 +224,9 @@ fn directory_name(model: &Model, directory: &str) -> Option<String> {
 /// The scan roots hold the packages and the exact modules of each component, and, for a mount,
 /// of its parent component (`source_roots`, `source_exact_modules`, AD-480).
 fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(), Reason> {
+    if let Some(reason) = missing_claims(model, roots) {
+        return Err(reason);
+    }
     let overlaps = |name: &str, prefix: &str| in_scope(name, prefix) || in_scope(prefix, name);
     let claims_under = |component: &archkeel_contract::Component| {
         component
@@ -263,16 +279,20 @@ fn covered(model: &Model, roots: &Roots<'_>, under: Option<&[&str]>) -> Result<(
 /// the modules of the source domain of the model: every module for a root, and the modules of
 /// its mount for an inside contract (`_inside_rule_scope_is_complete`, AD-480).
 pub(crate) fn ownership(model: &Model) -> Vec<Reason> {
-    let modules: Vec<_> = model.graph().module_rows().collect();
     let mut holds = Vec::new();
-    if modules.is_empty() {
+    if model.graph().module_rows().next().is_none() {
         holds.push(Reason::NoSubjects);
     }
     holds.extend(planned_hold(model));
-    if modules.iter().any(|(id, _)| model.owner(*id).is_none()) {
-        holds.push(Cause::Receipt("a module has not exactly one owner").into());
-    }
+    holds.extend(missing_owner(model));
     holds
+}
+
+fn missing_owner(model: &Model) -> Option<Reason> {
+    model
+        .unassigned_modules()
+        .next()
+        .map(|_| Cause::Receipt("a module has not exactly one owner").into())
 }
 
 /// The kinds of the edges whose rules add no receipt scope (`scope_receipts_complete`).

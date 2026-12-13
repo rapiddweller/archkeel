@@ -107,7 +107,7 @@ impl Model {
                     Ok(claimed) => claimed,
                     Err(_) => {
                         let reason = Reason::Unsupported(Unsupported::Hygiene(
-                            "directory ownership: two components share one directory",
+                            "ownership: two components claim the same path",
                         ));
                         return Err(Box::new((graph, reason)));
                     }

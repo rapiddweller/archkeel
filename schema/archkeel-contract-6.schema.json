@@ -5,6 +5,7 @@
   "description": "REVIEW ONLY. Entry points #/$defs/RootNode (repository root), #/$defs/ChildNode (every other file) and #/$defs/LayoutFile (.archkeel.layout.json); the path decides. The schema is a necessary-condition filter: patterns are HINTS written beside the reader predicates (copied from native/contract/src/names.rs and policy/reference.rs); parity.py runs the corpus through predicate, pattern and today's Core. Rule kinds and fields come from archkeel_contract::rule_forms().",
   "$ref": "#/$defs/ChildNode",
   "x-semantic": [
+    "SM21 Explicit ownership paths must be disjoint. They can narrow an implicit directory but cannot contain one.",
     "SM1 names are unique: component ids in the tree; interface ids, type names and constant names in one component; operation names in one interface; parameter names in one signature; field names in one record.",
     "SM2 requires.component and required_interfaces.provider name a declared component; no self-require; one grant for each provider.",
     "SM3 requires.through[i] = interface.operation resolves to an operation that the provider declares. requires.constants names only active provider constants with explicit bindings.",
@@ -2663,6 +2664,15 @@
           "uniqueItems": true,
           "x-tag": "proposal"
         },
+        "owns": {
+          "description": "Repository-relative files or directory trees. Replaces implicit directory ownership. An empty list owns nothing.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SafePath"
+          },
+          "uniqueItems": true,
+          "x-tag": "today"
+        },
         "lifecycle": {
           "$ref": "#/$defs/Lifecycle",
           "x-tag": "today"
@@ -2754,6 +2764,15 @@
           "minItems": 1,
           "uniqueItems": true,
           "x-tag": "proposal"
+        },
+        "owns": {
+          "description": "Repository-relative files or directory trees. Replaces implicit directory ownership. An empty list owns nothing.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SafePath"
+          },
+          "uniqueItems": true,
+          "x-tag": "today"
         },
         "lifecycle": {
           "$ref": "#/$defs/Lifecycle",
