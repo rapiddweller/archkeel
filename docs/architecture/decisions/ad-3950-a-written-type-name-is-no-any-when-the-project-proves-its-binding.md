@@ -10,13 +10,16 @@ The survey of `any_annotation` held each module that wrote a type name it could 
    `TypeVarTuple` or `NewType`.
 2. The proof covers all modules and repeats until no name is added, at most eight rounds. An
    alias may use a name of another module. An alias may name itself.
-3. A class decorator keeps the proof only when it is on a short list that returns the class:
+3. A class decorator keeps the proof only when it is on a short list that returns the class and
+   its package is not supplied by a source root:
    `dataclasses.dataclass`, `pydantic.dataclasses.dataclass`, `typing.final`,
    `typing.runtime_checkable`, `functools.total_ordering`, `enum.unique`.
-4. A name of the standard library is proven, except the modules `typing`, `typing_extensions`
-   and `_typeshed`. A project module that shadows a standard module is not proven.
-5. One table (`constructs_third_party.rs`) names the third-party objects that the survey reads
-   without reading the package. Each row is a claim that ArchKeel does not check. We read the
+4. A standard library name is not proven by its module. `wsgiref.types.WSGIEnvironment` is
+   `dict[str, Any]`. Only the names in the table of point 5 are read. A package that a source
+   root supplies, also as a namespace package without `__init__.py`, supplies its names: they
+   are not read, and its decorators are not trusted.
+5. One table (`constructs_read_names.rs`) names the objects of other packages that the survey
+   reads without reading the package. Each row is a claim that ArchKeel does not check. We read the
    definition in the installed package; no other version was read. A new version can break a row.
 
    | Name | Why it is no `Any` | Read in |
@@ -25,6 +28,7 @@ The survey of `any_annotation` held each module that wrote a type name it could 
    | `pydantic.StrictStr`, `StrictInt`, `StrictFloat`, `StrictBool`, `StrictBytes` | `Annotated[<builtin>, Strict()]` | pydantic 2.10.5 |
    | `pydantic.JsonValue` | A union of `str`, `bool`, `int`, `float`, `None` and itself. | pydantic 2.10.5 |
    | `lxml.etree._Element` | A class. | lxml 5.3.1 |
+   | 40 names of the standard library (`decimal.Decimal`, `os.PathLike`, `subprocess.Popen`, ...) | A class: `inspect.isclass` is true. | Python 3.10 to 3.13 |
 
    Every other name of these packages keeps the hold, for example `pydantic.json_schema.JsonSchemaValue`
    (it holds `Any`), `pydantic.ConfigDict` and `lxml.etree.XMLSyntaxError`. We dropped the names that we did not read.
