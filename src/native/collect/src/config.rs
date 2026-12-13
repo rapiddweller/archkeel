@@ -44,7 +44,7 @@ const REMOVED: [(&str, &str, &str); 2] = [
         "contract",
         "removed in 5.0: the contract tree is found from the root (the node files `.archkeel.json`); \
          delete the key",
-        crate::MIGRATION_HINT,
+        crate::migration::MIGRATION_HINT,
     ),
 ];
 /// The root node of the contract tree. A scan that verifies reads the tree from the repository root; the

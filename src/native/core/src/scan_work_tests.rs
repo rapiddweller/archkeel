@@ -44,7 +44,7 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     std::fs::rename(root.join(".archkeel.json"), root.join("unused.json")).unwrap();
     let reason = assert_refusal(&request, "contract", "cannot read the contract");
     assert!(
-        reason.contains(archkeel_collect::MIGRATION_HINT),
+        reason.contains(archkeel_collect::migration::MIGRATION_HINT),
         "{reason}"
     );
 

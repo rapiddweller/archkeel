@@ -225,7 +225,7 @@ impl ContractFiles {
             Ok(None) => {
                 return Err(Refusal::contract(format!(
                     "the core cannot read the contract {path}; {}",
-                    crate::MIGRATION_HINT
+                    crate::migration::MIGRATION_HINT
                 )))
             }
             Err(Over(path)) => {

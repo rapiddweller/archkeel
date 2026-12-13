@@ -8,9 +8,10 @@
 use std::cell::Cell;
 use std::cell::RefCell;
 
+use archkeel_collect::migration::MIGRATION_HINT;
 use archkeel_collect::{
     ContractDirectories, ContractFiles, Identity, LanguagePrepared, PhaseClock, PrepareError,
-    Refusal, RefusalKind, Scanned, MIGRATION_HINT,
+    Refusal, RefusalKind, Scanned,
 };
 use archkeel_contract::policy::{
     assemble_directory_tree, ReadFailure, TreeError, TreeReader, NODE_FILE,

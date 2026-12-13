@@ -19,11 +19,6 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
-/// What a 4.x repository needs to read when the 5.0 contract is missing or its key is retired.
-pub const MIGRATION_HINT: &str =
-    "a 4.x contract file such as `architecture-contract.json` is not read and no \
-     command converts it: see docs/migration-4-to-5.md section 7";
-
 mod config;
 mod config_resolve;
 mod config_scope;
@@ -34,6 +29,7 @@ mod file_sizes;
 mod git;
 mod identity;
 mod implicit_scope;
+pub mod migration;
 mod outside_reach;
 mod phase_clock;
 #[cfg(feature = "test-prep-count")]
