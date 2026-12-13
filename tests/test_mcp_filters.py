@@ -142,3 +142,21 @@ def test_budget_page_takes_the_most_items_that_fit() -> None:
     assert len(json.dumps(page).encode()) <= ANSWER_BYTES
     assert len(json.dumps(render(len(page["items"]) + 1)).encode()) > ANSWER_BYTES
     assert _shrink_to_budget(render, 0) == {"items": []}
+
+
+def test_an_approved_window_is_approved_with_no_draft_and_holds_no_rule() -> None:
+    approval = {"premise_id": "P", "approved_by": "human", "pattern_id": "A"}
+    [item] = guided([_item(approval=approval)], _frame())
+    guidance = item["guidance"]
+    assert guidance["state"] == "approved"
+    assert guidance["also_holds_rules"] == []
+    assert "approval_draft" not in guidance
+
+
+def test_a_stale_approval_leaves_the_window_open_and_says_why() -> None:
+    rejected = [{"approval_id": "A", "reason": "digest_changed"}]
+    [item] = guided([_item(rejected_approvals=rejected)], _frame())
+    guidance = item["guidance"]
+    assert guidance["state"] == "open"
+    assert "approval_draft" not in guidance
+    assert "review it again" in guidance["existing_approvals"][0]["meaning"]

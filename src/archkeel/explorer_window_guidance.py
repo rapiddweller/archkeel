@@ -78,19 +78,22 @@ def _status(entry: object) -> str | None:
 
 
 def _guide(item: Row, open_rules: dict[str, set[object]]) -> Row:
+    """The core publishes `approval` only for a window that an approval closes (AD-1810)."""
     window = record_object(item["window"])
+    approved = window.get("approval") is not None
     rejected = list(_records(window.get("rejected_approvals")))
     guidance: Row = {
-        "state": "open",
-        "why_open": _MEANING.get(str(window.get("window_kind")), _FALLBACK),
-        "also_holds_rules": sorted(r for r, ids in open_rules.items() if window.get("id") in ids),
+        "state": "approved" if approved else "open",
+        "meaning": _MEANING.get(str(window.get("window_kind")), _FALLBACK),
+        "also_holds_rules": []
+        if approved
+        else sorted(r for r, ids in open_rules.items() if window.get("id") in ids),
         "existing_approvals": [
             {**r, "meaning": _REJECTION.get(str(r.get("reason")), "The entry does not apply.")}
             for r in rejected
         ],
     }
-    site = record_object(window.get("runtime_site", {}))
-    if not rejected and site:
+    if not (approved or rejected) and record_object(window.get("runtime_site", {})):
         guidance["approval_draft"] = {
             "status": "proposal_only",
             "premise_id": None,
