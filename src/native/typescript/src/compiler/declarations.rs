@@ -84,7 +84,7 @@ impl FileDeclarations<'_, '_> {
         let mut classes = HashMap::new();
         let mut tests = HashMap::<_, Vec<usize>>::new();
         let index = self.project.mode == Mode::CodeIndex;
-        let mut stack = vec![(self.source.as_node(), None, None, None)];
+        let mut stack = vec![(self.source.as_node(), None, None, Lexical::Module)];
         while let Some((node, caller, outer, lexical)) = stack.pop() {
             if self.project.context.is_canceled() {
                 return Err("TypeScript declaration collection timed out".into());
@@ -95,13 +95,19 @@ impl FileDeclarations<'_, '_> {
                 None
             };
             let owner = self.publish_selected(node, label, &exports, &classes, lexical)?;
-            // A declaration in a function body keeps that function as its owner. It must not
-            // become a module-level symbol.
-            let lexical = owner
-                .as_ref()
-                .filter(|_| tsrs_ast::is_function_like_declaration(node))
-                .map(|(row, _, _)| *row)
-                .or(lexical);
+            // A declaration in a function body must never become a module-level symbol. Its
+            // owner is the published function, or `Local` when that function has no row.
+            let lexical = match &owner {
+                Some((row, _, _)) if tsrs_ast::is_function_like_declaration(node) => {
+                    Lexical::Owned(*row)
+                }
+                _ if tsrs_ast::is_function_like(node)
+                    || node.kind() == Kind::ClassStaticBlockDeclaration =>
+                {
+                    Lexical::Local
+                }
+                _ => lexical,
+            };
             if let (Some((row, _, _)), Some(label)) = (&owner, label) {
                 tests.entry(label).or_default().push(*row);
             }
@@ -155,7 +161,7 @@ impl FileDeclarations<'_, '_> {
         label: Option<&str>,
         exports: &HashSet<P<Symbol>>,
         classes: &HashMap<P<Node>, usize>,
-        lexical: Option<usize>,
+        lexical: Lexical,
     ) -> Result<Option<(usize, P<Node>, Place)>> {
         let index = self.project.mode == Mode::CodeIndex;
         let Some(identity) = Selected::of(node, index) else {
@@ -175,10 +181,12 @@ impl FileDeclarations<'_, '_> {
         if member && parent.is_none() {
             return Ok(None);
         }
-        let parent = if member {
-            parent
-        } else {
-            lexical.and_then(|row| self.output.symbols.get(row))
+        let parent = match (member, lexical) {
+            (true, _) => parent,
+            (false, Lexical::Owned(row)) => self.output.symbols.get(row),
+            (false, Lexical::Module) => None,
+            // The enclosing scope has no row. A module-level row would be false.
+            (false, Lexical::Local) => return Ok(None),
         };
         let (parent, parent_export) = (
             parent.map(|row| row.declaration.clone()),
@@ -228,6 +236,14 @@ impl FileDeclarations<'_, '_> {
         });
         Ok(Some((row, source, at)))
     }
+}
+
+/// The scope that holds a declaration.
+#[derive(Clone, Copy)]
+enum Lexical {
+    Module,
+    Owned(usize),
+    Local,
 }
 
 struct Selected {

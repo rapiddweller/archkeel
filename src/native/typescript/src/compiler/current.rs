@@ -417,3 +417,28 @@ fn nested_owners_cover_methods_and_arrow_functions() {
     // The method `C.ping` has the class (line 1), the nested ones have the method (2) and the arrow (7).
     assert_eq!(parents, [Some(1), Some(2), Some(7)], "{rows:?}");
 }
+
+#[test]
+fn a_nested_function_in_an_unpublished_scope_never_becomes_a_module_declaration() {
+    let scopes = [
+        "const o = { m() { function ping(): void {} } };",
+        "class C { static { function ping(): void {} } }",
+        "class C { get g(): number { function ping(): void {} return 1 } }",
+        "export default function () { function ping(): void {} }",
+    ];
+    for scope in scopes {
+        // The real module-level `ping` on line 1 must stay the only parentless `ping`.
+        let source = format!("function ping(): void {{}}\n{scope}\n");
+        for mode in [Mode::CodeIndex, Mode::Verification] {
+            let rows = ping_rows(&source, mode);
+            let module_level: Vec<_> = rows.iter().filter(|r| r.get("parent").is_none()).collect();
+            assert_eq!(module_level.len(), 1, "{mode:?} {scope}: {rows:?}");
+            assert_eq!(module_level[0]["declaration"]["line"], 1, "{scope}");
+        }
+        let alone = ping_rows(&format!("{scope}\n"), Mode::Verification);
+        assert!(
+            alone.iter().all(|r| r.get("parent").is_some()),
+            "{scope}: {alone:?}"
+        );
+    }
+}
