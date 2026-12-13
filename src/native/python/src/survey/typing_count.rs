@@ -8,7 +8,9 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt};
 use ruff_text_size::{Ranged, TextSize};
 
+use super::annotation_forms::{arguments, last, typing, Arguments, MAX_FORWARD_DEPTH};
 use super::binders::Binders;
+use super::module_scopes::{Kind, Scope};
 use crate::module::Module;
 
 pub(super) fn count(module: &Module, binders: &Binders) -> (u64, u64) {
@@ -68,6 +70,7 @@ pub(super) fn count(module: &Module, binders: &Binders) -> (u64, u64) {
         })
         .collect();
     let mut walk = Typing {
+        scopes: vec![Scope::of(Kind::Module, &module.tree.body, None)],
         imported,
         casts,
         typing_modules,
@@ -84,6 +87,7 @@ pub(super) fn count(module: &Module, binders: &Binders) -> (u64, u64) {
 }
 
 struct Typing {
+    scopes: Vec<Scope>,
     imported: std::collections::HashSet<String>,
     casts: std::collections::HashSet<String>,
     typing_modules: std::collections::HashSet<String>,
@@ -130,12 +134,19 @@ impl<'a> Visitor<'a> for Typing {
                 for (_, parameter) in all.enumerate().filter(|(index, parameter)| {
                     !(*index == 0 && receiver.as_deref() == Some(parameter.name.as_str()))
                 }) {
-                    self.count += position(parameter.annotation.as_deref(), self.public);
+                    self.count +=
+                        position(parameter.annotation.as_deref(), self.public, &self.scopes);
                 }
-                self.count += position(node.returns.as_deref(), self.public);
+                self.count += position(node.returns.as_deref(), self.public, &self.scopes);
+                self.scopes.push(Scope::of(
+                    Kind::Function,
+                    &node.body,
+                    Some(&node.parameters),
+                ));
             }
             Stmt::ClassDef(node) => {
                 self.public &= !node.name.as_str().starts_with('_');
+                self.scopes.push(Scope::of(Kind::Class, &node.body, None));
                 self.class = true;
                 self.method = false;
                 self.receiver = None;
@@ -149,6 +160,9 @@ impl<'a> Visitor<'a> for Typing {
             _ => {}
         }
         visitor::walk_stmt(self, stmt);
+        if matches!(stmt, Stmt::FunctionDef(_) | Stmt::ClassDef(_)) {
+            self.scopes.pop();
+        }
         self.public = before;
         self.class = old_class;
         self.method = old_method;
@@ -193,33 +207,51 @@ impl Typing {
     }
 }
 
-fn position(annotation: Option<&Expr>, public: bool) -> u64 {
+fn position(annotation: Option<&Expr>, public: bool, scopes: &[Scope]) -> u64 {
     let Some(annotation) = annotation else {
         return u64::from(public);
     };
-    if let Expr::StringLiteral(text) = annotation {
-        return u64::from(
-            text.value
-                .to_str()
-                .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
-                .any(|name| matches!(name, "object" | "Any")),
-        );
-    }
-    let mut scan = Untyped(false);
+    let mut scan = Untyped {
+        found: false,
+        depth: 0,
+        scopes,
+    };
     scan.visit_expr(annotation);
-    u64::from(scan.0)
+    u64::from(scan.found)
 }
 
-struct Untyped(bool);
-impl<'a> Visitor<'a> for Untyped {
+struct Untyped<'s> {
+    found: bool,
+    depth: usize,
+    scopes: &'s [Scope],
+}
+impl<'a> Visitor<'a> for Untyped<'_> {
     fn visit_expr(&mut self, expr: &'a Expr) {
-        if let Expr::Name(name) = expr {
-            self.0 |= matches!(name.id.as_str(), "object" | "Any") && name.ctx == ExprContext::Load;
+        match expr {
+            Expr::StringLiteral(text) => {
+                if self.depth >= MAX_FORWARD_DEPTH {
+                    self.found = true;
+                    return;
+                }
+                let Ok(parsed) = crate::parse::expression(text.value.to_str()) else {
+                    self.found = true;
+                    return;
+                };
+                self.depth += 1;
+                self.visit_expr(&parsed);
+                self.depth -= 1;
+            }
+            Expr::Subscript(node) => match arguments(node, self.scopes) {
+                Arguments::Literal => (),
+                Arguments::Annotated(first, _) => self.visit_expr(first),
+                Arguments::Types => visitor::walk_expr(self, expr),
+            },
+            _ => {
+                self.found |= matches!(last(expr), Some("object" | "Any"))
+                    || typing(expr, self.scopes, "Any");
+                visitor::walk_expr(self, expr);
+            }
         }
-        if let Expr::Attribute(attribute) = expr {
-            self.0 |= matches!(attribute.attr.as_str(), "object" | "Any");
-        }
-        visitor::walk_expr(self, expr);
     }
 }
 

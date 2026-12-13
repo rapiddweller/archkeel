@@ -10,7 +10,7 @@ use archkeel_facts::{ImportFact, Record};
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::declared::placeholder as declarations;
+use super::declared::{placeholder as declarations, shapes};
 use super::support::{Construct, Support};
 use crate::module::{EvidenceMap, Module};
 
@@ -36,23 +36,28 @@ use records::Findings;
 
 pub(super) fn collect(
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+    context: &super::declared::Context<'_>,
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     all_inputs_read: bool,
-    typing_shadowed: bool,
+    shadows: &super::hazards_split::RootShadows,
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut records = Vec::new();
     let mut signals = Vec::new();
     let mut support = Support::start();
-    let by_module = declarations::by_module(imports);
+    let by_module = shapes::imports_by_module(imports);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
     for ((module, binders), bound) in modules.iter().zip(binders).zip(bounds) {
-        let source_imports = by_module
-            .get(module.name.as_str())
-            .map_or(&[][..], Vec::as_slice);
-        let decisions = declarations::decisions(module, binders, bound, source_imports, sets);
-        let mut found = nodes::one(module, binders, typing_shadowed, evidence);
+        let names = shapes::module_names(module, binders, bound, &by_module, sets);
+        let decisions = declarations::decisions(module, binders, &names);
+        let types = annotation::Types {
+            names,
+            context,
+            shadows,
+            checked: HashSet::new(),
+        };
+        let mut found = nodes::one(module, binders, types, evidence);
         let (placeholders, coverage) = placeholder::collect(module, evidence, &decisions);
         found.records.extend(placeholders);
         found.support.observe_placeholder(coverage);

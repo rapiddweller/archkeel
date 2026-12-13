@@ -45,6 +45,17 @@ use member_scope::result_binding;
 use member_scope::{record, AttributeUses, LocalBindings};
 use member_sites::{MemberResolver, ResolvedAttr};
 
+impl Context<'_> {
+    fn class_decorators(&self, module: &str, decorators: &[ruff_python_ast::Decorator]) -> bool {
+        decorators.iter().all(|decorator| {
+            let expr = &decorator.expression;
+            let callee = expr.as_call_expr().map_or(expr, |call| &call.func);
+            matches!(self.annotation(callee, module, &HashSet::new()),
+                Some(member_index::TypeRef::External(name)) if name == "dataclasses.dataclass")
+        })
+    }
+}
+
 /// The sites of the sources of one module.
 pub(crate) fn site_records(
     (module, binders): (&Module, &Binders),

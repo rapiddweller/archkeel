@@ -48,6 +48,7 @@ impl Loader {
 /// What one module proves about the names of the two import functions.
 #[derive(Clone, Default)]
 pub(super) struct Proof {
+    pub shadowed_typing: bool,
     pub enabled: bool,
     pub shadowed_importlib: bool,
     pub shadowed_builtins: bool,

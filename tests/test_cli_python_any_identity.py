@@ -313,10 +313,8 @@ def test_shop_construct_absence_and_each_written_violation(
 ) -> None:
     """Per rule, on the shop alone: a written violation is found, and no rule that holds reads PASS.
 
-    The old pins read PASS for the clean shop and for the rule that the probe does not touch. Both
-    rules hold now: the survey does not record every site of `any_annotation` in
-    `shop.app.maintenance` and of `string_literal_compare` in `shop.store.codec`. The hold is the
-    safe direction; a written violation stays FAIL beside it.
+    The guarded import of `Connection` in `shop.app.orders` leaves its annotation unresolved.
+    The comparison in `shop.store.codec` also stays open. A written violation still gives FAIL.
     """
     compile(source, "shop/app/probe.py", "exec")
     with fixture_tree(SHOP) as root:

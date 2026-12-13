@@ -309,7 +309,7 @@ impl Shaper<'_> {
     }
 }
 
-fn collection(target: &str) -> Option<(Family, String)> {
+pub(in crate::survey) fn collection(target: &str) -> Option<(Family, String)> {
     let (_, family) = COLLECTIONS.iter().find(|(name, _)| *name == target)?;
     let name = target.rsplit('.').next().unwrap_or(target);
     Some((*family, name.to_owned()))
@@ -349,7 +349,7 @@ fn unreadable(text: String, cause: Unreadable) -> TypeShape {
 }
 
 /// The import records of each module, by the name of the module.
-pub(super) fn imports_by_module(
+pub(in crate::survey) fn imports_by_module(
     imports: &[Record<ImportFact>],
 ) -> HashMap<&str, Vec<&Record<ImportFact>>> {
     let mut by_module: HashMap<&str, Vec<&Record<ImportFact>>> = HashMap::new();
@@ -361,7 +361,7 @@ pub(super) fn imports_by_module(
 }
 
 /// The bindings that the written types of one module read.
-pub(super) fn module_names<'a>(
+pub(in crate::survey) fn module_names<'a>(
     module: &'a Module,
     binders: &'a Binders,
     bound: &'a crate::survey::bound::Bound,

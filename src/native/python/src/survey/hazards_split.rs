@@ -60,6 +60,10 @@ impl RootShadows {
     pub(super) fn shadows(&self, module: &str) -> bool {
         self.0.contains(module)
     }
+
+    pub(super) fn typing(&self) -> bool {
+        self.shadows("typing") || self.shadows("typing_extensions")
+    }
 }
 
 /// Keep each open site even when a table names a possible target of the call.
@@ -76,6 +80,7 @@ pub(super) fn split(
     let each = modules.iter().zip(binders).zip(bounds).zip(imports);
     for (index, (((module, binders), body), import)) in each.enumerate() {
         let mut proof = import.proof.clone();
+        proof.shadowed_typing = shadows.typing();
         proof.shadowed_importlib = shadows.shadows(super::literal::Loader::ImportModule.module());
         proof.shadowed_builtins = shadows.shadows(super::literal::Loader::DunderImport.module());
         let bound = &import.origins;

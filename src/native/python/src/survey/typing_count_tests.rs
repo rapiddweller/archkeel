@@ -6,6 +6,27 @@ use super::count;
 use crate::survey::binders::Binders;
 
 #[test]
+fn annotation_count_reads_nested_types_but_not_metadata() {
+    for (annotation, expected) in [
+        ("list['object']", 1),
+        ("list['Any']", 1),
+        ("tuple['O', ...]", 1),
+        ("\"A[int, 'Any or object']\"", 0),
+        ("A[dict[str, 'object'], 'doc']", 1),
+    ] {
+        let source = format!(
+            "from typing import Annotated as A, Any as O\ndef f(x: {annotation}) -> None: pass\n"
+        );
+        let module = crate::test_module(&source, 11);
+        assert_eq!(
+            count(&module, &Binders::of(&module.tree)).0,
+            expected,
+            "{annotation}"
+        );
+    }
+}
+
+#[test]
 fn counts_missing_public_positions_and_written_untyped_annotations() {
     let module = crate::test_module(
         "def public(a, b: object) -> Any:\n    pass\ndef _private(x):\n    pass\n",

@@ -9,6 +9,172 @@ use archkeel_facts::ConstructFact;
 use crate::survey::support::Construct;
 use crate::survey::targets::tests::surveyed;
 
+#[test]
+fn annotation_bindings_need_evidence_for_each_leaf() {
+    for (definition, hidden) in [
+        ("class Item: pass\n", false),
+        (
+            "from dataclasses import dataclass as data\n@data(frozen=True)\nclass Item: pass\n",
+            false,
+        ),
+        (
+            "from app.other import dataclass\n@dataclass\nclass Item: pass\n",
+            true,
+        ),
+        (
+            "from typing import Any\n@(lambda cls: Any)\nclass Item: pass\n",
+            true,
+        ),
+        ("from typing import Any as Item\n", true),
+        ("class Item: pass\nItem = replacement()\n", true),
+    ] {
+        let files = [
+            ("src/app/__init__.py", ""),
+            ("src/app/types.py", definition),
+            ("src/app/page.py", concat!(
+                "from app.types import Item as Entry\n",
+                "from collections.abc import Callable, Mapping\n",
+                "from typing import Annotated as A, Optional\n",
+                "class Page:\n",
+                "    items: Mapping[str, list['Entry | None']]\n",
+                "    def f(self, x: 'Page', /, *, cb: Callable[[int], Optional[Entry]]) -> A['Page', 'Any']:\n",
+                "        local: tuple[Entry, ...]\n",
+                "        error: ValueError | OSError\n",
+            )),
+        ];
+        assert_eq!(
+            hidden_in(&files, "app.page").contains("any_annotation"),
+            hidden,
+            "{definition}"
+        );
+    }
+}
+
+#[test]
+fn annotation_alias_values_and_signatures_keep_their_owners() {
+    use archkeel_facts::sections::SignalFact;
+    let found = surveyed(&[(
+        "src/app/page.py",
+        concat!(
+            "from typing import Any as O, TypeAlias as TA, Annotated as A\n",
+            "Alias: TA = list['O']\n",
+            "Quoted: 'TA' = tuple[O, ...]\n",
+            "type Other = dict[str, O]\n",
+            "class C:\n",
+            "    field: O\n",
+            "    def f(self, x: O, /, *args: O, y: O, **kw: O) -> 'A[O, \"Any\"]':\n",
+            "        local: O | None\n",
+        ),
+    )]);
+    let mut owners: Vec<_> = found
+        .signals
+        .iter()
+        .filter_map(|row| match &row.data {
+            SignalFact::AnyAnnotation(data) => Some(data.owner.as_str()),
+            _ => None,
+        })
+        .collect();
+    owners.sort_unstable();
+    assert_eq!(
+        owners,
+        [
+            "app.page",
+            "app.page",
+            "app.page",
+            "app.page.C",
+            "app.page.C.f",
+            "app.page.C.f",
+            "app.page.C.f:args",
+            "app.page.C.f:kw",
+            "app.page.C.f:x",
+            "app.page.C.f:y"
+        ]
+    );
+}
+
+#[test]
+fn annotation_alias_uses_require_a_checked_definition() {
+    for (definition, hidden) in [
+        ("Rows: TA = list[str]", false),
+        ("type Rows = tuple[int, ...]", false),
+        ("Rows: TA = list[unknown]", true),
+        ("type Rows = type(1)", true),
+        ("Rows: TA = list[str]\nRows = opaque()", true),
+    ] {
+        let source = format!("from typing import TypeAlias as TA\n{definition}\nx: Rows\n");
+        assert_eq!(
+            hidden_in(&[("src/app/page.py", &source)], "app.page").contains("any_annotation"),
+            hidden,
+            "{definition}"
+        );
+    }
+}
+
+#[test]
+fn annotation_class_names_need_an_unambiguous_namespace() {
+    for source in [
+        "class __doc__: pass\nclass C:\n    'typing.Any'\n    x: __doc__\n",
+        "class _C__x: pass\nclass C:\n    __x = 'typing.Any'\n    x: _C__x\n",
+        "from typing import Annotated as A\nA = other\nx: A[int, 'Any']\n",
+        "from app.missing import Entry\nx: Entry\n",
+    ] {
+        assert!(
+            hidden_in(&[("src/app/page.py", source)], "app.page").contains("any_annotation"),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn annotation_type_parameters_do_not_hide_unrelated_imports() {
+    use archkeel_facts::sections::SignalFact;
+    let files = [(
+        "src/app/page.py",
+        concat!(
+            "from typing import Any\n",
+            "type Pair[T] = tuple[T, Any]\n",
+            "class Box[T: Any]:\n",
+            "    value: T\n",
+            "def f[T = Any](x: T) -> T: return x\n",
+        ),
+    )];
+    let found = surveyed(&files);
+    assert_eq!(
+        found
+            .signals
+            .iter()
+            .filter(|row| matches!(row.data, SignalFact::AnyAnnotation(_)))
+            .count(),
+        3
+    );
+    assert!(!hidden_in(&files, "app.page").contains("any_annotation"));
+    let shadowed = surveyed(&[(
+        "src/app/page.py",
+        "from typing import Any\ntype Pair[Any] = tuple[Any, int]\n",
+    )]);
+    assert!(shadowed.signals.is_empty());
+}
+
+#[test]
+fn annotation_computations_cannot_prove_absence() {
+    for expr in [
+        "type(1)",
+        "'(int := str)'",
+        "int if True else str",
+        "'list['",
+        "int.__class__",
+        "f'int'",
+    ] {
+        let source = format!("x: {expr}\n");
+        assert!(
+            hidden_in(&[("src/app/page.py", &source)], "app.page").contains("any_annotation"),
+            "{expr}"
+        );
+    }
+    let invalid = surveyed(&[("src/app/page.py", "x: (int := str)\n")]);
+    assert!(!invalid.unknowns.is_empty());
+}
+
 fn hidden_in(files: &[(&str, &str)], module: &str) -> BTreeSet<&'static str> {
     let found = surveyed(files);
     let mut words = BTreeSet::new();
