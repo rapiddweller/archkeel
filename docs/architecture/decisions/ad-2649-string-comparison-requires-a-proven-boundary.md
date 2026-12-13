@@ -18,8 +18,13 @@ Consumers fix code that the rule reports as a violation. A variable named `platf
 proof of a standard-library value. A comparison
 of `__name__` with `"worker"` remains a finding.
 
-The existing empty-string exemption in AD-3910 is unchanged. Whether an empty string can select a
-domain case is an open question for a separate decision.
+The empty-string exemption of AD-3910 stays (owner decision, delegated to the lead, 2026-12-13).
+`if k == "":` selects a branch, but only by absence of text. The rule exists to move a named case
+into a typed value. An empty text names no case, so a finding would push the code to `if not k:`.
+That form has the same meaning and gives no typed value, so the finding adds friction and no
+safety. A code base that gives the empty text a domain meaning (for example "default mode") must
+still model that meaning as a typed value. The rule cannot see that intent from the syntax, and it
+does not guess. `x == "" or x == "ready"` stays a site for its second pair (AD-3910).
 
 Literal-keyed dictionaries can also select behavior without a written comparison. The rule must
 not report PASS when such a selection drives a branch.
