@@ -423,16 +423,11 @@ fn check_constant(
         );
         return found;
     }
-    match entity.annotation.as_deref().or_else(|| {
-        use archkeel_facts::nullable::Literal;
-        match (language, entity.literal.as_ref()?) {
-            (Language::Python, Literal::Bool(_)) => Some("bool"),
-            (Language::Python, Literal::Integer(_)) => Some("int"),
-            (Language::Python, Literal::Float(_)) => Some("float"),
-            (Language::Python, Literal::Text(_)) => Some("str"),
-            _ => None,
-        }
-    }) {
+    match entity
+        .annotation
+        .as_deref()
+        .or(entity.literal_type.as_deref())
+    {
         None => found
             .unmeasured
             .push("annotation missing: constant".to_owned()),

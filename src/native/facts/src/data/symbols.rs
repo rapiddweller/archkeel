@@ -223,6 +223,8 @@ facts_data! {
         [read skip] class_header_static: Option<bool>,
         /// The constant value, when it is one.
         [read skip_nullable] constant: Nullable<Literal>,
+        /// The type measured from an unannotated literal by the linked collector.
+        [live never] literal_type: Option<String>,
         /// The evidence of the decorators.
         [read skip] decorator_evidence_ids: Option<Vec<EvidenceId>>,
         /// The decorators as written.
@@ -410,6 +412,7 @@ impl ValueData {
             annotation: Nullable::Absent,
             class_header_static: None,
             constant: Nullable::Absent,
+            literal_type: None,
             decorator_evidence_ids: None,
             decorators: None,
             definition_contexts: None,
