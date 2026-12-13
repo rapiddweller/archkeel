@@ -80,6 +80,14 @@ The slow files of `SLOW_FILES` in
 A requested area that holds no test after the marker filter fails. Samples do not replace testing the behavior you change.
 Python import rules run through the release core in `tests/test_cli_native_python_imports.py`.
 Dart import rules run through the release core in `tests/test_cli_native_dart_imports.py`.
+To check a local DATAMIMIC CE checkout without changing it, run:
+
+```bash
+ARCHKEEL_DATAMIMIC_CE_ROOT=/path/to/datamimic-ce uv run --locked pytest tests/test_cli_datamimic_ce_integration.py
+```
+
+The test checks the result and its evidence. It does not require the CE contract to pass.
+Without `ARCHKEEL_DATAMIMIC_CE_ROOT`, pytest skips the test.
 No new recordings replace the other Dart project tests.
 
 The scheduled **Full verification** workflow runs `make ci-core-check SKIP_TESTS=1`, which
