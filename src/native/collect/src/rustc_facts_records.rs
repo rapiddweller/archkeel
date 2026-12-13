@@ -140,8 +140,11 @@ mod tests {
             "{\"k\":\"indirect_call\",\"module\":0,\"owner_file\":0,\"file\":0,\"kind\":0}\n",
             "{\"k\":\"end\",\"lines\":3}\n"
         );
-        let mut checked = CheckedBodies::default();
-        assert_eq!(checked.header(text).unwrap()["cfg"], "default");
+        let mut verification = crate::rustc_facts_analysis_cache::VerificationCache::default();
+        assert_eq!(verification.bodies.header(text).unwrap()["cfg"], "default");
+        verification.clear_sources();
+        let checked = &mut verification.bodies;
+        assert_eq!(checked.0.len(), 1);
         let other = text.replace("default", "other");
         assert_eq!(checked.header(&other).unwrap()["cfg"], "other");
         assert!(checked.header(&text.replace("[\"app\"]", "[]")).is_none());

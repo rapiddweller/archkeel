@@ -376,7 +376,16 @@ fn check(
     };
     let units: Vec<_> = units.into_iter().collect();
     cache::copy_units(&raw, &dir, &units)?;
-    let _ = analysis_cache::seal_check_raw(&raw, job, &config.cfg_name(), &units, manifests_sha);
+    let _ = analysis_cache::seal_check_raw(
+        &raw,
+        job,
+        &config.cfg_name(),
+        &units,
+        manifests_sha,
+        verification,
+    );
+    // A failed seal can mean a source changed during verification.
+    verification.clear_sources();
     Ok(CompilerRun { config, dir, units })
 }
 
