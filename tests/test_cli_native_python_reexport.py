@@ -405,6 +405,8 @@ OVERLOAD_IMPLEMENTATION = "def select(value: str | None) -> str | None:\n    ret
 QUALIFIED = OVERLOAD_DECLARATIONS.replace("@overload", "@t.overload") + OVERLOAD_IMPLEMENTATION
 REPLACED = "import typing as t\nt.overload = lambda f: f\n" + QUALIFIED
 REASSIGNED = OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n"
+LOCAL = "import typing as t\nclass Other: pass\ndef helper(): t = Other(); t.overload = None\n"
+GLOBAL = "import typing as t\ndef helper(): global t; t.overload = None\nhelper()\n"
 
 
 @pytest.mark.parametrize(
@@ -423,6 +425,11 @@ REASSIGNED = OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n
         ("import typing as t\n" + QUALIFIED, False, True, "PASS"),
         (REPLACED, False, True, "UNKNOWN"),
         (REPLACED, True, True, "UNKNOWN"),
+        (LOCAL + QUALIFIED, False, True, "PASS"),
+        (LOCAL + QUALIFIED, True, True, "PASS"),
+        (GLOBAL + QUALIFIED, False, True, "UNKNOWN"),
+        (GLOBAL + QUALIFIED, True, True, "UNKNOWN"),
+        (GLOBAL.replace("global t; ", "") + QUALIFIED, False, True, "UNKNOWN"),
         ("import typing as t\nsetattr(t, 'overload', f)\n" + QUALIFIED, False, True, "UNKNOWN"),
         ("import typing as t, typing as u\nu.overload = f\n" + QUALIFIED, False, True, "UNKNOWN"),
         ("import typing as t\ndel t.overload\n" + QUALIFIED, False, True, "UNKNOWN"),

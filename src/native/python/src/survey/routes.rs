@@ -41,6 +41,7 @@ struct Link {
 pub(super) fn written(
     imports: &mut [Record<ImportFact>],
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+    overload_writes: &HashSet<String>,
 ) {
     let local_typing = modules
         .iter()
@@ -50,7 +51,7 @@ pub(super) fn written(
         .zip(binders)
         .zip(bounds)
         .map(|((module, binders), bound)| {
-            let overloads = if local_typing {
+            let overloads = if local_typing || overload_writes.contains(&module.name) {
                 HashMap::new()
             } else {
                 bound.overloads(&module.tree.body)
