@@ -39,6 +39,16 @@ pub(super) struct Comments {
     pending: BTreeMap<usize, Option<String>>,
 }
 
+pub(super) fn type_comment(comment: &str) -> Option<&str> {
+    Some(
+        comment
+            .strip_prefix('#')?
+            .trim_start()
+            .strip_prefix("type:")?
+            .trim_start(),
+    )
+}
+
 impl Comments {
     pub(super) fn new(text: &str, ranges: Vec<Range<usize>>) -> Self {
         let pending = ranges
@@ -49,11 +59,7 @@ impl Comments {
                 if !(comment.contains("type") && comment.contains("ignore")) {
                     return None;
                 }
-                let tag = comment
-                    .strip_prefix('#')
-                    .map(str::trim_start)
-                    .and_then(|s| s.strip_prefix("type:"))
-                    .map(str::trim_start)
+                let tag = type_comment(comment)
                     .and_then(|s| s.strip_prefix("ignore"))
                     .filter(|s| {
                         str::is_empty(s)

@@ -334,6 +334,9 @@ def test_vars_call_is_proven_or_left_unknown(
         ("if '__main__' != __name__: run()\n", "PASS"),
         ("if __name__ == 'other': run()\n", "FAIL"),
         ("if mode == '__main__': run()\n", "FAIL"),
+        ("if platform == 'linux': run()\n", "FAIL"),
+        ("import sys\nif sys.platform == 'linux': run()\n", "FAIL"),
+        ("import os\nif os.name == 'posix': run()\n", "FAIL"),
         ("if mode == 'fast': a()\nelif mode == 'slow': b()\n", "FAIL"),
     ],
 )

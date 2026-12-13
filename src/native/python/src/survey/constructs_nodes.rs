@@ -4,22 +4,23 @@
 
 //! Reads syntax nodes for construct sites and hidden uses.
 
-use archkeel_facts::data::PlainConstructData;
 use archkeel_facts::sections::SignalFact;
 use archkeel_facts::vocab::Signal;
-use archkeel_facts::ConstructFact;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{ExceptHandler, Expr, Pattern, Stmt};
+use ruff_python_ast::{
+    Comprehension, ElifElseClause, ExceptHandler, Expr, MatchCase, Pattern, Stmt,
+};
 use ruff_text_size::{Ranged, TextRange};
 use std::collections::HashSet;
 
-use super::super::binders::Binders;
+use super::super::binders::{handler_name, pattern_name, Binders};
 use super::super::support::Construct;
 use super::aliases::{builtin_construct, named_calls, Aliases};
 use super::ignores;
 use super::records::{Findings, Records};
 use super::walk::Walk;
 use crate::module::{EvidenceMap, Module};
+use crate::survey::module_scopes::{Kind, Scope};
 
 #[path = "constructs_calls.rs"]
 mod calls;
@@ -40,14 +41,13 @@ pub(super) fn one(
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
         comments: ignores::Comments::new(module.text(), crate::parse::comments(module.text())),
+        dispatch_bindings: Vec::new(),
+        dispatch_condition: None,
+        dispatch_scopes: Vec::new(),
     };
     walk.rows.hide_by_import(&walk.aliases);
     for comment in crate::parse::comments(module.text()) {
-        let text = module.text()[comment.clone()]
-            .strip_prefix('#')
-            .map(str::trim_start)
-            .and_then(|text| text.strip_prefix("type:"))
-            .map(str::trim_start);
+        let text = ignores::type_comment(&module.text()[comment.clone()]);
         if text.is_some_and(|text| text != "ignore" && !text.starts_with("ignore[")) {
             let start = ruff_text_size::TextSize::try_from(comment.start);
             let end = ruff_text_size::TextSize::try_from(comment.end);
@@ -57,7 +57,9 @@ pub(super) fn one(
             }
         }
     }
-    walk.visit_body(&module.tree.body);
+    let body = &module.tree.body;
+    walk.enter_scope(Scope::of(Kind::Module, body, None), body);
+    walk.visit_body(body);
     if !walk.comments.complete() {
         // A module of comments only has no statement: the comment range stands for the module.
         let at = module
@@ -70,11 +72,12 @@ pub(super) fn one(
     walk.rows.finish(walk.aliases.exports(module, binders))
 }
 
-fn span(node: &impl Ranged) -> (usize, usize) {
-    (node.start().to_usize(), node.end().to_usize())
-}
-
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_type_params(&mut self, params: &'a ruff_python_ast::TypeParams) {
+        self.enter_scope(Scope::type_parameters(params), &[]);
+        visitor::walk_type_params(self, params);
+    }
+
     fn visit_type_param(&mut self, param: &'a ruff_python_ast::TypeParam) {
         for expr in crate::survey::annotation_forms::parameter_types(param) {
             self.annotation(expr);
@@ -85,39 +88,22 @@ impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_pattern(&mut self, pattern: &'a Pattern) {
         match pattern {
             Pattern::MatchValue(node) => self.value_pattern(&node.value),
-            Pattern::MatchMapping(node) => {
-                for key in &node.keys {
-                    self.value_pattern(key);
-                }
-            }
+            Pattern::MatchMapping(node) => node.keys.iter().for_each(|key| self.value_pattern(key)),
             _ => {}
         }
         visitor::walk_pattern(self, pattern);
+        if let Some(name) = pattern_name(pattern) {
+            self.invalidate(name);
+        }
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if matches!(stmt, Stmt::Assert(_)) {
-            self.rows.record(
-                stmt,
-                "assert_statement",
-                "assert",
-                ConstructFact::AssertStatement(PlainConstructData {
-                    construct: "assert".to_owned(),
-                    owner: self.rows.owner.clone(),
-                }),
-            );
-        }
-        let name = match stmt {
-            Stmt::ClassDef(node) => Some(node.name.as_str()),
-            _ => None,
-        };
         let length = self.rows.owner.len();
-        if let Some(name) = name {
+        if let Stmt::ClassDef(node) = stmt {
             self.rows.owner.push('.');
-            self.rows.owner.push_str(name);
+            self.rows.owner.push_str(node.name.as_str());
         }
         match stmt {
-            Stmt::TypeAlias(node) => self.type_alias(&node.name, &node.value),
             Stmt::Expr(node) if ignores::supported_call(&node.value) => self.type_ignore(stmt),
             Stmt::Assign(_) | Stmt::Return(_) => self.type_ignore(stmt),
             Stmt::AnnAssign(node) => {
@@ -135,35 +121,136 @@ impl<'a> Visitor<'a> for Walk<'_> {
         }
         match stmt {
             Stmt::FunctionDef(node) => self.function(node),
+            Stmt::ClassDef(node) => {
+                if let Some((scope, body)) = crate::survey::module_scopes::definition(self, stmt) {
+                    self.enter_scope(scope, body);
+                    self.visit_body(body);
+                    self.leave_scope();
+                }
+                if node.type_params.is_some() {
+                    self.leave_scope();
+                }
+            }
+            Stmt::TypeAlias(node) => {
+                self.type_alias(&node.name, &node.value);
+                if let Some(params) = &node.type_params {
+                    self.visit_type_params(params);
+                    self.visit_expr(&node.value);
+                    self.leave_scope();
+                } else {
+                    self.visit_expr(&node.value);
+                }
+                self.visit_expr(&node.name);
+            }
+            Stmt::If(node) => {
+                self.branch(&node.test);
+                self.visit_body(&node.body);
+                for clause in &node.elif_else_clauses {
+                    self.visit_elif_else_clause(clause);
+                }
+            }
+            Stmt::While(node) => {
+                self.branch(&node.test);
+                self.visit_body(&node.body);
+                self.visit_body(&node.orelse);
+            }
+            Stmt::Assert(node) => {
+                self.rows.assertion(stmt);
+                self.branch(&node.test);
+                if let Some(msg) = &node.msg {
+                    self.visit_expr(msg);
+                }
+            }
+            // A bare annotation declares a local but does not replace its value.
+            Stmt::AnnAssign(node) if node.value.is_none() && node.target.is_name_expr() => {
+                self.visit_annotation(&node.annotation);
+            }
+            Stmt::Assign(_) | Stmt::AnnAssign(_) => self.visit_assignment(stmt),
             _ => visitor::walk_stmt(self, stmt),
         }
         self.rows.owner.truncate(length);
+        self.bind_definition(stmt);
+    }
+
+    fn visit_elif_else_clause(&mut self, clause: &'a ElifElseClause) {
+        if let Some(test) = &clause.test {
+            self.branch(test);
+        }
+        self.visit_body(&clause.body);
+    }
+
+    fn visit_match_case(&mut self, case: &'a MatchCase) {
+        self.visit_pattern(&case.pattern);
+        if let Some(guard) = &case.guard {
+            self.branch(guard);
+        }
+        self.visit_body(&case.body);
+    }
+
+    fn visit_comprehension(&mut self, node: &'a Comprehension) {
+        self.visit_expr(&node.iter);
+        self.visit_expr(&node.target);
+        node.ifs.iter().for_each(|test| self.branch(test));
     }
 
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
         let ExceptHandler::ExceptHandler(node) = handler;
         let broad = node.type_.as_deref().is_none_or(|expr| self.broad(expr));
-        if broad {
-            let name = Construct::BroadExcept.word();
-            self.rows.record(
-                handler,
-                name,
-                name,
-                ConstructFact::BroadExcept(self.rows.data(name)),
-            );
-        } else {
-            self.rows.hide(Construct::BroadExcept, handler);
+        self.rows.exception(handler, broad);
+        if let Some(expr) = &node.type_ {
+            self.visit_expr(expr);
         }
-        visitor::walk_except_handler(self, handler);
+        if let Some(name) = handler_name(handler) {
+            self.invalidate(name);
+        }
+        self.visit_body(&node.body);
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        self.dictionary_observe(expr);
+        if let Expr::BoolOp(node) = expr {
+            self.short_circuit(&node.values);
+            return;
+        }
+        if let Expr::If(node) = expr {
+            self.branch(&node.test);
+            self.visit_expr(&node.body);
+            self.visit_expr(&node.orelse);
+            return;
+        }
+        let comprehension = match expr {
+            Expr::ListComp(node) => Some((node.generators.as_slice(), [Some(&*node.elt), None])),
+            Expr::SetComp(node) => Some((node.generators.as_slice(), [Some(&*node.elt), None])),
+            Expr::Generator(node) => Some((node.generators.as_slice(), [Some(&*node.elt), None])),
+            Expr::DictComp(node) => Some((
+                &node.generators[..],
+                [node.key.as_deref(), Some(&*node.value)],
+            )),
+            _ => None,
+        };
+        if let Some((generators, values)) = comprehension {
+            if let Some((first, rest)) = generators.split_first() {
+                self.visit_expr(&first.iter);
+                self.enter_scope(Scope::comprehension(generators), &[]);
+                self.visit_expr(&first.target);
+                first.ifs.iter().for_each(|test| self.branch(test));
+                rest.iter()
+                    .for_each(|generator| self.visit_comprehension(generator));
+                values
+                    .into_iter()
+                    .flatten()
+                    .for_each(|value| self.visit_expr(value));
+                self.leave_scope();
+            }
+            return;
+        }
         match expr {
             Expr::Name(name) => self.name(expr, name.id.as_str()),
             Expr::Attribute(node) => self.attribute(expr, node),
             _ => {}
         }
         if let Expr::Call(call) = expr {
+            self.dictionary_call(expr, call);
             self.call(expr, call);
         }
         if let Expr::Compare(node) = expr {
@@ -183,7 +270,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
             let length = self.rows.owner.len();
             self.rows.owner.push_str(".<lambda>");
+            self.enter_scope(
+                Scope::lambda(lambda.parameters.as_deref(), &lambda.body),
+                &[],
+            );
+            let prior = self.dispatch_condition.take();
             self.visit_expr(&lambda.body);
+            self.dispatch_condition = prior;
+            self.leave_scope();
             self.rows.owner.truncate(length);
         } else {
             visitor::walk_expr(self, expr);
@@ -192,11 +286,51 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn visit_assignment(&mut self, stmt: &Stmt) {
+        let Some((targets, value)) = comparisons::assignment(stmt) else {
+            return visitor::walk_stmt(self, stmt);
+        };
+        let binding = self.binding(value);
+        if self.rebinding_call(targets, value) {
+            self.branch(value);
+            if let Stmt::AnnAssign(node) = stmt {
+                self.visit_annotation(&node.annotation);
+            }
+            targets.iter().for_each(|target| self.visit_expr(target));
+        } else {
+            visitor::walk_stmt(self, stmt);
+        }
+        self.bind_targets(targets, binding);
+    }
+
+    fn short_circuit(&mut self, values: &[Expr]) {
+        if let Some((last, tests)) = values.split_last() {
+            tests.iter().for_each(|test| self.branch(test));
+            if self.dispatch_condition.is_some() {
+                self.branch(last);
+            } else {
+                self.visit_expr(last);
+            }
+        }
+    }
+
+    fn branch(&mut self, expr: &Expr) {
+        let prior = self.dispatch_condition.replace(false);
+        self.visit_expr(expr);
+        if self.dispatch_condition == Some(true) {
+            self.dictionary_site(expr);
+        }
+        self.dispatch_condition = prior;
+    }
+
     fn function(&mut self, node: &ruff_python_ast::StmtFunctionDef) {
-        // Decorators and parameter defaults execute in the enclosing scope.
-        node.decorator_list
-            .iter()
-            .for_each(|item| self.visit_decorator(item));
+        // Decorators execute outside the type parameter scope.
+        for item in &node.decorator_list {
+            self.visit_decorator(item);
+        }
+        if let Some(params) = &node.type_params {
+            self.enter_scope(Scope::type_parameters(params), &[]);
+        }
         self.visit_parameters(&node.parameters);
         if let Some(annotation) = &node.returns {
             self.visit_annotation(annotation);
@@ -204,7 +338,7 @@ impl Walk<'_> {
         self.rows.owner.push('.');
         self.rows.owner.push_str(node.name.as_str());
         if let Some(params) = &node.type_params {
-            self.visit_type_params(params);
+            visitor::walk_type_params(self, params);
         }
         if let Some(annotation) = &node.returns {
             self.annotation(annotation);
@@ -219,7 +353,13 @@ impl Walk<'_> {
                 self.rows.owner.truncate(length);
             }
         }
+        let scope = Scope::of(Kind::Function, &node.body, Some(&node.parameters));
+        self.enter_scope(scope, &node.body);
         self.visit_body(&node.body);
+        self.leave_scope();
+        if node.type_params.is_some() {
+            self.leave_scope();
+        }
     }
 
     fn type_ignore(&mut self, stmt: &Stmt) {
@@ -287,93 +427,10 @@ impl Walk<'_> {
         result
     }
 
-    fn call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
-        let imported = self.imported_callable(expr, call);
-        if self.is_loader(call, imported) {
-            self.consumed.insert(span(&*call.func));
-            self.rows.signal(
-                expr,
-                "dynamic_import",
-                "dynamic_import",
-                SignalFact::DynamicImport(self.rows.call_data(&call.func, Signal::DynamicImport)),
-            );
-        }
-        if self.is_cast(call, imported) {
-            self.consumed.insert(span(&*call.func));
-            self.rows.signal(
-                expr,
-                "cast_call",
-                "cast",
-                SignalFact::CastCall(self.rows.call_data(&call.func, Signal::CastCall)),
-            );
-        }
-        let Some(builtin) = self
-            .builtin_callee(call, imported)
-            .filter(|construct| *construct != Construct::StringLiteralCompare)
-        else {
-            return;
-        };
-        self.consumed.insert(span(&*call.func));
-        if matches!(
-            builtin,
-            Construct::Getattr | Construct::Setattr | Construct::Delattr
-        ) {
-            self.dunder_dict_argument(call);
-        }
-        self.builtin_site(expr, builtin);
-    }
-
-    fn builtin_site(&mut self, expr: &Expr, builtin: Construct) {
-        match builtin {
-            Construct::Vars => self.rows.record(
-                expr,
-                "vars_call",
-                builtin.word(),
-                ConstructFact::VarsCall(self.rows.data(builtin.word())),
-            ),
-            Construct::Getattr => self.rows.getattr(expr),
-            Construct::Setattr => {
-                self.rows.record(
-                    expr,
-                    "setattr_call",
-                    builtin.word(),
-                    ConstructFact::SetattrCall(self.rows.data(builtin.word())),
-                );
-            }
-            Construct::Delattr => {
-                self.rows.record(
-                    expr,
-                    "delattr_call",
-                    builtin.word(),
-                    ConstructFact::DelattrCall(self.rows.data(builtin.word())),
-                );
-            }
-            Construct::Hasattr => self.rows.signal(
-                expr,
-                "hasattr_call",
-                "hasattr",
-                SignalFact::HasattrCall(self.rows.signal_data(Signal::HasattrCall, None)),
-            ),
-            Construct::Eval => self.rows.signal(
-                expr,
-                "eval_call",
-                "eval",
-                SignalFact::EvalCall(self.rows.signal_data(Signal::EvalCall, None)),
-            ),
-            Construct::Exec => self.rows.signal(
-                expr,
-                "exec_call",
-                "exec",
-                SignalFact::ExecCall(self.rows.signal_data(Signal::ExecCall, None)),
-            ),
-            _ => {}
-        }
-    }
-
     /// A name that is no callee of a recorded site. A form that binds the name again, or passes it
     /// as a value, can call it where the survey does not look (#1537).
     fn name(&mut self, expr: &Expr, id: &str) {
-        if self.consumed.contains(&span(expr)) {
+        if self.consumed.contains(&expr.range()) {
             return;
         }
         if let Some(construct) = builtin_construct(id) {
@@ -412,19 +469,17 @@ impl Walk<'_> {
             // `__getattribute__`) reads the namespace by a name, so the module stays a hidden use.
             let dunder = node.attr.as_str().starts_with("__") && node.attr.as_str().ends_with("__");
             if namespace && !dunder {
-                self.consumed.insert(span(&*node.value));
+                self.consumed.insert(node.value.range());
             }
         }
         let attr = node.attr.as_str();
-        if !self.consumed.contains(&span(expr)) {
+        if !self.consumed.contains(&expr.range()) {
             if attr == "cast" {
                 self.rows.hide(Construct::Cast, expr);
             }
             if matches!(attr, "import_module" | "__import__") {
                 self.rows.hide(Construct::DynamicImport, expr);
             }
-        }
-        if !self.consumed.contains(&span(expr)) {
             if let Some(construct) = builtin_construct(attr) {
                 self.rows.hide(construct, expr);
             }

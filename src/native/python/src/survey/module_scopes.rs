@@ -25,6 +25,7 @@ pub(super) enum Kind {
     Function,
     Class,
     Comprehension,
+    TypeParameters,
 }
 
 /// The names that one scope binds.
@@ -62,6 +63,14 @@ pub(super) enum Resolved {
 }
 
 impl Scope {
+    pub(super) fn type_parameters(params: &ruff_python_ast::TypeParams) -> Self {
+        let mut binds = Binds::default();
+        binds
+            .other
+            .extend(params.iter().map(|p| p.name().to_string()));
+        binds.scope(Kind::TypeParameters)
+    }
+
     /// The scope of a module, a function (with its parameters) or a class body.
     pub(super) fn of(kind: Kind, body: &[Stmt], parameters: Option<&Parameters>) -> Self {
         let mut binds = Binds::default();
@@ -71,27 +80,14 @@ impl Scope {
         if kind == Kind::Function && !binds.built.is_empty() {
             binds.rebound = nonlocal_names(body);
         }
-        if let Some(parameters) = parameters {
-            let names: Vec<_> = parameter_names(parameters).collect();
-            binds.other.extend(names.iter().cloned());
-            binds.parameters.extend(names.iter().cloned());
-            binds.local.extend(names);
-        }
+        binds.add_parameters(parameters);
         binds.scope(kind)
     }
 
     /// The scope of a lambda: its parameters and its assignment expressions.
     pub(super) fn lambda(parameters: Option<&Parameters>, body: &Expr) -> Self {
         let mut binds = Binds::default();
-        binds
-            .other
-            .extend(parameters.into_iter().flat_map(parameter_names));
-        binds
-            .local
-            .extend(parameters.into_iter().flat_map(parameter_names));
-        binds
-            .parameters
-            .extend(parameters.into_iter().flat_map(parameter_names));
+        binds.add_parameters(parameters);
         binds.visit_expr(body);
         binds.scope(Kind::Function)
     }
@@ -125,8 +121,8 @@ impl Scope {
         self.unproven = bounded.err();
     }
 
-    fn binds(&self, name: &str) -> bool {
-        self.imported.contains_key(name) || self.other.contains(name)
+    pub(super) fn is_function(&self) -> bool {
+        self.kind == Kind::Function
     }
 }
 
@@ -223,7 +219,7 @@ pub(super) fn constructed_class<'a>(stack: &'a [Scope], name: &str) -> Option<&'
         return None;
     };
     let class = function.constructed.get(name)?;
-    (!stack[1..].iter().any(|scope| scope.binds(class))).then_some(class.as_str())
+    (!stack[1..].iter().any(|scope| scope.defines(class))).then_some(class.as_str())
 }
 
 /// The reason that a write on `name` is no own state, when `name` is the receiver of a method of a class
@@ -258,7 +254,7 @@ pub(super) fn unbound(stack: &[Scope], name: &str) -> bool {
         && stack.iter().all(|scope| !scope.imported.contains_key("*"))
 }
 
-fn owner(stack: &[Scope], name: &str) -> Option<usize> {
+pub(super) fn owner(stack: &[Scope], name: &str) -> Option<usize> {
     let innermost = stack.len().saturating_sub(1);
     for (at, scope) in stack.iter().enumerate().rev() {
         if scope.kind == Kind::Class && at != innermost {
@@ -270,7 +266,7 @@ fn owner(stack: &[Scope], name: &str) -> Option<usize> {
         if scope.nonlocal.contains(name) {
             continue;
         }
-        if scope.binds(name) {
+        if scope.defines(name) {
             return Some(at);
         }
     }
@@ -296,6 +292,14 @@ struct Binds {
 }
 
 impl Binds {
+    fn add_parameters(&mut self, parameters: Option<&Parameters>) {
+        for name in parameters.into_iter().flat_map(parameter_names) {
+            self.other.insert(name.clone());
+            self.parameters.insert(name.clone());
+            self.local.insert(name);
+        }
+    }
+
     fn bind(&mut self, name: &str) {
         self.other.insert(name.to_owned());
         self.assigned.insert(name.to_owned());
@@ -455,22 +459,15 @@ impl<'a> Visitor<'a> for Binds {
     }
 
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
-        let ExceptHandler::ExceptHandler(node) = handler;
-        if let Some(name) = &node.name {
-            self.bind(name.as_str());
+        if let Some(name) = super::binders::handler_name(handler) {
+            self.bind(name);
         }
         visitor::walk_except_handler(self, handler);
     }
 
     fn visit_pattern(&mut self, pattern: &'a Pattern) {
-        let name = match pattern {
-            Pattern::MatchAs(node) => node.name.as_ref(),
-            Pattern::MatchStar(node) => node.name.as_ref(),
-            Pattern::MatchMapping(node) => node.rest.as_ref(),
-            _ => None,
-        };
-        if let Some(name) = name {
-            self.bind(name.as_str());
+        if let Some(name) = super::binders::pattern_name(pattern) {
+            self.bind(name);
         }
         visitor::walk_pattern(self, pattern);
     }
