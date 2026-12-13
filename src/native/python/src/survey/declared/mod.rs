@@ -121,6 +121,17 @@ impl<'m> Writer<'m, '_> {
                 Stmt::FunctionDef(node) if bound.sole(node.name.as_str(), start) => {
                     self.function(node)?;
                 }
+                Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
+                    let name = node.name.as_str();
+                    let mut header = self.header(name, &module.name, None);
+                    header.unique = false;
+                    let data = archkeel_facts::data::ValueData::declared(header, None);
+                    self.push(
+                        Def::Function(node),
+                        (&module.name, name),
+                        SymbolFact::Binding(data),
+                    )?;
+                }
                 Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
                     let reading = Reading::top(
                         (&module.name, body),

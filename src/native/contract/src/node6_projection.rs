@@ -32,7 +32,7 @@ pub(crate) enum Fate {
     Held(&'static str),
 }
 
-/// The capability of the declared signature holds. A `signature_conformity` rule retires it for the run.
+/// The capability of signature holds. Eval retires only the projected active signatures.
 pub const SIGNATURE_CAPABILITY: &str = "S8 signature conformity";
 const SIGNATURE: Fate = Fate::Held(SIGNATURE_CAPABILITY);
 const MEMBER: Fate = Fate::Held("S8 member conformity");

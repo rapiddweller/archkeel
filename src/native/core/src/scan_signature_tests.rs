@@ -185,7 +185,7 @@ fn python_pass_fail_and_hold_cases() {
     let norule = plant("sig-norule", VALID, &declared(), false);
     assert_eq!(
         (&norule["status"], verdict(&norule, "REQUIRES")),
-        (&json!("UNKNOWN"), &json!("PASS"))
+        (&json!("PASS"), &json!("PASS"))
     );
 
     let named_sig = json!({"parameters": [{"name": "amount", "type": "Order"}], "returns": "bool"});

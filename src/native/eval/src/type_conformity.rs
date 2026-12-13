@@ -196,7 +196,7 @@ pub(super) fn constants(id: &str, model: &Model, check: &mut Check) {
     }
 }
 
-fn check_relation_common<'a>(
+pub(super) fn check_relation_common<'a>(
     relation: &'a SignatureRelation<'a>,
     found: &mut Found,
 ) -> Option<&'a SymbolEntity> {
@@ -217,9 +217,10 @@ fn check_relation_common<'a>(
             ..
         } => "no observed definition has the binding",
         SignatureRelation::Ambiguous(_) => "the binding names several definitions",
-        SignatureRelation::Matched(entity) | SignatureRelation::ObservedIncomplete(entity) => {
-            return Some(entity);
+        SignatureRelation::ObservedIncomplete(_) => {
+            "the collector did not read the whole signature"
         }
+        SignatureRelation::Matched(entity) => return Some(entity),
     };
     found.unmeasured.push(why.to_owned());
     None
