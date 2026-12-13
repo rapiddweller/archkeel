@@ -43,6 +43,10 @@ def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
     }
 
 
+def _empty_project(path, root, operation, args, **options):
+    return _map_reply([]) if operation == "map" else {"artifact": {"kind": "verification"}}
+
+
 def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatch) -> None:
     steps = [
         {
@@ -80,13 +84,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
         core_explorer_http, "list_stories", lambda *args: [{"id": "example", "title": "Example"}]
     )
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
-    monkeypatch.setattr(
-        core_explorer_http,
-        "query",
-        lambda *args, **options: (
-            _map_reply([]) if args[2] == "map" else {"artifact": {"kind": "verification"}}
-        ),
-    )
+    monkeypatch.setattr(core_explorer_http, "query", _empty_project)
     with studio(tmp_path, tmp_path / "db", width=390, height=844) as (page, url):
         page.send(
             "Emulation.setEmulatedMedia",
@@ -211,6 +209,15 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
 
 
 def test_story_presentation_tracks_checked_evidence(tmp_path: Path, monkeypatch) -> None:
+    call = {
+        "id": "call:main",
+        "kind": "call",
+        "source": "app.run",
+        "target": "core.main",
+        "resolution": "resolved",
+        "evidence": [{"path": "src/app.py", "line": 13}],
+    }
+    resolved = {"node": "core.main", "status": "resolved", "calls": [call]}
     steps = [
         {
             "node": "app.run",
@@ -219,48 +226,48 @@ def test_story_presentation_tracks_checked_evidence(tmp_path: Path, monkeypatch)
             "function": "run",
             "defined_at": {"path": "src/app.py", "line": 12},
         },
-        {"node": "core.main", "status": "unknown", "transition": "process_request"},
-        {"node": "core.save", "status": "resolved", "calls": []},
+        resolved | {"transition": "process_request"},
+        resolved,
+        {"node": "core.save", "status": "proven", "calls": []},
         {"node": "core.end", "status": "claim"},
     ]
     story = {"id": "demo", "title": "Demo", "chapters": [], "coverage": {}, "steps": steps}
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
-    monkeypatch.setattr(
-        core_explorer_http, "query", lambda *args, **kw: {"artifact": {"kind": "verification"}}
-    )
+    monkeypatch.setattr(core_explorer_http, "query", _empty_project)
     with studio(tmp_path, tmp_path / "db") as (page, url):
-
-        def key(value: str) -> None:
-            page.send("Input.dispatchKeyEvent", type="keyDown", key=value)
-            page.send("Input.dispatchKeyEvent", type="keyUp", key=value)
-
         reduced = {"name": "prefers-reduced-motion", "value": "reduce"}
         page.send("Emulation.setEmulatedMedia", features=[reduced])
         page.send("Page.navigate", url=url + "?story=demo")
         page.wait("document.querySelector('.story-node') !== null")
         toggle = "document.querySelector('#story-present')"
         card = "document.querySelector('.story-caption').innerText"
-        page.evaluate(toggle + ".click()")
+        page.evaluate(toggle + ".focus()")
+        page.press(" ")
         first = page.evaluate(card)
         assert all(text in first for text in ("Start", "run", "src/app.py:12", "Recorded"))
         assert page.evaluate("document.querySelector('#viewport').clientHeight > 300")
         assert not page.evaluate("document.querySelector('#details').checkVisibility()")
-        key(" ")
+        page.press(" ")
         page.wait("document.querySelector('#story-play').innerText === 'Pause'")
-        key(" ")
+        page.press(" ")
         assert page.evaluate("document.querySelector('#story-play').innerText") == "Play story"
-        key("ArrowRight")
+        page.press("ArrowRight")
         assert "Boundary" in page.evaluate(card) and "Unknown" in page.evaluate(card)
         assert "No indexed source location" in page.evaluate(card)
-        key("ArrowRight")
-        assert "Unknown" in page.evaluate(card) and "Resolved" not in page.evaluate(card)
-        key("ArrowRight")
+        page.evaluate("document.querySelector('#story-next').focus()")
+        page.press(" ")
+        assert "Resolved" in page.evaluate(card)
+        page.press("ArrowRight")
+        assert "Unknown" in page.evaluate(card)
+        page.press("ArrowRight")
         assert "Claim" in page.evaluate(card)
-        key("ArrowLeft")
-        key("Escape")
+        page.press("ArrowLeft")
+        page.press("Escape")
         assert page.evaluate(toggle + ".innerText") == "Present"
         assert page.evaluate("document.querySelector('#details').checkVisibility()")
-        assert page.evaluate("document.querySelector('#story-position').innerText") == "Step 3 / 4"
+        assert page.evaluate("document.querySelector('#story-position').innerText") == "Step 4 / 5"
+        badge = page.evaluate("document.querySelector('#details .story-proof').innerText")
+        assert badge == "? Unknown"
 
 
 def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch) -> None:
@@ -413,13 +420,7 @@ def test_late_story_response_does_not_replace_newer_architecture(
         return [{"id": "example", "title": "Example"}]
 
     monkeypatch.setattr(core_explorer_http, "list_stories", stories)
-    monkeypatch.setattr(
-        core_explorer_http,
-        "query",
-        lambda *args, **options: (
-            _map_reply([]) if args[2] == "map" else {"artifact": {"kind": "verification"}}
-        ),
-    )
+    monkeypatch.setattr(core_explorer_http, "query", _empty_project)
     with studio(tmp_path, tmp_path / "db") as (page, url):
         try:
             page.send("Page.navigate", url=url)

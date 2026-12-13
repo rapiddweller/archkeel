@@ -25,7 +25,7 @@ function useStoryKeys(story: Story, active: boolean, exit?: () => void) {
       if (screen?.kind !== "story") return;
       if (event.key === "Escape" && exit) {
         exit();
-      } else if (event.key === " " && (exit || !target.closest("button, a, summary"))) {
+      } else if (event.key === " " && !target.closest("button, a, summary")) {
         event.preventDefault();
         if (!event.repeat) story.togglePlay();
       } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -52,7 +52,7 @@ export function StoryScreen({ story }: { story: Story }) {
     if (presenting) {
       story.stop();
       present.current?.focus();
-    }
+    } else viewport.current?.focus();
     setPresenting(!presenting);
   }
   useStoryKeys(story, board !== null, presenting ? togglePresentation : undefined);
