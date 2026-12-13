@@ -26,8 +26,16 @@ fn python_facade_grants_need_a_bound_origin() {
                 Some("covered"),
                 "PASS",
             ),
+            ("class Other: pass\n", "load", Some("undecided"), "UNKNOWN"),
             ("", "load", Some("undecided"), "UNKNOWN"),
+            (
+                "def load(): pass\ndel load\n",
+                "load",
+                Some("undecided"),
+                "UNKNOWN",
+            ),
             ("def load(): pass\n", "load", Some("covered"), "PASS"),
+            // `uses` omits `Other`, so only the rule failure reports it, with no access row.
             ("class Other: pass\n", "Other", None, "FAIL"),
             (
                 "class Other: pass\n",

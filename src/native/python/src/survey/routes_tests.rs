@@ -389,7 +389,9 @@ fn a_facade_binding_needs_the_origin_name_with_or_without_a_guard() {
             ("Page", "", false),
             ("Page", "class Page: pass\ndel Page\n", false),
             ("Page", "class Page:\n    skip: int\n", true),
+            ("load", "class Other: pass\n", false),
             ("load", "", false),
+            ("load", "def load(): pass\ndel load\n", false),
             ("load", "def load(): pass\n", true),
         ] {
             let mut found = surveyed(&[
