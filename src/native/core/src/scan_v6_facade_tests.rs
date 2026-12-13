@@ -1,0 +1,108 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use super::{fs, json, node, request};
+use crate::scan::tests::{fixture_repository, frame};
+
+#[test]
+fn python_facade_grants_need_a_bound_origin() {
+    for guard in [
+        "",
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    ",
+    ] {
+        for (origin, names, access, rule) in [
+            ("class Other: pass\n", "Page", Some("undecided"), "UNKNOWN"),
+            ("", "Page", Some("undecided"), "UNKNOWN"),
+            (
+                "class Page: pass\ndel Page\n",
+                "Page",
+                Some("undecided"),
+                "UNKNOWN",
+            ),
+            (
+                "class Page:\n    skip: int\n",
+                "Page",
+                Some("covered"),
+                "PASS",
+            ),
+            ("", "load", Some("undecided"), "UNKNOWN"),
+            ("def load(): pass\n", "load", Some("covered"), "PASS"),
+            ("class Other: pass\n", "Other", None, "FAIL"),
+            (
+                "class Other: pass\n",
+                "Page, Other",
+                Some("undecided"),
+                "FAIL",
+            ),
+            (
+                "class Other: pass\n",
+                "load, Other",
+                Some("undecided"),
+                "FAIL",
+            ),
+        ] {
+            let repo = fixture_repository("facade-origin", "S-python-open-contract");
+            let mut app = node("app");
+            app["rules"] = json!([{"id":"DEP","kind":"complete_requires","provenance":["README.md"],
+                "decided_by":"architect","rationale":"Only grant exact bindings."}]);
+            let mut lib = node("lib");
+            lib["types"] = json!([
+                {"kind":"record","name":"Page","binding":"app.lib.api:Page",
+                 "fields":[{"name":"skip","type":"integer"}]},
+                {"kind":"opaque","name":"Other","binding":"app.lib.api:Other"}
+            ]);
+            lib["provides"] = json!([{"id":"api","operations":[
+                {"name":"load","binding":"app.lib.api:load"}
+            ]}]);
+            let mut cli = node("cli");
+            cli["requires"] = json!([{"component":"lib","through":["api.load"],
+                "uses":[{"type":"Page","members":[]}],"rationale":"Load a page."}]);
+            for (path, content) in [
+                (".archkeel.json", app.to_string()),
+                ("src/app/lib/.archkeel.json", lib.to_string()),
+                ("src/app/lib/__init__.py", String::new()),
+                ("src/app/lib/data.py", origin.to_owned()),
+                (
+                    "src/app/lib/api.py",
+                    format!("from app.lib.data import {names}\n"),
+                ),
+                ("src/app/cli/.archkeel.json", cli.to_string()),
+                ("src/app/cli/__init__.py", String::new()),
+                (
+                    "src/app/cli/use.py",
+                    format!("{guard}from app.lib.api import {names}\n"),
+                ),
+            ] {
+                let file = repo.join(path);
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(file, content).unwrap();
+            }
+            let result = frame(&request(&repo)).0;
+            let items = &result["verification"]["access_conformance"]["items"];
+            assert_eq!(
+                result["rules"]["DEP"][1], rule,
+                "{guard}{names}: {origin} {items} {}",
+                result["rule_holds"]
+            );
+            let binding = format!("app.lib.api:{}", names.split(',').next().unwrap());
+            let verdicts: Vec<_> = items
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|row| {
+                    row["source_component"] == "cli" && row["observed_binding"] == binding
+                })
+                .map(|row| row["verdict"].as_str().unwrap())
+                .collect();
+            assert_eq!(verdicts, access.as_slice(), "{items}");
+            if rule == "FAIL" {
+                assert_eq!(
+                    result["details"]["DEP"][0]["target"], "app.lib.api:Other",
+                    "{}",
+                    result["details"]
+                );
+            }
+        }
+    }
+}

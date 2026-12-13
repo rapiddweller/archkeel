@@ -379,6 +379,58 @@ fn a_missing_import_cannot_supply_a_guarded_facade_binding() {
 }
 
 #[test]
+fn a_facade_binding_needs_the_origin_name_with_or_without_a_guard() {
+    for guard in [
+        "",
+        "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    ",
+    ] {
+        for (name, origin, bound) in [
+            ("Page", "class Other: pass\n", false),
+            ("Page", "", false),
+            ("Page", "class Page: pass\ndel Page\n", false),
+            ("Page", "class Page:\n    skip: int\n", true),
+            ("load", "", false),
+            ("load", "def load(): pass\n", true),
+        ] {
+            let mut found = surveyed(&[
+                ("src/app/__init__.py", ""),
+                ("src/app/data.py", origin),
+                ("src/app/api.py", &format!("from app.data import {name}\n")),
+                (
+                    "src/app/user.py",
+                    &format!("{guard}from app.api import {name}\n"),
+                ),
+            ]);
+            resolve(
+                &mut found.imports,
+                &found.unread_all,
+                (&found.sole_binders, &found.ambiguous),
+            );
+            let import = |target: &str| {
+                found
+                    .imports
+                    .iter()
+                    .map(|record| record.payload().data())
+                    .find(|data| data.target_module.as_str() == target)
+                    .unwrap()
+            };
+            let facade = import("app.api");
+            assert_eq!(import("app.data").written_binding, Some(bound));
+            assert_eq!(
+                facade.written_binding,
+                Some(bound),
+                "{guard}{name} {origin}"
+            );
+            assert_eq!(facade.under_type_checking, !guard.is_empty());
+            if !bound {
+                assert_eq!(facade.route_withheld, Some(RouteWithheld::UncertainHop));
+                assert_eq!(facade.route_withheld_at, Some(format!("app.api.{name}")));
+            }
+        }
+    }
+}
+
+#[test]
 fn implicit_imports_can_block_a_route_but_never_publish_an_extra_hop() {
     let files = [
         ("src/app/__init__.py", ""),
