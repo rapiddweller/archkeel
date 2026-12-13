@@ -40,7 +40,10 @@ function pack(groups: Group[]) {
     });
     let best = Infinity;
     for (const { vertical, low, high } of sides) {
-      for (let j = 0; j <= low.length - arc.length; j++) {
+      const end = low.length - arc.length;
+      const stride = Math.max(1, Math.ceil(end / 256));
+      let sideBest = Infinity, bestIndex = 0;
+      const place = (j: number) => {
         const along = j + half - radius;
         let a = 0, b = 0;
         for (let i = 0; i < arc.length; i++) {
@@ -51,11 +54,21 @@ function pack(groups: Group[]) {
         const x = vertical ? along : across;
         const y = vertical ? across : along;
         const score = x * x + 1.8 * y * y;
+        if (score < sideBest) {
+          sideBest = score;
+          bestIndex = j;
+        }
         if (score < best) {
           best = score;
           cluster.x = x;
           cluster.y = y;
         }
+      };
+      for (let j = 0; j <= end; j += stride) place(j);
+      const start = Math.max(0, bestIndex - stride + 1);
+      const stop = Math.min(end, bestIndex + stride - 1);
+      for (let j = start; j <= stop; j++) {
+        if (j % stride !== 0) place(j);
       }
     }
     for (const { vertical, low, high } of sides) {
