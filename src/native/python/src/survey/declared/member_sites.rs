@@ -108,23 +108,27 @@ impl MemberResolver<'_> {
     }
 
     fn replaced(&self, receiver: &Expr, member: &str) -> bool {
-        let Expr::Name(receiver) = receiver else {
-            return false;
+        matches!(receiver, Expr::Name(n) if self.attr_uses.replaced(n.id.as_str(), member))
+    }
+
+    fn receiver_type(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        let ty = self.infer_expr_type(&attr.value, seen)?;
+        let member = attr.attr.as_str();
+        let written =
+            |name| self.attr_uses.replaced(name, member) || self.module_uses.replaced(name, member);
+        // A write through any import of the declaring class also affects its mapped values.
+        let replaced = match &ty {
+            TypeRef::Named(target) | TypeRef::External(target) => {
+                let mut imports = self.context.imports.get(self.module).into_iter().flatten();
+                target
+                    .rsplit_once('.')
+                    .is_some_and(|(owner, name)| owner == self.module && written(name))
+                    || imports.any(|(name, (class, _))| class == target && written(name))
+            }
+            TypeRef::Builtin(name) => written(name),
+            _ => false,
         };
-        let name = receiver.id.as_str();
-        if self.attr_uses.replaced(name, member) {
-            return true;
-        }
-        let annotation = self
-            .bindings
-            .param_annotations
-            .get(name)
-            .or_else(|| self.bindings.local_annotations.get(name));
-        let Some(Expr::Name(class)) = annotation else {
-            return false;
-        };
-        let class = class.id.as_str();
-        self.attr_uses.replaced(class, member) || self.module_uses.replaced(class, member)
+        (!replaced).then_some(ty)
     }
 
     /// Resolve `attr` (`recv.member`) deterministically when `recv` is a proven module, class,
@@ -154,7 +158,7 @@ impl MemberResolver<'_> {
             }
         }
         let mut seen = HashSet::new();
-        let receiver = self.infer_expr_type(&attr.value, &mut seen)?;
+        let receiver = self.receiver_type(attr, &mut seen)?;
         match receiver {
             TypeRef::Named(cls) => {
                 let target = format!("{cls}.{member}");
@@ -395,7 +399,7 @@ impl MemberResolver<'_> {
                 return Some(ret);
             }
         }
-        match self.infer_expr_type(&attr.value, seen)? {
+        match self.receiver_type(attr, seen)? {
             TypeRef::Mapping { value, .. } => {
                 // Only a one-key get has no alternative receiver except None.
                 if member == "get"
@@ -434,7 +438,7 @@ impl MemberResolver<'_> {
             }
             return None;
         }
-        match self.infer_expr_type(&attr.value, seen)? {
+        match self.receiver_type(attr, seen)? {
             TypeRef::Named(cls) => self.context.fields.get(&cls)?.get(member).cloned(),
             TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
                 Some(TypeRef::ExternalResult(format!("{ext}.{member}")))

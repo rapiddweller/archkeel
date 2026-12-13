@@ -6,8 +6,50 @@
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import covered_bindings, rows, verdict
+from test_cli_native_python_imports import covered_bindings, rows, session_project, verdict
 from test_cli_python_property_access import property_project
+
+
+def test_alias_write_blocks_a_granted_method(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "from app.io.api import Session, Session as Alias\n"
+        "Alias.create_tables = other\n"
+        "def read(m: dict[str, Session], k): return m[k].create_tables\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    assert "app.io.session:Session.create_tables" not in covered_bindings(result)
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        "return s.run",
+        "return m[k].run",
+        "return m.get(k).run",
+        "for v in m.values(): return v.run",
+        "for _, v in m.items(): return v.run",
+    ],
+)
+def test_replaced_value_method_keeps_the_site(
+    release_core: Path, tmp_path: Path, read: str
+) -> None:
+    source = (
+        "from typing import Mapping\n"
+        "def read(m: Mapping[str, Session], s: Session, k, other):\n"
+        "    Session.run = other\n"
+        f"    {read}"
+    )
+    provider = "class Session:\n    def run(self): pass\n    def create_tables(self): pass\n"
+    result = verdict(release_core, property_project(tmp_path, source, provider))
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    frame = result["frame"]
+    [held] = [
+        row
+        for row in frame["verification"]["access_conformance"]["items"]
+        if row["reason"] == "unresolved member reference cannot verify grant.uses"
+    ]
+    assert frame["locations"][held["evidence"][0]]["line"] == 5
 
 
 def test_mapping_comprehensions_use_the_value(release_core: Path, tmp_path: Path) -> None:
