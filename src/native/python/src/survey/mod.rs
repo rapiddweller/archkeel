@@ -21,6 +21,8 @@ use bound::Bound;
 use excluded::Excluded;
 use parse_files::parse_unshadowed;
 use std::collections::{HashMap, HashSet};
+#[path = "hazards_annotation_forms.rs"]
+mod annotation_forms;
 pub(crate) mod binders;
 pub(crate) mod bound;
 pub(crate) mod bound_kind;
@@ -344,10 +346,11 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     );
     let constructs = constructs::collect(
         input,
+        &symbols.context,
         &imports,
         (&sole_binders, &ambiguous),
         read,
-        outside.shadows.shadows("typing") || outside.shadows.shadows("typing_extensions"),
+        &outside.shadows,
         &mut evidence,
     );
     let (source_call_candidates, navigation_complete) = if prepared.navigation {
@@ -429,20 +432,21 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     })
 }
 
-struct Symbols {
+struct Symbols<'a> {
+    context: declared::Context<'a>,
     records: Vec<Record<SymbolFact>>,
     sites: declared::found::Sites,
 }
 
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
-fn declarations(
-    (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
+fn declarations<'a>(
+    (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (targets, written): (&[Target], &HashSet<String>),
     (writes, lazy_314, code_index): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
-) -> Symbols {
+) -> Symbols<'a> {
     let kinds = declared::project(modules, binders, bounds, |_, _| true);
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
     let mut found = Vec::new();
@@ -488,5 +492,9 @@ fn declarations(
         sites.launches.extend(more.launches);
     }
     let records = found.into_iter().flat_map(|item| item.records).collect();
-    Symbols { records, sites }
+    Symbols {
+        records,
+        sites,
+        context,
+    }
 }

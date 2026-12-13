@@ -13,6 +13,7 @@ use ruff_text_size::Ranged;
 
 use crate::parse::Unread;
 
+use super::super::annotation_forms::{arguments, type_alias, Arguments};
 use super::super::hazards_names::{
     above, attribute_trojan_horse, first_hazard, hazard, module_hazard, BUILTIN_TROJAN_HORSES,
     DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, LITERAL, TROJAN_HORSE_STRINGS,
@@ -212,6 +213,7 @@ impl Walk<'_> {
         let first = self.found.len();
         // The text runs in the global names of its module: no fact of the real tree applies to it.
         let outer = (take(&mut self.proof), take(&mut self.locals));
+        self.proof.shadowed_typing = outer.0.shadowed_typing;
         match annotation::parsed(string) {
             Ok(code) => self.visit_expr(&code),
             // CPython can evaluate a text that the parser bound refuses: a gap, never nothing.
@@ -317,6 +319,30 @@ impl Walk<'_> {
                 self.push_import(kind, &name, stmt);
             }
         }
+        match stmt {
+            Stmt::AnnAssign(node) if type_alias(&node.annotation, &self.loader_scopes) => {
+                self.visit_expr(&node.target);
+                self.visit_annotation(&node.annotation);
+                node.value
+                    .iter()
+                    .for_each(|value| self.visit_annotation(value));
+                return;
+            }
+            Stmt::AnnAssign(node) if !self.class_body && !self.locals.is_empty() => {
+                self.visit_expr(&node.target);
+                node.value.iter().for_each(|value| self.visit_expr(value));
+                return;
+            }
+            Stmt::TypeAlias(node) => {
+                self.visit_expr(&node.name);
+                node.type_params
+                    .iter()
+                    .for_each(|params| self.visit_type_params(params));
+                self.visit_annotation(&node.value);
+                return;
+            }
+            _ => {}
+        }
         let previous = self.class_body;
         if let Stmt::FunctionDef(node) = stmt {
             node.decorator_list
@@ -369,13 +395,6 @@ impl Walk<'_> {
             self.class_body = previous;
             return;
         }
-        if let Stmt::AnnAssign(node) = stmt {
-            if !self.class_body && !self.locals.is_empty() {
-                self.visit_expr(&node.target);
-                node.value.iter().for_each(|value| self.visit_expr(value));
-                return;
-            }
-        }
         visitor::walk_stmt(self, stmt);
         self.class_body = previous;
     }
@@ -386,6 +405,12 @@ impl<'a> Visitor<'a> for Walk<'_> {
         self.stmts.push(stmt.range());
         self.statement(stmt);
         self.stmts.pop();
+    }
+
+    fn visit_type_param(&mut self, param: &'a ruff_python_ast::TypeParam) {
+        for expr in crate::survey::annotation_forms::parameter_types(param) {
+            self.visit_annotation(expr);
+        }
     }
 
     fn visit_annotation(&mut self, expr: &'a Expr) {
@@ -438,10 +463,23 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 visitor::walk_expr(self, expr);
             }
             Expr::Attribute(_) => self.chain(expr),
-            Expr::Subscript(node) if self.annotation && annotation::literal(&node.value) => {
+            Expr::Subscript(node) if self.annotation && !self.proof.shadowed_typing => {
                 self.visit_expr(&node.value);
-                self.annotation = false;
-                self.visit_expr(&node.slice);
+                match arguments(node, &self.loader_scopes) {
+                    Arguments::Types => self.visit_expr(&node.slice),
+                    Arguments::Literal => {
+                        self.annotation = false;
+                        self.visit_expr(&node.slice);
+                    }
+                    Arguments::Annotated(first, metadata) => {
+                        self.visit_expr(first);
+                        self.annotation = false;
+                        metadata
+                            .iter()
+                            .filter(|value| !matches!(value, Expr::StringLiteral(_)))
+                            .for_each(|value| self.visit_expr(value));
+                    }
+                }
                 self.annotation = true;
             }
             Expr::StringLiteral(node) if TROJAN_HORSE_STRINGS.contains(&node.value.to_str()) => {

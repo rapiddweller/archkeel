@@ -232,11 +232,7 @@ fn literal_method(callee: &Expr) -> bool {
         .any(|name| name == attr.attr.as_str())
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "the fixed builtin set is independent of the interpreter"
-)]
-pub(super) fn builtin(name: &str) -> bool {
+pub(super) fn builtin_exception(name: &str) -> bool {
     matches!(
         name,
         "ArithmeticError"
@@ -305,7 +301,16 @@ pub(super) fn builtin(name: &str) -> bool {
             | "ValueError"
             | "Warning"
             | "ZeroDivisionError"
-            | "abs"
+    )
+}
+
+pub(super) fn builtin(name: &str) -> bool {
+    if builtin_exception(name) {
+        return true;
+    }
+    matches!(
+        name,
+        "abs"
             | "all"
             | "any"
             | "ascii"

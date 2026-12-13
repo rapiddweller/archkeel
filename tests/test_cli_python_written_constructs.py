@@ -66,6 +66,24 @@ from test_cli_native_python_imports import BASE, RULE, project, verdict
         ),
         ("from typing import Any\ndef f(x: 'Any'): pass\n", "any_annotation", "FAIL"),
         (
+            "from typing import Any as A, TypeAlias as TA\nRows: TA = list['A | None']\n",
+            "any_annotation",
+            "FAIL",
+        ),
+        (
+            "from typing import Annotated, Any\nclass C:\n    x: Annotated['Any', 'doc']\n",
+            "any_annotation",
+            "FAIL",
+        ),
+        (
+            "from typing import Annotated, Any\nclass C:\n    x: Annotated['C', 'Any']\n",
+            "any_annotation",
+            "PASS",
+        ),
+        ("x: type(1)\n", "any_annotation", "UNKNOWN"),
+        ("x: (int := str)\n", "any_annotation", "UNKNOWN"),
+        ("x: 'list[type(1)]'\n", "any_annotation", "UNKNOWN"),
+        (
             "from typing import Any, Literal\ndef f(x: Literal['Any']): pass\n",
             "any_annotation",
             "PASS",

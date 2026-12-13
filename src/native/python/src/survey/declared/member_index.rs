@@ -56,6 +56,7 @@ pub(super) fn is_unshadowed_non_local_call(
 
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
+    pub(in crate::survey) plain_class: bool,
     pub(in crate::survey::declared) type_alias: bool,
     pub class: bool,
     pub(super) default_instance: bool,
@@ -193,14 +194,14 @@ impl<'a> Context<'a> {
 
     fn index_constructors(&mut self, module: &Module, writes: &ClassWrites) {
         // An imported writer can change the allocator or class through an alias.
-        if self.writer_aliases.contains_key(&module.name) {
-            return;
-        }
+        let writer = self.writer_aliases.contains_key(&module.name);
         for stmt in &module.tree.body {
             let Stmt::ClassDef(node) = stmt else { continue };
             let target = format!("{}.{}", module.name, node.name);
+            let plain = self.class_decorators(&module.name, &node.decorator_list);
             if let Some(sym) = self.symbols.get_mut(&target) {
-                sym.default_instance = sym.class && writes.preserves_instance(node);
+                sym.plain_class = sym.class && plain;
+                sym.default_instance = !writer && sym.class && writes.preserves_instance(node);
             }
         }
     }
@@ -222,6 +223,7 @@ impl<'a> Context<'a> {
                 _ => (false, false, None),
             };
             let sym = Sym {
+                plain_class: false,
                 type_alias: matches!(record.data, SymbolFact::TypeAlias(_)),
                 default_instance: false,
                 class,
@@ -322,7 +324,7 @@ impl<'a> Context<'a> {
     }
 
     /// The qualified name and the symbol that `name` means in `module`, unless `hidden` has it.
-    pub(in crate::survey::declared) fn resolve(
+    pub(in crate::survey) fn resolve(
         &self,
         name: &str,
         module: &str,

@@ -14,10 +14,7 @@ use ruff_python_ast::{Expr, ExprCall, ExprStringLiteral, Identifier, ModModule, 
 
 use crate::parse::Unread;
 
-#[path = "hazards_annotation_forms.rs"]
-mod forms;
-
-pub(in crate::survey::hazards) use forms::literal;
+use crate::survey::annotation_forms as forms;
 
 /// What `expr` evaluates as code: a string in an annotation, the first argument of `ForwardRef`,
 /// or a name in an annotation that the module assigns a string.
@@ -135,7 +132,7 @@ impl<'a> Visitor<'a> for Names {
                 visitor::walk_expr(self, expr);
             }
             Expr::StringLiteral(text) => match parsed(text) {
-                Ok(code) if self.depth < 8 => {
+                Ok(code) if self.depth < forms::MAX_FORWARD_DEPTH => {
                     self.depth += 1;
                     self.visit_expr(&code);
                     self.depth -= 1;

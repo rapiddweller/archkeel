@@ -24,6 +24,7 @@ pub(super) struct Aliases {
     pub(super) literal: HashSet<String>,
     pub(super) annotated: HashSet<String>,
     pub(super) annotation_modules: Vec<(String, String, Option<TextRange>)>,
+    pub(super) parameters: Vec<(String, TextRange)>,
     pub(super) annotation_star: bool,
     pub(super) typing: HashSet<String>,
     pub(super) loaders: HashSet<String>,
@@ -164,6 +165,18 @@ impl<'a> Visitor<'a> for Aliases {
             Stmt::Import(node) => self.import(node, stmt.range()),
             Stmt::ImportFrom(node) => self.import_from(node, stmt.range()),
             _ => {}
+        }
+        let params = match stmt {
+            Stmt::FunctionDef(node) => &node.type_params,
+            Stmt::ClassDef(node) => &node.type_params,
+            Stmt::TypeAlias(node) => &node.type_params,
+            _ => &None,
+        };
+        if let Some(params) = params {
+            for param in &params.type_params {
+                self.parameters
+                    .push((param.name().to_string(), stmt.range()));
+            }
         }
         let body = match stmt {
             Stmt::FunctionDef(node) => Some((node.name.as_str(), node.body.as_slice())),

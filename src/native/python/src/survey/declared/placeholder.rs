@@ -4,11 +4,9 @@
 
 //! Methods whose class may be a declaration rather than an implementation.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use archkeel_facts::ids::ModuleName;
 use archkeel_facts::type_shape::Binding;
-use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextSize};
@@ -16,18 +14,14 @@ use ruff_text_size::{Ranged, TextSize};
 use super::shape_names::{Hidden, Names};
 use crate::module::Module;
 use crate::survey::binders::Binders;
-use crate::survey::bound::Bound;
 
 pub(in crate::survey) fn decisions(
     module: &Module,
     binders: &Binders,
-    bound: &Bound,
-    imports: &[&Record<ImportFact>],
-    sets: (&HashSet<String>, &HashSet<String>),
+    names: &Names<'_>,
 ) -> HashSet<TextSize> {
-    let names = Names::of((&module.name, bound), binders, imports, sets);
     let mut walk = Declarations {
-        names: &names,
+        names,
         binders,
         class: None,
         in_function: false,
@@ -35,21 +29,6 @@ pub(in crate::survey) fn decisions(
     };
     walk.visit_body(&module.tree.body);
     walk.found
-}
-
-pub(in crate::survey) fn by_module(
-    imports: &[Record<ImportFact>],
-) -> HashMap<&str, Vec<&Record<ImportFact>>> {
-    let mut found: HashMap<&str, Vec<&Record<ImportFact>>> = HashMap::new();
-    for record in imports {
-        found
-            .entry(ModuleName::as_str(
-                &ImportFact::data(&record.data).source_module,
-            ))
-            .or_default()
-            .push(record);
-    }
-    found
 }
 
 struct Declarations<'a> {

@@ -29,13 +29,13 @@ mod comparisons;
 pub(super) fn one(
     module: &Module,
     binders: &Binders,
-    typing_shadowed: bool,
+    types: super::annotation::Types<'_>,
     evidence: &mut EvidenceMap,
 ) -> Findings {
     let mut walk = Walk {
         rows: Records::new(module, evidence),
         binders,
-        typing_shadowed,
+        types,
         calls: named_calls(module, binders),
         aliases: Aliases::of(module),
         consumed: HashSet::new(),
@@ -75,6 +75,13 @@ fn span(node: &impl Ranged) -> (usize, usize) {
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_type_param(&mut self, param: &'a ruff_python_ast::TypeParam) {
+        for expr in crate::survey::annotation_forms::parameter_types(param) {
+            self.annotation(expr);
+            self.visit_expr(expr);
+        }
+    }
+
     fn visit_pattern(&mut self, pattern: &'a Pattern) {
         match pattern {
             Pattern::MatchValue(node) => self.value_pattern(&node.value),
@@ -110,11 +117,19 @@ impl<'a> Visitor<'a> for Walk<'_> {
             self.rows.owner.push_str(name);
         }
         match stmt {
+            Stmt::TypeAlias(node) => self.type_alias(&node.name, &node.value),
             Stmt::Expr(node) if ignores::supported_call(&node.value) => self.type_ignore(stmt),
             Stmt::Assign(_) | Stmt::Return(_) => self.type_ignore(stmt),
             Stmt::AnnAssign(node) => {
                 self.type_ignore(stmt);
                 self.annotation(&node.annotation);
+                if let Some(value) = node
+                    .value
+                    .as_deref()
+                    .filter(|_| self.types.type_alias(&node.annotation, self.binders))
+                {
+                    self.type_alias(&node.target, value);
+                }
             }
             _ => {}
         }
@@ -182,15 +197,15 @@ impl Walk<'_> {
         node.decorator_list
             .iter()
             .for_each(|item| self.visit_decorator(item));
-        node.type_params
-            .iter()
-            .for_each(|item| self.visit_type_params(item));
         self.visit_parameters(&node.parameters);
         if let Some(annotation) = &node.returns {
             self.visit_annotation(annotation);
         }
         self.rows.owner.push('.');
         self.rows.owner.push_str(node.name.as_str());
+        if let Some(params) = &node.type_params {
+            self.visit_type_params(params);
+        }
         if let Some(annotation) = &node.returns {
             self.annotation(annotation);
         }
@@ -229,7 +244,18 @@ impl Walk<'_> {
         );
     }
 
-    fn annotation(&mut self, annotation: &Expr) {
+    fn type_alias(&mut self, target: &Expr, value: &Expr) {
+        let result = self.annotation(value);
+        if !result.found && !result.unread && self.rows.owner == self.rows.module.name {
+            if let Expr::Name(name) = target {
+                self.types
+                    .checked
+                    .insert(format!("{}.{}", self.rows.owner, name.id));
+            }
+        }
+    }
+
+    fn annotation(&mut self, annotation: &Expr) -> super::annotation::Result {
         let owner = self
             .rows
             .owner
@@ -242,12 +268,13 @@ impl Walk<'_> {
             &self.rows.module.name,
             &self.aliases,
             self.binders,
+            &self.types,
         );
-        if result.unread || self.typing_shadowed {
+        if result.unread || self.types.shadows.typing() {
             self.rows.hide(Construct::AnyAnnotation, annotation);
         }
-        if !result.found || self.typing_shadowed {
-            return;
+        if !result.found || self.types.shadows.typing() {
+            return result;
         }
         let text =
             &self.rows.module.text()[annotation.start().to_usize()..annotation.end().to_usize()];
@@ -257,6 +284,7 @@ impl Walk<'_> {
             "any_annotation",
             SignalFact::AnyAnnotation(self.rows.signal_data(Signal::AnyAnnotation, Some(text))),
         );
+        result
     }
 
     fn call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {

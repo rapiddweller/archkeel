@@ -2,11 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The binders of one module and its `__all__`, as the Python collector reads them.
-//!
-//! `source._bound_names` over `ast.walk(tree)`, `_unique_direct_module_bindings`, and the `__all__`
-//! rules `imports.literal_all_exports`, `imports.all_is_one_literal` and the module visit of
-//! `ImportCollector` (`compatibility_logic_free`). One walk collects all of them.
+//! One walk collects the binders of a module and its `__all__`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -124,6 +120,13 @@ impl Binders {
         (!self.opaque).then(|| self.counts.get(name).copied().unwrap_or(0))
     }
 
+    /// The annotation reader checks type parameters at the site, not across the whole file.
+    pub(super) fn annotation_count(&self, name: &str) -> Option<usize> {
+        self.stars
+            .is_empty()
+            .then(|| self.counts.get(name).copied().unwrap_or(0))
+    }
+
     /// The binders of the module prove that `expr` (`Any` or `m.Any`) names the `Any` of the
     /// standard module `typing` (AD-880). `Any`: each binder is an import of `typing.Any`, and each
     /// star import is from `typing`; with no binder one such star import is needed. `m.Any`: each
@@ -199,27 +202,19 @@ impl Walk {
     fn bind(&mut self, name: &str) {
         *self.counts.entry(name.to_owned()).or_default() += 1;
     }
-
-    fn type_params(&mut self, params: Option<&TypeParams>) {
-        if params.is_some_and(|params| !params.type_params.is_empty()) {
-            self.opaque = true;
-            self.typed = true;
-        }
-    }
 }
 
 impl<'a> Visitor<'a> for Walk {
+    fn visit_type_params(&mut self, params: &'a TypeParams) {
+        self.opaque = true;
+        self.typed = true;
+        visitor::walk_type_params(self, params);
+    }
+
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::FunctionDef(node) => {
-                self.bind(node.name.as_str());
-                self.type_params(node.type_params.as_deref());
-            }
-            Stmt::ClassDef(node) => {
-                self.bind(node.name.as_str());
-                self.type_params(node.type_params.as_deref());
-            }
-            Stmt::TypeAlias(node) => self.type_params(node.type_params.as_deref()),
+            Stmt::FunctionDef(node) => self.bind(node.name.as_str()),
+            Stmt::ClassDef(node) => self.bind(node.name.as_str()),
             Stmt::Import(node) => {
                 self.typing_module_imports(&node.names);
                 self.imports(&node.names, stmt);

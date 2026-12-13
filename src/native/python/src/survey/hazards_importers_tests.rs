@@ -15,6 +15,43 @@ fn details(source: &str) -> Vec<String> {
 }
 
 #[test]
+fn annotation_metadata_is_data_but_its_expressions_still_run() {
+    let imports = "from typing import Annotated as A\nimport typing as t\n";
+    for expr in [
+        "A[int, \"__import__('app')\"]",
+        "A[int, '__import__', '__globals__']",
+        "t.Annotated[list[int], \"eval('1')\"]",
+        "\"A[int, '__import__(1)']\"",
+    ] {
+        assert!(
+            details(&format!("{imports}x: {expr}\n")).is_empty(),
+            "{expr}"
+        );
+    }
+    for expr in [
+        "A[\"__import__('app')\", 'doc']",
+        "A[int, __import__(name)]",
+        "A[int, eval('1')]",
+        "other.Annotated[int, \"__import__('app')\"]",
+        "A[int, getattr(obj, '__globals__')]",
+    ] {
+        assert!(
+            !details(&format!("{imports}x: {expr}\n")).is_empty(),
+            "{expr}"
+        );
+    }
+}
+
+#[test]
+fn annotation_alias_values_keep_executable_forward_references() {
+    for head in ["Alias: TA", "Alias: 'TA'", "type Alias"] {
+        let source =
+            format!("from typing import TypeAlias as TA\n{head} = list[\"__import__('app')\"]\n");
+        assert_eq!(details(&source), ["__import__"], "{head}");
+    }
+}
+
+#[test]
 fn matching_a_namespace_attribute_exposes_the_binding() {
     for name in ["__globals__", "f_globals", "f_locals", "__dict__"] {
         let source = format!("match obj:\n    case object({name}=ns): ns['files']('app')\n");
