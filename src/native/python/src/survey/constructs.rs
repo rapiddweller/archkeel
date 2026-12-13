@@ -36,7 +36,10 @@ use records::Findings;
 
 pub(super) fn collect(
     (modules, binders, bounds): (&[Module], &[Binders], &[Bound]),
-    context: &super::declared::Context<'_>,
+    (context, proof): (
+        &super::declared::Context<'_>,
+        &super::declared::standard::Proof,
+    ),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     all_inputs_read: bool,
@@ -54,6 +57,7 @@ pub(super) fn collect(
         let types = annotation::Types {
             names,
             context,
+            proof,
             shadows,
             checked: HashSet::new(),
         };

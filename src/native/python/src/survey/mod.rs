@@ -18,7 +18,7 @@ use archkeel_facts::{ConstructFact, GapFact, ImportFact, Record, SymbolFact};
 use archkeel_snapshot::Snapshot;
 use binders::Binders;
 use bound::Bound;
-use declared::shape_names::plain_bases;
+use declared::standard::standard;
 use excluded::Excluded;
 use parse_files::parse_unshadowed;
 use std::collections::{HashMap, HashSet};
@@ -245,13 +245,16 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         ((modules, &bounds), &written, &mut evidence),
     );
     let coverage = (&outside.shadows, &writes, read && !uncertain);
-    let bases = plain_bases(minor, &resolved.targets, coverage);
+    let sets = (&sole_binders, &ambiguous);
+    let files_read = (input, &written);
+    let targets = &resolved.targets;
+    let (plain, proof) = standard(minor, targets, coverage, &imports, sets, files_read);
     let symbols = declarations(
         input,
-        bases,
+        plain,
         &imports,
-        (&sole_binders, &ambiguous),
-        (&resolved.targets, &written),
+        sets,
+        (targets, &written),
         (&writes, lazy_314, request.resolver.code_index),
         &mut evidence,
     );
@@ -259,9 +262,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut covered = HashMap::<_, Vec<_>>::new();
     let mut hashes = statement::Hashes::default();
     let mut witnesses = statement::Witnesses::default();
-    let local = (read && !outside.shadows.shadows("importlib") && !hazards.is_empty()).then(|| {
-        hazards_split::local_bindings(&imports, &resolved.targets, &outside_imports.records)
-    });
+    let local = (read && !outside.shadows.shadows("importlib") && !hazards.is_empty())
+        .then(|| hazards_split::local_bindings(&imports, targets, &outside_imports.records));
     for (index, site) in hazards {
         let module = &modules[index];
         if local.as_ref().is_some_and(|bindings| {
@@ -324,7 +326,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let index = symbols.sites.index();
     let count_context = call_count::Context::new(
         &imports,
-        &resolved.targets,
+        targets,
         &sole_binders,
         &ambiguous,
         &symbols.records,
@@ -349,9 +351,9 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     );
     let constructs = constructs::collect(
         input,
-        &symbols.context,
+        (&symbols.context, &proof),
         &imports,
-        (&sole_binders, &ambiguous),
+        sets,
         read,
         &outside.shadows,
         &mut evidence,
@@ -360,7 +362,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         call_navigation::collect(
             (modules, &binders),
             &imports,
-            (&resolved.targets, &ambiguous),
+            (targets, &ambiguous),
             &index,
             request.resolver.code_index,
             &symbols.records,
@@ -372,7 +374,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let http_get_routes = if prepared.navigation && read {
         http_routes::collect(
             modules,
-            (&imports, &resolved.targets),
+            (&imports, targets),
             &symbols.records,
             &written,
             &mut evidence,
@@ -444,19 +446,18 @@ struct Symbols<'a> {
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
 fn declarations<'a>(
     (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
-    bases: HashSet<String>,
+    plain: HashSet<String>,
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (targets, written): (&[Target], &HashSet<String>),
     (writes, lazy_314, code_index): (&class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols<'a> {
-    let kinds = declared::project(modules, binders, bounds, bases, |_, _| true);
+    let kinds = declared::project(modules, binders, bounds, plain, |_, _| true);
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
     let mut found = Vec::new();
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
-        // #1714: a class annotation reads the class namespace on 3.14, and `get_type_hints`
-        // reads it for a string annotation on every version (AD-802).
+        // String annotations can read the class namespace on every version (AD-802).
         let late = lazy_314 || class_writes::future_annotations(&module.tree);
         let lazy = late.then_some(writes);
         let scan = (&mut *evidence, &kinds, pytest.as_ref());

@@ -372,9 +372,9 @@ fn namespace(expr: &Expr) -> bool {
             _ => false,
         },
         Expr::Attribute(node) => match Identifier::as_str(&node.attr) {
-            "__dict__" | "__annotations__" | "__dataclass_fields__" => true,
-            "modules" => {
-                matches!(&*node.value, Expr::Name(name) if Name::as_str(&name.id) == "sys")
+            // A function exposes its module, and an alias can hide the receiver of sys.modules.
+            "__dict__" | "__annotations__" | "__dataclass_fields__" | "__globals__" | "modules" => {
+                true
             }
             _ => namespace(&node.value),
         },

@@ -26,10 +26,182 @@ fn annotation_held(version: &str, source: &str, use_site: &str, extra: &[(&str, 
         &Tree::new(&files),
         (&["src"], "app"),
         false,
-        (version, &["abc", "enum", "typing"]),
+        (
+            version,
+            &[
+                "abc",
+                "contextvars",
+                "dataclasses",
+                "decimal",
+                "enum",
+                "logging",
+                "os",
+                "typing",
+            ],
+        ),
     );
     survey.constructs.iter().any(|row| matches!(row.payload(),
         ConstructFact::UnseenForm(data) if data.owner == "app.page" && data.construct == "any_annotation"))
+}
+
+#[test]
+fn only_the_verified_dataclass_factory_preserves_the_annotation_class() {
+    let source =
+        "from dataclasses import dataclass as dc\n@dc(frozen=True)\nclass Value:\n    x: int\n";
+    assert!(!annotation_held("3.11.0", source, "Value | None", &[]));
+    let bare = "from dataclasses import dataclass\n@dataclass\nclass Value:\n    x: str = 'a'\n";
+    assert!(!annotation_held("3.11.0", bare, "Value", &[]));
+    let eager = source.replace("x: int", "x: int | None");
+    let deferred = format!("from __future__ import annotations\n{eager}");
+    assert!(!annotation_held("3.11.0", &eager, "Value", &[]));
+    assert!(annotation_held(
+        "3.11.0",
+        &eager.replace("int | None", "missing | None"),
+        "Value",
+        &[]
+    ));
+    assert!(!annotation_held("3.11.0", &deferred, "Value", &[]));
+    assert!(annotation_held("3.14.0", source, "Value", &[]));
+    for (path, text) in [
+        (
+            "src/dataclasses.py",
+            "def dataclass(**kw): return lambda cls: Any\n",
+        ),
+        (
+            "src/dataclasses/__init__.py",
+            "def dataclass(**kw): return lambda cls: Any\n",
+        ),
+        (
+            "src/app/change.py",
+            "import dataclasses as d\nd.dataclass = replacement\n",
+        ),
+        (
+            "src/app/change.py",
+            "import dataclasses as d\nd._process_class = replacement\n",
+        ),
+        (
+            "src/app/change.py",
+            "import sys\nsys.modules['dataclasses'] = fake\n",
+        ),
+        (
+            "src/app/change.py",
+            "import sys as s\ns.modules['dataclasses'] = fake\n",
+        ),
+        ("src/app/change.py", "import dataclasses as d\nreplace(d)\n"),
+        (
+            "src/app/change.py",
+            "from dataclasses import fields\nfields.__globals__['_process_class'] = fake\n",
+        ),
+        (
+            "src/app/change.py",
+            "import app.types as t\nt.Value = Any\n",
+        ),
+    ] {
+        assert!(
+            annotation_held("3.11.0", source, "Value", &[(path, text)]),
+            "{text}"
+        );
+    }
+    for definition in [
+        "dc = replace\n@dc(frozen=True)\nclass Value: pass",
+        "expose(dc)\n@dc(frozen=True)\nclass Value: pass",
+        "dc().__globals__['_process_class'] = replace\n@dc(frozen=True)\nclass Value: pass",
+        "@dc(replace)\nclass Value: pass",
+        "@dc(frozen=flag)\nclass Value: pass",
+        "@dc(**kw)\nclass Value: pass",
+        "@replace\n@dc(frozen=True)\nclass Value: pass",
+        "@dc(frozen=True)\nclass Value(Base): pass",
+        "@dc(frozen=True)\nclass Value(metaclass=Meta): pass",
+        "@dc(frozen=True)\nclass Value:\n    def __class_getitem__(cls, key): return Any",
+        "@dc(frozen=True)\nclass Value:\n    x: (__class_getitem__ := lambda cls, key: Any)",
+        "@dc(frozen=True)\nclass Value:\n    x: locals().update(__class_getitem__=lambda cls, key: Any)",
+        "@dc(frozen=True)\nclass Value: pass\nValue.__class_getitem__ = lambda key: Any",
+        "@dc(frozen=True)\nclass Value: pass\nValue = Any",
+    ] {
+        let provider = format!("from dataclasses import dataclass as dc\n{definition}\n");
+        assert!(
+            annotation_held("3.11.0", &provider, "Value[int]", &[]),
+            "{definition}"
+        );
+    }
+}
+
+#[test]
+fn standard_annotations_need_a_verified_result() {
+    for source in [
+        "from dataclasses import dataclass as dc\n@dc(frozen=True, slots=True)\nclass Value:\n    x: int | None",
+        "from enum import StrEnum, unique\n@unique\nclass Value(StrEnum):\n    A = 'a'",
+        "from enum import IntEnum\nclass Value(IntEnum):\n    A = 1",
+        "from typing import TypedDict\nclass Value(TypedDict, total=False):\n    key: int",
+        "from typing import Protocol, runtime_checkable\n@runtime_checkable\nclass Value(Protocol): pass",
+        "from typing import TypeVar\nValue = TypeVar('Value')",
+        "from typing import Literal\nValue = Literal['Any', 'other']",
+        "from typing import Annotated\nValue = Annotated[list[int], 'Any']",
+        "from typing import Callable\nValue = Callable[[int], tuple[str, ...]]",
+        "from decimal import Decimal as Value",
+        "from os import PathLike as Value",
+        "from logging import LogRecord as Value",
+        "from contextvars import Token as Value",
+    ] {
+        for version in ["3.11.0", "3.12.0", "3.13.0"] {
+            assert!(!annotation_held(version, source, "Value | None", &[]), "{source} {version}");
+        }
+        assert!(annotation_held("3.14.0", source, "Value", &[]), "{source}");
+    }
+}
+
+#[test]
+fn unverified_standard_results_keep_the_importer_hold() {
+    for source in [
+        concat!("from typing import Any\nfrom dataclasses import dataclass\n",
+            "class Meta(type):\n    def __new__(m,n,b,d):\n",
+            "        return Any if '__slots__' in d else super().__new__(m,n,b,d)\n",
+            "@dataclass(slots=True)\nclass Value(metaclass=Meta):\n    x: int"),
+        "from dataclasses import dataclass\n@dataclass(slots=True)\nclass Value(Base): pass",
+        "from typing import TypedDict, Any\nclass Value(TypedDict):\n    x: Any",
+        "from typing import TypeVar, Any\nValue = TypeVar('Value', int, Any)",
+        "from typing import TypeVar, Any\nValue = TypeVar('Value', default=Any)",
+        "from typing import Annotated, Any\nValue = Annotated[list[Any], 'tag']",
+        "from typing import Callable, Any\nValue = Callable[[Any], int]",
+        "from typing import Any\nlist = lambda: Any\nValue = list[int]",
+        "from enum import Enum\n@replace\nclass Value(Enum): pass",
+        "from enum import Enum, unique\n@unique(replace)\nclass Value(Enum): pass",
+        "from typing import Protocol, runtime_checkable\n@runtime_checkable(replace)\nclass Value(Protocol): pass",
+        "from typing_extensions import TypedDict\nclass Value(TypedDict):\n    x: int",
+    ] {
+        assert!(annotation_held("3.11.0", source, "Value", &[]), "{source}");
+    }
+    let decimal = "from decimal import Decimal as Value";
+    for (path, code) in [
+        ("src/decimal.py", "from typing import Any as Decimal"),
+        ("src/app/change.py", "import decimal as d\nexpose(d)"),
+        (
+            "src/app/change.py",
+            "import decimal as d\nfrom typing import Any\nd.Decimal = Any",
+        ),
+        (
+            "src/app/change.py",
+            "import sys\nsys.modules['decimal'] = fake",
+        ),
+    ] {
+        assert!(annotation_held("3.11.0", decimal, "Value", &[(path, code)]));
+    }
+}
+
+#[test]
+fn an_imported_alias_cannot_hide_a_project_operator() {
+    let meta = concat!(
+        "from typing import Any, Union\n",
+        "class M(type):\n",
+        "    def __or__(cls, key): return Any\n",
+        "    def __ror__(cls, key): return Any\n",
+        "class C(metaclass=M): pass\n",
+        "class Container:\n    def __class_getitem__(cls, key): return Any\n",
+    );
+    for expr in ["Container[int]", "C | int", "Union[C] | int", "int | C"] {
+        let provider = format!("{meta}Value = {expr}\n");
+        assert!(annotation_held("3.11.0", &provider, "Value", &[]), "{expr}");
+    }
 }
 
 #[test]
