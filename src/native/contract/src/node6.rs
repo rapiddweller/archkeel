@@ -214,13 +214,12 @@ pub(crate) enum DataType {
     },
     External {
         name: Name,
+        #[serde(deserialize_with = "crate::node6_names::external_reference")]
+        #[schemars(with = "ItemBinding")]
         reference: ItemBinding,
     },
     /// The binding of a type alias. It grants no access to the target or its members.
-    Alias {
-        name: Name,
-        binding: ItemBinding,
-    },
+    Alias { name: Name, binding: ItemBinding },
     Opaque {
         name: Name,
         #[serde(
@@ -442,7 +441,7 @@ macro_rules! node {
             pub(crate) layer: Option<Text>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Vec<Interface>")]
             pub(crate) provides: Option<Vec<Interface>>,
-            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Vec<DataType>")]
+            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::node6_names::present_types")] #[schemars(with = "Vec<DataType>")]
             pub(crate) types: Option<Vec<DataType>>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Vec<Constant>")]
             pub(crate) constants: Option<Vec<Constant>>,

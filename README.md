@@ -1,227 +1,173 @@
-# ArchKeel
+<h1><img src="docs/assets/archkeel-mark.svg" alt="" height="28" align="absmiddle"> ArchKeel</h1>
 
-<p align="center">
-  <img src="docs/assets/archkeel-hero.png" alt="ArchKeel: deterministic architecture checks. PASS, FAIL or UNKNOWN." width="100%">
-</p>
+**Architecture verification and compiler-backed code intelligence for coding agents and developers.**
+ArchKeel checks source code against your architecture contract. It shows which line crosses a boundary
+and where the evidence stops. It never claims more than it can prove.
 
-**See what your code really does. Check it against what you decided.**
+<img src="docs/assets/studio-architecture.png" alt="ArchKeel Studio Import Currents highlights workspace on a ring of components. The Inspector lists 137 inbound and 168 outbound imports." width="100%">
 
-Explore a repository in Studio. Follow an import or a call to its source line. Select **Inspect unlinked calls** to see where an invocation was found and why its target is open.
-Add an architecture contract to check which components may depend on each other.
-Developers can inspect the evidence in the browser, CI reads the exit code, and agents can query the same snapshot.
+*What depends on `workspace`, and what does it depend on? In ArchKeel’s own code,
+`application` imports from `workspace` 20 times. `workspace` imports from `model` 43 times.
+Teal lines show inbound imports. Orange lines show outbound imports.*
 
-[![CI](https://github.com/rapiddweller/archkeel/actions/workflows/ci.yml/badge.svg)](https://github.com/rapiddweller/archkeel/actions/workflows/ci.yml)
-[![ArchKeel self-check](https://img.shields.io/endpoint?url=https://rapiddweller.github.io/archkeel/self/badge.json&labelColor=141414)](https://rapiddweller.github.io/archkeel/self/index.html)
-![no LLM in the verdict](https://img.shields.io/badge/LLM%20in%20the%20verdict-none-e8805d?labelColor=141414)
-
-[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?labelColor=141414)](#claude-code)
-[![Codex plugin](https://img.shields.io/badge/Codex-plugin-8A8A8A?labelColor=141414)](#codex)
-[![MIT](https://img.shields.io/badge/license-MIT-a8a8ab?labelColor=141414)](https://github.com/rapiddweller/archkeel/blob/main/LICENSE)
-
-**See it live.** Open the [system report](https://rapiddweller.github.io/archkeel/self/index.html)
-including the [Rust core](https://rapiddweller.github.io/archkeel/self/core.html) and
-[Python shell](https://rapiddweller.github.io/archkeel/self/shell.html),
-or [browse the examples](https://rapiddweller.github.io/archkeel/showcase/index.html).
-These published reports follow `main`. The Studio pictures below come from this checkout.
-
-<img src="docs/assets/studio-architecture.png" alt="Studio shows ArchKeel’s Python shell, Rust core and TypeScript UI. The arrow from the shell to the core names their declared frame protocol." width="100%">
-
-[Try Studio](#quick-start) · [Check a contract](#check-a-contract) · [Compare CLI performance](#performance) · [Connect an agent](docs/explorer.md#connect-an-agent)
-
-## Why ArchKeel?
-
-| If you are… | Start with a question | Follow the evidence |
-| --- | --- | --- |
-| A developer | What depends on the module I am changing? | Select the module and follow an incoming import to its file and line. [Studio walkthrough](docs/explorer.md#follow-a-dependency-to-source) |
-| An architect | Does this dependency cross an agreed boundary? | Inspect the import and check the declared rule with `archkeel validate`. [Contract guide](docs/onboarding.md) |
-| A coding agent | Which source line supports this conclusion? | Query the snapshot over MCP. Follow the relation to its evidence and read the source. [Snapshot queries](docs/explorer.md#query-a-snapshot) |
-
-Read an import or call arrow from source to target. **A imports B** identifies a static
-dependency. **A calls B** identifies a call whose target the collector can prove.
-**A may call B** links a Python call site to a candidate declaration you can inspect.
-
-ArchKeel checks an architecture contract deterministically, without an LLM in the verdict.
-The contract puts checks where the team made decisions. It helps people and agents keep the structure legible.
-A false PASS is the worst error: it gives confidence without evidence.
-
-### Doors and windows
-
-A **door** is written structure, such as an import, a published name, a type or a construct.
-A rule decides its doors as PASS or FAIL when it has the required inputs.
-Import rules check literal targets in import syntax, including TypeScript `import("./store")`
-and Dart `deferred as` imports. A runtime loader API such as `importlib.import_module("app.store")`
-with a proved fixed target still fails `FIXED-RUNTIME-LOAD`.
-
-A **window** is runtime behavior that the scan cannot bound. For example, `eval(text)` is a
-trojan horse: the text can run code that the scan cannot see. Computed imports, reflection
-writes, plugins and unseen dispatch can also be windows. Under the
-[AD-2260 target](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md),
-each unapproved window is FAIL. The rebuild to this target is in progress.
-The built-in rule `WINDOWS-ACCEPTED` lists its site, cause and first action.
-A missing input, such as an unreadable file, is neither a door nor a window. It can keep a rule UNKNOWN.
-
-Resolve an open window in one of two ways:
-
-1. Add an approved contract entry. The target result says `CONDITIONAL PASS` and names the premise.
-   The entry binds the site and approved content. It survives line shifts but becomes stale when the site changes.
-2. Change the code to turn the window into a door.
-
-A `window_patterns` entry covers one operation with a typed witness. The entry records its
-author and reviewer roles, the reviewer login, a rationale and a premise ID. Set
-`ARCHKEEL_GITHUB_PR` to the PR number and sign in to the GitHub CLI. ArchKeel uses the clean
-checkout's GitHub `origin`. Include one line
-`ArchKeel-Window: <entry_digest>` per decision in the submitted review.
-
-- **Owner-controlled.** Set `ARCHKEEL_GITHUB_GOVERNANCE=owner` in the trusted scan or MCP server
-  environment. The personal repository owner or an active organization owner submits a GitHub
-  review with **Comment**. The owner can be the PR author. Branch review protection is optional.
-  The latest submitted owner review is the decision for that owner. To withdraw a decision, omit
-  its digest from the next submitted review. Submit a new review to change a decision. For an
-  organization, the verifier credential needs read access to membership (Members: read for a
-  fine-grained token). After a GitHub-attested two-parent merge, ArchKeel uses its second parent
-  as the reviewed commit. A one-parent merge can use a review submitted before integration if
-  the reviewed commit and integrated commit have the same Git tree. Scan the integration
-  commit or a descendant that GitHub can verify. Direct checks of the exact reviewed PR head
-  also work. Owner mode can find the PR for its exact integration commit. For a descendant,
-  supply the original PR number.
-- **Independent.** This is the default. GitHub must report approval for a protected PR, and an
-  eligible reviewer other than its author must approve the exact head.
-
-For an open PR, check out its exact head SHA and set `ARCHKEEL_GITHUB_PR`.
-Owner mode also accepts GitHub's current `refs/pull/<number>/merge` preview.
-GitHub must confirm the preview SHA and its parents: the current base and the reviewed head, in order.
-Without a PR number, ArchKeel looks for a unique matching PR through the preview's second parent.
-A preview cannot prove a completed merge or authorize later commits.
-Run `archkeel validate --json` on a clean, single-part checkout.
-Both modes require a GitHub submission time and an unedited review body.
-Submit a new review to change the decision. An issue comment does not count.
-After integration, verify the same premise ID on the integrated revision.
-A changed operation or contract entry needs a fresh decision.
-
-Contract edits through MCP are proposals. Review authorship comes from GitHub. Start the MCP
-server with the same environment as native validation and rescan after a review. Missing, stale,
-dismissed, or unauthorized reviews leave windows open. A verified approval never overrides a
-violation or missing evidence.
-Never hide a window to obtain PASS.
+[Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
 
 ## Quick start
 
-From a checkout of this Studio development line, use Python 3.11+, uv and the Rust toolchain:
+Try ArchKeel on this repository. Use a Git checkout of `main`, Python 3.11+,
+[uv](https://docs.astral.sh/uv/), Make, Rust with Cargo, Node.js and npm.
+Node.js builds the Studio UI. The installed analyzer does not need it.
 
-```sh
+```bash
 make core
-uv run archkeel studio .
+make studio-ui-generate
+uv sync --locked --extra mcp
+source .venv/bin/activate
+archkeel studio --system --config src/archkeel/archkeel.toml
 ```
 
-Keep the terminal open. When the repository has a root `.archkeel.json` and no root `archkeel.toml`,
-`archkeel studio .` starts in Target mode so you can inspect and author the architecture contract
-directly. Pass `--config PATH` to open a Verification scan (or `--discovery --config PATH` for
-Discovery). Select **native**, **shell** or **studio** in the browser to explore components and
-contracts, or replace `.` with the path to your own Git repository.
+Keep the terminal open. In **Explore**, select **Atlas → Currents**.
+The screenshot shows commit `a25b4ef24`. Select `workspace` on the ring to reproduce the first image at that commit.
 
-For a guided example, choose **Story** and play the MCP map request. Its module lanes follow
-the agent’s request from the MCP server into the snapshot query. Pause on a step to inspect its evidence.
-
-<img src="docs/assets/studio-story.png" alt="The final MCP story step, Return the system map, shows the call from explorer_queries.query to explorer_map._map_view and both source locations." width="100%">
-
-## Check a contract
-
-From a project with a commit, run:
+Stop Studio with Ctrl+C. Run the same system check in the terminal:
 
 ```sh
-archkeel init                         # draft a contract (Cargo workspace or Python project)
-archkeel validate --summary           # check the decisions you put in the contract
-archkeel report --output report.json  # write a JSON report (add --format markdown for Markdown)
+archkeel validate --system --config src/archkeel/archkeel.toml --summary
 ```
 
-Review the draft responsibilities and rules before using the result in CI. Verification requires a
-contract and configuration; `validate` and `report` never draft files. For coding agents, **MCP
-(`archkeel-mcp`) is the default interactive workflow** for querying snapshots, inspecting findings,
-authoring draft marker-6 contracts (`contract_revision`, `contract_read`, `contract_edit`), and
-re-verifying via `rescan()`. Use the CLI (`archkeel`) for installation, initial bootstrap
-(`archkeel init`), standalone human runs, scripting, and CI. Pass `--system` to verify all parts of
-a contract tree together, or `--target` (`archkeel studio --target` / `archkeel-mcp --target`) to
-inspect and author the declared contract tree without collecting source. Edits write draft intent
-(`authorized: false`) and never auto-approve observed dependencies. The
-[onboarding guide](docs/onboarding.md) walks through a first decision, and
-[Connect an agent](docs/explorer.md#connect-an-agent) covers MCP setup, diagnostics, and the
-10-step authoring workflow.
+`--config` selects one part. `--system` includes the other parts of the contract tree.
+At commit `a25b4ef24`, this check returned `FAIL` with 248 violations. Exit code 1 means the check found violations.
 
-| Verdict | Meaning | Default exit |
+### Check your own repository
+
+In a Python project or Cargo workspace, use `archkeel init` to draft a configuration and contract.
+Review the responsibilities and allowed dependencies before you use the contract in CI.
+See the [onboarding guide](docs/onboarding.md) for a first decision.
+
+From a project root with `archkeel.toml` and a contract, run `archkeel studio` to inspect the project
+or `archkeel validate` to check it. Use `archkeel validate --summary` for a short CI log.
+To build a platform wheel for use outside this checkout, run `make build` in the ArchKeel repository.
+The wheel in `dist/` includes the native core and Studio.
+
+## How ArchKeel verifies architecture
+
+An architecture contract states which component owns each module, what it publishes and who may use it.
+Permission to use a component does not grant access to its internals.
+
+### Doors and windows
+
+| What the scan finds | Example | What to check |
 | --- | --- | --- |
-| PASS | Every required rule passes. | 0 |
-| CONDITIONAL PASS | Every required rule passes under approved premises. | 0 |
-| FAIL | At least one rule has a recorded violation. | 1 |
-| UNKNOWN | Evidence is missing for a decision. **UNKNOWN is not a pass.** | 3 |
+| **Door** — a written dependency | `from store import save` | May this component import `save` from `store`? |
+| **Window** — a runtime choice the scan cannot bound | A plugin loader takes a name from user input. | Can you make the target explicit, or does this site need approval? |
+| **Evidence gap** | The scan cannot read a required file. | Restore coverage before you rely on the result. |
 
-A refusal also exits 2. The violation baseline is retired in 5.0 ([reference](docs/reference.md#baselines)).
+An unapproved window fails `WINDOWS-ACCEPTED`. Replace the runtime choice with a written dependency
+or obtain approval for the specific operation. A verified approval names the premise the result depends on.
+It cannot cancel another violation or fill an evidence gap.
 
-### In CI
+<details>
+<summary>How to review a window on GitHub</summary>
+
+1. Add a `window_patterns` entry for one operation. Record the witness, rationale, premise ID, author and reviewer roles, and reviewer login.
+2. Check out the exact pull request head. Use a clean worktree with a GitHub `origin`.
+3. Sign in to the GitHub CLI. Set `ARCHKEEL_GITHUB_PR` to the pull request number.
+4. Include one `ArchKeel-Window: <entry_digest>` line per decision in the submitted review.
+5. Run `archkeel validate --json` and check the premise ID. Check it again after integration.
+
+**Independent review** is the default. GitHub must report approval for a protected pull request.
+An eligible reviewer other than the author must approve the exact head.
+
+**Owner review** applies to a single part. Set `ARCHKEEL_GITHUB_GOVERNANCE=owner` in the trusted
+scan or MCP environment. The repository owner or an active organization owner submits a **Comment** review.
+The owner can be the author. Organization membership requires read access.
+The latest submitted owner review replaces that owner's earlier decision.
+
+Submit a new review instead of editing the old one. An issue comment does not count.
+A changed operation or contract entry needs a fresh decision.
+Use the same environment for MCP and run `rescan` after review.
+
+</details>
+
+See the [doors and windows model](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md)
+and the [contract rules](docs/rules.md).
+
+### What do the four verdicts mean?
+
+Only `eval` in the native Rust core decides the verdict. The CLI, Studio and coding agents report it.
+When rules disagree, the first applicable row wins.
+
+| Verdict | Meaning | CLI exit |
+| --- | --- | ---: |
+| `FAIL` | At least one rule has a proven violation. | 1 |
+| `UNKNOWN` | Evidence or coverage is missing for at least one decision. | 3 |
+| `CONDITIONAL PASS` | All rules pass, but at least one depends on an approved premise. | 0 |
+| `PASS` | All rules pass in the checked scope without an approved premise. | 0 |
+
+Exit code 2 means the command could not complete or deliver its result.
+Use `archkeel validate --json` to distinguish the two verdicts that exit with 0.
+
+## ArchKeel Studio
+
+Studio reads a local SQLite snapshot for source evidence and verification results.
+**Design** reads the live contract so you can review changes before the next scan.
+
+| View | Question it answers |
+| --- | --- |
+| **Explore** | Which components depend on this one? Select a relation to inspect its evidence. |
+| **Design** | Which interfaces and dependencies does the contract allow? |
+| **Scenarios** | Which steps in a proposed call path have source evidence? |
+| **Atlas → Import Currents** | Which components send or receive the most imports? |
+| **Atlas → Code Skyline** | Which large files have runtime windows or evidence gaps? |
+| **Atlas → Code Fingerprint** | How are modules, windows and gaps distributed across owners? |
+
+### Play a scenario and inspect the evidence
+
+In **Scenarios**, open **archkeel report — Write an HTML report** (`report-html.story.json`).
+Select **Play story**, or select **Full path** and go to step 6 with **Evidence** open.
+
+<img src="docs/assets/studio-story.png" alt="Studio resolves the Python call to exchange at step 5. Step 6 is Unknown because the snapshot does not record the subprocess boundary to Rust main." width="100%">
+
+The Python call to `exchange` resolves. The snapshot also contains the definition of Rust `main`.
+That does not prove that the Python process started it. Studio marks the transition **Unknown**
+and shows the author's explanation separately.
+
+## ArchKeel MCP for coding agents
+
+Use the Model Context Protocol (MCP) to give an agent access to the code index and contract.
+After the quick start, configure your client to run this command over standard input and output
+from the checkout root:
 
 ```sh
-archkeel validate --summary
+archkeel-mcp --root . --system --config src/archkeel/archkeel.toml
 ```
 
-The summary stays within fifteen lines in a CI log. For example, running
-`archkeel validate --system --config src/archkeel/archkeel.toml --summary` in this checkout prints
-the verdict, rule counts, and top findings or gaps within that budget.
+Point the client at `.venv/bin/archkeel-mcp` if it does not use the active environment.
+Call `session_info` to check the repository, session mode and available tools.
 
-Use `--json` for machine output or `--text` for a human-readable report. By default, a pipe
-gets JSON. The Rust core decides the verdict. An LLM can propose a story or explain a result.
+| Ask the agent | MCP tools |
+| --- | --- |
+| Where is this function defined? | `code_search` finds indexed symbols. `search_code` finds text in project files. |
+| Who calls it? | Pass the definition ID and snapshot from `code_search` to `call_paths`. Check candidate steps and gaps. |
+| Which callers and tests does this change affect? | `change_impact` compares static paths on both sides of a Git change. |
+| Did the index include this directory? | `check_index_coverage` reports exclusions and missing evidence. |
+| Does the contract permit this dependency? | Use `contract_read`, then inspect `relationship_review` and `findings`. |
 
-## Performance
+**Live Studio sync:** Open **Design** on the same worktree and enable automatic refresh.
+An agent can use `contract_edit` with the current revision to write a draft. It cannot authorize the change.
+Review the edits in Studio. Call `rescan` in the live MCP session to verify the new revision.
 
-**27.93 s → 1.18 s** median time to check package ownership on **DATAMIMIC Community Edition**.
-The 5.0 development build with the Rust core ran this command **23.7× as fast** as 4.0.1.
-Both scanned the same 540 Python files, with 3,169 function and method definitions and 748 class definitions.
+See [MCP setup](docs/explorer.md#connect-an-agent) and [compiler requirements](docs/explorer.md#compiler-requirements).
 
-<img src="docs/assets/cli-validation-time.png" alt="DATAMIMIC CE median validation time: 27.93 seconds with ArchKeel 4.0.1, 1.18 seconds with the Rust-core development build." width="100%">
+## FAQ
 
-Both builds passed the ownership rule. The overall verdict was PASS in 4.0.1 and UNKNOWN in the Rust build, which reported 59 collection gaps.
-In a separate scan of the same CE source, Studio linked **3,548 call sites to 1,183 candidate declarations**.
-Each link opens the call and its possible target. [Call counts, source examples and reproduction steps](docs/performance.md)
+### How is ArchKeel different from linters or graph RAG tools?
 
-## Install
+A linter can flag a code pattern. Graph-based retrieval (Graph RAG) can find related code for a model.
+ArchKeel checks whether a dependency is allowed by a specific contract and returns a verdict for CI.
+An agent can explain the evidence. No language model decides the verdict.
 
-**Studio and MCP.** Use a checkout containing this guide. To install its CLI outside the
-checkout, run:
-
-```sh
-make build
-uv tool install dist/archkeel-*.whl
-archkeel --help
-```
-
-For a local MCP client, install the extra in the checkout with `uv sync --extra mcp`.
-Use the resulting `archkeel-mcp` executable with the snapshot and repository paths.
-See [MCP setup and queries](docs/explorer.md#connect-an-agent).
-
-**Other builds.** The [main build](https://github.com/rapiddweller/archkeel/releases/tag/main-build)
-contains a native core. Release [4.0.1](https://github.com/rapiddweller/archkeel/tree/4.0.1/docs)
-uses the earlier Python engine. Check `archkeel --help` in the installation you use.
-The main build keeps its newest 30 builds. Until 5.0.0 is on PyPI, pin an exact build with the same page:
-`uv tool install --prerelease allow --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "archkeel==<version>"`.
-`SHA256SUMS` of the release lists the digest of each kept wheel.
-
-### Claude Code
-
-```sh
-archkeel skill install claude
-```
-
-### Codex
-
-```sh
-archkeel skill install codex
-```
-
-Installing a skill writes `SKILL.md` only — it does **not** register or connect the MCP server.
-Register your pinned `archkeel-mcp` executable with `--root` and start a new client session so the
-tools load (for Codex: `codex mcp add archkeel -- /abs/path/to/archkeel-mcp --root /abs/path/to/repository`).
-See [Connect an agent](docs/explorer.md#connect-an-agent) for live, `--system`, `--target`, and
-`--snapshot` modes, diagnostic checks (`session_info`), and the 10-step authoring workflow.
-
-## Supported languages
+### What languages are supported?
 
 <!-- tiers:start -->
 ArchKeel collects source evidence for Rust, TypeScript, Python and Dart.
@@ -233,8 +179,18 @@ Unsupported or unproved cases remain UNKNOWN.
 Python and Dart can check named imports against a declared `interface_boundary`.
 <!-- tiers:end -->
 
-For coverage by rule, see [known limits](docs/known-limits.md). For contract syntax and examples,
-see [rules](docs/rules.md). For development setup and the test gate, see
-[Contributing](https://github.com/rapiddweller/archkeel/blob/main/CONTRIBUTING.md).
+The native Rust core collects evidence for all four languages. See [known limits](docs/known-limits.md).
 
-MIT © 2026 Rapiddweller Asia Co., Ltd. Maintained by [Alexander Kell](https://github.com/ake2l).
+### What does UNKNOWN mean?
+
+ArchKeel lacks evidence for a decision. For example, an empty caller list cannot establish that
+there are no callers if the index excluded a package. Check coverage and any remaining result pages.
+
+### Does TypeScript analysis need Node.js?
+
+No. ArchKeel embeds a TypeScript compiler written in Rust. Analysis needs neither Node.js nor a local
+TypeScript installation. Supply a valid `tsconfig.json`. Missing project dependencies can leave calls unresolved.
+
+[CLI reference](docs/reference.md) · [Studio walkthrough](docs/explorer.md) · [Contributing](https://github.com/rapiddweller/archkeel/blob/main/CONTRIBUTING.md)
+
+[MIT](https://github.com/rapiddweller/archkeel/blob/main/LICENSE) © 2026 Rapiddweller Asia Co., Ltd. Maintained by [Alexander Kell](https://github.com/ake2l).
