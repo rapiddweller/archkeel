@@ -27,7 +27,7 @@ def test_defaults_cover_only_the_python_inventory(release_core: Path, tmp_path: 
     hasattr(x, 'field')
     setattr(x, 'field', 1)
     delattr(x, 'field')
-    return x == ''
+    return x == 'ready'
 """
     result = verdict(release_core, project(tmp_path, "python", {PAGE: source}))
     frame = result["frame"]

@@ -261,6 +261,47 @@ fn a_comparison_does_not_read_an_assigned_value_as_its_written_operand() {
         .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
 }
 
+fn sites(source: &str) -> usize {
+    survey(source)
+        .constructs
+        .iter()
+        .filter(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_)))
+        .count()
+}
+
+#[test]
+fn an_empty_text_check_and_the_entry_guard_are_no_string_site() {
+    for source in [
+        "v = x == ''\n",
+        "v = x != b''\n",
+        "v = '' == x\n",
+        "if __name__ == '__main__': run()\n",
+        "if '__main__' != __name__: run()\n",
+    ] {
+        assert_eq!(sites(source), 0, "{source}");
+        assert!(
+            !hidden(source).contains(Construct::StringLiteralCompare.word()),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn string_driven_dispatch_stays_a_site() {
+    for source in [
+        "if mode == 'fast': a()\nelif mode == 'slow': b()\n",
+        "v = kind != 'type_a'\n",
+        "v = x == '' or x == 'ready'\n",
+        "v = x < ''\n",
+        "v = x in ('', 'a')\n",
+        "v = mode == '__main__'\n",
+        "v = __name__ == 'other'\n",
+        "v = __name__ == ''.join(p) or __name__ == 'a'\n",
+    ] {
+        assert!(sites(source) >= 1, "{source}");
+    }
+}
+
 #[test]
 fn a_site_that_a_record_states_is_no_hidden_form_and_a_clean_module_has_no_gap() {
     for source in [

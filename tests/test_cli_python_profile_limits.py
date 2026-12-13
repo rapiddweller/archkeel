@@ -316,6 +316,10 @@ def test_vars_call_is_proven_or_left_unknown(
         ("value = item in {'ready': 1}\n", "FAIL"),
         ("value = 'ready' in tokens\n", "FAIL"),
         ("value = item < ''\n", "FAIL"),
+        ("value = item == ''\n", "PASS"),
+        ("value = b'' != item\n", "PASS"),
+        ("value = item == '' or item == 'ready'\n", "FAIL"),
+        ("value = item in ('', 'ready')\n", "FAIL"),
         ("value = item is not 'done'\n", "FAIL"),
         ("value = item is State.READY\n", "UNKNOWN"),
         ("value = item is None\n", "PASS"),
@@ -326,7 +330,11 @@ def test_vars_call_is_proven_or_left_unknown(
         ("READY = 'ready'\nvalue = item is READY\n", "UNKNOWN"),
         ("match item:\n    case {'id': value}: pass\n", "FAIL"),
         ("match item:\n    case {b'id': value}: pass\n", "FAIL"),
-        ("if __name__ == '__main__': run()\n", "FAIL"),
+        ("if __name__ == '__main__': run()\n", "PASS"),
+        ("if '__main__' != __name__: run()\n", "PASS"),
+        ("if __name__ == 'other': run()\n", "FAIL"),
+        ("if mode == '__main__': run()\n", "FAIL"),
+        ("if mode == 'fast': a()\nelif mode == 'slow': b()\n", "FAIL"),
     ],
 )
 def test_literal_comparison_is_proven_or_left_unknown(
