@@ -84,7 +84,7 @@ def test_a_release_collector_panic_fails_the_whole_run(
     """
     cargo = _cargo()
     copy_native(tmp_path)
-    native = tmp_path / "native"
+    native = tmp_path / "src/native"
     library = native / "typescript/src/lib.rs"
     source = library.read_text(encoding="utf-8")
     body = "    let (facts, pending) = collect::gather(request, provenance, true);"

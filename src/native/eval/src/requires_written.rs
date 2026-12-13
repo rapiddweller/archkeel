@@ -218,13 +218,24 @@ fn field_permission<'m>(
     let Some(member) = member else {
         return Permission::MissingMember;
     };
-    let mut public = bindings.iter().filter(|b| {
-        b.exposed
-            && owner_of(model, &b.module).and_then(|id| model.component_by_id(id)) == Some(provider)
+    let mut published = bindings.iter().filter(|b| {
+        owner_of(model, &b.module).and_then(|id| model.component_by_id(id)) == Some(provider)
             && published_path(provider, &b.module, Some(&b.name), false, b.exposed)
     });
-    let (Some(binding), None) = (public.next(), public.next()) else {
-        return Permission::Checked(None);
+    let binding = match (published.next(), published.next()) {
+        (Some(binding), None) if binding.exposed => binding,
+        // No resolution of this field can turn a factory-only grant into a member grant.
+        (None, _)
+            if !caller.requires().iter().flatten().any(|r| {
+                r.component() == provider.label()
+                    && r.uses()
+                        .iter()
+                        .any(|u| u.members.iter().any(|m| m == member))
+            }) =>
+        {
+            return Permission::Checked(Some(false))
+        }
+        _ => return Permission::Checked(None),
     };
     let permission = permits_written(
         model,

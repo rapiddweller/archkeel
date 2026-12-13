@@ -140,8 +140,17 @@ def test_operand_history_does_not_change_the_selected_owner(
     }
     parts = _facade_parts(("b",))
     parts[3]["public"] = ["native.app.b:Y"]
+    parts[3]["types"] = [
+        {"kind": "opaque", "name": "Y", "binding": "native.app.b:Y"},
+        {
+            "kind": "record",
+            "name": "Holder",
+            "binding": "native.app.b:Holder",
+            "fields": [{"name": "value", "type": "Y"}],
+        },
+    ]
+    parts[2]["requires"][0]["uses"] = [{"type": "Holder", "members": ["value"]}]
     parts[2]["requires"][0]["through"] = [
-        "native.app.b:Holder",
         "native.app.b:Y",
         "native.app.b:holder",
         "native.app.b:make",

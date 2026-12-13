@@ -67,8 +67,8 @@ export function useVerificationDrawerFocus(input: {
   ) => {
     if (!verificationOpen) {
       previousFocusRef.current = { element: trigger, fromMeasurements };
-      if (fromMeasurements) setMeasurementsOpen(false);
     }
+    if (fromMeasurements) setMeasurementsOpen(false);
     setVerificationVerdict(verdict);
     setVerificationOpen(true);
   }, [verificationOpen, setVerificationOpen, setVerificationVerdict]);

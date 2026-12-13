@@ -91,4 +91,19 @@ def test_the_frozen_copy_holds_the_files_that_native_includes_from_outside(tmp_p
     data = tmp_path / "schema/data.txt"
     data.parent.mkdir()
     data.write_text("data\n")
-    assert "schema/data.txt" in live_files(tmp_path)
+    for path in (
+        "src/studio/.archkeel.json",
+        "src/studio/app.ts",
+        "tools/rustc-facts/src/main.rs",
+        "src/studio/node_modules/pkg/.archkeel.json",
+        "src/native/target/lib",
+    ):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).touch()
+    files = live_files(tmp_path)
+    assert {"schema/data.txt", "src/studio/.archkeel.json", "tools/rustc-facts/src/main.rs"} <= set(
+        files
+    )
+    assert "src/studio/app.ts" not in files
+    assert "src/studio/node_modules/pkg/.archkeel.json" not in files
+    assert "src/native/target/lib" not in files

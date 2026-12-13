@@ -42,6 +42,7 @@ LISTING = [
     "--exclude-standard",
     "--",
     "src/native",
+    "src/**/.archkeel.json",
     "schema/archkeel-source-suffixes.txt",
     DRIVER,
 ]
@@ -49,16 +50,20 @@ SKIPPED = frozenset({"target", ".digests"})
 
 
 def live_files(root: Path = ROOT) -> list[str]:
-    """The files of `src/native/` and of the driver that a checkout holds: no build output."""
+    """Include the driver and all component contracts referenced by the root rules."""
     done = subprocess.run(LISTING, cwd=root, capture_output=True, check=False)
     if done.returncode == 0:
         names = [name for name in done.stdout.decode().split("\0") if name]
     else:
-        names = [
-            path.relative_to(root).as_posix()
-            for path in sorted((root / "src" / "native").rglob("*"))
-            if path.is_file()
-        ]
+        names = []
+        for base in (root / "src", root / DRIVER):
+            for directory, dirs, filenames in os.walk(base):
+                dirs[:] = [d for d in dirs if d not in SKIPPED and d != "node_modules"]
+                parent = Path(directory).relative_to(root)
+                if parent.is_relative_to("src/native") or parent.is_relative_to(DRIVER):
+                    names.extend((parent / name).as_posix() for name in filenames)
+                elif ".archkeel.json" in filenames:
+                    names.append((parent / ".archkeel.json").as_posix())
     files = {name for name in names if not SKIPPED.intersection(Path(name).parts[2:3])}
     return sorted(
         files

@@ -91,7 +91,10 @@ def test_a_window_does_not_displace_a_missing_input(release_core: Path, tmp_path
     records = [row for page in audit["pages"] for row in page]
     assert len(records) == audit["total"]
     on_rule = [row for row in records if row["rule"] == "FORBID"]
-    window, missing = on_rule
+    window, missing, unresolved = on_rule
+    assert unresolved["blocker"] == "Unresolved import"
+    assert unresolved["evidence"] == missing["evidence"]
+    assert unresolved["id"] != missing["id"]
     assert window["id"] == frame["rule_windows"]["FORBID"]["ids"][0]
     [original] = frame["windows"][WINDOWS]
     assert original["diagnosis"] == "runtime_selection"

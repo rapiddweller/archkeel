@@ -169,7 +169,7 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
                 "record",
                 ("skip",) if allow_callback else (),
                 RECORD,
-                public=(f"{RECORD}:Record", f"{RECORD}:encode_field"),
+                public=(f"{RECORD}:encode_field",),
             ),
             _exact("skip", (), SKIP, public=(f"{SKIP}:omitted", f"{SKIP}:Present", f"{SKIP}:HIT")),
             _exact(
@@ -181,6 +181,23 @@ def test_requires_keeps_evidence_for_a_serialization_hook(
             ),
             _exact("producer", ("record",), PRODUCER, public=(f"{PRODUCER}:make",)),
         )
+        parts[1]["types"] = [
+            {
+                "kind": "record",
+                "name": "Record",
+                "binding": f"{RECORD}:Record",
+                "fields": [{"name": "field", "type": {"optional": "integer"}}],
+            },
+        ]
+        for part in parts:
+            for grant in part["requires"]:
+                if grant["component"] == "record":
+                    grant["uses"] = [
+                        {
+                            "type": "Record",
+                            "members": ["field"] if part["label"] == "producer" else [],
+                        }
+                    ]
         root = repository(
             tmp_path / name,
             release_core,
