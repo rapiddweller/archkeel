@@ -24,6 +24,9 @@ use super::binders::{
     bind_handler, bind_handler_and_pattern, bind_pattern, declared, import_bindings, Bind,
 };
 use super::bound_kind::{value_kind, Kind};
+use crate::module::plain_name;
+
+const OVERLOAD: &str = "overload";
 
 /// One statement that binds a name at module scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +43,8 @@ pub(super) struct Bound {
     sites: HashMap<String, Vec<Site>>,
     /// Names that a function of the module declares `global` (a write binds the module name).
     globals: HashSet<String>,
+    /// An attribute write can replace the decorator without rebinding the module.
+    overload_writes: HashSet<String>,
     /// A star import binds names that cannot be listed.
     pub(super) opaque: bool,
     /// A top-level `__getattr__` can give any attribute.
@@ -113,10 +118,9 @@ impl Bound {
             };
             let name = match &decorator.expression {
                 Expr::Name(name) => Some((name.id.as_str(), false)),
-                Expr::Attribute(attr) if attr.attr.as_str() == "overload" => match &*attr.value {
-                    Expr::Name(base) => Some((base.id.as_str(), true)),
-                    _ => None,
-                },
+                Expr::Attribute(attr) if attr.attr.as_str() == OVERLOAD => {
+                    plain_name(&attr.value).map(|name| (name, true))
+                }
                 _ => None,
             };
             name.and_then(|key| decorators.get(&key))
@@ -163,16 +167,27 @@ impl Bound {
                             .as_ref()
                             .is_some_and(|name| name.as_str() == "typing") =>
                 {
-                    (&node.names, "overload", false)
+                    (&node.names, OVERLOAD, false)
                 }
                 _ => continue,
             };
             let start = stmt.range().start();
-            found.extend(aliases.iter().filter_map(|alias| {
-                let name = alias.asname.as_ref().unwrap_or(&alias.name).as_str();
-                (alias.name.as_str() == imported && self.sole(name, start))
-                    .then_some(((name, qualified), start))
-            }));
+            let names = aliases
+                .iter()
+                .filter(|alias| alias.name.as_str() == imported)
+                .map(|alias| alias.asname.as_ref().unwrap_or(&alias.name).as_str());
+            if qualified
+                && names
+                    .clone()
+                    .any(|name| self.overload_writes.contains(name))
+            {
+                return HashMap::new();
+            }
+            found.extend(
+                names
+                    .filter(|name| self.sole(name, start))
+                    .map(|name| ((name, qualified), start)),
+            );
         }
         found
     }
@@ -339,6 +354,9 @@ impl<'a> Visitor<'a> for Walk {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Some(receiver) = overload_write(expr) {
+            self.bound.overload_writes.insert(receiver.to_owned());
+        }
         if let Expr::Call(call) = expr {
             let name = match &*call.func {
                 Expr::Name(name) => Some(name.id.as_str()),
@@ -368,6 +386,26 @@ impl<'a> Visitor<'a> for Walk {
     }
 
     bind_handler_and_pattern!();
+}
+
+fn overload_write(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Attribute(attr)
+            if attr.ctx != ExprContext::Load && attr.attr.as_str() == OVERLOAD =>
+        {
+            plain_name(&attr.value)
+        }
+        Expr::Call(call) if super::class_writes::writer(&call.func) => {
+            let [receiver, name, ..] = call.arguments.args.as_ref() else {
+                return None;
+            };
+            if matches!(name, Expr::StringLiteral(text) if text.value.to_str() != OVERLOAD) {
+                return None;
+            }
+            plain_name(receiver)
+        }
+        _ => None,
+    }
 }
 
 impl<'a> Bind<'a> for Walk {

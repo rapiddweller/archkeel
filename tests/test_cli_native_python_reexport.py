@@ -402,6 +402,9 @@ OVERLOAD_DECLARATIONS = (
     "@overload\ndef select(value: None) -> None: ...\n"
 )
 OVERLOAD_IMPLEMENTATION = "def select(value: str | None) -> str | None:\n    return value\n"
+QUALIFIED = OVERLOAD_DECLARATIONS.replace("@overload", "@t.overload") + OVERLOAD_IMPLEMENTATION
+REPLACED = "import typing as t\nt.overload = lambda f: f\n" + QUALIFIED
+REASSIGNED = OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n"
 
 
 @pytest.mark.parametrize(
@@ -413,35 +416,25 @@ OVERLOAD_IMPLEMENTATION = "def select(value: str | None) -> str | None:\n    ret
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, False, False, "FAIL"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION, True, False, "FAIL"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION * 2, True, True, "UNKNOWN"),
-        (
-            OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n",
-            True,
-            True,
-            "UNKNOWN",
-        ),
+        (REASSIGNED, True, True, "UNKNOWN"),
         (OVERLOAD_DECLARATIONS, False, True, "UNKNOWN"),
         (OVERLOAD_DECLARATIONS, True, True, "UNKNOWN"),
         ("@overload\n@staticmethod\ndef select(value: str) -> str: ...\n", False, True, "UNKNOWN"),
-        (
-            "import typing as t\n"
-            + OVERLOAD_DECLARATIONS.replace("@overload", "@t.overload")
-            + OVERLOAD_IMPLEMENTATION,
-            False,
-            True,
-            "PASS",
-        ),
+        ("import typing as t\n" + QUALIFIED, False, True, "PASS"),
+        (REPLACED, False, True, "UNKNOWN"),
+        (REPLACED, True, True, "UNKNOWN"),
+        ("import typing as t\nsetattr(t, 'overload', f)\n" + QUALIFIED, False, True, "UNKNOWN"),
+        ("import typing as t, typing as u\nu.overload = f\n" + QUALIFIED, False, True, "UNKNOWN"),
+        ("import typing as t\ndel t.overload\n" + QUALIFIED, False, True, "UNKNOWN"),
+        ("import typing as t\nt = other\n" + QUALIFIED, False, True, "UNKNOWN"),
+        ("import typing as t\nother.overload = f\n" + QUALIFIED, False, True, "PASS"),
         (
             "overload = other\n" + OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION,
             False,
             True,
             "UNKNOWN",
         ),
-        (
-            OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION + "select = other\n",
-            False,
-            True,
-            "UNKNOWN",
-        ),
+        (REASSIGNED, False, True, "UNKNOWN"),
         (OVERLOAD_DECLARATIONS + OVERLOAD_IMPLEMENTATION * 2, False, True, "UNKNOWN"),
         (
             OVERLOAD_DECLARATIONS + "marker = 0\n" + OVERLOAD_IMPLEMENTATION,
