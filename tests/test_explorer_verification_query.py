@@ -167,7 +167,7 @@ def test_located_finding_resolves_multipart_module_element_and_refuses_ambiguous
     """Multi-part system snapshots store modules as module@["<part>","<name>"]."""
     import sqlite3
 
-    from archkeel.explorer_verification import _located_finding
+    from archkeel.explorer_finding import located_finding
 
     with sqlite3.connect(":memory:") as db:
         db.execute("CREATE TABLE element(id TEXT PRIMARY KEY, name TEXT, kind TEXT)")
@@ -180,7 +180,7 @@ def test_located_finding_resolves_multipart_module_element_and_refuses_ambiguous
                 ('module@["part_b","shared.mod"]', "shared.mod", "module"),
             ],
         )
-        unique = _located_finding(
+        unique = located_finding(
             db,
             {"source": "archkeel.cli", "source_component": "cli", "target_component": None},
         )
@@ -189,7 +189,7 @@ def test_located_finding_resolves_multipart_module_element_and_refuses_ambiguous
         assert unique["source_element"] == 'component@["shell","cli"]'
 
         # Negative control: ambiguous module name across two parts never guesses.
-        ambiguous = _located_finding(
+        ambiguous = located_finding(
             db,
             {"source": "shared.mod", "source_component": None, "target_component": None},
         )

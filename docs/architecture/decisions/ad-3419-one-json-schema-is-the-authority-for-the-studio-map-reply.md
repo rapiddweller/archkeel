@@ -19,8 +19,8 @@ and `total` was `null` where Python typed `int`.
 1. `schema/studio-map-page.schema.json` (JSON Schema draft-07) is the one authority for the reply. A key in
    `required` is always present. A type that names `null` can be null. A key outside `required` can be absent.
    An object is closed: a key that no property names is refused. The schema is committed, like the frame schema.
-2. The Python `TypedDict`s `_MapNode` and `_ScopedEdge` stay as typed code. A test equates their declared keys and
-   required keys with the schema. A projection at the page boundary (`_published`) keeps only the declared keys of
+2. The Python `TypedDict`s `MapNode` and `ScopedEdge` stay as typed code. A test equates their declared keys and
+   required keys with the schema. A projection at the page boundary (`publish_fields`) keeps only the declared keys of
    a structural node and of an edge.
 3. A test checks real replies (components, modules, hierarchy with symbols, requires and call edges) against the
    schema, and rejects mutated replies.

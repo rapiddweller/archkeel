@@ -168,7 +168,7 @@ def _has_elements(
     return present
 
 
-def _with_source_references(db: sqlite3.Connection, row: Row) -> Row:
+def with_source_references(db: sqlite3.Connection, row: Row) -> Row:
     """Only the index of the selected snapshot can publish source references."""
     result = dict(row)
     result.pop("source_references", None)
@@ -183,7 +183,7 @@ def _with_source_references(db: sqlite3.Connection, row: Row) -> Row:
     return result
 
 
-def _located_finding(
+def located_finding(
     db: sqlite3.Connection,
     finding: object,
     cache: dict[tuple[str, str], str | None] | None = None,
@@ -196,7 +196,7 @@ def _located_finding(
     if not isinstance(finding, dict):
         return finding
     has_elements = _has_elements(db, cache)
-    return _with_source_references(db, finding) | {
+    return with_source_references(db, finding) | {
         "source_element": _element(db, "component", finding.get("source_component"), cache)
         if has_elements
         else None,
@@ -322,7 +322,7 @@ def present_finding(
     """Strip internal index keys and attach snapshot element links via the shared projection."""
     cleaned = {key: value for key, value in item.items() if key != "components"}
     if "source" in cleaned:
-        located = _located_finding(db, cleaned, cache)
+        located = located_finding(db, cleaned, cache)
         if isinstance(located, dict):
             return located
     return cleaned
@@ -421,16 +421,19 @@ def bound_holds(holds: object, budget: int) -> tuple[tuple[object, ...], int, bo
 _HEX = frozenset("0123456789abcdef")
 
 
-def _is_sha256_text(value: object) -> bool:
+def is_sha256_text(value: object) -> bool:
+    """Check whether the value is a SHA-256 digest in hexadecimal."""
     return isinstance(value, str) and len(value) == 64 and all(ch in _HEX for ch in value)
 
 
-def _cursor_scope(snapshot: str, *parts: object) -> str:
+def cursor_scope(snapshot: str, *parts: object) -> str:
+    """Build the cursor scope for a snapshot and query."""
     payload = json.dumps([snapshot, *parts], separators=(",", ":")).encode()
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
-def _parse_cursor(cursor: str, scope: str, total: int, label: str) -> int:
+def parse_cursor(cursor: str, scope: str, total: int, label: str) -> int:
+    """Read an offset from a cursor for the expected scope."""
     if not cursor:
         return 0
     head, sep, tail = cursor.partition(":")
@@ -466,11 +469,13 @@ def _finding_binding_matches(site: Row, f_obs: str, exact_site: bool) -> bool:
     return exact_site and target_mod == f_mod and binding == f"{f_mod}:{type_name}"
 
 
-def _str_list(value: object) -> list[str]:
+def str_list(value: object) -> list[str]:
+    """Select the strings from a list."""
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
-def _dict_list(value: object) -> list[Row]:
+def dict_list(value: object) -> list[Row]:
+    """Select the records from a list."""
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 

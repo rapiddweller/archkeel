@@ -7,50 +7,51 @@ import sqlite3
 from pathlib import PurePosixPath
 
 from .explorer_hierarchy import (
-    _groups,
-    _module_hierarchy,
-    _scope_id,
+    hierarchy_groups,
+    module_hierarchy,
+    scope_id,
 )
-from .explorer_layers import _layer_cards, _scope_order
+from .explorer_layers import layer_cards, scope_order
 from .explorer_map_nodes import (
-    _display_group,
-    _map_node,
-    _MapLayout,
-    _MapNode,
-    _MapView,
-    _structural_kind,
-    _StructuralKind,
+    MapLayout,
+    MapNode,
+    MapView,
+    StructuralKind,
+    display_group,
+    map_node,
+    structural_kind,
 )
 
 
-def _map_layout(
-    db: sqlite3.Connection, parent: str, view: _MapView, orders: dict[str, list[str]]
-) -> tuple[_MapLayout, list[tuple[str, str]]]:
+def map_layout(
+    db: sqlite3.Connection, parent: str, view: MapView, orders: dict[str, list[str]]
+) -> tuple[MapLayout, list[tuple[str, str]]]:
+    """Read the layout for a map scope."""
     scope = db.execute("SELECT kind FROM element WHERE id=?", (parent,)).fetchone()
-    scope_kind = _structural_kind(scope[0]) if scope is not None else None
+    scope_kind = structural_kind(scope[0]) if scope is not None else None
     has_parts = db.execute(
         "SELECT 1 FROM element WHERE parent='system' AND kind='part' LIMIT 1"
     ).fetchone()
-    layer_scope = view in {_MapView.HIERARCHY, _MapView.CONTENTS} and parent.startswith(
+    layer_scope = view in {MapView.HIERARCHY, MapView.CONTENTS} and parent.startswith(
         ('["layer","part:', '["layer","system",')
     )
     if not layer_scope and (
-        view in {_MapView.HIERARCHY, _MapView.CONTENTS}
+        view in {MapView.HIERARCHY, MapView.CONTENTS}
         and parent.startswith("[")
-        or view is _MapView.HIERARCHY
+        or view is MapView.HIERARCHY
         and not has_parts
-        and (scope is None or scope_kind is _StructuralKind.COMPONENT)
-        or view is _MapView.CONTENTS
+        and (scope is None or scope_kind is StructuralKind.COMPONENT)
+        or view is MapView.CONTENTS
         and scope is not None
-        and scope_kind is _StructuralKind.COMPONENT
+        and scope_kind is StructuralKind.COMPONENT
         and _dense_multi_package_component(db, parent)
     ):
-        return _module_hierarchy(db, parent, view=view)
+        return module_hierarchy(db, parent, view=view)
     if parent != "system" and scope is None and not layer_scope:
         raise ValueError("unknown map parent")
     module_total, overview = None, False
     params: tuple[object, ...] = (parent,)
-    if view is _MapView.MODULES and (scope is None or scope_kind is _StructuralKind.COMPONENT):
+    if view is MapView.MODULES and (scope is None or scope_kind is StructuralKind.COMPONENT):
         base = (
             "WITH RECURSIVE scope(id) AS (SELECT ? UNION SELECT element.id FROM element "
             "JOIN scope ON element.parent=scope.id WHERE element.kind='component') "
@@ -63,7 +64,7 @@ def _map_layout(
             base = "SELECT id,body FROM element WHERE parent=? AND kind IN ('component','module')"
             overview = True
     elif layer_scope:
-        _, owner, layer = _scope_id(db, parent)
+        _, owner, layer = scope_id(db, parent)
         base = (
             "SELECT id,body FROM element WHERE parent=? AND kind='component' "
             "AND json_extract(body,'$.layer')=?"
@@ -81,20 +82,20 @@ def _map_layout(
                 base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
             else:
                 base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
-        elif scope is not None and scope_kind is _StructuralKind.PART:
+        elif scope is not None and scope_kind is StructuralKind.PART:
             base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
-        elif view is not _MapView.CONTENTS and (
-            scope is None or scope_kind is _StructuralKind.COMPONENT
+        elif view is not MapView.CONTENTS and (
+            scope is None or scope_kind is StructuralKind.COMPONENT
         ):
             base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
             if not db.execute(base + " LIMIT 1", params).fetchone():
                 base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
         else:
             base = "SELECT id,body FROM element WHERE parent=?"
-    items = [_map_node(row[1]) for row in db.execute(base + " ORDER BY id", params)]
+    items = [map_node(row[1]) for row in db.execute(base + " ORDER BY id", params)]
     aliases: list[tuple[str, str]] = []
     if layer_scope:
-        order = _scope_order(db, owner, orders)
+        order = scope_order(db, owner, orders)
         if not items and layer not in order:
             raise ValueError("unknown map parent")
         for item in items:
@@ -102,10 +103,10 @@ def _map_layout(
             item["layer_group"] = parent
             if layer in order:
                 item["layer_rank"] = order.index(layer)
-    elif view is _MapView.HIERARCHY and scope is not None and scope_kind is _StructuralKind.PART:
-        items, aliases = _layer_cards(db, orders, parent, items)
-    if view in {_MapView.COMPONENTS, _MapView.MODULES, _MapView.CONTENTS} and not layer_scope:
-        groups = _groups(db, parent, items, orders)
+    elif view is MapView.HIERARCHY and scope is not None and scope_kind is StructuralKind.PART:
+        items, aliases = layer_cards(db, orders, parent, items)
+    if view in {MapView.COMPONENTS, MapView.MODULES, MapView.CONTENTS} and not layer_scope:
+        groups = hierarchy_groups(db, parent, items, orders)
     else:
         groups = []
     return {
@@ -133,13 +134,14 @@ def _dense_multi_package_component(db: sqlite3.Connection, parent: str) -> bool:
     return len({PurePosixPath(r[0]).parent for r in rows if isinstance(r[0], str)}) >= 2
 
 
-def _visible(items: list[_MapNode], groups: list[_MapNode]) -> list[str]:
-    return [item["id"] for item in [*items, *groups] if not _display_group(item)]
+def _visible(items: list[MapNode], groups: list[MapNode]) -> list[str]:
+    return [item["id"] for item in [*items, *groups] if not display_group(item)]
 
 
-def _focus_projection(
-    layout: _MapLayout, aliases: list[tuple[str, str]], focus: str
+def focus_projection(
+    layout: MapLayout, aliases: list[tuple[str, str]], focus: str
 ) -> tuple[list[str], list[tuple[str, str]]]:
+    """Select the visible nodes and aliases for a focus."""
     items, groups = layout["items"], layout["groups"]
     visible = _visible(items, groups)
     if not focus:

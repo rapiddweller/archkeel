@@ -15,7 +15,7 @@ from .cli.core_schema import frame_variants
 from .explorer.snapshot.store import open_snapshot
 from .explorer_records import ArtifactKind, read_artifact
 from .explorer_source import Row
-from .explorer_verdict import ANSWER_BYTES, _has_table
+from .explorer_verdict import ANSWER_BYTES, has_table
 from .explorer_verification import VerificationProjectionCache
 
 _EXAMPLES = 5
@@ -55,7 +55,7 @@ def _streams(coverage: object) -> dict[str | None, Row] | None:
 
 def _published(path: Path, cache: VerificationProjectionCache) -> _Published | str:
     with open_snapshot(path) as db:
-        if read_artifact(db)["kind"] != ArtifactKind.VERIFICATION or not _has_table(db, "frame"):
+        if read_artifact(db)["kind"] != ArtifactKind.VERIFICATION or not has_table(db, "frame"):
             return "This snapshot has no verification frame."
         result, _, _ = cache.get_or_load(path, db)
     if not result or result.get("mode") != ArtifactKind.VERIFICATION:

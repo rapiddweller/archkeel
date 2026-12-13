@@ -14,36 +14,36 @@ from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_call_paths import code_projection, store_inventory
 from .explorer_compare import store_definition_digests
-from .explorer_elements import _elements, _symbols
+from .explorer_elements import store_elements, store_symbols
 from .explorer_files import store_files
-from .explorer_finding import _dict_list, _is_sha256_text
-from .explorer_hierarchy import _element_status, _ElementStatus
+from .explorer_finding import dict_list, is_sha256_text
+from .explorer_hierarchy import ElementStatus, read_element_status
 from .explorer_map import (
-    _SYSTEM_SCOPE,
+    SYSTEM_SCOPE,
     MapScopePages,
-    _aggregate_relations,
-    _call_scope,
-    _decorate_elements,
-    _map_project,
-    _map_search,
-    _map_view,
+    aggregate_relations,
+    call_scope,
+    decorate_elements,
+    map_project,
+    map_search,
+    map_view,
 )
 from .explorer_proposals import proposals
 from .explorer_records import (
     ArtifactKind,
-    _containing_module,
-    _coverage,
-    _identity,
-    _story_step,
-    _target_metadata,
-    _target_overview,
-    _unmeasured_nodes,
+    containing_module,
     read_artifact,
+    snapshot_identity,
+    store_coverage,
+    store_target_metadata,
+    story_step,
+    target_overview,
+    unmeasured_nodes,
 )
 from .explorer_records import (
     ContractRevision as ContractRevision,
 )
-from .explorer_relation_publish import _relations
+from .explorer_relation_publish import store_relations
 from .explorer_review import _relationship_review
 from .explorer_source import (
     _Direction,
@@ -54,12 +54,20 @@ from .explorer_source import (
     _text,
     location_reference,
 )
-from .explorer_verdict import VerdictRows, _findings, _rules, _store, _unknowns, _verdict, _verify
+from .explorer_verdict import (
+    VerdictRows,
+    read_findings,
+    read_rules,
+    read_unknowns,
+    read_verdict,
+    store_verdict,
+    verify_snapshot,
+)
 from .explorer_verification import (
     VerificationProjectionCache,
-    _findings_grouped,
-    _verification,
-    _windows,
+    grouped_findings,
+    read_verification,
+    read_windows,
 )
 
 _SCHEMA = (
@@ -101,11 +109,11 @@ _Answer = Callable[
     [sqlite3.Connection, Path, Row, str, SnapshotIdentity | None, Mapping[str, str] | None], Row
 ]
 _ANSWERS: Mapping[_Operation, _Answer] = {
-    _Operation.VERDICT: _verdict,
-    _Operation.VERIFY: _verify,
-    _Operation.FINDINGS: _findings,
-    _Operation.UNKNOWNS: _unknowns,
-    _Operation.RULES: _rules,
+    _Operation.VERDICT: read_verdict,
+    _Operation.VERIFY: verify_snapshot,
+    _Operation.FINDINGS: read_findings,
+    _Operation.UNKNOWNS: read_unknowns,
+    _Operation.RULES: read_rules,
 }
 
 
@@ -127,12 +135,14 @@ def populate(
     for statement in _SCHEMA:
         connection.execute(statement)
     if contract_revision is None:
-        _store(connection, verdict)
-        _coverage(connection, topology, root)
+        store_verdict(connection, verdict)
+        store_coverage(connection, topology, root)
     else:
         if verdict is not None:
             raise ValueError("a target artifact cannot contain a verdict")
-        _target_metadata(connection, root, contract_revision, target_rules, target_declarations)
+        store_target_metadata(
+            connection, root, contract_revision, target_rules, target_declarations
+        )
         connection.execute("CREATE TABLE declared_layers(body TEXT NOT NULL)")
         connection.executemany(
             "INSERT INTO declared_layers VALUES (?)", ((json.dumps(row),) for row in target_layers)
@@ -142,7 +152,7 @@ def populate(
     def reference(name: str, line: int) -> str:
         if name not in digests:
             cached = file_digests.get(name) if file_digests is not None else None
-            if _is_sha256_text(cached):
+            if is_sha256_text(cached):
                 # Reuse the fingerprint digest instead of re-reading disk.
                 digests[name] = cached
             else:
@@ -168,14 +178,16 @@ def populate(
     if verdict:
         # A compiler-selected field may have no import relation at its source.
         for access in verdict.access_conformance:
-            for loc in _dict_list(access.get("locations")):
+            for loc in dict_list(access.get("locations")):
                 if (
                     isinstance(path := loc.get("path"), str)
                     and type(line := loc.get("line")) is int
                 ):
                     reference(path, line)
-    _elements(topology, element, reference)
-    _relations(connection, topology, _symbols(connection, topology, element, reference), reference)
+    store_elements(topology, element, reference)
+    store_relations(
+        connection, topology, store_symbols(connection, topology, element, reference), reference
+    )
     if topology.get("code_index"):
         store_inventory(connection)
         store_files(connection, topology, file_digests)
@@ -184,7 +196,7 @@ def populate(
 
 def system_map_edges(db: sqlite3.Connection) -> Iterator[str]:
     """Encode the canonical system edges for the Store's publication transaction."""
-    for edge in _map_project(db, *_SYSTEM_SCOPE).edges:
+    for edge in map_project(db, *SYSTEM_SCOPE).edges:
         yield json.dumps(edge)
 
 
@@ -227,9 +239,9 @@ def query(
         if is_target and (op in _ANSWERS or op in {_Operation.WINDOWS, _Operation.VERIFICATION}):
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
         if op is _Operation.FINDINGS and _text(args, "group_by", ""):
-            return _findings_grouped(db, root, args, path.stem, current, digests)
+            return grouped_findings(db, root, args, path.stem, current, digests)
         if op is _Operation.VERIFICATION:
-            return _verification(
+            return read_verification(
                 db, root, args, path.stem, current, digests, path=path, cache=verification_cache
             )
         if op in _ANSWERS:
@@ -239,21 +251,21 @@ def query(
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
         if op is _Operation.OVERVIEW:
             result["artifact"] = artifact
-            result["identity"] = _identity(db, artifact)
+            result["identity"] = snapshot_identity(db, artifact)
             if is_target:
-                _target_overview(db, args, result)
+                target_overview(db, args, result)
         if op is _Operation.CONTAINING_MODULE:
-            return result | {"module": _containing_module(db, _text(args, "parent"))}
+            return result | {"module": containing_module(db, _text(args, "parent"))}
         if op is _Operation.WINDOWS:
-            return _windows(db, root, args, result, current, digests)
+            return read_windows(db, root, args, result, current, digests)
         if op is _Operation.MAP:
             parent = _text(args, "parent", "system")
             view = _text(args, "view", "components")
             focus = _text(args, "focus", "")
             stored = None
-            if (parent, view, focus) == _SYSTEM_SCOPE:
+            if (parent, view, focus) == SYSTEM_SCOPE:
                 stored = read_system_map(db)
-            scene = _map_view(
+            scene = map_view(
                 db,
                 path.stem,
                 parent,
@@ -290,9 +302,9 @@ def query(
         if op is _Operation.EVIDENCE:
             return result | _relation_evidence(db, args)
         if op is _Operation.STORY:
-            return result | _story_step(db, args)
+            return result | story_step(db, args)
         if op is _Operation.RELATIONS and "aggregate" in args:
-            aggregate = _aggregate_relations(
+            aggregate = aggregate_relations(
                 db,
                 _text(args, "aggregate"),
                 _text(args, "cursor", ""),
@@ -307,15 +319,15 @@ def query(
             if "id" in args:
                 where, params = "id=?", [_text(args, "id")]
             else:
-                where, params = _map_search(db, _text(args, "text"), _text(args, "parent", ""))
+                where, params = map_search(db, _text(args, "text"), _text(args, "parent", ""))
         elif op is _Operation.RELATIONS:
             direction = _text(args, "direction", "both")
             elem = _text(args, "element")
-            element_status = _element_status(db, elem)
+            element_status = read_element_status(db, elem)
             result["element_status"] = element_status.value
             if args.get("scope") == "unlinked_calls":
                 where, params = (
-                    _call_scope(db, elem) if element_status is _ElementStatus.KNOWN else ("0", [])
+                    call_scope(db, elem) if element_status is ElementStatus.KNOWN else ("0", [])
                 )
                 where = "kind='call' AND target IS NULL AND " + where
             else:
@@ -350,9 +362,9 @@ def query(
                     if isinstance(text := item.get(key), str):
                         item[display_key] = readable(text)
         else:
-            _decorate_elements(db, items)
+            decorate_elements(db, items)
             if is_target:
-                _unmeasured_nodes(items)
+                unmeasured_nodes(items)
         return result | {
             "items": items,
             "next_cursor": rows[limit - 1][0] if len(rows) > limit else None,

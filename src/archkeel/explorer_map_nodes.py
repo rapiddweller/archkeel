@@ -14,16 +14,20 @@ class _PublicName(TypedDict):
     display_name: str
 
 
-_MetricLevel = Literal["normal", "warning", "high", "critical", "unknown"]
+MetricLevel = Literal["normal", "warning", "high", "critical", "unknown"]
 
 
-class _Metric(TypedDict):
+class Metric(TypedDict):
+    """A measured count and its severity."""
+
     count: int
-    level: _MetricLevel
+    level: MetricLevel
     lower_bound: bool
 
 
-class _MapNode(TypedDict):
+class MapNode(TypedDict):
+    """A node in the projected map."""
+
     id: str
     name: str
     kind: str
@@ -41,9 +45,9 @@ class _MapNode(TypedDict):
     source: NotRequired[str | None]
     owner: NotRequired[str]
     module_count: NotRequired[int | None]
-    physical_lines: NotRequired[_Metric]
-    import_targets: NotRequired[_Metric]
-    declared_interfaces: NotRequired[_Metric]
+    physical_lines: NotRequired[Metric]
+    import_targets: NotRequired[Metric]
+    declared_interfaces: NotRequired[Metric]
     collapsed: NotRequired[bool]
     open_target: NotRequired[str]
     has_children: NotRequired[bool]
@@ -57,38 +61,43 @@ class _MapNode(TypedDict):
     languages: NotRequired[list[str]]
     language_unknown: NotRequired[bool]
     stub: NotRequired[bool]
-    context: NotRequired[list["_MapNode"]]
+    context: NotRequired[list["MapNode"]]
 
 
-class _MapLayout(TypedDict):
+class MapLayout(TypedDict):
     """Visible map nodes and their read coverage."""
 
     parent: str
     view: str
     module_overview: bool
     module_total: int | None
-    items: list[_MapNode]
-    groups: list[_MapNode]
+    items: list[MapNode]
+    groups: list[MapNode]
     total: int
     coarse: NotRequired[bool]
     scope_truncated: NotRequired[bool]
 
 
-class _MapView(StrEnum):
+class MapView(StrEnum):
+    """The available map views."""
+
     COMPONENTS = "components"
     MODULES = "modules"
     HIERARCHY = "hierarchy"
     CONTENTS = "contents"
 
 
-def _read_map_view(value: str) -> _MapView:
+def read_map_view(value: str) -> MapView:
+    """Read a map view or reject an invalid value."""
     try:
-        return _MapView(value)
+        return MapView(value)
     except ValueError:
         raise ValueError("invalid map view") from None
 
 
-class _StructuralKind(StrEnum):
+class StructuralKind(StrEnum):
+    """The structural kinds shown on the map."""
+
     SYSTEM = "system"
     PART = "part"
     COMPONENT = "component"
@@ -98,41 +107,43 @@ class _StructuralKind(StrEnum):
     FILE_GROUP = "file_group"
 
 
-def _structural_kind(value: object) -> _StructuralKind | None:
+def structural_kind(value: object) -> StructuralKind | None:
+    """Read a known structural kind."""
     if not isinstance(value, str):
         return None
     try:
-        return _StructuralKind(value)
+        return StructuralKind(value)
     except ValueError:
         # Symbol kinds belong to the published frame and pass through unchanged.
         return None
 
 
-def _published(row: Mapping[str, object], kind: type) -> dict[str, object]:
+def publish_fields(row: Mapping[str, object], kind: type) -> dict[str, object]:
     """Keep the keys that `schema/studio-map-page.schema.json` names for this row type.
 
     A stored body can carry more keys for other operations. The map reply carries only the declared
     keys of a structural node or an edge, and a test equates the declared keys of each TypedDict
     with the schema.
     """
-    if kind is _MapNode and _structural_kind(row.get("kind")) is None:
+    if kind is MapNode and structural_kind(row.get("kind")) is None:
         return dict(row)
     keep = kind.__annotations__
     kept = {key: value for key, value in row.items() if key in keep}
     if isinstance(context := kept.get("context"), list):
-        kept["context"] = [_published(node, kind) for node in context]
+        kept["context"] = [publish_fields(node, kind) for node in context]
     return kept
 
 
-def _display_group(node: _MapNode) -> bool:
-    return _structural_kind(node["kind"]) in {
-        _StructuralKind.LAYER,
-        _StructuralKind.DIRECTORY,
-        _StructuralKind.FILE_GROUP,
+def display_group(node: MapNode) -> bool:
+    """Check whether the node groups other nodes."""
+    return structural_kind(node["kind"]) in {
+        StructuralKind.LAYER,
+        StructuralKind.DIRECTORY,
+        StructuralKind.FILE_GROUP,
     }
 
 
-def _is_map_node(value: object) -> TypeGuard[_MapNode]:
+def _is_map_node(value: object) -> TypeGuard[MapNode]:
     return (
         isinstance(value, dict)
         and all(isinstance(value.get(key), str) for key in ("id", "name", "kind", "parent"))
@@ -161,10 +172,11 @@ def _is_map_node(value: object) -> TypeGuard[_MapNode]:
     )
 
 
-def _map_node(body: str) -> _MapNode:
+def map_node(body: str) -> MapNode:
+    """Read a map node from its stored JSON."""
     value: object = json.loads(body)
     if not _is_map_node(value):
         raise ValueError("invalid map node in snapshot")
-    if (kind := _structural_kind(value["kind"])) is not None:
+    if (kind := structural_kind(value["kind"])) is not None:
         value["kind"] = kind
     return value

@@ -7,7 +7,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from archkeel.explorer_verdict import _scan_premise, _unknowns
+from archkeel.explorer_verdict import _scan_premise, read_unknowns
 
 
 def _snapshot(*, frame: dict | None) -> sqlite3.Connection:
@@ -29,7 +29,7 @@ def _snapshot(*, frame: dict | None) -> sqlite3.Connection:
 
 
 def _ask(db: sqlite3.Connection) -> dict:
-    return _unknowns(db, Path("."), {}, "snapshot", None)
+    return read_unknowns(db, Path("."), {}, "snapshot", None)
 
 
 def test_the_unknowns_answer_carries_the_premise_of_the_frame() -> None:

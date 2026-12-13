@@ -16,22 +16,19 @@ from typing import Any, cast
 
 from .cli.core_topology import TargetHolds
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_finding import _cursor_scope, _parse_cursor, _with_source_references
-from .explorer_finding import _element as _element
-from .explorer_finding import _located_finding as _located_finding
-from .explorer_finding import _module_element as _module_element
-from .explorer_records import _object, _records
+from .explorer_finding import cursor_scope, located_finding, parse_cursor, with_source_references
+from .explorer_records import _records, record_object
 from .explorer_source import Row, _number, _text
 from .explorer_verdict import (
-    _NO_VERDICT,
     ANSWER_BYTES,
-    _bounded,
-    _finding_where,
-    _Freshness,
-    _freshness,
-    _has_table,
-    _stored,
-    _untrusted,
+    NO_VERDICT,
+    Freshness,
+    bounded,
+    finding_where,
+    has_table,
+    snapshot_freshness,
+    stored_verdict,
+    untrusted_text,
 )
 from .explorer_verification_projection import (
     read_target_holds,
@@ -89,7 +86,7 @@ class VerificationProjectionCache:
         return loaded
 
 
-def _verification(
+def read_verification(
     db: sqlite3.Connection,
     root: Path,
     args: Row,
@@ -110,7 +107,7 @@ def _verification(
         if cache is not None and path is not None
         else _load_verification_projection(db)
     )
-    freshness = _freshness(db, root, current, digests)
+    freshness = snapshot_freshness(db, root, current, digests)
     if published is None:
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
     row_text, _, part_text = (_text(args, "cursor", "0") or "0").partition(":")
@@ -118,7 +115,7 @@ def _verification(
     limit = _number(args, "limit", 25, 200)
     if args.get("gap_order") == "located_first" and isinstance(gaps := published.get("gaps"), list):
         published = published | {
-            "gaps": sorted(gaps, key=lambda gap: not _object(gap).get("locations"))
+            "gaps": sorted(gaps, key=lambda gap: not record_object(gap).get("locations"))
         }
     slots: list[tuple[str, str | None] | None] = list(result_slots(published))
     if holds:
@@ -127,7 +124,7 @@ def _verification(
     revision = published.get("revision")
     named = revision.get("contract_revision") if isinstance(revision, dict) else None
     identity_known = isinstance(named, str) and bool(named.strip())
-    fresh = freshness["freshness"] == _Freshness.FRESH
+    fresh = freshness["freshness"] == Freshness.FRESH
     kind = "current" if fresh and identity_known else "historical"
 
     def rows_of(slot: tuple[str, str | None] | None, count: int) -> list[Any]:
@@ -137,9 +134,9 @@ def _verification(
         found = result_rows(published, slot)[start : start + count]
         if slot in {("gaps", None), ("access_causes", None)}:
             return [
-                _with_source_references(db, row) if isinstance(row, dict) else row for row in found
+                with_source_references(db, row) if isinstance(row, dict) else row for row in found
             ]
-        return [_located_finding(db, row) for row in found] if slot == ("findings", None) else found
+        return [located_finding(db, row) for row in found] if slot == ("findings", None) else found
 
     # A row over this size is sent in parts: the text of the row is cut, not its structure, so a
     # list at any depth of the row stays whole after the parts are joined again.
@@ -187,7 +184,7 @@ def _verification(
                     if isinstance(row, dict) and isinstance(row.get("rule"), str)
                 )
             else:
-                page[name] = _object(page[name]) | {member: found}
+                page[name] = record_object(page[name]) | {member: found}
         rest = size and any(len(text) > offset + size for text in big)
         taken = start + (1 if size else rows)
         more = (holds is not None and len(holds.items) > taken) or any(
@@ -225,7 +222,7 @@ def _verification(
     while not fits(candidate) and size > 1:
         size //= 2
         candidate = answer(1, size)
-    return _bounded(candidate)
+    return bounded(candidate)
 
 
 def _window_location_ids(value: object, valid: Mapping[str, object], found: set[str]) -> None:
@@ -297,7 +294,7 @@ def _bound_aux(value: object, page_ids: set[str], budget: int) -> object:
     return {"truncated": True}
 
 
-def _windows(
+def read_windows(
     db: sqlite3.Connection,
     root: Path,
     args: Row,
@@ -306,14 +303,14 @@ def _windows(
     digests: Mapping[str, str] | None = None,
 ) -> Row:
     """Serve one byte-bounded page of published windows with only page-referenced locations."""
-    document = _object(json.loads(db.execute("SELECT document FROM frame").fetchone()[0]))
+    document = record_object(json.loads(db.execute("SELECT document FROM frame").fetchone()[0]))
     component = _text(args, "component", "")
     cursor = _text(args, "cursor", "")
     limit = _number(args, "limit", 50, 200)
     matches: list[tuple[str, Row]] = []
-    for rule, windows in _object(document.get("windows", {})).items():
+    for rule, windows in record_object(document.get("windows", {})).items():
         for window in _records(windows):
-            assignment = _object(window["component"])
+            assignment = record_object(window["component"])
             if not component or (
                 assignment.get("kind") == "assigned" and assignment.get("component_id") == component
             ):
@@ -321,9 +318,9 @@ def _windows(
                 if key > cursor:
                     matches.append((key, {"rule": rule, "window": window}))
     matches.sort(key=lambda item: item[0])
-    all_locations = _object(document.get("locations", {}))
+    all_locations = record_object(document.get("locations", {}))
     all_gaps = list(_records(document.get("collection_gaps")))
-    freshness = _freshness(db, root, current, digests)
+    freshness = snapshot_freshness(db, root, current, digests)
 
     def build_page(shown: int) -> Row:
         page_items = [item for _, item in matches[:shown]]
@@ -374,7 +371,7 @@ def _shrink_to_budget(render: Callable[[int], Row], start_shown: int) -> Row:
     return candidate
 
 
-def _findings_grouped(
+def grouped_findings(
     db: sqlite3.Connection,
     root: Path,
     args: Row,
@@ -383,14 +380,14 @@ def _findings_grouped(
     digests: Mapping[str, str] | None = None,
 ) -> Row:
     """Group canonical findings by `(consumer, provider, cause)` with bounded sample IDs."""
-    if _stored(db) is None:
-        raise ValueError(_NO_VERDICT)
+    if stored_verdict(db) is None:
+        raise ValueError(NO_VERDICT)
     group_by = _text(args, "group_by", "")
     if group_by != "pair_cause":
         raise ValueError("invalid group_by: expected '' or 'pair_cause'")
-    condition, params = _finding_where(args)
+    condition, params = finding_where(args)
     limit, cursor = _number(args, "limit", 25, 100), _text(args, "cursor", "")
-    scope = _cursor_scope(
+    scope = cursor_scope(
         snap,
         _text(args, "rule", ""),
         _text(args, "component", ""),
@@ -409,9 +406,9 @@ def _findings_grouped(
         params,
     ).fetchall()
     total_groups = len(groups)
-    offset = _parse_cursor(cursor, scope, total_groups, "findings")
+    offset = parse_cursor(cursor, scope, total_groups, "findings")
     total_findings = sum(int(row[3]) for row in groups)
-    freshness = _freshness(db, root, current, digests)
+    freshness = snapshot_freshness(db, root, current, digests)
     page_groups: list[Row] = []
     for cons, prov, cause_val, cnt, rules_json in groups[offset : offset + limit]:
         samples = db.execute(
@@ -451,17 +448,17 @@ def _findings_grouped(
             **freshness,
             "group_by": "pair_cause",
             "items": items,
-            "rationales": {rule: _untrusted(text[rule]) for rule in rules if rule in text},
+            "rationales": {rule: untrusted_text(text[rule]) for rule in rules if rule in text},
             "total": total_groups,
             "total_findings": total_findings,
             "truncated": cut,
             "next_cursor": f"{scope}:{offset + shown}" if cut and shown else None,
         }
 
-    return _bounded(_shrink_to_budget(render_page, len(page_groups)))
+    return bounded(_shrink_to_budget(render_page, len(page_groups)))
 
 
-def _scoped_gaps(
+def scoped_gaps(
     db: sqlite3.Connection,
     site_ev_ids: set[str],
     owned_modules: set[str],
@@ -469,7 +466,7 @@ def _scoped_gaps(
     consumer: str,
 ) -> list[Row]:
     """Query indexed `gap` rows matching scoped sites, modules, or components."""
-    if not _has_table(db, "gap"):
+    if not has_table(db, "gap"):
         return []
     clauses, params = list[str](), list[str]()
     if site_ev_ids:

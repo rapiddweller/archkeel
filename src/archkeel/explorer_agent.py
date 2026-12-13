@@ -13,7 +13,7 @@ from pathlib import Path
 from .cli.story_model import ask_story_model
 from .explorer.snapshot.store import open_snapshot
 from .explorer_stories import read_story, save_story
-from .explorer_story_spec import _build_spec
+from .explorer_story_spec import build_spec
 
 _TEMPLATE_LIMIT = 16 * 1024
 
@@ -180,7 +180,7 @@ def _story_spec(
             for step in prepared:
                 step.setdefault("chapter", chapters["Flow"])
     title = answer["title"]
-    return _build_spec(
+    return build_spec(
         "story-" + uuid.uuid4().hex,
         title,
         identity,

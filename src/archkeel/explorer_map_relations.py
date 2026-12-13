@@ -10,18 +10,18 @@ from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 from .cli.core_words import readable
-from .explorer_finding import _dict_list, _str_list
-from .explorer_hierarchy import _directory_chain, _range_scope, _scope_id
-from .explorer_layers import _layer_of
-from .explorer_map_nodes import _map_node, _MapLayout, _MapNode, _StructuralKind
+from .explorer_finding import dict_list, str_list
+from .explorer_hierarchy import directory_chain, range_scope, scope_id
+from .explorer_layers import layer_of
+from .explorer_map_nodes import MapLayout, MapNode, StructuralKind, map_node
 from .explorer_ownership import owned_elements
-from .explorer_records import _OPEN_MODULE, ImportResolution, import_resolution
-from .explorer_relation_publish import _RelationKind
+from .explorer_records import OPEN_MODULE, ImportResolution, import_resolution
+from .explorer_relation_publish import RelationKind
 from .explorer_review_sites import _definition_evidence
 from .explorer_source import Row, _Direction
 
 
-def _display_names(node: _MapNode) -> None:
+def _display_names(node: MapNode) -> None:
     if "display_name" not in node:
         node["display_name"] = readable(node["name"])
     public = node.get("public")
@@ -34,14 +34,14 @@ def _display_names(node: _MapNode) -> None:
         _display_names(ancestor)
 
 
-def _scope_chain(db: sqlite3.Connection, parent: str) -> list[_MapNode]:
-    narrowed = _range_scope(parent)
+def _scope_chain(db: sqlite3.Connection, parent: str) -> list[MapNode]:
+    narrowed = range_scope(parent)
     key = narrowed[0] if narrowed else parent
-    dir_nodes: list[_MapNode] = []
+    dir_nodes: list[MapNode] = []
     if key.startswith("["):
-        kind, key, name = _scope_id(db, key)
-        if kind is _StructuralKind.DIRECTORY:
-            dir_nodes = _directory_chain(db, key, name)
+        kind, key, name = scope_id(db, key)
+        if kind is StructuralKind.DIRECTORY:
+            dir_nodes = directory_chain(db, key, name)
             for node in dir_nodes:
                 _display_names(node)
     chain = []
@@ -50,7 +50,7 @@ def _scope_chain(db: sqlite3.Connection, parent: str) -> list[_MapNode]:
         row = db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()
         if row is None:
             break
-        node = _map_node(row[0])
+        node = map_node(row[0])
         _display_names(node)
         chain.append(node)
         seen.add(key)
@@ -115,8 +115,8 @@ class _RelationPresentation(TypedDict):
     drawn: bool
 
 
-class _ScopedEdge(_MapEdge, _RelationPresentation):
-    pass
+class ScopedEdge(_MapEdge, _RelationPresentation):
+    """A map relation with its scope and presentation."""
 
 
 class _RelationCounts(TypedDict):
@@ -126,26 +126,27 @@ class _RelationCounts(TypedDict):
 
 
 def _origin(edge: _MapEdge) -> _Origin:
-    if edge["kind"] in {_RelationKind.REQUIRES, _RelationKind.INTERFACE}:
+    if edge["kind"] in {RelationKind.REQUIRES, RelationKind.INTERFACE}:
         return _Origin.DECLARED
     if edge["kind"] in {
-        _RelationKind.CALL,
-        _RelationKind.SOURCE_CALL,
-        _RelationKind.IMPORT,
-        _RelationKind.IMPORT_SITE,
-        _RelationKind.INFERRED_RECEIVER,
+        RelationKind.CALL,
+        RelationKind.SOURCE_CALL,
+        RelationKind.IMPORT,
+        RelationKind.IMPORT_SITE,
+        RelationKind.INFERRED_RECEIVER,
     }:
         return _Origin.STATIC
     # The current collector records static sites. It does not record runtime traces.
     return _Origin.UNKNOWN
 
 
-def _boundary_stubs(
+def boundary_stubs(
     db: sqlite3.Connection,
-    layout: _MapLayout,
+    layout: MapLayout,
     endpoints: set[str],
     orders: dict[str, list[str]],
-) -> list[_MapNode]:
+) -> list[MapNode]:
+    """Read outside endpoints and their context for the map."""
     inside = {item["id"] for item in [*layout["items"], *layout["groups"]]} | {layout["parent"]}
     candidates = endpoints - inside
     if not candidates:
@@ -156,11 +157,11 @@ def _boundary_stubs(
         "SELECT body FROM context JOIN element USING(id)",
         (json.dumps(sorted(candidates)),),
     )
-    nodes = {node["id"]: node for node in (_map_node(body) for (body,) in rows)}
+    nodes = {node["id"]: node for node in (map_node(body) for (body,) in rows)}
     for node in list(nodes.values()):
-        if node["kind"] is not _StructuralKind.COMPONENT:
+        if node["kind"] is not StructuralKind.COMPONENT:
             continue
-        layer = _layer_of(db, orders, node["parent"], node)
+        layer = layer_of(db, orders, node["parent"], node)
         if layer is not None:
             nodes[layer["id"]] = layer
             node["layer_group"] = layer["id"]
@@ -169,12 +170,12 @@ def _boundary_stubs(
     result = []
     for key in sorted(candidates & nodes.keys()):
         stub = nodes[key].copy()
-        context: list[_MapNode] = []
+        context: list[MapNode] = []
         seen = {key}
         owner = stub.get("layer_group", stub["parent"])
         while owner in nodes and owner not in seen:
             node = nodes[owner]
-            item: _MapNode = {
+            item: MapNode = {
                 "id": node["id"],
                 "name": node["name"],
                 "kind": node["kind"],
@@ -193,9 +194,10 @@ def _boundary_stubs(
     return result
 
 
-def _classify(
+def classify_edges(
     edges: list[_MapEdge], visible: set[str], parent: str, outside: set[str]
-) -> tuple[list[_ScopedEdge], dict[_ScopeClass, _RelationCounts]]:
+) -> tuple[list[ScopedEdge], dict[_ScopeClass, _RelationCounts]]:
+    """Classify map relations and count them by scope."""
     inside = visible | {parent}
     endpoints = visible | outside
     # In a component diagram, the owner itself can provide or require a contract.
@@ -203,7 +205,7 @@ def _classify(
     show_owner = parent.startswith("component:") and any(
         key.startswith("component:") for key in visible
     )
-    classified: list[_ScopedEdge] = []
+    classified: list[ScopedEdge] = []
     counts: dict[_ScopeClass, _RelationCounts] = {
         kind: {"drawn": 0, "underlying": 0, "not_drawn": 0} for kind in _ScopeClass
     }
@@ -215,7 +217,7 @@ def _classify(
             kind = _ScopeClass.INTERNAL
         elif target in inside or target in outside:
             kind = _ScopeClass.BOUNDARY
-        elif target.partition(":")[0] == _OPEN_MODULE and import_resolution(edge["resolution"]) in {
+        elif target.partition(":")[0] == OPEN_MODULE and import_resolution(edge["resolution"]) in {
             ImportResolution.EXTERNAL,
             ImportResolution.BUILTIN,
         }:
@@ -227,11 +229,11 @@ def _classify(
             and source != target
             and (
                 source in endpoints
-                or (show_owner and source == parent and edge["kind"] is _RelationKind.REQUIRES)
+                or (show_owner and source == parent and edge["kind"] is RelationKind.REQUIRES)
             )
             and (
                 target in endpoints
-                or (show_owner and target == parent and edge["kind"] is _RelationKind.REQUIRES)
+                or (show_owner and target == parent and edge["kind"] is RelationKind.REQUIRES)
             )
         )
         classified.append({**edge, "scope_class": kind, "origin": _origin(edge), "drawn": drawn})
@@ -245,7 +247,7 @@ def _classify(
 _PLANNED_NOTE = "No sufficient definition evidence; absence of observation is not absence."
 
 
-def _scope_clauses(
+def scope_clauses(
     consumer: str,
     provider: str,
     component: str,
@@ -279,7 +281,7 @@ def _scope_clauses(
     return clauses, params
 
 
-def _collect_grants(
+def collect_grants(
     db: sqlite3.Connection,
     docs: Mapping[str, Row],
     consumer: str,
@@ -289,7 +291,7 @@ def _collect_grants(
     scope_only: bool,
 ) -> list[Row]:
     """Read scoped `requires` grants with operations, type bindings, and member uses."""
-    extra, params = _scope_clauses(
+    extra, params = scope_clauses(
         consumer,
         provider,
         component,
@@ -309,7 +311,7 @@ def _collect_grants(
             uses = next(
                 (
                     r.get("uses")
-                    for r in _dict_list(docs[src].get("requires"))
+                    for r in dict_list(docs[src].get("requires"))
                     if r.get("component") == dst
                 ),
                 None,
@@ -320,9 +322,9 @@ def _collect_grants(
                 "consumer": src,
                 "provider": dst,
                 "declaration": f"component:{src}#requires.{dst}",
-                "granted_operations": _str_list(body.get("granted_operations")),
-                "through": _str_list(body.get("through")),
-                "type_bindings": _str_list(body.get("type_bindings")),
+                "granted_operations": str_list(body.get("granted_operations")),
+                "through": str_list(body.get("through")),
+                "type_bindings": str_list(body.get("type_bindings")),
                 "uses": list(uses) if isinstance(uses, list) else [],
                 "rationale": body.get("rationale"),
                 "decided_by": body.get("decided_by"),
@@ -338,7 +340,7 @@ def _has_observed_impl(db: sqlite3.Connection, binding: str, component: str) -> 
     return _definition_evidence(db, binding, component)[0]
 
 
-def _collect_planned(
+def collect_planned(
     db: sqlite3.Connection,
     comp_bodies: Mapping[str, Row],
     docs: Mapping[str, Row],
@@ -360,8 +362,8 @@ def _collect_planned(
     for grant in grants:
         dst = str(grant.get("provider") or "")
         for gop, thr in zip(
-            _str_list(grant.get("granted_operations")),
-            _str_list(grant.get("through")),
+            str_list(grant.get("granted_operations")),
+            str_list(grant.get("through")),
             strict=False,
         ):
             iface, _, op = gop.partition(".")
@@ -372,10 +374,10 @@ def _collect_planned(
         cname = str(body.get("name") or cid.removeprefix("component:"))
         if targets and cname not in targets:
             continue
-        raw_planned = _str_list(body.get("planned_public")) or _str_list(body.get("planned"))
-        for iface_row in _dict_list(docs.get(cname, {}).get("provides")):
+        raw_planned = str_list(body.get("planned_public")) or str_list(body.get("planned"))
+        for iface_row in dict_list(docs.get(cname, {}).get("provides")):
             iid = str(iface_row.get("id") or "")
-            for op_row in _dict_list(iface_row.get("operations")):
+            for op_row in dict_list(iface_row.get("operations")):
                 if op_row.get("lifecycle") == "planned":
                     bind = str(op_row.get("binding") or f"{cname}.{iid}:{op_row.get('name')}")
                     op_names[(cname, bind)] = (iid, str(op_row.get("name") or ""))
@@ -412,7 +414,7 @@ def _collect_planned(
     for grant in grants:
         if grant.get("lifecycle") != "planned":
             continue
-        bind = ",".join(_str_list(grant.get("through"))) or str(grant["declaration"])
+        bind = ",".join(str_list(grant.get("through"))) or str(grant["declaration"])
         if (str(grant["provider"]), bind) in seen:
             continue
         seen.add((str(grant["provider"]), bind))
@@ -422,7 +424,7 @@ def _collect_planned(
                 "consumer": grant["consumer"],
                 "provider": grant["provider"],
                 "interface": None,
-                "operation": ",".join(_str_list(grant.get("granted_operations"))) or None,
+                "operation": ",".join(str_list(grant.get("granted_operations"))) or None,
                 "binding": bind,
                 "declaration": grant["declaration"],
                 "lifecycle": "planned",
@@ -435,7 +437,7 @@ def _collect_planned(
     return planned
 
 
-def _component_boundary(
+def component_boundary(
     db: sqlite3.Connection,
     comp_ids_by_name: Mapping[str, list[str]],
     component: str,

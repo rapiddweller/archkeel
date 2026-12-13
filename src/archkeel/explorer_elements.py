@@ -8,28 +8,28 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from json import dumps
 
-from .explorer_map_nodes import _Metric, _MetricLevel
+from .explorer_map_nodes import Metric, MetricLevel
 from .explorer_records import (
-    _calls,
-    _endpoint,
-    _key,
-    _module_endpoint,
-    _object,
     _records,
-    _strings,
+    call_records,
+    endpoint,
+    module_endpoint,
+    record_key,
+    record_object,
+    strings,
 )
 from .explorer_source import Row, _number, _text
 from .explorer_symbols import _symbol_rows
 
 _AddElement = Callable[[str, str, str, str, Row], None]
-_Reference = Callable[[str, int], str]
+LocationReference = Callable[[str, int], str]
 
 
-def _measure(
+def metric_hint(
     count: int, *, warning: int, critical: int, high: int | None = None, lower_bound: bool = False
-) -> _Metric:
+) -> Metric:
     """A display hint for the shared map. Only Eval decides compliance."""
-    level: _MetricLevel = "unknown" if lower_bound else "normal"
+    level: MetricLevel = "unknown" if lower_bound else "normal"
     if count >= critical:
         level = "critical"
     elif high is not None and count >= high:
@@ -42,10 +42,10 @@ def _measure(
 def _line_counts(topology: Row) -> dict[str, int]:
     counts: dict[str, int] = {}
     unavailable: set[str] = set()
-    for selection in _object(topology.get("file_sizes") or {}).values():
-        inventory = _object(selection)
-        unavailable.update(_strings(inventory, "unreadable"))
-        for path, count in _object(inventory["lines"]).items():
+    for selection in record_object(topology.get("file_sizes") or {}).values():
+        inventory = record_object(selection)
+        unavailable.update(strings(inventory, "unreadable"))
+        for path, count in record_object(inventory["lines"]).items():
             if type(count) is not int or count < 0 or counts.setdefault(path, count) != count:
                 unavailable.add(path)
     for path in unavailable:
@@ -53,7 +53,8 @@ def _line_counts(topology: Row) -> dict[str, int]:
     return counts
 
 
-def _elements(topology: Row, element: _AddElement, reference: _Reference) -> None:
+def store_elements(topology: Row, element: _AddElement, reference: LocationReference) -> None:
+    """Project topology elements into the snapshot."""
     parts = list(_records(topology.get("system_parts")))
     part_ids = {_text(part, "id") for part in parts}
     modules = list(_records(topology["modules"]))
@@ -88,7 +89,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
         )
         unknown = not files or any(not module.get("language") for module in files)
         element(
-            _key("part", key),
+            record_key("part", key),
             _text(part, "title"),
             "part",
             "system",
@@ -99,24 +100,24 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
                 language=langs[0] if len(langs) == 1 and not unknown else None,
             ),
         )
-    interfaces: dict[str, _Metric] = {}
-    for node in _object(topology.get("documents") or {}).values():
-        doc = _object(node)
+    interfaces: dict[str, Metric] = {}
+    for node in record_object(topology.get("documents") or {}).values():
+        doc = record_object(node)
         count = sum(1 for _ in _records(doc.get("provides")))
-        interfaces[_text(doc, "id")] = _measure(count, warning=5, critical=10)
+        interfaces[_text(doc, "id")] = metric_hint(count, warning=5, critical=10)
     for row in components:
         key = _text(row, "id")
         owners = component_parts.get(key, set())
         part = row.get("part")
         if "part" not in row and len(owners) == 1 and key not in unknown_parts:
             part = next(iter(owners))
-        parent = _endpoint("component", row["parent"])
+        parent = endpoint("component", row["parent"])
         assigned_part = part if isinstance(part, str) and part in part_ids else None
         if parent is None and assigned_part is not None:
-            parent = _key("part", assigned_part)
+            parent = record_key("part", assigned_part)
         langs = sorted(component_languages.get(key, set()))
         element(
-            _key("component", key),
+            record_key("component", key),
             _text(row, "name"),
             "component",
             parent or "system",
@@ -135,13 +136,15 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
     def file_fields(path: str) -> Row:
         fields: Row = {"source": reference(path, 1)}
         if path in lines:
-            fields["physical_lines"] = _measure(lines[path], warning=301, high=501, critical=1001)
+            fields["physical_lines"] = metric_hint(
+                lines[path], warning=301, high=501, critical=1001
+            )
         return fields
 
     module_keys: set[str] = set()
     for row in modules:
-        owner = _endpoint("component", row["component"])
-        key = _key("module", _text(row, "name"), row.get("part"))
+        owner = endpoint("component", row["component"])
+        key = record_key("module", _text(row, "name"), row.get("part"))
         element(
             key,
             _text(row, "name"),
@@ -160,7 +163,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
             if scope is not None and module_name in observed:
                 raise ValueError(f"repeated module {module_name} in part {scope}")
             observed.add(module_name)
-            key = _key("module", module_name, scope)
+            key = record_key("module", module_name, scope)
             if key not in module_keys:
                 element(
                     key,
@@ -181,7 +184,7 @@ def _elements(topology: Row, element: _AddElement, reference: _Reference) -> Non
 
 
 def _field_sources(
-    body: Row, files: list[Row], locations: Row, counts: Counter[str], reference: _Reference
+    body: Row, files: list[Row], locations: Row, counts: Counter[str], reference: LocationReference
 ) -> Row:
     fields = body.get("attributes")
     owner = body.get("module_file")
@@ -200,15 +203,15 @@ def _field_sources(
     path = matches[0].get("path")
     if not isinstance(path, str) or not path:
         return body
-    class_ids = _strings(body, "evidence_ids")
+    class_ids = strings(body, "evidence_ids")
     if len(class_ids) != 1 or class_ids[0] not in locations:
         return body
-    class_sites = [_object(locations[key]) for key in class_ids]
+    class_sites = [record_object(locations[key]) for key in class_ids]
     if any(site.get("path") != path for site in class_sites):
         return body
     enriched = []
     for value in fields:
-        field = _object(value)
+        field = record_object(value)
         fact = field.get("definition_id")
         ids = field.get("evidence_ids")
         if (
@@ -220,7 +223,7 @@ def _field_sources(
             and isinstance(ids[0], str)
             and ids[0] in locations
         ):
-            site = _object(locations[ids[0]])
+            site = record_object(locations[ids[0]])
             line = site.get("line")
             if site.get("path") == path and type(line) is int and 1 <= line <= 2**31 - 1:
                 field["declaration_evidence"] = [
@@ -230,11 +233,12 @@ def _field_sources(
     return body | {"attributes": enriched}
 
 
-def _symbols(
-    db: sqlite3.Connection, topology: Row, element: _AddElement, reference: _Reference
+def store_symbols(
+    db: sqlite3.Connection, topology: Row, element: _AddElement, reference: LocationReference
 ) -> list[Iterator[Row]]:
+    """Project symbols and return the call records."""
     calls: list[Iterator[Row]] = []
-    locations = _object(topology.get("locations", {}))
+    locations = record_object(topology.get("locations", {}))
     for part in _records(topology.get("explorer")):
         scope = part.get("part")
         symbols = list(_records(part.get("symbols")))
@@ -250,17 +254,17 @@ def _symbols(
             name = row.get("qualified_name")
             if not isinstance(name, str) or not row.get("module"):
                 continue
-            key = _key("definition", _text(row, "id"), scope)
+            key = record_key("definition", _text(row, "id"), scope)
             domain, parent = _text(row, "parent_domain"), _text(row, "parent")
             owner = (
-                _module_endpoint(db, parent, scope, row.get("module_file"))
+                module_endpoint(db, parent, scope, row.get("module_file"))
                 if domain == "module"
-                else _key(domain, parent, scope)
+                else record_key(domain, parent, scope)
             )
             evidence = []
-            for evidence_id in _strings(row, "evidence_ids"):
+            for evidence_id in strings(row, "evidence_ids"):
                 if evidence_id in locations:
-                    loc = _object(locations[evidence_id])
+                    loc = record_object(locations[evidence_id])
                     loc.update(
                         evidence_id=evidence_id,
                         reference=reference(_text(loc, "path"), _number(loc, "line", 1, 2**31 - 1)),
@@ -272,7 +276,7 @@ def _symbols(
                 name,
                 _text(row, "kind"),
                 owner or "system",
-                _field_sources(_object(row["body"]), files, locations, counts, reference)
+                _field_sources(record_object(row["body"]), files, locations, counts, reference)
                 | {
                     "source": anchor,
                     "language": part.get("language"),
@@ -280,7 +284,7 @@ def _symbols(
                     "declaration_evidence": evidence,
                 },
             )
-        calls.append(_calls(db, part, locations))
+        calls.append(call_records(db, part, locations))
     return calls
 
 
@@ -301,14 +305,15 @@ def _defined_bindings(shape: object) -> Iterator[tuple[str, Row]]:
                 yield from _defined_bindings(child)
 
 
-def _signature_links(db: sqlite3.Connection, items: Iterable[Mapping[str, object]]) -> None:
+def add_signature_links(db: sqlite3.Connection, items: Iterable[Mapping[str, object]]) -> None:
+    """Add source links to published signatures."""
     bindings: dict[str, list[Row]] = {}
     for item in items:
         shapes = [item.get("returns_shape")]
         shapes.extend(row.get("shape") for row in _records(item.get("parameters")))
         for shape in shapes:
             for fact, binding in _defined_bindings(shape):
-                key = _key("definition", fact, item.get("part"))
+                key = record_key("definition", fact, item.get("part"))
                 bindings.setdefault(key, []).append(binding)
     if not bindings:
         return

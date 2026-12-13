@@ -5,23 +5,26 @@
 
 from typing import NotRequired, TypedDict
 
-from .explorer_story_evidence import _Location
-from .explorer_story_spec import _ExternalClaim
+from .explorer_story_evidence import StoryLocation
+from .explorer_story_spec import ExternalClaim
 
 
-class _ExternalRow(TypedDict):
+class ExternalRow(TypedDict):
+    """An external system claim in a story."""
+
     system: str
     label: str
     status: str
-    evidence: list[_Location]
+    evidence: list[StoryLocation]
     reason: str
     binding: NotRequired[str]
     direction: NotRequired[str]
 
 
-def _external(claimed: list[_ExternalClaim]) -> list[_ExternalRow]:
+def external_claim_rows(claimed: list[ExternalClaim]) -> list[ExternalRow]:
+    """Project external system claims for a story."""
     return [
-        _ExternalRow(
+        ExternalRow(
             system=item["system"],
             direction=item["direction"],
             label=item["system"],

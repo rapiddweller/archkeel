@@ -301,7 +301,7 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
 def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_reads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Freshness checks via HTTP and MCP do 0 `_same_input` disk reads when digests are passed."""
+    """Freshness checks via HTTP and MCP do 0 `same_input` disk reads when digests are passed."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
@@ -315,14 +315,14 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
             lease=lease,
         )
         same_input_calls = 0
-        real_same_input = explorer_verdict._same_input
+        real_same_input = explorer_verdict.same_input
 
         def spy_same_input(*args: Any, **kwargs: Any) -> bool:
             nonlocal same_input_calls
             same_input_calls += 1
             return real_same_input(*args, **kwargs)
 
-        monkeypatch.setattr(explorer_verdict, "_same_input", spy_same_input)
+        monkeypatch.setattr(explorer_verdict, "same_input", spy_same_input)
         probe = lambda: core_explorer_identity.snapshot_identity(path, root, binary)  # noqa: E731
 
         # Exercise MCP tools with shared `snapshot_identity`.
