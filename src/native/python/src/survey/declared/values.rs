@@ -116,12 +116,24 @@ fn alias_operand(expr: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact
         {
             return true;
         }
+        if reading.project.class(reading.module, name).is_some()
+            && reading
+                .body
+                .iter()
+                .take_while(|stmt| stmt.end() <= expr.start())
+                .any(|stmt| {
+                    matches!(stmt, Stmt::ImportFrom(_)) && reading.bound.sole(name, stmt.start())
+                })
+        {
+            return true;
+        }
     }
     if let Some((module, symbol)) = imported(expr, reading) {
         if reading.project.external(&module) {
             return !matches!(module.as_str(), "typing" | "typing_extensions") || symbol != "Any";
         }
-        return reading.project.class(&module, &symbol).is_some();
+        return matches!(expr, Expr::Attribute(_))
+            && reading.project.class(&module, &symbol).is_some();
     }
     // A package can export a submodule, as in `from lxml import etree`.
     matches!(expr, Expr::Attribute(attr) if imported(&attr.value, reading)

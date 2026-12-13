@@ -447,7 +447,7 @@ fn declarations<'a>(
     evidence: &mut EvidenceMap,
 ) -> Symbols<'a> {
     let mut kinds = declared::project(modules, binders, bounds, |_, _| true);
-    kinds.index_external(targets);
+    kinds.index_imports(imports, targets);
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
     let mut found = Vec::new();
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {

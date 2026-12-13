@@ -265,6 +265,20 @@ fn an_unproven_operand_withholds_the_alias_kind_at_both_ports() {
     }
     for facade in [false, true] {
         check_alias_import(
+            "relative-class",
+            "from .models import X as Model\nElement: TypeAlias = Model | str",
+            "Element",
+            "PASS",
+            facade,
+        );
+        check_alias_import(
+            "relative-missing",
+            "from .models import Missing\nElement: TypeAlias = Missing | str",
+            "Element",
+            "UNKNOWN",
+            facade,
+        );
+        check_alias_import(
             "missing-import",
             "from shop.provider import Absent\nElement: TypeAlias = str | Absent",
             "Element",
@@ -395,6 +409,8 @@ fn check_alias_import(
     facade: bool,
 ) -> serde_json::Value {
     let repo = fixture_repository(name, "S-python-open-contract");
+    fs::create_dir_all(repo.join("shop/provider")).unwrap();
+    fs::write(repo.join("shop/provider/models.py"), "class X: pass\n").unwrap();
     let mut root = root();
     root["requires"] = json!([]);
     let mut provider = node("provider");
@@ -410,7 +426,6 @@ fn check_alias_import(
     }]);
     let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
     let source = if facade {
-        fs::create_dir_all(repo.join("shop/provider")).unwrap();
         fs::write(repo.join("shop/provider/origin.py"), source).unwrap();
         "from shop.provider.origin import Element, Other\n__all__ = ['Element', 'Other']\n"
             .to_owned()
