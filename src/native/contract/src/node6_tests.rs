@@ -304,7 +304,7 @@ fn canonical(value: &Value) -> String {
 /// (AD-3423/AD-3426 removals, AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and
 /// OD-4 `ChildScan` on `ChildNode`) and explicit ownership (AD-3927).
 const FROZEN_FILE: &str = include_str!("../../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "ef89bd3db70681250143fb06207c358ef90e935a238eca67ad8394b1a9e6905b";
+const FROZEN_FILE_SHA256: &str = "1ad485788e5c8c83a57ac14fc85274cc25379c8aa03eeb76065508fcfea3ce73";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {

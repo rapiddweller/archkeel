@@ -59,6 +59,19 @@ fn a_tie_between_two_components_on_one_directory_is_refused_not_resolved_by_orde
 }
 
 #[test]
+fn duplicate_explicit_claims_fail_even_without_file_evidence() {
+    // Assemble separately so tree validation cannot catch the conflict first.
+    let rows = ["base", "other"].map(|id| {
+        let mut node = archkeel_contract::testing::node(id);
+        node["owns"] = serde_json::json!(["errors/base.py"]);
+        let contract = tree(&[("", node)]).unwrap();
+        contract.comparison().components()[0].in_directory(id)
+    });
+    let result = with_directory_claims(table(rows.into()), std::iter::empty());
+    assert_eq!(result.err().as_deref(), Some("errors/base.py"));
+}
+
+#[test]
 fn python_file_claims_use_collected_names_and_respect_path_segments() {
     use archkeel_contract::testing::node;
     use archkeel_facts::ids::ModuleName;

@@ -127,7 +127,9 @@ pub(crate) fn with_directory_claims<'m>(
             }
         }
         for path in row.owns().iter().flatten() {
-            explicit.insert(path.as_str(), at);
+            if explicit.insert(path.as_str(), at).is_some() {
+                return Err(path.to_owned());
+            }
         }
     }
     let mut held: BTreeMap<usize, Vec<String>> = BTreeMap::new();

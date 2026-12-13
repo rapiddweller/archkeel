@@ -36,6 +36,27 @@ fn ownership_conflicts_fail_before_the_scan() {
     root["owns"] = json!(["clients"]);
     let error = tree(&[("", root), ("clients/api", node("api"))]).expect_err("implicit owner");
     assert!(error.to_string().contains("SM21"));
+
+    let mut io = node("io");
+    io["owns"] = json!(["io", "io/clients"]);
+    let error = tree(&[("", io)]).expect_err("nested claims on one node");
+    assert!(error.to_string().contains("SM21"));
+}
+
+#[test]
+fn ownership_respects_segments_and_can_narrow_an_implicit_directory() {
+    use crate::testing::{node, tree};
+    let mut client = node("client");
+    client["owns"] = json!(["io/client"]);
+    let mut clients = node("clients");
+    clients["owns"] = json!(["io/clients"]);
+    tree(&[("", client), ("contracts/clients", clients.clone())]).expect("distinct segments");
+    tree(&[
+        ("", node("root")),
+        ("io", node("io")),
+        ("contracts/clients", clients),
+    ])
+    .expect("an explicit claim narrows the implicit io directory");
 }
 
 /// Review of #2494 (P2): a marker-6 root that declares `uml` must serialize back, with its presence kept.

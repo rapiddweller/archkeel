@@ -1,5 +1,7 @@
 # AD-3927: Marker 6 owns files and directory trees
 
+Amends AD-3405 (Ownership O4).
+
 DATAMIMIC CE needs different owners for sibling files. One component can also
 own a directory and a file outside it. Moving code changes the system under test.
 Publishing a module grants a port. A scan selects evidence. Neither defines an owner.
