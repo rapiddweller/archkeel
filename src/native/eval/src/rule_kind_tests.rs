@@ -139,18 +139,114 @@ fn complete_requires_has_its_three_verdicts() {
 }
 
 #[test]
-fn complete_assignment_has_its_three_verdicts_and_the_violation_cannot_be_written() {
+fn complete_assignment_has_its_three_verdicts() {
     let found = run(Kind {
         rules: only("complete_assignment", json!({"source": "shop"})),
         violating_rules: None,
         violating_edge: None,
-        violating_nodes: None,
+        violating_nodes: Some(|nodes| nodes[0].1["owns"] = json!([])),
     });
-    // The directory model gives every module with a file exactly one owner: the root owns what no child holds. A
-    // violating marker-6 document does not exist; the violating slot reads PASS by construction, never FAIL.
-    assert_eq!(found, ["PASS", "PASS", "UNKNOWN"]);
+    assert_eq!(found, ["PASS", "FAIL", "UNKNOWN"]);
     let model = crate::directory_tree_tests::model_scanning(&tree(Vec::new()), "src");
     assert_eq!(model.module_owners().len(), model.graph().module_count());
+}
+
+#[test]
+fn sibling_files_keep_their_ports_and_their_component_cycle() {
+    use crate::directory_tree_tests::{model_changed, model_scanning};
+    use crate::tree_tests::{rows, verdict};
+    use archkeel_contract::testing::{publishing, INDEX, ORDER, REPO as PORT};
+
+    let mut nodes = authorized();
+    nodes[0].1["rules"].as_array_mut().unwrap().push(rule(
+        "CYCLE",
+        "no_component_cycles",
+        json!({}),
+    ));
+    nodes[1].1["owns"] = json!(["src/domain/repository.ts", "src/domain/order.ts"]);
+    nodes[1].1["modules"] = json!([PORT, ORDER]);
+    let mut index = publishing("index", &[INDEX]);
+    index["owns"] = json!(["src/domain/index.ts"]);
+    nodes[3].1["requires"] = json!([
+        {"component":"index", "modules":[INDEX], "through":[], "rationale":"Use the index."}
+    ]);
+    nodes.push(("contracts/index", index));
+    let denied = crate::evaluate(&model_scanning(&nodes, "src"), None);
+    assert_eq!(verdict(&denied, "ASSIGN").0, "PASS");
+    assert_eq!(verdict(&denied, "REQ").0, "FAIL");
+    let mut crossings = rows(&denied, "REQ");
+    crossings.sort();
+    assert_eq!(crossings, ["index -> order", "index -> repository"]);
+    nodes[4].1["requires"] = json!([
+        {"component":"domain", "modules":[PORT, ORDER], "through":[], "rationale":"Publish the domain types."}
+    ]);
+    // The frozen type-only reexports have no symbol evidence.
+    assert_eq!(word(&model_scanning(&nodes, "src"), "REQ"), "UNKNOWN");
+    let runtime = |value: &mut Value| {
+        crate::direction_tests::point(2, PORT, "src/domain/repository.ts", false)(value);
+        crate::direction_tests::point(3, ORDER, "src/domain/order.ts", false)(value);
+        for record in crate::direction_tests::records(value) {
+            if record["data"]["source_module"] == INDEX {
+                record["data"]["symbols_known"] = json!(true);
+            }
+        }
+    };
+    let allowed = model_changed(&nodes, "src", runtime);
+    assert_eq!(word(&allowed, "REQ"), "PASS");
+    assert_eq!(word(&allowed, "CYCLE"), "PASS");
+    nodes[4].1["requires"][0]["modules"] = json!([PORT]);
+    let narrowed = crate::evaluate(&model_changed(&nodes, "src", runtime), None);
+    assert_eq!(rows(&narrowed, "REQ"), ["index -> order"]);
+    nodes[4].1["requires"][0]["modules"] = json!([PORT, ORDER]);
+    let cycle = model_changed(&nodes, "src", |value| {
+        runtime(value);
+        crate::direction_tests::point(4, INDEX, "src/domain/index.ts", false)(value);
+    });
+    let outcomes = crate::evaluate(&cycle, None);
+    assert_eq!(verdict(&outcomes, "CYCLE").0, "FAIL");
+    assert_eq!(rows(&outcomes, "REQ"), ["repository -> index"]);
+}
+
+#[test]
+fn a_published_but_unclaimed_sibling_is_not_taken_by_the_parent() {
+    let mut nodes = authorized();
+    nodes[0].1["rules"].as_array_mut().unwrap().push(rule(
+        "CYCLE",
+        "no_component_cycles",
+        json!({}),
+    ));
+    nodes[2].1["owns"] = json!(["src/data/remote.ts"]);
+    let model = crate::directory_tree_tests::model_scanning(&nodes, "src");
+    let outcomes = crate::evaluate(&model, None);
+    assert_eq!(
+        crate::tree_tests::rows(&outcomes, "ASSIGN"),
+        [archkeel_contract::testing::LOCAL]
+    );
+    assert_eq!(crate::tree_tests::verdict(&outcomes, "REQ").0, "UNKNOWN");
+    assert_eq!(crate::tree_tests::verdict(&outcomes, "CYCLE").0, "UNKNOWN");
+}
+
+#[test]
+fn a_disjoint_claim_needs_evidence_for_each_path() {
+    use crate::directory_tree_tests::model_scanning;
+    let mut nodes = authorized();
+    nodes[0].1["owns"] = json!([]);
+    nodes[2].1["owns"] = json!(["src/data", "src/main.ts"]);
+    nodes[2].1["requires"] = json!([nodes[2].1["requires"][0], nodes[0].1["requires"][1]]);
+    let model = model_scanning(&nodes, "src");
+    assert_eq!(word(&model, "ASSIGN"), "PASS");
+    assert_eq!(word(&model, "REQ"), "PASS");
+    let owners = model.module_owners();
+    assert_eq!(
+        owners["shop.src.main_x2e_ts"],
+        owners[archkeel_contract::testing::LOCAL]
+    );
+    for missing in ["src/absent.ts", "elsewhere"] {
+        nodes[2].1["owns"] = json!(["src/data", "src/main.ts", missing]);
+        let model = model_scanning(&nodes, "src");
+        assert_eq!(word(&model, "REQ"), "UNKNOWN");
+        assert_eq!(word(&model, "ASSIGN"), "UNKNOWN");
+    }
 }
 
 #[test]

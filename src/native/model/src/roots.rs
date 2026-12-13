@@ -11,7 +11,7 @@
 //! no relative root. The roots come only from the settings that `Graph::derive` bound to the
 //! scope labels of the reply.
 
-use crate::ownership::in_scope;
+use crate::ownership::{ancestors, in_scope};
 
 /// The parts of a path, or `None` for an absolute path.
 fn parts(path: &str) -> Option<Vec<&str>> {
@@ -66,6 +66,23 @@ impl<'m> Roots<'m> {
     /// The module files of the reply.
     pub fn files(&self) -> &[(&'m str, &'m str)] {
         &self.files
+    }
+
+    /// Each explicit claim needs a scan root and at least one measured module.
+    pub fn covers_paths<'a>(&self, paths: impl Iterator<Item = &'a str>) -> bool {
+        let mut missing: std::collections::HashSet<_> = paths.collect();
+        if !missing.iter().all(|path| self.under(path)) {
+            return false;
+        }
+        for (_, file) in &self.files {
+            if missing.is_empty() {
+                break;
+            }
+            for path in ancestors(file) {
+                missing.remove(path);
+            }
+        }
+        missing.is_empty()
     }
 
     /// The directories of a package: for each module below it, the parent directory of its

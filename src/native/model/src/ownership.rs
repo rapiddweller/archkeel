@@ -102,59 +102,55 @@ pub(crate) fn owner_of_table(
     )
 }
 
-/// True when `file` lies below `dir` (`""` is the repository root).
-fn below(file: &str, dir: &str) -> bool {
-    !file.is_empty()
-        && (dir.is_empty()
-            || file
-                .strip_prefix(dir)
-                .is_some_and(|rest| rest.starts_with('/')))
+/// Repository paths from the file up to the root, independent of the host OS.
+pub(crate) fn ancestors(file: &str) -> impl Iterator<Item = &str> + Clone {
+    std::iter::successors(Some(file), |path| {
+        (!path.is_empty()).then(|| path.rsplit_once('/').map_or("", |(dir, _)| dir))
+    })
 }
 
-/// Directory ownership (slice S5a, O4: crate level). A component with a directory and no claim of its
-/// own owns the modules whose file lies below its directory and below no deeper component directory.
-/// Its claim lists exactly those modules, never a prefix: a prefix would also claim a module of another
-/// directory, or a module with no file. A component with a claim keeps it. A module with no file, or
-/// below no component directory, has no directory owner and stays visible to `complete_assignment`.
+/// Resolve explicit files and trees, then implicit directory boundaries. SM21 excludes
+/// overlapping explicit claims. Only collected files supply exact module names.
 pub(crate) fn with_directory_claims<'m>(
     components: Table<ComponentId, Component>,
     modules: impl Iterator<Item = &'m Module>,
 ) -> Result<Table<ComponentId, Component>, String> {
     let rows: Vec<Component> = components.iter().map(|(_, row)| row.clone()).collect();
-    let directories: Vec<(usize, &str)> = rows
-        .iter()
-        .enumerate()
-        .filter_map(|(at, row)| row.path().as_deref().map(|dir| (at, dir)))
-        .collect();
-    // A directory is the boundary of one component. A tie is never resolved by order: it is refused.
-    let mut seen = std::collections::BTreeSet::new();
-    if let Some((_, dir)) = directories.iter().find(|(_, dir)| !seen.insert(*dir)) {
-        return Err((*dir).to_owned());
+    let mut explicit = HashMap::new();
+    let mut directories = HashMap::new();
+    for (at, row) in rows.iter().enumerate() {
+        if let Some(dir) = row.path().as_deref() {
+            // A restricted node still stops its parent from taking unlisted siblings.
+            let implicit = row.owns().is_none() && row.exact_modules().is_empty();
+            if directories.insert(dir, implicit.then_some(at)).is_some() {
+                return Err(dir.to_owned());
+            }
+        }
+        for path in row.owns().iter().flatten() {
+            explicit.insert(path.as_str(), at);
+        }
     }
-    let claimless = |row: &Component| row.path().is_some() && row.exact_modules().is_empty();
-    // A module with no file, or below no component directory, has no directory owner: it stays
-    // visible to `complete_assignment`. A deeper component with its own claim keeps the modules
-    // below its directory out of the parent's claim; its claim decides which of them it owns.
-    let mut held: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
-    for module in modules {
-        let deepest = directories
-            .iter()
-            .filter(|(_, dir)| below(module.file(), dir))
-            .max_by_key(|(_, dir)| dir.len());
-        if let Some((at, _)) = deepest.filter(|(at, _)| claimless(&rows[*at])) {
-            held.entry(*at).or_default().push(module.name());
+    let mut held: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for module in modules.filter(|module| !module.file().is_empty()) {
+        let paths = ancestors(module.file());
+        let owner = paths
+            .clone()
+            .find_map(|path| explicit.get(path).copied())
+            .or_else(|| {
+                paths
+                    .skip(1)
+                    .find_map(|dir| directories.get(dir).copied())
+                    .flatten()
+            });
+        if let Some(at) = owner {
+            held.entry(at).or_default().push(module.name().to_owned());
         }
     }
     let claimed: Vec<Component> = rows
         .iter()
         .enumerate()
         .map(|(at, row)| match held.get(&at) {
-            Some(names) => row.claiming(
-                &names
-                    .iter()
-                    .map(|name| (*name).to_owned())
-                    .collect::<Vec<_>>(),
-            ),
+            Some(names) => row.claiming(names),
             None => row.clone(),
         })
         .collect();

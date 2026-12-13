@@ -59,6 +59,59 @@ fn a_tie_between_two_components_on_one_directory_is_refused_not_resolved_by_orde
 }
 
 #[test]
+fn python_file_claims_use_collected_names_and_respect_path_segments() {
+    use archkeel_contract::testing::node;
+    use archkeel_facts::ids::ModuleName;
+    use serde_json::json;
+
+    let mut root = node("root");
+    root["owns"] = json!([]);
+    let mut base = node("base");
+    base["owns"] = json!(["errors/base.py"]);
+    let mut codes = node("codes");
+    codes["owns"] = json!(["errors/codes.py"]);
+    let mut clients = node("clients");
+    clients["owns"] = json!(["io/clients", "io/source_scope.py"]);
+    let contract = tree(&[
+        ("", root),
+        ("contracts/base", base),
+        ("contracts/codes", codes),
+        ("contracts/io", clients),
+    ])
+    .unwrap();
+    let template = &golden().unwrap().facts.files[0];
+    let cases = [
+        ("errors/base.py", "ce.errors.base", Some("base")),
+        ("errors/codes.py", "ce.errors.codes", Some("codes")),
+        ("errors/other.py", "ce.errors.other", None),
+        ("io/clients/__init__.py", "ce.io.clients", Some("clients")),
+        (
+            "io/clients/db/sql.py",
+            "ce.io.clients.db.sql",
+            Some("clients"),
+        ),
+        ("io/source_scope.py", "ce.io.source_scope", Some("clients")),
+        ("io/clients_extra/db.py", "ce.io.clients_extra.db", None),
+    ];
+    let files = cases.map(|(path, name, _)| {
+        let mut file = template.clone();
+        file.rel_path = path.to_owned();
+        file.module = ModuleName::new(name);
+        file
+    });
+    let (modules, _) = crate::modules::tables(&files).unwrap();
+    let claimed = with_directory_claims(
+        Model::components_of(contract.comparison()).unwrap(),
+        modules.iter().map(|(_, module)| module),
+    )
+    .unwrap();
+    for (path, name, expected) in cases {
+        let owner = owner_of_table(&claimed, name).and_then(|id| claimed.get(id));
+        assert_eq!(owner.map(Component::display_name), expected, "{path}");
+    }
+}
+
+#[test]
 fn a_module_without_a_file_has_no_directory_owner() {
     let rows = components();
     let reply = golden().expect("the golden reply");
