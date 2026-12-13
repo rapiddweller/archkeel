@@ -80,8 +80,8 @@ impl<'a> Names<'a> {
         let names = bound.names();
         let mut imports = HashMap::new();
         for record in records {
-            let data = record.data.data();
-            let id = record.id.as_str();
+            let data = record.payload().data();
+            let id = record.fact_id().as_str();
             if data.source_module.as_str() != module
                 || !sole.contains(id)
                 || ambiguous.contains(id)

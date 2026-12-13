@@ -36,9 +36,9 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     );
     let mut all = Vec::new();
     for record in &found.records {
-        if let SymbolFact::Class(data) = &record.data {
+        if let SymbolFact::Class(data) = record.payload() {
             let name = record
-                .data
+                .payload()
                 .fields()
                 .qualified_name
                 .unwrap_or_default()
@@ -90,7 +90,7 @@ fn a_class_with_a_base_of_another_module_keeps_written_members() {
     let names: Vec<_> = found
         .records
         .iter()
-        .filter_map(|r| r.data.fields().qualified_name.map(str::to_owned))
+        .filter_map(|r| r.payload().fields().qualified_name.map(str::to_owned))
         .collect();
     assert_eq!(names, ["app.derived.D", "app.derived.D.m"]);
 }
@@ -115,7 +115,7 @@ fn a_local_subclass_of_a_class_with_a_foreign_base_keeps_written_members() {
     let names: Vec<_> = found
         .records
         .iter()
-        .filter_map(|r| r.data.fields().qualified_name.map(str::to_owned))
+        .filter_map(|r| r.payload().fields().qualified_name.map(str::to_owned))
         .collect();
     let mut names = names;
     names.sort();

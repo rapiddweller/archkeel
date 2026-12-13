@@ -125,7 +125,7 @@ pub(in crate::survey) fn exposed(
     let mut reach: HashSet<&str> = HashSet::from([module]);
     let all: Vec<&archkeel_facts::data::ImportData> = imports
         .iter()
-        .map(|record| ImportFact::data(&record.data))
+        .map(|record| ImportFact::data(record.payload()))
         .collect();
     loop {
         let more: Vec<&str> = (all.iter())

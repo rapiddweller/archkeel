@@ -29,7 +29,7 @@ fn import_and_local_bindings_are_decided_in_the_write_scope() {
         let writer_window = found.unknowns.iter().any(|gap| {
             (gap.title.contains("module namespace can change")
                 || gap.title.contains("own-state not proven"))
-                && gap.data.data().file.as_deref() == Some("src/app/writer.py")
+                && gap.payload().data().file.as_deref() == Some("src/app/writer.py")
         });
         assert_eq!(writer_window, expected, "{writer}");
     }
@@ -45,7 +45,7 @@ fn a_second_assignment_keeps_the_window_at_the_write() {
         ),
     ]);
     assert!(found.unknowns.iter().any(|gap| {
-        let data = gap.data.data();
+        let data = gap.payload().data();
         data.runtime_hazard
             && data.file.as_deref() == Some("src/app/writer.py")
             && data.line == Some(4)
@@ -76,7 +76,7 @@ fn another_binding_or_a_decorator_opens_a_local_definition() {
         ]);
         assert_eq!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 data.runtime_hazard
                     && data.file.as_deref() == Some("src/app/writer.py")
                     && data.line == Some(line)
@@ -95,7 +95,7 @@ fn another_binding_or_a_decorator_opens_a_local_definition() {
             found
                 .unknowns
                 .iter()
-                .any(|gap| gap.data.data().runtime_hazard),
+                .any(|gap| gap.payload().data().runtime_hazard),
             "{definition}"
         );
     }
@@ -108,7 +108,7 @@ fn a_global_or_nonlocal_declaration_opens_the_receiver() {
         "def outer():\n    class Local: pass\n    def f():\n        nonlocal Local\n        Local.page = 7\n",
     ] {
         let found = surveyed(&[("src/app/writer.py", writer)]);
-        assert!(found.unknowns.iter().any(|gap| gap.data.data().runtime_hazard), "{writer}");
+        assert!(found.unknowns.iter().any(|gap| gap.payload().data().runtime_hazard), "{writer}");
     }
 }
 
@@ -131,7 +131,7 @@ fn class_construction_must_not_hide_a_metaclass() {
         let found = surveyed(&[("src/app/writer.py", &writer)]);
         assert_eq!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 data.runtime_hazard
                     && data.file.as_deref() == Some("src/app/writer.py")
                     && data.line == Some(line)
@@ -163,7 +163,7 @@ fn same_spelling_does_not_make_two_classes_one_identity() {
         let found = surveyed(&[("src/app/owner.py", owner), ("src/app/client.py", consumer)]);
         assert_eq!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 data.runtime_hazard
                     && data.file.as_deref() == Some("src/app/owner.py")
                     && data.line == Some(3)
@@ -228,7 +228,7 @@ fn only_a_proven_direct_construction_preserves_the_initializer_write() {
         ]);
         assert_eq!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 data.runtime_hazard
                     && data.file.as_deref() == Some("src/app/owner.py")
                     && data.line == Some(3)
@@ -273,7 +273,7 @@ def other():
         let mut lines: Vec<_> = found
             .unknowns
             .iter()
-            .map(|gap| gap.data.data())
+            .map(|gap| gap.payload().data())
             .filter(|data| data.runtime_hazard && data.file.as_deref() == Some("src/app/owner.py"))
             .filter_map(|data| data.line)
             .collect();
@@ -307,7 +307,7 @@ fn construction_cannot_hide_a_second_route_to_the_receiver() {
         ]);
         assert!(
             found.unknowns.iter().any(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 data.runtime_hazard
                     && data.file.as_deref() == Some("src/app/owner.py")
                     && data.line == Some(3)
@@ -333,7 +333,7 @@ fn a_third_module_can_reach_the_class_through_another_binding() {
         ),
     ]);
     assert!(found.unknowns.iter().any(|gap| {
-        let data = gap.data.data();
+        let data = gap.payload().data();
         data.runtime_hazard
             && data.file.as_deref() == Some("src/app/owner.py")
             && data.line == Some(3)

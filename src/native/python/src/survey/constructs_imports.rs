@@ -7,7 +7,7 @@
 use archkeel_facts::data::PlainConstructData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::FactId;
-use archkeel_facts::vocab::{Area, EvidenceClass};
+use archkeel_facts::vocab::Area;
 use archkeel_facts::{ConstructFact, ImportFact, Record};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,7 +25,7 @@ pub(super) fn through_imports(
     loop {
         let mut grown = false;
         for record in imports {
-            let data = ImportFact::data(&record.data);
+            let data = ImportFact::data(record.payload());
             let (source, target) = (data.source_module.as_str(), data.target_module.as_str());
             if source == target || !exports.contains_key(source) || !exports.contains_key(target) {
                 continue;
@@ -102,17 +102,15 @@ fn unseen_by_import(
             Part::Text(word),
         ],
     );
-    Record {
-        id: FactId::new(id),
-        evidence_class: EvidenceClass::Fact,
-        area: Area::Constructs,
-        title: format!("{module} imports a module in which a form can hide {word}"),
-        subjects: vec![module.to_owned()],
-        evidence_ids: import.evidence_ids.clone(),
-        fact_ids: Vec::new(),
-        data: ConstructFact::UnseenForm(PlainConstructData {
+    Record::fact(
+        FactId::new(id),
+        Area::Constructs,
+        format!("{module} imports a module in which a form can hide {word}"),
+        vec![module.to_owned()],
+        import.evidence_ids.clone(),
+        ConstructFact::UnseenForm(PlainConstructData {
             construct: word.to_owned(),
             owner: module.to_owned(),
         }),
-    }
+    )
 }

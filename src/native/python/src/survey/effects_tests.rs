@@ -49,7 +49,7 @@ fn effects(source: &str, init: &str) -> Vec<(String, Option<GapEffect>)> {
         ("src/app/client.py", source),
         ("src/app/service.py", ""),
     ]);
-    let effect = |gap: &Record<archkeel_facts::GapFact>| gap.data.data().effect.clone();
+    let effect = |gap: &Record<archkeel_facts::GapFact>| gap.payload().data().effect.clone();
     let rows = found.unknowns.iter();
     rows.map(|gap| (reason(gap), effect(gap))).collect()
 }
@@ -106,6 +106,6 @@ fn the_effect_is_no_part_of_the_id_of_a_gap() {
     let gap = archkeel_facts::GapFact::resolution(&reason, CLIENT);
     let (plain, without) = Record::unknown_gap(&reason, Some("EVIDENCE-1"), CLIENT, gap);
     assert_eq!(id, plain);
-    assert_eq!(record.data.data().effect, code_of(CLIENT));
-    assert_eq!(without.data.data().effect, None);
+    assert_eq!(record.payload().data().effect, code_of(CLIENT));
+    assert_eq!(without.payload().data().effect, None);
 }

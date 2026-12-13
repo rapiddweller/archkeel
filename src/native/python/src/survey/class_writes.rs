@@ -321,7 +321,7 @@ impl Walk<'_> {
 pub(super) fn writer_aliases(records: &[Record<ImportFact>]) -> HashMap<String, HashSet<String>> {
     let mut consumers = HashMap::new();
     for record in records {
-        let data = record.data.data();
+        let data = record.payload().data();
         if let (Some(symbol), Some(binding)) = (data.symbol.as_deref(), data.binding.as_deref()) {
             consumers
                 .entry((data.target_module.as_str(), symbol))

@@ -35,8 +35,13 @@ impl<'a> Context<'a> {
     ) -> Self {
         let symbols = symbols
             .iter()
-            .filter(|item| matches!(item.data, SymbolFact::Function(_) | SymbolFact::Class(_)))
-            .filter_map(|item| item.data.fields().qualified_name.map(str::to_owned))
+            .filter(|item| {
+                matches!(
+                    item.payload(),
+                    SymbolFact::Function(_) | SymbolFact::Class(_)
+                )
+            })
+            .filter_map(|item| item.payload().fields().qualified_name.map(str::to_owned))
             .collect();
         let mut found = Self {
             imports: HashMap::new(),
@@ -48,9 +53,9 @@ impl<'a> Context<'a> {
             .map(|target| (target.import_id(), target))
             .collect();
         for item in imports {
-            let data = item.data.data();
-            if !sole.contains(item.id.as_str())
-                || ambiguous.contains(item.id.as_str())
+            let data = item.payload().data();
+            if !sole.contains(item.fact_id().as_str())
+                || ambiguous.contains(item.fact_id().as_str())
                 || data.under_type_checking
             {
                 continue;
@@ -58,7 +63,7 @@ impl<'a> Context<'a> {
             let Some(binding) = &data.binding else {
                 continue;
             };
-            let Some(target) = targets.get(&item.id).copied() else {
+            let Some(target) = targets.get(item.fact_id()).copied() else {
                 continue;
             };
             let external = matches!(target, Target::External { .. } | Target::Builtin { .. });
@@ -128,19 +133,19 @@ impl<'a> Visitor<'a> for Calls<'_> {
                 location.end_line,
                 location.column,
             );
-            let proof =
-                self.context
-                    .index
-                    .by_evidence
-                    .get(id.as_str())
-                    .and_then(|site| match &site.data {
-                        CallFact::Calls(data)
-                            if data.status == Status::Resolved && !data.targets.is_empty() =>
-                        {
-                            Some(data)
-                        }
-                        _ => None,
-                    });
+            let proof = self
+                .context
+                .index
+                .by_evidence
+                .get(id.as_str())
+                .and_then(|site| match site.payload() {
+                    CallFact::Calls(data)
+                        if data.status == Status::Resolved && !data.targets.is_empty() =>
+                    {
+                        Some(data)
+                    }
+                    _ => None,
+                });
             let withheld = self.context.index.sites.dead.contains(id.as_str());
             let imported = match &*call.func {
                 Expr::Name(name) => self.import(name.id.as_str(), None),

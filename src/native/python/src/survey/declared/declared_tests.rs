@@ -7,7 +7,7 @@
 // facts that the model reads.
 
 use archkeel_facts::vocab::{ClassKind, InventoryStatus, MethodKind, Status};
-use archkeel_facts::{FactData, SymbolFact};
+use archkeel_facts::{CallFact, FactData, SymbolFact};
 
 use super::*;
 use crate::survey::binders::Binders;
@@ -29,7 +29,7 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
 fn names(found: &[Record<SymbolFact>]) -> Vec<String> {
     let mut all: Vec<String> = found
         .iter()
-        .filter_map(|record| record.data.fields().qualified_name.map(str::to_owned))
+        .filter_map(|record| record.payload().fields().qualified_name.map(str::to_owned))
         .collect();
     all.sort();
     all
@@ -46,7 +46,7 @@ fn a_class_with_type_parameters_keeps_its_written_members() {
     let found = declared("class A[T]:\n    def m(self):\n        pass\n", 12);
     assert_eq!(names(&found), ["app.probe.A", "app.probe.A.m"]);
     assert!(found.iter().any(
-        |record| matches!(&record.data, SymbolFact::Class(data) if data.class_kind.is_none())
+        |record| matches!(record.payload(), SymbolFact::Class(data) if data.class_kind.is_none())
     ));
 }
 
@@ -70,7 +70,7 @@ fn each_record_names_its_parent_and_its_kind() {
         ]
     );
     for record in &found {
-        match &record.data {
+        match record.payload() {
             SymbolFact::Class(data) if data.name == "E" => {
                 assert_eq!(data.class_kind, Some(ClassKind::Enum));
                 assert_eq!(data.enum_members, Some(vec!["R".to_owned()]));
@@ -95,11 +95,11 @@ fn a_member_list_is_never_stated_complete() {
         "class A:\n    x = 1\n\n    def m(self):\n        pass\n",
         11,
     );
-    let SymbolFact::Class(data) = &found
+    let SymbolFact::Class(data) = found
         .iter()
-        .find(|record| matches!(record.data, SymbolFact::Class(_)))
+        .find(|record| matches!(record.payload(), SymbolFact::Class(_)))
         .expect("the class has a record")
-        .data
+        .payload()
     else {
         return;
     };
@@ -133,7 +133,7 @@ fn complex_signature_text_is_written_when_python_versions_agree() {
     assert_eq!(names(&found), ["app.probe.f", "app.probe.g", "app.probe.h"]);
     let mut complete: Vec<(String, Option<bool>)> = found
         .iter()
-        .filter_map(|record| match &record.data {
+        .filter_map(|record| match record.payload() {
             SymbolFact::Function(data) => Some((data.name.clone(), data.signature_complete)),
             _ => None,
         })
@@ -209,7 +209,7 @@ fn a_bare_annotation_is_a_declaration_but_mangled_names_and_aliases_are_not() {
         "class A:\n    __x = 1\n    y: int\n    z = print\n    def __w(self):\n        pass\n",
         11,
     );
-    let SymbolFact::Class(data) = &found[0].data else {
+    let SymbolFact::Class(data) = found[0].payload() else {
         return;
     };
     assert_eq!(names(&found), ["app.probe.A"]);
@@ -220,14 +220,14 @@ fn a_bare_annotation_is_a_declaration_but_mangled_names_and_aliases_are_not() {
         "from enum import Enum\n\n\nclass E(Enum):\n    R = 1\n    S = 1.0\n",
         11,
     );
-    let SymbolFact::Class(data) = &alias[0].data else {
+    let SymbolFact::Class(data) = alias[0].payload() else {
         return;
     };
     assert!(data.enum_members.is_none() && data.attribute_declarations.is_empty());
 }
 
 /// The call and reference sites of a module that needs Python 3.12.
-fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>>, usize) {
+fn sites_of(text: &str) -> (Vec<Record<CallFact>>, usize) {
     let module = crate::test_module(text, 12);
     let binders = Binders::of(&module.tree);
     let mut evidence = EvidenceMap::new();
@@ -256,11 +256,11 @@ fn sites_of(text: &str) -> (Vec<archkeel_facts::Record<archkeel_facts::CallFact>
     (sites.calls, sites.references.len())
 }
 
-fn resolved(calls: &[archkeel_facts::Record<archkeel_facts::CallFact>]) -> usize {
+fn resolved(calls: &[Record<CallFact>]) -> usize {
     calls
         .iter()
-        .filter(|record| match &record.data {
-            archkeel_facts::CallFact::Calls(data) => data.status == Status::Resolved,
+        .filter(|record| match record.payload() {
+            CallFact::Calls(data) => data.status == Status::Resolved,
             _ => false,
         })
         .count()
@@ -283,8 +283,8 @@ fn a_type_parameter_hides_the_module_symbol_in_its_body_and_its_annotations() {
 fn a_nested_function_without_a_module_target_stays_unresolved() {
     let source = "def run():\n    def helper():\n        pass\n    helper()\n";
     let calls = sites_of(source).0;
-    assert!(matches!(&calls[0].data, archkeel_facts::CallFact::Calls(_)));
-    let archkeel_facts::CallFact::Calls(data) = &calls[0].data else {
+    assert!(matches!(calls[0].payload(), CallFact::Calls(_)));
+    let CallFact::Calls(data) = calls[0].payload() else {
         return;
     };
 
@@ -295,8 +295,8 @@ fn a_nested_function_without_a_module_target_stays_unresolved() {
 fn a_decorated_nested_function_stays_unresolved() {
     let source = "def helper():\n    pass\n\n\ndef replace(_):\n    return helper\n\n\ndef run():\n    @replace\n    def helper():\n        pass\n    helper()\n";
     let calls = sites_of(source).0;
-    assert!(matches!(&calls[0].data, archkeel_facts::CallFact::Calls(_)));
-    let archkeel_facts::CallFact::Calls(data) = &calls[0].data else {
+    assert!(matches!(calls[0].payload(), CallFact::Calls(_)));
+    let CallFact::Calls(data) = calls[0].payload() else {
         return;
     };
 
@@ -334,8 +334,8 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
     let calls = sites
         .calls
         .iter()
-        .filter_map(|record| match &record.data {
-            archkeel_facts::CallFact::Calls(data) => {
+        .filter_map(|record| match record.payload() {
+            CallFact::Calls(data) => {
                 Some((data.expression.clone(), data.status, data.targets.clone()))
             }
             _ => None,
@@ -344,7 +344,7 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
     let attrs = sites
         .references
         .iter()
-        .filter_map(|record| match &record.data {
+        .filter_map(|record| match record.payload() {
             archkeel_facts::ReferenceFact::References(data)
                 if data.use_ == archkeel_facts::vocab::Use::Attribute =>
             {
@@ -453,7 +453,7 @@ fn only_closed_enum_literals_can_prove_a_computed_frozen_set() {
         let found = declared(&format!("{provider}MODES = {expression}\n"), 11);
         let modes = found.iter().find(|r| r.title == "MODES").unwrap();
         assert_eq!(
-            matches!(modes.data, SymbolFact::StaticConstant(_)),
+            matches!(modes.payload(), SymbolFact::StaticConstant(_)),
             expected,
             "{provider}{expression}"
         );
@@ -473,7 +473,7 @@ fn an_enum_that_can_change_before_construction_is_not_constant_evidence() {
         assert!(
             found
                 .iter()
-                .any(|r| r.title == "MODES" && matches!(r.data, SymbolFact::Binding(_))),
+                .any(|r| r.title == "MODES" && matches!(r.payload(), SymbolFact::Binding(_))),
             "{effect}"
         );
     }

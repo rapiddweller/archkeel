@@ -209,7 +209,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &lookup,
     );
     imports.extend(calls);
-    imports.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+    imports.sort_by(|a, b| a.fact_id().as_str().cmp(b.fact_id().as_str()));
     routes::written(&mut imports, input);
     let stdlib: HashSet<&str> = interpreter
         .stdlib_module_names
@@ -280,7 +280,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             (&id, exposed, stated),
             &mut witnesses,
         );
-        if matches!(&gap.data, archkeel_facts::GapFact::SourceResolutionGap(data)
+        if matches!(gap.payload(), archkeel_facts::GapFact::SourceResolutionGap(data)
             if matches!(data.effect, Some(archkeel_facts::data::GapEffect::EveryModule)))
         {
             covered.entry(module.name.as_str()).or_default().push(span);
@@ -292,22 +292,21 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         let id = module.evidence(&mut evidence, &range);
         let kind = external_loader::EXTERNAL_LOADER;
         let (key, mut gap) = targets::site_gap(kind, &target, &module.name, &id);
-        if let archkeel_facts::GapFact::SourceResolutionGap(data) = &mut gap.data {
-            use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+        let (_, data) = gap.gap_site_mut();
+        use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 
-            data.runtime_site = module.source_of(&range).and_then(|text| {
-                let operation = statement::normalize(text);
-                let anchor = OperationAnchor::of(&item, &operation)?;
-                let effect = serde_json::to_string(&(operation, target)).ok()?;
-                RuntimeSite::exact(&module.rel, &module.name, anchor, &effect)
-            });
-            data.runtime_hazard = data.runtime_site.is_some();
-            data.runtime_site_kind = data
-                .runtime_site
-                .as_ref()
-                .map(|_| RuntimeSiteKind::PythonRuntime);
-            data.window_inventory_incomplete = data.runtime_site.is_none();
-        }
+        data.runtime_site = module.source_of(&range).and_then(|text| {
+            let operation = statement::normalize(text);
+            let anchor = OperationAnchor::of(&item, &operation)?;
+            let effect = serde_json::to_string(&(operation, target)).ok()?;
+            RuntimeSite::exact(&module.rel, &module.name, anchor, &effect)
+        });
+        data.runtime_hazard = data.runtime_site.is_some();
+        data.runtime_site_kind = data
+            .runtime_site
+            .as_ref()
+            .map(|_| RuntimeSiteKind::PythonRuntime);
+        data.window_inventory_incomplete = data.runtime_site.is_none();
         sites.insert(key, gap);
     }
     unknowns.extend(found.into_iter().chain(outside::gaps(&outside.withheld)));

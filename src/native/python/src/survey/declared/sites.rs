@@ -112,7 +112,7 @@ pub(crate) fn site_records(
             if *dead {
                 dead_sites.extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
             } else if let (true, Expr::Name(name)) = (stable, call.func.as_ref()) {
-                direct.extend(reading.direct_call(name.id.as_str(), &record.id));
+                direct.extend(reading.direct_call(name.id.as_str(), record.fact_id()));
             }
             calls.push(record);
         }

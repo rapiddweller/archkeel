@@ -152,13 +152,14 @@ pub(crate) fn typed(
     let mut reply = assemble(reply_version(request.protocol_version), head, |writer| {
         records.produce(writer)
     })?;
-    reply.facts.excluded_sources = excluded_sources;
-    reply.facts.namespace_packages = namespace_packages;
-    reply.facts.direct_calls = Some(direct_calls);
-    reply.facts.process_launches = process_launches;
-    reply.facts.http_get_routes = http_get_routes;
-    reply.facts.source_call_candidates = candidates;
-    let features = &mut reply.facts.capabilities.resolution_features;
+    let facts = reply.collection_mut();
+    facts.excluded_sources = excluded_sources;
+    facts.namespace_packages = namespace_packages;
+    facts.direct_calls = Some(direct_calls);
+    facts.process_launches = process_launches;
+    facts.http_get_routes = http_get_routes;
+    facts.source_call_candidates = candidates;
+    let features = &mut facts.capabilities.resolution_features;
     features.push(ROUTES_FEATURE.to_owned());
     Ok(reply)
 }

@@ -56,8 +56,8 @@ pub(super) fn escaped(
 ) -> (Escapes, Vec<Escapes>) {
     let import_origins = origins(imports);
     let stars = (imports.records.iter().chain(&outside_imports.records))
-        .filter(|record| record.data.data().binding.as_deref() == Some("*"))
-        .map(|record| record.data.data().target_module.as_str().to_owned())
+        .filter(|record| record.payload().data().binding.as_deref() == Some("*"))
+        .map(|record| record.payload().data().target_module.as_str().to_owned())
         .collect();
     // An outside importer has no checked binding in the proof table.
     let module_routes = [imports, outside_imports]
@@ -66,14 +66,14 @@ pub(super) fn escaped(
             source
                 .records
                 .iter()
-                .filter(|record| record.data.data().symbol.is_none())
+                .filter(|record| record.payload().data().symbol.is_none())
                 .flat_map(|record| source.bound_modules(record))
         })
         .chain(
             outside_imports
                 .records
                 .iter()
-                .map(|record| record.data.data().target_module.as_str()),
+                .map(|record| record.payload().data().target_module.as_str()),
         )
         .collect();
     let unproven = proof::unproven(
@@ -133,7 +133,7 @@ fn origins_of<'a>(
     imports: &'a Collected,
     record: &'a Record<ImportFact>,
 ) -> impl Iterator<Item = Origin<'a>> {
-    let data = record.data.data();
+    let data = record.payload().data();
     imports
         .bound_modules(record)
         .map(|target| (target, data.symbol.as_deref()))
@@ -142,7 +142,7 @@ fn origins_of<'a>(
 fn origins(imports: &Collected) -> HashMap<(&str, &str), Vec<Origin<'_>>> {
     let mut origins: HashMap<_, Vec<_>> = HashMap::new();
     for record in &imports.records {
-        let data = record.data.data();
+        let data = record.payload().data();
         if let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") {
             origins
                 .entry((data.source_module.as_str(), binding))
@@ -157,7 +157,7 @@ fn by_source(imports: &[Record<ImportFact>]) -> HashMap<&str, Vec<&Record<Import
     let mut sources: HashMap<_, Vec<_>> = HashMap::new();
     for record in imports {
         sources
-            .entry(record.data.data().source_module.as_str())
+            .entry(record.payload().data().source_module.as_str())
             .or_default()
             .push(record);
     }
@@ -174,7 +174,7 @@ fn read(
 ) {
     let mut bindings: HashMap<&str, Vec<Binding<'_>>> = HashMap::new();
     for record in source.into_iter().flatten() {
-        let data = record.data.data();
+        let data = record.payload().data();
         let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") else {
             continue;
         };

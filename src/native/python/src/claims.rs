@@ -55,7 +55,7 @@ pub fn check(facts: &Facts) -> Result<(), String> {
             _ => None,
         })
         .flatten()
-        .try_for_each(|record| statement(&record.data))?;
+        .try_for_each(|record| statement(record.payload()))?;
     navigation(facts)
 }
 
@@ -68,9 +68,13 @@ fn navigation(facts: &Facts) -> Result<(), String> {
     let mut imports = HashMap::new();
     for section in &facts.sections {
         match section {
-            Section::Calls(rows) => calls.extend(rows.iter().map(|row| (&row.id, &row.data))),
-            Section::Symbols(rows) => symbols.extend(rows.iter().map(|row| (&row.id, &row.data))),
-            Section::Imports(rows) => imports.extend(rows.iter().map(|row| (&row.id, row))),
+            Section::Calls(rows) => {
+                calls.extend(rows.iter().map(|row| (row.fact_id(), row.payload())))
+            }
+            Section::Symbols(rows) => {
+                symbols.extend(rows.iter().map(|row| (row.fact_id(), row.payload())))
+            }
+            Section::Imports(rows) => imports.extend(rows.iter().map(|row| (row.fact_id(), row))),
             _ => {}
         }
     }
@@ -122,7 +126,7 @@ impl Navigation<'_> {
         let NavigationBinding::StarExport { export_id, .. } = &candidate.binding else {
             return Some(&candidate.target_module);
         };
-        let ImportFact::Import(star) = &self.imports.get(export_id)?.data else {
+        let ImportFact::Import(star) = self.imports.get(export_id)?.payload() else {
             return None;
         };
         (self.local.contains(export_id)
@@ -177,7 +181,7 @@ impl Navigation<'_> {
             NavigationBinding::Import { import_id }
             | NavigationBinding::StarExport { import_id, .. } => {
                 let row = self.imports.get(import_id)?;
-                let ImportFact::Import(import) = &row.data else {
+                let ImportFact::Import(import) = row.payload() else {
                     return None;
                 };
                 let provider = self.provider(candidate)?;

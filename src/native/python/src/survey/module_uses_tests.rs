@@ -24,7 +24,7 @@ fn records(user: &str) -> Vec<(String, Option<String>, Option<String>, bool)> {
     let mut rows: Vec<_> = found
         .imports
         .iter()
-        .filter_map(|record| match &record.data {
+        .filter_map(|record| match record.payload() {
             ImportFact::Import(data) if data.source_module.as_str() == "app.user" => Some((
                 data.target_module.as_str().to_owned(),
                 data.symbol.clone(),

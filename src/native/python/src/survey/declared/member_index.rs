@@ -30,7 +30,7 @@ pub(crate) struct Sym {
 
 /// True for a record whose name is the module and one part: a class, function or value.
 fn top_level(record: &Record<SymbolFact>) -> bool {
-    let fields = record.data.fields();
+    let fields = record.payload().fields();
     let (Some(name), Some(Some(module))) = (fields.qualified_name, fields.module) else {
         return false;
     };
@@ -172,23 +172,23 @@ impl<'a> Context<'a> {
 
     fn index_record(&mut self, record: &Record<SymbolFact>, written: &HashSet<String>) {
         if top_level(record) {
-            let Some(name) = record.data.fields().qualified_name else {
+            let Some(name) = record.payload().fields().qualified_name else {
                 return;
             };
-            let (class, function, direct_function) = match &record.data {
+            let (class, function, direct_function) = match record.payload() {
                 SymbolFact::Class(_) => (true, false, None),
                 SymbolFact::Function(data) => (
                     false,
                     true,
                     (data.source_binding_unique == Some(true)
                         && !written.contains(data.module.as_str()))
-                    .then(|| record.id.clone()),
+                    .then(|| record.fact_id().clone()),
                 ),
                 _ => (false, false, None),
             };
             let sym = Sym {
                 plain_class: false,
-                type_alias: matches!(record.data, SymbolFact::TypeAlias(_)),
+                type_alias: matches!(record.payload(), SymbolFact::TypeAlias(_)),
                 default_instance: false,
                 class,
                 function,
@@ -196,7 +196,7 @@ impl<'a> Context<'a> {
             };
             self.symbols.insert(name.to_owned(), sym);
         }
-        match &record.data {
+        match record.payload() {
             SymbolFact::Class(data) => self.index_class_symbol(data, written),
             SymbolFact::Method(data) => {
                 let Some(parent) = &data.parent else {
@@ -244,24 +244,24 @@ impl<'a> Context<'a> {
             .map(|target| (target.import_id(), target))
             .collect();
         for record in records {
-            let data = record.data.data();
+            let data = record.payload().data();
             let Some(binding_name) = &data.binding else {
                 continue;
             };
-            let id = record.id.as_str();
+            let id = record.fact_id().as_str();
             if !sole.contains(id) || ambiguous.contains(id) || data.under_type_checking {
                 continue;
             }
-            let target = target_map.get(&record.id).copied();
+            let target = target_map.get(record.fact_id()).copied();
             if let Some(symbol) = data
                 .symbol
                 .as_ref()
                 .filter(|_| !written.contains(data.target_module.as_str()))
             {
-                let direct = (matches!(record.data, ImportFact::Import(_)) && data.module_level_import && data.symbols_known
+                let direct = (matches!(record.payload(), ImportFact::Import(_)) && data.module_level_import && data.symbols_known
                     && data.source_binding_unique == Some(true)
                     && matches!(target, Some(Target::Local { module, .. }) if module == &data.target_module))
-                    .then(|| record.id.clone());
+                    .then(|| record.fact_id().clone());
                 self.imports
                     .entry(data.source_module.as_str().to_owned())
                     .or_default()

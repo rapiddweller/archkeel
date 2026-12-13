@@ -10,7 +10,7 @@ use archkeel_facts::data::ValueData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::vocab::{Area, EvidenceClass, SymbolCategory};
+use archkeel_facts::vocab::{Area, SymbolCategory};
 use archkeel_facts::{Record, SymbolFact};
 use ruff_python_ast::{Expr, Operator, Stmt};
 use ruff_text_size::Ranged;
@@ -26,7 +26,7 @@ pub(in crate::survey) fn classify_reexports(
 ) {
     let hidden = std::collections::HashSet::new();
     for record in found.iter_mut().flat_map(|item| &mut item.records) {
-        let SymbolFact::Alias(data) = &mut record.data else {
+        let Some(data) = record.alias_mut() else {
             continue;
         };
         if context
@@ -85,7 +85,7 @@ fn enum_literal(item: &Expr, reading: &Reading<'_>, stated: &[Record<SymbolFact>
     plain
         && reading.local.get(owner).is_some_and(|class| !class.foreign)
         && stated.iter().any(|record| {
-            matches!(&record.data,
+            matches!(record.payload(),
                 SymbolFact::Class(data) if data.name == owner && data.enum_members.as_ref()
                     .is_some_and(|names| names.iter().any(|name| name == access.attr.as_str()))
             )
@@ -253,16 +253,12 @@ fn reexports(
         (explicit || exported.contains(own)) && bound.sole(own, start)
     });
     kept.map(|alias| {
-        let mut made = record(
+        record(
             scan,
             statement,
             alias.asname.as_ref().unwrap_or(&alias.name).as_str(),
             (None, None, false),
-        );
-        if let SymbolFact::StaticConstant(data) = made.data {
-            made.data = SymbolFact::Alias(data);
-        }
-        made
+        )
     })
     .collect()
 }
@@ -280,6 +276,7 @@ fn record(
     let fact = match (category, binding, statement) {
         (Some(_), _, _) => SymbolFact::TypeAlias(data),
         (None, true, _) => SymbolFact::Binding(data),
+        (None, false, Stmt::ImportFrom(_)) => SymbolFact::Alias(data),
         (None, false, Stmt::AnnAssign(node)) => {
             if let Ok(Some(annotation)) = scan.text(Some(&node.annotation)) {
                 data.annotation = Nullable::Value(annotation);
@@ -301,14 +298,12 @@ fn record(
     let evidence = scan.evidence(statement);
     let mut subjects = vec![qualname, module.name.clone()];
     subjects.sort();
-    Record {
-        id: FactId::new(id),
-        evidence_class: EvidenceClass::Fact,
-        area: Area::RepositoryTopology,
-        title: name.to_owned(),
+    Record::fact(
+        FactId::new(id),
+        Area::RepositoryTopology,
+        name.to_owned(),
         subjects,
-        evidence_ids: vec![EvidenceId::new(evidence)],
-        fact_ids: Vec::new(),
-        data: fact,
-    }
+        vec![EvidenceId::new(evidence)],
+        fact,
+    )
 }

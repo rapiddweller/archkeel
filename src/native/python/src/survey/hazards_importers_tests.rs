@@ -362,15 +362,20 @@ fn written_resources_keep_the_edges_and_only_the_lookup_window() {
                 found
                     .imports
                     .iter()
-                    .any(|r| r.data.data().symbol.as_deref() == Some(symbol)),
+                    .any(|r| r.payload().data().symbol.as_deref() == Some(symbol)),
                 "{symbol}"
             );
         }
         let sites: Vec<_> = found
             .unknowns
             .iter()
-            .filter(|r| r.data.data().runtime_hazard)
-            .map(|r| (r.data.data().line, r.data.data().reason.as_deref()))
+            .filter(|r| r.payload().data().runtime_hazard)
+            .map(|r| {
+                (
+                    r.payload().data().line,
+                    r.payload().data().reason.as_deref(),
+                )
+            })
             .collect();
         assert_eq!(
             sites,
@@ -393,7 +398,7 @@ fn uncertain_resource_bindings_and_executable_annotations_stay_open() {
         ("from importlib import import_module\nimport_module(name)\n", 2),
     ] {
         let found = surveyed(&[("src/app/__init__.py", ""), ("src/app/client.py", source)]);
-        assert!(found.unknowns.iter().any(|r| r.data.data().runtime_hazard && r.data.data().line == Some(line)), "{source}");
+        assert!(found.unknowns.iter().any(|r| r.payload().data().runtime_hazard && r.payload().data().line == Some(line)), "{source}");
     }
 }
 
@@ -424,12 +429,12 @@ fn an_unrelated_member_is_not_a_reexport_but_a_written_import_can_expose_the_loo
             let windows: Vec<_> = found
                 .unknowns
                 .iter()
-                .filter(|r| r.data.data().runtime_hazard)
+                .filter(|r| r.payload().data().runtime_hazard)
                 .collect();
             assert_eq!(windows.len(), usize::from(held), "{path}: {consumer}");
             assert!(windows
                 .iter()
-                .all(|r| r.data.data().file.as_deref() == Some("src/app/provider.py")));
+                .all(|r| r.payload().data().file.as_deref() == Some("src/app/provider.py")));
         }
     }
 }

@@ -109,17 +109,15 @@ impl Escapes {
                     &source,
                     &id,
                 );
-                let GapFact::SourceResolutionGap(data) = &mut gap.data else {
-                    return Some(gap);
-                };
                 if matches!(
                     kind,
                     RouteWithheld::EscapedName | RouteWithheld::EscapedValue
                 ) {
                     gap.title
                         .push_str("; the use hands on the module without locating a write");
-                    data.reason = Some(gap.title.clone());
+                    gap.gap_site_mut().1.reason = Some(gap.title.clone());
                 }
+                let (_, data) = gap.gap_site_mut();
                 if let (Some(operation), Some(location)) = (operation, evidence.get(&id)) {
                     data.file = Some(location.file.clone());
                     data.line = Some(location.line);

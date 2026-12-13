@@ -210,9 +210,7 @@ fn outside(modules: &[Module], roots: &[String]) -> Vec<Record<GapFact>> {
             );
             let mut gap = file_gap(&module.rel, &reason);
             // AD-564: the survey read the module; only its file and layout are not proven.
-            if let GapFact::CollectionGap(data) = &mut gap.data {
-                data.effect = Some(super::effects::layout(&module.name));
-            }
+            gap.gap_site_mut().1.effect = Some(super::effects::layout(&module.name));
             gap
         })
         .collect()

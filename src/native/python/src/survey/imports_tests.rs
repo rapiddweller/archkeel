@@ -34,7 +34,7 @@ fn rows(files: &[(&str, &str, &str)]) -> Vec<Row> {
         .0
         .into_iter()
         .map(|record| {
-            let data = record.data.data().clone();
+            let data = record.payload().data().clone();
             (
                 data.source_module.as_str().to_owned(),
                 data.target_module.as_str().to_owned(),
@@ -162,14 +162,17 @@ fn a_statement_that_binds_one_name_twice_gives_one_record() {
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let mut evidence = EvidenceMap::new();
     let records = collect(&modules, &binders, "app", &mut evidence).0;
-    let mut ids: Vec<&str> = records.iter().map(|record| record.id.as_str()).collect();
+    let mut ids: Vec<&str> = records
+        .iter()
+        .map(|record| record.fact_id().as_str())
+        .collect();
     let all = ids.len();
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), all, "an id repeats");
     let mut bindings: Vec<String> = records
         .iter()
-        .filter_map(|record| record.data.data().binding.clone())
+        .filter_map(|record| record.payload().data().binding.clone())
         .collect();
     bindings.sort();
     assert_eq!(bindings, ["A", "B", "C", "os"]);

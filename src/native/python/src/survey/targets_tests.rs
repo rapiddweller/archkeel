@@ -48,7 +48,7 @@ pub(crate) fn reasons(survey: &Survey) -> Vec<String> {
 }
 
 pub(crate) fn reason(gap: &Record<GapFact>) -> String {
-    match &gap.data {
+    match gap.payload() {
         GapFact::CollectionGap(data)
         | GapFact::SourceResolutionGap(data)
         | GapFact::DynamicImportLimit(data)
@@ -187,8 +187,8 @@ fn a_proven_literal_call_is_a_local_edge_without_a_gap() {
     let call = found
         .imports
         .iter()
-        .find(|r| r.data.data().target_module.as_str() == "app.service");
-    let data = call.expect("the call is an import record").data.data();
+        .find(|r| r.payload().data().target_module.as_str() == "app.service");
+    let data = call.expect("the call is an import record").payload().data();
     assert_eq!(data.binding, None);
     assert!(!data.module_level_import && !data.reexport);
     let init = client(
@@ -198,10 +198,10 @@ fn a_proven_literal_call_is_a_local_edge_without_a_gap() {
     let call = init
         .imports
         .iter()
-        .find(|r| r.data.data().target_module.as_str() == "app.service");
+        .find(|r| r.payload().data().target_module.as_str() == "app.service");
     let data = call
         .expect("the call in the package body is a record")
-        .data
+        .payload()
         .data();
     assert!(
         !data.reexport,
@@ -334,7 +334,7 @@ fn a_local_literal_before_a_bound_loader_call_keeps_the_window() {
     assert!(found
         .unknowns
         .iter()
-        .any(|gap| gap.data.data().runtime_hazard));
+        .any(|gap| gap.payload().data().runtime_hazard));
 }
 
 #[test]
@@ -350,7 +350,7 @@ fn a_local_literal_with_an_unproven_path_or_loader_keeps_the_gap() {
     ] {
         let found = client(source, "");
         assert!(!found.imports.iter().any(|record|
-            record.data.data().target_module.as_str() == "app.service"), "{source}");
+            record.payload().data().target_module.as_str() == "app.service"), "{source}");
         assert!(reasons(&found).iter().any(|reason|
             reason.starts_with("dynamic_import")), "{source}");
     }
@@ -367,7 +367,7 @@ fn a_repository_file_that_shadows_importlib_keeps_the_gap() {
     assert!(!found
         .imports
         .iter()
-        .any(|record| record.data.data().target_module.as_str() == "app.service"));
+        .any(|record| record.payload().data().target_module.as_str() == "app.service"));
     assert!(reasons(&found)
         .iter()
         .any(|reason| reason.starts_with("dynamic_import")));
@@ -385,8 +385,8 @@ fn a_literal_call_record_is_a_runtime_edge_also_under_a_guard() {
         let call = found
             .imports
             .iter()
-            .find(|r| r.data.data().target_module.as_str() == "app.service");
-        let data = call.expect("the call is an import record").data.data();
+            .find(|r| r.payload().data().target_module.as_str() == "app.service");
+        let data = call.expect("the call is an import record").payload().data();
         assert!(!data.under_type_checking, "{source}");
     }
 }
@@ -456,7 +456,7 @@ fn written_hazards_distinguish_siblings_and_keep_identical_copies() {
             .unknowns
             .iter()
             .filter_map(|gap| {
-                let data = gap.data.data();
+                let data = gap.payload().data();
                 (data.trojan_horse.as_ref()?.site_name.as_deref() == Some(name))
                     .then(|| {
                         data.runtime_site
@@ -481,7 +481,7 @@ fn written_hazards_distinguish_siblings_and_keep_identical_copies() {
     let literal_anchors: std::collections::BTreeSet<_> = denylist
         .unknowns
         .iter()
-        .filter_map(|gap| gap.data.data().runtime_site.as_ref())
+        .filter_map(|gap| gap.payload().data().runtime_site.as_ref())
         .map(|site| site.witness.anchor())
         .collect();
     assert_eq!(literal_anchors.len(), 7);

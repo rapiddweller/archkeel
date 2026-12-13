@@ -115,7 +115,7 @@ fn hidden(source: &str) -> BTreeSet<&'static str> {
     let found = survey(source);
     let mut words = BTreeSet::new();
     for record in &found.constructs {
-        let ConstructFact::UnseenForm(data) = &record.data else {
+        let ConstructFact::UnseenForm(data) = record.payload() else {
             continue;
         };
         assert!(
@@ -233,7 +233,7 @@ fn each_form_that_can_hide_a_construct_is_a_record_of_its_module() {
         .constructs
         .iter()
         .find(|row| {
-            matches!(&row.data, ConstructFact::UnseenForm(data)
+            matches!(row.payload(), ConstructFact::UnseenForm(data)
             if data.construct == Construct::StringLiteralCompare.word())
         })
         .expect("unread comparison");
@@ -253,19 +253,19 @@ fn a_comparison_does_not_read_an_assigned_value_as_its_written_operand() {
     assert!(!read
         .constructs
         .iter()
-        .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
+        .any(|row| matches!(row.payload(), ConstructFact::StringLiteralCompare(_))));
     let written = survey("match_name = name == 'ready'\n");
     assert!(written
         .constructs
         .iter()
-        .any(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_))));
+        .any(|row| matches!(row.payload(), ConstructFact::StringLiteralCompare(_))));
 }
 
 fn sites(source: &str) -> usize {
     survey(source)
         .constructs
         .iter()
-        .filter(|row| matches!(row.data, ConstructFact::StringLiteralCompare(_)))
+        .filter(|row| matches!(row.payload(), ConstructFact::StringLiteralCompare(_)))
         .count()
 }
 
@@ -361,7 +361,7 @@ fn hidden_in(files: &[(&str, &str)], module: &str) -> BTreeSet<&'static str> {
     let found = surveyed(files);
     let mut words = BTreeSet::new();
     for record in &found.constructs {
-        let ConstructFact::UnseenForm(data) = &record.data else {
+        let ConstructFact::UnseenForm(data) = record.payload() else {
             continue;
         };
         if data.owner == module {

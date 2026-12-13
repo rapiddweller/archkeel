@@ -16,7 +16,7 @@ pub(super) fn remember(
     record: &Record<ImportFact>,
     target: &Target,
 ) {
-    let ImportFact::Import(data) = &record.data else {
+    let ImportFact::Import(data) = record.payload() else {
         return;
     };
     let (Some(name), Some(site)) = (&data.binding, record.evidence_ids.first()) else {

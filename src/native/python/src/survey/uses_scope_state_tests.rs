@@ -16,7 +16,7 @@ fn writer_window(writer: &str) -> bool {
         ("src/app/writer.py", writer),
     ]);
     found.unknowns.iter().any(|gap| {
-        let data = gap.data.data();
+        let data = gap.payload().data();
         (gap.title.contains("module namespace can change")
             || gap.title.contains("own-state not proven"))
             && data.file.as_deref() == Some("src/app/writer.py")

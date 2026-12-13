@@ -59,9 +59,10 @@ pub(super) fn written(
         })
         .collect();
     for record in imports {
-        let ImportFact::Import(data) = &mut record.data else {
+        if !matches!(record.payload(), ImportFact::Import(_)) {
             continue;
-        };
+        }
+        let data = record.import_mut();
         let Some((bound, binders, overloads)) = bounds.get(data.target_module.as_str()) else {
             continue;
         };
@@ -102,7 +103,7 @@ pub(crate) fn resolve(
         let Some(item) = item else { continue };
         // A nested import can withhold the origin route, but only the actual
         // module binder can invalidate an independently proven written name.
-        if !sole.contains(record.id.as_str()) {
+        if !sole.contains(record.fact_id().as_str()) {
             other_imports.insert(item.binding.as_str());
             continue;
         }
@@ -116,7 +117,7 @@ pub(crate) fn resolve(
     }
     let mut reexports: HashMap<String, String> = HashMap::new();
     for (record, item) in imports.iter().zip(&links) {
-        let data = record.data.data();
+        let data = record.payload().data();
         let Some(item) = item.as_ref().filter(|item| item.proven) else {
             continue;
         };
@@ -127,8 +128,9 @@ pub(crate) fn resolve(
         }
     }
     for record in imports.iter_mut() {
-        let data = record.data.data_mut();
-        let skipped = data.written_binding == Some(false) && ambiguous.contains(record.id.as_str());
+        let skipped = record.payload().data().written_binding == Some(false)
+            && ambiguous.contains(record.fact_id().as_str());
+        let data = record.import_mut();
         let Some(symbol) = data.symbol.as_deref().filter(|symbol| *symbol != "*") else {
             continue;
         };
@@ -172,7 +174,7 @@ pub(crate) fn resolve(
 
 /// The re-export that one import states, when it states one with a binding and a symbol.
 fn link(record: &Record<ImportFact>, sole: &HashSet<String>) -> Option<Link> {
-    let data = record.data.data();
+    let data = record.payload().data();
     let (symbol, binding) = (data.symbol.as_deref()?, data.binding.as_deref()?);
     let candidate = data.reexport_candidate == Some(true);
     // Implicit module aliases propagate uncertainty. Only explicit re-exports
@@ -185,7 +187,7 @@ fn link(record: &Record<ImportFact>, sole: &HashSet<String>) -> Option<Link> {
         binding: format!("{source}.{binding}"),
         target: format!("{target}.{symbol}"),
         proven: !candidate
-            && sole.contains(record.id.as_str())
+            && sole.contains(record.fact_id().as_str())
             && data.written_binding != Some(false),
     })
 }

@@ -10,7 +10,7 @@ use archkeel_facts::data::{ConstructData, PlainConstructData, SignalData};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::sections::SignalFact;
-use archkeel_facts::vocab::{Area, EvidenceClass, Signal};
+use archkeel_facts::vocab::{Area, Signal};
 use archkeel_facts::{ConstructFact, Record};
 use ruff_python_ast::Expr;
 use ruff_text_size::Ranged;
@@ -178,15 +178,13 @@ impl<'a> Records<'a> {
     }
 
     fn make<D>(&self, id: String, evidence: String, name: &str, area: Area, data: D) -> Record<D> {
-        Record {
-            id: FactId::new(id),
-            evidence_class: EvidenceClass::Fact,
+        Record::fact(
+            FactId::new(id),
             area,
-            title: format!("{} uses {name}", self.owner),
-            subjects: vec![self.owner.clone()],
-            evidence_ids: vec![EvidenceId::new(evidence)],
-            fact_ids: Vec::new(),
+            format!("{} uses {name}", self.owner),
+            vec![self.owner.clone()],
+            vec![EvidenceId::new(evidence)],
             data,
-        }
+        )
     }
 }

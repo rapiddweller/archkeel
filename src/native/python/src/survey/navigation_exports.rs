@@ -50,20 +50,20 @@ impl<'m> Index<'m> {
             classes: HashMap::new(),
         };
         for item in imports {
-            let ImportFact::Import(data) = &item.data else {
+            let ImportFact::Import(data) = item.payload() else {
                 continue;
             };
             if data.symbol.as_deref() == Some("*")
                 && data.module_level_import
                 && !data.under_type_checking
-                && local.get(&item.id) == Some(&&data.target_module)
-                && !ambiguous.contains(item.id.as_str())
+                && local.get(item.fact_id()) == Some(&&data.target_module)
+                && !ambiguous.contains(item.fact_id().as_str())
             {
                 index
                     .stars
                     .entry(data.source_module.as_str())
                     .or_default()
-                    .push((data.target_module.as_str(), &item.id));
+                    .push((data.target_module.as_str(), item.fact_id()));
             }
         }
         for module in modules {

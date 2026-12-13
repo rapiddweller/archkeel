@@ -60,60 +60,59 @@ pub(super) fn hazard_gap(
     use archkeel_facts::data::{RuntimeSiteKind, TrojanHorseForm};
 
     let (key, mut gap) = site_gap(site.kind, &site.detail, &module.name, id);
-    if let GapFact::SourceResolutionGap(data) = &mut gap.data {
-        data.runtime_hazard = true;
-        data.namespace = site.namespace;
-        data.import_system = site.kind == super::hazards_names::IMPORT_SYSTEM;
-        let kind = if data.import_system {
-            RuntimeSiteKind::PythonImportSystem
-        } else if matches!(
-            site.trojan_horse,
-            Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
-        ) {
-            RuntimeSiteKind::DynamicImport
-        } else {
-            RuntimeSiteKind::PythonRuntime
-        };
-        // Share the enclosing statement digest across sites. The witness also names the
-        // observed effect so unrelated hazards in the statement do not share an identity.
-        let witness = site
-            .statement
-            .filter(|range| range.contains_range(site.range))
-            .and_then(|range| {
-                let caller = site.scope.named().unwrap_or(&module.name);
-                witnesses.of(
-                    index,
-                    module,
-                    range,
-                    (site.scope.item(), caller),
-                    (site.kind, &site.detail, site.binding.as_deref()),
-                )
-            });
-        if let Some(runtime_site) = witness {
-            data.runtime_site = Some(runtime_site);
-            data.runtime_site_kind = Some(kind);
-            data.file = Some(module.rel.clone());
-            data.line = Some(module.location(&site.range).line);
-        } else {
-            data.runtime_hazard = false;
-            data.window_inventory_incomplete = true;
-        }
-        data.trojan_horse = Some(archkeel_facts::data::TrojanHorseSite {
-            form: site.trojan_horse,
-            site_name: Some(site.detail),
-            line: u32::try_from(module.location(&site.range).line).unwrap_or(0),
-            // A site that the walk did not scope is named by its line only (AD-1480).
-            line_only: site.scope.named().is_none(),
-            scope: site
-                .scope
-                .named()
-                .filter(|scope| !scope.is_empty())
-                .map(str::to_owned),
-            statement,
-            binding: site.binding,
-            exposed_to: exposed,
+    let (_, data) = gap.gap_site_mut();
+    data.runtime_hazard = true;
+    data.namespace = site.namespace;
+    data.import_system = site.kind == super::hazards_names::IMPORT_SYSTEM;
+    let kind = if data.import_system {
+        RuntimeSiteKind::PythonImportSystem
+    } else if matches!(
+        site.trojan_horse,
+        Some(TrojanHorseForm::Loader | TrojanHorseForm::DunderImport)
+    ) {
+        RuntimeSiteKind::DynamicImport
+    } else {
+        RuntimeSiteKind::PythonRuntime
+    };
+    // Share the enclosing statement digest across sites. The witness also names the
+    // observed effect so unrelated hazards in the statement do not share an identity.
+    let witness = site
+        .statement
+        .filter(|range| range.contains_range(site.range))
+        .and_then(|range| {
+            let caller = site.scope.named().unwrap_or(&module.name);
+            witnesses.of(
+                index,
+                module,
+                range,
+                (site.scope.item(), caller),
+                (site.kind, &site.detail, site.binding.as_deref()),
+            )
         });
+    if let Some(runtime_site) = witness {
+        data.runtime_site = Some(runtime_site);
+        data.runtime_site_kind = Some(kind);
+        data.file = Some(module.rel.clone());
+        data.line = Some(module.location(&site.range).line);
+    } else {
+        data.runtime_hazard = false;
+        data.window_inventory_incomplete = true;
     }
+    data.trojan_horse = Some(archkeel_facts::data::TrojanHorseSite {
+        form: site.trojan_horse,
+        site_name: Some(site.detail),
+        line: u32::try_from(module.location(&site.range).line).unwrap_or(0),
+        // A site that the walk did not scope is named by its line only (AD-1480).
+        line_only: site.scope.named().is_none(),
+        scope: site
+            .scope
+            .named()
+            .filter(|scope| !scope.is_empty())
+            .map(str::to_owned),
+        statement,
+        binding: site.binding,
+        exposed_to: exposed,
+    });
     (key, gap)
 }
 
@@ -160,7 +159,7 @@ fn write_evidence(
                 found.push(archkeel_facts::ids::EvidenceId::new(site));
             }
             pending.extend(imports.iter().filter_map(|record| {
-                let data = record.data.data();
+                let data = record.payload().data();
                 (data.source_module.as_str() == name).then_some(data.target_module.as_str())
             }));
         }
@@ -193,8 +192,8 @@ pub(super) fn resolve(
         gaps: BTreeMap::new(),
     };
     for import in imports {
-        let data = import.data.data();
-        let import_id = import.id.clone();
+        let data = import.payload().data();
+        let import_id = import.fact_id().clone();
         let module = data.target_module.as_str();
         let source = data.source_module.as_str();
         let evidence = import.evidence_ids.first().map_or("", |id| id.as_str());
@@ -206,7 +205,8 @@ pub(super) fn resolve(
         };
         let mut gap = |kind: &str, detail: &str| {
             let (id, mut record) = site_gap(kind, detail, source, evidence);
-            if let (AMBIGUOUS, GapFact::SourceResolutionGap(data)) = (kind, &mut record.data) {
+            if kind == AMBIGUOUS {
+                let (_, data) = record.gap_site_mut();
                 // No line: the name of the submodule is the key of the site (AD-1052).
                 data.trojan_horse = Some(unlocated(detail));
                 let mut writes = write_evidence(anchor, sources, imports, written, evidence_map);
@@ -215,7 +215,7 @@ pub(super) fn resolve(
             }
             found.gaps.insert(id, record);
         };
-        if ambiguous.contains(import.id.as_str()) {
+        if ambiguous.contains(import.fact_id().as_str()) {
             // The record names the package and the symbol, or the submodule (`imports.rs`).
             let name = symbol.map_or_else(|| module.to_owned(), |name| format!("{module}.{name}"));
             gap(AMBIGUOUS, &name);

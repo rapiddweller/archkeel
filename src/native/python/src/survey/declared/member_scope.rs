@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::ResultBinding;
-use archkeel_facts::vocab::{Area, EvidenceClass, MethodKind};
+use archkeel_facts::vocab::{Area, MethodKind};
 use archkeel_facts::Record;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFor, StmtFunctionDef};
@@ -71,16 +71,14 @@ pub(super) fn record<D>(
     let mut subjects = vec![qualname.to_owned(), module.name.clone()];
     subjects.sort();
     subjects.dedup();
-    Record {
-        id: FactId::new(id),
-        evidence_class: EvidenceClass::Fact,
-        area: Area::Source,
+    Record::fact(
+        FactId::new(id),
+        Area::Source,
         title,
         subjects,
-        evidence_ids: vec![EvidenceId::new(reader.evidence(node))],
-        fact_ids: Vec::new(),
+        vec![EvidenceId::new(reader.evidence(node))],
         data,
-    }
+    )
 }
 
 /// Non-call `ExprAttribute` reads and comprehension variable sources inside one body.

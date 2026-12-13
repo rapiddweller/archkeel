@@ -184,7 +184,7 @@ impl Excluded {
     ) -> Vec<Record<GapFact>> {
         let mut gaps = Vec::new();
         for import in imports {
-            let data = import.data.data();
+            let data = import.payload().data();
             let target = data.target_module.as_str();
             let mut names = vec![target.to_owned()];
             let bound = |symbol: &str| bindings.get(target).is_some_and(|set| set.contains(symbol));
@@ -232,7 +232,7 @@ fn module_name(source_root: &str, path: &str, namespace: &str, minor: PyMinor) -
 fn import_gap(import: &Record<ImportFact>, source_module: &str, excluded: &str) -> Record<GapFact> {
     let parts = [
         Part::Text("excluded test import"),
-        Part::Text(import.id.as_str()),
+        Part::Text(import.fact_id().as_str()),
         Part::Text(excluded),
     ];
     let mut data = GapData::at("Import target is an excluded test source", source_module);
@@ -243,7 +243,7 @@ fn import_gap(import: &Record<ImportFact>, source_module: &str, excluded: &str) 
         Area::Source,
         format!("Production import targets excluded test source {excluded}"),
     );
-    let fact_ids = vec![FactId::new(import.id.as_str())];
+    let fact_ids = vec![FactId::new(import.fact_id().as_str())];
     let gap = GapFact::SourceResolutionGap(data);
     record(
         head,

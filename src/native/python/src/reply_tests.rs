@@ -69,7 +69,7 @@ fn linked_reply_names_excluded_tests_but_keeps_production_names() {
     let reply = typed(&prepared, survey, &BUILD).unwrap();
     assert_eq!(
         reply
-            .facts
+            .observations()
             .excluded_sources
             .iter()
             .map(|file| {
@@ -84,7 +84,10 @@ fn linked_reply_names_excluded_tests_but_keeps_production_names() {
             ("src/app/tests/helper.py", Some("app.tests.helper")),
         ]
     );
-    assert_eq!(reply.facts.coverage.selected_files, ["src/app/latest.py"]);
+    assert_eq!(
+        reply.observations().coverage.selected_files,
+        ["src/app/latest.py"]
+    );
 }
 
 #[test]
@@ -97,9 +100,9 @@ fn test_scope_is_explicit_and_crossing_into_it_is_unknown() {
     let mut request = request(&tree.path());
     let prepared = Prepared::of(&request).unwrap();
     let included = typed(&prepared, crate::survey::survey(&prepared).unwrap(), &BUILD).unwrap();
-    assert!(included.facts.excluded_sources.is_empty());
+    assert!(included.observations().excluded_sources.is_empty());
     assert!(included
-        .facts
+        .observations()
         .coverage
         .selected_files
         .contains(&"src/app/test_api.py".into()));
@@ -107,14 +110,14 @@ fn test_scope_is_explicit_and_crossing_into_it_is_unknown() {
     request.scope.exclude_test_sources = Some(true);
     let prepared = Prepared::of(&request).unwrap();
     let excluded = typed(&prepared, crate::survey::survey(&prepared).unwrap(), &BUILD).unwrap();
-    assert_eq!(excluded.facts.excluded_sources.len(), 1);
+    assert_eq!(excluded.observations().excluded_sources.len(), 1);
     assert_eq!(
-        excluded.facts.excluded_sources[0].path,
+        excluded.observations().excluded_sources[0].path,
         "src/app/test_api.py"
     );
-    assert!(!excluded.facts.coverage.full_scope);
+    assert!(!excluded.observations().coverage.full_scope);
     assert!(excluded
-        .facts
+        .observations()
         .coverage
         .gaps
         .iter()
@@ -124,7 +127,7 @@ fn test_scope_is_explicit_and_crossing_into_it_is_unknown() {
 #[test]
 fn the_reply_declares_only_the_sections_of_the_import_survey() {
     let (reply, _) = decoded(&SHOP);
-    let capabilities = &reply.facts.capabilities;
+    let capabilities = &reply.observations().capabilities;
     let sections: Vec<&str> = capabilities
         .sections
         .iter()
@@ -185,7 +188,7 @@ fn the_reply_declares_only_the_sections_of_the_import_survey() {
         archkeel_facts::envelope::ConstructSupport::Partial
     );
     let written: Vec<&str> = reply
-        .facts
+        .observations()
         .sections
         .iter()
         .map(|item| item.name())
@@ -197,14 +200,14 @@ fn the_reply_declares_only_the_sections_of_the_import_survey() {
 fn the_reply_has_protocol_15_and_echoes_the_interpreter() {
     let (reply, _) = decoded(&SHOP);
     assert_eq!(reply.protocol_version, ProtocolVersion::V15);
-    let validation = &reply.facts.validation;
+    let validation = &reply.observations().validation;
     assert_eq!(validation.standard_library, "archkeel-python-analyzer@3.12");
-    let runtime = &reply.facts.runtime;
+    let runtime = &reply.observations().runtime;
     assert_eq!(runtime.name, "python");
     assert_eq!(runtime.version, "3.12.10");
     assert_eq!(runtime.required.as_deref(), Some(">=3.11"));
     assert_eq!(runtime.requirement_state, RequirementState::Declared);
-    let adapter = &reply.facts.adapter;
+    let adapter = &reply.observations().adapter;
     assert_eq!(adapter.name, "archkeel-python-analyzer");
     assert_eq!(
         (adapter.version.as_str(), adapter.code_digest.as_str()),
@@ -231,7 +234,7 @@ fn the_validation_table_admits_written_any_annotations() {
 #[test]
 fn a_failure_is_a_gap_and_the_coverage_is_partial() {
     let (reply, _) = decoded(&SHOP);
-    let coverage = &reply.facts.coverage;
+    let coverage = &reply.observations().coverage;
     assert!(!coverage.full_scope);
     assert_eq!((coverage.files_read, coverage.files_parsed), (2, 1));
     assert_eq!(coverage.gaps.len(), 1);
@@ -248,8 +251,8 @@ fn the_source_digest_is_the_digest_of_the_python_collector() {
     ];
     let (_, expected) = inputs::inputs(&mut snapshot, &selected, &[]);
     let (reply, _) = decoded(&SHOP);
-    assert_eq!(reply.facts.source.source_digest, expected);
-    assert_eq!(reply.facts.source.scope, ["src/**"]);
+    assert_eq!(reply.observations().source.source_digest, expected);
+    assert_eq!(reply.observations().source.scope, ["src/**"]);
 }
 
 #[test]
@@ -372,7 +375,7 @@ class Helper:
         let mut names: Vec<_> = reply
             .symbols
             .iter()
-            .filter_map(|row| match &row.data {
+            .filter_map(|row| match row.payload() {
                 SymbolFact::Function(data) | SymbolFact::Method(data)
                     if data.is_test == Some(true) =>
                 {
@@ -403,19 +406,23 @@ class Helper:
 
 fn assert_marker_body(reply: &crate::survey::Survey, name: &str, code_index: bool) {
     let marked_definition = reply.symbols.iter().find(|row| {
-        row.title == name && matches!(row.data, SymbolFact::Function(_) | SymbolFact::Method(_))
+        row.title == name
+            && matches!(
+                row.payload(),
+                SymbolFact::Function(_) | SymbolFact::Method(_)
+            )
     });
     let Some(definition) = marked_definition else {
         assert!(!code_index, "{name} definition");
         return;
     };
     assert!(code_index, "{name} definition");
-    let source = archkeel_facts::nullable::Nullable::Value(definition.id.clone());
+    let source = archkeel_facts::nullable::Nullable::Value(definition.fact_id().clone());
     assert!(
         reply
             .calls
             .iter()
-            .any(|row| row.data.data().source_definition_id == source),
+            .any(|row| row.payload().data().source_definition_id == source),
         "{name} body"
     );
 }

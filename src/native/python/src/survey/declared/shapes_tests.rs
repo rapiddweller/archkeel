@@ -55,7 +55,7 @@ fn positions_with(source: &str, name: &str, more: &[(&str, &str)]) -> Vec<String
     let found = surveyed(&files);
     let want = format!("app.m.{name}");
     for record in &found.symbols {
-        let (SymbolFact::Function(data) | SymbolFact::Method(data)) = &record.data else {
+        let (SymbolFact::Function(data) | SymbolFact::Method(data)) = record.payload() else {
             continue;
         };
         if data.qualified_name != want {
@@ -296,7 +296,7 @@ fn a_function_with_a_complex_signature_keeps_its_written_text_and_shapes() {
     let record = found
         .symbols
         .iter()
-        .find_map(|record| match &record.data {
+        .find_map(|record| match record.payload() {
             SymbolFact::Function(data) if data.name == "f" => Some(data),
             _ => None,
         })
@@ -319,7 +319,7 @@ fn a_dataclass_has_a_written_record() {
     let symbols = surveyed(&[("src/app/__init__.py", ""), ("src/app/m.py", source)]).symbols;
     assert!(symbols
         .iter()
-        .any(|record| record.data.fields().qualified_name == Some("app.m.D")));
+        .any(|record| record.payload().fields().qualified_name == Some("app.m.D")));
 }
 
 #[test]
@@ -337,14 +337,14 @@ fn an_outside_module_write_keeps_the_written_binder_and_the_runtime_window() {
         found
             .imports
             .iter()
-            .filter(|record| record.data.data().source_module.as_str() == module)
-            .map(|record| record.data.data().source_binding_unique)
+            .filter(|record| record.payload().data().source_module.as_str() == module)
+            .map(|record| record.payload().data().source_binding_unique)
             .collect::<Vec<_>>()
     };
     assert_eq!(unique("app.api"), [Some(true)]);
     assert_eq!(unique("app.other"), [Some(true)]);
     assert!(found.unknowns.iter().any(|record| {
-        matches!(&record.data, archkeel_facts::GapFact::SourceResolutionGap(gap)
+        matches!(record.payload(), archkeel_facts::GapFact::SourceResolutionGap(gap)
             if gap.runtime_hazard)
             && found.evidence.iter().any(|site| {
                 record.evidence_ids.contains(&site.id)
@@ -355,7 +355,7 @@ fn an_outside_module_write_keeps_the_written_binder_and_the_runtime_window() {
     assert!(found
         .symbols
         .iter()
-        .any(|record| { record.data.fields().qualified_name == Some("app.inner.f") }));
+        .any(|record| { record.payload().fields().qualified_name == Some("app.inner.f") }));
 }
 
 #[test]
@@ -370,7 +370,7 @@ fn a_runtime_hazard_does_not_hide_a_written_function() {
     assert!(found
         .symbols
         .iter()
-        .any(|record| { record.data.fields().qualified_name == Some("app.m.f") }));
+        .any(|record| { record.payload().fields().qualified_name == Some("app.m.f") }));
     assert!(!found.unknowns.is_empty());
 }
 
@@ -436,7 +436,7 @@ fn an_unread_default_does_not_erase_other_written_positions() {
     let method = found
         .symbols
         .iter()
-        .find_map(|r| match &r.data {
+        .find_map(|r| match r.payload() {
             SymbolFact::Method(m) if m.name == "_f" => Some(m),
             _ => None,
         })
