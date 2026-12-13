@@ -466,7 +466,7 @@ fn declarations<'a>(
     }
     let context = declared::Context::collect(
         (modules, binders),
-        &found,
+        (&found, &kinds),
         imports,
         sets,
         (targets, written),
