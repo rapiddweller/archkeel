@@ -100,6 +100,32 @@ impl<'a> Records<'a> {
         data
     }
 
+    pub(super) fn assertion(&mut self, stmt: &impl Ranged) {
+        self.record(
+            stmt,
+            "assert_statement",
+            "assert",
+            ConstructFact::AssertStatement(PlainConstructData {
+                construct: "assert".to_owned(),
+                owner: self.owner.clone(),
+            }),
+        );
+    }
+
+    pub(super) fn exception(&mut self, handler: &impl Ranged, broad: bool) {
+        if broad {
+            let name = Construct::BroadExcept.word();
+            self.record(
+                handler,
+                name,
+                name,
+                ConstructFact::BroadExcept(self.data(name)),
+            );
+        } else {
+            self.hide(Construct::BroadExcept, handler);
+        }
+    }
+
     pub(super) fn getattr(&mut self, node: &impl Ranged) {
         self.signal(
             node,

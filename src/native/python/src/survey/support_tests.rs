@@ -306,6 +306,22 @@ fn string_driven_dispatch_stays_a_site() {
 }
 
 #[test]
+fn type_parameters_shadow_a_selection_only_in_the_generic_declaration() {
+    for declaration in [
+        "def f[handler](): return handler()",
+        "def f[*handler](): return handler()",
+        "def f[**handler](): return handler()",
+        "class C[handler]:\n    def f(self): return handler()",
+        "type Alias[handler] = handler()",
+        "def f[handler](x: handler()): pass",
+    ] {
+        let source = format!("t = {{'a': int}}\nhandler = t[k]\n{declaration}\n");
+        assert_eq!(sites(&source), 0, "{declaration}");
+        assert_eq!(sites(&format!("{source}handler()\n")), 1, "{declaration}");
+    }
+}
+
+#[test]
 fn nested_dispatch_keeps_one_fact_per_tested_position() {
     let source = "t = {'a': str}\nif t[k]() == 'b' and t[j]: pass\n";
     assert_eq!(sites(source), 2);

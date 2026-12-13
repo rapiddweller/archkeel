@@ -112,17 +112,19 @@ impl Walk<'_> {
         self.dispatch_scopes.pop();
     }
 
+    pub(super) fn invalidate(&mut self, name: &str) {
+        if let Some(frame) = self.dispatch_bindings.last_mut() {
+            frame.current.insert(name.to_owned(), Binding::Other);
+        }
+    }
+
     pub(super) fn bind_definition(&mut self, stmt: &Stmt) {
-        let Some(frame) = self.dispatch_bindings.last_mut() else {
-            return;
-        };
-        let names = match stmt {
-            Stmt::FunctionDef(node) => vec![node.name.to_string()],
-            Stmt::ClassDef(node) => vec![node.name.to_string()],
-            _ => import_bindings(stmt),
-        };
-        for name in names {
-            frame.current.insert(name, Binding::Other);
+        match stmt {
+            Stmt::FunctionDef(node) => self.invalidate(node.name.as_str()),
+            Stmt::ClassDef(node) => self.invalidate(node.name.as_str()),
+            _ => import_bindings(stmt)
+                .iter()
+                .for_each(|name| self.invalidate(name)),
         }
     }
 
@@ -186,9 +188,11 @@ impl Walk<'_> {
     }
 
     pub(super) fn dictionary_observe(&mut self, expr: &Expr) {
-        if matches!(expr, Expr::Name(name) if !name.ctx.is_load()) {
-            self.bind_targets(std::slice::from_ref(expr), Binding::Other);
-            return;
+        if let Expr::Name(name) = expr {
+            if !name.ctx.is_load() {
+                self.invalidate(name.id.as_str());
+                return;
+            }
         }
         if self.dispatch_condition == Some(false) && self.binding(expr) == Binding::Selection {
             self.dispatch_condition = Some(true);

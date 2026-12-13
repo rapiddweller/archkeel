@@ -52,6 +52,14 @@ from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
         'def dispatch(k):\n    t = {"a": int}\n    f = t[k]\n    g = f\n    return g()\n',
         (
             'def dispatch(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    match handler():\n        case handler: return handler\n"
+        ),
+        (
+            'def dispatch(k):\n    t = {"a": ValueError}\n    handler = t[k]\n'
+            "    try: raise ValueError()\n    except type(handler()) as handler: return handler\n"
+        ),
+        (
+            'def dispatch(k):\n    t = {"a": int}\n    handler = t[k]\n'
             "    def handler(value=handler()): return value\n"
         ),
         'def dispatch(k):\n    t = {"a": 1}\n    return ready or t[k] or action()\n',
@@ -114,6 +122,31 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
     "source",
     [
         'data = {"a": 1, "b": 2}\n',
+        (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    match int:\n        case handler: return handler()\n"
+        ),
+        (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    match [int]:\n        case [*handler] if handler: return 1\n"
+        ),
+        (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    match {1: int}:\n        case {**handler} if handler: return 1\n"
+        ),
+        (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    try: raise ValueError()\n    except ValueError as handler:\n"
+            "        if handler: return 1\n"
+        ),
+        (
+            'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    for handler in [int]: return handler()\n"
+        ),
+        (
+            'def use(k, context):\n    t = {"a": int}\n    handler = t[k]\n'
+            "    with context as handler: return handler()\n"
+        ),
         (
             'def use(k):\n    t = {"a": int}\n    handler = t[k]\n'
             "    def handler(): return 1\n    return handler()\n"

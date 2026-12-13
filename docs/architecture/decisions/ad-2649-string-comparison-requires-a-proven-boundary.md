@@ -30,6 +30,8 @@ The lexical scope decides which binding a lookup reads. A module-wide name count
 The survey collects direct assignments before it reads nested functions. It reads local writes in execution order.
 Function definitions, class definitions and named imports replace the previous binding in their scope.
 The visitor reads the definition header before it replaces the binding.
+Pattern captures replace the binding before the guard. Exception targets replace it after the exception type.
+Type parameters hide an outer binding only in the generic declaration.
 The collector keeps one comparison fact per start position and retains each distinct evidence range.
 
 ## Checks and limits

@@ -4,10 +4,8 @@
 
 //! Reads syntax nodes for construct sites and hidden uses.
 
-use archkeel_facts::data::PlainConstructData;
 use archkeel_facts::sections::SignalFact;
 use archkeel_facts::vocab::Signal;
-use archkeel_facts::ConstructFact;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
     Comprehension, ElifElseClause, ExceptHandler, Expr, MatchCase, Pattern, Stmt,
@@ -15,7 +13,7 @@ use ruff_python_ast::{
 use ruff_text_size::{Ranged, TextRange};
 use std::collections::HashSet;
 
-use super::super::binders::Binders;
+use super::super::binders::{handler_name, pattern_name, Binders};
 use super::super::support::Construct;
 use super::aliases::{builtin_construct, named_calls, Aliases};
 use super::ignores;
@@ -49,11 +47,7 @@ pub(super) fn one(
     };
     walk.rows.hide_by_import(&walk.aliases);
     for comment in crate::parse::comments(module.text()) {
-        let text = module.text()[comment.clone()]
-            .strip_prefix('#')
-            .map(str::trim_start)
-            .and_then(|text| text.strip_prefix("type:"))
-            .map(str::trim_start);
+        let text = ignores::type_comment(&module.text()[comment.clone()]);
         if text.is_some_and(|text| text != "ignore" && !text.starts_with("ignore[")) {
             let start = ruff_text_size::TextSize::try_from(comment.start);
             let end = ruff_text_size::TextSize::try_from(comment.end);
@@ -79,6 +73,11 @@ pub(super) fn one(
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_type_params(&mut self, params: &'a ruff_python_ast::TypeParams) {
+        self.enter_scope(Scope::type_parameters(params), &[]);
+        visitor::walk_type_params(self, params);
+    }
+
     fn visit_type_param(&mut self, param: &'a ruff_python_ast::TypeParam) {
         for expr in crate::survey::annotation_forms::parameter_types(param) {
             self.annotation(expr);
@@ -89,39 +88,22 @@ impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_pattern(&mut self, pattern: &'a Pattern) {
         match pattern {
             Pattern::MatchValue(node) => self.value_pattern(&node.value),
-            Pattern::MatchMapping(node) => {
-                for key in &node.keys {
-                    self.value_pattern(key);
-                }
-            }
+            Pattern::MatchMapping(node) => node.keys.iter().for_each(|key| self.value_pattern(key)),
             _ => {}
         }
         visitor::walk_pattern(self, pattern);
+        if let Some(name) = pattern_name(pattern) {
+            self.invalidate(name);
+        }
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if matches!(stmt, Stmt::Assert(_)) {
-            self.rows.record(
-                stmt,
-                "assert_statement",
-                "assert",
-                ConstructFact::AssertStatement(PlainConstructData {
-                    construct: "assert".to_owned(),
-                    owner: self.rows.owner.clone(),
-                }),
-            );
-        }
-        let name = match stmt {
-            Stmt::ClassDef(node) => Some(node.name.as_str()),
-            _ => None,
-        };
         let length = self.rows.owner.len();
-        if let Some(name) = name {
+        if let Stmt::ClassDef(node) = stmt {
             self.rows.owner.push('.');
-            self.rows.owner.push_str(name);
+            self.rows.owner.push_str(node.name.as_str());
         }
         match stmt {
-            Stmt::TypeAlias(node) => self.type_alias(&node.name, &node.value),
             Stmt::Expr(node) if ignores::supported_call(&node.value) => self.type_ignore(stmt),
             Stmt::Assign(_) | Stmt::Return(_) => self.type_ignore(stmt),
             Stmt::AnnAssign(node) => {
@@ -139,19 +121,33 @@ impl<'a> Visitor<'a> for Walk<'_> {
         }
         match stmt {
             Stmt::FunctionDef(node) => self.function(node),
-            Stmt::ClassDef(_) => {
+            Stmt::ClassDef(node) => {
                 if let Some((scope, body)) = crate::survey::module_scopes::definition(self, stmt) {
                     self.enter_scope(scope, body);
                     self.visit_body(body);
                     self.leave_scope();
                 }
+                if node.type_params.is_some() {
+                    self.leave_scope();
+                }
+            }
+            Stmt::TypeAlias(node) => {
+                self.type_alias(&node.name, &node.value);
+                if let Some(params) = &node.type_params {
+                    self.visit_type_params(params);
+                    self.visit_expr(&node.value);
+                    self.leave_scope();
+                } else {
+                    self.visit_expr(&node.value);
+                }
+                self.visit_expr(&node.name);
             }
             Stmt::If(node) => {
                 self.branch(&node.test);
                 self.visit_body(&node.body);
-                node.elif_else_clauses
-                    .iter()
-                    .for_each(|clause| self.visit_elif_else_clause(clause));
+                for clause in &node.elif_else_clauses {
+                    self.visit_elif_else_clause(clause);
+                }
             }
             Stmt::While(node) => {
                 self.branch(&node.test);
@@ -159,6 +155,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.visit_body(&node.orelse);
             }
             Stmt::Assert(node) => {
+                self.rows.assertion(stmt);
                 self.branch(&node.test);
                 if let Some(msg) = &node.msg {
                     self.visit_expr(msg);
@@ -199,18 +196,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_except_handler(&mut self, handler: &'a ExceptHandler) {
         let ExceptHandler::ExceptHandler(node) = handler;
         let broad = node.type_.as_deref().is_none_or(|expr| self.broad(expr));
-        if broad {
-            let name = Construct::BroadExcept.word();
-            self.rows.record(
-                handler,
-                name,
-                name,
-                ConstructFact::BroadExcept(self.rows.data(name)),
-            );
-        } else {
-            self.rows.hide(Construct::BroadExcept, handler);
+        self.rows.exception(handler, broad);
+        if let Some(expr) = &node.type_ {
+            self.visit_expr(expr);
         }
-        visitor::walk_except_handler(self, handler);
+        if let Some(name) = handler_name(handler) {
+            self.invalidate(name);
+        }
+        self.visit_body(&node.body);
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
@@ -331,10 +324,13 @@ impl Walk<'_> {
     }
 
     fn function(&mut self, node: &ruff_python_ast::StmtFunctionDef) {
-        // Decorators and parameter defaults execute in the enclosing scope.
-        node.decorator_list
-            .iter()
-            .for_each(|item| self.visit_decorator(item));
+        // Decorators execute outside the type parameter scope.
+        for item in &node.decorator_list {
+            self.visit_decorator(item);
+        }
+        if let Some(params) = &node.type_params {
+            self.enter_scope(Scope::type_parameters(params), &[]);
+        }
         self.visit_parameters(&node.parameters);
         if let Some(annotation) = &node.returns {
             self.visit_annotation(annotation);
@@ -342,7 +338,7 @@ impl Walk<'_> {
         self.rows.owner.push('.');
         self.rows.owner.push_str(node.name.as_str());
         if let Some(params) = &node.type_params {
-            self.visit_type_params(params);
+            visitor::walk_type_params(self, params);
         }
         if let Some(annotation) = &node.returns {
             self.annotation(annotation);
@@ -361,6 +357,9 @@ impl Walk<'_> {
         self.enter_scope(scope, &node.body);
         self.visit_body(&node.body);
         self.leave_scope();
+        if node.type_params.is_some() {
+            self.leave_scope();
+        }
     }
 
     fn type_ignore(&mut self, stmt: &Stmt) {
