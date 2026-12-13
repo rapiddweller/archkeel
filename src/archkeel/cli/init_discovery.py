@@ -33,7 +33,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -136,6 +136,30 @@ def _slug_id(label: str) -> str:
     return label.strip("_").replace("_", "-").lower()
 
 
+def _unique_ids(root_id: str, components: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """A component whose id the root or another component also has takes its path as id.
+
+    The directory is unique, so `pkg/a/core` and `pkg/b/core` become `pkg-a-core` and `pkg-b-core`.
+    A component with a free id keeps it, so the ids stay stable when a folder is added elsewhere.
+    """
+    taken = Counter([root_id, *(identifier for _, identifier in components)])
+    result = []
+    for directory, identifier in components:
+        if taken[identifier] > 1:
+            identifier = _slug_id(directory.replace("/", "-"))
+            if not _SLUG.fullmatch(identifier):
+                raise NothingToDraft(
+                    f"the folder {directory!r} shares its id with another node and its path "
+                    "is no component id; rename one of the folders"
+                )
+        result.append((directory, identifier))
+    ids = [root_id, *(identifier for _, identifier in result)]
+    clash = sorted(name for name, count in Counter(ids).items() if count > 1)
+    if clash:
+        raise NothingToDraft(f"two nodes share the id {clash[0]!r}; rename one of the folders")
+    return result
+
+
 def skeleton(repo: Path, area: str | None) -> Skeleton:
     """The intent skeleton of the layout of `repo`: no snapshot, no observed use."""
     layout = _area(repo, area)
@@ -168,12 +192,10 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
     root_id = _slug_id(raw_root)
     if not _SLUG.fullmatch(root_id):
         raise NothingToDraft(f"the root label {raw_root!r} is no component id")
-    ids = [root_id, *(identifier for _, identifier in components)]
-    if len(set(ids)) != len(ids):
-        raise NothingToDraft("two nodes share one id; rename a component or crate")
     dirs = [directory for directory, _ in components]
     if len(set(dirs)) != len(dirs):
         raise NothingToDraft("two components share one directory")
+    components = _unique_ids(root_id, components)
     return Skeleton(config, root_id, components, layout.language, layout.namespace)
 
 

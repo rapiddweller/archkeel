@@ -158,6 +158,28 @@ def test_the_skeleton_names_the_root_and_one_component_for_each_crate(tmp_path: 
     assert "contract" not in plan.config
 
 
+def test_two_folders_with_one_name_in_different_parents_get_ids_from_their_paths(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    for folder in ("a/core", "b/core", "b/util"):
+        (repo / folder).mkdir(parents=True)
+        (repo / folder / "__init__.py").write_text("")
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "x"\nversion = "0"\n'
+        '[tool.setuptools.packages.find]\nwhere = ["a", "b"]\n'
+    )
+    for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "x"]):
+        subprocess.run(
+            ["git", "-c", "user.email=t@e.invalid", "-c", "user.name=t", *step],
+            cwd=repo,
+            check=True,
+        )
+    plan = skeleton(repo, None)
+    # A folder with a free name keeps its short id: the ids stay stable.
+    assert plan.components == [("a/core", "a-core"), ("b/core", "b-core"), ("b/util", "util")]
+
+
 def test_a_named_area_that_does_not_exist_is_refused(tmp_path: Path) -> None:
     with pytest.raises(NothingToDraft, match="name one with --area"):
         skeleton(_repo(tmp_path / "repo"), "nowhere")
