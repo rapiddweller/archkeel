@@ -6,14 +6,14 @@
 
 use crate::import_survey::index::{Index, Kind, Owners};
 use crate::import_survey::names::Gaps;
-use crate::syntax::{Declaration, Span};
-use archkeel_facts::data::{ClassData, Declared};
+use crate::syntax::{DeclarationBody, Span};
+use archkeel_facts::data::{ClassData, Declared, ValueData};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
-    Area, ClassKind, EvidenceClass, ExceptionName, InventoryStatus, MemberKind,
+    Area, ClassKind, EvidenceClass, ExceptionName, InventoryStatus, MemberKind, SymbolCategory,
 };
 use archkeel_facts::{Record, SymbolFact};
 use std::collections::BTreeMap;
@@ -85,28 +85,58 @@ pub(crate) fn records(
                 qualified_name: qualified.clone(),
                 parent: None,
                 lexical_parent_id: None,
-                unique,
+                unique: false,
                 visibility: visibility(&definition.name),
             };
-            let mut data = ClassData::declared(
-                header,
-                if definition.is_enum {
-                    ClassKind::Enum
-                } else {
-                    ClassKind::Class
-                },
-            );
+            let data = symbol(&definition.body, header, source, &qualified, gaps);
+            records.push(Record {
+                id: FactId::new(identity(
+                    "DARTDEF",
+                    &source.rel_path,
+                    &qualified,
+                    &definition.site,
+                )),
+                evidence_class: EvidenceClass::Fact,
+                area: Area::Source,
+                title: format!("{qualified} declaration"),
+                subjects: vec![qualified],
+                evidence_ids: vec![EvidenceId::new(cited)],
+                fact_ids: Vec::new(),
+                data,
+            });
+        }
+    }
+    records.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+    records
+}
+
+fn symbol(
+    body: &DeclarationBody,
+    header: Declared,
+    source: &crate::discover::Source,
+    qualified: &str,
+    gaps: &mut Gaps,
+) -> SymbolFact {
+    match body {
+        DeclarationBody::FunctionAlias => {
+            SymbolFact::TypeAlias(ValueData::declared(header, Some(SymbolCategory::TypeAlias)))
+        }
+        DeclarationBody::Class {
+            kind,
+            enum_members,
+            fields,
+        } => {
+            let mut data = ClassData::declared(header, *kind);
             data.source_file = Some(source.rel_path.clone());
             data.class_header_static = false;
-            data.source_binding_unique = false;
             data.source_member_binding_static = false;
-            let attributes = field_records(definition, source, &qualified, gaps);
+            let attributes = field_records(fields, source, qualified, gaps);
             let ids: Vec<FactId> = attributes
                 .iter()
                 .map(|field| field.definition_id.clone())
                 .collect();
-            if definition.is_enum {
-                data.enum_members = Some(definition.enum_members.clone());
+            if *kind == ClassKind::Enum {
+                data.enum_members = Some(enum_members.clone());
             }
             data.attribute_declarations = attributes;
             data.member_inventories = [MemberKind::Attribute, MemberKind::Method]
@@ -123,39 +153,23 @@ pub(crate) fn records(
                     status: InventoryStatus::Partial,
                 })
                 .collect();
-            records.push(Record {
-                id: FactId::new(identity(
-                    "DARTDEF",
-                    &source.rel_path,
-                    &qualified,
-                    &definition.site,
-                )),
-                evidence_class: EvidenceClass::Fact,
-                area: Area::Source,
-                title: format!("{qualified} declaration"),
-                subjects: vec![qualified],
-                evidence_ids: vec![EvidenceId::new(cited)],
-                fact_ids: Vec::new(),
-                data: SymbolFact::Class(data),
-            });
+            SymbolFact::Class(data)
         }
     }
-    records.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
-    records
 }
 
 fn field_records(
-    definition: &Declaration,
+    fields: &[(String, Span)],
     source: &crate::discover::Source,
     qualified: &str,
     gaps: &mut Gaps,
 ) -> Vec<AttributeDeclaration> {
     let mut attributes = Vec::new();
     let mut field_counts = BTreeMap::<&str, usize>::new();
-    for (name, _) in &definition.fields {
+    for (name, _) in fields {
         *field_counts.entry(name).or_default() += 1;
     }
-    for (name, site) in &definition.fields {
+    for (name, site) in fields {
         if field_counts.get(name.as_str()).copied().unwrap_or_default() > 1 {
             let evidence = crate::records::cite(&mut gaps.evidence, source, site);
             gaps.plain(

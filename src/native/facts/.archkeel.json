@@ -1821,9 +1821,12 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "ClassKind",
-      "binding": "native.archkeel_facts.vocab:ClassKind"
+      "binding": "native.archkeel_facts.vocab:ClassKind",
+      "values": [
+        "Mixin"
+      ]
     },
     {
       "kind": "enumeration",
@@ -6747,9 +6750,12 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "SymbolCategory",
-      "binding": "native.archkeel_facts.vocab:SymbolCategory"
+      "binding": "native.archkeel_facts.vocab:SymbolCategory",
+      "values": [
+        "TypeAlias"
+      ]
     },
     {
       "kind": "enumeration",

@@ -32,7 +32,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id.",
+      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796).",
       "through": [
         "public.gaps_are_unknowns",
         "public.package_of",
@@ -107,7 +107,9 @@
         },
         {
           "type": "ClassKind",
-          "members": []
+          "members": [
+            "Mixin"
+          ]
         },
         {
           "type": "Declared",
@@ -131,11 +133,25 @@
         },
         {
           "type": "SymbolFact",
-          "members": []
+          "members": [
+            "TypeAlias"
+          ]
         },
         {
           "type": "VisibilityDetail",
           "members": []
+        },
+        {
+          "type": "SymbolCategory",
+          "members": [
+            "TypeAlias"
+          ]
+        },
+        {
+          "type": "ValueData",
+          "members": [
+            "declared"
+          ]
         }
       ]
     },

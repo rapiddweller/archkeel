@@ -11,7 +11,8 @@ use std::cell::Cell;
 use tree_sitter::{Node, TreeCursor};
 
 use crate::pytext::first_chars;
-use crate::syntax::{Declaration, Span};
+use crate::syntax::{Concern, ConcernKind, Declaration, DeclarationBody, Span};
+use archkeel_facts::vocab::ClassKind;
 
 /// The excerpt of a span holds at most 400 characters. A character uses at most 4 bytes; 4 more
 /// bytes let the decoder see the whole last character.
@@ -228,22 +229,73 @@ pub(crate) fn text_children(node: Node<'_>, source: &Source<'_>) -> String {
         .join(".")
 }
 
-pub(crate) fn declarations(root: Node<'_>, source: &Source<'_>) -> Vec<Declaration> {
-    named_children(root)
-        .into_iter()
-        .filter_map(|node| declaration(node, source))
-        .collect()
+pub(crate) fn declarations(
+    root: Node<'_>,
+    source: &Source<'_>,
+    concerns: &mut Vec<Concern>,
+) -> Vec<Declaration> {
+    let mut result = Vec::new();
+    for node in named_children(root) {
+        let declaration = match node.kind() {
+            "class_definition" => class(node, source, ClassKind::Class),
+            "enum_declaration" => class(node, source, ClassKind::Enum),
+            "mixin_declaration" => {
+                if children(node).iter().any(|child| child.kind() == "on") {
+                    concerns.push(Concern {
+                        kind: ConcernKind::UnsupportedDeclaration,
+                        message: "Mixin on-constraints are not modeled by this parser.".to_owned(),
+                        span: source.span(node),
+                    });
+                    continue;
+                }
+                class(node, source, ClassKind::Mixin)
+            }
+            "type_alias" => function_alias(node, source),
+            "extension_declaration" | "extension_type_declaration" => None,
+            _ => continue,
+        };
+        if let Some(declaration) = declaration {
+            result.push(declaration);
+        } else {
+            concerns.push(Concern {
+                kind: ConcernKind::UnsupportedDeclaration,
+                message: "Dart declaration is not represented by the symbol collector.".to_owned(),
+                span: source.span(node),
+            });
+        }
+    }
+    result
 }
 
-fn declaration(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
-    let is_enum = match node.kind() {
-        "class_definition" => false,
-        "enum_declaration" => true,
-        _ => return None,
+fn function_alias(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
+    if node.has_error()
+        || !children(node).iter().any(|child| child.kind() == "=")
+        || first_named_of(node, &["function_type"]).is_none()
+    {
+        return None;
+    }
+    let name = first_named_of(node, &["type_identifier"])?;
+    Some(Declaration {
+        name: source.text(name),
+        site: source.span(name),
+        body: DeclarationBody::FunctionAlias,
+    })
+}
+
+fn class(node: Node<'_>, source: &Source<'_>, kind: ClassKind) -> Option<Declaration> {
+    let (name_node, body) = if kind == ClassKind::Mixin {
+        // The Dart grammar has no name or body field on a mixin.
+        (
+            first_named_of(node, &["identifier"])?,
+            first_named_of(node, &["class_body"])?,
+        )
+    } else {
+        (
+            node.child_by_field_name("name")?,
+            node.child_by_field_name("body")?,
+        )
     };
-    let name_node = node.child_by_field_name("name")?;
     let name = source.text(name_node);
-    let body = node.child_by_field_name("body")?;
     let mut fields = Vec::new();
     let mut enum_members = Vec::new();
     for member in named_children(body) {
@@ -259,28 +311,12 @@ fn declaration(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
     Some(Declaration {
         name,
         site: source.span(name_node),
-        is_enum,
-        enum_members,
-        fields,
+        body: DeclarationBody::Class {
+            kind,
+            enum_members,
+            fields,
+        },
     })
-}
-
-pub(crate) fn unsupported(root: Node<'_>, source: &Source<'_>) -> Vec<Span> {
-    named_children(root)
-        .into_iter()
-        .filter(|node| match node.kind() {
-            "mixin_declaration"
-            | "extension_declaration"
-            | "extension_type_declaration"
-            | "type_alias" => true,
-            "class_definition" | "enum_declaration" => {
-                node.child_by_field_name("name").is_none()
-                    || node.child_by_field_name("body").is_none()
-            }
-            _ => false,
-        })
-        .map(|node| source.span(node))
-        .collect()
 }
 
 fn collect_fields(member: Node<'_>, source: &Source<'_>, fields: &mut Vec<(String, Span)>) {
