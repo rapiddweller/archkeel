@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 
 from archkeel.explorer_review_budget import (
@@ -234,3 +236,40 @@ def test_compiler_site_cannot_inherit_an_evidence_only_result() -> None:
     held = exact | {"verdict": "undecided"}
     for rows in ([exact, held], [held, exact]):
         assert match_access_conformance(site, build_access_conformance_index(rows)) == held
+
+
+def test_rust_imports_never_replace_missing_eval_accesses() -> None:
+    from archkeel.explorer_review_sites import _Sites, _written_accesses
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE rule_verdict (id TEXT, body TEXT)")
+    raw: dict[str, object] = {
+        "source_component": "a",
+        "target_component": "b",
+        "kind": "import",
+        "locations": [],
+        "binding": "pkg:first",
+        "relation_id": "I",
+    }
+    sites, imports = _written_accesses(db, _Sites([raw], set(), None, frozenset({"a"})), [], [])
+    assert sites == []
+    assert imports == [raw]
+
+
+def test_conflicting_written_bindings_are_rejected_in_both_orders() -> None:
+    from archkeel.explorer_review_sites import _Sites, _written_accesses
+
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE rule_verdict (id TEXT, body TEXT)")
+    db.execute("INSERT INTO rule_verdict VALUES ('R', '{\"kind\":\"complete_requires\"}')")
+    row: dict[str, object] = {
+        "rule": "R",
+        "source_component": "a",
+        "target_component": "b",
+        "fact_id": "F",
+        "observed_binding": "pkg:first",
+    }
+    other = row | {"observed_binding": "pkg:second"}
+    for rows in ([row, other], [other, row]):
+        with pytest.raises(ValueError, match="conflicting bindings"):
+            _written_accesses(db, _Sites([], set(), None, frozenset({"a"})), rows, [])

@@ -21,6 +21,7 @@ from .core_evidence import (
     Location,
     ViolationDetail,
     Window,
+    check_access_locations,
     check_rows,
     read_collection_gaps,
     read_details,
@@ -404,6 +405,7 @@ def read_frame(
     _explained(rules, violations, explained)
     details = read_details(frame.get("details", {}))
     locations = read_locations(frame.get("locations", {}))
+    check_access_locations(frame.get("verification"), locations)
     unknown_kinds = {
         rule: _word(_UnknownKind, kind, "unknown_kinds")
         for rule, kind in as_object(frame.get("unknown_kinds", {}), "unknown_kinds").items()

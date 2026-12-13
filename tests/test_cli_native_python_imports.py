@@ -444,6 +444,24 @@ def covered_bindings(result: dict[str, Any]) -> set[str]:
     }
 
 
+def test_frame_rejects_missing_access_location(release_core: Path, tmp_path: Path) -> None:
+    from archkeel.cli.core_frame import CoreError, read_frame
+
+    root = session_project(tmp_path, "from app.io.api import buffered_exporter_names\n")
+    frame = verdict(release_core, root)["frame"]
+    access = next(
+        row
+        for row in frame["verification"]["access_conformance"]["items"]
+        if row["verdict"] == "covered" and row["evidence"]
+    )
+    key = access["evidence"][0]
+    assert key in frame["locations"]
+    read_frame(json.dumps({"frame": frame}).encode(), None, scan=True)
+    del frame["locations"][key]
+    with pytest.raises(CoreError, match="missing source location"):
+        read_frame(json.dumps({"frame": frame}).encode(), None, scan=True)
+
+
 @pytest.mark.parametrize("api", ["app.io.api", "app.io.session"])
 @pytest.mark.parametrize(
     ("symbol", "expected"),

@@ -17,6 +17,30 @@ from test_cli_native_python_imports import project, rules
 from archkeel.cli import core_schema
 
 
+def test_access_location_validation_handles_optional_and_malformed_fields() -> None:
+    from archkeel.cli.core_evidence import Location, check_access_locations
+    from archkeel.cli.core_frame import CoreError
+
+    locations = {"E": Location("a.py", 1)}
+    valid: list[dict[str, object]] = [
+        {},
+        {"access_conformance": {}},
+        {"access_conformance": {"items": [{}]}},
+    ]
+    for verification in valid:
+        check_access_locations(verification, locations)
+    check_access_locations({"access_conformance": {"items": [{"evidence": ["E"]}]}}, locations)
+    for bad in (
+        None,
+        {"access_conformance": None},
+        {"access_conformance": {"items": None}},
+        {"access_conformance": {"items": [{"evidence": None}]}},
+        {"access_conformance": {"items": [{"evidence": ["missing"]}]}},
+    ):
+        with pytest.raises(CoreError):
+            check_access_locations(bad, locations)
+
+
 def test_real_symbol_parameters_fit_frame_schema_and_real_frame_passes_shell(
     release_core: Path, tmp_path: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
