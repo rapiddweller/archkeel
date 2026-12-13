@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Check Atlas against published SQLite snapshots."""
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -56,13 +58,14 @@ def atlas_snapshot(root: Path, size: int = 2) -> Path:
             for status in ("covered", "undecided")
         ),
     )
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, data, root, verdict)
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": data}),))
+
     path = root / "atlas.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, data, root, verdict),
-        "FAIL",
-    )
+    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "FAIL")
     return path
 
 

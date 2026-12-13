@@ -9,6 +9,11 @@ Canvas 2D draws the projected faces and tests the same paths for clicks.
 Three.js provides a camera but still needs the deck layout, evidence mapping
 and labels. Its renderer adds a dependency for a view that needs only flat faces.
 The inspector keeps all modules accessible when buildings hide one another.
+Fit the rotated extent before applying user zoom. Shift-drag moves the camera
+without changing the angle. At each deck, draw disjoint square footprints in
+order along the viewing quadrant's diagonal. A center-depth sort can put a
+wide building in front of a narrow neighbor at a shallow angle. In attention
+mode, dim buildings do not intercept clicks on evidence behind them.
 
 Only owners with modules have buildings. Conduits show recorded imports between
 these decks. An undecided access is not a violation. Only located windows and

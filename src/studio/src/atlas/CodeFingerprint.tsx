@@ -1,3 +1,4 @@
+import type { AtlasModule } from "../api/studio-api.js";
 import { mark, pick, type Group, type Layer } from "./chart.js";
 
 // Each ring reserves the diameter of its largest member. Adjacent chords cannot cross.
@@ -18,7 +19,7 @@ function rings<T>(items: T[], radius: (item: T) => number) {
 }
 
 export function CodeFingerprint({ groups, focus, layer, labels, select }: {
-  groups: Group[]; focus: Group; layer: Layer; labels: boolean; select(group: Group): void;
+  groups: Group[]; focus: Group; layer: Layer; labels: boolean; select(item: Group | AtlasModule): void;
 }) {
   const clusters = groups.map(group => {
     const { points, outer } = rings(group.files, () => 6);
@@ -32,12 +33,13 @@ export function CodeFingerprint({ groups, focus, layer, labels, select }: {
         <circle r={r} fill="var(--studio-panel)" stroke={focus === group ? "var(--accent)" : "var(--line-strong)"}
           strokeWidth={focus === group ? 2 : .6} />
         {files.map(({ item, x, y }) =>
-          <circle key={item.id} cx={x} cy={y} r={item.physical_lines === null ? 2 : 2.5 + Math.min(2.8, Math.sqrt(item.physical_lines) / 8)}
+          <circle key={item.id} cx={x} cy={y} onClick={event => { event.stopPropagation(); select(item); }}
+            r={item.physical_lines === null ? 2 : 2.5 + Math.min(2.8, Math.sqrt(item.physical_lines) / 8)}
             fill={mark(item, layer)}>
             <title>{item.path} · {item.physical_lines ?? "Unmeasured"}</title>
           </circle>)}
         {labels && <text textAnchor="middle" y={r * .85} style={{ fontSize: Math.min(outer / 15, r * .225) }}>
-          {group.label.length > 7 ? group.label.slice(0, 6) + "…" : group.label}
+          {group.label.length > 7 ? "…" + group.label.slice(-6) : group.label}
         </text>}
       </g>)}
   </svg>;

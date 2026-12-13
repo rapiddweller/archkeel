@@ -31,14 +31,15 @@ function layout(owners: Group[], data: AtlasData) {
     buckets.set(name, group);
   });
   const ports = new Map<string, Site>();
+  const halfWidth = Math.max(400, buckets.size * 90);
   const decks = Array.from(buckets, ([name, groups], deck) => {
     const columns = Math.min(groups.length, Math.ceil(Math.sqrt(groups.length * 4)));
     const rows = Math.ceil(groups.length / columns);
-    const width = 752 / columns;
+    const width = (halfWidth - 24) * 2 / columns;
     const depth = 180 / rows;
     const towers: Tower[] = [];
     groups.forEach((group, i) => {
-      const left = -376 + i % columns * width;
+      const left = 24 - halfWidth + i % columns * width;
       const back = -90 + Math.floor(i / columns) * depth;
       ports.set(group.id, { deck, x: left + width / 2, y: back });
       const count = group.files.length;
@@ -59,7 +60,7 @@ function layout(owners: Group[], data: AtlasData) {
     return from && to && from.deck !== to.deck ? [{ from, to, route }] : [];
   });
   const peak = data.modules.reduce((max, file) => Math.max(max, file.physical_lines ?? 0), 1);
-  return { decks, routes, peak, structural };
+  return { decks, routes, peak, structural, halfWidth };
 }
 
 function polygon(points: Point[]) {
@@ -81,13 +82,16 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   const teal = token("pass"), copper = token("accent"), line = token("line-strong");
   const fail = token("fail"), gap = token("unknown");
   const { clientWidth: w, clientHeight: h } = canvas;
-  const { decks, peak, routes } = model;
+  const { decks, peak, routes, halfWidth } = model;
   const rail = labelWidth(w, labels);
-  const spacing = 224;
+  const spacing = halfWidth > 400 ? 186 : 224;
   const span = (decks.length - 1) * spacing;
-  const scale = view.zoom * Math.min((w - rail) / 860, h / (span + 244));
   const cos = Math.cos(view.angle), sin = Math.sin(view.angle);
   const rise = Math.cos(view.tilt), pitch = Math.sin(view.tilt);
+  const wide = halfWidth * Math.abs(cos) + 112 * Math.abs(sin);
+  const deep = halfWidth * Math.abs(sin) + 112 * Math.abs(cos);
+  const scale = view.zoom * Math.min(
+    (w - rail - 18) / (2 * wide), (h - 18) / ((span + 84) * rise + 2 * deep * pitch));
   const depth = ({ x, y }: Point) => x * sin + y * cos;
   function project(p: Site, height = 0): Point {
     return {
@@ -132,19 +136,21 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   for (let deck = decks.length - 1; deck >= 0; deck--) {
     const { towers, name, groups } = decks[deck];
     const origin = { deck, x: 0, y: 0 };
-    const rim = corners(origin, 400, 112);
+    const rim = corners(origin, halfWidth, 112);
     const plate = polygon(rim);
-    stroke(polygon(corners(origin, 400, 112, -6)), teal, 1, .34);
+    stroke(polygon(corners(origin, halfWidth, 112, -6)), teal, 1, .34);
     fill(plate, teal, .11);
     stroke(plate, teal, 1.4, .75);
     const grid = new Path2D();
-    for (let x = -360; x <= 360; x += 40) {
+    for (let x = 40 - halfWidth; x < halfWidth; x += 40) {
       const a = project({ x, y: -112, deck }), b = project({ x, y: 112, deck });
       grid.moveTo(a.x, a.y);
       grid.lineTo(b.x, b.y);
     }
     stroke(grid, teal, .8, .26);
-    for (const tower of [...towers].sort((a, b) => depth(a) - depth(b))) {
+    // Disjoint square footprints can overlap on screen only in this quadrant order.
+    const order = (p: Point) => p.x * Math.sign(sin) + p.y * Math.sign(cos);
+    for (const tower of [...towers].sort((a, b) => order(a) - order(b))) {
       const { file, radius } = tower;
       const top = 72 * (file.physical_lines ?? 0) / peak;
       const base = corners(tower, radius, radius);
@@ -152,7 +158,8 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
       const hasWindow = data.total_violations !== null && file.window_violations > 0;
       const hasGap = data.total_gaps !== null && file.gap_count > 0;
       const color = hasWindow ? fail : hasGap ? gap : teal;
-      const alpha = attention && !hasWindow && !hasGap ? .14 : 1;
+      const dim = attention && !hasWindow && !hasGap;
+      const alpha = dim ? .09 : 1;
       const path = polygon(roof);
       const outline = new Path2D(path);
       for (let i = 0; i < 4; i++) {
@@ -167,27 +174,24 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
       if (file.physical_lines !== null) {
         fill(path, surface, alpha);
         fill(path, hasGap ? gap : color, alpha * (hasWindow || hasGap ? 1 : .82));
-      }
+      } else if (hasWindow && hasGap) fill(path, gap, .48);
       if (hasWindow || hasGap) stroke(path, color, 1.5, 1);
       else stroke(path, file.physical_lines === null ? line : ink, .8, alpha * .65);
-      if (file === selected) stroke(outline, copper, 2.5, 1);
-      hits.push({ path: outline, file });
+      if (!dim && file === selected) stroke(outline, copper, 2.5, 1);
+      if (!dim) hits.push({ path: outline, file });
     }
     const anchor = rim.reduce((a, b) => a.x < b.x ? a : b);
-    const y = project(origin).y - 30;
-    if (!rail || anchor.x < rail || y < 22 || y > h - 40 || Math.abs(y - lastLabel) < 70) continue;
+    const y = project(origin).y - 12;
+    if (!rail || anchor.x < rail || y < 16 || y > h - 24 || Math.abs(y - lastLabel) < 38) continue;
     lastLabel = y;
     stroke(polygon([{ x: rail - 10, y }, anchor]), line, 1, .75);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = ink;
+    ctx.fillStyle = groups.some(group => group.id === selected?.parent) ? token("accent-text") : ink;
     ctx.font = `600 14px ${token("font-sans")}`;
     ctx.fillText(name, 12, y, rail - 26);
     ctx.font = `12px ${token("font-mono")}`;
     ctx.fillStyle = muted;
     ctx.fillText(`${groups.length} owner${groups.length === 1 ? "" : "s"} · ${towers.length} module${towers.length === 1 ? "" : "s"}`, 12, y + 20, rail - 20);
-    ctx.fillStyle = token("accent-text");
-    const focus = groups.find(g => g.id === selected?.parent);
-    if (focus) ctx.fillText(focus.label, 12, y + 39, rail - 20);
   }
   return hits;
 }
@@ -196,7 +200,7 @@ export function CodeStrata(props: Props) {
   const { owners, data, select } = props;
   const model = useMemo(() => layout(owners, data), [owners, data]);
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useRef({ ...initial });
+  const view = useRef(model.halfWidth > 400 ? { ...initial, angle: .14, tilt: .17 } : { ...initial });
   useLayoutEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
@@ -224,19 +228,24 @@ export function CodeStrata(props: Props) {
     const theme = new MutationObserver(schedule);
     const shell = canvas.closest("[data-theme]");
     if (shell) theme.observe(shell, { attributeFilter: ["data-theme"] });
-    let drag: { x: number; y: number; angle: number; tilt: number; moved: boolean } | undefined;
+    let drag: { start: Point; view: typeof initial; pan: boolean; moved: boolean } | undefined;
     canvas.onpointerdown = event => {
       if (!event.isPrimary || event.button !== 0) return;
       canvas.setPointerCapture(event.pointerId);
-      drag = { x: event.clientX, y: event.clientY, angle: camera.angle, tilt: camera.tilt, moved: false };
+      drag = { start: { x: event.clientX, y: event.clientY }, view: { ...camera }, pan: event.shiftKey, moved: false };
     };
     canvas.onpointermove = event => {
       if (!drag || !event.isPrimary) return;
-      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      const dx = event.clientX - drag.start.x, dy = event.clientY - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
       drag.moved = true;
-      camera.angle = drag.angle + dx * .008;
-      camera.tilt = Math.min(1.35, Math.max(.08, drag.tilt + dy * .006));
+      if (drag.pan) {
+        camera.x = drag.view.x + dx;
+        camera.y = drag.view.y + dy;
+      } else {
+        camera.angle = drag.view.angle + dx * .008;
+        camera.tilt = Math.min(1.35, Math.max(.08, drag.view.tilt + dy * .006));
+      }
       schedule();
     };
     canvas.onpointerup = event => {
@@ -268,7 +277,7 @@ export function CodeStrata(props: Props) {
   }, [model, props, select]);
   return <>
     <small>{model.structural && "Structural tiers by owner size · "}
-      Drag to orbit · Scroll to zoom · Click to inspect</small>
+      Drag to orbit · Scroll to zoom · Shift + drag to pan · Click to inspect</small>
     <canvas ref={ref} aria-label="Module buildings by deck. Select modules in the Atlas inspector." />
   </>;
 }

@@ -28,10 +28,15 @@ def test_studio_atlas(tmp_path: Path) -> None:
                 page = browser.new_page(viewport={"width": 1440, "height": 900})
                 page.set_default_timeout(5000)
                 requests = []
+                errors: list[str] = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.on(
+                    "console", lambda msg: errors.append(msg.text) if msg.type == "error" else None
+                )
                 page.on("request", lambda r: requests.append(r.url))
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 page.get_by_role("button", name="Atlas", exact=True).click()
-                panel = page.get_by_label("Atlas inspector")
+                panel = page.get_by_label("Atlas inspector", exact=True)
                 for theme in ("dark", "light"):
                     if theme == "light":
                         page.get_by_text("More", exact=True).click()
@@ -61,6 +66,8 @@ def test_studio_atlas(tmp_path: Path) -> None:
                             else:
                                 chart.get_by_label("flat-0", exact=True).click()
                                 assert panel.locator("h2").inner_text() == "flat-0"
+                                chart.locator("circle").filter(has_text="src/m1.py ·").click()
+                                assert panel.locator("code").inner_text() == "src/m1.py"
                                 page.get_by_text("Labels", exact=True).click()
                                 assert chart.locator("text").count() == 0
                                 page.get_by_text("Labels", exact=True).click()
@@ -78,19 +85,14 @@ def test_studio_atlas(tmp_path: Path) -> None:
                     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
                     page.mouse.move(x, y)
                     page.mouse.down()
-                    page.mouse.move(x + 120, y + 40, steps=6)
+                    page.mouse.move(x + 393, y + 40, steps=12)
                     page.mouse.up()
                     rotated = canvas.screenshot()
                     assert rotated != original
-                    page.mouse.wheel(0, -180)
+                    page.mouse.move(x, y)
+                    page.mouse.wheel(0, -120)
                     assert canvas.screenshot() != rotated
-                    page.get_by_text("Reset view").click()
-                    assert canvas.screenshot() == original
-                    labels = page.get_by_text("Labels", exact=True)
-                    labels.click()
-                    assert canvas.screenshot() != original
-                    labels.click()
-                    assert canvas.screenshot() == original
+                    attention.click()
                     # The fixture has one gap. Pick its roof independent of font and page layout.
                     roof = canvas.evaluate("""c => {
                         const rgb = parseInt(getComputedStyle(c).getPropertyValue('--unknown')
@@ -106,11 +108,32 @@ def test_studio_atlas(tmp_path: Path) -> None:
                                 n++;
                             }
                         }
-                        if (n) return {x: x/n, y: y/n};
+                        if (n) return {x: x/n/devicePixelRatio, y: y/n/devicePixelRatio};
                     }""")
                     assert roof
                     canvas.click(position=roof)
                     assert panel.locator("code").inner_text() == "src/m2.py", roof
+                    assert "1 gap" in panel.inner_text()
+                    focused = canvas.screenshot()
+                    page.keyboard.down("Shift")
+                    page.mouse.move(x, y)
+                    page.mouse.down()
+                    page.mouse.move(x - 75, y)
+                    page.mouse.up()
+                    page.keyboard.up("Shift")
+                    assert canvas.screenshot() != focused
+                    assert panel.locator("code").inner_text() == "src/m2.py"
+                    attention.click()
+                    panel.get_by_label("Component").select_option("component:flat-1")
+                    panel.get_by_role("button", name="src/m1.py").click()
+                    page.get_by_text("Reset view").click()
+                    assert canvas.screenshot() == original
+                    labels = page.get_by_text("Labels", exact=True)
+                    labels.click()
+                    assert canvas.screenshot() != original
+                    labels.click()
+                    assert canvas.screenshot() == original
+                assert not errors
                 assert sum("/api/v1/atlas" in url for url in requests) == 1
                 page.get_by_text("← Back to Explore").click()
                 reply = query(snapshot, tmp_path, "atlas", {})

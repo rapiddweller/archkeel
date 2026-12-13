@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchAtlas, type AtlasData, type AtlasModule } from "../api/studio-api.js";
 import { groupsFor, type Group, type Layer } from "./chart.js";
 import { CodeFingerprint } from "./CodeFingerprint.js";
@@ -61,6 +61,8 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
   const chosen = selection && ("parent" in selection ? groups.get(selection.parent) : selection);
   const focus = chosen && choices.includes(chosen) ? chosen : choices[0];
   const file = selection && "parent" in selection ? selection : focus?.files[0];
+  const inspector = useRef<HTMLElement>(null);
+  useEffect(() => { inspector.current?.scrollTo(0, 0); }, [mode, selection]);
   const verified = data.total_violations !== null;
   const missing = data.modules.filter(m => m.physical_lines === null).length;
   const located = data.modules.reduce((n, m) => n + m.window_violations + m.gap_count, 0);
@@ -74,7 +76,7 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
       </> : <strong>No verification · windows and gaps unavailable</strong>}
       {data.partial_scope && <strong>Partial scope · results may be missing</strong>}
       {data.capped_evidence && <strong>Evidence capped</strong>}
-      {missing > 0 && <strong>{missing} unmeasured</strong>}
+      {missing > 0 && <strong>{missing} unmeasured · no line count</strong>}
       {unlocated > 0 && <strong>{unlocated} windows or gaps without a unique module</strong>}
     </div>
     <div className="atlas-body">
@@ -104,19 +106,20 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
           Node size and line width show import counts
           <span className="atlas-pass">● Inbound</span><span className="atlas-accent">● Outbound</span>
         </> : strata ? <>
-          Height = physical lines · Deck order is for display
+          {missing === data.modules.length ? "Flat outlines · no file sizes in snapshot" : "Height = physical lines"} · Deck order is for display
           <span className="atlas-pass">┃ Cross-deck imports</span>
           <span className="atlas-accent">● Selected</span>
           {verified && <><span className="atlas-fail">● Windows</span><span className="atlas-gap">● Gaps · ┃ Undecided access</span></>}
           {missing > 0 && <span>○ Unmeasured</span>}
         </> : <>
-          {mode === "Skyline" ? "Tower height = physical lines" : "One dot per module · grouped by owner"}
+          {mode === "Fingerprint" ? "One dot per module · grouped by owner" :
+            missing === data.modules.length ? "Flat tiles · no file sizes in snapshot" : "Tower height = physical lines"}
           {verified && <span className={layer === "Windows" ? "atlas-fail" : "atlas-gap"}>● {layer}</span>}
           <span className="atlas-accent">● Over 500 lines</span>
           {missing > 0 && <span>○ Unmeasured</span>}
         </>}</footer>
       </section>
-      {focus && <aside aria-label="Atlas inspector">
+      {focus && <aside ref={inspector} aria-label="Atlas inspector">
         <h3>Inspector</h3>
         <select aria-label="Component" value={focus.id} onChange={event => select(groups.get(event.target.value))}>
           {choices.map(g => <option key={g.id} value={g.id}>{g.label} · {currents ? g.volume : g.files.length}</option>)}
@@ -154,7 +157,7 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
               {!!file.window_lines.length && <p>Window lines: {file.window_lines.join(", ")}</p>}
             </>}
           </section>}
-          <h3>Largest files first</h3>
+          <h3>{focus.files[0]?.physical_lines == null ? "Modules" : "Largest files first"}</h3>
           {focus.files.map(m => <button key={m.id} aria-pressed={file === m} onClick={() => select(m)}>
             {m.path}<b>{m.physical_lines ?? "—"}</b>
           </button>)}
