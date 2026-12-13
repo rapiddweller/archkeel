@@ -151,6 +151,157 @@ def test_fit_review_answer_queries_boundary_once_across_shrink_iterations() -> N
     assert fitted["component_boundary"]["outside_view_relationships"] == 500 - shown  # type: ignore[index]
 
 
+def test_large_provider_metadata_does_not_consume_every_access_page() -> None:
+    accesses = [{"id": i, "payload": "x" * 300} for i in range(255)]
+    modules = [{"name": f"module_{i}", "detail": "y" * 160} for i in range(80)]
+    offset = 0
+    sizes: list[int] = []
+    seen: list[int] = []
+    while True:
+        answer = fit_review_answer(
+            {
+                "observed_accesses": accesses[offset : offset + 50],
+                "provider_public_modules": modules,
+                "interface_implementations": [{"name": "api"}],
+                "interface_operation_status": "matched",
+            },
+            has_scan=True,
+            grant_count=0,
+            total=len(accesses),
+            offset=offset,
+            scope="scope",
+            scope_desc="pair:consumer->provider",
+            unres_count=0,
+            boundary_for=lambda _: None,
+            scope_params={"consumer": "consumer", "provider": "provider"},
+        )
+        sizes.append(len(json.dumps(answer).encode()))
+        page = answer["observed_accesses"]
+        seen.extend(item["id"] for item in page)
+        assert answer["counts"]["underlying_sites"] == 255
+        assert answer["counts"]["returned_rows"] == len(page)
+        assert answer["counts"]["omitted_relationships"] == 255 - len(page)
+        assert sizes[-1] <= 16 * 1024
+        if offset:
+            assert answer["provider_public_modules"] == []
+            assert answer["drilldown"]["provider_public_modules"]["total"] == len(modules)
+            assert answer["drilldown"]["provider_public_modules"]["note"] == (
+                "Observed module status is on the first page. Repeat the query without cursor."
+            )
+            assert (
+                "first page can also omit"
+                in (answer["drilldown"]["provider_public_modules"]["limitation"])
+            )
+            assert answer["interface_implementations"] == []
+            assert answer["interface_operation_status"] == "omitted"
+            assert answer["interface_implementations_total"] == 1
+            assert answer["drilldown"]["interface_implementations"]["total"] == 1
+        offset += len(page)
+        cursor = answer["next_cursor"]
+        assert cursor == (f"scope:{offset}" if offset < 255 else None)
+        assert answer["truncated"] == (offset < 255 or bool(answer.get("drilldown")))
+        if cursor is None:
+            break
+    assert seen == list(range(255))
+    assert len(sizes) <= 12
+    assert sum(sizes) < 250_000
+
+
+def test_continuation_does_not_add_interface_operation_status() -> None:
+    answer = fit_review_answer(
+        {"observed_accesses": [{"id": 1}], "interface_implementations": [{"name": "api"}]},
+        has_scan=True,
+        grant_count=0,
+        total=2,
+        offset=1,
+        scope="scope",
+        scope_desc="scope",
+        unres_count=0,
+        boundary_for=lambda _: None,
+    )
+    assert answer["interface_implementations"] == []
+    assert "interface_operation_status" not in answer
+
+
+def test_query_pages_255_accesses_with_provider_modules(tmp_path: Path) -> None:
+    import sqlite3
+
+    from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+    from archkeel.explorer_queries import populate
+
+    modules = [f"app.provider.module_{i}_" + "x" * 140 for i in range(80)]
+    topology = {
+        "version": 1,
+        "components": [
+            {"id": "consumer", "name": "consumer", "parent": None},
+            {"id": "provider", "name": "provider", "parent": None, "public": modules},
+        ],
+        "modules": [
+            {"name": "app.consumer", "path": "consumer.py", "component": "consumer"},
+            {"name": "app.provider", "path": "provider.py", "component": "provider"},
+        ],
+        "edges": [],
+    }
+
+    def populate_snapshot(db: sqlite3.Connection) -> None:
+        populate(db, topology, tmp_path)
+        db.executemany(
+            "INSERT INTO relation VALUES (?, ?, ?, ?, ?)",
+            [
+                (
+                    f"access-{i:03}",
+                    "module:app.consumer",
+                    "module:app.provider",
+                    "call",
+                    json.dumps(
+                        {
+                            "source_module": "app.consumer",
+                            "target_module": "app.provider",
+                            "symbol": f"operation_{i}",
+                            "resolution": "resolved",
+                        }
+                    ),
+                )
+                for i in range(255)
+            ],
+        )
+
+    snap = tmp_path / "review.sqlite3"
+    publish_snapshot(
+        snap, SnapshotIdentity("a" * 40, "b" * 64, "c" * 64), populate_snapshot, "complete"
+    )
+    cursor = ""
+    pages = []
+    while True:
+        page = query(
+            snap,
+            tmp_path,
+            "relationship_review",
+            {"consumer": "consumer", "provider": "provider", "compact": True, "cursor": cursor},
+        )
+        pages.append(page)
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    assert len(pages) == 11
+    assert [page["truncated"] for page in pages] == [
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+        True,
+    ]
+    assert sum(len(page["observed_accesses"]) for page in pages) == 255
+    assert 0 < len(pages[0]["provider_public_modules"]) < 80
+    assert all(page["provider_public_modules"] == [] for page in pages[1:])
+
+
 def test_match_indexed_findings_matches_evidence_location_pair_and_preserves_order() -> None:
     findings = [
         {

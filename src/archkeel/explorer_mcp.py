@@ -242,7 +242,7 @@ def _verdict_tools(
         """Review grants, accesses, findings and gaps. Start with compact=true to group rules
         and source locations by access. Follow next_cursor with the same filters (limit 1..200).
         Use imports_only=true for separate Rust import observations outside the Eval counts.
-        For public modules, observed means an exact file-backed name under the provider.
+        Continuations link omitted declarations. Observed means an exact file-backed name.
         False means not seen here. Null means no measured scope is available.
         Check coverage and freshness before drawing conclusions about missing evidence.
         """
