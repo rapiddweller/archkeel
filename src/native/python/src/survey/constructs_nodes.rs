@@ -42,6 +42,8 @@ pub(super) fn one(
         comments: ignores::Comments::new(module.text(), crate::parse::comments(module.text())),
         dispatch_tables: HashSet::new(),
         dispatch_results: HashSet::new(),
+        dispatch_condition: None,
+        dispatch_scopes: Vec::new(),
     };
     walk.rows.hide_by_import(&walk.aliases);
     for comment in crate::parse::comments(module.text()) {
@@ -99,6 +101,11 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         self.dictionary_dispatch(stmt);
+        let prior_condition = if let Stmt::If(node) = stmt {
+            self.dispatch_condition.replace((node.test.range(), false))
+        } else {
+            None
+        };
         if matches!(stmt, Stmt::Assert(_)) {
             self.rows.record(
                 stmt,
@@ -140,6 +147,16 @@ impl<'a> Visitor<'a> for Walk<'_> {
             Stmt::FunctionDef(node) => self.function(node),
             _ => visitor::walk_stmt(self, stmt),
         }
+        if let Stmt::If(node) = stmt {
+            if self
+                .dispatch_condition
+                .take()
+                .is_some_and(|(_, found)| found)
+            {
+                self.dictionary_site(node);
+            }
+            self.dispatch_condition = prior_condition;
+        }
         self.rows.owner.truncate(length);
     }
 
@@ -161,6 +178,29 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        self.dictionary_observe(expr);
+        match expr {
+            Expr::ListComp(node) => {
+                self.dictionary_comprehension(&node.generators, [Some(&node.elt), None]);
+                return;
+            }
+            Expr::SetComp(node) => {
+                self.dictionary_comprehension(&node.generators, [Some(&node.elt), None]);
+                return;
+            }
+            Expr::Generator(node) => {
+                self.dictionary_comprehension(&node.generators, [Some(&node.elt), None]);
+                return;
+            }
+            Expr::DictComp(node) => {
+                self.dictionary_comprehension(
+                    &node.generators,
+                    [node.key.as_deref(), Some(&node.value)],
+                );
+                return;
+            }
+            _ => {}
+        }
         match expr {
             Expr::Name(name) => self.name(expr, name.id.as_str()),
             Expr::Attribute(node) => self.attribute(expr, node),

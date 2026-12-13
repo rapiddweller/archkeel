@@ -10,6 +10,8 @@ use super::aliases::{Aliases, NamedCalls};
 use super::ignores;
 use super::records::Records;
 use crate::survey::binders::Binders;
+use crate::survey::module_scopes::Scope;
+use ruff_text_size::TextRange;
 
 pub(super) struct Walk<'a> {
     pub(super) rows: Records<'a>,
@@ -22,4 +24,6 @@ pub(super) struct Walk<'a> {
     pub(super) comments: ignores::Comments,
     pub(super) dispatch_tables: HashSet<(String, String)>,
     pub(super) dispatch_results: HashSet<(String, String)>,
+    pub(super) dispatch_condition: Option<(TextRange, bool)>,
+    pub(super) dispatch_scopes: Vec<Scope>,
 }

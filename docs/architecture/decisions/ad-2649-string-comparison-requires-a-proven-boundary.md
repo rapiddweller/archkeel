@@ -14,8 +14,8 @@ does not establish that a comparison belongs to a protocol rather than a domain.
 | An audit hook's event parameter | Reject an automatic exemption. | Registration does not prove that every call to the function comes from the audit system. |
 | `"-"`, paths and JSON keys | Reject a new automatic exemption. | The same value can select a domain case. |
 
-Consumers change code or use an exact window approval for protocol comparisons the survey cannot
-prove safe. A variable named `platform` is not proof of a standard-library value. A comparison
+Consumers fix code that the rule reports as a violation. A variable named `platform` is not
+proof of a standard-library value. A comparison
 of `__name__` with `"worker"` remains a finding.
 
 The existing empty-string exemption in AD-3910 is unchanged. Whether an empty string can select a

@@ -6,12 +6,13 @@
 
 use archkeel_facts::vocab::ConstructForm;
 use archkeel_facts::ConstructFact;
-use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{CmpOp, Expr, ExprCompare, InterpolatedStringElement, Stmt};
+use ruff_python_ast::visitor::Visitor;
+use ruff_python_ast::{CmpOp, Comprehension, Expr, ExprCompare, InterpolatedStringElement, Stmt};
 use ruff_text_size::Ranged;
 
 use super::super::walk::Walk;
 use crate::survey::bound_kind::scalar_literal;
+use crate::survey::module_scopes::Scope;
 use crate::survey::support::Construct;
 
 fn text(expr: &Expr) -> bool {
@@ -70,13 +71,21 @@ fn known_non_binding(expr: &Expr) -> bool {
 
 impl Walk<'_> {
     pub(super) fn dictionary_dispatch(&mut self, stmt: &Stmt) {
-        if let Stmt::Assign(assign) = stmt {
-            let [Expr::Name(target)] = assign.targets.as_slice() else {
-                return;
-            };
+        let binding = match stmt {
+            Stmt::Assign(assign) => match assign.targets.as_slice() {
+                [Expr::Name(target)] => Some((target, &*assign.value)),
+                _ => None,
+            },
+            Stmt::AnnAssign(assign) => match (&*assign.target, assign.value.as_deref()) {
+                (Expr::Name(target), Some(value)) => Some((target, value)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((target, value)) = binding {
             let key = (self.rows.owner.clone(), target.id.to_string());
-            let table = matches!(&*assign.value, Expr::Dict(_) if literal_member(&assign.value));
-            let result = self.dictionary_lookup(&assign.value);
+            let table = matches!(value, Expr::Dict(_) if literal_member(value));
+            let result = self.dictionary_lookup(value);
             self.dispatch_tables.remove(&key);
             self.dispatch_results.remove(&key);
             if table {
@@ -84,16 +93,12 @@ impl Walk<'_> {
             } else if result {
                 self.dispatch_results.insert(key);
             }
-        } else if let Stmt::If(node) = stmt {
-            if self.dictionary_condition(&node.test) {
-                self.dictionary_site(node);
-            }
         }
     }
 
     pub(super) fn dictionary_call(&mut self, expr: &Expr, call: &ruff_python_ast::ExprCall) {
         if self.dictionary_lookup(&call.func)
-            || matches!(&*call.func, Expr::Name(name) if self.dispatch_results.contains(
+            || matches!(&*call.func, Expr::Name(name) if !self.dictionary_shadowed(name.id.as_str()) && self.dispatch_results.contains(
                 &(self.rows.owner.clone(), name.id.to_string())
             ))
         {
@@ -101,7 +106,7 @@ impl Walk<'_> {
         }
     }
 
-    fn dictionary_site(&mut self, node: &impl Ranged) {
+    pub(super) fn dictionary_site(&mut self, node: &impl Ranged) {
         let name = Construct::StringLiteralCompare.word();
         self.rows.record(
             node,
@@ -111,26 +116,50 @@ impl Walk<'_> {
         );
     }
 
-    fn dictionary_condition(&self, condition: &Expr) -> bool {
-        struct Selection<'a, 'b> {
-            walk: &'a Walk<'b>,
-            found: bool,
-        }
-        impl<'a> Visitor<'a> for Selection<'_, '_> {
-            fn visit_expr(&mut self, expr: &'a Expr) {
-                self.found |= self.walk.dictionary_lookup(expr)
-                    || matches!(expr, Expr::Name(name) if self.walk.dispatch_results.contains(
-                        &(self.walk.rows.owner.clone(), name.id.to_string())
-                    ));
-                visitor::walk_expr(self, expr);
-            }
-        }
-        let mut selection = Selection {
-            walk: self,
-            found: false,
+    pub(super) fn dictionary_observe(&mut self, expr: &Expr) {
+        let Some((range, _)) = self.dispatch_condition else {
+            return;
         };
-        selection.visit_expr(condition);
-        selection.found
+        if !range.contains_range(expr.range()) {
+            return;
+        }
+        let selected = self.dictionary_lookup(expr)
+            || matches!(expr, Expr::Name(name) if name.ctx.is_load()
+                && !self.dictionary_shadowed(name.id.as_str())
+                && self.dispatch_results.contains(&(self.rows.owner.clone(), name.id.to_string())));
+        if selected {
+            self.dispatch_condition = Some((range, true));
+        }
+    }
+
+    pub(super) fn dictionary_comprehension<'a>(
+        &mut self,
+        generators: &'a [Comprehension],
+        values: [Option<&'a Expr>; 2],
+    ) {
+        let Some((first, rest)) = generators.split_first() else {
+            return;
+        };
+        self.visit_expr(&first.iter);
+        self.dispatch_scopes.push(Scope::comprehension(generators));
+        self.visit_expr(&first.target);
+        for test in &first.ifs {
+            self.visit_expr(test);
+        }
+        for generator in rest {
+            self.visit_comprehension(generator);
+        }
+        for value in values.into_iter().flatten() {
+            self.visit_expr(value);
+        }
+        self.dispatch_scopes.pop();
+    }
+
+    fn dictionary_shadowed(&self, name: &str) -> bool {
+        self.dispatch_scopes
+            .iter()
+            .rev()
+            .any(|scope| scope.defines(name))
     }
 
     fn dictionary_lookup(&self, expr: &Expr) -> bool {
@@ -154,12 +183,15 @@ impl Walk<'_> {
             && match table {
                 Expr::Dict(_) => literal_member(table),
                 Expr::Name(name) => {
-                    self.dispatch_tables
-                        .contains(&(self.rows.owner.clone(), name.id.to_string()))
-                        || (self.binders.count(name.id.as_str()) == Some(1)
-                            && self
-                                .dispatch_tables
-                                .contains(&(self.rows.module.name.clone(), name.id.to_string())))
+                    !self.dictionary_shadowed(name.id.as_str())
+                        && (self
+                            .dispatch_tables
+                            .contains(&(self.rows.owner.clone(), name.id.to_string()))
+                            || (self.binders.count(name.id.as_str()) == Some(1)
+                                && self.dispatch_tables.contains(&(
+                                    self.rows.module.name.clone(),
+                                    name.id.to_string(),
+                                ))))
                 }
                 _ => false,
             }

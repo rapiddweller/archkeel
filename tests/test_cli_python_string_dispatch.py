@@ -41,6 +41,15 @@ from test_cli_python_profile_limits import CONSTRUCT, Plant, scanned
             'def dispatch(value):\n    table = {"a": lambda: 1, "b": lambda: 2}\n'
             "    handler = table[value]\n    return handler()\n"
         ),
+        'def dispatch(k):\n    t: dict = {"a": int}\n    return t[k]()\n',
+        (
+            'def dispatch(k, items):\n    t = {"a": 1}\n    result = t.get(k)\n'
+            "    if any(result for item in items): return 1\n    return 0\n"
+        ),
+        (
+            'def dispatch(k):\n    t = {"a": [1]}\n    result = t.get(k)\n'
+            "    if any(item for item in result): return 1\n    return 0\n"
+        ),
     ],
 )
 def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, source: str) -> None:
@@ -59,6 +68,10 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
         (
             'def use(value):\n    table = {"a": 1}\n    table = {1: 1}\n'
             "    if table.get(value): return 1\n"
+        ),
+        (
+            'def use(k, items):\n    t = {"a": 1}\n    result = t.get(k)\n'
+            "    if any(result for result in items): return 1\n"
         ),
     ],
 )
