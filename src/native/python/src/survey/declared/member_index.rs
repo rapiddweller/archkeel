@@ -91,6 +91,10 @@ pub(super) enum TypeRef {
     Named(String),
     Builtin(&'static str),
     External(String),
+    Mapping {
+        owner: String,
+        value: Option<Box<TypeRef>>,
+    },
     Container {
         kind: &'static str,
         elem: Option<Box<TypeRef>>,
@@ -361,13 +365,21 @@ impl Context<'_> {
     ) -> Option<TypeRef> {
         if let Expr::Subscript(sub) = expr {
             let head = self.annotation(&sub.value, module, hidden)?;
+            let mapping = |owner| {
+                let value = mapping_value_expr(&sub.slice)?;
+                Some(TypeRef::Mapping {
+                    owner,
+                    value: self.annotation(value, module, hidden).map(Box::new),
+                })
+            };
             let kind = match head {
-                TypeRef::Builtin("dict") if matches!(&*sub.slice, Expr::Tuple(pair) if pair.elts.len() == 2) =>
-                {
-                    return Some(head);
-                }
+                TypeRef::Builtin("dict") => return mapping("builtins.dict".to_owned()),
                 TypeRef::Builtin(kind @ ("tuple" | "list" | "set" | "frozenset")) => kind,
                 TypeRef::External(name) => match name.as_str() {
+                    "typing.Mapping"
+                    | "typing.MutableMapping"
+                    | "collections.abc.Mapping"
+                    | "collections.abc.MutableMapping" => return mapping(name),
                     "typing.Sequence" | "collections.abc.Sequence" => "Sequence",
                     "typing.Iterable" | "collections.abc.Iterable" => "Iterable",
                     _ => return None,
@@ -428,6 +440,13 @@ fn qualified_name(expr: &Expr) -> Option<String> {
             prefix.push_str(attr.attr.as_str());
             Some(prefix)
         }
+        _ => None,
+    }
+}
+
+fn mapping_value_expr(slice: &Expr) -> Option<&Expr> {
+    match slice.as_tuple_expr()?.elts.as_slice() {
+        [_, value] => Some(value),
         _ => None,
     }
 }

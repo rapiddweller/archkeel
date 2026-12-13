@@ -1,0 +1,91 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""A mapping lookup identifies the class that declares the member."""
+
+from pathlib import Path
+
+import pytest
+from test_cli_native_python_imports import covered_bindings, rows, verdict
+from test_cli_python_property_access import property_project
+
+
+def test_mapping_comprehensions_use_the_value(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "from collections.abc import Mapping as Table\n"
+        "def read(m: Table[str, Session], k):\n"
+        "    a = [s.create_tables for _, s in m.items()]\n"
+        "    b = [s.create_tables for s in m.values()]\n"
+        "    return a, b, m[k].create_tables"
+    )
+    result = verdict(release_core, property_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "PASS"
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)
+
+
+@pytest.mark.parametrize(
+    ("annotation", "lookup"),
+    [
+        ("Mapping[str, Session]", "for k in keys:\n        s = m[k]\n        return"),
+        ("dict[str, Session]", "s = m[k]\n    return"),
+        ("abc.MutableMapping[str, Session]", "s = m.get(k)\n    if s is not None: return"),
+        ("abc.Mapping[str, Session]", "for s in m.values(): return"),
+        ("MutableMapping[str, Session]", "for k, s in m.items(): return"),
+    ],
+)
+def test_mapping_value_checks_both_grants(
+    release_core: Path, tmp_path: Path, annotation: str, lookup: str
+) -> None:
+    source = (
+        "import collections.abc as abc\n"
+        "from typing import Mapping, MutableMapping\n"
+        f"def read(m: {annotation}, keys, k):\n"
+        f"    {lookup} s.create_tables, s.internal_reset"
+    )
+    result = verdict(release_core, property_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "FAIL"
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)
+    [denied] = result["frame"]["details"]["REQUIRES"]
+    assert denied["target"] == "app.io.session:uses:Session.internal_reset"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def read(m: Mapping[str, Any]): return m[0].create_tables",
+        "def read(m: Mapping[str, Missing]): return m[0].create_tables",
+        "def read(m: Mapping[str, Session | int]): return m[0].create_tables",
+        "def read(m: Mapping[str, Any]): return [s.create_tables for _, s in m.items()]",
+        "def read(m: Mapping[str, Session], other):\n    s = m[0]\n    s = other\n"
+        "    return s.create_tables",
+        "def read(m: Mapping[str, Session], keys):\n    for k in keys:\n        s = m[k]\n"
+        "    return s.create_tables",
+        "def read(m: Mapping[str, Session], other):\n    m = other\n    return m[0].create_tables",
+        "class Record(TypedDict): item: Session\n"
+        "def read(m: Record): return m['item'].create_tables",
+        "class Custom(Mapping[str, Session]):\n    def __getitem__(self, k): return other\n"
+        "def read(m: Custom): return m[0].create_tables",
+        "Mapping = other\ndef read(m: Mapping[str, Session]): return m[0].create_tables",
+        "dict = other\ndef read(m: dict[str, Session]): return m[0].create_tables",
+        "def read(m: dict[str, Session], other): return m.get(0, other).create_tables",
+        "def read(m: dict[str, Session], args): return m.get(*args).create_tables",
+        "def read(m: dict[str, Session]): return [s.create_tables for s in m]",
+        "def read(m: dict[str, Session]): return [s.create_tables for s, _ in m.items()]",
+        "def read(m: dict[str, Session], other):\n    for _, s in m.items():\n"
+        "        s = other\n        return s.create_tables",
+    ],
+)
+def test_unproven_mapping_value_keeps_the_site(
+    release_core: Path, tmp_path: Path, source: str
+) -> None:
+    client = "from typing import Any, Mapping, TypedDict\n" + source
+    result = verdict(release_core, property_project(tmp_path, client))
+    frame = result["frame"]
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    [held] = [
+        row
+        for row in frame["verification"]["access_conformance"]["items"]
+        if row["verdict"] == "undecided"
+        and row["reason"] == "unresolved member reference cannot verify grant.uses"
+    ]
+    assert frame["locations"][held["evidence"][0]]["line"] == len(client.splitlines()) + 1

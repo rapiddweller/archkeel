@@ -10,11 +10,11 @@
 
 use std::collections::HashSet;
 
-use ruff_python_ast::{Expr, ExprAttribute};
+use ruff_python_ast::{Expr, ExprAttribute, ExprCall};
 use ruff_text_size::{Ranged, TextSize};
 
 use super::member_index::{Context, ModuleBinding, TypeRef};
-use super::member_scope::{AttributeUses, LocalBindings};
+use super::member_scope::{AttributeUses, LocalBindings, ScopedBinding};
 use crate::survey::binders::Binders;
 
 /// True when `call` invokes a plain unshadowed builtin or imported stdlib/external callable.
@@ -171,7 +171,9 @@ impl MemberResolver<'_> {
             TypeRef::Container { kind, .. } => {
                 Some(ResolvedAttr::NonLocal(format!("builtins.{kind}.{member}")))
             }
-            TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
+            TypeRef::Mapping { owner: ext, .. }
+            | TypeRef::External(ext)
+            | TypeRef::ExternalResult(ext) => {
                 Some(ResolvedAttr::NonLocal(format!("{ext}.{member}")))
             }
         }
@@ -222,7 +224,8 @@ impl MemberResolver<'_> {
                 ruff_python_ast::Number::Float(_) => TypeRef::Builtin("float"),
                 _ => TypeRef::Builtin("int"),
             }),
-            Expr::Call(call) => self.infer_call_type(&call.func, seen),
+            Expr::Subscript(sub) => self.mapping_value(&sub.value, seen),
+            Expr::Call(call) => self.infer_call_type(call, seen),
             Expr::Attribute(attr) => self.infer_attr_type(attr, seen),
             _ => None,
         }
@@ -234,8 +237,13 @@ impl MemberResolver<'_> {
         pos: TextSize,
         seen: &mut HashSet<String>,
     ) -> Option<TypeRef> {
-        if let Some(iter) = self.attr_uses.comp_iters.get(&pos) {
-            return self.unwrap_element_type((*iter)?, seen);
+        if let Some(binding) = self.attr_uses.scoped.get(&pos) {
+            return match binding {
+                ScopedBinding::Hidden => None,
+                ScopedBinding::Lookup(expr) => self.infer_expr_type(expr, seen),
+                ScopedBinding::Element(iter) => self.unwrap_element_type(iter, seen),
+                ScopedBinding::PairValue(iter) => self.view_value(iter, "items", seen),
+            };
         }
         if let Some(ann) = self.bindings.param_annotations.get(name) {
             return self
@@ -305,16 +313,35 @@ impl MemberResolver<'_> {
     }
 
     fn unwrap_element_type(&self, iter: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        if let Some(value) = self.view_value(iter, "values", seen) {
+            return Some(value);
+        }
         match self.infer_expr_type(iter, seen)? {
             TypeRef::Container { elem, .. } => elem.map(|ty| *ty),
             _ => None,
         }
     }
 
-    fn infer_call_type(&self, func: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
-        match func {
+    fn mapping_value(&self, receiver: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        match self.infer_expr_type(receiver, seen)? {
+            TypeRef::Mapping { value, .. } => value.map(|ty| *ty),
+            _ => None,
+        }
+    }
+
+    fn view_value(&self, iter: &Expr, method: &str, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        let call = iter.as_call_expr()?;
+        let attr = call.func.as_attribute_expr()?;
+        if attr.attr.as_str() != method || !call.arguments.is_empty() || self.replaced(attr) {
+            return None;
+        }
+        self.mapping_value(&attr.value, seen)
+    }
+
+    fn infer_call_type(&self, call: &ExprCall, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        match &*call.func {
             Expr::Name(name) => self.infer_named_call(name.id.as_str()),
-            Expr::Attribute(attr) => self.infer_attr_call(attr, seen),
+            Expr::Attribute(attr) => self.infer_attr_call(attr, call, seen),
             _ => None,
         }
     }
@@ -346,7 +373,12 @@ impl MemberResolver<'_> {
         .then(|| TypeRef::External(ext.clone()))
     }
 
-    fn infer_attr_call(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
+    fn infer_attr_call(
+        &self,
+        attr: &ExprAttribute,
+        call: &ExprCall,
+        seen: &mut HashSet<String>,
+    ) -> Option<TypeRef> {
         if self.replaced(attr) {
             return None;
         }
@@ -360,6 +392,17 @@ impl MemberResolver<'_> {
             }
         }
         match self.infer_expr_type(&attr.value, seen)? {
+            TypeRef::Mapping { value, .. } => {
+                // Only a one-key get has no alternative receiver except None.
+                if member == "get"
+                    && call.arguments.keywords.is_empty()
+                    && matches!(call.arguments.args.as_ref(), [key] if !matches!(key, Expr::Starred(_)))
+                {
+                    value.map(|ty| *ty)
+                } else {
+                    None
+                }
+            }
             TypeRef::Named(cls) => self
                 .context
                 .returns
@@ -392,7 +435,7 @@ impl MemberResolver<'_> {
             TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
                 Some(TypeRef::ExternalResult(format!("{ext}.{member}")))
             }
-            TypeRef::Builtin(_) | TypeRef::Container { .. } => None,
+            TypeRef::Builtin(_) | TypeRef::Container { .. } | TypeRef::Mapping { .. } => None,
         }
     }
 

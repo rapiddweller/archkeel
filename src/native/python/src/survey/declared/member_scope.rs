@@ -13,7 +13,7 @@ use archkeel_facts::nested::ResultBinding;
 use archkeel_facts::vocab::{Area, MethodKind};
 use archkeel_facts::Record;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFor, StmtFunctionDef};
+use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::super::members::method_kind;
@@ -81,17 +81,24 @@ pub(super) fn record<D>(
     )
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ScopedBinding<'a> {
+    Element(&'a Expr),
+    PairValue(&'a Expr),
+    Lookup(&'a Expr),
+    Hidden,
+}
+
 /// Non-call `ExprAttribute` reads and comprehension variable sources inside one body.
 #[derive(Default)]
 pub(super) struct AttributeUses<'a> {
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
-    // An unpacked target hides the outer name without proving its element type.
-    pub comp_iters: HashMap<TextSize, Option<&'a Expr>>,
+    pub scoped: HashMap<TextSize, ScopedBinding<'a>>,
     callees: HashSet<TextRange>,
     writes: HashSet<(&'a str, Option<&'a str>)>,
     writer_aliases: Option<&'a HashSet<String>>,
     aliases: Vec<(&'a str, &'a str)>,
-    comp_stack: Vec<(&'a str, Option<&'a Expr>)>,
+    comp_stack: Vec<(&'a str, ScopedBinding<'a>)>,
     dead: bool,
 }
 
@@ -161,7 +168,7 @@ impl<'a> AttributeUses<'a> {
         let saved_len = self.comp_stack.len();
         for gen in generators {
             self.visit_expr(&gen.iter);
-            self.push_comp_target(&gen.target, &gen.iter);
+            self.push_comp_target(&gen.target, &gen.iter, None);
             for cond in &gen.ifs {
                 self.visit_expr(cond);
             }
@@ -170,44 +177,48 @@ impl<'a> AttributeUses<'a> {
         self.comp_stack.truncate(saved_len);
     }
 
-    fn bind_for_target(&mut self, node: &'a StmtFor) {
-        if let Expr::Name(name) = &*node.target {
-            if !Bound::of(&node.body).names().contains(name.id.as_str()) {
-                self.push_comp_target(&node.target, &node.iter);
-                return;
+    fn push_comp_target(&mut self, target: &'a Expr, iter: &'a Expr, body: Option<&Bound>) {
+        let pair = match target {
+            Expr::Tuple(t) => t.elts.as_slice(),
+            Expr::List(t) => t.elts.as_slice(),
+            _ => &[],
+        };
+        let (name, binding) = match (target, pair) {
+            (Expr::Name(n), _) => (n, ScopedBinding::Element(iter)),
+            (_, [Expr::Name(key), Expr::Name(value)]) if key.id != value.id => {
+                self.comp_stack
+                    .push((key.id.as_str(), ScopedBinding::Hidden));
+                (value, ScopedBinding::PairValue(iter))
             }
-        }
-        self.mask_comp_target(&node.target);
-    }
-
-    fn push_comp_target(&mut self, target: &'a Expr, iter: &'a Expr) {
-        match target {
-            Expr::Name(name) => self.comp_stack.push((name.id.as_str(), Some(iter))),
-            _ => self.mask_comp_target(target),
+            _ => return self.mask_comp_target(target),
+        };
+        let id = name.id.as_str();
+        if body.is_some_and(|b| !b.unbound(id)) {
+            self.comp_stack.push((id, ScopedBinding::Hidden));
+        } else {
+            self.comp_stack.push((id, binding));
         }
     }
 
     fn mask_comp_target(&mut self, target: &'a Expr) {
         match target {
-            Expr::Name(name) => self.comp_stack.push((name.id.as_str(), None)),
-            Expr::Tuple(tuple) => {
-                for item in &tuple.elts {
-                    self.mask_comp_target(item);
-                }
-            }
-            Expr::List(list) => {
-                for item in &list.elts {
-                    self.mask_comp_target(item);
-                }
-            }
+            Expr::Name(name) => self
+                .comp_stack
+                .push((name.id.as_str(), ScopedBinding::Hidden)),
+            Expr::Tuple(tuple) => tuple
+                .elts
+                .iter()
+                .for_each(|item| self.mask_comp_target(item)),
+            Expr::List(list) => list
+                .elts
+                .iter()
+                .for_each(|item| self.mask_comp_target(item)),
             Expr::Starred(star) => self.mask_comp_target(&star.value),
             _ => {}
         }
     }
-}
 
-impl<'a> Visitor<'a> for AttributeUses<'a> {
-    fn visit_body(&mut self, body: &'a [Stmt]) {
+    fn visit_block(&mut self, body: &'a [Stmt], loop_body: Option<&Bound>) {
         let before = self.dead;
         for stmt in body {
             self.visit_stmt(stmt);
@@ -217,8 +228,26 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
             ) {
                 self.dead = true;
             }
+            let (Some(bound), Stmt::Assign(assign)) = (loop_body, stmt) else {
+                continue;
+            };
+            let [Expr::Name(name)] = assign.targets.as_slice() else {
+                continue;
+            };
+            if bound.sole(name.id.as_str(), stmt.start())
+                && matches!(*assign.value, Expr::Subscript(_))
+            {
+                self.comp_stack
+                    .push((name.id.as_str(), ScopedBinding::Lookup(&assign.value)));
+            }
         }
         self.dead = before;
+    }
+}
+
+impl<'a> Visitor<'a> for AttributeUses<'a> {
+    fn visit_body(&mut self, body: &'a [Stmt]) {
+        self.visit_block(body, None);
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
@@ -250,8 +279,9 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
             Stmt::For(node) => {
                 self.visit_expr(&node.iter);
                 let saved_len = self.comp_stack.len();
-                self.bind_for_target(node);
-                self.visit_body(&node.body);
+                let bound = Bound::of(&node.body);
+                self.push_comp_target(&node.target, &node.iter, Some(&bound));
+                self.visit_block(&node.body, Some(&bound));
                 self.comp_stack.truncate(saved_len);
                 self.visit_body(&node.orelse);
             }
@@ -309,7 +339,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                     .rev()
                     .find(|(bound, _)| *bound == name.id.as_str())
                 {
-                    self.comp_iters.insert(name.range().start(), *iter);
+                    self.scoped.insert(name.range().start(), *iter);
                 }
             }
             _ => {}
