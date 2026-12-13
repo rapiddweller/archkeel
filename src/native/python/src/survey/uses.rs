@@ -45,6 +45,8 @@ pub(super) mod proof;
 mod state;
 #[path = "uses_visit.rs"]
 mod visit;
+#[path = "uses_write_shape.rs"]
+mod write_shape;
 use crate::module::Module;
 
 /// Read each source against the same scanned import and package facts.
@@ -86,7 +88,10 @@ pub(super) fn escaped(
         &module_routes,
         &stars,
     );
-    let scan = Scan {
+    let mut scan = Scan {
+        complete,
+        classes: Default::default(),
+        children: Default::default(),
         unproven,
         modules: modules.iter().map(|module| module.name.as_str()).collect(),
         bounds: modules
@@ -96,6 +101,7 @@ pub(super) fn escaped(
             .collect(),
         imports: import_origins,
     };
+    scan.index_classes(modules);
     let mut found = Escapes::default();
     let inside_imports = by_source(&imports.records);
     for (module, binders) in modules.iter().zip(binders) {
@@ -208,6 +214,7 @@ fn read(
             );
     }
     Uses {
+        current_class: None,
         module,
         scan,
         names: &bindings,

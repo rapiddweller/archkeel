@@ -149,6 +149,7 @@ impl Escapes {
 }
 
 pub(super) struct Uses<'s, 'm> {
+    pub(super) current_class: Option<String>,
     pub(super) module: &'m Module,
     pub(super) scan: &'s Scan<'m>,
     pub(super) names: &'s HashMap<&'m str, Vec<Binding<'m>>>,

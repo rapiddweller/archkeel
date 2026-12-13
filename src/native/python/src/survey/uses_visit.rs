@@ -11,7 +11,7 @@ use ruff_python_ast::{Comprehension, Expr, ExprAttribute, ExprCall, ExprContext,
 use ruff_text_size::Ranged;
 
 use super::super::module_scopes::{
-    definition, own_state_cause, own_state_receiver, resolve, unbounded_receiver, Resolved, Scope,
+    definition, instance_receiver, own_state_cause, resolve, unbounded_receiver, Resolved, Scope,
 };
 use super::super::statement;
 use super::state::{Binding, Local, Site, Uses, NAMESPACE};
@@ -200,7 +200,6 @@ impl Uses<'_, '_> {
         let foreign = match &*node.value {
             Expr::Name(name) => {
                 unbounded_receiver(&self.scopes, name.id.as_str())
-                    && !own_state_receiver(&self.scopes, name.id.as_str())
                     && !self.fresh_instance(name.id.as_str())
             }
             Expr::List(_)
@@ -221,10 +220,13 @@ impl Uses<'_, '_> {
         if foreign {
             // A write on the receiver of a method of a class that is not proven own state changes no
             // module namespace: say what it is (AD-2260 rules 6 and 10).
-            let cause = match &*node.value {
-                Expr::Name(name) => own_state_cause(&self.scopes, name.id.as_str()),
-                _ => None,
-            };
+            let receiver = matches!(&*node.value, Expr::Name(name) if instance_receiver(&self.scopes, name.id.as_str()));
+            let cause = receiver.then(|| own_state_cause(&self.scopes)).flatten();
+            let safe = receiver && self.safe_store(node.attr.as_str());
+            if receiver && cause.is_none() && safe {
+                return;
+            }
+            let cause = cause.or_else(|| receiver.then_some("the attribute store is not proven"));
             let detail = cause.map(|cause| format!("own-state not proven: {cause}"));
             self.record_detailed(expr, RouteWithheld::EscapedWrite, Vec::new(), detail);
         }
@@ -277,6 +279,9 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
         let entered = self.item.enter(stmt);
         // A method does not inherit the bindings of its class body.
         self.in_class |= matches!(stmt, Stmt::ClassDef(_));
+        if self.scopes.len() == 1 {
+            self.current_class = stmt.as_class_def_stmt().map(|node| node.name.to_string());
+        }
         if let Some((mut scope, body)) = definition(self, stmt) {
             let mut bounded = None;
             let mut constructible = false;

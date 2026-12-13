@@ -14,6 +14,9 @@ use super::uses::proof::{Origin, Unproven};
 
 /// The facts that the visitor reads about the scan.
 pub(super) struct Scan<'m> {
+    pub(super) complete: bool,
+    pub(super) classes: HashMap<(&'m str, &'m str), &'m ruff_python_ast::StmtClassDef>,
+    pub(super) children: HashMap<(&'m str, &'m str), Vec<(&'m str, &'m str)>>,
     pub(super) modules: HashSet<&'m str>,
     pub(super) bounds: HashMap<&'m str, &'m Bound>,
     /// The imports of each module by bound name: (target module, symbol).
@@ -23,7 +26,7 @@ pub(super) struct Scan<'m> {
 }
 
 impl Scan<'_> {
-    fn written_import(&self, module: &str, name: &str) -> Option<Origin<'_>> {
+    pub(super) fn written_import(&self, module: &str, name: &str) -> Option<Origin<'_>> {
         let bound = self.bounds.get(module).filter(|bound| !bound.getattr)?;
         if bound.kind(name) != Some(Kind::Import) {
             return None;

@@ -148,7 +148,12 @@ pub(super) fn definition<'a>(
                 walk.visit_annotation(returns);
             }
             let mut scope = Scope::of(Kind::Function, &node.body, Some(&node.parameters));
-            if node.decorator_list.is_empty() {
+            if node.decorator_list.is_empty()
+                && !matches!(
+                    node.name.as_str(),
+                    "__new__" | "__init_subclass__" | "__class_getitem__"
+                )
+            {
                 let first = node
                     .parameters
                     .posonlyargs
@@ -198,16 +203,12 @@ pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
     })
 }
 
-/// `name` is the receiver of the method that holds the place, in a bounded class: an attribute
-/// write on it is the own state of the class, not a window. The method is defined directly in the
-/// class body, has no decorator, and never rebinds the receiver (`global` or `nonlocal` of a
-/// parameter is a syntax error, so it needs no check).
-pub(super) fn own_state_receiver(stack: &[Scope], name: &str) -> bool {
+/// A direct instance method with no receiver rebind.
+pub(super) fn instance_receiver(stack: &[Scope], name: &str) -> bool {
     let [.., class, method] = stack else {
         return false;
     };
     class.kind == Kind::Class
-        && class.unproven.is_none()
         && method.kind == Kind::Function
         && method.receiver.as_deref() == Some(name)
         && !method.assigned.contains(name)
@@ -226,17 +227,9 @@ pub(super) fn constructed_class<'a>(stack: &'a [Scope], name: &str) -> Option<&'
     (!stack[1..].iter().any(|scope| scope.binds(class))).then_some(class.as_str())
 }
 
-/// The reason that a write on `name` is no own state, when `name` is the receiver of a method of a class
-/// whose own state is not proven.
-pub(super) fn own_state_cause(stack: &[Scope], name: &str) -> Option<&'static str> {
-    let [.., class, method] = stack else {
-        return None;
-    };
-    let receiver = class.kind == Kind::Class
-        && method.kind == Kind::Function
-        && method.receiver.as_deref() == Some(name)
-        && !method.assigned.contains(name);
-    receiver.then_some(class.unproven).flatten()
+pub(super) fn own_state_cause(stack: &[Scope]) -> Option<&'static str> {
+    let [.., class, _] = stack else { return None };
+    class.unproven
 }
 
 /// A name bound only by written imports of this origin in its lexical scope.
