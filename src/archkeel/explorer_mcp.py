@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Annotated
 from .cli.core_binary import installed_version, locate_core
 from .cli.core_binding import ProjectRoot
 from .cli.core_catalog import rule_catalog
-from .cli.core_edit_schema import contract_edit_schema, edit_input_schema
+from .cli.core_edit_schema import EditInput, contract_edit_schema
 from .cli.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from .cli.core_help import contract_operations
 from .explorer.snapshot.store import open_snapshot
@@ -190,9 +190,16 @@ def _verdict_tools(
         """List undecided rules and coverage or contract gaps (limit 1..100, default 25)."""
         return page("unknowns", kind=kind, cursor=cursor, limit=limit)
 
-    def windows(component: str = "", cursor: str = "", limit: int = 25) -> Row:
-        """List published windows, optionally filtered by component (limit 1..200, default 25)."""
-        return page("windows", component=component, cursor=cursor, limit=limit)
+    def windows(
+        component: str = "", cursor: str = "", limit: int = 25, draft_own_state: bool = False
+    ) -> Row:
+        """List windows (limit 1..200). Set component and draft_own_state for a proposal.
+
+        Concatenate site.sites from every page in order, then supply id, premise_id and rationale to
+        contract_edit with op add_window_class. Only a human GitHub review can approve it.
+        """
+        args = {"component": component, "cursor": cursor, "limit": limit}
+        return page("windows", **args, draft_own_state=draft_own_state)
 
     def verification(cursor: str = "", limit: int = 25) -> Row:
         """Read rule verdicts, stream coverage, undecided accesses and premises (limit 1..200).
@@ -309,14 +316,6 @@ def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         server.tool(story_save)
 
 
-class _EditInput:
-    """Describe the wire schema without intercepting the Writer's structured refusals."""
-
-    @classmethod
-    def __get_pydantic_json_schema__(cls, _schema: object, _handler: object) -> Row:
-        return edit_input_schema()
-
-
 def _contract_tools(
     server: FastMCP,
     root: Path,
@@ -340,7 +339,7 @@ def _contract_tools(
         return
     hint = _freshness_reason(mode)[1]
 
-    def contract_edit(expected_revision: str, edit: Annotated[Row, _EditInput]) -> Row:
+    def contract_edit(expected_revision: str, edit: Annotated[Row, EditInput]) -> Row:
         """Send one typed edit to the one Contract Writer; the answer is always returned.
 
         An edit by an agent always returns authorized=false. A refusal names the cause

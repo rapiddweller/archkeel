@@ -157,7 +157,8 @@ def generate_writer_edits(output: Path) -> None:
     definitions = contract_definitions()
     lines = [
         "// Generated from core_edit_schema.py by tools/studio_ui.py.",
-        "export type WriterEdit<Operation, DataType, Grant, Rule, Position> =",
+        "export type WriterEdit<Operation, DataType, Grant, Rule, Position, "
+        "NodeDocumentWindowClass> =",
     ]
     for op, fields in EDIT_FIELDS.items():
         members = [f'op: "{op}"']

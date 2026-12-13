@@ -48,7 +48,9 @@ pub enum WindowKind {
 }
 
 /// The written location and witness of one operation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ::schemars::JsonSchema,
+)]
 #[serde(deny_unknown_fields)]
 pub struct ReviewedSite {
     /// The repository path of the site.
@@ -92,7 +94,78 @@ impl OperationWitness {
     }
 }
 
-/// One reviewed decision for an individual operation.
+/// One operation or the complete set of operations of a measured class.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum ReviewScope {
+    /// One exact operation (AD-2648).
+    Single(ReviewedSite),
+    /// Every operation of this class in one component.
+    Class(WindowClass),
+}
+
+/// The collector cause eligible for a finite review.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowCause {
+    /// An escaped write on an unproved method receiver.
+    OwnStateNotProven,
+}
+
+/// The complete sorted witnesses, never a selector for future operations.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WindowClass {
+    /// The exact owner in the confirmed model.
+    pub component: String,
+    /// The reason the collector withheld proof.
+    pub cause: WindowCause,
+    /// Every member in canonical order.
+    pub sites: Vec<ReviewedSite>,
+    /// The digest of the sorted witnesses.
+    pub set_digest: String,
+}
+
+impl WindowClass {
+    /// The Writer and the live proposal require the same exact, unique operations.
+    pub fn reviewable(&self) -> bool {
+        !self.component.trim().is_empty()
+            && literal(&self.component)
+            && !self.sites.is_empty()
+            && self.sites.windows(2).all(|pair| pair[0] < pair[1])
+            && self.sites.iter().all(|site| {
+                valid_site(site, WindowKind::PythonWriter)
+                    && matches!(&site.witness, OperationWitness::PythonWriter {modules, ..} if modules.is_empty())
+            })
+    }
+
+    fn digest_of(sites: &[ReviewedSite]) -> Option<String> {
+        digest(serde_json::to_value(sites).ok()?)
+    }
+
+    /// Bind the full observed class to a deterministic digest.
+    pub fn own_state(component: String, sites: Vec<ReviewedSite>) -> Option<Self> {
+        let set_digest = Self::digest_of(&sites)?;
+        Some(Self {
+            component,
+            cause: WindowCause::OwnStateNotProven,
+            sites,
+            set_digest,
+        })
+    }
+}
+
+impl ReviewScope {
+    /// All sites that the entry claims.
+    pub(crate) fn sites(&self) -> &[ReviewedSite] {
+        match self {
+            Self::Single(site) => std::slice::from_ref(site),
+            Self::Class(class) => &class.sites,
+        }
+    }
+}
+
+/// One reviewed decision.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ::schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WindowPattern {
@@ -102,8 +175,8 @@ pub struct WindowPattern {
     pub(crate) premise_id: ItemId,
     /// The kind of the operation.
     pub window_kind: WindowKind,
-    /// The one reviewed operation.
-    pub site: ReviewedSite,
+    /// The reviewed operation or class.
+    pub site: ReviewScope,
     /// The role that made the decision.
     pub decided_by: DecidedBy,
     /// The reviewer who approved the decision.
@@ -127,35 +200,64 @@ impl WindowPattern {
         self.premise_id.as_text()
     }
 
+    /// Number of exact operations that must match this review.
+    pub fn expected(&self) -> usize {
+        self.site.sites().len()
+    }
+
     /// Whether the entry and premise still match the recorded digest.
     pub fn digest_matches(&self) -> bool {
-        let Ok(mut value) = serde_json::to_value(self) else {
-            return false;
-        };
-        let Some(entry) = value.as_object_mut() else {
-            return false;
-        };
-        entry.remove("entry_digest");
-        value.sort_all_objects();
-        serde_json::to_vec(&value)
-            .is_ok_and(|bytes| ContractDigest::of_bytes(&bytes).as_text() == self.entry_digest)
+        self.digest().as_ref() == Some(&self.entry_digest)
+    }
+
+    pub(crate) fn digest(&self) -> Option<String> {
+        let mut value = serde_json::to_value(self).ok()?;
+        value.as_object_mut()?.remove("entry_digest");
+        digest(value)
     }
 }
 
+fn digest(mut value: serde_json::Value) -> Option<String> {
+    value.sort_all_objects();
+    Some(
+        ContractDigest::of_bytes(&serde_json::to_vec(&value).ok()?)
+            .as_text()
+            .to_owned(),
+    )
+}
+
 pub(crate) fn read(raw: &Json, label: &str) -> Parsed<WindowPattern> {
-    let value = value(raw).ok_or_else(|| invalid(format!("{label}: invalid window pattern")))?;
-    let pattern: WindowPattern =
-        serde_json::from_value(value).map_err(|why| invalid(format!("{label}: {why}")))?;
+    let document = value(raw).ok_or_else(|| invalid(format!("{label}: invalid window pattern")))?;
+    let pattern: WindowPattern = serde_json::from_value(document).map_err(|why| {
+        // Untagged alternatives discard the concrete witness error.
+        let why = value(raw)
+            .and_then(|mut entry| {
+                let site = entry.get_mut("site")?.take();
+                if site.get("sites").is_some() {
+                    serde_json::from_value::<WindowClass>(site).err()
+                } else {
+                    serde_json::from_value::<ReviewedSite>(site).err()
+                }
+            })
+            .unwrap_or(why);
+        invalid(format!("{label}: {why}"))
+    })?;
     let item = crate::read::object(raw, label)?;
     let _: ItemId = crate::read::nonempty_field(item, "id", label)?;
     let _: ItemId = crate::read::nonempty_field(item, "premise_id", label)?;
-    if pattern.approved_by.trim().is_empty()
-        || pattern.rationale.trim().is_empty()
-        || !sha(&pattern.entry_digest)
-        || !valid_site(&pattern.site, pattern.window_kind)
-    {
+    let valid_scope = match &pattern.site {
+        ReviewScope::Single(site) => {
+            !pattern.approved_by.trim().is_empty() && valid_site(site, pattern.window_kind)
+        }
+        ReviewScope::Class(class) => {
+            pattern.window_kind == WindowKind::PythonWriter
+                && class.reviewable()
+                && WindowClass::digest_of(&class.sites).as_ref() == Some(&class.set_digest)
+        }
+    };
+    if !valid_scope || pattern.rationale.trim().is_empty() || !sha(&pattern.entry_digest) {
         return Err(invalid(format!(
-            "{label}: window approval needs one exact operation and approval metadata"
+            "{label}: window approval needs exact operations and approval metadata"
         )));
     }
     Ok(pattern)

@@ -89,10 +89,22 @@ pub(crate) fn later_records(object: &Object) -> Parsed<Declarations> {
     let trojan_horse_reach = crate::trojan_horse_reach::trojan_horse_reach(object)?;
     let window_patterns = each(object, "window_patterns", crate::window_patterns::read)?;
     let mut site_keys = std::collections::BTreeSet::new();
+    let mut classes = std::collections::BTreeSet::new();
     for pattern in &window_patterns {
-        let site = &pattern.site;
-        if !site_keys.insert((pattern.window_kind, &site.path, &site.caller, &site.witness)) {
-            return Err(invalid("window_patterns repeat a runtime site key"));
+        if let crate::window_patterns::ReviewScope::Class(class) = &pattern.site {
+            if !classes.insert(&class.component) {
+                return Err(invalid("window_patterns repeat an own-state class"));
+            }
+        }
+        for site in pattern.site.sites() {
+            if !site_keys.insert((
+                pattern.window_kind,
+                &site.path,
+                &site.caller,
+                site.witness.anchor(),
+            )) {
+                return Err(invalid("window_patterns repeat a runtime site key"));
+            }
         }
     }
     let user_code = trojan_horse_reach.iter().any(|item| item.user_code);

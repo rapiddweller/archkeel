@@ -6,10 +6,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::window_patterns::{OperationWitness, WindowKind, WindowPattern};
+use archkeel_contract::window_patterns::{
+    OperationWitness, ReviewScope, ReviewedSite, WindowCause, WindowClass, WindowKind,
+    WindowPattern,
+};
 use archkeel_contract::DecidedBy;
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind, RuntimeWitness};
-use archkeel_model::{Model, Window};
+use archkeel_model::{Model, Window, WindowComponent};
 use serde::Serialize;
 
 use crate::{WindowDecision, WindowReviews};
@@ -22,6 +25,10 @@ pub enum ApprovalRejection {
     AmbiguousOperation,
     /// The observed effect does not match the reviewed effect.
     WitnessChanged,
+    /// The class inventory is incomplete.
+    IncompleteInventory,
+    /// A site was added, removed or replaced.
+    ClassChanged,
     /// The current contract text does not match the recorded review.
     DigestChanged,
     /// No trusted evidence establishes an eligible independent human approval.
@@ -41,6 +48,8 @@ pub struct RejectedApproval {
 #[derive(Default)]
 pub struct WindowApprovals {
     pub(crate) external_users: crate::premises::ExternalUsers,
+    classes: Vec<ClassDraft>,
+    deltas: BTreeMap<String, ClassDelta>,
     applied: BTreeMap<String, WindowDecision>,
     rejected: BTreeMap<String, Vec<RejectedApproval>>,
 }
@@ -48,28 +57,44 @@ pub struct WindowApprovals {
 type Key<'a> = (WindowKind, &'a str, &'a str, &'a str);
 
 impl WindowApprovals {
-    /// Evaluate each window against the confirmed contract of this model.
-    pub(crate) fn decide(model: &Model, reviews: Option<&WindowReviews>) -> Self {
+    /// Complete classes with references to the observed sites in canonical order.
+    pub fn classes(&self) -> &[ClassDraft] {
+        &self.classes
+    }
+
+    /// The measured change, including the loss of the last member.
+    pub fn delta(&self, id: &str) -> Option<&ClassDelta> {
+        self.deltas.get(id)
+    }
+
+    pub(crate) fn decide(model: &Model, reviews: Option<&WindowReviews>, complete: bool) -> Self {
         if !model.graph().linked() {
             return Self::default();
         }
         let mut candidates: BTreeMap<Key<'_>, Vec<&WindowPattern>> = BTreeMap::new();
-        let patterns = model
+        let mut classes: BTreeMap<&str, Group> = BTreeMap::new();
+        for pattern in model
             .contract()
             .declarations()
             .iter()
-            .flat_map(|declaration| declaration.window_patterns());
-        for pattern in patterns {
-            let site = &pattern.site;
-            candidates
-                .entry((
-                    pattern.window_kind,
-                    &site.path,
-                    &site.caller,
-                    site.witness.anchor(),
-                ))
-                .or_default()
-                .push(pattern);
+            .flat_map(|d| d.window_patterns())
+        {
+            match &pattern.site {
+                ReviewScope::Class(class) => classes
+                    .entry(&class.component)
+                    .or_default()
+                    .entries
+                    .push(pattern),
+                ReviewScope::Single(site) => candidates
+                    .entry((
+                        pattern.window_kind,
+                        &site.path,
+                        &site.caller,
+                        site.witness.anchor(),
+                    ))
+                    .or_default()
+                    .push(pattern),
+            }
         }
         let mut decisions = Self {
             external_users: crate::premises::external_users(model, reviews),
@@ -81,17 +106,82 @@ impl WindowApprovals {
             .filter_map(|(_, key, _)| (!seen.insert(key)).then_some(key))
             .collect();
         for (window, key, site) in observations() {
-            if let Some(entries) = candidates.get(&key) {
-                decisions.match_window(
-                    &window.id,
-                    site,
-                    site.ambiguous || ambiguous.contains(&key),
-                    entries,
-                    reviews,
-                );
+            let mut conflict = site.ambiguous || ambiguous.contains(&key);
+            let singles = candidates.get(&key);
+            if let Some(component) = own_state_component(model, window) {
+                let group = classes.entry(component).or_default();
+                conflict |= singles.is_some() && !group.entries.is_empty();
+                group.ambiguous |= conflict;
+                group.members.push((reviewed(site), &window.id));
+            }
+            if let Some(entries) = singles {
+                decisions.match_window(&window.id, site, conflict, entries, reviews);
             }
         }
+        for (component, group) in classes {
+            decisions.match_class(component, group, complete, reviews);
+        }
         decisions
+    }
+
+    fn match_class(
+        &mut self,
+        component: &str,
+        mut group: Group<'_>,
+        complete: bool,
+        reviews: Option<&WindowReviews>,
+    ) {
+        group.members.sort();
+        let (sites, ids): (Vec<_>, Vec<_>) = group.members.into_iter().unzip();
+        let Some(current) = WindowClass::own_state(component.to_owned(), sites) else {
+            return;
+        };
+        if complete && !group.ambiguous && current.reviewable() {
+            self.classes.push(ClassDraft {
+                component: current.component.clone(),
+                cause: current.cause,
+                window_kind: WindowKind::PythonWriter,
+                set_digest: current.set_digest.clone(),
+                ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+            });
+        }
+        for entry in &group.entries {
+            let ReviewScope::Class(expected) = &entry.site else {
+                continue;
+            };
+            let changed = expected.sites != current.sites || expected.component != component;
+            if changed {
+                let before: BTreeSet<_> = expected.sites.iter().collect();
+                let after: BTreeSet<_> = current.sites.iter().collect();
+                self.deltas.insert(
+                    entry.id().to_owned(),
+                    ClassDelta {
+                        added: after
+                            .difference(&before)
+                            .map(|site| (*site).clone())
+                            .collect(),
+                        removed: before
+                            .difference(&after)
+                            .map(|site| (*site).clone())
+                            .collect(),
+                    },
+                );
+            }
+            let result = if !complete {
+                Err(ApprovalRejection::IncompleteInventory)
+            } else if group.ambiguous || group.entries.len() != 1 {
+                Err(ApprovalRejection::AmbiguousOperation)
+            } else if changed {
+                Err(ApprovalRejection::ClassChanged)
+            } else if expected.set_digest != current.set_digest {
+                Err(ApprovalRejection::DigestChanged)
+            } else {
+                authorize(entry, reviews)
+            };
+            for id in &ids {
+                self.record(id, entry, result.clone());
+            }
+        }
     }
 
     fn match_window(
@@ -103,38 +193,36 @@ impl WindowApprovals {
         reviews: Option<&WindowReviews>,
     ) {
         for entry in entries {
-            let reason = if ambiguous || entries.len() != 1 {
-                ApprovalRejection::AmbiguousOperation
-            } else if !same_effect(&site.witness, &entry.site.witness) {
-                ApprovalRejection::WitnessChanged
-            } else if !entry.digest_matches() {
-                ApprovalRejection::DigestChanged
-            } else if let Some(reviewer) = reviews
-                .and_then(|reviews| reviews.windows.get(&entry.entry_digest))
-                .filter(|_| entry.decided_by == DecidedBy::Architect)
-                .and_then(|reviewers| reviewers.get(&entry.approved_by.to_ascii_lowercase()))
+            let result = if ambiguous || entries.len() != 1 {
+                Err(ApprovalRejection::AmbiguousOperation)
+            } else if !matches!(&entry.site, ReviewScope::Single(expected) if *expected == reviewed(site))
             {
-                self.applied.insert(
-                    id.to_owned(),
-                    WindowDecision {
-                        premise_id: entry.premise_id().to_owned(),
-                        decided_by: entry.decided_by,
-                        authored_by: entry.authored_by,
-                        approved_by: reviewer.clone(),
-                        pattern_id: entry.id().to_owned(),
-                    },
-                );
-                continue;
+                Err(ApprovalRejection::WitnessChanged)
             } else {
-                ApprovalRejection::HumanAuthorizationMissing
+                authorize(entry, reviews)
             };
-            self.rejected
+            self.record(id, entry, result);
+        }
+    }
+
+    fn record(
+        &mut self,
+        id: &str,
+        entry: &WindowPattern,
+        result: Result<WindowDecision, ApprovalRejection>,
+    ) {
+        match result {
+            Ok(decision) => {
+                self.applied.insert(id.to_owned(), decision);
+            }
+            Err(reason) => self
+                .rejected
                 .entry(id.to_owned())
                 .or_default()
                 .push(RejectedApproval {
                     approval_id: entry.id().to_owned(),
                     reason,
-                });
+                }),
         }
     }
 
@@ -146,6 +234,16 @@ impl WindowApprovals {
     /// The rejected approval candidates for this window.
     pub fn rejected(&self, window: &str) -> &[RejectedApproval] {
         self.rejected.get(window).map_or(&[], Vec::as_slice)
+    }
+}
+
+fn own_state_component<'a>(model: &'a Model, window: &Window) -> Option<&'a str> {
+    if !window.own_state_write || window.window_kind != Some(RuntimeSiteKind::PythonWriter) {
+        return None;
+    }
+    match model.window_component(window) {
+        WindowComponent::Assigned { component_id, .. } => Some(component_id),
+        WindowComponent::Unresolved => None,
     }
 }
 
@@ -162,25 +260,73 @@ fn observation(window: &Window) -> Option<(&Window, Key<'_>, &RuntimeSite)> {
     ))
 }
 
-fn same_effect(observed: &RuntimeWitness, reviewed: &OperationWitness) -> bool {
-    match (observed, reviewed) {
-        (
-            RuntimeWitness::ExactOperation { digest, .. },
-            OperationWitness::ExactOperation {
-                digest: expected, ..
-            },
-        ) => digest == expected,
-        (
-            RuntimeWitness::PythonWriter {
-                statement, modules, ..
-            },
-            OperationWitness::PythonWriter {
-                statement: expected_statement,
-                modules: expected_modules,
-                ..
-            },
-        ) => statement == expected_statement && modules == expected_modules,
-        _ => false,
+#[derive(Default)]
+struct Group<'a> {
+    entries: Vec<&'a WindowPattern>,
+    members: Vec<(ReviewedSite, &'a str)>,
+    ambiguous: bool,
+}
+
+/// Proposal evidence. The IDs index the measured windows, not source coordinates.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
+pub struct ClassDraft {
+    component: String,
+    cause: WindowCause,
+    window_kind: WindowKind,
+    set_digest: String,
+    ids: Vec<String>,
+}
+
+/// The exact witnesses that changed since the review.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
+pub struct ClassDelta {
+    added: Vec<ReviewedSite>,
+    removed: Vec<ReviewedSite>,
+}
+
+fn authorize(
+    entry: &WindowPattern,
+    reviews: Option<&WindowReviews>,
+) -> Result<WindowDecision, ApprovalRejection> {
+    if !entry.digest_matches() {
+        return Err(ApprovalRejection::DigestChanged);
+    }
+    let reviewer = reviews
+        .and_then(|reviews| reviews.windows.get(&entry.entry_digest))
+        .filter(|_| {
+            entry.decided_by == DecidedBy::Architect && !entry.approved_by.trim().is_empty()
+        })
+        .and_then(|reviewers| reviewers.get(&entry.approved_by.to_ascii_lowercase()))
+        .ok_or(ApprovalRejection::HumanAuthorizationMissing)?;
+    Ok(WindowDecision {
+        premise_id: entry.premise_id().to_owned(),
+        decided_by: entry.decided_by,
+        authored_by: entry.authored_by,
+        approved_by: reviewer.clone(),
+        pattern_id: entry.id().to_owned(),
+    })
+}
+
+fn reviewed(site: &RuntimeSite) -> ReviewedSite {
+    let witness = match &site.witness {
+        RuntimeWitness::ExactOperation { anchor, digest } => OperationWitness::ExactOperation {
+            anchor: anchor.clone(),
+            digest: digest.clone(),
+        },
+        RuntimeWitness::PythonWriter {
+            anchor,
+            statement,
+            modules,
+        } => OperationWitness::PythonWriter {
+            anchor: anchor.clone(),
+            statement: statement.clone(),
+            modules: modules.clone(),
+        },
+    };
+    ReviewedSite {
+        path: site.path.clone(),
+        caller: site.caller.clone(),
+        witness,
     }
 }
 
@@ -199,264 +345,5 @@ fn kind_of(kind: RuntimeSiteKind) -> WindowKind {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use archkeel_facts::identity::sha256_hex;
-    use serde_json::json;
-
-    #[test]
-    fn observed_approvals_do_not_qualify_an_independent_verdict() {
-        let mut approvals = WindowApprovals::default();
-        approvals.applied.insert(
-            "approved".to_owned(),
-            WindowDecision {
-                premise_id: "P".to_owned(),
-                decided_by: DecidedBy::Architect,
-                authored_by: DecidedBy::Agent,
-                approved_by: "Reviewer".to_owned(),
-                pattern_id: "APPROVAL".to_owned(),
-            },
-        );
-        let result = crate::decide::RuleResult::new(crate::decide::Conformity::Pass)
-            .linked(&approvals, vec!["approved".to_owned(), "open".to_owned()]);
-        assert_eq!(result.conformity(), crate::decide::Conformity::Pass);
-        assert_eq!(result.windows(), ["open"]);
-        assert!(result.premises().is_empty());
-        assert!(result.holds().is_empty());
-        assert!(approvals.get("approved").is_some());
-    }
-
-    #[test]
-    fn only_a_unique_operation_with_the_reviewed_effect_is_approved() -> Result<(), String> {
-        let anchor = "a".repeat(64);
-        let digest = "d".repeat(64);
-        let path = "src/start.py";
-        let caller = "run";
-        let mut raw = json!({
-            "id": "APPROVAL", "premise_id": "P", "window_kind": "python_runtime",
-            "site": {"path": path, "caller": caller,
-                "witness": {"exact_operation": {"anchor": anchor, "digest": digest}}},
-            "decided_by": "architect", "authored_by": "agent", "approved_by": "Reviewer",
-            "rationale": "Review this exact operation."
-        });
-        raw.sort_all_objects();
-        raw["entry_digest"] = json!(sha256_hex(
-            &serde_json::to_vec(&raw).map_err(|why| why.to_string())?
-        ));
-        let entry: WindowPattern =
-            serde_json::from_value(raw.clone()).map_err(|why| why.to_string())?;
-        let entries = [&entry];
-        let site = |ambiguous, digest| RuntimeSite {
-            path: path.to_owned(),
-            caller: caller.to_owned(),
-            witness: RuntimeWitness::ExactOperation {
-                anchor: anchor.clone(),
-                digest,
-            },
-            ambiguous,
-        };
-        let mut found = WindowApprovals::default();
-        let trusted = WindowReviews::new(
-            "c".repeat(40),
-            BTreeMap::from([(entry.entry_digest.clone(), ["reviewer".to_owned()].into())]),
-            BTreeMap::new(),
-        );
-        found.match_window(
-            "authorized",
-            &site(false, digest.clone()),
-            false,
-            &entries,
-            Some(&trusted),
-        );
-        let decision = found.get("authorized").ok_or("missing approved decision")?;
-        assert_eq!(decision.premise_id, "P");
-        for (start, expected) in [
-            (crate::Conformity::Pass, crate::Conformity::ConditionalPass),
-            (crate::Conformity::Unknown, crate::Conformity::Unknown),
-            (crate::Conformity::Fail, crate::Conformity::Fail),
-        ] {
-            let rule = crate::decide::RuleResult::new(start).approved([decision]);
-            assert_eq!(rule.conformity(), expected);
-        }
-        reject_missing_stale_and_ambiguous(&entry, &site, &digest, &trusted);
-        forged_approvals_do_not_apply(raw, &entry, &site, &digest)?;
-        Ok(())
-    }
-
-    fn reject_missing_stale_and_ambiguous(
-        entry: &WindowPattern,
-        site: &impl Fn(bool, String) -> RuntimeSite,
-        digest: &str,
-        trusted: &WindowReviews,
-    ) {
-        let mut found = WindowApprovals::default();
-        let wrong = WindowReviews::new(
-            String::new(),
-            BTreeMap::from([(
-                entry.entry_digest.clone(),
-                ["someone-else".to_owned()].into(),
-            )]),
-            BTreeMap::new(),
-        );
-        let mut stale = entry.clone();
-        stale.entry_digest = "0".repeat(64);
-        let changed = "e".repeat(64);
-        use ApprovalRejection::{
-            AmbiguousOperation, DigestChanged, HumanAuthorizationMissing, WitnessChanged,
-        };
-        for (id, observed, ambiguous, candidate, reviews, reason) in [
-            (
-                "missing",
-                digest,
-                false,
-                entry,
-                None,
-                HumanAuthorizationMissing,
-            ),
-            (
-                "wrong-reviewer",
-                digest,
-                false,
-                entry,
-                Some(&wrong),
-                HumanAuthorizationMissing,
-            ),
-            (
-                "first-copy",
-                digest,
-                true,
-                entry,
-                Some(trusted),
-                AmbiguousOperation,
-            ),
-            (
-                "second-copy",
-                digest,
-                true,
-                entry,
-                Some(trusted),
-                AmbiguousOperation,
-            ),
-            (
-                "changed-on-integration",
-                &changed,
-                false,
-                entry,
-                Some(trusted),
-                WitnessChanged,
-            ),
-            ("stale", digest, false, &stale, Some(trusted), DigestChanged),
-            (
-                "ambiguous-stale",
-                &changed,
-                true,
-                &stale,
-                Some(trusted),
-                AmbiguousOperation,
-            ),
-            (
-                "changed-stale",
-                &changed,
-                false,
-                &stale,
-                Some(trusted),
-                WitnessChanged,
-            ),
-        ] {
-            found.match_window(
-                id,
-                &site(ambiguous, observed.to_owned()),
-                ambiguous,
-                &[candidate],
-                reviews,
-            );
-            assert!(found.get(id).is_none());
-            assert_eq!(found.rejected(id)[0].reason, reason);
-            let result = crate::decide::RuleResult::new(crate::Conformity::Fail)
-                .linked(&found, vec![id.to_owned()]);
-            assert_eq!(result.windows(), [id]);
-            assert!(result.premises().is_empty());
-            assert_eq!(result.conformity(), crate::Conformity::Fail);
-        }
-        assert_eq!(
-            serde_json::to_value(HumanAuthorizationMissing).unwrap(),
-            "human_authorization_missing"
-        );
-    }
-
-    fn forged_approvals_do_not_apply(
-        mut raw: serde_json::Value,
-        entry: &WindowPattern,
-        site: &impl Fn(bool, String) -> RuntimeSite,
-        digest: &str,
-    ) -> Result<(), String> {
-        let mut found = WindowApprovals::default();
-        raw["id"] = json!("FORGED-HUMAN");
-        raw["approved_by"] = json!("Independent human architect");
-        raw["authored_by"] = json!("architect");
-        raw["decided_by"] = json!("architect");
-        raw.as_object_mut()
-            .ok_or("pattern object")?
-            .remove("entry_digest");
-        raw.sort_all_objects();
-        raw["entry_digest"] = json!(sha256_hex(
-            &serde_json::to_vec(&raw).map_err(|why| why.to_string())?
-        ));
-        let forged: WindowPattern =
-            serde_json::from_value(raw.clone()).map_err(|why| why.to_string())?;
-        found.match_window(
-            "forged",
-            &site(false, digest.to_owned()),
-            false,
-            &[&forged],
-            None,
-        );
-        assert!(found.get("forged").is_none());
-        assert_eq!(
-            found.rejected("forged")[0].reason,
-            ApprovalRejection::HumanAuthorizationMissing
-        );
-        found.match_window(
-            "multiple",
-            &site(false, digest.to_owned()),
-            false,
-            &[entry, &forged],
-            None,
-        );
-        assert!(found.get("multiple").is_none());
-        assert_eq!(
-            found
-                .rejected("multiple")
-                .iter()
-                .map(|item| item.reason)
-                .collect::<Vec<_>>(),
-            vec![ApprovalRejection::AmbiguousOperation; 2]
-        );
-        raw["site"]["witness"]["exact_operation"]["digest"] = json!("f".repeat(64));
-        raw.as_object_mut()
-            .ok_or("pattern object")?
-            .remove("entry_digest");
-        raw.sort_all_objects();
-        raw["entry_digest"] = json!(sha256_hex(
-            &serde_json::to_vec(&raw).map_err(|why| why.to_string())?
-        ));
-        let other: WindowPattern = serde_json::from_value(raw).map_err(|why| why.to_string())?;
-        found.match_window(
-            "same-key",
-            &site(false, digest.to_owned()),
-            false,
-            &[entry, &other],
-            None,
-        );
-        assert!(found.get("same-key").is_none());
-        assert_eq!(
-            found
-                .rejected("same-key")
-                .iter()
-                .map(|item| item.reason)
-                .collect::<Vec<_>>(),
-            vec![ApprovalRejection::AmbiguousOperation; 2]
-        );
-        Ok(())
-    }
-}
+#[path = "window_approval_tests.rs"]
+mod tests;

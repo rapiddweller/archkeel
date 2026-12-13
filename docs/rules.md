@@ -604,11 +604,15 @@ The contract still claims that all calls use only those targets and that the dec
 
 ### Window patterns
 
-Contract **3.25.0** adds `declarations.window_patterns` (AD-1820). A pattern accepts a finite list
-of windows of one typed kind. Copy each member's module, path, anchor and witness from the frame.
-Use a closed module list or one component ID as a second bound. A pattern has no `line` field.
-Changed facts or an edited entry require a new review. See [AD-1820](architecture/decisions/ad-1820-a-window-pattern-accepts-a-finite-set-of-sites.md)
-for the digest and browser launch fields.
+Each `declarations.window_patterns` entry states one premise. It binds an exact operation or a
+complete class of operations. The first class covers only Python receiver writes where the scan
+cannot prove own state. The component, cause and all operation witnesses must match.
+
+Use `windows(component="io", draft_own_state=true)` in MCP. Collect every page before calling
+`contract_edit` with `op: add_window_class`. The agent writes a proposal. A human must review the
+final `entry_digest` in GitHub. See [AD-2695](architecture/decisions/ad-2695-review-one-complete-class-of-receiver-writes.md).
+The frame keeps each approved site under `approval.pattern_id`. A changed set reopens the class.
+Read `window_patterns[rule][id].delta` for the added and removed witnesses.
 
 ## Class D: review claims
 

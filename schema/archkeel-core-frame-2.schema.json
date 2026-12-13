@@ -897,6 +897,16 @@
         },
         {
           "type": "string",
+          "const": "incomplete_inventory",
+          "description": "The class inventory is incomplete."
+        },
+        {
+          "type": "string",
+          "const": "class_changed",
+          "description": "A site was added, removed or replaced."
+        },
+        {
+          "type": "string",
           "const": "digest_changed",
           "description": "The current contract text does not match the recorded review."
         },
@@ -918,6 +928,12 @@
         },
         "complete": {
           "type": "boolean"
+        },
+        "class_drafts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ClassDraft"
+          }
         }
       },
       "required": [
@@ -925,6 +941,98 @@
         "complete"
       ],
       "additionalProperties": false
+    },
+    "ClassDraft": {
+      "type": "object",
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "cause": {
+          "$ref": "#/$defs/WindowCause"
+        },
+        "window_kind": {
+          "$ref": "#/$defs/WindowKind"
+        },
+        "set_digest": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "component",
+        "cause",
+        "window_kind",
+        "set_digest",
+        "ids"
+      ],
+      "description": "Proposal evidence. The IDs index the measured windows, not source coordinates.",
+      "additionalProperties": false
+    },
+    "WindowCause": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "own_state_not_proven",
+          "description": "An escaped write on an unproved method receiver."
+        }
+      ],
+      "description": "The collector cause eligible for a finite review."
+    },
+    "WindowKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "dynamic_import",
+          "description": "A dynamic import with no proved fixed target."
+        },
+        {
+          "type": "string",
+          "const": "python_runtime",
+          "description": "A Python runtime effect."
+        },
+        {
+          "type": "string",
+          "const": "typescript_runtime",
+          "description": "Another TypeScript runtime effect."
+        },
+        {
+          "type": "string",
+          "const": "dart_mirror",
+          "description": "A Dart mirror operation."
+        },
+        {
+          "type": "string",
+          "const": "dart_isolate",
+          "description": "A Dart isolate operation."
+        },
+        {
+          "type": "string",
+          "const": "rust_dispatch",
+          "description": "An exact Rust compiler-observed indirect call site."
+        },
+        {
+          "type": "string",
+          "const": "python_import_system",
+          "description": "An import-system operation in Python."
+        },
+        {
+          "type": "string",
+          "const": "python_writer",
+          "description": "A written Python module namespace change."
+        },
+        {
+          "type": "string",
+          "const": "typescript_outside_script",
+          "description": "An outside TypeScript script that writes globals."
+        }
+      ],
+      "description": "One kind of window. A kind without a live witness cannot be accepted."
     },
     "RuleWindows": {
       "type": "object",
@@ -1034,6 +1142,16 @@
           "format": "uint",
           "minimum": 0
         },
+        "delta": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClassDelta"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "accepted": {
           "$ref": "#/$defs/RuleWindows"
         }
@@ -1043,6 +1161,122 @@
         "accepted"
       ],
       "additionalProperties": false
+    },
+    "ClassDelta": {
+      "type": "object",
+      "properties": {
+        "added": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewedSite"
+          }
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewedSite"
+          }
+        }
+      },
+      "required": [
+        "added",
+        "removed"
+      ],
+      "description": "The exact witnesses that changed since the review.",
+      "additionalProperties": false
+    },
+    "ReviewedSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The repository path of the site."
+        },
+        "witness": {
+          "$ref": "#/$defs/OperationWitness",
+          "description": "The reviewed operation and effect."
+        },
+        "caller": {
+          "type": "string",
+          "description": "The compiler or collector identity of the enclosing callable."
+        }
+      },
+      "required": [
+        "path",
+        "witness",
+        "caller"
+      ],
+      "description": "The written location and witness of one operation."
+    },
+    "OperationWitness": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "exact_operation": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The content anchor.",
+                  "type": "string"
+                },
+                "digest": {
+                  "description": "The digest of the normalized operation.",
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "anchor",
+                "digest"
+              ]
+            }
+          },
+          "required": [
+            "exact_operation"
+          ],
+          "additionalProperties": false,
+          "description": "One observed operation and its content anchor."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "python_writer": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "description": "The observed writer's content anchor.",
+                  "type": "string"
+                },
+                "statement": {
+                  "description": "The token-normalized statement at the writer.",
+                  "type": "string"
+                },
+                "modules": {
+                  "description": "The sorted modules whose symbols the writer can change.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "anchor",
+                "statement",
+                "modules"
+              ]
+            }
+          },
+          "required": [
+            "python_writer"
+          ],
+          "additionalProperties": false,
+          "description": "One observed Python writer and the modules it names, if known."
+        }
+      ],
+      "description": "A runtime operation measured at a site."
     },
     "ViolationDetail": {
       "type": "object",

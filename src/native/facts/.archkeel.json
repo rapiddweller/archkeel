@@ -3428,6 +3428,10 @@
       "binding": "native.archkeel_facts.data:GapData",
       "fields": [
         {
+          "name": "own_state_write",
+          "type": "bool"
+        },
+        {
           "name": "runtime_site",
           "type": {
             "optional": "RuntimeSite"

@@ -70,7 +70,8 @@ It cannot cancel another violation or fill an evidence gap.
 <details>
 <summary>How to review a window on GitHub</summary>
 
-1. Add a `window_patterns` entry for one operation. Record the witness, rationale, premise ID, author and reviewer roles, and reviewer login.
+1. Add a `window_patterns` entry for one operation or [one complete class of receiver writes](docs/rules.md#window-patterns).
+   Record the witnesses, rationale, premise ID, author and reviewer roles, and reviewer login.
 2. Check out the exact pull request head. Use a clean worktree with a GitHub `origin`.
 3. Sign in to the GitHub CLI. Set `ARCHKEEL_GITHUB_PR` to the pull request number.
 4. Include one `ArchKeel-Window: <entry_digest>` line per decision in the submitted review.

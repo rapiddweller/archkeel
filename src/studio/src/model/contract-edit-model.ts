@@ -12,11 +12,11 @@ export const OUTCOMES: readonly EditOutcome[] = [
 export const CAUSES: readonly EditCause[] = ["stale", "invalid", "unsafe", "store", "exists"];
 
 // The form supplies explicit nulls to clear optional fields. It edits an existing
-// draft and does not author rules or replace a type.
+// draft and does not author rules, propose window classes or replace a type.
 type Position = { id: string; x: number; y: number };
 export type ContractEdit = Exclude<
-  WriterEdit<OperationInput, DataTypeInput, GrantInput, never, Position>,
-  { op: "init_contract" | "set_type" | "add_rule" | "set_rule" | "remove_rule" }
+  WriterEdit<OperationInput, DataTypeInput, GrantInput, never, Position, never>,
+  { op: "init_contract" | "set_type" | "add_rule" | "set_rule" | "remove_rule" | "add_window_class" }
 >;
 
 // An operation as the Contract writes it. Every key is kept, also the ones that Studio does not edit

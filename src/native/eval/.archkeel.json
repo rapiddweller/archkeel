@@ -257,6 +257,8 @@
       "values": [
         "AmbiguousOperation",
         "WitnessChanged",
+        "IncompleteInventory",
+        "ClassChanged",
         "DigestChanged",
         "HumanAuthorizationMissing"
       ]
@@ -1600,7 +1602,41 @@
     {
       "kind": "opaque",
       "name": "WindowApprovals",
-      "binding": "native.archkeel_eval:WindowApprovals"
+      "binding": "native.archkeel_eval:WindowApprovals",
+      "methods": [
+        {
+          "name": "classes",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "WindowApprovals"
+              }
+            ],
+            "returns": {
+              "list": "ClassDraft"
+            }
+          }
+        },
+        {
+          "name": "delta",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "WindowApprovals"
+              },
+              {
+                "name": "id",
+                "type": "text"
+              }
+            ],
+            "returns": {
+              "optional": "ClassDelta"
+            }
+          }
+        }
+      ]
     },
     {
       "kind": "record",
@@ -1778,6 +1814,16 @@
           }
         }
       ]
+    },
+    {
+      "kind": "opaque",
+      "name": "ClassDraft",
+      "binding": "native.archkeel_eval:ClassDraft"
+    },
+    {
+      "kind": "opaque",
+      "name": "ClassDelta",
+      "binding": "native.archkeel_eval:ClassDelta"
     }
   ],
   "decided_by": "agent",
@@ -2060,6 +2106,24 @@
             "path",
             "witness"
           ]
+        },
+        {
+          "type": "ReviewScope",
+          "members": []
+        },
+        {
+          "type": "WindowCause",
+          "members": []
+        },
+        {
+          "type": "WindowClass",
+          "members": [
+            "component",
+            "cause",
+            "sites",
+            "set_digest",
+            "reviewable"
+          ]
         }
       ]
     },
@@ -2294,7 +2358,8 @@
           "type": "Model",
           "members": [
             "default_rules",
-            "semantic_target"
+            "semantic_target",
+            "window_component"
           ]
         },
         {
@@ -2452,7 +2517,9 @@
         },
         {
           "type": "Window",
-          "members": []
+          "members": [
+            "own_state_write"
+          ]
         },
         {
           "type": "WrittenCrossing",
@@ -2460,6 +2527,10 @@
         },
         {
           "type": "WrittenRoute",
+          "members": []
+        },
+        {
+          "type": "WindowComponent",
           "members": []
         }
       ]

@@ -289,7 +289,9 @@
         },
         {
           "type": "GapData",
-          "members": []
+          "members": [
+            "own_state_write"
+          ]
         },
         {
           "type": "GapEffect",
