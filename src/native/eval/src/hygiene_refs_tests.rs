@@ -272,6 +272,41 @@ fn a_reference_of_another_part_is_inside_a_system_and_a_reference_of_no_part_is_
 }
 
 #[test]
+fn external_type_needs_evidence_at_the_provider_even_with_two_grants() {
+    use archkeel_contract::testing::{node, tree};
+
+    let mut provider = node("api");
+    provider["types"] = json!([
+        {"kind":"opaque","name":"Local"},
+        {"kind":"external","name":"PythonRandom","reference":"random:Random"}
+    ]);
+    let consumer = |id| {
+        let mut child = node(id);
+        child["requires"] = json!([{"component":"api","through":[],
+            "uses":[{"type":"PythonRandom","members":[]}],"rationale":"Use the shared type."}]);
+        child
+    };
+    let built = tree(&[
+        ("", node("root")),
+        ("lib", provider),
+        ("a", consumer("a")),
+        ("b", consumer("b")),
+    ])
+    .unwrap();
+    let contract = built.comparison();
+    let namespaces = ["app".to_owned()];
+    assert!(namespace(contract, &namespaces, &[]).is_empty());
+    assert!(public(contract.components()).is_empty());
+    let gaps = super::external_types(contract, &namespaces, None);
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    let (directory, (kind, pointer, subject, _)) = &gaps[0];
+    assert_eq!(*kind, archkeel_facts::reason::GapKind::SignatureUnmeasured);
+    assert_eq!(directory.as_deref(), Some("lib"));
+    assert_eq!(pointer, "/types/1/reference");
+    assert_eq!(subject, "random:Random");
+}
+
+#[test]
 fn a_public_entry_needs_its_own_owner_and_no_underscore_name() {
     let built = contract(
         vec![

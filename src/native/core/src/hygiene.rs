@@ -93,8 +93,9 @@ pub(crate) fn check(
         owners,
         &usable.holds,
     );
-    for (finding, action) in rows.findings {
-        found.defect(path, finding, action);
+    for ((directory, finding), action) in rows.findings {
+        let file = directory.map(|dir| format!("{dir}/{}", policy::NODE_FILE));
+        found.defect(file.as_deref().unwrap_or(path), finding, action);
     }
     for (family, codes) in rows.unread {
         found.gap(path, family, codes);

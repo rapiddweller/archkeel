@@ -4,9 +4,7 @@
 
 //! Declared references and their optional source evidence (AD-466).
 //!
-//! Reference engine: `check/validation/references.py` (`reference.namespace`,
-//! `reference.public_owner`, `reference.public_underscore`), `ir/model.py` `module_references`,
-//! `check/validation/rationale.py` and `_responsibility_diagnostics`.
+//! Type indices belong to the node that declares them, not to the whole tree.
 
 use archkeel_contract::{
     Component, Contract, DecidedBy, DeclaredTypeKind, PresenceKind, Rule, TargetKind,
@@ -16,6 +14,7 @@ use archkeel_model::{claims, in_scope, Graph, Model};
 
 /// One reference finding: the code, the pointer, the subject and the claim.
 pub(crate) type Finding = (GapKind, String, String, String);
+pub(crate) type LocatedFinding = (Option<String>, Finding);
 
 /// The held module references that the walk collects: each pointer and its value.
 #[derive(Default)]
@@ -138,14 +137,13 @@ fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) 
     }
 }
 
-fn type_path(contract: &Contract, data: &archkeel_contract::DeclaredTypeSpec) -> String {
-    let index = contract
+fn indexed_types(
+    contract: &Contract,
+) -> impl Iterator<Item = (usize, &archkeel_contract::DeclaredTypeSpec)> {
+    contract
         .declared_types()
-        .iter()
-        .filter(|ty| ty.component == data.component)
-        .take_while(|ty| ty.name != data.name)
-        .count();
-    format!("/types/{index}")
+        .chunk_by(|a, b| a.component == b.component)
+        .flat_map(|types| types.iter().enumerate())
 }
 
 /// A named external reference does not add a local public entry or a dependency grant.
@@ -154,12 +152,10 @@ pub(crate) fn external_types(
     contract: &Contract,
     namespaces: &[String],
     model: Option<&Model>,
-) -> Vec<Finding> {
+) -> Vec<LocatedFinding> {
     let mut found = Vec::new();
-    let mut external = contract
-        .declared_types()
-        .iter()
-        .filter(|ty| ty.kind == DeclaredTypeKind::External)
+    let mut external = indexed_types(contract)
+        .filter(|(_, ty)| ty.kind == DeclaredTypeKind::External)
         .peekable();
     if external.peek().is_none() {
         return found;
@@ -171,17 +167,29 @@ pub(crate) fn external_types(
         .flat_map(Graph::module_rows)
         .filter_map(|(_, row)| row.name().split('.').next())
         .collect();
-    for ty in external {
+    let directories: std::collections::HashMap<_, _> = contract
+        .components()
+        .iter()
+        .filter_map(|c| Some((c.label().as_text(), c.path().as_ref()?)))
+        .filter(|(_, dir)| !dir.is_empty())
+        .collect();
+    for (index, ty) in external {
+        let mut report = |kind, subject: &str, message: &str| {
+            let directory = directories.get(ty.component.as_str()).copied().cloned();
+            let finding = (
+                kind,
+                format!("/types/{index}/reference"),
+                subject.to_owned(),
+                format!("Component {}. {message}", ty.component),
+            );
+            found.push((directory, finding));
+        };
         let Some(reference) = ty.binding.as_deref() else {
-            found.push((
+            report(
                 GapKind::SignatureUnmeasured,
-                format!("{}/reference", type_path(contract, ty)),
-                ty.name.clone(),
-                format!(
-                    "Component {}. Supply an external module and type.",
-                    ty.component
-                ),
-            ));
+                &ty.name,
+                "Supply an external module and type.",
+            );
             continue;
         };
         let module = reference
@@ -205,12 +213,7 @@ pub(crate) fn external_types(
         } else {
             (GapKind::SignatureUnmeasured, "No resolved external symbol evidence. Check the exact class import and the target library version.")
         };
-        found.push((
-            kind,
-            format!("{}/reference", type_path(contract, ty)),
-            reference.to_owned(),
-            format!("Component {}. {message}", ty.component),
-        ));
+        report(kind, reference, message);
     }
     found
 }
@@ -239,12 +242,12 @@ pub(crate) fn namespace(
         })
         .map(|(pointer, value)| {
             let mut claim = format!("The reference is outside {named}.");
-            if let Some(data) = contract.declared_types().iter()
-                .find(|ty| ty.kind != DeclaredTypeKind::External && ty.binding.as_deref() == Some(value.as_str()))
+            if let Some((index, data)) = indexed_types(contract)
+                .find(|(_, ty)| ty.kind != DeclaredTypeKind::External && ty.binding.as_deref() == Some(value.as_str()))
             {
                 claim = format!(
-                    "{claim} Check {} {}/binding ({}). A public binding must name an item owned by this component. For a foreign type, use kind external with reference instead of binding.",
-                    data.component, type_path(contract, data), data.name
+                    "{claim} Check {} /types/{index}/binding ({}). A public binding must name an item owned by this component. For a foreign type, use kind external with reference instead of binding.",
+                    data.component, data.name
                 );
             }
             (GapKind::ReferenceNamespace, pointer, value, claim)

@@ -262,6 +262,26 @@ fn grant_separates_explicit_operations_from_auto_granted_type_bindings() {
 }
 
 #[test]
+fn malformed_external_type_names_the_provider_file_and_type_index() {
+    let docs = json!({
+        "": {"schema":"archkeel-contract-6","id":"app","responsibilities":["Own the app."]},
+        "src/api": {"schema":"archkeel-contract-6","id":"provider","responsibilities":["Describe shared types."],
+            "types":[{"kind":"opaque","name":"Local"},
+                     {"kind":"external","name":"PythonRandom","reference":"random"}]}
+    });
+    let response = read(&repository("invalid-external-reference", &docs));
+    let result = contract(&response);
+    assert_eq!(result["outcome"], "refused");
+    let issue = &result["issues"][0];
+    assert_eq!(issue["path"], "src/api/.archkeel.json");
+    let message = issue["message"].as_str().unwrap();
+    assert!(
+        message.contains("/types/1: reference must name module:Name"),
+        "{message}"
+    );
+}
+
+#[test]
 fn external_reference_round_trips_once_for_two_consumers() {
     let mut docs = json!({"": {
         "schema":"archkeel-contract-6", "id":"provider","responsibilities":["Describe a shared type."],

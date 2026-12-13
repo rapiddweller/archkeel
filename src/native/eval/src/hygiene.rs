@@ -15,8 +15,8 @@ use crate::{hygiene_pairs, hygiene_refs, interface_lifecycle};
 /// The findings and coverage gaps of a root or mounted contract.
 #[derive(Default)]
 pub struct HygieneRows {
-    /// Findings with their optional action.
-    pub findings: Vec<(hygiene_refs::Finding, Option<&'static str>)>,
+    /// Findings with their optional action and the directory of a child node.
+    pub findings: Vec<(hygiene_refs::LocatedFinding, Option<&'static str>)>,
     /// Applicable checks for which no assessment is available.
     pub unread: Vec<(&'static str, &'static str)>,
 }
@@ -24,7 +24,7 @@ pub struct HygieneRows {
 impl HygieneRows {
     fn add(&mut self, findings: impl IntoIterator<Item = hygiene_refs::Finding>) {
         self.findings
-            .extend(findings.into_iter().map(|finding| (finding, None)));
+            .extend(findings.into_iter().map(|finding| ((None, finding), None)));
     }
 }
 
@@ -146,7 +146,11 @@ pub fn contract_hygiene(
 ) -> HygieneRows {
     let mut rows = HygieneRows::default();
     rows.add(hygiene_refs::namespace(contract, namespaces, sdk));
-    rows.add(hygiene_refs::external_types(contract, namespaces, model));
+    rows.findings.extend(
+        hygiene_refs::external_types(contract, namespaces, model)
+            .into_iter()
+            .map(|located| (located, None)),
+    );
     public_rows(&mut rows, (contract, model), owners);
     rows.add(hygiene_refs::responsibility(contract));
     if contract
@@ -155,8 +159,11 @@ pub fn contract_hygiene(
         .any(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
     {
         if let Some(model) = model {
-            rows.findings
-                .extend(interface_lifecycle::interface_lifecycle(model));
+            rows.findings.extend(
+                interface_lifecycle::interface_lifecycle(model)
+                    .into_iter()
+                    .map(|(finding, action)| ((None, finding), action)),
+            );
         } else {
             rows.unread.push((
                 "interface",

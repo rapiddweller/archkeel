@@ -68,6 +68,24 @@ fn an_explicit_imported_standard_type_resolves_once_without_changing_layout() {
     }));
     let checked = scan(&contract);
     assert_checked_reference(&checked);
+    for (reference, cause) in [
+        ("example.one:Random", "local module"),
+        ("random:Randmo", "external symbol"),
+        ("missing:Unknown", "external symbol"),
+    ] {
+        let mut invalid = contract.clone();
+        invalid["types"][0]["reference"] = json!(reference);
+        let result = scan(&invalid);
+        assert_eq!(result["rules"]["ENGINE-LAYOUT"][1], "PASS");
+        assert_eq!(result["status"], "UNKNOWN");
+        let gaps = result["gaps"].as_array().unwrap();
+        assert_eq!(gaps.len(), 1, "{gaps:?}");
+        let reason = gaps[0]["reason"].as_str().unwrap();
+        assert!(
+            reason.contains("/types/0/reference") && reason.contains(cause),
+            "{reason}"
+        );
+    }
     fs::write(root.join("example/engine/extra.py"), "VALUE = True\n").unwrap();
     let extra = scan(&contract);
     assert_eq!(extra["rules"]["ENGINE-LAYOUT"][1], "FAIL", "{extra}");
@@ -106,6 +124,39 @@ fn assert_checked_reference(checked: &Value) {
     );
     assert_eq!(checked["gaps"], json!([]));
     assert_eq!(checked["status"], "PASS");
+}
+
+#[test]
+fn identical_unresolved_references_keep_both_authoring_sites() {
+    let root = empty_repo("external-type-sites");
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nroots = ['example']\nnamespace = 'example'\n",
+    )
+    .unwrap();
+    let node = |id| json!({"schema":"archkeel-contract-6","id":id,"responsibilities":["Describe the shared type."]});
+    fs::write(root.join(".archkeel.json"), node("example").to_string()).unwrap();
+    for id in ["first", "second"] {
+        let dir = root.join("example").join(id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("__init__.py"), "from random import Random\n").unwrap();
+        let mut child = node(id);
+        child["types"] =
+            json!([{"kind":"external","name":"PythonRandom","reference":"random:Randmo"}]);
+        fs::write(dir.join(".archkeel.json"), child.to_string()).unwrap();
+    }
+    commit_all(&root);
+    let result = frame(&json!({"protocol":"archkeel-core-scan-2","mode":"verification","root":root.to_str().unwrap(),"config_optional":true})).0;
+    let gaps = result["gaps"].as_array().unwrap();
+    assert_eq!(gaps.len(), 2, "{gaps:?}");
+    for id in ["first", "second"] {
+        let site = format!("example/{id}/.archkeel.json/types/0/reference");
+        assert!(
+            gaps.iter()
+                .any(|g| g["reason"].as_str().unwrap().contains(&site)),
+            "{gaps:?}"
+        );
+    }
 }
 
 #[test]
@@ -225,6 +276,12 @@ fn assert_opaque_binding_gap(external: &Value) {
 
 fn assert_consumer_gaps(consumers: &Value) {
     let gaps = consumers["gaps"].as_array().unwrap();
+    assert_eq!(
+        gaps.iter()
+            .filter(|row| row["kind"] == "reference.public_owner")
+            .count(),
+        1
+    );
     assert_eq!(
         gaps.iter()
             .filter(|row| row["kind"] == "reference.namespace"
