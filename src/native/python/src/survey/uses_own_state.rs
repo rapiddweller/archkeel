@@ -13,9 +13,9 @@
 //! follow: the write stays a window. A base from another module stays a window too, also when the
 //! scan reads that module (cross-module bases are not followed).
 
-use ruff_python_ast::{Expr, StmtClassDef};
+use ruff_python_ast::{Expr, Stmt, StmtClassDef};
 
-use super::super::module_scopes::{unbound, Scope};
+use super::super::module_scopes::{constructed_class, unbound, Scope};
 use super::state::Uses;
 
 impl Uses<'_, '_> {
@@ -62,9 +62,57 @@ impl Uses<'_, '_> {
     }
 
     /// A bounded class of the module level can be the base of a later class of the module.
-    pub(super) fn remember_bounded(&mut self, node: &StmtClassDef) {
+    pub(super) fn remember_bounded(&mut self, node: &StmtClassDef, constructible: bool) {
         if self.scopes.len() == 1 {
             self.bounded_classes.insert(node.name.to_string());
+            if constructible {
+                self.constructible_classes.insert(node.name.to_string());
+            }
         }
+    }
+
+    /// `Class(...)` of this bounded class returns an instance that only the body of the class (and
+    /// of its constructible bases) shapes: no hook picks the instance, its class or its attribute
+    /// stores, and no class attribute can be a descriptor of another module. The module must not
+    /// store these hooks on any value either (`Class.__new__ = f`, `x.__class__ = C`).
+    pub(super) fn constructible_class(&self, node: &StmtClassDef) -> bool {
+        const HOOKS: [&str; 5] = [
+            "__new__",
+            "__class__",
+            "__setattr__",
+            "__delattr__",
+            "__bases__",
+        ];
+        let bases = node.arguments.as_ref().is_none_or(|arguments| {
+            arguments.args.iter().all(|base| match base {
+                Expr::Name(name) => {
+                    let name = name.id.as_str();
+                    (self.constructible_classes.contains(name)
+                        && self.binders.count(name) == Some(1))
+                        || (name == "object" && unbound(&self.scopes, name))
+                }
+                _ => false,
+            })
+        });
+        bases
+            && !HOOKS.iter().any(|name| self.class_writes.can_write(name))
+            && node.body.iter().all(|stmt| match stmt {
+                Stmt::FunctionDef(method) => {
+                    method.decorator_list.is_empty() && method.name.as_str() != "__new__"
+                }
+                Stmt::Assign(item) => item.value.is_literal_expr(),
+                Stmt::AnnAssign(item) => item.value.as_deref().is_none_or(Expr::is_literal_expr),
+                Stmt::Pass(_) => true,
+                Stmt::Expr(item) => matches!(&*item.value, Expr::StringLiteral(_)),
+                _ => false,
+            })
+    }
+
+    /// `name` holds a fresh instance of a constructible class of this module (AD-3647): a write on
+    /// it runs no code of another module.
+    pub(super) fn fresh_instance(&self, name: &str) -> bool {
+        constructed_class(&self.scopes, name).is_some_and(|class| {
+            self.constructible_classes.contains(class) && self.binders.count(class) == Some(1)
+        })
     }
 }

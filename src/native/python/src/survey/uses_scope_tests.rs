@@ -339,3 +339,106 @@ fn a_third_module_can_reach_the_class_through_another_binding() {
             && data.line == Some(3)
     }));
 }
+
+fn writer_window(writer: &str) -> bool {
+    let found = surveyed(&[
+        ("src/app/lib.py", "class Store: pass\n"),
+        ("src/app/writer.py", writer),
+    ]);
+    found.unknowns.iter().any(|gap| {
+        (gap.title.contains("module namespace can change")
+            || gap.title.contains("own-state not proven"))
+            && gap.data.data().file.as_deref() == Some("src/app/writer.py")
+    })
+}
+
+// AD-3647: a write on a fresh instance of a plain class of the module is its own state.
+#[test]
+fn a_write_on_a_fresh_local_instance_is_own_state() {
+    let head =
+        "from app.lib import Store\nclass Local:\n    def __init__(self):\n        self.x = 0\n";
+    for (tail, expected) in [
+        ("def f():\n    box = Local()\n    box.x = 1\n", false),
+        // Counter-examples: each keeps the write open.
+        ("def f(box):\n    box.x = 1\n", true),
+        ("def f():\n    box = Store()\n    box.x = 1\n", true),
+        ("def f():\n    box = make()\n    box.x = 1\n", true),
+        ("def f():\n    box = Local()\n    box = Store()\n    box.x = 1\n", true),
+        ("def f():\n    box = Local()\n    del box\n    box.x = 1\n", true),
+        ("def f():\n    box = Local()\n    box += 1\n    box.x = 1\n", true),
+        ("def f():\n    box = Local()\n    (box := Store())\n    box.x = 1\n", true),
+        ("def f():\n    box = Local()\n    for box in [Store()]: pass\n    box.x = 1\n", true),
+        (
+            "def f():\n    box = Local()\n    def g():\n        nonlocal box\n        box = Store()\n    g()\n    box.x = 1\n",
+            true,
+        ),
+        // The write sits in a nested scope: the receiver is a closure variable.
+        ("def f():\n    box = Local()\n    def g():\n        box.x = 1\n    g()\n", true),
+        ("def f():\n    box = Local()\n    return lambda: setattr(box, 'x', 1)\n", true),
+        ("box = Local()\nbox.x = 1\n", true),
+        ("def f():\n    global box\n    box = Local()\n    box.x = 1\n", true),
+        // The class name is shadowed in the function.
+        ("def f(Local):\n    box = Local()\n    box.x = 1\n", true),
+        ("def f():\n    Local = Store\n    box = Local()\n    box.x = 1\n", true),
+    ] {
+        let writer = format!("{head}{tail}");
+        assert_eq!(writer_window(&writer), expected, "{writer}");
+    }
+}
+
+#[test]
+fn a_class_with_a_hook_or_a_foreign_base_keeps_the_write_on_its_instance_open() {
+    let local = "def f():\n    box = Local()\n    box.x = 1\n";
+    for (class, extra) in [
+        // `__new__` can return an object of another class.
+        (
+            "class Local:\n    def __new__(cls):\n        return Store()\n",
+            "",
+        ),
+        (
+            "class Local:\n    pass\n",
+            "Local.__new__ = lambda cls: Store()\n",
+        ),
+        (
+            "class Local:\n    pass\n",
+            "Local.__setattr__ = Store.__setattr__\n",
+        ),
+        ("class Local:\n    pass\n", "Local.__bases__ = (Store,)\n"),
+        ("class Local:\n    def __setattr__(self, k, v): pass\n", ""),
+        ("class Local(Store): pass\n", ""),
+        ("class Local(metaclass=Store): pass\n", ""),
+        ("@Store\nclass Local: pass\n", ""),
+        // A class attribute that another module computes can be a descriptor.
+        ("class Local:\n    x = Store()\n", ""),
+        ("class Local:\n    x = Store\n", ""),
+        (
+            "class Local:\n    @property\n    def x(self): return 1\n",
+            "",
+        ),
+        // A constructible class with a class that is not.
+        ("class Hooked(Store): pass\nclass Local(Hooked): pass\n", ""),
+    ] {
+        let writer = format!("from app.lib import Store\n{class}{extra}{local}");
+        assert!(writer_window(&writer), "{writer}");
+    }
+    // The same classes keep the write open when a store of the instance changes its class.
+    let writer = "from app.lib import Store\nclass Local: pass\ndef f():\n    box = Local()\n    box.__class__ = Store\n    box.x = 1\n";
+    assert!(writer_window(writer), "{writer}");
+    let writer = "from app.lib import Store\nclass Local: pass\ndef f():\n    setattr(Local, '__new__', Store)\n    box = Local()\n    box.x = 1\n";
+    assert!(writer_window(writer), "{writer}");
+}
+
+// The own state of `self` is the same rule that the fresh instance follows: a foreign base or an
+// alias of the receiver keeps the window (counter-examples for AD-3647).
+#[test]
+fn a_foreign_receiver_in_a_method_keeps_the_window() {
+    for writer in [
+        "from app.lib import Store\nclass Local(Store):\n    def f(self):\n        self.x = 1\n",
+        "from app.lib import Store\nclass Local:\n    def f(self):\n        self = Store()\n        self.x = 1\n",
+        "from app.lib import Store\nclass Local:\n    def f(self, other):\n        other.x = 1\n",
+        "from app.lib import Store\nclass Local:\n    def f(self):\n        other = Store()\n        other.x = 1\n",
+        "from app.lib import Store\nclass Local:\n    def __new__(cls):\n        obj = Store()\n        obj.x = 1\n        return obj\n",
+    ] {
+        assert!(writer_window(writer), "{writer}");
+    }
+}

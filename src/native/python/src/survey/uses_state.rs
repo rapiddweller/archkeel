@@ -13,6 +13,7 @@ use archkeel_facts::{GapFact, Record};
 use ruff_text_size::TextRange;
 
 use super::super::binders::Binders;
+use super::super::class_writes::ClassWrites;
 use super::super::module_scopes::Scope;
 use super::super::{statement, targets, uses_scan::Scan};
 use crate::module::{EvidenceMap, Module};
@@ -164,6 +165,10 @@ pub(super) struct Uses<'s, 'm> {
     pub(super) assignment_target: Option<TextRange>,
     /// The classes of the module level that satisfy `bounded_class`, in source order.
     pub(super) bounded_classes: HashSet<String>,
+    /// The bounded classes whose construction `Class(...)` returns an instance that only the class
+    /// body shapes (AD-3647).
+    pub(super) constructible_classes: HashSet<String>,
+    pub(super) class_writes: ClassWrites,
 }
 
 #[derive(PartialEq, Eq)]

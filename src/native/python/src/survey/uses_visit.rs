@@ -201,6 +201,7 @@ impl Uses<'_, '_> {
             Expr::Name(name) => {
                 unbounded_receiver(&self.scopes, name.id.as_str())
                     && !own_state_receiver(&self.scopes, name.id.as_str())
+                    && !self.fresh_instance(name.id.as_str())
             }
             Expr::List(_)
             | Expr::Tuple(_)
@@ -278,8 +279,10 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
         self.in_class |= matches!(stmt, Stmt::ClassDef(_));
         if let Some((mut scope, body)) = definition(self, stmt) {
             let mut bounded = None;
+            let mut constructible = false;
             if let Stmt::ClassDef(node) = stmt {
                 let flag = self.bounded_class(node, &scope);
+                constructible = flag.is_ok() && self.constructible_class(node);
                 bounded = flag.is_ok().then_some(node);
                 scope.set_bounded(flag);
             }
@@ -287,7 +290,7 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
             self.visit_body(body);
             self.scopes.pop();
             if let Some(node) = bounded {
-                self.remember_bounded(node);
+                self.remember_bounded(node, constructible);
             }
         } else {
             visitor::walk_stmt(self, stmt);
