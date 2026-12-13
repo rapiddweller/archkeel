@@ -60,7 +60,7 @@ pub(in crate::compiler) fn collect(ctx: &Project<'_>, source: P<SourceFile>) -> 
     let effects = if source.is_declaration_file() {
         Vec::new()
     } else {
-        effects(&mut checker, source, Host::Project)?
+        collect_effects(&mut checker, source, Host::Project)?
     };
     Ok(Runtime { effects, http_gets })
 }
@@ -75,7 +75,7 @@ pub(in crate::compiler) fn collect_page(
         && (module || !is_external_module(source))
         && ranges.is_none_or(|ranges| bounded_wrapper(source, ranges));
     let effects = if valid && !source.is_declaration_file() {
-        effects(
+        collect_effects(
             checker,
             source,
             Host::Page {
@@ -193,7 +193,11 @@ impl Candidates {
     }
 }
 
-fn effects(checker: &mut Checker, source: P<SourceFile>, host: Host) -> Result<Vec<Effect>> {
+fn collect_effects(
+    checker: &mut Checker,
+    source: P<SourceFile>,
+    host: Host,
+) -> Result<Vec<Effect>> {
     let mut bindings = Bindings::new(checker, source);
     let script = !matches!(host, Host::Page { module: true, .. }) && !is_external_module(source);
     let Candidates {
