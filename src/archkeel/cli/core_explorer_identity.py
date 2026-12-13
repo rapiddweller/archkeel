@@ -9,6 +9,7 @@ import os
 import sqlite3
 import stat
 import sys
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -65,10 +66,47 @@ def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
         return digest
 
 
+Stamp = tuple[int, int, int, int, int]
+# Digests of files that did not change, kept between calls of one long-lived session (#2652).
+_DIGESTS: dict[Path, tuple[Stamp, str]] = {}
+# Like Git, never trust a stamp that is younger than this. A later write in the same clock tick
+# would keep the stamp and change the content.
+_SETTLE_NS = 2_000_000_000
+# Only POSIX `st_ctime_ns` is the inode change time, which a user cannot set. On Windows it is the
+# creation time, so a write keeps it and no stamp proves that a file is unchanged.
+_POSIX = os.name == "posix"
+_now_ns: Callable[[], int] = time.time_ns
+
+
+def stamp(info: os.stat_result) -> Stamp:
+    """The file facts that change with every write, rename or replacement."""
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def settled(info: os.stat_result) -> bool:
+    """Only a POSIX stamp that is old enough proves that no later write keeps it."""
+    return _POSIX and _now_ns() - info.st_ctime_ns > _SETTLE_NS
+
+
+def _digest_of(
+    file: Path,
+    info: os.stat_result,
+    known: dict[Path, tuple[Stamp, str]],
+    kept: dict[Path, tuple[Stamp, str]],
+) -> str:
+    mark = stamp(info)
+    hit = known.get(file)
+    digest = hit[1] if hit and hit[0] == mark else _file_digest(file, info)
+    if settled(info):
+        kept[file] = mark, digest
+    return digest
+
+
 def fingerprint(
     project: ProjectRoot, binary: Path, *, discovery: bool = False, system: bool = False
 ) -> tuple[SnapshotIdentity, dict[str, str]]:
     """Identify the scanned inputs and return their file digests."""
+    global _DIGESTS
     # Saving a checked story or the sidecar of proposals does not change the architecture that
     # they describe; the sidecar names the identity of the measurement and cannot be inside it.
     inputs = (
@@ -89,6 +127,8 @@ def fingerprint(
             path.with_name(CARGO_LOCK) for path in list(files) if path.name == CARGO_MANIFEST
         )
     digests: dict[str, str] = {}
+    known = _DIGESTS
+    kept: dict[Path, tuple[Stamp, str]] = {}
     total = 0
     for name in sorted(files):
         file = project.path / name
@@ -107,15 +147,19 @@ def fingerprint(
             total += info.st_size
             if total > 2 << 30:
                 raise CoreError("the Explorer snapshot exceeds the 2 GiB fingerprint limit")
-            digests[name.as_posix()] = _file_digest(file, info)
+            digests[name.as_posix()] = _digest_of(file, info, known, kept)
         elif stat.S_ISDIR(info.st_mode):
             digests[name.as_posix()] = "directory"
         else:
             raise CoreError("the Explorer snapshot contains an unsupported file")
     source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
+    core = _digest_of(binary, binary.lstat(), known, kept)
+    # Publish the finished table in one step, so a parallel call never reads a half-built one.
+    # Only the files of this call stay, so the table cannot outgrow the work tree.
+    _DIGESTS = kept
     # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = hashlib.sha256(
-        json.dumps([project.config, _file_digest(binary), discovery, allow_build, system]).encode()
+        json.dumps([project.config, core, discovery, allow_build, system]).encode()
     ).hexdigest()
     return SnapshotIdentity(state[0], contract, source), digests
 
