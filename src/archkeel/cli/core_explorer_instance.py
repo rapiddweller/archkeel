@@ -1,28 +1,35 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Record one running Studio per repository root so a second start reuses it (AD-3925)."""
+"""Record one running Studio for each root and shape; a second start reuses it (AD-3925)."""
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
-import signal
+import secrets
 import time
 from contextlib import suppress
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Final
 
+from .core_frame import CoreError
+
 IDENTITY_PATH: Final = "/api/v1/studio"
+SHUTDOWN_PATH: Final = "/api/v1/studio/shutdown"
+TOKEN_HEADER: Final = "X-Archkeel-Token"
 _TIMEOUT: Final = 1.0
+_STOP_SECONDS: Final = 5.0
 
 
-def _record_path(root: Path) -> Path:
+def _record_path(root: Path, shape: str) -> Path:
     default = Path.home() / ".cache"
     cache = Path(os.environ.get("XDG_CACHE_HOME") or default) / "archkeel" / "studio"
-    return cache / f"{hashlib.sha256(str(root).encode()).hexdigest()[:24]}.json"
+    key = "\0".join((str(root), shape)).encode()
+    return cache / f"{hashlib.sha256(key).hexdigest()[:24]}.json"
 
 
 def identity(root: Path) -> dict[str, object]:
@@ -30,68 +37,110 @@ def identity(root: Path) -> dict[str, object]:
     return {"pid": os.getpid(), "root": str(root)}
 
 
-def _probe(record: object, root: Path, mode: str | None) -> tuple[int, int] | None:
-    """Return `(pid, port)` when the recorded server is alive and serves this root."""
+def token_ok(expected: str | None, supplied: str) -> bool:
+    """True when the caller holds the token of this Studio."""
+    return expected is not None and hmac.compare_digest(expected.encode(), supplied.encode())
+
+
+def _request(port: int, method: str, path: str, headers: dict[str, str]) -> tuple[int, object]:
+    """One loopback request. Any transport or decoding failure raises OSError or ValueError."""
+    connection = HTTPConnection("127.0.0.1", port, timeout=_TIMEOUT)
+    try:
+        connection.request(method, path, headers=headers)
+        response = connection.getresponse()
+        return response.status, json.loads(response.read(4096) or b"null")
+    except HTTPException as error:
+        raise OSError(str(error)) from error
+    finally:
+        connection.close()
+
+
+def _load(root: Path, shape: str) -> dict[str, object] | None:
+    """The record when it is well formed and names this root and shape, else None."""
+    try:
+        record = json.loads(_record_path(root, shape).read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
     if not isinstance(record, dict):
         return None
-    pid, port = record.get("pid"), record.get("port")
-    if not isinstance(pid, int) or not isinstance(port, int) or record.get("root") != str(root):
+    if not (
+        isinstance(record.get("pid"), int)
+        and isinstance(record.get("port"), int)
+        and isinstance(record.get("token"), str)
+        and record.get("root") == str(root)
+        and record.get("shape") == shape
+    ):
         return None
-    if mode is not None and record.get("mode") != mode:
-        return None
-    try:
-        connection = HTTPConnection("127.0.0.1", port, timeout=_TIMEOUT)
-        try:
-            connection.request("GET", IDENTITY_PATH)
-            response = connection.getresponse()
-            body = json.loads(response.read(4096))
-        finally:
-            connection.close()
-    except (OSError, ValueError):
-        return None
-    if response.status != 200 or body != {"pid": pid, "root": str(root)}:
-        return None
-    return pid, port
+    return record
 
 
-def _load(root: Path) -> object:
-    try:
-        return json.loads(_record_path(root).read_text("utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
-def running_url(root: Path, mode: str) -> str | None:
-    """The URL of a live Studio for this root and mode, or None."""
-    found = _probe(_load(root), root, mode)
-    return None if found is None else f"http://127.0.0.1:{found[1]}/"
-
-
-def stop_running(root: Path) -> None:
-    """Stop the live Studio recorded for this root, whatever its mode. A stale record is ignored."""
-    found = _probe(_load(root), root, None)
+def _live_port(root: Path, shape: str) -> int | None:
+    """The port of the live Studio of this root and shape, else None."""
+    found = _load(root, shape)
     if found is None:
+        return None
+    port = found["port"]
+    assert isinstance(port, int)
+    try:
+        status, body = _request(port, "GET", IDENTITY_PATH, {})
+    except (OSError, ValueError):
+        return None
+    return port if status == 200 and body == {"pid": found["pid"], "root": str(root)} else None
+
+
+def running_url(root: Path, shape: str) -> str | None:
+    """The URL of a live Studio for this root and shape, or None."""
+    port = _live_port(root, shape)
+    return None if port is None else f"http://127.0.0.1:{port}/"
+
+
+def stop_running(root: Path, shape: str) -> None:
+    """Ask the live Studio of this root and shape to stop, with its own token.
+
+    A stale record is ignored. A refusal or a Studio that stays live raises CoreError."""
+    port = _live_port(root, shape)
+    found = _load(root, shape)
+    if port is None or found is None:
         return
-    with suppress(OSError):
-        os.kill(found[0], signal.SIGTERM)
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and _probe(_load(root), root, None) is not None:
+    host = f"127.0.0.1:{port}"
+    headers = {TOKEN_HEADER: str(found["token"]), "Origin": f"http://{host}"}
+    try:
+        status, _ = _request(port, "POST", SHUTDOWN_PATH, headers)
+    except (OSError, ValueError) as error:
+        raise CoreError(
+            f"the running Studio at {host} did not accept --restart: {error}"
+        ) from error
+    if status != 200:
+        raise CoreError(f"the running Studio at {host} refused --restart (HTTP {status})")
+    deadline = time.monotonic() + _STOP_SECONDS
+    while _live_port(root, shape) is not None:
+        if time.monotonic() > deadline:
+            raise CoreError(f"the running Studio at {host} did not stop within 5 seconds")
         time.sleep(0.05)
 
 
-def record(root: Path, port: int, mode: str) -> Path:
-    """Write the record of this server. The caller removes it when the server stops."""
-    path = _record_path(root)
+def new_token() -> str:
+    """A random secret for one Studio. The server and its record hold it."""
+    return secrets.token_hex(16)
+
+
+def record(root: Path, shape: str, port: int, token: str) -> Path:
+    """Write the record of this server, readable only by its owner.
+
+    The caller removes the record when the server stops."""
+    path = _record_path(root, shape)
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    body = {"pid": os.getpid(), "port": port, "root": str(root), "shape": shape, "token": token}
     temporary = path.with_suffix(f".{os.getpid()}.tmp")
-    body = {"pid": os.getpid(), "port": port, "root": str(root), "mode": mode}
-    temporary.write_text(json.dumps(body), "utf-8")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(body))
     temporary.replace(path)
     return path
 
 
 def forget(path: Path) -> None:
     """Remove the record only when this process wrote it."""
-    with suppress(OSError, ValueError):
+    with suppress(OSError, ValueError, AttributeError):
         if json.loads(path.read_text("utf-8")).get("pid") == os.getpid():
             path.unlink()

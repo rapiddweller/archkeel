@@ -136,6 +136,7 @@ class Options:
     no_init: bool = False
     system: bool = False
     port: int = 0
+    port_given: bool = False
     no_open: bool = False
     explorer: bool = False
     discovery: bool = False
@@ -185,6 +186,7 @@ def _freeze_options(
     root: Path | None = None,
     topology: bool | None = None,
     config_given: bool = False,
+    port_given: bool = False,
 ) -> Options:
     return Options(
         command=command,
@@ -192,6 +194,7 @@ def _freeze_options(
         project=parsed.project,
         config=parsed.config,
         config_given=config_given,
+        port_given=port_given,
         json=parsed.json,
         text=parsed.text,
         core_only=parsed.core_only,
@@ -381,9 +384,17 @@ def parse(argv: Sequence[str]) -> Options:
             raise ValueError("--output and --timings name the same file; use two names")
     topology = True if parsed.format == "markdown" else parsed.topology
     config_given = any(arg == "--config" or arg.startswith("--config=") for arg in argv)
+    port_given = any(arg == "--port" or arg.startswith("--port=") for arg in argv)
     options = _freeze_options(
-        command, parsed, root=root, topology=topology, config_given=config_given
+        command,
+        parsed,
+        root=root,
+        topology=topology,
+        config_given=config_given,
+        port_given=port_given,
     )
+    if options.restart and port_given:
+        raise ValueError("--restart reuses the recorded Studio port; omit --port")
     if options.target and options.config_given:
         raise ValueError("--target reads the contract tree; omit --config")
     if options.system and (options.target or options.discovery):

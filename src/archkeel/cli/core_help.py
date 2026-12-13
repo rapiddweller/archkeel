@@ -111,7 +111,8 @@ Press Ctrl-C to stop the server.
   --root PATH    Read the project at PATH.
   --config PATH  Select a project configuration (archkeel.toml).
   --port PORT    Use this local port and always start a new server. Default: a free port.
-  --restart      Stop the running Studio of this repository and start a new one.
+  --restart      Ask the running Studio of this repository to stop, then start a new one.
+                 Fails if it does not stop. Cannot combine with --port.
   --no-open      Print the local URL without opening a browser.
   --system       Verify all parts of the contract tree as one system.
   --discovery    Special case: observed source without a contract and without a verdict.

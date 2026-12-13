@@ -33,7 +33,7 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for
 from .core_explorer_http import _open_server
 from .core_explorer_identity import fingerprint, snapshot_identity
-from .core_explorer_instance import forget, record, running_url, stop_running
+from .core_explorer_instance import forget, new_token, record, running_url, stop_running
 from .core_explorer_verdict import _verdict_rows as _verdict_rows
 from .core_frame import CoreError, CoreFrame
 from .core_json import as_object, as_text
@@ -309,7 +309,8 @@ def _launch_snapshot(
     """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
     pinned = [snapshot]
     active = [path]
-    shape = _shape(options)
+    shape = _shape(options, project)
+    token = new_token()
 
     def rescan_tracked(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
         new_path, new_snapshot = rescan(stack)
@@ -335,14 +336,16 @@ def _launch_snapshot(
             confirm_snapshot,
             None if options.target else lambda: snapshot_identity(active[0], project.path, binary),
             lambda: binary,
+            None,
+            token,
         ) as server,
     ):
         attach_rescan(server, rescan_tracked, later)
         # Startup already bracketed the scan with pre-scan + post-scan fingerprints in `_publish`;
         # `confirm_snapshot` remains wired on the HTTP server for mutation gates (story-chat).
         url = f"http://127.0.0.1:{server.server_port}/"
+        marker = record(project.path, shape, server.server_port, token)
         _announce(options, mode, project, url, path, code)
-        marker = record(project.path, server.server_port, shape)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -352,20 +355,16 @@ def _launch_snapshot(
     return code
 
 
-def _shape(options: Options) -> str:
-    """The Studio shape. A running Studio is reused only for the same shape."""
-    return (
-        "-".join(
-            name
-            for name, on in (
-                ("target", options.target),
-                ("discovery", options.discovery),
-                ("system", options.system),
-            )
-            if on
-        )
-        or "default"
+def _shape(options: Options, project: ProjectRoot) -> str:
+    """Mode flags and scan configuration. A running Studio is reused only for the same shape."""
+    flags = (
+        ("target", options.target),
+        ("discovery", options.discovery),
+        ("system", options.system),
     )
+    names = [name for name, on in flags if on] or ["default"]
+    config = "" if options.target else f":{project.config}"
+    return "-".join(names) + config
 
 
 def _announce(
@@ -396,12 +395,13 @@ def reuse_running(options: Options, mode: OutputMode, project: ProjectRoot) -> i
     """Return the exit code after showing a live Studio for this root, or None to start one.
 
     An explicit `--port` always starts a server. `--restart` stops the live one first."""
-    if options.port:
+    if options.port_given:
         return None
+    shape = _shape(options, project)
     if options.restart:
-        stop_running(project.path)
+        stop_running(project.path, shape)
         return None
-    url = running_url(project.path, _shape(options))
+    url = running_url(project.path, shape)
     if url is None:
         return None
     code = exit_for(Outcome.COMPLETED, None)
