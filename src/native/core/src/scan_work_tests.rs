@@ -36,25 +36,7 @@ fn assert_refusal(request: &Value, subject: &str, expected: &str) -> String {
 pub(super) fn write_contract(root: &Path, path: &str, body: &Value) {
     std::fs::write(root.join(path), body.to_string()).unwrap();
 }
-#[test]
-fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verification() {
-    let root = repository("discovery-without-contract");
-    let before = COLLECTION_STARTS.get();
-    let request = request(&root);
-    std::fs::rename(root.join(".archkeel.json"), root.join("unused.json")).unwrap();
-    let reason = assert_refusal(&request, "contract", "cannot read the contract");
-    assert!(
-        reason.contains(archkeel_collect::migration::MIGRATION_HINT),
-        "{reason}"
-    );
-
-    let mut discovery = request;
-    discovery["mode"] = json!("discovery");
-    discovery["explorer"] = json!(true);
-    let parses = archkeel_contract::testing::parse_count();
-    let rules = archkeel_eval::testing::rule_execution_count();
-    let answer = crate::scan_answer(discovery.to_string().as_bytes()).unwrap();
-    let frame = Value::Object(answer.frame);
+fn assert_discovery_frame(frame: &Value) {
     assert_eq!(frame["mode"], "discovery");
     assert_eq!(frame["outcome"], "completed");
     assert!(frame.get("status").is_none());
@@ -74,6 +56,28 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     assert!(coverage["inputs"]
         .as_array()
         .is_some_and(|inputs| !inputs.is_empty()));
+}
+
+#[test]
+fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verification() {
+    let root = repository("discovery-without-contract");
+    let before = COLLECTION_STARTS.get();
+    let request = request(&root);
+    std::fs::rename(root.join(".archkeel.json"), root.join("unused.json")).unwrap();
+    let reason = assert_refusal(&request, "contract", "cannot read the contract");
+    assert!(
+        reason.contains(archkeel_collect::migration::MIGRATION_HINT),
+        "{reason}"
+    );
+
+    let mut discovery = request;
+    discovery["mode"] = json!("discovery");
+    discovery["explorer"] = json!(true);
+    let parses = archkeel_contract::testing::parse_count();
+    let rules = archkeel_eval::testing::rule_execution_count();
+    let answer = crate::scan_answer(discovery.to_string().as_bytes()).unwrap();
+    let frame = Value::Object(answer.frame);
+    assert_discovery_frame(&frame);
     assert_eq!(COLLECTION_STARTS.get(), before + 1);
     assert_eq!(archkeel_contract::testing::parse_count(), parses);
     assert_eq!(archkeel_eval::testing::rule_execution_count(), rules);
