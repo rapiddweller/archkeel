@@ -78,13 +78,6 @@ def _verify(core_binary: Path, root: Path) -> tuple[int, dict]:
     return result.returncode, response["frame"]
 
 
-def _assert_unchecked_constant_type(code: int, frame: dict) -> None:
-    assert code == 3 and frame["status"] == "UNKNOWN", frame
-    assert [(gap["kind"], gap["subject"]) for gap in frame["gaps"]] == [
-        ("contract_hygiene_not_ported", "hygiene:S8 constant type:.archkeel.json"),
-    ], frame
-
-
 @pytest.mark.parametrize(
     ("consumer", "text", "verdict", "target"),
     [
@@ -107,7 +100,7 @@ def test_constant_grant_is_exact_and_optional(
     code, frame = _verify(core_binary, root)
     assert frame["rules"]["REQ"] == ["complete_requires", verdict], frame
     if target is None:
-        _assert_unchecked_constant_type(code, frame)
+        assert code == 0 and frame["rules"]["S8-CONFORMITY"][1] == "PASS", frame
     else:
         assert code == 1, frame
         cause = (
@@ -139,7 +132,12 @@ def test_same_name_with_changed_kind_does_not_pass(
 
 @pytest.mark.parametrize(
     ("provider", "verdict"),
-    [(PROVIDER, "PASS"), (PROVIDER.replace("LIMIT: int", "LIMIT"), "UNKNOWN")],
+    [
+        (PROVIDER, "PASS"),
+        (PROVIDER.replace("LIMIT: int", "LIMIT"), "PASS"),
+        (PROVIDER.replace("LIMIT: int = 7", "LIMIT = 'seven'"), "FAIL"),
+        ("from typing import Any\n" + PROVIDER.replace("LIMIT: int", "LIMIT: Any"), "UNKNOWN"),
+    ],
 )
 def test_constant_annotation_proof_is_independent(
     tmp_path: Path, core_binary: Path, provider: str, verdict: str
@@ -152,7 +150,8 @@ def test_constant_annotation_proof_is_independent(
     code, frame = _verify(core_binary, root)
     assert frame["rules"]["REQ"] == ["complete_requires", "PASS"], frame
     assert frame["rules"]["SIG"] == ["signature_conformity", verdict], frame
-    assert code == (0 if verdict == "PASS" else 3), frame
+    assert code == {"PASS": 0, "FAIL": 1, "UNKNOWN": 3}[verdict], frame
+    assert "S8-CONFORMITY" not in frame["rules"]
 
 
 @pytest.mark.parametrize("module_grant", [False, True])
@@ -170,7 +169,7 @@ def test_unproven_constant_kind_only_holds_matching_selector(
     code, frame = _verify(core_binary, root)
     verdict = "PASS" if module_grant else "UNKNOWN"
     assert frame["rules"]["REQ"] == ["complete_requires", verdict], frame
-    _assert_unchecked_constant_type(code, frame)
+    assert code == 3 and frame["rules"]["S8-CONFORMITY"][1] == "UNKNOWN", frame
 
 
 def test_unresolved_constant_publication_does_not_pass(tmp_path: Path, core_binary: Path) -> None:

@@ -62,11 +62,9 @@ fn unretired_capabilities(
     contract: &Contract,
     holds: &[Hold],
     lifecycle: &Lifecycle,
+    measured: bool,
 ) -> BTreeSet<&'static str> {
-    let sig_covered = contract
-        .rules()
-        .iter()
-        .any(|rule| matches!(rule, Rule::SignatureConformity(_)));
+    let sig_covered = contract.declares_conformity();
     let req_covered = contract
         .rules()
         .iter()
@@ -113,7 +111,7 @@ fn unretired_capabilities(
                 })
         }
         "Constant.type" => {
-            sig_covered
+            (sig_covered || measured)
                 && constants.iter().any(|c| {
                     c.component == hold.component && c.name == hold.item && c.lifecycle.is_none()
                 })
@@ -179,7 +177,7 @@ pub fn contract_hygiene(
     }
     let lifecycle = lifecycle_conformity::check(contract, model);
     rows.add(lifecycle.findings.iter().cloned());
-    for capability in unretired_capabilities(contract, holds, &lifecycle) {
+    for capability in unretired_capabilities(contract, holds, &lifecycle, model.is_some()) {
         rows.unread.push((capability, capability));
     }
     let Some(model) = model else {

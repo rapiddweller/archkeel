@@ -146,6 +146,7 @@ impl Model {
                     .into_iter()
                     .flat_map(move |source| Rule::construct_defaults(source, profile))
             })
+            .chain(contract.default_conformity())
             .collect();
         Model {
             defaults,

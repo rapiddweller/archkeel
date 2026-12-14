@@ -141,6 +141,40 @@ fn rust_plant(
 }
 
 #[test]
+fn constants_without_a_rule() {
+    for (tag, code, expected) in [
+        ("literal", "LIMIT = 3", "PASS"),
+        ("typed", "LIMIT: int = 3", "PASS"),
+        ("str", "LIMIT = 'three'", "FAIL"),
+        ("bool", "LIMIT = True", "FAIL"),
+        ("float", "LIMIT = 3.0", "FAIL"),
+        ("any", "from typing import Any\nLIMIT: Any = 3", "UNKNOWN"),
+        ("opaque", "LIMIT = int('3')", "UNKNOWN"),
+        ("unbound", "LIMIT = 3", "UNKNOWN"),
+    ] {
+        let mut lib = node("lib");
+        let mut constant = json!({"name":"LIMIT", "type":"integer"});
+        if tag != "unbound" {
+            constant["binding"] = json!("app.lib.impl:LIMIT");
+        }
+        lib["constants"] = json!([constant]);
+        let root = python_repo(&format!("constant-{tag}"), json!([]), lib, "");
+        put(&root, "src/app/cli/.archkeel.json", &node("cli"));
+        fs::write(root.join("src/app/lib/impl.py"), code).unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "S8-CONFORMITY", expected);
+        assert_eq!(f["status"], expected, "{}", summary(&f));
+        if expected == "FAIL" {
+            let detail = f["details"]["S8-CONFORMITY"].to_string();
+            assert!(
+                detail.contains(&format!("declared integer, measured {tag}")),
+                "{detail}"
+            );
+        }
+    }
+}
+
+#[test]
 fn python_pass_fail_and_hold_cases() {
     let ok = plant("sig-valid", VALID, &declared(), true);
     check_rule(&ok, "SIG", "PASS");
