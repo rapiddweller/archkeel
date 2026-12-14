@@ -28,8 +28,14 @@ A mutable mapping also inherits operations from Mapping. A write to
 either owner withholds the value type. A builtin dict has its own methods.
 
 The scope visitor records the mapping and the value binding for each
-supported read. Require all uses of that mapping and its extracted values
-to stay within the measured reads. A store, a capture by a nested function
-or an unknown use can change a later lookup. Withhold the projection for
-that receiver and keep the site. No list of mutating method names can
-prove that an arbitrary call preserves a value.
+supported read. A direct write to a named member of an extracted value
+uses the same evidence as a write to an annotated parameter. The value
+can appear again under any key. Withhold that member on all lookups from
+the same mapping. Withholding every member hid independent grant violations.
+The loop tests compare both views with a direct parameter and check a
+second lookup through a local name.
+
+A receiver replacement, a capture by a nested function or an unknown use
+still withholds the projection. AD-3990 defines the limits of the Python
+profile. A hold on a container store does not check the type of the stored
+value. The collector does not track the flow of entries.

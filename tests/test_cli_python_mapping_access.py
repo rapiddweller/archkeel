@@ -11,6 +11,48 @@ from test_cli_python_property_access import property_project
 
 
 @pytest.mark.parametrize(
+    ("write", "receiver"),
+    [
+        ("v.create_tables = other", "v"),
+        ("for v in m.values(): v.create_tables = other", "m[0]"),
+        ("for _, v in m.items(): v.create_tables = other", "m.get(0)"),
+        ("for v in m.values(): v.create_tables = other\n    s = m[0]", "s"),
+    ],
+)
+def test_instance_write_holds_only_the_replaced_method(
+    release_core: Path, tmp_path: Path, write: str, receiver: str
+) -> None:
+    source = (
+        "from app.io.api import Session\n"
+        "def read(m: dict[int, Session], v: Session, other):\n"
+        f"    {write}\n"
+        f"    return {receiver}.create_tables, {receiver}.internal_reset\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    frame = result["frame"]
+    [held] = [
+        row
+        for row in frame["verification"]["access_conformance"]["items"]
+        if row["verdict"] == "undecided"
+    ]
+    assert frame["locations"][held["evidence"][0]]["line"] == len(source.splitlines())
+    [denied] = frame["details"]["REQUIRES"]
+    assert denied["target"] == "app.io.session:uses:Session.internal_reset"
+
+
+def test_second_view_keeps_the_unwritten_grant(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "from app.io.api import Session\n"
+        "def read(m: dict[int, Session], other):\n"
+        "    for v in m.values(): v.internal_reset = other\n"
+        "    return [s.create_tables for _, s in m.items()]\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "PASS"
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)
+
+
+@pytest.mark.parametrize(
     "write",
     [
         "m[0].create_tables = other",
@@ -19,6 +61,9 @@ from test_cli_python_property_access import property_project
         "v = m.get(0)\n    v.create_tables = other",
         "for v in m.values(): v.create_tables = other",
         "for _, v in m.items(): v.create_tables = other",
+        "for v in m.values(): del v.create_tables",
+        "for v in m.values(): v.__class__ = other",
+        "for _, v in m.items(): v.__dict__ = other",
         "m[0] = other",
         "for m[0] in [other]: pass",
         "m[0].__dict__['create_tables'] = other",

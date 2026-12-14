@@ -109,6 +109,7 @@ impl MemberResolver<'_> {
 
     fn replaced(&self, receiver: &Expr, member: &str) -> bool {
         matches!(receiver, Expr::Name(n) if self.attr_uses.replaced(n.id.as_str(), member))
+            || self.attr_uses.mappings.replaced(receiver, member)
     }
 
     fn receiver_type(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {

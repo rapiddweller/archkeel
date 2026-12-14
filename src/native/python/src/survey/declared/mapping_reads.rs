@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! A mapping annotation can identify a value only on a closed path of reads.
+//! A mapping annotation can identify a value only on a closed path of uses.
 //! Record admissible name uses at their parent, then check every load in the body.
 //! Unclassified uses veto evidence for that name. They never supply a type.
 
@@ -16,10 +16,11 @@ use ruff_text_size::{Ranged, TextRange};
 pub(super) struct Reads<'a> {
     projections: HashMap<TextRange, &'a Expr>,
     mapping_reads: HashSet<TextRange>,
-    value_reads: HashSet<TextRange>,
+    value_uses: HashSet<TextRange>,
     open_mappings: HashSet<&'a str>,
     open_values: HashSet<&'a str>,
-    bindings: Vec<(&'a str, &'a str)>,
+    owners: HashMap<&'a str, Vec<&'a str>>,
+    member_writes: HashSet<(&'a str, &'a str)>,
 }
 
 impl<'a> Reads<'a> {
@@ -28,7 +29,10 @@ impl<'a> Reads<'a> {
         self.mapping_reads.insert(receiver.range());
         self.projections.insert(expr.range(), receiver);
         if let Some(target) = target {
-            self.bindings.push((name.id.as_str(), target));
+            self.owners
+                .entry(target)
+                .or_default()
+                .push(name.id.as_str());
         }
     }
 
@@ -87,7 +91,7 @@ impl<'a> Reads<'a> {
                 if attr.ctx == ExprContext::Load
                     && !crate::survey::value::exposes_receiver(attr.attr.as_str()) =>
             {
-                self.value_reads.insert(attr.value.range());
+                self.value_uses.insert(attr.value.range());
                 self.lookup(&attr.value, None);
             }
             Expr::ListComp(comp) => self.result(&comp.elt),
@@ -103,16 +107,20 @@ impl<'a> Reads<'a> {
 
     pub(super) fn observe(&mut self, expr: &'a Expr) {
         match expr {
+            Expr::Attribute(attr) if attr.ctx != ExprContext::Load => {
+                // The scope records named writes, including those that replace the receiver.
+                self.value_uses.insert(attr.value.range());
+            }
             Expr::Compare(c) if matches!(&*c.ops, [CmpOp::Is | CmpOp::IsNot]) => {
                 if let [value, Expr::NoneLiteral(_)] = &*c.operands {
-                    self.value_reads.insert(value.range());
+                    self.value_uses.insert(value.range());
                 }
             }
             Expr::Name(name) if name.ctx == ExprContext::Load => {
                 if !self.mapping_reads.remove(&expr.range()) {
                     self.open_mappings.insert(name.id.as_str());
                 }
-                if !self.value_reads.remove(&expr.range()) {
+                if !self.value_uses.remove(&expr.range()) {
                     self.open_values.insert(name.id.as_str());
                 }
             }
@@ -120,13 +128,38 @@ impl<'a> Reads<'a> {
         }
     }
 
-    pub(super) fn finish(&mut self) {
-        for (owner, value) in self.bindings.drain(..) {
-            if self.open_values.contains(value) {
-                self.open_mappings.insert(owner);
+    pub(super) fn finish(&mut self, writes: &HashSet<(&'a str, Option<&'a str>)>) {
+        for value in &self.open_values {
+            if let Some(owners) = self.owners.get(value) {
+                self.open_mappings.extend(owners);
+            }
+        }
+        for &(value, member) in writes {
+            let Some(owners) = self.owners.get(value) else {
+                continue;
+            };
+            if let Some(member) = member {
+                self.member_writes
+                    .extend(owners.iter().map(|&owner| (owner, member)));
+            } else {
+                self.open_mappings.extend(owners);
             }
         }
         self.projections.retain(|_, owner| matches!(owner, Expr::Name(n) if !self.open_mappings.contains(n.id.as_str())));
+    }
+
+    pub(super) fn replaced(&self, receiver: &Expr, member: &str) -> bool {
+        if self.member_writes.is_empty() {
+            return false;
+        }
+        let changed = |owner| self.member_writes.contains(&(owner, member));
+        match receiver {
+            Expr::Name(n) => self
+                .owners
+                .get(n.id.as_str())
+                .is_some_and(|owners| owners.iter().any(|&owner| changed(owner))),
+            _ => matches!(self.owner(receiver), Some(Expr::Name(n)) if changed(n.id.as_str())),
+        }
     }
 
     pub(super) fn owner(&self, expr: &Expr) -> Option<&'a Expr> {
