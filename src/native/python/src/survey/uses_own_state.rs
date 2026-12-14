@@ -13,6 +13,7 @@
 //! follow: the write stays a window. A base from another module stays a window too, also when the
 //! scan reads that module (cross-module bases are not followed).
 
+use crate::survey::annotation_forms::inert_annotation;
 use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
 
 use super::super::module_scopes::{constructed_class, unbound, Scope};
@@ -134,13 +135,4 @@ fn inert_header(method: &StmtFunctionDef) -> bool {
             .parameters
             .iter()
             .all(|param| param.default().is_none() && inert_annotation(param.annotation()))
-}
-
-fn inert_annotation(annotation: Option<&Expr>) -> bool {
-    annotation.is_none_or(|expr| {
-        matches!(
-            expr,
-            Expr::Name(_) | Expr::StringLiteral(_) | Expr::NoneLiteral(_)
-        )
-    })
 }

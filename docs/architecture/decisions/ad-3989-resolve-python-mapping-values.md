@@ -1,4 +1,4 @@
-# AD-3978 Resolve Python mapping values
+# AD-3989 Resolve Python mapping values
 
 **Status.** Accepted. Part of #2612.
 
@@ -22,3 +22,7 @@ receiver. Unknown value types give no member proof.
 **Checks.** `tests/test_cli_python_mapping_access.py` checks both grants
 through a re-export, shadowing, replacement, unknown values, a subclass,
 `TypedDict`, key iteration and unpacking.
+
+Use the shared write scan for the mapping class and its aliases.
+A mutable mapping also inherits operations from Mapping. A write to
+either owner withholds the value type. A builtin dict has its own methods.

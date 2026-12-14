@@ -10,6 +10,18 @@ from test_cli_native_python_imports import covered_bindings, rows, session_proje
 from test_cli_python_property_access import property_project
 
 
+def test_mapped_instance_write_blocks_the_next_lookup(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "from app.io.api import Session\n"
+        "def read(m: dict[int, Session], other):\n"
+        "    m[0].create_tables = other\n"
+        "    return m[0].create_tables\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    assert "app.io.session:Session.create_tables" not in covered_bindings(result)
+
+
 def test_alias_write_blocks_a_granted_method(release_core: Path, tmp_path: Path) -> None:
     source = (
         "from app.io.api import Session, Session as Alias\n"
@@ -138,3 +150,26 @@ def test_unproven_mapping_value_keeps_the_site(
         and row["reason"] == "unresolved member reference cannot verify grant.uses"
     ]
     assert frame["locations"][held["evidence"][0]]["line"] == len(client.splitlines()) + 1
+
+
+@pytest.mark.parametrize(
+    ("method", "read"),
+    [
+        ("get", "m.get(0).create_tables"),
+        ("values", "[s.create_tables for s in m.values()]"),
+        ("items", "[s.create_tables for _, s in m.items()]"),
+        ("__getitem__", "m[0].create_tables"),
+    ],
+)
+def test_mapping_owner_write_invalidates_the_value(
+    release_core: Path, tmp_path: Path, method: str, read: str
+) -> None:
+    source = (
+        "from collections.abc import Mapping as Table\n"
+        "from typing import MutableMapping\n"
+        f"Table.{method} = lambda *args: None\n"
+        f"def read(m: MutableMapping[int, Session]): return {read}"
+    )
+    result = verdict(release_core, property_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    assert "app.io.session:Session.create_tables" not in covered_bindings(result)

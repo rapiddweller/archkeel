@@ -21,6 +21,7 @@ use super::super::reader::Reader;
 use super::super::scope::{never, Stored};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
+use crate::survey::value::sequence_elts;
 
 /// The binding that `name = A()` stores.
 pub(super) fn result_binding(
@@ -147,6 +148,10 @@ impl<'a> AttributeUses<'a> {
     }
 
     fn record_write(&mut self, receiver: &'a Expr, member: Option<&'a str>) {
+        // The next lookup can return the same object, even through a different key.
+        if let Expr::Subscript(item) = receiver {
+            self.record_write(&item.value, None);
+        }
         if let Expr::Name(name) = receiver {
             let exact = member.filter(|m| !matches!(*m, "__class__" | "__dict__"));
             self.writes.insert((name.id.as_str(), exact));
@@ -178,11 +183,7 @@ impl<'a> AttributeUses<'a> {
     }
 
     fn push_comp_target(&mut self, target: &'a Expr, iter: &'a Expr, body: Option<&Bound>) {
-        let pair = match target {
-            Expr::Tuple(t) => t.elts.as_slice(),
-            Expr::List(t) => t.elts.as_slice(),
-            _ => &[],
-        };
+        let pair = sequence_elts(target).unwrap_or_default();
         let (name, binding) = match (target, pair) {
             (Expr::Name(n), _) => (n, ScopedBinding::Element(iter)),
             (_, [Expr::Name(key), Expr::Name(value)]) if key.id != value.id => {
@@ -205,16 +206,11 @@ impl<'a> AttributeUses<'a> {
             Expr::Name(name) => self
                 .comp_stack
                 .push((name.id.as_str(), ScopedBinding::Hidden)),
-            Expr::Tuple(tuple) => tuple
-                .elts
-                .iter()
-                .for_each(|item| self.mask_comp_target(item)),
-            Expr::List(list) => list
-                .elts
-                .iter()
-                .for_each(|item| self.mask_comp_target(item)),
             Expr::Starred(star) => self.mask_comp_target(&star.value),
-            _ => {}
+            _ => sequence_elts(target)
+                .unwrap_or_default()
+                .iter()
+                .for_each(|item| self.mask_comp_target(item)),
         }
     }
 

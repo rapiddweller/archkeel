@@ -64,7 +64,7 @@ pub(crate) fn site_records(
     let stable = stable_namespace && !binders.accesses_namespace;
     // At module scope keep local members and uncertain accesses through module bindings. The inventory counts
     // other top-level calls. A module has no enclosing function or hidden module imports.
-    let writers = context.writer_aliases.get(&module.name);
+    let writers = context.writes.writer_aliases.get(&module.name);
     let module_uses = AttributeUses::of(&module.tree.body, writers);
     for source in found.sources.iter().map(Some).chain([None]) {
         let body = source.map_or(&module.tree.body, |source| &source.node.body);
