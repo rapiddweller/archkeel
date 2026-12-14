@@ -101,3 +101,28 @@ fn ignored_enum_names_cannot_supply_a_field_default() {
         &[("src/app/codes.py", codes)]
     ));
 }
+
+#[test]
+fn eager_bases_and_imports_need_available_bindings() {
+    let items = ("src/app/items.py", "class Row: pass");
+    for import in [
+        "from .items import Row as Base",
+        "from app.items import Row as Base",
+    ] {
+        let before = format!("{import}\nclass Value(Base): pass");
+        let after = format!("class Value(Base): pass\n{import}");
+        assert!(!annotation_held("3.11.0", &before, "Value", &[items]));
+        assert!(annotation_held("3.11.0", &after, "Value", &[items]));
+    }
+    let source = "from .facade import Item\nPair = tuple[int, str]\nValue = list[Item]";
+    let path = "src/app/facade.py";
+    for (facade, held) in [
+        ("Item = tuple[int, str]", false),
+        ("from .types import Pair as Item", true),
+    ] {
+        assert_eq!(
+            annotation_held("3.11.0", source, "Value", &[(path, facade)]),
+            held
+        );
+    }
+}

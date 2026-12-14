@@ -61,3 +61,9 @@ Use the same receiver aliases for calls and stores. This can withhold
 evidence for a read-only call. A name match cannot prove a safe call.
 A type variable also needs the union implementation after construction.
 The importer tests in `standard_write_tests.rs` check both cases.
+
+Use the resolved import to track the source module of a receiver. Follow
+inputs of assignments, including containers and nested expressions. A write
+through one of these paths can affect any operation from the same module.
+This conservative limit avoids a second list of private implementation
+functions. The dataclass check uses the same standard binding proof.

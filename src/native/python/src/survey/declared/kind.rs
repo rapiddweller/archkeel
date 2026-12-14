@@ -457,9 +457,10 @@ pub(super) fn imported(base: &Expr, reading: &Reading<'_>) -> Option<(String, St
         },
         _ => return None,
     };
-    if reading
-        .enclosing
-        .is_some_and(|held| held.names().contains(root))
+    if !reading.bound.bound_before(root, base.start())
+        || reading
+            .enclosing
+            .is_some_and(|held| held.names().contains(root))
     {
         return None;
     }

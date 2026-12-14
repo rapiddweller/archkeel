@@ -32,22 +32,15 @@ pub(in crate::survey) fn annotations(
     ((modules, binders, bounds), written): Files<'_>,
 ) -> (kind::Project, Proof) {
     let mut seed = kind::Project::default();
-    if !complete
-        || !(10..=13).contains(&minor.number())
-        || shadows.shadows("abc")
-        || writes.can_replace_binding("abc")
-    {
+    if !complete || !(10..=13).contains(&minor.number()) {
         return (
             kind::project(modules, binders, bounds, seed, |_, _| true),
             Proof::default(),
         );
     }
     let by_module = shapes::imports_by_module(imports);
-    let (bases, mut proof) = standard::verify(minor, targets, shadows, writes, modules, &by_module);
+    let (bases, proof) = standard::verify(minor, targets, shadows, writes, modules, &by_module);
     seed.plain_classes = bases;
-    if !dataclass::intact(modules, targets, writes, imports, sets) {
-        proof.forms.retain(|_, form| *form != Form::Dataclass);
-    }
     compose(
         seed,
         proof,
@@ -66,6 +59,37 @@ struct Scope<'a> {
     deferred: bool,
 }
 
+// A completed module cannot establish a binding that an eager import needed
+// while that module was still initializing. Advance only from available imports.
+fn available<'a>(
+    modules: &'a [Module],
+    imports: &HashMap<&str, Vec<&Record<ImportFact>>>,
+) -> HashSet<&'a str> {
+    let local: HashSet<_> = modules.iter().map(|m| m.name.as_str()).collect();
+    let mut ready = HashSet::new();
+    for _ in 0..kind::ROUNDS {
+        let next: Vec<_> = local
+            .difference(&ready)
+            .copied()
+            .filter(|name| {
+                imports.get(name).into_iter().flatten().all(|record| {
+                    let data = record.payload().data();
+                    let target = data.target_module.as_str();
+                    !data.module_level_import
+                        || data.under_type_checking
+                        || !local.contains(target)
+                        || ready.contains(target)
+                })
+            })
+            .collect();
+        if next.is_empty() {
+            break;
+        }
+        ready.extend(next);
+    }
+    ready
+}
+
 fn compose(
     mut seed: kind::Project,
     mut proof: Proof,
@@ -75,6 +99,7 @@ fn compose(
     mut imports: HashMap<&str, Vec<&Record<ImportFact>>>,
     sets: (&HashSet<String>, &HashSet<String>),
 ) -> (kind::Project, Proof) {
+    let ready = available(modules, &imports);
     let resolved: HashMap<_, _> = targets
         .iter()
         .filter_map(|target| match target {
@@ -83,7 +108,7 @@ fn compose(
                 runtime_file: None,
                 declaration_file: None,
                 ..
-            } => Some((target.import_id(), module.as_str())),
+            } if ready.contains(module.as_str()) => Some((target.import_id(), module.as_str())),
             Target::Builtin { name, .. } => Some((target.import_id(), name.as_str())),
             _ => None,
         })
@@ -145,7 +170,9 @@ fn compose(
             }
         }
     }
-    let project = kind::project(modules, binders, bounds, seed, |_, _| true);
+    let project = kind::project(modules, binders, bounds, seed, |_, m| {
+        ready.contains(m.name.as_str())
+    });
     for scope in &scopes {
         for stmt in &scope.module.tree.body {
             let Stmt::ClassDef(node) = stmt else { continue };

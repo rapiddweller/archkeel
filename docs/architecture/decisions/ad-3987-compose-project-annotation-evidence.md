@@ -30,3 +30,8 @@ annotations. Use the sole binding position before accepting a proof from
 another round. An enum with `_ignore_` can remove names during construction.
 Withhold that proof instead of simulating the enum namespace.
 The project annotation tests reverse the binding order and remove a member.
+
+A base must be bound before the class statement. For a project import,
+require the provider's eager imports to be available first. A cycle or
+a chain beyond the existing proof limit keeps the import unresolved.
+A type-checking import does not initialize a runtime module.

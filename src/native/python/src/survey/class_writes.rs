@@ -62,10 +62,11 @@ impl ClassWrites {
         modules: impl Iterator<Item = &'a Module>,
         records: impl Iterator<Item = &'a Record<ImportFact>>,
     ) -> Self {
-        let mut writes = Self {
-            writer_aliases: aliases::writer_aliases(records, &WRITERS),
-            ..Self::default()
-        };
+        let mut writes = Self::default();
+        writes.writer_aliases = aliases::writer_aliases(
+            records.inspect(|record| writes.receivers.import(record)),
+            &WRITERS,
+        );
         for module in modules {
             writes.add_module(&module.tree, Some(&module.name));
         }
@@ -168,7 +169,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_parameters(&mut self, parameters: &'a ruff_python_ast::Parameters) {
         if self.1.is_some() {
             for default in parameters.iter().filter_map(|p| p.default()) {
-                self.0.receivers.visit_expr(default);
+                self.0.receivers.escaped.visit_expr(default);
             }
         }
         visitor::walk_parameters(self, parameters);
@@ -214,7 +215,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
             _ if namespace(expr) => self.0.mapping = true,
             _ if runner(expr) => self.0.runner = true,
             Expr::Attribute(node) if node.ctx != ExprContext::Load => {
-                self.0.receivers.store(&node.value);
+                self.0.receivers.escaped.visit_expr(&node.value);
                 self.0.names.insert(node.attr.to_string());
             }
             Expr::Named(node) if self.1.is_some() => {
@@ -227,7 +228,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 return;
             }
             Expr::Call(node) if self.1.is_some() => {
-                self.0.receivers.visit_arguments(&node.arguments);
+                self.0.receivers.escaped.visit_arguments(&node.arguments);
             }
             // A writer used as a value can be called with any name.
             _ if self.writer(expr) => self.0.any = true,
@@ -251,6 +252,7 @@ impl Walk<'_> {
                     }
                     _ => self.0.mapping = true,
                 }
+                self.0.receivers.escaped.visit_expr(&node.value);
                 self.read(&node.value);
                 self.visit_expr(&node.slice);
             }
@@ -357,10 +359,10 @@ impl Walk<'_> {
     /// A call of a writer: the literal name in its first two arguments, or any name.
     fn call(&mut self, node: &ExprCall) {
         if let Some(receiver) = node.arguments.args.first() {
-            self.0.receivers.store(receiver);
+            self.0.receivers.escaped.visit_expr(receiver);
         }
         if let Expr::Attribute(attr) = &*node.func {
-            self.0.receivers.store(&attr.value);
+            self.0.receivers.escaped.visit_expr(&attr.value);
         }
         let literal = node
             .arguments
