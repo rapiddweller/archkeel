@@ -344,7 +344,8 @@ impl Reader<'_> {
                     matches!(s, Stmt::Pass(_))
                         || matches!(s, Stmt::Expr(e) if matches!(&*e.value, Expr::StringLiteral(_)))
                         || matches!(s, Stmt::Assign(a) if matches!(a.targets.as_slice(), [Expr::Name(_)]) && a.value.is_literal_expr())
-                        || matches!(s, Stmt::FunctionDef(f) if self.method(f,deferred))
+                        // Enum builds its members immediately and can invoke special methods.
+                        || matches!(s, Stmt::FunctionDef(f) if !f.name.starts_with("__") && self.method(f, deferred))
                 }),
             Some(Form::Protocol) => args.keywords.is_empty() && decorator(Form::RuntimeCheckable)
                 && node.body.iter().all(|s| matches!(s, Stmt::Pass(_))

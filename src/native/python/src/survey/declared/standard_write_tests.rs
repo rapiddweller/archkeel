@@ -8,6 +8,8 @@ use super::annotation_held;
 fn unpacked_receivers_and_replaced_typing_helpers_keep_the_hold() {
     let enumeration = "from enum import Enum\nclass Value(Enum): A = 1";
     for assignment in [
+        "(Meta := EnumType)",
+        "Meta = (Alias := EnumType)",
         "Meta, = (EnumType,)",
         "[[Meta]] = [(EnumType,)]",
         "pair = (EnumType, int)\nMeta, *_ = pair",
@@ -137,4 +139,10 @@ fn a_replaced_inherited_constructor_invalidates_the_alias() {
         "Value",
         &[("src/app/change.py", change)]
     ));
+}
+
+#[test]
+fn enum_member_creation_can_change_union_dispatch() {
+    let source = "from enum import Enum\nfrom typing import Any\nclass Value(Enum):\n    A = 1\n    def __init__(self, value): self.__class__.__class__.__or__ = lambda cls, other: Any";
+    assert!(annotation_held("3.11.0", source, "Value | None", &[]));
 }

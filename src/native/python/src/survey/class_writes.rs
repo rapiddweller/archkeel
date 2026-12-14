@@ -217,6 +217,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.0.receivers.store(&node.value);
                 self.0.names.insert(node.attr.to_string());
             }
+            Expr::Named(node) if self.1.is_some() => {
+                self.0.receivers.assignment(&node.target, &node.value);
+            }
             Expr::Call(node) if self.writer(&node.func) => {
                 self.call(node);
                 // The callee is read here; its arguments can hold more stores.

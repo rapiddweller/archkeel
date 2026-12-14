@@ -60,11 +60,13 @@ impl Receivers {
         }
     }
 
-    fn assignment(&mut self, target: &Expr, value: &Expr) {
+    pub(super) fn assignment(&mut self, target: &Expr, value: &Expr) {
         if let Some(targets) = sequence_elts(target) {
             self.unpack(targets, value);
         } else if let Expr::Starred(star) = target {
             self.assignment(&star.value, value);
+        } else if let Expr::Named(named) = value {
+            self.assignment(target, &named.value);
         } else if let Some(values) = sequence_elts(value) {
             for item in values {
                 self.assignment(target, item);
