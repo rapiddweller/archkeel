@@ -39,9 +39,16 @@ def test_studio_atlas(tmp_path: Path) -> None:
                 )
                 page.on("request", lambda r: requests.append(r.url))
                 url = f"http://127.0.0.1:{server.server_port}/"
+                # A slow map reply is still open when the tree arrives. That must not restart it.
+                page.route(
+                    "**/api/v1/map*", lambda route: (page.wait_for_timeout(400), route.continue_())
+                )
                 page.goto(url)
                 toggle = page.get_by_role("button", name="Switch to light theme")
                 toggle.wait_for()
+                page.locator("[data-component-card]").first.wait_for()
+                assert sum("/api/v1/map" in url for url in requests) == 1
+                page.unroute("**/api/v1/map*")
                 assert toggle.locator("svg circle").count() == 1
                 toggle.press("Space")
                 moon = page.get_by_role("button", name="Switch to dark theme")

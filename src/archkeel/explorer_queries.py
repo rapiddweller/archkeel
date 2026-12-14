@@ -234,7 +234,9 @@ def query(
             return {
                 "snapshot": path.stem,
                 **read_atlas(
-                    db, json.loads(coverage), artifact["kind"] is ArtifactKind.VERIFICATION
+                    db,
+                    json.loads(coverage),
+                    (verification_cache or VerificationProjectionCache()).get_or_load(path, db)[0],
                 ),
             }
         if op is _Operation.RELATIONSHIP_REVIEW:

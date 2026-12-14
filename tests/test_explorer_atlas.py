@@ -51,7 +51,11 @@ def atlas_snapshot(root: Path, size: int = 2) -> Path:
             Finding("WINDOWS-ACCEPTED", "site", f"src/m{i}.py:7", Basis.PROVEN, ())
             for i in range(1, len(modules), 11)
         ),
-        (Unknown("coverage", "missing", "No evidence", "src/m2.py:3"),),
+        (
+            Unknown("coverage", "missing", "No evidence", "src/m2.py:3"),
+            # An undecided rule is stored beside the gaps. The core does not count it as a gap.
+            Unknown("rule_unknown", "RULE", "rule undecided", None),
+        ),
         {},
         access_conformance=tuple(
             {"source_component": "flat-1", "target_component": "flat-0", "verdict": status}
@@ -62,7 +66,9 @@ def atlas_snapshot(root: Path, size: int = 2) -> Path:
     def build(db: sqlite3.Connection) -> None:
         populate(db, data, root, verdict)
         db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": data}),))
+        published = {"findings_count": 1, "gaps_count": 1}
+        frame = {"topology": data, "verification": published}
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
 
     path = root / "atlas.sqlite"
     publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "FAIL")
@@ -167,13 +173,15 @@ def test_atlas_does_not_assign_an_ambiguous_path_twice(tmp_path: Path) -> None:
         (),
         {},
     )
+
+    def build(db: sqlite3.Connection) -> None:
+        populate(db, data, tmp_path, verdict)
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        published = {"findings_count": 1, "gaps_count": 0}
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"verification": published}),))
+
     path = tmp_path / "ambiguous.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, data, tmp_path, verdict),
-        "FAIL",
-    )
+    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "FAIL")
     result = query(path, tmp_path, "atlas", {})
     assert not result["partial_scope"] and not result["capped_evidence"]
     assert result["total_window_violations"] == 1

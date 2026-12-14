@@ -183,8 +183,9 @@ export function useWorkspace({
     }
     void readScope();
     return () => { current = false; };
-  }, [active, loading, mode, kind, designSourceTree, activeTree, request, target,
-    state.preserveSelection, tree, treeCurrent, treeFailed]);
+    // A tree that this run does not read must not restart it: each restart repeats the map request.
+  }, [active, loading, mode, kind, mode === "design" ? designSourceTree : null, request, target, state.preserveSelection,
+    ...(state.preserveSelection ? [activeTree, tree, treeCurrent, treeFailed] : [null, null, null, null])]);
 
   useEffect(() => {
     if (!reveal) return;
