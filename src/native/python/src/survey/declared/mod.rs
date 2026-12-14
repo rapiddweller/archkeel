@@ -251,7 +251,9 @@ impl<'m> Writer<'m, '_> {
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
         let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
-        let closed = self.stores.is_some_and(ClassWrites::no_member_writes)
+        let closed = self
+            .stores
+            .is_some_and(|stores| stores.closed_inventory(name))
             && members::closed(node, &attributes, methods.len(), self.postponed);
         if !attributes.annotations.is_empty() {
             self.fields.push(found::ClassFields {
@@ -365,7 +367,7 @@ impl<'m> Writer<'m, '_> {
         let module: &'m Module = self.scan.module;
         let mut found = Vec::new();
         let stable_owner = self.stores.is_some_and(|stores| {
-            !stores.can_replace_binding(node.name.as_str())
+            stores.stable_owner(node.name.as_str())
                 && (node.decorator_list.is_empty() || self.project.plain_class(qualname, stores))
         });
         for statement in &node.body {

@@ -19,23 +19,8 @@ use archkeel_model::{
 #[path = "variant_conformity.rs"]
 mod variant_conformity;
 
-use super::annotation_of;
-use crate::signature_annotation::{text, Language, MismatchedSignature};
+use crate::signature_annotation::{annotation_of, text, Found, Language, MismatchedSignature};
 use crate::violation::{Check, Violation};
-
-/// What one declaration comparison found.
-#[derive(Default)]
-pub(super) struct Found {
-    pub(super) differences: Vec<(String, String, String)>,
-    pub(super) unmeasured: Vec<String>,
-}
-
-impl Found {
-    pub(super) fn differ(&mut self, place: &str, declared: String, observed: &str) {
-        self.differences
-            .push((place.to_owned(), declared, observed.to_owned()));
-    }
-}
 
 pub(super) struct Emit<'a> {
     pub(super) rule: &'a str,
@@ -229,6 +214,28 @@ pub(super) fn check_relation_common<'a>(
     None
 }
 
+fn check_methods(methods: &[String], entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
+    for method in methods {
+        let name = format!("{}.{}", entity.name, method);
+        let mut matches = symbols.definitions(&name);
+        match (matches.next(), matches.next()) {
+            (Some(member), None)
+                if member.kind == EntityKind::Method
+                    && !member.conditional
+                    && member.member_binding_static == Some(true) => {}
+            (None, _) => match symbols.check_member_inventory(&entity.id, &[EntityKind::Method]) {
+                Ok(()) => {
+                    found.differ(&format!("method {method}"), "defined".to_owned(), "missing")
+                }
+                Err(why) => found.unmeasured.push(format!("method {method}: {why}")),
+            },
+            _ => found
+                .unmeasured
+                .push(format!("method {method} is not uniquely measured")),
+        }
+    }
+}
+
 fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelation<'_>) -> Found {
     let mut found = Found::default();
     if spec.kind == DeclaredTypeKind::Alias
@@ -259,7 +266,7 @@ fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelati
         return found;
     };
 
-    super::check_methods(&spec.methods, entity, symbols, &mut found);
+    check_methods(&spec.methods, entity, symbols, &mut found);
     match spec.kind {
         DeclaredTypeKind::External => found
             .unmeasured

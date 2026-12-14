@@ -58,9 +58,13 @@ const MUTATORS: [&str; 7] = [
 const RUNNERS: [&str; 3] = ["exec", "eval", "compile"];
 
 impl ClassWrites {
-    /// No observed attribute store or dynamic namespace can extend a class body.
-    pub(super) fn no_member_writes(&self) -> bool {
-        self.names.is_empty() && !self.opens_namespace()
+    pub(super) fn stable_owner(&self, name: &str) -> bool {
+        !self.opens_namespace() && !self.mutates(name)
+    }
+
+    /// An escaped class can acquire members without a visible attribute store.
+    pub(super) fn closed_inventory(&self, name: &str) -> bool {
+        self.names.is_empty() && self.stable_owner(name)
     }
 
     pub(super) fn scan<'a>(

@@ -404,6 +404,47 @@ pub(crate) fn text(declared: &DeclaredType) -> String {
     }
 }
 
+/// What one declaration comparison found.
+#[derive(Default)]
+pub(super) struct Found {
+    pub(super) differences: Vec<(String, String, String)>,
+    pub(super) unmeasured: Vec<String>,
+}
+
+impl Found {
+    pub(super) fn differ(&mut self, place: &str, declared: String, observed: &str) {
+        self.differences
+            .push((place.to_owned(), declared, observed.to_owned()));
+    }
+}
+
+pub(super) fn annotation_of(
+    language: Language,
+    place: &str,
+    declared: &DeclaredType,
+    annotation: &str,
+    found: &mut Found,
+) {
+    let result = compare_for(language, declared, annotation);
+    record_comparison(place, declared, annotation, result, found);
+}
+
+pub(super) fn record_comparison(
+    place: &str,
+    declared: &DeclaredType,
+    annotation: &str,
+    result: Compared,
+    found: &mut Found,
+) {
+    match result {
+        Compared::Same => {}
+        Compared::Differ => found.differ(place, text(declared), annotation),
+        Compared::Unmapped => found.unmeasured.push(format!(
+            "annotation form not mapped: {place} `{annotation}`"
+        )),
+    }
+}
+
 #[path = "signature_annotation_ts.rs"]
 pub(crate) mod ts;
 

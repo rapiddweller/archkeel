@@ -8,13 +8,13 @@
 use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
 use archkeel_model::{Model, RelatedSignature, SymbolEntity, SymbolReceiver, SymbolSignature};
 
-use crate::signature_annotation::{compare_for, text, Compared, Language};
+use crate::signature_annotation::{annotation_of, record_comparison, Found, Language};
 use crate::violation::Check;
 
 #[path = "type_conformity.rs"]
 mod type_conformity;
 
-use type_conformity::{binding_language, push_found, Emit, Found};
+use type_conformity::{binding_language, push_found, Emit};
 
 pub(crate) fn check(id: &str, model: &Model) -> Check {
     let declared = model.declared_signatures();
@@ -39,34 +39,6 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
         );
     }
     check
-}
-
-fn check_methods(
-    methods: &[String],
-    entity: &SymbolEntity,
-    symbols: &archkeel_model::Symbols,
-    found: &mut Found,
-) {
-    use archkeel_contract::EntityKind;
-    for method in methods {
-        let name = format!("{}.{}", entity.name, method);
-        let mut matches = symbols.definitions(&name);
-        match (matches.next(), matches.next()) {
-            (Some(member), None)
-                if member.kind == EntityKind::Method
-                    && !member.conditional
-                    && member.member_binding_static == Some(true) => {}
-            (None, _) => match symbols.check_member_inventory(&entity.id, &[EntityKind::Method]) {
-                Ok(()) => {
-                    found.differ(&format!("method {method}"), "defined".to_owned(), "missing")
-                }
-                Err(why) => found.unmeasured.push(format!("method {method}: {why}")),
-            },
-            _ => found
-                .unmeasured
-                .push(format!("method {method} is not uniquely measured")),
-        }
-    }
 }
 
 fn of(related: &RelatedSignature<'_>, language: Option<Language>) -> Found {
@@ -260,33 +232,6 @@ fn parameters_of(
     }
     for (declared, observed) in declared.parameters.iter().zip(observed) {
         parameter_of(language, declared, observed, found);
-    }
-}
-
-fn annotation_of(
-    language: Language,
-    place: &str,
-    declared: &archkeel_contract::DeclaredType,
-    annotation: &str,
-    found: &mut Found,
-) {
-    let result = compare_for(language, declared, annotation);
-    record_comparison(place, declared, annotation, result, found);
-}
-
-fn record_comparison(
-    place: &str,
-    declared: &archkeel_contract::DeclaredType,
-    annotation: &str,
-    result: Compared,
-    found: &mut Found,
-) {
-    match result {
-        Compared::Same => {}
-        Compared::Differ => found.differ(place, text(declared), annotation),
-        Compared::Unmapped => found.unmeasured.push(format!(
-            "annotation form not mapped: {place} `{annotation}`"
-        )),
     }
 }
 

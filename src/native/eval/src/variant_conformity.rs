@@ -6,49 +6,18 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_contract::{DeclaredType, DeclaredVariant, EntityKind};
+use archkeel_contract::{DeclaredVariant, EntityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{compare_for, text, Compared, Language};
-
-pub(super) struct VariantOutcome {
-    pub(super) differences: Vec<(String, String, String)>,
-    pub(super) unmeasured: Vec<String>,
-}
-
-impl VariantOutcome {
-    fn differ(&mut self, place: &str, declared: String, observed: &str) {
-        self.differences
-            .push((place.to_owned(), declared, observed.to_owned()));
-    }
-
-    fn compare_type(
-        &mut self,
-        language: Language,
-        place: &str,
-        declared: &DeclaredType,
-        obs: &str,
-    ) {
-        match compare_for(language, declared, obs) {
-            Compared::Same => {}
-            Compared::Differ => self.differ(place, text(declared), obs),
-            Compared::Unmapped => self
-                .unmeasured
-                .push(format!("annotation form not mapped: {obs}")),
-        }
-    }
-}
+use crate::signature_annotation::{annotation_of, text, Found, Language};
 
 pub(super) fn check_enum_variants(
     language: Language,
     variants: &[DeclaredVariant],
     entity: &SymbolEntity,
     symbols: &Symbols,
-) -> VariantOutcome {
-    let mut out = VariantOutcome {
-        differences: Vec::new(),
-        unmeasured: Vec::new(),
-    };
+) -> Found {
+    let mut out = Found::default();
     if entity.kind != EntityKind::Enum {
         if matches!(
             entity.kind,
@@ -106,7 +75,7 @@ fn compare_variant_fields(
     language: Language,
     variant: &DeclaredVariant,
     observed: &SymbolEntity,
-    out: &mut VariantOutcome,
+    out: &mut Found,
 ) {
     let place = format!("variant {}", variant.name);
     let Some(raw) = observed.annotation.as_deref().map(str::trim) else {
@@ -135,7 +104,7 @@ fn compare_variant_fields(
             let fplace = format!("{place}.{}", field.name);
             match obs_map.get(field.name.as_str()).copied() {
                 None => out.differ(&fplace, text(&field.ty), "missing"),
-                Some(ty) => out.compare_type(language, &fplace, &field.ty, ty),
+                Some(ty) => annotation_of(language, &fplace, &field.ty, ty, out),
             }
         }
         for (name, ty) in parsed {
@@ -151,7 +120,7 @@ fn compare_variant_fields(
         }
         for (field, obs_ty) in variant.fields.iter().zip(obs_types) {
             let fplace = format!("{place}.{}", field.name);
-            out.compare_type(language, &fplace, &field.ty, obs_ty);
+            annotation_of(language, &fplace, &field.ty, obs_ty, out);
         }
     } else {
         out.unmeasured
