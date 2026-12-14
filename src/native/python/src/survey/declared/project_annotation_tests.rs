@@ -99,6 +99,12 @@ fn an_enum_default_needs_an_ordinary_member_namespace() {
         ("", false),
         ("__hash__ = None", true),
         ("_ignore_ = 'ERROR'", true),
+        ("def _missing_(cls, value): pass", true),
+        (
+            "def _generate_next_value_(name, start, count, last): pass",
+            true,
+        ),
+        ("def __init_subclass__(cls): pass", true),
     ] {
         let codes = format!(
             "from enum import Enum\nclass Level(Enum):\n    {binding}\n    ERROR = 'error'"

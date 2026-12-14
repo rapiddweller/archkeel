@@ -290,6 +290,8 @@ def test_a_python_verdict_states_its_assumption(release_core: Path, tmp_path: Pa
             " scan and writes no binding of a module or class of the scan."
             " A namespace package receives no portion from outside the configured import roots."
             " No code outside the scan roots rewrites a scanned source file."
+            " Written annotations are type contracts. Scanned code does not modify standard library"
+            " or third-party library objects at runtime."
         )
         assert result["frame"]["premise"] == premise
 
