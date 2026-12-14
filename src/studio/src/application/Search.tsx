@@ -68,10 +68,11 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
         : page === null ? <p role="status">Searching…</p>
         : page.items.length === 0 ? <p role="status">No results.</p>
         : <ul>{page.items.map(item => {
+          // The button shows the short name. The identity after it tells equal short names apart.
           const name = item.display_name ?? item.name;
           return <li key={item.id} data-result-id={item.id}>
             <button type="button" onClick={() => choose(onSelect, item)}>{name}</button>
-            <small>{item.class_kind ?? item.kind}{item.part && ` · part ${item.part}`}{item.path && ` · ${item.path}`}</small>
+            <small>{item.class_kind ?? item.kind}{item.part && ` · part ${item.part}`}{item.path && ` · ${item.path}`}{name !== item.name && ` · ${item.name}`}</small>
             {canOpenScope(item) ? <button type="button" aria-label={`Open ${name}`}
               onClick={() => choose(onOpen, item)}>Open</button> : null}
           </li>;

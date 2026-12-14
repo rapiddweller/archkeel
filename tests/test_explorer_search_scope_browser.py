@@ -51,7 +51,7 @@ def _topology() -> dict[str, Any]:
     }
 
 
-def _search_and_choose(tmp_path: Path, text: str, check: Any) -> None:
+def _search_and_choose(tmp_path: Path, text: str, check: Any, row: str | None = None) -> None:
     for file in ("src/a/main.py", "src/b/main.py"):
         (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / file).write_text("def zeta():\n    pass\n")
@@ -75,6 +75,9 @@ def _search_and_choose(tmp_path: Path, text: str, check: Any) -> None:
                     " document.getElementById('search-form').requestSubmit(); })()"
                 )
                 page.wait("document.querySelector('.studio-search-results li button') !== null")
+                if row is not None:
+                    shown = "document.querySelector('.studio-search-results li small').textContent"
+                    assert page.evaluate(shown) == row
                 page.evaluate("document.querySelector('.studio-search-results li button').click()")
                 check(page)
         finally:
@@ -87,7 +90,8 @@ def test_a_function_result_becomes_the_scope_and_is_selected(tmp_path: Path) -> 
         page.wait(f"{READY} && {CRUMBS} === 'System/Alpha/a.main/zeta'")
         page.wait(f"{HEADING} === 'zeta'")
 
-    _search_and_choose(tmp_path, "zeta", check)
+    # The short name alone does not say which of several equal names a row is.
+    _search_and_choose(tmp_path, "zeta", check, "function · a.main.zeta")
 
 
 def test_a_component_result_opens_that_component(tmp_path: Path) -> None:

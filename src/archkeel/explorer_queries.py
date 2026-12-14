@@ -75,6 +75,8 @@ from .explorer_verification import (
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
     "CREATE INDEX children_order ON element(parent,id)",
+    # Each located finding looks up its module by name. Without this index each lookup scans.
+    "CREATE INDEX element_by_name ON element(kind,name)",
     "CREATE TABLE relation(id TEXT PRIMARY KEY,source TEXT,target TEXT,kind TEXT,body TEXT)",
     "CREATE INDEX outbound ON relation(source,id)",
     "CREATE INDEX inbound ON relation(target,id)",
