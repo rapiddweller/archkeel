@@ -23,7 +23,9 @@ receiver. Unknown value types give no member proof.
 through a re-export, shadowing, replacement, unknown values, a subclass,
 `TypedDict`, key iteration and unpacking.
 
-Use the shared write scan for the mapping class and its aliases.
+Use `ClassWrites::intact` from AD-3986 for the class, its source module
+and its abstract base class dependencies. A value that escapes can
+change outside the visible writes.
 A mutable mapping also inherits operations from Mapping. A write to
 either owner withholds the value type. A builtin dict has its own methods.
 

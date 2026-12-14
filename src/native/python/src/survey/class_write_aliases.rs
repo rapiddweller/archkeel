@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Receivers {
+    pub(super) library_values: HashSet<String>,
     pub(super) escaped: Inputs,
     pub(super) returned: Inputs,
     sources: HashMap<String, Inputs>,
@@ -81,7 +82,9 @@ impl Receivers {
 
     pub(super) fn expression(&mut self, expr: &Expr, binders: &Binders) {
         match expr {
-            Expr::Call(call) => self.escaped.visit_arguments(&call.arguments),
+            Expr::Call(call) if !super::library_integrity::type_check(&call.func, binders) => {
+                self.escaped.visit_arguments(&call.arguments)
+            }
             Expr::BinOp(op) => self.operands(&op.left, &op.right, binders),
             Expr::Yield(_) | Expr::YieldFrom(_) => self.returned.visit_expr(expr),
             Expr::Named(node) => self.assignment(&node.target, &node.value),
@@ -185,6 +188,7 @@ impl Receivers {
         // and re-exports as an ordinary receiver. Expand each origin set once.
         expand(&self.sources, &mut self.escaped.names);
         expand(&self.sources, &mut self.runner_owners);
+        expand(&self.sources, &mut self.library_values);
         self.escaped.names.extend(self.returned.names.drain());
         self.sources.clear();
     }

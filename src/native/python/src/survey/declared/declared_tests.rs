@@ -25,6 +25,16 @@ fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
     .records
 }
 
+fn class(found: &[Record<SymbolFact>]) -> &ClassData {
+    found
+        .iter()
+        .find_map(|r| match r.payload() {
+            SymbolFact::Class(data) => Some(data),
+            _ => None,
+        })
+        .expect("missing class")
+}
+
 fn names(found: &[Record<SymbolFact>]) -> Vec<String> {
     let mut all: Vec<String> = found
         .iter()
@@ -90,18 +100,8 @@ fn each_record_names_its_parent_and_its_kind() {
 
 #[test]
 fn a_member_list_is_never_stated_complete() {
-    let found = declared(
-        "class A:\n    x = 1\n\n    def m(self):\n        pass\n",
-        11,
-    );
-    let SymbolFact::Class(data) = found
-        .iter()
-        .find(|record| matches!(record.payload(), SymbolFact::Class(_)))
-        .expect("the class has a record")
-        .payload()
-    else {
-        return;
-    };
+    let found = declared("class A:\n    x = 1\n    def m(self): pass\n", 11);
+    let data = class(&found);
     assert_eq!(data.member_inventories.len(), 2);
     assert!(data
         .member_inventories
@@ -208,21 +208,22 @@ fn a_bare_annotation_is_a_declaration_but_mangled_names_and_aliases_are_not() {
         "class A:\n    __x = 1\n    y: int\n    z = print\n    def __w(self):\n        pass\n",
         11,
     );
-    let SymbolFact::Class(data) = found[0].payload() else {
-        return;
-    };
+    let data = class(&found);
     assert_eq!(names(&found), ["app.probe.A"]);
     // AD-748 treats the bare annotation as a structural declaration.
     assert_eq!(data.attribute_declarations.len(), 1);
     assert_eq!(data.attribute_declarations[0].name, "y");
-    let alias = declared(
-        "from enum import Enum\n\n\nclass E(Enum):\n    R = 1\n    S = 1.0\n",
-        11,
-    );
-    let SymbolFact::Class(data) = alias[0].payload() else {
-        return;
-    };
-    assert!(data.enum_members.is_none() && data.attribute_declarations.is_empty());
+    for extra in [
+        "S = 1.0",
+        "def _missing_(): pass",
+        "def __init_subclass__(): pass",
+        "def _generate_next_value_(): pass",
+    ] {
+        let source = format!("from enum import Enum\nclass E(Enum):\n    R = 1\n    {extra}\n");
+        let alias = declared(&source, 11);
+        let data = class(&alias);
+        assert!(data.enum_members.is_none() && data.attribute_declarations.is_empty());
+    }
 }
 
 /// The call and reference sites of a module that needs Python 3.12.

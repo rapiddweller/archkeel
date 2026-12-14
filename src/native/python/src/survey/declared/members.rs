@@ -92,7 +92,10 @@ pub(super) fn attributes<'m>(
                 (names, None)
             }
             other => {
-                if enumeration && !inert(other, postponed) {
+                if enumeration
+                    && (matches!(other, Stmt::FunctionDef(f) if f.name.starts_with('_'))
+                        || !inert(other, postponed))
+                {
                     return Ok(open());
                 }
                 continue;

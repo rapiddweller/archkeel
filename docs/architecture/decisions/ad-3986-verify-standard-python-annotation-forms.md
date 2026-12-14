@@ -67,3 +67,18 @@ inputs of assignments, including containers and nested expressions. A write
 through one of these paths can affect any operation from the same module.
 This conservative limit avoids a second list of private implementation
 functions. The dataclass check uses the same standard binding proof.
+
+`library_integrity.rs` owns `ClassWrites::intact`. Check each dependency
+after resolving its origin. The annotation table and mapping reader use
+the same scan, including imports outside the selected package.
+Missing coverage or a dunder write on an unknown receiver withholds
+library evidence. A plain local class with one binding is a known receiver.
+
+Allow calls, decorators, annotations, bases, builtin instance and subclass
+checks, subscriptions and attribute reads. Inspect nested calls separately.
+The existing guard reader identifies the boolean `TYPE_CHECKING` test.
+Other value uses expose imported objects, even without a later visible
+write. Expand these names with the same alias graph as writes. Keep the
+library veto separate from project aliases, which have their own proof.
+An enum hook can change its members. Do not publish a closed inventory
+from an enum with a special method.

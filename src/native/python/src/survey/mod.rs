@@ -161,11 +161,15 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut EvidenceMap::new(),
     );
     let writes = class_writes::ClassWrites::scan(
-        modules
-            .iter()
-            .zip(&binders)
-            .chain(outside.modules.iter().zip(&outside.binders)),
+        modules.iter().zip(&binders).zip(&collected.guards).chain(
+            outside
+                .modules
+                .iter()
+                .zip(&outside.binders)
+                .zip(&outside_imports.guards),
+        ),
         collected.records.iter().chain(&outside_imports.records),
+        read && !uncertain,
     );
     outside.add_hazards(modules, &mut outside_imports.written);
     let (escapes, outside_escapes) = uses::escaped(
