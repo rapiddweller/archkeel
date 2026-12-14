@@ -15,7 +15,6 @@ use crate::survey::binders::Binders;
 fn declared(text: &str, minor: u32) -> Vec<Record<SymbolFact>> {
     let module = crate::test_module(text, minor);
     let binders = Binders::of(&module.tree);
-    let _ = minor;
     records(
         &module,
         &binders,
@@ -231,16 +230,16 @@ fn sites_of(text: &str) -> (Vec<Record<CallFact>>, usize) {
     let module = crate::test_module(text, 12);
     let binders = Binders::of(&module.tree);
     let mut evidence = EvidenceMap::new();
+    let mut writes = ClassWrites::default();
+    writes.add(&module.tree);
     let found = records(
         &module,
         &binders,
         &Bound::of(&module.tree.body),
-        None,
+        Some((&writes, false)),
         (&mut evidence, &Project::default(), None),
     );
     let none = std::collections::HashSet::new();
-    let mut writes = ClassWrites::default();
-    writes.add(&module.tree);
     let context = Context::collect(
         (
             std::slice::from_ref(&module),
@@ -283,24 +282,24 @@ fn a_type_parameter_hides_the_module_symbol_in_its_body_and_its_annotations() {
 fn a_nested_function_without_a_module_target_stays_unresolved() {
     let source = "def run():\n    def helper():\n        pass\n    helper()\n";
     let calls = sites_of(source).0;
-    assert!(matches!(calls[0].payload(), CallFact::Calls(_)));
-    let CallFact::Calls(data) = calls[0].payload() else {
-        return;
-    };
-
-    assert_eq!(data.status, Status::Unresolved);
+    assert!(
+        matches!(calls[0].payload(), CallFact::Calls(data) if data.status == Status::Unresolved)
+    );
 }
 
 #[test]
 fn a_decorated_nested_function_stays_unresolved() {
     let source = "def helper():\n    pass\n\n\ndef replace(_):\n    return helper\n\n\ndef run():\n    @replace\n    def helper():\n        pass\n    helper()\n";
     let calls = sites_of(source).0;
-    assert!(matches!(calls[0].payload(), CallFact::Calls(_)));
-    let CallFact::Calls(data) = calls[0].payload() else {
-        return;
-    };
+    assert!(
+        matches!(calls[0].payload(), CallFact::Calls(data) if data.status == Status::Unresolved)
+    );
+}
 
-    assert_eq!(data.status, Status::Unresolved);
+#[test]
+fn a_replaced_owner_keeps_the_calls_in_its_written_methods() {
+    let source = "def helper(): pass\ndef replace(cls): return int\n@replace\nclass A:\n    def run(self): helper()\n";
+    assert_eq!(resolved(&sites_of(source).0), 1);
 }
 
 type SiteRows = Vec<(String, Status, Vec<String>)>;
@@ -309,16 +308,16 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
     let module = crate::test_module(source, 12);
     let binders = Binders::of(&module.tree);
     let mut evidence = EvidenceMap::new();
+    let mut writes = ClassWrites::default();
+    writes.add(&module.tree);
     let found = records(
         &module,
         &binders,
         &Bound::of(&module.tree.body),
-        None,
+        Some((&writes, false)),
         (&mut evidence, &Project::default(), None),
     );
     let none = std::collections::HashSet::new();
-    let mut writes = ClassWrites::default();
-    writes.add(&module.tree);
     let context = Context::collect(
         (
             std::slice::from_ref(&module),

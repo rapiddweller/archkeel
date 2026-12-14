@@ -86,6 +86,8 @@ pub struct Entity {
     pub modifiers: Vec<ModifierKind>,
     /// The definition lies under control flow (`definition_contexts`).
     pub conditional: bool,
+    /// Whether the producer can rule out replacement of a written member.
+    pub member_binding_static: Option<bool>,
     /// The written initializer expression.
     pub initializer: Option<String>,
     /// The evidence locations of the entity.

@@ -19,3 +19,9 @@ Keep the separate holds for omittable fields, planned items and opaque access (S
 Treating a partial inventory as empty gives false findings. Requiring a signature to check
 a method name misses absent methods. `members_without_a_rule` tests both cases, field types,
 enum names, `Any` and missing bindings. The explicit rule tests cover partial inventories.
+
+A decorator can replace a class. A writer can also change or delete a method.
+Keep the written declaration and the sites in its body. Use the existing
+`source_member_binding_static` fact for presence and signature checks.
+A partial inventory alone cannot distinguish replacement from an extra member.
+The owner tests cover replacement, deletion and a writer imported by alias.

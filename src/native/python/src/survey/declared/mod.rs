@@ -30,6 +30,7 @@ pub(crate) use kind::{project, Project};
 use members::inventory;
 use reader::{header, Reader, Unwritable};
 
+mod dataclass;
 pub(super) mod found;
 mod kind;
 mod members;
@@ -42,6 +43,7 @@ pub(super) mod shape_names;
 mod shape_text;
 pub(super) mod shapes;
 mod sites;
+pub(super) mod standard;
 mod values;
 pub(crate) use found::{Found, Source};
 pub(crate) use shapes::attach as attach_shapes;
@@ -67,7 +69,7 @@ pub(crate) fn records<'m>(
             writes: writes.and_then(|(stores, lazy_314)| (lazy_314 || postponed).then_some(stores)),
         },
         postponed,
-        no_member_writes: writes.is_some_and(|(stores, _)| stores.no_member_writes()),
+        stores: writes.map(|(stores, _)| stores),
         binders,
         bound,
         project,
@@ -100,7 +102,7 @@ pub(crate) fn records<'m>(
 struct Writer<'m, 'b> {
     scan: Reader<'m, 'b>,
     postponed: bool,
-    no_member_writes: bool,
+    stores: Option<&'m ClassWrites>,
     binders: &'b Binders,
     bound: &'b Bound,
     project: &'b Project,
@@ -249,7 +251,7 @@ impl<'m> Writer<'m, '_> {
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
         let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
-        let closed = self.no_member_writes
+        let closed = self.stores.is_some_and(ClassWrites::no_member_writes)
             && members::closed(node, &attributes, methods.len(), self.postponed);
         if !attributes.annotations.is_empty() {
             self.fields.push(found::ClassFields {
@@ -362,6 +364,10 @@ impl<'m> Writer<'m, '_> {
     ) -> Result<Vec<(Record<SymbolFact>, String)>, Unwritable> {
         let module: &'m Module = self.scan.module;
         let mut found = Vec::new();
+        let stable_owner = self.stores.is_some_and(|stores| {
+            !stores.can_replace_binding(node.name.as_str())
+                && (node.decorator_list.is_empty() || self.project.plain_class(qualname, stores))
+        });
         for statement in &node.body {
             let Stmt::FunctionDef(function) = statement else {
                 continue;
@@ -386,7 +392,16 @@ impl<'m> Writer<'m, '_> {
             };
             let header = self.header(name, qualname, Some((qualname, id)));
             let is_test = test_class && name.starts_with("test_");
-            let fact = self.scan.callable(function, header, Some(method), is_test);
+            let mut fact = self.scan.callable(function, header, Some(method), is_test);
+            // Keep the written method and its call sites even when the binding can change.
+            if let SymbolFact::Method(data) = &mut fact {
+                data.source_member_binding_static = Some(
+                    stable_owner
+                        && !self
+                            .stores
+                            .is_some_and(|stores| stores.can_replace_binding(name)),
+                );
+            }
             let record = self.record(Def::Function(function), name, qualname, fact)?;
             let own = definition_id(
                 module,

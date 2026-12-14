@@ -234,6 +234,7 @@ impl Entity {
             inferred_type: None,
             modifiers: Vec::new(),
             conditional: false,
+            member_binding_static: None,
             initializer: None,
             evidence,
         }
@@ -393,6 +394,7 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
     }
     entity.annotation = nullable(&data.annotation);
     entity.receiver = receiver(entity.kind, data);
+    entity.member_binding_static = data.source_member_binding_static;
     if data.signature_complete != Some(false) {
         entity.signature = Some(Signature {
             parameters: data.parameters.iter().map(param).collect(),

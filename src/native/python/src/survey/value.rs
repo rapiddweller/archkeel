@@ -4,6 +4,7 @@
 
 //! Assignments and expressions evaluated in a class body.
 
+use super::annotation_forms::inert_annotation;
 use ruff_python_ast::{Expr, Stmt, StmtFunctionDef};
 
 /// A method header can bind class attributes before the method runs (AD-3647).
@@ -20,13 +21,12 @@ pub(super) fn inert_header(
         })
 }
 
-pub(super) fn inert_annotation(annotation: Option<&Expr>) -> bool {
-    annotation.is_none_or(|expr| {
-        matches!(
-            expr,
-            Expr::Name(_) | Expr::StringLiteral(_) | Expr::NoneLiteral(_)
-        )
-    })
+pub(super) fn sequence_elts(expr: &Expr) -> Option<&[Expr]> {
+    match expr {
+        Expr::Tuple(node) => Some(&node.elts),
+        Expr::List(node) => Some(&node.elts),
+        _ => None,
+    }
 }
 
 /// The targets and the value of a plain or annotated assignment; `None` for any other statement.

@@ -9,6 +9,7 @@
 //! (`if`, `for`, `del`, a walrus, `global`) makes `Bound::sole` false for that name, so a name is
 //! never written when anything else can bind it.
 
+use crate::survey::annotation_forms::inert_annotation;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::AttributeDeclaration;
@@ -25,7 +26,7 @@ use crate::module::builtin_roles::{self, Role};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
-use crate::survey::value::{assignment_parts, inert_annotation, inert_header};
+use crate::survey::value::{assignment_parts, inert_header};
 
 /// The attributes of a class and, for an enum, the names of its literals.
 pub(super) struct Attributes<'m> {

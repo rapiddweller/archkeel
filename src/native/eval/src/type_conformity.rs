@@ -220,6 +220,9 @@ pub(super) fn check_relation_common<'a>(
         SignatureRelation::ObservedIncomplete(_) => {
             "the collector did not read the whole signature"
         }
+        SignatureRelation::Matched(entity) if entity.member_binding_static == Some(false) => {
+            "the method binding can change"
+        }
         SignatureRelation::Matched(entity) => return Some(entity),
     };
     found.unmeasured.push(why.to_owned());

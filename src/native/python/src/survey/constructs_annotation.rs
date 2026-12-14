@@ -43,6 +43,7 @@ pub(super) fn inspect(
         at: annotation.start(),
         result: Result::default(),
         depth: 0,
+        head: false,
     };
     walk.visit_expr(annotation);
     walk.result
@@ -57,6 +58,7 @@ struct Walk<'a> {
     at: TextSize,
     result: Result,
     depth: usize,
+    head: bool,
 }
 
 /// A name that an import binds, with the scope of the import and the range of its body.
@@ -66,6 +68,7 @@ pub(super) struct Types<'a> {
     pub(super) checked: HashSet<String>,
     pub(super) names: Names<'a>,
     pub(super) context: &'a crate::survey::declared::Context<'a>,
+    pub(super) proof: &'a crate::survey::declared::standard::Proof,
     pub(super) shadows: &'a crate::survey::hazards_split::RootShadows,
 }
 
@@ -98,11 +101,14 @@ impl Types<'_> {
         })
     }
 
-    fn known(&self, expr: &Expr, binders: &Binders) -> bool {
+    fn known(&self, expr: &Expr, binders: &Binders, head: bool) -> bool {
         let Some(target) = self.binding(expr, binders) else {
             return false;
         };
-        if self.checked.contains(&target) {
+        if self.proof.invalidated(&target) {
+            return false;
+        }
+        if self.proof.reads(&target, head) || (!head && self.checked.contains(&target)) {
             return true;
         }
         let Some((module, symbol)) = target.rsplit_once('.') else {
@@ -242,16 +248,23 @@ impl Walk<'_> {
         }
     }
 
-    /// True when the walk goes on into the children of the subscript.
-    fn subscript(&mut self, node: &ExprSubscript) -> bool {
+    fn subscript(&mut self, node: &ExprSubscript) {
         let (literal, annotated) = self.special(&node.value);
+        if (literal || annotated)
+            && self
+                .types
+                .binding(&node.value, self.binders)
+                .is_some_and(|target| self.types.proof.invalidated(&target))
+        {
+            self.result.unread = true;
+        }
         if literal {
-            return false;
+            return;
         }
         if annotated {
             if let Arguments::Annotated(first, _) = annotation_forms::annotated(&node.slice) {
                 self.visit_expr(first);
-                return false;
+                return;
             }
             self.result.unread = true;
         } else if matches!(
@@ -259,9 +272,14 @@ impl Walk<'_> {
             Some("Literal" | "Annotated")
         ) {
             self.result.unread = true;
-            return false;
+            return;
         }
-        true
+        // Union[E] can return E itself. EnumType then looks up a member, not a type.
+        let head = self.head;
+        self.head = true;
+        self.visit_expr(&node.value);
+        self.head = head;
+        self.visit_expr(&node.slice);
     }
 
     fn name(&mut self, expr: &Expr, id: &str) {
@@ -284,7 +302,7 @@ impl Walk<'_> {
             let plain = (builtin_roles::has(id, Role::ANNOTATION)
                 || crate::survey::call_count::builtin_exception(id))
                 && self.binders.annotation_count(id) == Some(0);
-            self.result.unread |= !plain && !self.types.known(expr, self.binders);
+            self.result.unread |= !plain && !self.types.known(expr, self.binders, self.head);
         }
     }
 
@@ -304,7 +322,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.string(text.value.to_str());
                 false
             }
-            Expr::Subscript(node) => self.subscript(node),
+            Expr::Subscript(node) => return self.subscript(node),
             Expr::Name(name) => {
                 self.name(expr, name.id.as_str());
                 true
@@ -313,7 +331,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.any_attribute(attr);
                 false
             }
-            Expr::Attribute(_) if self.types.known(expr, self.binders) => false,
+            Expr::Attribute(_) if self.types.known(expr, self.binders, self.head) => false,
             Expr::NoneLiteral(_) | Expr::EllipsisLiteral(_) => false,
             Expr::List(_) | Expr::Tuple(_) | Expr::Starred(_) => true,
             Expr::BinOp(op) if op.op == ruff_python_ast::Operator::BitOr => true,

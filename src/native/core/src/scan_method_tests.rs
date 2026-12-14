@@ -261,9 +261,11 @@ fn python_receivers_methods_static_class_and_decorators() {
         "def wrap(f):\n    return f\n\n\n{}",
         METHOD.replace("    def decide", "    @wrap\n    def decide")
     );
+    let replaced = format!("def replace(cls): return type('Empty', (), {{}})\n@replace\n{METHOD}");
     let ctx_code = METHOD.replace("(self, amount: int)", "(ctx, amount: int)");
     let cases = [
         ("sig-method", METHOD.to_owned(), "PASS", None),
+        ("sig-replaced", replaced, "UNKNOWN", Some("binding can change")),
         ("sig-method-differ", METHOD.replace("amount: int", "amount: str"), "FAIL", None),
         ("sig-method-unmeasured", wrapped, "UNKNOWN", Some("no observed definition")),
         ("sig-ctx", ctx_code.clone(), "PASS", None),
@@ -462,5 +464,27 @@ fn returning_a_type_does_not_activate_a_planned_method() {
                 f["details"]
             );
         }
+    }
+}
+
+#[test]
+fn unsigned_method_requires_a_stable_owner() {
+    let mut lib = node("lib");
+    lib["types"] = json!([{"kind":"opaque","name":"Page","binding":"app.lib.impl:Page","methods":[{"name":"read"}]}]);
+    let root = python_repo("owner", json!([]), lib, "");
+    put(&root, "src/app/cli/.archkeel.json", &node("cli"));
+    let config = root.join("archkeel.toml");
+    let scan = fs::read_to_string(&config).unwrap();
+    fs::write(config, scan + "python = \"3.11\"\n").unwrap();
+    for (code, expected) in [
+        ("class Page:\n    def read(self): pass", "PASS"),
+        ("class Page: pass", "FAIL"),
+        ("from builtins import setattr as put\nclass Page: pass\nput(Page, 'read', lambda self: None)", "UNKNOWN"),
+        ("class Page:\n    def read(self): pass\ndel Page.read", "UNKNOWN"),
+        ("class Page:\n    def read(self): pass\nglobals()['Page'] = type('Empty', (), {})", "UNKNOWN"),
+        ("def replace(cls): return type('Empty', (), {})\n@replace\nclass Page:\n    def read(self): pass", "UNKNOWN"),
+    ] {
+        fs::write(root.join("src/app/lib/impl.py"), code).unwrap();
+        check_rule(&frame(&request(&root)).0, "S8-CONFORMITY", expected);
     }
 }

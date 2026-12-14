@@ -52,7 +52,10 @@ fn check_methods(
         let name = format!("{}.{}", entity.name, method);
         let mut matches = symbols.definitions(&name);
         match (matches.next(), matches.next()) {
-            (Some(member), None) if member.kind == EntityKind::Method && !member.conditional => {}
+            (Some(member), None)
+                if member.kind == EntityKind::Method
+                    && !member.conditional
+                    && member.member_binding_static == Some(true) => {}
             (None, _) => match symbols.check_member_inventory(&entity.id, &[EntityKind::Method]) {
                 Ok(()) => {
                     found.differ(&format!("method {method}"), "defined".to_owned(), "missing")

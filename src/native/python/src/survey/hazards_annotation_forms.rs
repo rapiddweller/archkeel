@@ -10,6 +10,15 @@ use super::module_scopes::{imports, Scope};
 
 pub(super) const MAX_FORWARD_DEPTH: usize = 8;
 
+pub(super) fn inert_annotation(annotation: Option<&Expr>) -> bool {
+    annotation.is_none_or(|expr| {
+        matches!(
+            expr,
+            Expr::Name(_) | Expr::StringLiteral(_) | Expr::NoneLiteral(_)
+        )
+    })
+}
+
 pub(super) fn alias_marker(expr: &Expr, matches: impl Fn(&Expr) -> bool) -> bool {
     let mut parsed;
     let mut marker = expr;

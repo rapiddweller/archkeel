@@ -13,10 +13,11 @@
 //! follow: the write stays a window. A base from another module stays a window too, also when the
 //! scan reads that module (cross-module bases are not followed).
 
+use crate::survey::annotation_forms::inert_annotation;
 use ruff_python_ast::{Expr, Stmt, StmtClassDef};
 
 use super::super::module_scopes::{constructed_class, unbound, Scope};
-use super::super::value::{inert_annotation, inert_header};
+use super::super::value::inert_header;
 use super::state::Uses;
 
 impl Uses<'_, '_> {

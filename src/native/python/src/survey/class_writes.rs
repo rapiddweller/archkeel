@@ -13,7 +13,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::module::Module;
 use archkeel_facts::{ImportFact, Record};
+#[path = "class_write_aliases.rs"]
+mod aliases;
 
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{self, Visitor};
@@ -26,6 +29,8 @@ pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__d
 #[derive(Default)]
 pub(crate) struct ClassWrites {
     names: HashSet<String>,
+    receivers: aliases::Receivers,
+    pub(super) writer_aliases: HashMap<String, HashSet<String>>,
     // A second read may expose a class to opaque code. Counts only veto a
     // resolved construction. Matching names never establish identity.
     reads: HashMap<Name, usize>,
@@ -58,9 +63,32 @@ impl ClassWrites {
         self.names.is_empty() && !self.opens_namespace()
     }
 
+    pub(super) fn scan<'a>(
+        modules: impl Iterator<Item = &'a Module>,
+        records: impl Iterator<Item = &'a Record<ImportFact>>,
+    ) -> Self {
+        let mut writes = Self {
+            writer_aliases: aliases::writer_aliases(records),
+            ..Self::default()
+        };
+        for module in modules {
+            writes.add_module(&module.tree, Some(&module.name));
+        }
+        writes.receivers.propagate();
+        writes
+    }
+
+    pub(super) fn mutates(&self, name: &str) -> bool {
+        self.can_replace_binding(name) || self.receivers.contains(name)
+    }
+
     /// Add the stores of one file.
     pub(super) fn add(&mut self, tree: &ModModule) {
-        Walk(self).visit_body(&tree.body);
+        self.add_module(tree, None);
+    }
+
+    fn add_module(&mut self, tree: &ModModule, module: Option<&str>) {
+        Walk(self, module).visit_body(&tree.body);
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
         self.mapping |= imports_from(tree, "sys", "modules");
     }
@@ -104,7 +132,7 @@ impl ClassWrites {
     /// Restrict instance shadowing checks to stores in the declaring class.
     pub(super) fn in_class(node: &ruff_python_ast::StmtClassDef) -> Self {
         let mut writes = Self::default();
-        Walk(&mut writes).visit_body(&node.body);
+        Walk(&mut writes, None).visit_body(&node.body);
         writes.any = writes.opens_namespace();
         writes
     }
@@ -139,10 +167,22 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
     })
 }
 
-struct Walk<'w>(&'w mut ClassWrites);
+struct Walk<'w>(&'w mut ClassWrites, Option<&'w str>);
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_parameters(&mut self, parameters: &'a ruff_python_ast::Parameters) {
+        if self.1.is_some() {
+            for default in parameters.iter().filter_map(|p| p.default()) {
+                self.0.receivers.visit_expr(default);
+            }
+        }
+        visitor::walk_parameters(self, parameters);
+    }
+
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        if self.1.is_some() {
+            self.0.receivers.aliases(stmt);
+        }
         if let Stmt::ImportFrom(import) = stmt {
             for alias in &import.names {
                 self.record_read(&alias.name.id);
@@ -179,16 +219,20 @@ impl<'a> Visitor<'a> for Walk<'_> {
             _ if namespace(expr) => self.0.mapping = true,
             _ if runner(expr) => self.0.runner = true,
             Expr::Attribute(node) if node.ctx != ExprContext::Load => {
+                self.0.receivers.store(&node.value);
                 self.0.names.insert(node.attr.to_string());
             }
-            Expr::Call(node) if writer(&node.func) => {
+            Expr::Call(node) if self.writer(&node.func) => {
                 self.call(node);
                 // The callee is read here; its arguments can hold more stores.
                 self.visit_arguments(node);
                 return;
             }
+            Expr::Call(node) if self.1.is_some() => {
+                self.0.receivers.visit_arguments(&node.arguments);
+            }
             // A writer used as a value can be called with any name.
-            _ if writer(expr) => self.0.any = true,
+            _ if self.writer(expr) => self.0.any = true,
             _ => {}
         }
         visitor::walk_expr(self, expr);
@@ -306,8 +350,20 @@ impl Walk<'_> {
         }
     }
 
+    fn writer(&self, expr: &Expr) -> bool {
+        let aliases = self.1.and_then(|m| self.0.writer_aliases.get(m));
+        writer(expr)
+            || matches!(expr, Expr::Name(n) if aliases.is_some_and(|set| set.contains(n.id.as_str())))
+    }
+
     /// A call of a writer: the literal name in its first two arguments, or any name.
     fn call(&mut self, node: &ExprCall) {
+        if let Some(receiver) = node.arguments.args.first() {
+            self.0.receivers.store(receiver);
+        }
+        if let Expr::Attribute(attr) = &*node.func {
+            self.0.receivers.store(&attr.value);
+        }
         let literal = node
             .arguments
             .args
@@ -324,35 +380,6 @@ impl Walk<'_> {
             None => self.0.any = true,
         }
     }
-}
-
-/// A possible write matters even through ambiguous or function-local imports.
-/// Follow each import edge at most once, including cycles and renamed re-exports.
-pub(super) fn writer_aliases(records: &[Record<ImportFact>]) -> HashMap<String, HashSet<String>> {
-    let mut consumers = HashMap::new();
-    for record in records {
-        let data = record.payload().data();
-        if let (Some(symbol), Some(binding)) = (data.symbol.as_deref(), data.binding.as_deref()) {
-            consumers
-                .entry((data.target_module.as_str(), symbol))
-                .or_insert_with(Vec::new)
-                .push((data.source_module.as_str(), binding));
-        }
-    }
-    let mut aliases: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut pending: Vec<_> = WRITERS.iter().map(|name| ("builtins", *name)).collect();
-    while let Some(writer) = pending.pop() {
-        if let Some(imports) = consumers.remove(&writer) {
-            for (module, binding) in imports {
-                aliases
-                    .entry(module.to_owned())
-                    .or_default()
-                    .insert(binding.to_owned());
-                pending.push((module, binding));
-            }
-        }
-    }
-    aliases
 }
 
 /// True for `setattr`, `delattr` or an attribute `__setattr__` or `__delattr__`.
@@ -377,9 +404,9 @@ fn namespace(expr: &Expr) -> bool {
             _ => false,
         },
         Expr::Attribute(node) => match Identifier::as_str(&node.attr) {
-            "__dict__" | "__annotations__" | "__dataclass_fields__" => true,
-            "modules" => {
-                matches!(&*node.value, Expr::Name(name) if Name::as_str(&name.id) == "sys")
+            // A function exposes its module, and an alias can hide the receiver of sys.modules.
+            "__dict__" | "__annotations__" | "__dataclass_fields__" | "__globals__" | "modules" => {
+                true
             }
             _ => namespace(&node.value),
         },
