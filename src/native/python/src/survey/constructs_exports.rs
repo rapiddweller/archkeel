@@ -12,7 +12,7 @@ use super::{builtin_callable, Aliases};
 use crate::module::Module;
 use crate::survey::binders::Binders;
 use crate::survey::support::Construct;
-use crate::survey::value::assignment_parts;
+use crate::survey::value::{assignment_parts, sequence_elts};
 
 impl Aliases {
     /// The names that this module binds at its top level to a construct callable.
@@ -230,14 +230,6 @@ fn bind_target_names(
     if let Some(elts) = sequence_elts(target) {
         elts.iter()
             .for_each(|elt| bind_target_names(elt, constructs, names));
-    }
-}
-
-fn sequence_elts(expr: &Expr) -> Option<&[Expr]> {
-    match expr {
-        Expr::Tuple(node) => Some(&node.elts),
-        Expr::List(node) => Some(&node.elts),
-        _ => None,
     }
 }
 

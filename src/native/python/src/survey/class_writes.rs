@@ -13,7 +13,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::module::Module;
 use archkeel_facts::{ImportFact, Record};
+#[path = "class_write_aliases.rs"]
+mod aliases;
 
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{self, Visitor};
@@ -26,6 +29,8 @@ pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__d
 #[derive(Default)]
 pub(crate) struct ClassWrites {
     names: HashSet<String>,
+    receivers: aliases::Receivers,
+    pub(super) writer_aliases: HashMap<String, HashSet<String>>,
     // A second read may expose a class to opaque code. Counts only veto a
     // resolved construction. Matching names never establish identity.
     reads: HashMap<Name, usize>,
@@ -53,9 +58,37 @@ const MUTATORS: [&str; 7] = [
 const RUNNERS: [&str; 3] = ["exec", "eval", "compile"];
 
 impl ClassWrites {
+    pub(super) fn scan<'a>(
+        modules: impl Iterator<Item = &'a Module>,
+        records: impl Iterator<Item = &'a Record<ImportFact>>,
+    ) -> Self {
+        let mut writes = Self::default();
+        writes.writer_aliases = aliases::writer_aliases(
+            records.inspect(|record| writes.receivers.import(record)),
+            &WRITERS,
+        );
+        for module in modules {
+            writes.add_module(&module.tree, Some(&module.name));
+        }
+        writes.receivers.propagate();
+        writes
+    }
+
+    pub(super) fn mutates(&self, name: &str) -> bool {
+        self.can_replace_binding(name) || self.receivers.contains(name)
+    }
+
     /// Add the stores of one file.
     pub(super) fn add(&mut self, tree: &ModModule) {
-        Walk(self).visit_body(&tree.body);
+        self.add_module(tree, None);
+    }
+
+    fn add_module(&mut self, tree: &ModModule, module: Option<&str>) {
+        Walk {
+            writes: self,
+            module,
+        }
+        .visit_body(&tree.body);
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
         self.mapping |= imports_from(tree, "sys", "modules");
     }
@@ -99,7 +132,11 @@ impl ClassWrites {
     /// Restrict instance shadowing checks to stores in the declaring class.
     pub(super) fn in_class(node: &ruff_python_ast::StmtClassDef) -> Self {
         let mut writes = Self::default();
-        Walk(&mut writes).visit_body(&node.body);
+        Walk {
+            writes: &mut writes,
+            module: None,
+        }
+        .visit_body(&node.body);
         writes.any = writes.opens_namespace();
         writes
     }
@@ -134,16 +171,38 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
     })
 }
 
-struct Walk<'w>(&'w mut ClassWrites);
+struct Walk<'w> {
+    writes: &'w mut ClassWrites,
+    module: Option<&'w str>,
+}
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_parameters(&mut self, parameters: &'a ruff_python_ast::Parameters) {
+        if self.module.is_some() {
+            for default in parameters.iter().filter_map(|p| p.default()) {
+                self.writes.receivers.escaped.visit_expr(default);
+            }
+        }
+        visitor::walk_parameters(self, parameters);
+    }
+
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        if self.module.is_some() {
+            self.writes.receivers.aliases(stmt);
+        }
         if let Stmt::ImportFrom(import) = stmt {
             for alias in &import.names {
                 self.record_read(&alias.name.id);
             }
         }
         visitor::walk_stmt(self, stmt);
+    }
+
+    fn visit_comprehension(&mut self, node: &'a ruff_python_ast::Comprehension) {
+        if self.module.is_some() {
+            self.writes.receivers.assignment(&node.target, &node.iter);
+        }
+        visitor::walk_comprehension(self, node);
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
@@ -156,6 +215,13 @@ impl<'a> Visitor<'a> for Walk<'_> {
         if let Some(name) = read {
             self.record_read(name);
         }
+        // Every call can retain its arguments, including an attribute writer.
+        if let (Some(_), Expr::Call(node)) = (self.module, expr) {
+            self.writes
+                .receivers
+                .escaped
+                .visit_arguments(&node.arguments);
+        }
         if self.namespace_form(expr) {
             return;
         }
@@ -167,23 +233,30 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
             Expr::Call(node) if read_of_namespace(&node.func) => {
                 self.read(&node.func);
-                self.visit_arguments(node);
+                self.visit_arguments(&node.arguments);
                 return;
             }
             // Any other use of a namespace can change it, and so can code run from a text.
-            _ if namespace(expr) => self.0.mapping = true,
-            _ if runner(expr) => self.0.runner = true,
+            _ if namespace(expr) => self.writes.mapping = true,
+            _ if runner(expr) => self.writes.runner = true,
             Expr::Attribute(node) if node.ctx != ExprContext::Load => {
-                self.0.names.insert(node.attr.to_string());
+                self.writes.receivers.escaped.visit_expr(&node.value);
+                self.writes.names.insert(node.attr.to_string());
             }
-            Expr::Call(node) if writer(&node.func) => {
+            Expr::Yield(_) | Expr::YieldFrom(_) if self.module.is_some() => {
+                self.writes.receivers.returned.visit_expr(expr);
+            }
+            Expr::Named(node) if self.module.is_some() => {
+                self.writes.receivers.assignment(&node.target, &node.value);
+            }
+            Expr::Call(node) if self.writer(&node.func) => {
                 self.call(node);
                 // The callee is read here; its arguments can hold more stores.
-                self.visit_arguments(node);
+                self.visit_arguments(&node.arguments);
                 return;
             }
             // A writer used as a value can be called with any name.
-            _ if writer(expr) => self.0.any = true,
+            _ if self.writer(expr) => self.writes.any = true,
             _ => {}
         }
         visitor::walk_expr(self, expr);
@@ -200,16 +273,17 @@ impl Walk<'_> {
             Expr::Subscript(node) if node.ctx != ExprContext::Load && namespace(&node.value) => {
                 match &*node.slice {
                     Expr::StringLiteral(key) => {
-                        self.0.names.insert(key.value.to_str().to_owned());
+                        self.writes.names.insert(key.value.to_str().to_owned());
                     }
-                    _ => self.0.mapping = true,
+                    _ => self.writes.mapping = true,
                 }
+                self.writes.receivers.escaped.visit_expr(&node.value);
                 self.read(&node.value);
                 self.visit_expr(&node.slice);
             }
             // `eval` and `exec` on a fresh namespace store no name of the repository: the site is a
             // trojan horse that a declaration must bound (#2239, AD-1640).
-            Expr::Call(node) if fresh_runner(node) => self.visit_arguments(node),
+            Expr::Call(node) if fresh_runner(node) => self.visit_arguments(&node.arguments),
             // `f(**o.__dict__)` and `{**o.__dict__}` read a namespace into a new mapping.
             Expr::Call(node) if splats_a_namespace(&node.arguments.keywords) => {
                 self.visit_expr(&node.func);
@@ -270,39 +344,39 @@ impl Walk<'_> {
 impl Walk<'_> {
     fn record_read(&mut self, name: &Name) {
         let id = name.as_str();
-        self.0.indirect_read |= super::hazards_names::BUILTIN_TROJAN_HORSES.contains(&id)
+        self.writes.indirect_read |= super::hazards_names::BUILTIN_TROJAN_HORSES.contains(&id)
             || (id.starts_with("__") && id.ends_with("__"))
             || matches!(id, "vars" | "getattr" | "f_globals" | "f_locals");
-        if !self.0.indirect_read {
-            *self.0.reads.entry(name.clone()).or_default() += 1;
+        if !self.writes.indirect_read {
+            *self.writes.reads.entry(name.clone()).or_default() += 1;
         }
     }
 
     /// A namespace that a statement reads: its receiver and arguments can still hold a store.
     fn read(&mut self, expr: &Expr) {
-        self.0.indirect_read = true;
+        self.writes.indirect_read = true;
         match expr {
             Expr::Attribute(node) if namespace(expr) => self.read(&node.value),
             Expr::Subscript(node) if namespace(expr) => {
                 self.read(&node.value);
                 self.visit_expr(&node.slice);
             }
-            Expr::Call(node) if namespace(expr) => self.visit_arguments(node),
+            Expr::Call(node) if namespace(expr) => self.visit_arguments(&node.arguments),
             _ => self.visit_expr(expr),
         }
     }
 
-    fn visit_arguments(&mut self, node: &ExprCall) {
-        for argument in &node.arguments.args {
-            self.visit_expr(argument);
-        }
-        for keyword in &node.arguments.keywords {
-            self.visit_expr(&keyword.value);
-        }
+    fn writer(&self, expr: &Expr) -> bool {
+        let aliases = self.module.and_then(|m| self.writes.writer_aliases.get(m));
+        writer(expr)
+            || matches!(expr, Expr::Name(n) if aliases.is_some_and(|set| set.contains(n.id.as_str())))
     }
 
     /// A call of a writer: the literal name in its first two arguments, or any name.
     fn call(&mut self, node: &ExprCall) {
+        if let Expr::Attribute(attr) = &*node.func {
+            self.writes.receivers.escaped.visit_expr(&attr.value);
+        }
         let literal = node
             .arguments
             .args
@@ -314,40 +388,11 @@ impl Walk<'_> {
             });
         match literal {
             Some(name) => {
-                self.0.names.insert(name);
+                self.writes.names.insert(name);
             }
-            None => self.0.any = true,
+            None => self.writes.any = true,
         }
     }
-}
-
-/// A possible write matters even through ambiguous or function-local imports.
-/// Follow each import edge at most once, including cycles and renamed re-exports.
-pub(super) fn writer_aliases(records: &[Record<ImportFact>]) -> HashMap<String, HashSet<String>> {
-    let mut consumers = HashMap::new();
-    for record in records {
-        let data = record.payload().data();
-        if let (Some(symbol), Some(binding)) = (data.symbol.as_deref(), data.binding.as_deref()) {
-            consumers
-                .entry((data.target_module.as_str(), symbol))
-                .or_insert_with(Vec::new)
-                .push((data.source_module.as_str(), binding));
-        }
-    }
-    let mut aliases: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut pending: Vec<_> = WRITERS.iter().map(|name| ("builtins", *name)).collect();
-    while let Some(writer) = pending.pop() {
-        if let Some(imports) = consumers.remove(&writer) {
-            for (module, binding) in imports {
-                aliases
-                    .entry(module.to_owned())
-                    .or_default()
-                    .insert(binding.to_owned());
-                pending.push((module, binding));
-            }
-        }
-    }
-    aliases
 }
 
 /// True for `setattr`, `delattr` or an attribute `__setattr__` or `__delattr__`.
@@ -372,9 +417,9 @@ fn namespace(expr: &Expr) -> bool {
             _ => false,
         },
         Expr::Attribute(node) => match Identifier::as_str(&node.attr) {
-            "__dict__" | "__annotations__" | "__dataclass_fields__" => true,
-            "modules" => {
-                matches!(&*node.value, Expr::Name(name) if Name::as_str(&name.id) == "sys")
+            // A function exposes its module, and an alias can hide the receiver of sys.modules.
+            "__dict__" | "__annotations__" | "__dataclass_fields__" | "__globals__" | "modules" => {
+                true
             }
             _ => namespace(&node.value),
         },

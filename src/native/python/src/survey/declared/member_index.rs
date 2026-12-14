@@ -135,7 +135,7 @@ impl<'a> Context<'a> {
         writes: &ClassWrites,
     ) -> Self {
         let mut index = Self {
-            writer_aliases: crate::survey::class_writes::writer_aliases(records),
+            writer_aliases: writes.writer_aliases.clone(),
             binders: modules
                 .iter()
                 .map(|m| m.name.as_str())

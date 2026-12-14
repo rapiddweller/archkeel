@@ -38,7 +38,6 @@ use ruff_text_size::TextRange;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::class_writes::ClassWrites;
 use super::hazards::IMPORT_SYSTEM;
 use super::hazards_split::RootShadows;
 use super::imports::Written;
@@ -226,7 +225,6 @@ pub(super) fn inspect(
     snapshot: &mut Snapshot,
     (roots, selected): (&[String], &[String]),
     excluded_paths: &[String],
-    writes: &mut ClassWrites,
 ) -> Outside {
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
     let files = walk(snapshot, &selected, excluded_paths);
@@ -251,10 +249,6 @@ pub(super) fn inspect(
             Ok(module) => outside.push(module),
             Err(reason) => unread.push(super::failures::file_gap(rel, &reason, reason.clone())),
         }
-    }
-    // #1523: a store of an outside file can give a class of the scan a name (AD-802).
-    for module in &outside {
-        writes.add(&module.tree);
     }
     let binders: Vec<Binders> = outside
         .iter()
