@@ -90,18 +90,10 @@ pub(super) enum ScopedBinding<'a> {
     Hidden,
 }
 
-// A later lookup can return the same object, even through a different key.
-fn lookup_owner(expr: &Expr) -> Option<&Expr> {
-    if let Expr::Subscript(item) = expr {
-        return Some(&item.value);
-    }
-    let attr = expr.as_call_expr()?.func.as_attribute_expr()?;
-    (attr.attr.as_str() == "get").then_some(&attr.value)
-}
-
 /// Non-call `ExprAttribute` reads and comprehension variable sources inside one body.
 #[derive(Default)]
 pub(super) struct AttributeUses<'a> {
+    pub(super) mappings: super::mapping_reads::Reads<'a>,
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
     pub scoped: HashMap<TextSize, ScopedBinding<'a>>,
     callees: HashSet<TextRange>,
@@ -120,6 +112,7 @@ impl<'a> AttributeUses<'a> {
             ..Self::default()
         };
         found.visit_body(body);
+        found.mappings.finish();
         if found.writes.is_empty() || found.aliases.is_empty() {
             return found;
         }
@@ -138,9 +131,8 @@ impl<'a> AttributeUses<'a> {
     }
 
     fn alias(&mut self, targets: &'a [Expr], value: &'a Expr) {
-        let Some(original) = lookup_owner(value).unwrap_or(value).as_name_expr() else {
-            return;
-        };
+        self.mappings.assignment(targets, value);
+        let Expr::Name(original) = value else { return };
         for target in targets {
             if let Expr::Name(alias) = target {
                 self.aliases.push((alias.id.as_str(), original.id.as_str()));
@@ -159,9 +151,7 @@ impl<'a> AttributeUses<'a> {
     }
 
     fn record_write(&mut self, receiver: &'a Expr, member: Option<&'a str>) {
-        if let Some(owner) = lookup_owner(receiver) {
-            self.record_write(owner, None);
-        } else if let Expr::Name(name) = receiver {
+        if let Expr::Name(name) = receiver {
             let exact = member.filter(|m| !matches!(*m, "__class__" | "__dict__"));
             self.writes.insert((name.id.as_str(), exact));
         }
@@ -181,7 +171,6 @@ impl<'a> AttributeUses<'a> {
     ) {
         let saved_len = self.comp_stack.len();
         for gen in generators {
-            self.visit_expr(&gen.iter);
             self.push_comp_target(&gen.target, &gen.iter, None);
             for cond in &gen.ifs {
                 self.visit_expr(cond);
@@ -194,20 +183,31 @@ impl<'a> AttributeUses<'a> {
     fn push_comp_target(&mut self, target: &'a Expr, iter: &'a Expr, body: Option<&Bound>) {
         let pair = sequence_elts(target).unwrap_or_default();
         let (name, binding) = match (target, pair) {
-            (Expr::Name(n), _) => (n, ScopedBinding::Element(iter)),
+            (Expr::Name(n), _) => {
+                self.mappings.view(iter, n.id.as_str(), "values");
+                self.visit_expr(iter);
+                (n, ScopedBinding::Element(iter))
+            }
             (_, [Expr::Name(key), Expr::Name(value)]) if key.id != value.id => {
+                self.mappings.view(iter, value.id.as_str(), "items");
+                self.visit_expr(iter);
                 self.comp_stack
                     .push((key.id.as_str(), ScopedBinding::Hidden));
                 (value, ScopedBinding::PairValue(iter))
             }
-            _ => return self.mask_comp_target(target),
+            _ => {
+                self.visit_expr(iter);
+                self.visit_expr(target);
+                return self.mask_comp_target(target);
+            }
         };
         let id = name.id.as_str();
-        if body.is_some_and(|b| !b.unbound(id)) {
-            self.comp_stack.push((id, ScopedBinding::Hidden));
+        let binding = if body.is_some_and(|b| !b.unbound(id)) {
+            ScopedBinding::Hidden
         } else {
-            self.comp_stack.push((id, binding));
-        }
+            binding
+        };
+        self.comp_stack.push((id, binding));
     }
 
     fn mask_comp_target(&mut self, target: &'a Expr) {
@@ -257,6 +257,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
+            Stmt::Return(node) => node.value.iter().for_each(|v| self.mappings.result(v)),
             Stmt::Assign(node) => self.alias(&node.targets, &node.value),
             Stmt::AnnAssign(node) => {
                 if let Some(value) = &node.value {
@@ -266,7 +267,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
             _ => {}
         }
         match stmt {
-            Stmt::FunctionDef(_) | Stmt::ClassDef(_) => {}
+            Stmt::FunctionDef(_) | Stmt::ClassDef(_) => self.mappings.visit_stmt(stmt),
             Stmt::If(node) => {
                 self.visit_expr(&node.test);
                 self.within(never(&node.test), &node.body);
@@ -282,7 +283,6 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                 self.visit_body(&node.orelse);
             }
             Stmt::For(node) => {
-                self.visit_expr(&node.iter);
                 let saved_len = self.comp_stack.len();
                 let bound = Bound::of(&node.body);
                 self.push_comp_target(&node.target, &node.iter, Some(&bound));
@@ -295,21 +295,19 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        self.mappings.observe(expr);
         match expr {
-            Expr::Lambda(_) => return,
+            Expr::Lambda(_) => return self.mappings.visit_expr(expr),
             Expr::ListComp(comp) => {
-                let elt = &comp.elt;
-                self.visit_comp(&comp.generators, |this| this.visit_expr(elt));
+                self.visit_comp(&comp.generators, |this| this.visit_expr(&comp.elt));
                 return;
             }
             Expr::SetComp(comp) => {
-                let elt = &comp.elt;
-                self.visit_comp(&comp.generators, |this| this.visit_expr(elt));
+                self.visit_comp(&comp.generators, |this| this.visit_expr(&comp.elt));
                 return;
             }
             Expr::Generator(comp) => {
-                let elt = &comp.elt;
-                self.visit_comp(&comp.generators, |this| this.visit_expr(elt));
+                self.visit_comp(&comp.generators, |this| this.visit_expr(&comp.elt));
                 return;
             }
             Expr::DictComp(comp) => {

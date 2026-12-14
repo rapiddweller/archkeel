@@ -26,3 +26,10 @@ through a re-export, shadowing, replacement, unknown values, a subclass,
 Use the shared write scan for the mapping class and its aliases.
 A mutable mapping also inherits operations from Mapping. A write to
 either owner withholds the value type. A builtin dict has its own methods.
+
+The scope visitor records the mapping and the value binding for each
+supported read. Require all uses of that mapping and its extracted values
+to stay within the measured reads. A store, a capture by a nested function
+or an unknown use can change a later lookup. Withhold the projection for
+that receiver and keep the site. No list of mutating method names can
+prove that an arbitrary call preserves a value.

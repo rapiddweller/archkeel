@@ -24,6 +24,8 @@ use archkeel_facts::{
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall, ExprName};
 use ruff_text_size::Ranged;
 
+#[path = "mapping_reads.rs"]
+mod mapping_reads;
 #[path = "member_index.rs"]
 mod member_index;
 #[path = "member_scope.rs"]

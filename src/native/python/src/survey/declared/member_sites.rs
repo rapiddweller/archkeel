@@ -227,10 +227,10 @@ impl MemberResolver<'_> {
                 ruff_python_ast::Number::Float(_) => TypeRef::Builtin("float"),
                 _ => TypeRef::Builtin("int"),
             }),
-            Expr::Subscript(sub) if !self.replaced(&sub.value, "__getitem__") => {
-                self.mapping_value(&sub.value, seen)
-            }
-            Expr::Call(call) => self.infer_call_type(call, seen),
+            Expr::Subscript(_) => self.mapping_value(expr, seen),
+            Expr::Call(call) => self
+                .mapping_value(expr, seen)
+                .or_else(|| self.infer_call_type(call, seen)),
             Expr::Attribute(attr) => self.infer_attr_type(attr, seen),
             _ => None,
         }
@@ -247,7 +247,7 @@ impl MemberResolver<'_> {
                 ScopedBinding::Hidden => None,
                 ScopedBinding::Lookup(expr) => self.infer_expr_type(expr, seen),
                 ScopedBinding::Element(iter) => self.unwrap_element_type(iter, seen),
-                ScopedBinding::PairValue(iter) => self.view_value(iter, "items", seen),
+                ScopedBinding::PairValue(iter) => self.mapping_value(iter, seen),
             };
         }
         if let Some(ann) = self.bindings.param_annotations.get(name) {
@@ -318,7 +318,7 @@ impl MemberResolver<'_> {
     }
 
     fn unwrap_element_type(&self, iter: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
-        if let Some(value) = self.view_value(iter, "values", seen) {
+        if let Some(value) = self.mapping_value(iter, seen) {
             return Some(value);
         }
         match self.infer_expr_type(iter, seen)? {
@@ -327,29 +327,18 @@ impl MemberResolver<'_> {
         }
     }
 
-    fn mapping_value(&self, receiver: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
-        match self.infer_expr_type(receiver, seen)? {
+    fn mapping_value(&self, expr: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        let owner = self.attr_uses.mappings.owner(expr)?;
+        match self.infer_expr_type(owner, seen)? {
             TypeRef::Mapping { value, .. } => value.map(|ty| *ty),
             _ => None,
         }
     }
 
-    fn view_value(&self, iter: &Expr, method: &str, seen: &mut HashSet<String>) -> Option<TypeRef> {
-        let call = iter.as_call_expr()?;
-        let attr = call.func.as_attribute_expr()?;
-        if attr.attr.as_str() != method
-            || !call.arguments.is_empty()
-            || self.replaced(&attr.value, method)
-        {
-            return None;
-        }
-        self.mapping_value(&attr.value, seen)
-    }
-
     fn infer_call_type(&self, call: &ExprCall, seen: &mut HashSet<String>) -> Option<TypeRef> {
         match &*call.func {
             Expr::Name(name) => self.infer_named_call(name.id.as_str()),
-            Expr::Attribute(attr) => self.infer_attr_call(attr, call, seen),
+            Expr::Attribute(attr) => self.infer_attr_call(attr, seen),
             _ => None,
         }
     }
@@ -381,12 +370,7 @@ impl MemberResolver<'_> {
         .then(|| TypeRef::External(ext.clone()))
     }
 
-    fn infer_attr_call(
-        &self,
-        attr: &ExprAttribute,
-        call: &ExprCall,
-        seen: &mut HashSet<String>,
-    ) -> Option<TypeRef> {
+    fn infer_attr_call(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
         let member = attr.attr.as_str();
         if self.replaced(&attr.value, member) {
             return None;
@@ -400,17 +384,7 @@ impl MemberResolver<'_> {
             }
         }
         match self.receiver_type(attr, seen)? {
-            TypeRef::Mapping { value, .. } => {
-                // Only a one-key get has no alternative receiver except None.
-                if member == "get"
-                    && call.arguments.keywords.is_empty()
-                    && matches!(call.arguments.args.as_ref(), [key] if !matches!(key, Expr::Starred(_)))
-                {
-                    value.map(|ty| *ty)
-                } else {
-                    None
-                }
-            }
+            TypeRef::Mapping { .. } => None,
             TypeRef::Named(cls) => self
                 .context
                 .returns

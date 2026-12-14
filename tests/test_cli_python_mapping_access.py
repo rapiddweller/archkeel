@@ -10,19 +10,48 @@ from test_cli_native_python_imports import covered_bindings, rows, session_proje
 from test_cli_python_property_access import property_project
 
 
-@pytest.mark.parametrize("lookup", ["m[0]", "m.get(0)", "v = m[0]\n    v", "v = m.get(0)\n    v"])
+@pytest.mark.parametrize(
+    "write",
+    [
+        "m[0].create_tables = other",
+        "m.get(0).create_tables = other",
+        "v = m[0]\n    v.create_tables = other",
+        "v = m.get(0)\n    v.create_tables = other",
+        "for v in m.values(): v.create_tables = other",
+        "for _, v in m.items(): v.create_tables = other",
+        "m[0] = other",
+        "for m[0] in [other]: pass",
+        "m[0].__dict__['create_tables'] = other",
+        "other(m)",
+        "for v in m.values(): other(v)",
+        "def change(): m[0] = other\n    change()",
+        "m.update({0: other})",
+        "alias = m\n    alias.setdefault(0, other)",
+    ],
+)
 def test_mapped_instance_write_blocks_the_next_lookup(
-    release_core: Path, tmp_path: Path, lookup: str
+    release_core: Path, tmp_path: Path, write: str
 ) -> None:
     source = (
         "from app.io.api import Session\n"
         "def read(m: dict[int, Session], other):\n"
-        f"    {lookup}.create_tables = other\n"
+        f"    {write}\n"
         "    return m[0].create_tables\n"
     )
     result = verdict(release_core, session_project(tmp_path, source))
     assert rows(result)["REQUIRES"] == "UNKNOWN"
     assert "app.io.session:Session.create_tables" not in covered_bindings(result)
+
+
+def test_unrelated_mapping_write_keeps_the_grant(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "from app.io.api import Session\n"
+        "def read(m: dict[int, Session], other):\n"
+        "    other[0] = None\n"
+        "    return m[0].create_tables\n"
+    )
+    result = verdict(release_core, session_project(tmp_path, source))
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)
 
 
 def test_alias_write_blocks_a_granted_method(release_core: Path, tmp_path: Path) -> None:
