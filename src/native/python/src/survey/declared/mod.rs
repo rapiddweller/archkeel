@@ -368,7 +368,11 @@ impl<'m> Writer<'m, '_> {
         let mut found = Vec::new();
         let stable_owner = self.stores.is_some_and(|stores| {
             stores.stable_owner(node.name.as_str())
-                && (node.decorator_list.is_empty() || self.project.plain_class(qualname, stores))
+                && ((node.decorator_list.is_empty()
+                    && node.bases().is_empty()
+                    && node.keywords().is_empty()
+                    && node.type_params.is_none())
+                    || self.project.plain_class(qualname, stores))
         });
         for statement in &node.body {
             let Stmt::FunctionDef(function) = statement else {

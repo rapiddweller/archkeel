@@ -25,3 +25,7 @@ Keep the written declaration and the sites in its body. Use the existing
 `source_member_binding_static` fact for presence and signature checks.
 A partial inventory alone cannot distinguish replacement from an extra member.
 The owner tests cover replacement, deletion and a writer imported by alias.
+
+A base class can supply a metaclass that removes a declared method.
+Use the collector's existing class proof for inherited or decorated
+owners. Keep the method site when that proof is missing.

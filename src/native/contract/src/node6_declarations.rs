@@ -84,6 +84,15 @@ pub struct DeclaredTypeSpec {
 }
 
 impl DeclaredTypeSpec {
+    /// Match the qualified operation of an active method in a contract hold.
+    pub fn declares_method(&self, item: &str) -> bool {
+        self.lifecycle.is_none()
+            && item
+                .strip_prefix(&self.name)
+                .and_then(|suffix| suffix.strip_prefix('.'))
+                .is_some_and(|name| self.methods.iter().any(|method| method == name))
+    }
+
     /// True for a built type with a declared member surface.
     pub fn checks_members(&self) -> bool {
         self.lifecycle.is_none()

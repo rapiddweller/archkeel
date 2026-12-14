@@ -479,6 +479,9 @@ fn unsigned_method_requires_a_stable_owner() {
     for (code, expected) in [
         ("class Page:\n    def read(self): pass", "PASS"),
         ("class Page: pass", "FAIL"),
+        ("class Page:\n    def __getitem__(self, k): pass\n    def read(self): pass", "PASS"),
+        ("class Base: pass\nclass Page(Base):\n    def read(self): pass", "PASS"),
+        ("class Meta(type):\n    def __new__(m, n, b, ns):\n        ns.pop('read', None)\n        return super().__new__(m,n,b,ns)\nclass Base(metaclass=Meta): pass\nclass Page(Base):\n    def read(self): pass", "UNKNOWN"),
         ("class Page:\n    def read(self): pass\nexec('del Page.read')", "UNKNOWN"),
         ("from unittest.mock import patch\nclass Page: pass\np = patch.object(Page, 'read', lambda self: None, create=True)\np.start()", "UNKNOWN"),
         ("from builtins import setattr as put\nclass Page: pass\nput(Page, 'read', lambda self: None)", "UNKNOWN"),
