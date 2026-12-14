@@ -104,7 +104,7 @@ impl Receivers {
         }
     }
 
-    pub(super) fn aliases(&mut self, stmt: &Stmt, binders: &Binders) {
+    pub(super) fn aliases(&mut self, stmt: &Stmt, binders: &Binders, function: Option<&str>) {
         if let Some((targets, Some(value))) = assignment_parts(stmt) {
             for target in targets {
                 self.assignment(target, value);
@@ -125,8 +125,12 @@ impl Receivers {
             // The caller can obtain a result by implicit dispatch. No written
             // function name is required at that site.
             Stmt::Return(node) => {
-                if let Some(value) = &node.value {
-                    self.returned.visit_expr(value);
+                let Some(value) = &node.value else { return };
+                self.returned.visit_expr(value);
+                // Follow factory inputs only when a caller exposes the result.
+                if let Some(name) = function {
+                    Roots(&mut self.sources.entry(name.to_owned()).or_default().callees)
+                        .visit_expr(value);
                 }
             }
             _ => {}

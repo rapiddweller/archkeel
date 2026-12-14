@@ -102,6 +102,7 @@ impl ClassWrites {
         Walk {
             writes: self,
             module,
+            function: None,
             postponed: future_annotations(tree),
         }
         .visit_body(&tree.body);
@@ -151,6 +152,7 @@ impl ClassWrites {
         Walk {
             writes: &mut writes,
             module: None,
+            function: None,
             postponed: false,
         }
         .visit_body(&node.body);
@@ -191,6 +193,7 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
 struct Walk<'w> {
     writes: &'w mut ClassWrites,
     module: Option<(&'w str, &'w Binders)>,
+    function: Option<Name>,
     postponed: bool,
 }
 
@@ -212,7 +215,15 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if let Some((_, binders)) = self.module {
-            self.writes.receivers.aliases(stmt, binders);
+            self.writes
+                .receivers
+                .aliases(stmt, binders, self.function.as_deref());
+            if let Stmt::FunctionDef(node) = stmt {
+                let outer = self.function.replace(node.name.id.clone());
+                visitor::walk_stmt(self, stmt);
+                self.function = outer;
+                return;
+            }
         }
         if let Stmt::ImportFrom(import) = stmt {
             for alias in &import.names {
@@ -429,18 +440,11 @@ pub(super) fn writer(expr: &Expr) -> bool {
     }
 }
 
-/// `vars(x)`, `globals()`, `x.__dict__` or `sys.modules`: a mapping that holds the names of a
-/// module or an object.
+/// In a class body, `locals()` and `vars()` expose the live class namespace.
 fn namespace(expr: &Expr) -> bool {
     match expr {
-        Expr::Call(node) => match &*node.func {
-            Expr::Name(name) => match Name::as_str(&name.id) {
-                "vars" => !node.arguments.args.is_empty() || !node.arguments.keywords.is_empty(),
-                "globals" => true,
-                _ => false,
-            },
-            _ => false,
-        },
+        Expr::Call(node) => matches!(&*node.func, Expr::Name(name)
+            if matches!(name.id.as_str(), "vars" | "globals" | "locals")),
         Expr::Attribute(node) => match Identifier::as_str(&node.attr) {
             // A function exposes its module, and an alias can hide the receiver of sys.modules.
             "__dict__" | "__annotations__" | "__dataclass_fields__" | "__globals__" | "modules" => {

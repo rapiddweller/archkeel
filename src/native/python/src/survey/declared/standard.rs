@@ -26,6 +26,7 @@ use ruff_text_size::Ranged;
 pub(super) enum Form {
     Guard,
     Base,
+    AbcMeta,
     Protocol,
     Enum(EnumValues),
     Unique,
@@ -45,6 +46,7 @@ pub(super) enum Form {
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("typing", "TYPE_CHECKING", 10, Form::Guard, &[]),
     ("abc", "ABC", 10, Form::Base, &[]),
+    ("abc", "ABCMeta", 10, Form::AbcMeta, &[]),
     ("typing", "Protocol", 10, Form::Protocol, &["abc"]),
     (
         "dataclasses",

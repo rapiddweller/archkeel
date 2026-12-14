@@ -8167,7 +8167,7 @@
   "constants": [
     {
       "name": "MAX_FEATURES",
-      "type": "text",
+      "type": "integer",
       "binding": "native.archkeel_facts.type_reach:MAX_FEATURES"
     },
     {
