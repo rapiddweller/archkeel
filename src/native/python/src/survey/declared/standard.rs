@@ -36,98 +36,46 @@ pub(super) enum Form {
     Generic,
 }
 
-// CPython 3.10–3.13. Check the named object, its module and all additional dependencies.
-const ENUM: &[&str] = &["Enum", "EnumMeta", "EnumType"];
-const TYPED_DICT: &[&str] = &[
-    "_TypedDictMeta",
-    "_TypedDict",
-    "_type_check",
-    "_type_convert",
-];
-const TYPING_UNION: &[&str] = &[
-    "Union",
-    "_SpecialForm",
-    "_UnionGenericAlias",
-    "_GenericAlias",
-    "_BaseGenericAlias",
-    "_NotIterable",
-    "_Final",
-    "_type_check",
-    "_type_convert",
-];
-const TYPE_VAR: &[&str] = &["_BoundVarianceMixin", "_Immutable", "_PickleUsingNameMixin"];
+// CPython 3.10–3.13. Only public forms and their implementation modules.
+// A changed import from a module invalidates the whole family of operations.
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
-    ("abc", "ABC", 10, Form::Base, &["ABCMeta"]),
-    (
-        "typing",
-        "Protocol",
-        10,
-        Form::Protocol,
-        &[
-            "ABCMeta",
-            "_ProtocolMeta",
-            "Generic",
-            "_GenericAlias",
-            "_generic_class_getitem",
-        ],
-    ),
+    ("abc", "ABC", 10, Form::Base, &[]),
+    ("typing", "Protocol", 10, Form::Protocol, &["abc"]),
     (
         "dataclasses",
         "dataclass",
         10,
         Form::Dataclass,
-        &["_process_class", "_add_slots", "__code__", "type"],
+        &["builtins"],
     ),
-    ("enum", "Enum", 10, Form::Enum, ENUM),
-    ("enum", "StrEnum", 11, Form::Enum, ENUM),
-    ("enum", "IntEnum", 10, Form::Enum, ENUM),
-    ("enum", "unique", 10, Form::Unique, &["__code__"]),
-    ("typing", "TypedDict", 10, Form::TypedDict, TYPED_DICT),
+    ("enum", "Enum", 10, Form::Enum, &[]),
+    ("enum", "StrEnum", 11, Form::Enum, &[]),
+    ("enum", "IntEnum", 10, Form::Enum, &[]),
+    ("enum", "unique", 10, Form::Unique, &[]),
+    ("typing", "TypedDict", 10, Form::TypedDict, &[]),
     (
         "typing",
         "runtime_checkable",
         10,
         Form::RuntimeCheckable,
-        &["Protocol", "_ProtocolMeta", "ABCMeta", "__code__"],
+        &["abc"],
     ),
-    ("typing", "TypeVar", 10, Form::TypeVar, TYPE_VAR),
-    (
-        "typing",
-        "Literal",
-        10,
-        Form::Literal,
-        &[
-            "_LiteralSpecialForm",
-            "_LiteralGenericAlias",
-            "_flatten_literal_params",
-            "_value_and_type_iter",
-        ],
-    ),
-    (
-        "typing",
-        "Annotated",
-        10,
-        Form::Annotated,
-        &["_AnnotatedAlias"],
-    ),
+    ("typing", "TypeVar", 10, Form::TypeVar, &[]),
+    ("typing", "Literal", 10, Form::Literal, &[]),
+    ("typing", "Annotated", 10, Form::Annotated, &[]),
     (
         "typing",
         "Callable",
         10,
         Form::Callable,
-        &[
-            "_CallableType",
-            "_SpecialGenericAlias",
-            "_CallableGenericAlias",
-            "ABCMeta",
-        ],
+        &["abc", "collections.abc", "_collections_abc"],
     ),
     (
         "collections.abc",
         "Callable",
         10,
         Form::Callable,
-        &["_CallableGenericAlias", "ABCMeta", "_collections_abc"],
+        &["abc", "_collections_abc"],
     ),
     (
         "decimal",
@@ -137,15 +85,9 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         &["_decimal", "_pydecimal"],
     ),
     ("contextvars", "Token", 10, Form::Generic, &["_contextvars"]),
-    ("pathlib", "Path", 10, Form::Leaf, &["PurePath", "PathBase"]),
+    ("pathlib", "Path", 10, Form::Leaf, &[]),
     ("os", "stat_result", 10, Form::Leaf, &["posix", "nt"]),
-    (
-        "os",
-        "PathLike",
-        10,
-        Form::Generic,
-        &["GenericAlias", "ABCMeta", "ABC"],
-    ),
+    ("os", "PathLike", 10, Form::Generic, &["abc", "types"]),
     ("logging", "Logger", 10, Form::Leaf, &[]),
     ("logging", "LogRecord", 10, Form::Leaf, &[]),
 ];
@@ -243,24 +185,16 @@ pub(super) fn verify(
     let verified = verified_modules(modules, by_module, targets);
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
-        let union = module == "typing"
-            && matches!(
-                form,
-                Form::TypeVar | Form::Callable | Form::Annotated | Form::Literal
-            );
-        let mut inputs = dependencies
-            .iter()
-            .chain(TYPING_UNION.iter().filter(|_| union));
         if writes.mutates(module)
             || writes.mutates(name)
-            || inputs.clone().any(|dep| writes.mutates(dep))
+            || dependencies.iter().any(|dep| writes.mutates(dep))
         {
             proof.invalidated.insert(target);
             continue;
         }
         if minor.number() < since
             || !stable(first_part(module))
-            || !inputs.all(|dep| stable(dep))
+            || !dependencies.iter().all(|dep| stable(first_part(dep)))
             || !verified.contains(module)
         {
             continue;

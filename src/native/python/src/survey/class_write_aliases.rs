@@ -4,7 +4,7 @@
 
 //! Possible receiver identities only veto a proof. A shared spelling never grants one.
 
-use crate::survey::value::{assignment_parts, sequence_elts};
+use crate::survey::value::assignment_parts;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Stmt};
@@ -12,88 +12,67 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Receivers {
-    changed: HashSet<String>,
-    sources: HashMap<String, HashSet<String>>,
+    pub(super) escaped: Inputs,
+    sources: HashMap<String, Inputs>,
 }
 
-fn terminal(expr: &Expr) -> Option<&str> {
-    match expr {
-        Expr::Name(name) => Some(name.id.as_str()),
-        Expr::Attribute(a) => Some(a.attr.as_str()),
-        _ => None,
-    }
+#[derive(Default)]
+pub(super) struct Inputs {
+    names: HashSet<String>,
 }
 
-// A callee can store through a parameter. Follow the same possible sources as a direct store.
-impl<'a> Visitor<'a> for Receivers {
+// A store or an escape can expose any input of the receiver expression.
+// Follow its syntax to the roots. No lookup of a Python implementation member is needed.
+impl<'a> Visitor<'a> for Inputs {
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Name(_) | Expr::Attribute(_) => self.store(expr),
-            // The outer call receives the result. Walk handles the inner call separately.
-            Expr::Call(_) => {}
+            Expr::Name(n) => {
+                self.names.insert(n.id.to_string());
+            }
+            Expr::Attribute(a) => {
+                self.names.insert(a.attr.to_string());
+                self.visit_expr(&a.value);
+            }
             _ => visitor::walk_expr(self, expr),
         }
     }
 }
 
 impl Receivers {
-    pub(super) fn aliases(&mut self, stmt: &Stmt) {
-        match stmt {
-            Stmt::ImportFrom(node) => self.imports(&node.names),
-            Stmt::Import(node) => self.imports(&node.names),
-            _ => {
-                let Some((targets, Some(value))) = assignment_parts(stmt) else {
-                    return;
-                };
-                for target in targets {
-                    self.assignment(target, value);
-                }
-            }
+    // All imports, including sources outside the selected package, contribute possible
+    // origins. Only the import resolver can establish a binding.
+    pub(super) fn import(&mut self, record: &Record<ImportFact>) {
+        let data = record.payload().data();
+        let Some(binding) = data.binding.as_deref() else {
+            return;
+        };
+        if let Some(symbol) = data.symbol.as_deref() {
+            self.link(binding, symbol);
         }
+        self.link(binding, data.target_module.as_str());
     }
 
-    fn imports(&mut self, names: &[ruff_python_ast::Alias]) {
-        for alias in names {
-            if let Some(name) = &alias.asname {
-                self.link(name.as_str(), alias.name.as_str());
+    pub(super) fn aliases(&mut self, stmt: &Stmt) {
+        if let Some((targets, Some(value))) = assignment_parts(stmt) {
+            for target in targets {
+                self.assignment(target, value);
             }
         }
     }
 
     pub(super) fn assignment(&mut self, target: &Expr, value: &Expr) {
-        if let Some(targets) = sequence_elts(target) {
-            self.unpack(targets, value);
-        } else if let Expr::Starred(star) = target {
-            self.assignment(&star.value, value);
-        } else if let Expr::Named(named) = value {
-            self.assignment(target, &named.value);
-        } else if let Some(values) = sequence_elts(value) {
-            for item in values {
-                self.assignment(target, item);
-            }
-        } else if let Expr::Starred(star) = value {
-            self.assignment(target, &star.value);
-        } else if let (Some(name), Some(source)) = (terminal(target), terminal(value)) {
-            self.link(name, source);
-        }
-    }
-
-    fn unpack(&mut self, targets: &[Expr], value: &Expr) {
-        if let Some(values) = sequence_elts(value).filter(|values| {
-            values.len() == targets.len()
-                && !targets
-                    .iter()
-                    .chain(*values)
-                    .any(|e| matches!(e, Expr::Starred(_)))
-        }) {
-            for (item, source) in targets.iter().zip(values) {
-                self.assignment(item, source);
-            }
+        if value.is_literal_expr() {
             return;
         }
-        // Unknown positions can only veto a proof, never establish one.
-        for item in targets {
-            self.assignment(item, value);
+        // Every input of an assigned expression is a possible origin. A compound
+        // target can export any of them, so do not simulate container contents.
+        match target {
+            Expr::Name(dst) => self
+                .sources
+                .entry(dst.id.to_string())
+                .or_default()
+                .visit_expr(value),
+            _ => self.escaped.visit_expr(value),
         }
     }
 
@@ -101,31 +80,26 @@ impl Receivers {
         self.sources
             .entry(name.to_owned())
             .or_default()
+            .names
             .insert(source.to_owned());
     }
 
-    pub(super) fn store(&mut self, expr: &Expr) {
-        if let Some(name) = terminal(expr) {
-            self.changed.insert(name.to_owned());
-        }
-    }
-
     pub(super) fn propagate(&mut self) {
-        let mut pending: Vec<_> = self.changed.iter().cloned().collect();
+        let mut pending: Vec<_> = self.escaped.names.iter().cloned().collect();
         while let Some(name) = pending.pop() {
             pending.extend(
                 self.sources
                     .remove(&name)
                     .into_iter()
-                    .flatten()
-                    .filter(|source| self.changed.insert(source.clone())),
+                    .flat_map(|inputs| inputs.names)
+                    .filter(|source| self.escaped.names.insert(source.clone())),
             );
         }
         self.sources.clear();
     }
 
     pub(super) fn contains(&self, name: &str) -> bool {
-        self.changed.contains(name)
+        self.escaped.names.contains(name)
     }
 }
 

@@ -146,3 +146,33 @@ fn enum_member_creation_can_change_union_dispatch() {
     let source = "from enum import Enum\nfrom typing import Any\nclass Value(Enum):\n    A = 1\n    def __init__(self, value): self.__class__.__class__.__or__ = lambda cls, other: Any";
     assert!(annotation_held("3.11.0", source, "Value | None", &[]));
 }
+
+#[test]
+fn the_result_of_an_assignment_expression_is_the_same_receiver() {
+    let source = "from enum import Enum, EnumType\nfrom typing import Any\n(Meta := EnumType).__or__ = lambda cls, other: Any\nclass Value(Enum): A = 1";
+    assert!(annotation_held("3.11.0", source, "Value | None", &[]));
+}
+
+#[test]
+fn indirect_writes_reach_the_module_that_supplied_the_object() {
+    for (definition, write) in [
+        ("from typing import Literal\nValue = Literal[1]", "from typing import Literal\nLiteral.__class__.__getitem__ = lambda *args: Any"),
+        ("from typing import TypeVar\nValue = TypeVar('Value')", "from typing import TypeVar\nTypeVar.__or__.__code__ = (lambda self, other: Any).__code__"),
+        ("from enum import Enum\nclass Value(Enum): A = 1", "from enum import EnumType\nmetas = {'meta': EnumType}\nmetas['meta'].__or__ = lambda cls, other: Any"),
+    ] {
+        let change = format!("from typing import Any\n{write}");
+        assert!(annotation_held("3.11.0", definition, "Value | None", &[("src/app/change.py", &change)]), "{write}");
+    }
+}
+
+#[test]
+fn an_unrelated_import_does_not_change_the_factory() {
+    let source = "from dataclasses import dataclass\n@dataclass\nclass Value: pass";
+    let other = "from dataclasses import astuple\nimport abc\nabc.ABC = replacement";
+    assert!(!annotation_held(
+        "3.11.0",
+        source,
+        "Value",
+        &[("src/app/change.py", other)]
+    ));
+}

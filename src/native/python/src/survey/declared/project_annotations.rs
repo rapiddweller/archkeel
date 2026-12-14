@@ -29,19 +29,12 @@ pub(in crate::survey) fn annotations(
     sets: (&HashSet<String>, &HashSet<String>),
     ((modules, binders, bounds), written): Files<'_>,
 ) -> (HashSet<String>, Proof) {
-    if !complete
-        || !(10..=13).contains(&minor.number())
-        || shadows.shadows("abc")
-        || writes.can_replace_binding("abc")
-    {
+    if !complete || !(10..=13).contains(&minor.number()) {
         return Default::default();
     }
     let by_module = shapes::imports_by_module(imports);
     let (mut bases, mut proof) =
         standard::verify(minor, targets, shadows, writes, modules, &by_module);
-    if !dataclass::intact(modules, targets, writes, imports, sets) {
-        proof.forms.retain(|_, form| *form != Form::Dataclass);
-    }
     for ((module, binder), bound) in modules.iter().zip(binders).zip(bounds) {
         if written.contains(&module.name) {
             continue;
