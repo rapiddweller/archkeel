@@ -439,6 +439,7 @@ def test_windows_query_bounds_locations_and_scoped_coverage(tmp_path: Path) -> N
 
     # Next cursor continues cleanly without overlap.
     page2 = query(snap, root, "windows", {"limit": 50, "cursor": page1["next_cursor"]})
+    assert page2["total"] == page1["total"]
     assert len(json.dumps(page2).encode()) <= ANSWER_BYTES
     ids1 = {item["window"]["id"] for item in page1["items"]}
     ids2 = {item["window"]["id"] for item in page2["items"]}

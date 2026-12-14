@@ -74,6 +74,8 @@ impl PublishedWindow {
 pub(crate) struct InventoryCoverage {
     pub(crate) count: usize,
     pub(crate) complete: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) class_drafts: Vec<archkeel_eval::ClassDraft>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
@@ -85,6 +87,8 @@ pub(crate) struct RuleWindows {
 #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub(crate) struct PatternCoverage {
     pub(crate) expected: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) delta: Option<archkeel_eval::ClassDelta>,
     pub(crate) accepted: RuleWindows,
 }
 

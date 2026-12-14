@@ -22,7 +22,7 @@ from typing import Any
 
 from core_support import runtime_status, runtime_statuses
 from test_cli_native_python_imports import command, rows
-from test_cli_python_gap_effects import ON_FILES
+from test_cli_python_gap_effects import FILES, ON_FILES
 from test_cli_python_trojan_horse_reach import (
     assert_doors_pass_with_open_windows,
     declaration,
@@ -32,6 +32,7 @@ from test_cli_python_trojan_horse_reach import (
 
 VERSION = "3.20.0"
 MODEL = "src/app/service/model.py"
+PICKLE_MODEL = "import pickle\n" + FILES[MODEL]
 PAGE = "src/app/client/page.py"
 # Pickle bytes that import `app.service.secret` and read `KEY`: a real import through `pickle`.
 BLOB = "b'capp.service.secret\\nKEY\\n.'"
@@ -87,7 +88,7 @@ def test_a_declared_import_that_no_module_reaches_applies(
 ) -> None:
     declared = [pickle_declaration()]
     page = "import app.service.model as model\nVALUE = model.VALUE\n"
-    files = {MODEL: "import pickle\nVALUE = 1\n", PAGE: page}
+    files = {MODEL: PICKLE_MODEL, PAGE: page}
     result = run(tmp_path, files, declared, release_core)
     assert_doors_pass_with_open_windows(result)
 
@@ -117,7 +118,7 @@ def test_a_covers_list_clears_the_exposure_of_the_modules_it_names_and_no_other(
     harmless = "import app.service.model as model\nSIZE = len(model.pickle.dumps(1))\n"
     declared = [pickle_declaration() | {"covers": ["app.client"]}]
     covered = run(
-        tmp_path / "covered", {MODEL: "import pickle\n", PAGE: harmless}, declared, release_core
+        tmp_path / "covered", {MODEL: PICKLE_MODEL, PAGE: harmless}, declared, release_core
     )
     assert not imports_secret(tmp_path / "covered"), "the covered use really loads nothing"
     assert_doors_pass_with_open_windows(covered)
@@ -129,7 +130,7 @@ def test_a_covers_list_clears_the_exposure_of_the_modules_it_names_and_no_other(
     attribute = f"import app.service.model as model\nmodel.pickle.loads({BLOB})\n"
     other = [pickle_declaration() | {"covers": ["app.other"]}]
     root = tmp_path / "uncovered"
-    refused = run(root, {MODEL: "import pickle\n", PAGE: attribute}, other, release_core)
+    refused = run(root, {MODEL: PICKLE_MODEL, PAGE: attribute}, other, release_core)
     assert imports_secret(root)
     assert runtime_status(refused["frame"], "CLIENT-NO-SECRET") != "PASS", refused
     assert "trojan_horse_reach.invalid" in {gap["kind"] for gap in refused["gaps"]}, refused["gaps"]
@@ -168,7 +169,7 @@ def test_a_plain_import_of_the_same_name_elsewhere_is_no_use_of_the_binding(
     other = "src/app/service/other.py"
     first = pickle_declaration()
     second = named(id="D-OTHER", name="pickle", module="app.service.other")
-    files = {MODEL: "import pickle\n", other: "import pickle\nSIZE = 1\n"}
+    files = {MODEL: PICKLE_MODEL, other: "import pickle\nSIZE = 1\n"}
     result = run(tmp_path, files, [first, second], release_core)
 
     assert_doors_pass_with_open_windows(result)
@@ -207,7 +208,7 @@ def test_a_matching_legacy_count_is_refused_with_a_migration_hint(
     assert runtime_status(result["frame"], "WINDOWS-ACCEPTED") == "FAIL", result
 
 
-FORMULA = "def build():\n    return eval('1+1')\n"
+FORMULA = "def build():\n    return eval('1+1')\n" + FILES[MODEL]
 
 
 def evaluated(**fields: Any) -> dict[str, Any]:
@@ -233,7 +234,7 @@ def test_a_statement_hash_survives_an_edit_above_and_a_blank_edit_of_the_site(
     assert_doors_pass_with_open_windows(run(tmp_path / "b", files, declared, release_core))
     above = {MODEL: "# one\n\n\n" + FORMULA}
     assert_doors_pass_with_open_windows(run(tmp_path / "c", above, declared, release_core))
-    spaced = {MODEL: "def build():\n    return eval(  '1+1'  # same\n    )\n"}
+    spaced = {MODEL: FORMULA.replace("eval('1+1')", "eval(  '1+1'  # same\n    )")}
     assert_doors_pass_with_open_windows(run(tmp_path / "d", spaced, declared, release_core))
 
 

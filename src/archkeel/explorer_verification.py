@@ -37,7 +37,7 @@ from .explorer_verification_projection import (
     result_slots,
     target_row,
 )
-from .explorer_window_guidance import PAGE_GUIDANCE, guided
+from .explorer_window_guidance import PAGE_GUIDANCE, class_page, guided, window_location_ids
 
 _BIG_ROW = ANSWER_BYTES // 4
 
@@ -227,24 +227,6 @@ def read_verification(
     return bounded(candidate)
 
 
-def _window_location_ids(value: object, valid: Mapping[str, object], found: set[str]) -> None:
-    """Collect every location id referenced by evidence or locations fields inside one window."""
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if key in {"evidence", "evidence_ids", "locations"}:
-                if isinstance(item, str) and item in valid:
-                    found.add(item)
-                elif isinstance(item, list):
-                    for entry in item:
-                        if isinstance(entry, str) and entry in valid:
-                            found.add(entry)
-            elif isinstance(item, (dict, list)):
-                _window_location_ids(item, valid, found)
-    elif isinstance(value, list):
-        for item in value:
-            _window_location_ids(item, valid, found)
-
-
 def _compact_scoped_coverage(raw: object, page_ids: set[str]) -> list[Row]:
     """Summarize scoped coverage without unbounded file lists or source observations."""
     entries: list[Row] = []
@@ -311,6 +293,11 @@ def read_windows(
     limit = _number(args, "limit", 50, 200)
     require_component(db, component)
     require_window_cursor(cursor)
+    freshness = snapshot_freshness(db, root, current, digests)
+    if args.get("draft_own_state") is True:
+        render, remaining = class_page(document, component, cursor, result | freshness)
+        return bounded(_shrink_to_budget(render, min(limit, remaining)))
+    total = 0
     matches: list[tuple[str, Row]] = []
     for rule, windows in record_object(document.get("windows", {})).items():
         for window in _records(windows):
@@ -318,13 +305,13 @@ def read_windows(
             if not component or (
                 assignment.get("kind") == "assigned" and assignment.get("component_id") == component
             ):
+                total += 1
                 key = json.dumps([rule, _text(window, "id")], separators=(",", ":"))
                 if key > cursor:
                     matches.append((key, {"rule": rule, "window": window}))
     matches.sort(key=lambda item: item[0])
     all_locations = record_object(document.get("locations", {}))
     all_gaps = list(_records(document.get("collection_gaps")))
-    freshness = snapshot_freshness(db, root, current, digests)
 
     def build_page(shown: int) -> Row:
         page_items = guided([item for _, item in matches[:shown]], document)
@@ -336,7 +323,7 @@ def read_windows(
         }
         loc_ids: set[str] = set()
         for item in page_items:
-            _window_location_ids(item, all_locations, loc_ids)
+            window_location_ids(item, all_locations, loc_ids)
         page_locations = {key: all_locations[key] for key in sorted(loc_ids)}
         page_gaps = [gap for gap in all_gaps if gap.get("id") in page_ids]
         cut = shown < len(matches)
@@ -353,7 +340,7 @@ def read_windows(
                 "rust_indirect_calls": _bound_aux(
                     document.get("rust_indirect_calls"), page_ids, ANSWER_BYTES // 4
                 ),
-                "total": len(matches),
+                "total": total,
                 "truncated": cut,
                 "next_cursor": matches[shown - 1][0] if cut and shown else None,
             }

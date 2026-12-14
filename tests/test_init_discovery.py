@@ -91,7 +91,8 @@ def _repo(root: Path, crates: tuple[str, ...] = ("core", "eval", "orphan")) -> P
             f'[package]\nname = "archkeel-{name}"\nversion = "0.0.0"\nedition = "2021"\n'
         )
     for path, _ in MODULES.values():
-        if path.startswith("native/") and path.split("/")[1] in crates:
+        if not path.startswith("native/") or path.split("/")[1] in crates:
+            (root / path).parent.mkdir(exist_ok=True)
             (root / path).write_text(f"// {path}\n")
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     return root
@@ -387,6 +388,16 @@ def test_a_snapshot_that_does_not_match_the_tree_is_refused_by_name(tmp_path: Pa
     path = _snapshot(repo, [], [])
     (repo / "native/core/src/lib.rs").write_text("// changed\n")
     with pytest.raises(SnapshotRefused, match="does not match the tree.*differ"):
+        derive(path, repo)
+
+
+def test_a_module_without_a_digest_cannot_prove_freshness(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    path = _snapshot(repo, [], [])
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE location SET digest=NULL WHERE path='native/core/src/lib.rs'")
+    (repo / "native/core/src/lib.rs").write_text("// changed\n")
+    with pytest.raises(SnapshotRefused, match="native/core/src/lib.rs"):
         derive(path, repo)
 
 

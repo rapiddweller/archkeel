@@ -1712,7 +1712,7 @@
       ]
     },
     "WindowPattern": {
-      "description": "One reviewed decision for an individual operation.",
+      "description": "One reviewed decision.",
       "type": "object",
       "properties": {
         "id": {
@@ -1728,8 +1728,8 @@
           "$ref": "#/$defs/WindowKind"
         },
         "site": {
-          "description": "The one reviewed operation.",
-          "$ref": "#/$defs/ReviewedSite"
+          "description": "The reviewed operation or class.",
+          "$ref": "#/$defs/ReviewScope"
         },
         "decided_by": {
           "description": "The role that made the decision.",
@@ -1812,6 +1812,19 @@
           "description": "An outside TypeScript script that writes globals.",
           "type": "string",
           "const": "typescript_outside_script"
+        }
+      ]
+    },
+    "ReviewScope": {
+      "description": "One operation or the complete set of operations of a measured class.",
+      "anyOf": [
+        {
+          "description": "One exact operation (AD-2648).",
+          "$ref": "#/$defs/ReviewedSite"
+        },
+        {
+          "description": "Every operation of this class in one component.",
+          "$ref": "#/$defs/WindowClass"
         }
       ]
     },
@@ -1905,6 +1918,56 @@
             "python_writer"
           ],
           "additionalProperties": false
+        }
+      ]
+    },
+    "WindowClass": {
+      "description": "The complete sorted witnesses, never a selector for future operations.",
+      "type": "object",
+      "properties": {
+        "component": {
+          "description": "The exact owner in the confirmed model.",
+          "type": "string"
+        },
+        "cause": {
+          "description": "The reason the collector withheld proof.",
+          "$ref": "#/$defs/WindowCause"
+        },
+        "sites": {
+          "description": "Every member in canonical order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewedSite"
+          }
+        },
+        "excluded": {
+          "description": "Ambiguous anchors with their path, caller and witness, once per excluded site.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewedSite"
+          }
+        },
+        "set_digest": {
+          "description": "The digest of the covered and excluded witnesses.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "cause",
+        "sites",
+        "excluded",
+        "set_digest"
+      ]
+    },
+    "WindowCause": {
+      "description": "The collector cause eligible for a finite review.",
+      "oneOf": [
+        {
+          "description": "An escaped write on an unproved method receiver.",
+          "type": "string",
+          "const": "own_state_not_proven"
         }
       ]
     },

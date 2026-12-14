@@ -137,7 +137,7 @@ fn a_covered_write_does_not_hide_another_write_to_the_same_module() {
                 id: id.to_owned(),
                 span: Some(span),
                 operation: None,
-                detail: None,
+                own_state_reason: None,
             },
             RouteWithheld::EscapedWrite,
             vec!["app.lib".to_owned()],

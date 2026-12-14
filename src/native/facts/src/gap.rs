@@ -20,6 +20,7 @@ impl GapData {
     /// The data of a gap with a reason and a module, and no other field.
     pub fn at(reason: &str, module: &str) -> Self {
         Self {
+            own_state_write: false,
             runtime_site: None,
             runtime_site_kind: None,
             code: None,

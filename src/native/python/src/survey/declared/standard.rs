@@ -12,16 +12,15 @@ use archkeel_facts::type_shape::Binding;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Operator, Stmt, StmtClassDef};
-use ruff_text_size::Ranged;
 
+use super::kind;
 use super::shape_names::{Hidden, Names};
-use super::{dataclass, kind, shapes};
 use crate::module::{first_part, Module};
-use crate::survey::class_writes::{future_annotations, ClassWrites};
-use crate::survey::{binders::Binders, bound::Bound, hazards_split::RootShadows};
+use crate::survey::class_writes::ClassWrites;
+use crate::survey::hazards_split::RootShadows;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Form {
+pub(super) enum Form {
     Base,
     Protocol,
     Enum,
@@ -37,99 +36,46 @@ enum Form {
     Generic,
 }
 
-// CPython 3.10–3.13. Check the named object, its module and all additional dependencies.
-const ENUM: &[&str] = &["Enum", "EnumMeta", "EnumType"];
-const TYPED_DICT: &[&str] = &[
-    "_TypedDictMeta",
-    "_TypedDict",
-    "_type_check",
-    "_type_convert",
-];
-const TYPING_UNION: &[&str] = &[
-    "Union",
-    "_SpecialForm",
-    "_UnionGenericAlias",
-    "_GenericAlias",
-];
-const TYPE_VAR: &[&str] = &[
-    "_BoundVarianceMixin",
-    "_Final",
-    "_type_check",
-    "_type_convert",
-];
+// CPython 3.10–3.13. Only public forms and their implementation modules.
+// A changed import from a module invalidates the whole family of operations.
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
-    ("abc", "ABC", 10, Form::Base, &["ABCMeta"]),
-    (
-        "typing",
-        "Protocol",
-        10,
-        Form::Protocol,
-        &[
-            "ABCMeta",
-            "_ProtocolMeta",
-            "Generic",
-            "_GenericAlias",
-            "_generic_class_getitem",
-        ],
-    ),
+    ("abc", "ABC", 10, Form::Base, &[]),
+    ("typing", "Protocol", 10, Form::Protocol, &["abc"]),
     (
         "dataclasses",
         "dataclass",
         10,
         Form::Dataclass,
-        &["_process_class", "_add_slots", "__code__", "type"],
+        &["builtins"],
     ),
-    ("enum", "Enum", 10, Form::Enum, ENUM),
-    ("enum", "StrEnum", 11, Form::Enum, ENUM),
-    ("enum", "IntEnum", 10, Form::Enum, ENUM),
-    ("enum", "unique", 10, Form::Unique, &["__code__"]),
-    ("typing", "TypedDict", 10, Form::TypedDict, TYPED_DICT),
+    ("enum", "Enum", 10, Form::Enum, &[]),
+    ("enum", "StrEnum", 11, Form::Enum, &[]),
+    ("enum", "IntEnum", 10, Form::Enum, &[]),
+    ("enum", "unique", 10, Form::Unique, &[]),
+    ("typing", "TypedDict", 10, Form::TypedDict, &[]),
     (
         "typing",
         "runtime_checkable",
         10,
         Form::RuntimeCheckable,
-        &["Protocol", "_ProtocolMeta", "ABCMeta", "__code__"],
+        &["abc"],
     ),
-    ("typing", "TypeVar", 10, Form::TypeVar, TYPE_VAR),
-    (
-        "typing",
-        "Literal",
-        10,
-        Form::Literal,
-        &[
-            "_LiteralSpecialForm",
-            "_LiteralGenericAlias",
-            "_flatten_literal_params",
-            "_value_and_type_iter",
-        ],
-    ),
-    (
-        "typing",
-        "Annotated",
-        10,
-        Form::Annotated,
-        &["_AnnotatedAlias", "_type_check", "_type_convert"],
-    ),
+    ("typing", "TypeVar", 10, Form::TypeVar, &[]),
+    ("typing", "Literal", 10, Form::Literal, &[]),
+    ("typing", "Annotated", 10, Form::Annotated, &[]),
     (
         "typing",
         "Callable",
         10,
         Form::Callable,
-        &[
-            "_CallableType",
-            "_type_check",
-            "_type_convert",
-            "_CallableGenericAlias",
-            "ABCMeta",
-        ],
+        &["abc", "collections.abc", "_collections_abc"],
     ),
     (
         "collections.abc",
         "Callable",
         10,
         Form::Callable,
-        &["_CallableGenericAlias", "ABCMeta", "_collections_abc"],
+        &["abc", "_collections_abc"],
     ),
     (
         "decimal",
@@ -139,15 +85,9 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         &["_decimal", "_pydecimal"],
     ),
     ("contextvars", "Token", 10, Form::Generic, &["_contextvars"]),
-    ("pathlib", "Path", 10, Form::Leaf, &["PurePath", "PathBase"]),
+    ("pathlib", "Path", 10, Form::Leaf, &[]),
     ("os", "stat_result", 10, Form::Leaf, &["posix", "nt"]),
-    (
-        "os",
-        "PathLike",
-        10,
-        Form::Generic,
-        &["GenericAlias", "ABCMeta", "ABC"],
-    ),
+    ("os", "PathLike", 10, Form::Generic, &["abc", "types"]),
     ("logging", "Logger", 10, Form::Leaf, &[]),
     ("logging", "LogRecord", 10, Form::Leaf, &[]),
 ];
@@ -155,8 +95,8 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
 #[derive(Default)]
 pub(in crate::survey) struct Proof {
     invalidated: HashSet<String>,
-    forms: HashMap<String, Form>,
-    leaves: HashSet<String>,
+    pub(super) forms: HashMap<String, Form>,
+    pub(super) leaves: HashSet<String>,
 }
 
 impl Proof {
@@ -171,11 +111,6 @@ impl Proof {
                     || matches!(self.forms.get(target), Some(Form::Leaf)))
     }
 }
-
-type Files<'a> = (
-    (&'a [Module], &'a [Binders], &'a [Bound]),
-    &'a HashSet<String>,
-);
 
 // Passing the module itself to another function exposes all of its bindings.
 struct Exposure<'a> {
@@ -233,49 +168,33 @@ fn verified_modules(
     verified
 }
 
-pub(in crate::survey) fn standard(
+pub(super) fn verify(
     minor: PyMinor,
     targets: &[Target],
-    (shadows, writes, complete): (&RootShadows, &ClassWrites, bool),
-    imports: &[Record<ImportFact>],
-    sets: (&HashSet<String>, &HashSet<String>),
-    ((modules, binders, bounds), written): Files<'_>,
+    shadows: &RootShadows,
+    writes: &ClassWrites,
+    modules: &[Module],
+    by_module: &HashMap<&str, Vec<&Record<ImportFact>>>,
 ) -> (HashSet<String>, Proof) {
     let mut bases = HashSet::new();
     let mut proof = Proof::default();
-    if !complete
-        || !(10..=13).contains(&minor.number())
-        || shadows.shadows("abc")
-        || writes.can_replace_binding("abc")
-    {
-        return (bases, proof);
-    }
     let roots: HashSet<_> = modules.iter().map(|m| first_part(&m.name)).collect();
     let stable = |name: &str| {
         !writes.can_replace_binding(name) && !shadows.shadows(name) && !roots.contains(name)
     };
-    let by_module = shapes::imports_by_module(imports);
-    let verified = verified_modules(modules, &by_module, targets);
+    let verified = verified_modules(modules, by_module, targets);
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
-        let union = module == "typing"
-            && matches!(
-                form,
-                Form::TypeVar | Form::Callable | Form::Annotated | Form::Literal
-            );
-        let mut inputs = dependencies
-            .iter()
-            .chain(TYPING_UNION.iter().filter(|_| union));
         if writes.mutates(module)
             || writes.mutates(name)
-            || inputs.clone().any(|dep| writes.mutates(dep))
+            || dependencies.iter().any(|dep| writes.mutates(dep))
         {
             proof.invalidated.insert(target);
             continue;
         }
         if minor.number() < since
             || !stable(first_part(module))
-            || !inputs.all(|dep| stable(dep))
+            || !dependencies.iter().all(|dep| stable(first_part(dep)))
             || !verified.contains(module)
         {
             continue;
@@ -284,22 +203,6 @@ pub(in crate::survey) fn standard(
             bases.insert(target.clone());
         }
         proof.forms.insert(target, form);
-    }
-    if !dataclass::intact(modules, targets, writes, imports, sets) {
-        proof.forms.retain(|_, form| *form != Form::Dataclass);
-    }
-    for ((module, binder), bound) in modules.iter().zip(binders).zip(bounds) {
-        if written.contains(&module.name) {
-            continue;
-        }
-        let names = shapes::module_names(module, binder, bound, &by_module, sets);
-        let reader = Reader {
-            names: &names,
-            proof: &proof,
-            writes,
-        };
-        let found = reader.definitions(module, bound, &mut bases);
-        proof.leaves.extend(found);
     }
     (bases, proof)
 }
@@ -311,45 +214,6 @@ pub(super) struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn definitions(
-        &self,
-        module: &Module,
-        bound: &Bound,
-        bases: &mut HashSet<String>,
-    ) -> Vec<String> {
-        let mut found = Vec::new();
-        let deferred = future_annotations(&module.tree);
-        for (name, target) in self.names.imported_names() {
-            if matches!(
-                self.proof.forms.get(target),
-                Some(Form::Leaf | Form::Generic)
-            ) && !self.writes.can_replace_binding(name)
-            {
-                found.push(format!("{}.{name}", module.name));
-            }
-        }
-        for stmt in &module.tree.body {
-            let name = match stmt {
-                Stmt::ClassDef(node)
-                    if bound.sole(node.name.as_str(), stmt.start())
-                        && !self.writes.can_replace_binding(node.name.as_str())
-                        && dataclass::proven(node, deferred, self) =>
-                {
-                    bases.insert(format!("{}.{}", module.name, node.name));
-                    continue;
-                }
-                _ => self.definition(stmt, deferred),
-            };
-            let Some(name) = name else {
-                continue;
-            };
-            if bound.sole(name, stmt.start()) && !self.writes.can_replace_binding(name) {
-                found.push(format!("{}.{name}", module.name));
-            }
-        }
-        found
-    }
-
     pub(super) fn dataclass(&self, expr: &Expr) -> bool {
         self.form(expr) == Some(Form::Dataclass)
     }
@@ -360,7 +224,7 @@ impl Reader<'_> {
         self.proof.forms.get(&target).copied()
     }
 
-    fn definition<'a>(&self, stmt: &'a Stmt, deferred: bool) -> Option<&'a str> {
+    pub(super) fn definition<'a>(&self, stmt: &'a Stmt, deferred: bool) -> Option<&'a str> {
         let (target, value) = match stmt {
             Stmt::ClassDef(node) if self.class(node, deferred) => return Some(node.name.as_str()),
             Stmt::Assign(node) => {
@@ -414,7 +278,8 @@ impl Reader<'_> {
                     matches!(s, Stmt::Pass(_))
                         || matches!(s, Stmt::Expr(e) if matches!(&*e.value, Expr::StringLiteral(_)))
                         || matches!(s, Stmt::Assign(a) if matches!(a.targets.as_slice(), [Expr::Name(_)]) && a.value.is_literal_expr())
-                        || matches!(s, Stmt::FunctionDef(f) if self.method(f,deferred))
+                        // Enum builds its members immediately and can invoke special methods.
+                        || matches!(s, Stmt::FunctionDef(f) if !f.name.starts_with("__") && self.method(f, deferred))
                 }),
             Some(Form::Protocol) => args.keywords.is_empty() && decorator(Form::RuntimeCheckable)
                 && node.body.iter().all(|s| matches!(s, Stmt::Pass(_))
@@ -458,7 +323,7 @@ impl Reader<'_> {
         match expr {
             Expr::Name(_) | Expr::Attribute(_) => {
                 match self.names.binding(expr, &Hidden::default()) {
-                    Binding::Builtin { target } => !self.writes.can_replace_binding(&target),
+                    Binding::Builtin { target } => !self.writes.mutates(&target),
                     Binding::Imported { target } => matches!(
                         self.proof.forms.get(&target),
                         Some(Form::Leaf | Form::Generic)
@@ -492,7 +357,7 @@ impl Reader<'_> {
             _ => {
                 matches!(self.names.binding(head, &Hidden::default()), Binding::Builtin {target}
                 if matches!(target.as_str(), "list" | "tuple" | "dict" | "set" | "frozenset" | "type")
-                    && !self.writes.can_replace_binding(&target))
+                    && !self.writes.mutates(&target))
                     && args.iter().all(|arg| self.value(arg))
             }
         }

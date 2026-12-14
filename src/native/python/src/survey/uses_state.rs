@@ -43,14 +43,14 @@ pub(super) struct Site {
     pub(super) span: Option<std::ops::Range<usize>>,
     pub(super) operation: Option<statement::AnchoredStatement>,
     /// What the site says about itself, when it is not a change of a module namespace.
-    pub(super) detail: Option<String>,
+    pub(super) own_state_reason: Option<String>,
 }
 
 pub(super) struct Affected {
     span: Option<std::ops::Range<usize>>,
     targets: BTreeSet<String>,
     pub(super) operation: Option<statement::AnchoredStatement>,
-    detail: Option<String>,
+    own_state_reason: Option<String>,
 }
 
 impl Escapes {
@@ -69,7 +69,7 @@ impl Escapes {
                 span: site.span,
                 targets: BTreeSet::new(),
                 operation: site.operation,
-                detail: site.detail,
+                own_state_reason: site.own_state_reason,
             });
         found.targets.extend(affected);
     }
@@ -88,7 +88,7 @@ impl Escapes {
                     span,
                     targets,
                     operation,
-                    detail,
+                    own_state_reason,
                 } = affected;
                 let enclosed = span.is_some_and(|span| {
                     covered
@@ -105,7 +105,9 @@ impl Escapes {
                 }
                 let (_, mut gap) = targets::site_gap(
                     kind.as_str(),
-                    detail.as_deref().unwrap_or("module namespace can change"),
+                    own_state_reason
+                        .as_deref()
+                        .unwrap_or("module namespace can change"),
                     &source,
                     &id,
                 );
@@ -131,6 +133,10 @@ impl Escapes {
                     data.runtime_site_kind = site.as_ref().map(|_| site_kind);
                     data.runtime_site = site;
                 }
+                data.own_state_write = own_state_reason.is_some()
+                    && kind == RouteWithheld::EscapedWrite
+                    && targets.is_empty()
+                    && outside_caller.is_none();
                 data.runtime_hazard = data.runtime_site.is_some();
                 data.window_inventory_incomplete = data.runtime_site.is_none();
                 data.effect = Some(

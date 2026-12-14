@@ -55,6 +55,12 @@ EDIT_FIELDS: Final[dict[str, tuple[_Field, ...]]] = {
     "add_grant": (_COMPONENT, _GRANT),
     "set_grant": (_COMPONENT, _GRANT),
     "remove_grant": (_COMPONENT, _Field("provider", "Slug")),
+    "add_window_class": (
+        _Field("id", "NodeDocumentItemId"),
+        _Field("premise_id", "NodeDocumentItemId"),
+        _Field("rationale", "Text"),
+        _Field("site", "NodeDocumentWindowClass"),
+    ),
     "add_rule": (_RULE,),
     "set_rule": (_RULE,),
     "remove_rule": (_Field("id", "NodeDocumentItemId"),),
@@ -170,3 +176,11 @@ def contract_edit_schema(op: str) -> _Schema:
                     used[name] = definitions[name]
                     pending.append(used[name])
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", **request, "$defs": used}
+
+
+class EditInput:
+    """Describe the wire schema without intercepting the Writer's structured refusals."""
+
+    @classmethod
+    def __get_pydantic_json_schema__(cls, _schema: object, _handler: object) -> _Schema:
+        return edit_input_schema()

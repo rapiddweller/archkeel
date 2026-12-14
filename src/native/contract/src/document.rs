@@ -35,6 +35,40 @@ record!(
     }
 );
 
+impl Contract {
+    /// True when the contract author selected a conformity rule.
+    pub fn declares_conformity(&self) -> bool {
+        self.rules
+            .iter()
+            .any(|rule| matches!(rule, Rule::SignatureConformity(_)))
+    }
+
+    /// True when the scan needs symbols to check a rule or an active declaration.
+    pub fn needs_conformity(&self) -> bool {
+        self.declares_conformity()
+            || self
+                .declared_constants
+                .iter()
+                .any(|item| item.lifecycle.is_none())
+    }
+
+    /// The built-in declaration check. An authored rule supplies its own identity instead.
+    pub fn default_conformity(&self) -> Option<Rule> {
+        use crate::model::{DecidedBy, ItemId, RuleHead, SignatureConformity};
+        if self.declares_conformity() || !self.needs_conformity() {
+            return None;
+        }
+        Some(Rule::SignatureConformity(SignatureConformity {
+            head: RuleHead {
+                id: ItemId(crate::fixed_runtime_load::S8_POLICY.to_owned()),
+                rationale: "Check active declarations against measured source.".to_owned(),
+                provenance: Vec::new(),
+                decided_by: DecidedBy::Architect,
+            },
+        }))
+    }
+}
+
 /// The contract ID of a named premise, if the contract declares it.
 pub fn declared_premise_id(contract: &Contract, name: PremiseName) -> Option<&str> {
     contract

@@ -170,7 +170,9 @@ pub use violation::{
     ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
     Violation,
 };
-pub use window_approval::{ApprovalRejection, RejectedApproval, WindowApprovals};
+pub use window_approval::{
+    ApprovalRejection, ClassDelta, ClassDraft, RejectedApproval, WindowApprovals,
+};
 pub use window_effects::rule_window_kinds;
 
 /// The outcome of each rule of the contract of the model, in contract order. The rules and the
@@ -183,7 +185,7 @@ pub(crate) fn evaluate(model: &Model, hold: Option<&Reason>) -> Vec<Outcome> {
         model,
         hold,
         None,
-        &WindowApprovals::decide(model, None),
+        &WindowApprovals::decide(model, None, false),
         &proof::Scope::of(model),
     )
 }
@@ -224,10 +226,12 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
     let mut approvals = BTreeMap::new();
     let mut coverage = BTreeMap::new();
     let mut derived = model.map(|model| (model, proof::Scope::of(model)));
-    if let Ok(model) = model {
+    let mut inventory_holds = Vec::new();
+    if let Ok((model, scope)) = &derived {
+        inventory_holds = builtin::inventory_holds(model, scope, test_scope);
         approvals.insert(
             model.serial(),
-            WindowApprovals::decide(model, window_reviews),
+            WindowApprovals::decide(model, window_reviews, inventory_holds.is_empty()),
         );
     }
     let no_approvals = WindowApprovals::default();
@@ -238,7 +242,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
     let scoped = derived.as_ref().map_err(|reason| *reason);
     let builtins = fixed.map(|rule| {
         (
-            builtin::windows_accepted(scoped, rule, test_scope, root),
+            builtin::windows_accepted(scoped, rule, test_scope, root, inventory_holds),
             builtin::fixed_runtime_load(scoped, rule, test_scope, root),
         )
     });

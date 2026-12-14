@@ -141,7 +141,7 @@ impl Usable {
             .collect();
         let published = kinds.contains(&RuleKind::UnusedPublic);
         let interface = kinds.contains(&RuleKind::InterfaceBoundary);
-        let signatures = kinds.contains(&RuleKind::SignatureConformity);
+        let signatures = self.root.needs_conformity();
         let requires = kinds.contains(&RuleKind::CompleteRequires);
         let grant_uses = requires
             && (self.root.components().iter().any(|component| {
