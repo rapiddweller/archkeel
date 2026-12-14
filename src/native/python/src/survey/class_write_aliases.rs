@@ -60,6 +60,8 @@ impl Receivers {
             return;
         }
         match stmt {
+            // In-place operations can export the operand through an existing alias.
+            Stmt::AugAssign(node) => self.escaped.visit_expr(&node.value),
             Stmt::For(node) => self.assignment(&node.target, &node.iter),
             Stmt::With(node) => node.items.iter().for_each(|item| {
                 if let Some(target) = &item.optional_vars {

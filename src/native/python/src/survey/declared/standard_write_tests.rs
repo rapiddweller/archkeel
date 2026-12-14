@@ -14,6 +14,8 @@ fn unpacked_receivers_and_replaced_typing_helpers_keep_the_hold() {
         "def provider(): return EnumType\nMeta = provider()",
         "Meta = (Alias := EnumType)",
         "Meta, = (EnumType,)",
+        "items = []\nalias = items\nalias += [EnumType]\nMeta = items[0]",
+        "def provider(): yield EnumType\nfor Meta in provider(): pass",
         "[[Meta]] = [(EnumType,)]",
         "pair = (EnumType, int)\nMeta, *_ = pair",
     ] {
