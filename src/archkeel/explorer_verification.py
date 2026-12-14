@@ -10,6 +10,7 @@ import sqlite3
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from heapq import nsmallest
 from pathlib import Path
 from threading import Lock
 from typing import Any, cast
@@ -284,14 +285,25 @@ def read_windows(
     digests: Mapping[str, str] | None = None,
 ) -> Row:
     """Serve one byte-bounded page of published windows with only page-referenced locations."""
-    document = record_object(json.loads(db.execute("SELECT document FROM frame").fetchone()[0]))
     component = _text(args, "component", "")
     cursor = _text(args, "cursor", "")
     limit = _number(args, "limit", 50, 200)
     require_component(db, component)
     require_window_cursor(cursor)
+    draft = args.get("draft_own_state") is True
+    stored = db.execute(
+        """SELECT (SELECT json_group_object(key,value) FROM json_each(document)
+                   WHERE key='windows' OR CASE WHEN ? THEN key='window_inventory'
+                   ELSE key IN ('rules','rule_windows','locations','collection_gaps',
+                                'coverage','premises','rust_indirect_calls') END)
+           FROM frame WHERE json_type(document)='object'""",
+        (draft,),
+    ).fetchone()
+    if stored is None:
+        raise ValueError("missing window frame")
+    document = record_object(json.loads(stored[0]))
     freshness = snapshot_freshness(db, root, current, digests)
-    if args.get("draft_own_state") is True:
+    if draft:
         render, remaining = class_page(document, component, cursor, result | freshness)
         return bounded(_shrink_to_budget(render, min(limit, remaining)))
     total = 0
@@ -306,12 +318,13 @@ def read_windows(
                 key = json.dumps([rule, _text(window, "id")], separators=(",", ":"))
                 if key > cursor:
                     matches.append((key, {"rule": rule, "window": window}))
-    matches.sort(key=lambda item: item[0])
+    candidates = nsmallest(limit, matches, key=lambda item: item[0])
+    prepared = guided([item for _, item in candidates], document)
     all_locations = record_object(document.get("locations", {}))
     all_gaps = list(_records(document.get("collection_gaps")))
 
     def build_page(shown: int) -> Row:
-        page_items = guided([item for _, item in matches[:shown]], document)
+        page_items = prepared[:shown]
         page_ids = {
             win_id
             for item in page_items
@@ -339,12 +352,12 @@ def read_windows(
                 ),
                 "total": total,
                 "truncated": cut,
-                "next_cursor": matches[shown - 1][0] if cut and shown else None,
+                "next_cursor": candidates[shown - 1][0] if cut and shown else None,
             }
             | freshness
         )
 
-    return _shrink_to_budget(build_page, min(limit, len(matches)))
+    return _shrink_to_budget(build_page, len(candidates))
 
 
 def _shrink_to_budget(render: Callable[[int], Row], start_shown: int) -> Row:

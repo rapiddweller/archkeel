@@ -10,6 +10,7 @@ from pathlib import Path
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_records import ContractRevision, frame_revision
+from archkeel.explorer_verification import read_windows
 
 TOPOLOGY = {"version": 1, "components": [], "modules": [], "edges": []}
 HEAD = "a" * 40
@@ -30,6 +31,27 @@ def test_verdict_reads_the_revision_without_transferring_the_findings() -> None:
     db.row_factory = measure
     assert frame_revision(db) == ("r" * 64, HEAD)
     assert sum(sizes) < 1000
+    db.close()
+
+
+def test_windows_skip_unrelated_frame_data_and_keep_cursor_order(tmp_path: Path) -> None:
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+    windows = [{"id": name, "component": {}, "cause": "runtime"} for name in ("z", "a", "m")]
+    document = {"windows": {"W": windows}, "verification": {"findings": ["x" * 100_000]}}
+    db.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
+    sizes: list[int] = []
+
+    def measure(_cursor: sqlite3.Cursor, row: tuple) -> tuple:
+        sizes.append(len(json.dumps(row)))
+        return row
+
+    db.row_factory = measure
+    first = read_windows(db, tmp_path, {"limit": 2}, {}, None)
+    last = read_windows(db, tmp_path, {"cursor": first["next_cursor"]}, {}, None)
+    assert [item["window"]["id"] for item in first["items"] + last["items"]] == ["a", "m", "z"]
+    assert first["total"] == last["total"] == 3 and last["next_cursor"] is None
+    assert sum(sizes) < 2000
     db.close()
 
 
