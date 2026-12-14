@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { fetchAtlas, type AtlasData, type AtlasModule } from "../api/studio-api.js";
 import { groupsFor, type Group, type Layer } from "./chart.js";
 import { CodeFingerprint } from "./CodeFingerprint.js";
@@ -13,6 +13,9 @@ const titles = {
   Currents: "Import Currents", Skyline: "Code Skyline", Fingerprint: "Code Fingerprint", Strata: "Architectural Strata",
 };
 const count = (n: number | null, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+// A repository path breaks after a slash, not inside a file name.
+const pathText = (path: string) => path.split("/").map((part, index, parts) =>
+  <Fragment key={index}>{part}{index < parts.length - 1 && <>/<wbr /></>}</Fragment>);
 
 function useAtlas(snapshot: string) {
   const [result, setResult] = useState<AtlasData | string>();
@@ -105,6 +108,7 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
         <footer>{currents ? <>
           Node size and line width show import counts
           <span className="atlas-pass">● Inbound</span><span className="atlas-accent">● Outbound</span>
+          <span>↻ Internal</span>
         </> : strata ? <>
           {missing === data.modules.length ? "Flat outlines · no file sizes in snapshot" : "Height = physical lines"} · Deck order is for display
           <span className="atlas-pass">┃ Cross-deck imports</span>
@@ -143,13 +147,17 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
               })}
             </section>;
           })}
+          {focus.internal.length > 0 && <section>
+            <h3>Internal · {count(focus.internal.reduce((n, r) => n + r.count, 0), "import")}</h3>
+            <p>Imports between modules of {focus.label}. They are not inbound or outbound.</p>
+          </section>}
         </> : <>
           <h2>{focus.label}</h2>
           <p>{count(focus.files.length, "owned module")}</p>
           {verified && <p>{count(focus.files.reduce((n, m) => n + m.window_violations, 0), "window")} · {count(focus.files.reduce((n, m) => n + m.gap_count, 0), "gap")}</p>}
           {file && <section>
             <h3>Selected module</h3>
-            <code>{file.path}</code>
+            <code>{pathText(file.path)}</code>
             <p className={(file.physical_lines ?? 0) > 500 ? "atlas-accent" : ""}>
               {file.physical_lines === null ? "Size unmeasured" : `${file.physical_lines} physical lines`}</p>
             {verified && <>
@@ -159,7 +167,7 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
           </section>}
           <h3>{focus.files[0]?.physical_lines == null ? "Modules" : "Largest files first"}</h3>
           {focus.files.map(m => <button key={m.id} aria-pressed={file === m} onClick={() => select(m)}>
-            {m.path}<b>{m.physical_lines ?? "—"}</b>
+            <span>{pathText(m.path)}</span><b>{m.physical_lines ?? "—"}</b>
           </button>)}
         </>}
       </aside>}

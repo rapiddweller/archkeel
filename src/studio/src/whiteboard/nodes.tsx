@@ -130,7 +130,7 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
         className={`ak-wb-compartment${isOperation(item) || item.annotation !== undefined ? " ak-wb-signature" : ""}`}>
         {details.join(" · ")}
         {!!names?.length && <span className="ak-public-preview">
-          {names.map(name => <code key={name.identity} title={name.display_name}>{name.display_name}</code>)}
+          {names.map(name => <code key={name.identity} title={name.display_name}><bdi>{name.display_name}</bdi></code>)}
         </span>}
       </span>}
     </button>
