@@ -63,7 +63,7 @@ const PREMISE: &str = "Code outside the scan roots, including test code, hands i
 /// The assumption of a run that reports a forbidden `Any` annotation (AD-880): the name `Any` was
 /// proven to be the one of the standard module `typing`, and code outside the scan roots (a test
 /// file, a name built at run time, the interpreter itself) leaves that module unchanged.
-const TYPING_PREMISE: &str = "Code outside the scan roots, including test code, hands in no module object of the scan and writes no binding of a module or class of the scan. The Python module typing is the one of the standard library, and code outside the scan roots leaves typing.Any unchanged.";
+const TYPING_PREMISE: &str = " The Python module typing is the one of the standard library, and code outside the scan roots leaves typing.Any unchanged.";
 
 /// Whether this path identifies a Python test source candidate.
 pub fn is_test_source(path: &str) -> bool {
@@ -101,9 +101,10 @@ pub fn typed_reply_with_navigation(
         interface_boundary: LimitSupport::Supported,
         publication_surface: LimitSupport::Unsupported,
     });
-    let premise = if any { TYPING_PREMISE } else { PREMISE };
+    let typing = if any { TYPING_PREMISE } else { "" };
     reply.collection_mut().scope_premise = Some(format!(
-        "{premise} A namespace package receives no portion from outside the configured import roots. No code outside the scan roots rewrites a scanned source file."
+        "{PREMISE}{typing} A namespace package receives no portion from outside the configured import roots. No code outside the scan roots rewrites a scanned source file. \
+         Written annotations are type contracts. Scanned code does not modify standard library or third-party library objects at runtime."
     ));
     Ok((reply, navigation_coverage))
 }
