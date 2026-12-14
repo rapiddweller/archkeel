@@ -15,10 +15,11 @@ use archkeel_facts::nested::AttributeDeclaration;
 use archkeel_facts::vocab::MethodKind;
 use std::collections::HashSet;
 
-use ruff_python_ast::{Expr, Number, Stmt, StmtClassDef, StmtFunctionDef, UnaryOp};
+use ruff_python_ast::{Expr, Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
 
 use super::kind::Kind;
+use super::literals::{constant, enum_member, value_key};
 use super::reader::{Reader, Unwritable};
 use crate::declare::visibility;
 use crate::module::builtin_roles::{self, Role};
@@ -72,18 +73,19 @@ pub(super) fn attributes<'m>(
                 }
                 _ => continue,
             },
+            Stmt::Assign(_) if enumeration => {
+                let Some((name, value)) = enum_member(statement) else {
+                    return Ok(open());
+                };
+                if !value_key(value).is_some_and(|key| keys.insert(key)) {
+                    return Ok(open());
+                }
+                (vec![name], None)
+            }
             Stmt::Assign(assign) => {
                 let names: Vec<&str> = assign.targets.iter().filter_map(plain_name).collect();
-                let plain = names.len() == assign.targets.len();
-                if enumeration && !(plain && enum_literal(assign, &names)) {
-                    return Ok(open());
-                }
-                if !plain || (!enumeration && !constant(&assign.value)) {
+                if names.len() != assign.targets.len() || !constant(&assign.value) {
                     continue;
-                }
-                let key = value_key(&assign.value);
-                if enumeration && !key.is_some_and(|key| keys.insert(key)) {
-                    return Ok(open());
                 }
                 (names, None)
             }
@@ -155,29 +157,6 @@ pub(super) fn mangled(name: &str) -> bool {
     name.starts_with("__") && !name.ends_with("__")
 }
 
-/// The value of an enum literal, so that `R = 1; S = 1` is seen as an alias. Only a string and an
-/// integer have a key: `1`, `1.0` and `True` are one value, so a float, a bool, bytes, `None` and
-/// a tuple leave the enum open.
-fn value_key(value: &Expr) -> Option<String> {
-    match value {
-        Expr::StringLiteral(node) => Some(format!("s:{}", node.value.to_str())),
-        Expr::NumberLiteral(node) => int_key(&node.value, ""),
-        Expr::UnaryOp(node) => match (&node.op, &*node.operand) {
-            (UnaryOp::USub, Expr::NumberLiteral(inner)) => int_key(&inner.value, "-"),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-fn int_key(number: &Number, sign: &str) -> Option<String> {
-    match number {
-        Number::Int(value) if value.to_string() == "0" => Some("i:0".to_owned()),
-        Number::Int(value) => Some(format!("i:{sign}{value}")),
-        _ => None,
-    }
-}
-
 fn plain_name(target: &Expr) -> Option<&str> {
     match target {
         Expr::Name(name) => Some(name.id.as_str()),
@@ -191,27 +170,6 @@ fn inert(statement: &Stmt) -> bool {
         Stmt::Pass(_) => true,
         Stmt::Expr(node) => matches!(&*node.value, Expr::StringLiteral(_)),
         Stmt::FunctionDef(node) => node.decorator_list.is_empty(),
-        _ => false,
-    }
-}
-
-/// `NAME = constant`: a member (not a descriptor, not a private or special name).
-fn enum_literal(assign: &ruff_python_ast::StmtAssign, names: &[&str]) -> bool {
-    names.len() == 1 && !names[0].starts_with('_') && names[0] != "mro" && constant(&assign.value)
-}
-
-fn constant(value: &Expr) -> bool {
-    match value {
-        Expr::StringLiteral(_)
-        | Expr::NumberLiteral(_)
-        | Expr::BooleanLiteral(_)
-        | Expr::NoneLiteral(_)
-        | Expr::BytesLiteral(_) => true,
-        Expr::UnaryOp(node) => {
-            matches!(node.op, UnaryOp::USub | UnaryOp::UAdd)
-                && matches!(&*node.operand, Expr::NumberLiteral(_))
-        }
-        Expr::Tuple(node) => node.elts.iter().all(constant),
         _ => false,
     }
 }

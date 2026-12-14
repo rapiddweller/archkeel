@@ -10,6 +10,10 @@ use archkeel_facts::{FactData, SymbolFact};
 use super::super::*;
 use crate::module::Module;
 
+#[path = "guarded_annotation_tests.rs"]
+mod guarded_annotations;
+#[path = "project_annotation_tests.rs"]
+mod project_annotations;
 #[path = "standard_write_tests.rs"]
 mod standard_writes;
 
@@ -292,7 +296,7 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
     let modules: Vec<Module> = files.iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(&modules, &binders, &bounds, HashSet::new(), |_, _| true);
+    let table = project(&modules, &binders, &bounds, Project::default(), |_, _| true);
     let at = modules.iter().position(|m| m.name == name).unwrap();
     let found = records(
         &modules[at],
@@ -346,7 +350,7 @@ fn a_class_with_a_base_of_another_module_keeps_written_members() {
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(&modules, &binders, &bounds, HashSet::new(), |_, _| true);
+    let table = project(&modules, &binders, &bounds, Project::default(), |_, _| true);
     let found = records(
         &modules[1],
         &binders[1],
@@ -371,7 +375,7 @@ fn a_local_subclass_of_a_class_with_a_foreign_base_keeps_written_members() {
     let modules: Vec<Module> = [BASE, derived].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(&modules, &binders, &bounds, HashSet::new(), |_, _| true);
+    let table = project(&modules, &binders, &bounds, Project::default(), |_, _| true);
     let found = records(
         &modules[1],
         &binders[1],
@@ -440,12 +444,12 @@ fn a_module_that_is_not_admitted_gives_no_kind() {
     let modules: Vec<Module> = [BASE, DERIVED].iter().map(|(n, t)| module(n, t)).collect();
     let binders: Vec<Binders> = modules.iter().map(|m| Binders::of(&m.tree)).collect();
     let bounds: Vec<_> = modules.iter().map(|m| Bound::of(&m.tree.body)).collect();
-    let table = project(&modules, &binders, &bounds, HashSet::new(), |_, m| {
+    let table = project(&modules, &binders, &bounds, Project::default(), |_, m| {
         m.name != "app.base"
     });
     assert!(table.class("app.base", "Base").is_none());
     assert!(
-        project(&modules, &binders, &bounds, HashSet::new(), |_, _| true)
+        project(&modules, &binders, &bounds, Project::default(), |_, _| true)
             .class("app.base", "Base")
             .is_some()
     );

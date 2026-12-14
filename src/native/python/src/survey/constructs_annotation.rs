@@ -26,8 +26,14 @@ pub(super) struct Result {
     pub unread: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Position {
+    Annotation,
+    Value,
+}
+
 pub(super) fn inspect(
-    annotation: &Expr,
+    (annotation, position): (&Expr, Position),
     owner: &str,
     module: &str,
     aliases: &Aliases,
@@ -44,6 +50,8 @@ pub(super) fn inspect(
         result: Result::default(),
         depth: 0,
         head: false,
+        guarded: position == Position::Annotation
+            && (types.postponed || matches!(annotation, Expr::StringLiteral(_))),
     };
     walk.visit_expr(annotation);
     walk.result
@@ -59,12 +67,14 @@ struct Walk<'a> {
     result: Result,
     depth: usize,
     head: bool,
+    guarded: bool,
 }
 
 /// A name that an import binds, with the scope of the import and the range of its body.
 type Bound = (String, String, Option<TextRange>);
 
 pub(super) struct Types<'a> {
+    pub(super) postponed: bool,
     pub(super) checked: HashSet<String>,
     pub(super) names: Names<'a>,
     pub(super) context: &'a crate::survey::declared::Context<'a>,
@@ -285,6 +295,14 @@ impl Walk<'_> {
     fn name(&mut self, expr: &Expr, id: &str) {
         if self.parameter(id) {
             self.result.unread |= self.binders.annotation_count(id) != Some(0);
+            return;
+        }
+        if self.guarded
+            && !self.head
+            && self.binders.annotation_count(id) == Some(1)
+            && !id.starts_with('_')
+            && self.types.proof.guarded(self.module, id)
+        {
             return;
         }
         let imported = self

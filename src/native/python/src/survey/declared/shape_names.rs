@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_facts::type_shape::{Binding, Unproven};
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::Expr;
+use ruff_text_size::Ranged;
 
 use crate::module::first_part;
 use crate::survey::binders::Binders;
@@ -126,6 +127,22 @@ impl<'a> Names<'a> {
             binders,
             imports,
         }
+    }
+
+    /// An alias RHS runs immediately, even with postponed annotations.
+    pub(super) fn eager_binding(&self, expr: &Expr, hidden: &Hidden<'_>) -> Binding {
+        let root = match expr {
+            Expr::Attribute(attr) => &*attr.value,
+            other => other,
+        };
+        if let Expr::Name(name) = root {
+            if self.names.contains(name.id.as_str())
+                && !self.bound.bound_before(name.id.as_str(), expr.start())
+            {
+                return unproven(Unproven::Unbound);
+            }
+        }
+        self.binding(expr, hidden)
     }
 
     /// The binding of the expression `root` or `root.attribute`, where `hidden` are the names that

@@ -83,24 +83,24 @@ impl Bound {
     /// True when `start` is the one statement that binds `name`, it is a plain statement of the
     /// module body, and nothing else can bind the name.
     pub(super) fn sole(&self, name: &str, start: TextSize) -> bool {
-        !self.opaque
-            && !self.globals.contains(name)
-            && self.sites.get(name).is_some_and(
-                |sites| matches!(sites.as_slice(), [only] if only.plain && only.start == start),
-            )
+        self.plain_site(name)
+            .is_some_and(|site| site.start == start)
     }
 
-    /// What the one plain statement that binds `name` makes it, or `None` when the name has no
-    /// sole plain binder.
+    pub(super) fn bound_before(&self, name: &str, position: TextSize) -> bool {
+        self.plain_site(name)
+            .is_some_and(|site| site.start < position)
+    }
+
     pub(super) fn kind(&self, name: &str) -> Option<Kind> {
-        let sites = self
-            .sites
-            .get(name)
-            .filter(|_| !self.opaque && !self.globals.contains(name))?;
-        match sites.as_slice() {
-            [only] if only.plain => Some(only.kind),
-            _ => None,
-        }
+        self.plain_site(name).map(|site| site.kind)
+    }
+
+    fn plain_site(&self, name: &str) -> Option<&Site> {
+        let [site] = self.sites.get(name)?.as_slice() else {
+            return None;
+        };
+        (site.plain && !self.opaque && !self.globals.contains(name)).then_some(site)
     }
 
     /// The written binding of each standard overload group, without a signature proof.

@@ -25,14 +25,17 @@ use super::class_writes::ClassWrites;
 use crate::declare::definition_id;
 use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
+#[cfg(test)]
+use kind::project;
+pub(crate) use kind::Project;
 use kind::{keep, nested, BaseSite, Frame, Kind, Local, Reading};
-pub(crate) use kind::{project, Project};
 use members::inventory;
 use reader::{header, Reader, Unwritable};
 
 mod dataclass;
 pub(super) mod found;
 mod kind;
+mod literals;
 mod members;
 mod parameters;
 pub(in crate::survey) mod placeholder;
