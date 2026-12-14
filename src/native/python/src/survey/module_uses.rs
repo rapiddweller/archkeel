@@ -133,8 +133,10 @@ pub(super) fn find<'a>(
 /// `__init__.py` (AD-450).
 pub(super) fn module_names(modules: &[Module]) -> (HashSet<&str>, HashSet<&str>) {
     let names: HashSet<&str> = modules.iter().map(|module| module.name.as_str()).collect();
-    let directories = (names.iter())
-        .flat_map(|name| name.match_indices('.').map(move |(at, _)| &name[..at]))
+    let directories = names
+        .iter()
+        .copied()
+        .flat_map(crate::names::packages)
         .collect();
     (names, directories)
 }

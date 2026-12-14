@@ -35,3 +35,10 @@ A base must be bound before the class statement. For a project import,
 require the provider's eager imports to be available first. A cycle or
 a chain beyond the existing proof limit keeps the import unresolved.
 A type-checking import does not initialize a runtime module.
+
+Use the package prefixes from the module index. An eager submodule
+import first runs the initializers of packages it enters. Include these
+in the readiness check. A package that imports its own children has
+already started. Check the target even when it shares that package.
+For an enum default, accept only ordinary literal members. Special
+bindings can remove a member or change its hashability.

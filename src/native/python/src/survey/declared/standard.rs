@@ -225,6 +225,17 @@ pub(super) struct Reader<'a> {
     pub(super) writes: &'a ClassWrites,
 }
 
+// A special binding can change the enum namespace or the behavior of
+// the resulting members. Only ordinary literal members supply defaults.
+pub(super) fn enum_member(stmt: &Stmt) -> Option<&str> {
+    let Stmt::Assign(a) = stmt else { return None };
+    let [Expr::Name(name)] = a.targets.as_slice() else {
+        return None;
+    };
+    (name.id.starts_with(char::is_alphabetic) && a.value.is_literal_expr())
+        .then_some(name.id.as_str())
+}
+
 impl Reader<'_> {
     pub(super) fn dataclass(&self, expr: &Expr) -> bool {
         self.form(expr) == Some(Form::Dataclass)
@@ -290,7 +301,7 @@ impl Reader<'_> {
                 && node.body.iter().all(|s| {
                     matches!(s, Stmt::Pass(_))
                         || matches!(s, Stmt::Expr(e) if matches!(&*e.value, Expr::StringLiteral(_)))
-                        || matches!(s, Stmt::Assign(a) if matches!(a.targets.as_slice(), [Expr::Name(name)] if name.id.as_str() != "_ignore_") && a.value.is_literal_expr())
+                        || enum_member(s).is_some()
                         // Enum builds its members immediately and can invoke special methods.
                         || matches!(s, Stmt::FunctionDef(f) if !f.name.starts_with("__") && self.method(f, deferred))
                 }),

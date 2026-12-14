@@ -14,7 +14,7 @@ use crate::survey::{binders::Binders, bound::Bound, hazards_split::RootShadows};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::{ImportFact, Record};
-use ruff_python_ast::{Expr, Stmt};
+use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
 use std::collections::{HashMap, HashSet};
 
@@ -66,20 +66,37 @@ fn available<'a>(
     imports: &HashMap<&str, Vec<&Record<ImportFact>>>,
 ) -> HashSet<&'a str> {
     let local: HashSet<_> = modules.iter().map(|m| m.name.as_str()).collect();
+    let mut dependencies = HashMap::<_, HashSet<_>>::new();
+    for (&source, records) in imports {
+        for record in records {
+            let data = record.payload().data();
+            if !data.module_level_import || data.under_type_checking {
+                continue;
+            }
+            let target = data.target_module.as_str();
+            // The import first runs each new package initializer. A package
+            // that imports its own child is already being initialized.
+            let parents = crate::names::packages(target).filter(|&parent| {
+                parent != source
+                    && !source
+                        .strip_prefix(parent)
+                        .is_some_and(|s| s.starts_with('.'))
+            });
+            dependencies
+                .entry(source)
+                .or_default()
+                .extend(parents.chain([target]).filter(|name| local.contains(name)));
+        }
+    }
     let mut ready = HashSet::new();
     for _ in 0..kind::ROUNDS {
         let next: Vec<_> = local
             .difference(&ready)
             .copied()
             .filter(|name| {
-                imports.get(name).into_iter().flatten().all(|record| {
-                    let data = record.payload().data();
-                    let target = data.target_module.as_str();
-                    !data.module_level_import
-                        || data.under_type_checking
-                        || !local.contains(target)
-                        || ready.contains(target)
-                })
+                dependencies
+                    .get(name)
+                    .is_none_or(|deps| deps.is_subset(&ready))
             })
             .collect();
         if next.is_empty() {
@@ -131,7 +148,7 @@ fn compose(
     }
     let mut scopes = Vec::new();
     for ((module, binder), bound) in modules.iter().zip(binders).zip(bounds) {
-        if written.contains(&module.name) || bound.opaque {
+        if !ready.contains(module.name.as_str()) || written.contains(&module.name) || bound.opaque {
             continue;
         }
         let scope = Scope {
@@ -302,20 +319,12 @@ impl Scope<'_> {
             {
                 continue;
             }
-            for name in node.body.iter().filter_map(member) {
-                members.push(format!("{}.{}.{}", self.module.name, node.name, name.id));
+            for name in node.body.iter().filter_map(standard::enum_member) {
+                members.push(format!("{}.{}.{name}", self.module.name, node.name));
             }
         }
         members
     }
-}
-
-fn member(stmt: &Stmt) -> Option<&ruff_python_ast::ExprName> {
-    let Stmt::Assign(a) = stmt else { return None };
-    let [Expr::Name(name)] = a.targets.as_slice() else {
-        return None;
-    };
-    name.id.starts_with(char::is_alphabetic).then_some(name)
 }
 
 impl Reader<'_> {

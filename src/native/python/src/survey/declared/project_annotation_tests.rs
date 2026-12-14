@@ -91,15 +91,22 @@ fn eager_aliases_need_an_earlier_binding_even_with_postponed_annotations() {
 }
 
 #[test]
-fn ignored_enum_names_cannot_supply_a_field_default() {
+fn an_enum_default_needs_an_ordinary_member_namespace() {
     let source = "from dataclasses import dataclass\nfrom .codes import Level\n@dataclass\nclass Value:\n    severity: Level = Level.ERROR";
-    let codes = "from enum import StrEnum\nclass Level(StrEnum):\n    _ignore_ = 'ERROR'\n    ERROR = 'error'";
-    assert!(annotation_held(
-        "3.11.0",
-        source,
-        "Value",
-        &[("src/app/codes.py", codes)]
-    ));
+    for (binding, held) in [
+        ("", false),
+        ("__hash__ = None", true),
+        ("_ignore_ = 'ERROR'", true),
+    ] {
+        let codes = format!(
+            "from enum import Enum\nclass Level(Enum):\n    {binding}\n    ERROR = 'error'"
+        );
+        assert_eq!(
+            annotation_held("3.11.0", source, "Value", &[("src/app/codes.py", &codes)]),
+            held,
+            "{binding}"
+        );
+    }
 }
 
 #[test]
@@ -123,6 +130,27 @@ fn eager_bases_and_imports_need_available_bindings() {
         assert_eq!(
             annotation_held("3.11.0", source, "Value", &[(path, facade)]),
             held
+        );
+    }
+}
+
+#[test]
+fn importing_a_submodule_runs_its_package_first() {
+    let source = "from .sub.items import Row\nPair = tuple[int, str]\nValue = list[Row]";
+    let items = ("src/app/sub/items.py", "class Row: pass");
+    for (init, held) in [
+        ("from .items import Row", false),
+        ("from ..types import Pair", true),
+    ] {
+        assert_eq!(
+            annotation_held(
+                "3.11.0",
+                source,
+                "Value",
+                &[items, ("src/app/sub/__init__.py", init)]
+            ),
+            held,
+            "{init}"
         );
     }
 }
