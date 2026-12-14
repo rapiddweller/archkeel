@@ -197,6 +197,11 @@ def test_a_repository_without_a_commit_has_a_fix_that_says_what_to_do() -> None:
         ("config: scan contract is not a file: c.json", "create that file"),
         ("config: scan root is not a directory or file: lib", "create that folder"),
         ("config: scan.roots must be a non-empty list", "correct that key"),
+        # A 4.x configuration: `archkeel init` replaces no file, so it cannot be the fix.
+        (
+            "config: RETIRED FORMAT: scan.contract was removed; removed in 5.0: delete the key",
+            "delete that retired key from [scan]",
+        ),
     ],
 )
 def test_a_config_refusal_names_the_fix_of_its_cause(message: str, start: str) -> None:

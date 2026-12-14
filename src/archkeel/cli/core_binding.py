@@ -92,7 +92,15 @@ class ProjectRoot:
         `archkeel.toml` at or above the current folder, inside its work tree, names the project.
         """
         if root is not None:
-            return cls(resolve_root(root), RootMode.EXPLICIT, config or _CONFIG, root.absolute())
+            base = resolve_root(root)
+            given = config or _CONFIG
+            # The core reads the configuration below the root; the snapshot keys it by that path.
+            if not resolve_root(base / given).is_relative_to(base):
+                raise ValueError(
+                    f"--config {given}: with --root, --config must be a relative path below the "
+                    "root; copy the file into the repository and name it relative to the root"
+                )
+            return cls(base, RootMode.EXPLICIT, given, root.absolute())
         here = resolve_root(Path.cwd())
         if config is not None:
             file = resolve_root(here / config)

@@ -117,6 +117,23 @@ def test_an_explicit_root_reads_the_config_below_it(
     assert (sent["root"], sent["config"]) == (str(top / "sub"), "other.toml")
 
 
+@pytest.mark.parametrize("verb", ["validate", "studio"])
+def test_an_explicit_root_refuses_a_config_outside_it_by_name(
+    verb: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Studio refused an outside `--config` as an internal fault: `report it with the version`."""
+    top = _repository(tmp_path / "repo")
+    outside = tmp_path / "outside.toml"
+    outside.write_text(SCAN, encoding="utf-8")
+    monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
+    mode = ["--no-open", "--discovery"] if verb == "studio" else []
+    for config in (str(outside), "../outside.toml"):
+        core_only.run([verb, "--json", *mode, "--root", str(top), "--config", config])
+        refusal = json.loads(capsys.readouterr().out)["refusal"]
+        assert refusal["kind"] == "invalid_input", refusal
+        assert "--config must be a relative path below the root" in refusal["message"]
+
+
 def test_a_config_below_the_repository_can_state_its_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

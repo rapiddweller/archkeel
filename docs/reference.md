@@ -106,7 +106,7 @@ Git work tree, and its folder is the root; without one it uses the top of the wo
 that is not there is refused with the path that was tried. Its folder is then the root, unless its
 `[scan]` names another with `root` (`"."` or a path of `..` parts, such as `root = "../.."` for
 `src/archkeel/archkeel.toml`). A system run reads the contract tree from the root. With `--root`,
-a relative `--config` is read below that root. The first text line and the JSON result (`root`,
+a relative `--config` is read below that root, and a `--config` outside the root is refused. The first text line and the JSON result (`root`,
 `config`) name the root and the configuration of the run
 ([AD-776](architecture/decisions/ad-776-a-relative-config-is-read-from-the-current-folder.md)).
 

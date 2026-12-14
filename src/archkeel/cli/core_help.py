@@ -38,6 +38,7 @@ _COMMON: Final = """\
   --no-init       Accepted for compatibility. Verification never drafts files.
                   With an existing scan configuration, use archkeel studio --discovery
                   (or archkeel explore --discovery) to inspect observed structure.
+                  Delete the retired 4.x key `contract` from [scan] first.
   --timings FILE  Write the seconds of the core phases (prepare, collect, validate, evaluate,
                   render, join) to this JSON file. The output and the verdict do not change.
                   It creates a new file and never replaces one: use a new name for each run."""
@@ -145,7 +146,8 @@ package directory; every responsibility is a TODO). The writer authorizes nothin
 the revision does. It replaces no file and starts no scan. TypeScript, Dart, and single-crate Rust
 layouts are refused by name for now. It prints text; --json prints JSON.
 If you already have a scan configuration, use `archkeel studio --discovery` to inspect
-the observed structure without a contract.
+the observed structure without a contract. A 4.x archkeel.toml must first lose its
+`contract` key: every 5.0 command, also discovery, refuses it as a retired format.
 
 --out names the folder to write into (the root by default). The draft is one node for the
 repository and one for each crate folder of a Cargo workspace or physical package/subpackage folder
