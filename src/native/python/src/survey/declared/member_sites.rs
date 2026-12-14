@@ -10,11 +10,11 @@
 
 use std::collections::HashSet;
 
-use ruff_python_ast::{Expr, ExprAttribute};
+use ruff_python_ast::{Expr, ExprAttribute, ExprCall};
 use ruff_text_size::{Ranged, TextSize};
 
 use super::member_index::{Context, ModuleBinding, TypeRef};
-use super::member_scope::{AttributeUses, LocalBindings};
+use super::member_scope::{AttributeUses, LocalBindings, ScopedBinding};
 use crate::survey::binders::Binders;
 
 /// True when `call` invokes a plain unshadowed builtin or imported stdlib/external callable.
@@ -107,34 +107,37 @@ impl MemberResolver<'_> {
             .is_some_and(|names| names.contains(member))
     }
 
-    fn replaced(&self, attr: &ExprAttribute) -> bool {
-        let Expr::Name(receiver) = &*attr.value else {
-            return false;
-        };
-        let name = receiver.id.as_str();
+    fn replaced(&self, receiver: &Expr, member: &str) -> bool {
+        matches!(receiver, Expr::Name(n) if self.attr_uses.replaced(n.id.as_str(), member))
+    }
+
+    fn receiver_type(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        let ty = self.infer_expr_type(&attr.value, seen)?;
         let member = attr.attr.as_str();
-        if self.attr_uses.replaced(name, member) {
-            return true;
-        }
-        let annotation = self
-            .bindings
-            .param_annotations
-            .get(name)
-            .or_else(|| self.bindings.local_annotations.get(name));
-        let Some(Expr::Name(class)) = annotation else {
-            return false;
+        let written =
+            |name| self.attr_uses.replaced(name, member) || self.module_uses.replaced(name, member);
+        // A write through any import of the declaring class also affects its mapped values.
+        let replaced = match &ty {
+            TypeRef::Named(target) | TypeRef::External(target) => {
+                let mut imports = self.context.imports.get(self.module).into_iter().flatten();
+                target
+                    .rsplit_once('.')
+                    .is_some_and(|(owner, name)| owner == self.module && written(name))
+                    || imports.any(|(name, (class, _))| class == target && written(name))
+            }
+            TypeRef::Builtin(name) => written(name),
+            _ => false,
         };
-        let class = class.id.as_str();
-        self.attr_uses.replaced(class, member) || self.module_uses.replaced(class, member)
+        (!replaced).then_some(ty)
     }
 
     /// Resolve `attr` (`recv.member`) deterministically when `recv` is a proven module, class,
     /// constructor, typed binding, literal, or unshadowed `self` receiver.
     pub(super) fn resolve_attr(&self, attr: &ExprAttribute, usage: Access) -> Option<ResolvedAttr> {
-        if self.replaced(attr) {
+        let member = attr.attr.as_str();
+        if self.replaced(&attr.value, member) {
             return None;
         }
-        let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             return match module_ref {
                 ResolvedModule::Local(module_name) => {
@@ -155,7 +158,7 @@ impl MemberResolver<'_> {
             }
         }
         let mut seen = HashSet::new();
-        let receiver = self.infer_expr_type(&attr.value, &mut seen)?;
+        let receiver = self.receiver_type(attr, &mut seen)?;
         match receiver {
             TypeRef::Named(cls) => {
                 let target = format!("{cls}.{member}");
@@ -171,7 +174,9 @@ impl MemberResolver<'_> {
             TypeRef::Container { kind, .. } => {
                 Some(ResolvedAttr::NonLocal(format!("builtins.{kind}.{member}")))
             }
-            TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
+            TypeRef::Mapping { owner: ext, .. }
+            | TypeRef::External(ext)
+            | TypeRef::ExternalResult(ext) => {
                 Some(ResolvedAttr::NonLocal(format!("{ext}.{member}")))
             }
         }
@@ -222,7 +227,10 @@ impl MemberResolver<'_> {
                 ruff_python_ast::Number::Float(_) => TypeRef::Builtin("float"),
                 _ => TypeRef::Builtin("int"),
             }),
-            Expr::Call(call) => self.infer_call_type(&call.func, seen),
+            Expr::Subscript(_) => self.mapping_value(expr, seen),
+            Expr::Call(call) => self
+                .mapping_value(expr, seen)
+                .or_else(|| self.infer_call_type(call, seen)),
             Expr::Attribute(attr) => self.infer_attr_type(attr, seen),
             _ => None,
         }
@@ -234,8 +242,13 @@ impl MemberResolver<'_> {
         pos: TextSize,
         seen: &mut HashSet<String>,
     ) -> Option<TypeRef> {
-        if let Some(iter) = self.attr_uses.comp_iters.get(&pos) {
-            return self.unwrap_element_type((*iter)?, seen);
+        if let Some(binding) = self.attr_uses.scoped.get(&pos) {
+            return match binding {
+                ScopedBinding::Hidden => None,
+                ScopedBinding::Lookup(expr) => self.infer_expr_type(expr, seen),
+                ScopedBinding::Element(iter) => self.unwrap_element_type(iter, seen),
+                ScopedBinding::PairValue(iter) => self.mapping_value(iter, seen),
+            };
         }
         if let Some(ann) = self.bindings.param_annotations.get(name) {
             return self
@@ -305,14 +318,25 @@ impl MemberResolver<'_> {
     }
 
     fn unwrap_element_type(&self, iter: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        if let Some(value) = self.mapping_value(iter, seen) {
+            return Some(value);
+        }
         match self.infer_expr_type(iter, seen)? {
             TypeRef::Container { elem, .. } => elem.map(|ty| *ty),
             _ => None,
         }
     }
 
-    fn infer_call_type(&self, func: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
-        match func {
+    fn mapping_value(&self, expr: &Expr, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        let owner = self.attr_uses.mappings.owner(expr)?;
+        match self.infer_expr_type(owner, seen)? {
+            TypeRef::Mapping { value, .. } => value.map(|ty| *ty),
+            _ => None,
+        }
+    }
+
+    fn infer_call_type(&self, call: &ExprCall, seen: &mut HashSet<String>) -> Option<TypeRef> {
+        match &*call.func {
             Expr::Name(name) => self.infer_named_call(name.id.as_str()),
             Expr::Attribute(attr) => self.infer_attr_call(attr, seen),
             _ => None,
@@ -347,10 +371,10 @@ impl MemberResolver<'_> {
     }
 
     fn infer_attr_call(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
-        if self.replaced(attr) {
+        let member = attr.attr.as_str();
+        if self.replaced(&attr.value, member) {
             return None;
         }
-        let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             return self.infer_module_attr_call(&module_ref, member);
         }
@@ -359,7 +383,8 @@ impl MemberResolver<'_> {
                 return Some(ret);
             }
         }
-        match self.infer_expr_type(&attr.value, seen)? {
+        match self.receiver_type(attr, seen)? {
+            TypeRef::Mapping { .. } => None,
             TypeRef::Named(cls) => self
                 .context
                 .returns
@@ -373,10 +398,10 @@ impl MemberResolver<'_> {
     }
 
     fn infer_attr_type(&self, attr: &ExprAttribute, seen: &mut HashSet<String>) -> Option<TypeRef> {
-        if self.replaced(attr) {
+        let member = attr.attr.as_str();
+        if self.replaced(&attr.value, member) {
             return None;
         }
-        let member = attr.attr.as_str();
         if let Some(module_ref) = self.resolve_module_expr(&attr.value) {
             let module_name = module_ref.local_name()?;
             let fqn = format!("{module_name}.{member}");
@@ -387,12 +412,12 @@ impl MemberResolver<'_> {
             }
             return None;
         }
-        match self.infer_expr_type(&attr.value, seen)? {
+        match self.receiver_type(attr, seen)? {
             TypeRef::Named(cls) => self.context.fields.get(&cls)?.get(member).cloned(),
             TypeRef::External(ext) | TypeRef::ExternalResult(ext) => {
                 Some(TypeRef::ExternalResult(format!("{ext}.{member}")))
             }
-            TypeRef::Builtin(_) | TypeRef::Container { .. } => None,
+            TypeRef::Builtin(_) | TypeRef::Container { .. } | TypeRef::Mapping { .. } => None,
         }
     }
 

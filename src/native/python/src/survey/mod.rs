@@ -445,7 +445,7 @@ fn declarations<'a>(
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (targets, written): (&[Target], &HashSet<String>),
-    (writes, lazy_314, code_index): (&class_writes::ClassWrites, bool, bool),
+    (writes, lazy_314, code_index): (&'a class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols<'a> {
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
