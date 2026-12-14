@@ -6,6 +6,7 @@
 
 use super::{Expr, HashMap, HashSet, ImportFact, Record, Stmt, WRITERS};
 use crate::survey::value::{assignment_parts, sequence_elts};
+use ruff_python_ast::visitor::{self, Visitor};
 
 #[derive(Default)]
 pub(super) struct Receivers {
@@ -18,6 +19,18 @@ fn terminal(expr: &Expr) -> Option<&str> {
         Expr::Name(name) => Some(name.id.as_str()),
         Expr::Attribute(a) => Some(a.attr.as_str()),
         _ => None,
+    }
+}
+
+// A callee can store through a parameter. Follow the same possible sources as a direct store.
+impl<'a> Visitor<'a> for Receivers {
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        match expr {
+            Expr::Name(_) | Expr::Attribute(_) => self.store(expr),
+            // The outer call receives the result. Walk handles the inner call separately.
+            Expr::Call(_) => {}
+            _ => visitor::walk_expr(self, expr),
+        }
     }
 }
 

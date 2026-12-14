@@ -55,3 +55,9 @@ AD-3954 gives the union and base evidence for `ABC` and `Protocol`.
 
 `declared/kind_tests.rs` checks the importer, slots replacement, eager fields,
 shadows and writes. `constructs_aliases_tests.rs` covers the operator probes.
+
+An argument can expose a dependency to writes through a parameter.
+Use the same receiver aliases for calls and stores. This can withhold
+evidence for a read-only call. A name match cannot prove a safe call.
+A type variable also needs the union implementation after construction.
+The importer tests in `standard_write_tests.rs` check both cases.

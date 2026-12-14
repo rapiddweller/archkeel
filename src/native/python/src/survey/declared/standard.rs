@@ -17,10 +17,8 @@ use ruff_text_size::Ranged;
 use super::shape_names::{Hidden, Names};
 use super::{dataclass, kind, shapes};
 use crate::module::{first_part, Module};
-use crate::survey::binders::Binders;
-use crate::survey::bound::Bound;
 use crate::survey::class_writes::{future_annotations, ClassWrites};
-use crate::survey::hazards_split::RootShadows;
+use crate::survey::{binders::Binders, bound::Bound, hazards_split::RootShadows};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Form {
@@ -46,6 +44,12 @@ const TYPED_DICT: &[&str] = &[
     "_TypedDict",
     "_type_check",
     "_type_convert",
+];
+const TYPING_UNION: &[&str] = &[
+    "Union",
+    "_SpecialForm",
+    "_UnionGenericAlias",
+    "_GenericAlias",
 ];
 const TYPE_VAR: &[&str] = &[
     "_BoundVarianceMixin",
@@ -95,11 +99,9 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::Literal,
         &[
             "_LiteralSpecialForm",
-            "_SpecialForm",
             "_LiteralGenericAlias",
             "_flatten_literal_params",
             "_value_and_type_iter",
-            "_GenericAlias",
         ],
     ),
     (
@@ -107,13 +109,7 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         "Annotated",
         10,
         Form::Annotated,
-        &[
-            "_AnnotatedAlias",
-            "_GenericAlias",
-            "_SpecialForm",
-            "_type_check",
-            "_type_convert",
-        ],
+        &["_AnnotatedAlias", "_type_check", "_type_convert"],
     ),
     (
         "typing",
@@ -125,7 +121,6 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
             "_type_check",
             "_type_convert",
             "_CallableGenericAlias",
-            "_GenericAlias",
             "ABCMeta",
         ],
     ),
@@ -263,16 +258,24 @@ pub(in crate::survey) fn standard(
     let verified = verified_modules(modules, &by_module, targets);
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
+        let union = module == "typing"
+            && matches!(
+                form,
+                Form::TypeVar | Form::Callable | Form::Annotated | Form::Literal
+            );
+        let mut inputs = dependencies
+            .iter()
+            .chain(TYPING_UNION.iter().filter(|_| union));
         if writes.mutates(module)
             || writes.mutates(name)
-            || dependencies.iter().any(|dep| writes.mutates(dep))
+            || inputs.clone().any(|dep| writes.mutates(dep))
         {
             proof.invalidated.insert(target);
             continue;
         }
         if minor.number() < since
             || !stable(first_part(module))
-            || !dependencies.iter().all(|dep| stable(dep))
+            || !inputs.all(|dep| stable(dep))
             || !verified.contains(module)
         {
             continue;

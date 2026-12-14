@@ -165,6 +165,15 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
 struct Walk<'w>(&'w mut ClassWrites, Option<&'w str>);
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_parameters(&mut self, parameters: &'a ruff_python_ast::Parameters) {
+        if self.1.is_some() {
+            for default in parameters.iter().filter_map(|p| p.default()) {
+                self.0.receivers.visit_expr(default);
+            }
+        }
+        visitor::walk_parameters(self, parameters);
+    }
+
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if self.1.is_some() {
             self.0.receivers.aliases(stmt);
@@ -213,6 +222,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 // The callee is read here; its arguments can hold more stores.
                 self.visit_arguments(node);
                 return;
+            }
+            Expr::Call(node) if self.1.is_some() => {
+                self.0.receivers.visit_arguments(&node.arguments);
             }
             // A writer used as a value can be called with any name.
             _ if self.writer(expr) => self.0.any = true,
