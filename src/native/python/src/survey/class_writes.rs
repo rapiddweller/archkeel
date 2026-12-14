@@ -87,7 +87,6 @@ impl ClassWrites {
         Walk {
             writes: self,
             module,
-            function: None,
         }
         .visit_body(&tree.body);
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
@@ -136,7 +135,6 @@ impl ClassWrites {
         Walk {
             writes: &mut writes,
             module: None,
-            function: None,
         }
         .visit_body(&node.body);
         writes.any = writes.opens_namespace();
@@ -176,7 +174,6 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
 struct Walk<'w> {
     writes: &'w mut ClassWrites,
     module: Option<&'w str>,
-    function: Option<Name>,
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
@@ -191,15 +188,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if self.module.is_some() {
-            if let Stmt::FunctionDef(node) = stmt {
-                let outer = self.function.replace(node.name.id.clone());
-                visitor::walk_stmt(self, stmt);
-                self.function = outer;
-                return;
-            }
-            self.writes
-                .receivers
-                .aliases(stmt, self.function.as_deref());
+            self.writes.receivers.aliases(stmt);
         }
         if let Stmt::ImportFrom(import) = stmt {
             for alias in &import.names {
@@ -226,6 +215,13 @@ impl<'a> Visitor<'a> for Walk<'_> {
         if let Some(name) = read {
             self.record_read(name);
         }
+        // Every call can retain its arguments, including an attribute writer.
+        if let (Some(_), Expr::Call(node)) = (self.module, expr) {
+            self.writes
+                .receivers
+                .escaped
+                .visit_arguments(&node.arguments);
+        }
         if self.namespace_form(expr) {
             return;
         }
@@ -247,14 +243,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.writes.receivers.escaped.visit_expr(&node.value);
                 self.writes.names.insert(node.attr.to_string());
             }
-            Expr::Yield(node) => self
-                .writes
-                .receivers
-                .flow(self.function.as_deref(), node.value.as_deref()),
-            Expr::YieldFrom(node) => self
-                .writes
-                .receivers
-                .flow(self.function.as_deref(), Some(&node.value)),
+            Expr::Yield(_) | Expr::YieldFrom(_) if self.module.is_some() => {
+                self.writes.receivers.returned.visit_expr(expr);
+            }
             Expr::Named(node) if self.module.is_some() => {
                 self.writes.receivers.assignment(&node.target, &node.value);
             }
@@ -263,12 +254,6 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 // The callee is read here; its arguments can hold more stores.
                 self.visit_arguments(&node.arguments);
                 return;
-            }
-            Expr::Call(node) if self.module.is_some() => {
-                self.writes
-                    .receivers
-                    .escaped
-                    .visit_arguments(&node.arguments);
             }
             // A writer used as a value can be called with any name.
             _ if self.writer(expr) => self.writes.any = true,
@@ -389,9 +374,6 @@ impl Walk<'_> {
 
     /// A call of a writer: the literal name in its first two arguments, or any name.
     fn call(&mut self, node: &ExprCall) {
-        if let Some(receiver) = node.arguments.args.first() {
-            self.writes.receivers.escaped.visit_expr(receiver);
-        }
         if let Expr::Attribute(attr) = &*node.func {
             self.writes.receivers.escaped.visit_expr(&attr.value);
         }

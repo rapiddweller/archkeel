@@ -86,3 +86,22 @@ fn eval_and_exec_on_a_fresh_namespace_store_nothing_and_a_shared_one_does() {
         assert!(!holds(source), "{source}");
     }
 }
+
+#[test]
+fn returning_an_instance_does_not_expose_the_class_but_a_projection_can() {
+    for (body, exposed) in [
+        ("return Page()", false),
+        ("return mod.Page()", false),
+        ("return Page().__class__", true),
+        ("p = Page(); return p.__class__", true),
+        ("p = mod.Page(); return p", false),
+    ] {
+        let mut found = ClassWrites::default();
+        let tree = parse_module(&format!("def get(): {body}"))
+            .unwrap()
+            .into_syntax();
+        found.add_module(&tree, Some("app"));
+        found.receivers.propagate();
+        assert_eq!(found.mutates("Page"), exposed, "{body}");
+    }
+}

@@ -11,6 +11,8 @@ fn unpacked_receivers_and_replaced_typing_helpers_keep_the_hold() {
         "(Meta := EnumType)",
         "for Meta in [EnumType]: pass",
         "match EnumType:\n    case Meta: pass",
+        "class Provider:\n    def __getitem__(self, k): return EnumType\nMeta = Provider()[0]",
+        "class Provider:\n    def __new__(cls): return EnumType\nMeta = Provider()",
         "def provider(): return EnumType\nMeta = provider()",
         "Meta = (Alias := EnumType)",
         "Meta, = (EnumType,)",
@@ -165,6 +167,7 @@ fn indirect_writes_reach_the_module_that_supplied_the_object() {
         ("from typing import Literal\nValue = Literal[1]", "from typing import Literal\nLiteral.__class__.__getitem__ = lambda *args: Any"),
         ("from typing import TypeVar\nValue = TypeVar('Value')", "from typing import TypeVar\nTypeVar.__or__.__code__ = (lambda self, other: Any).__code__"),
         ("from enum import Enum\nclass Value(Enum): A = 1", "from enum import EnumType\nmetas = {'meta': EnumType}\nmetas['meta'].__or__ = lambda cls, other: Any"),
+        ("from enum import Enum\nclass Value(Enum): A = 1", "from enum import EnumType\nclass Holder: pass\nsetattr(Holder, 'meta', EnumType)\nHolder.meta.__or__ = lambda cls, other: Any"),
     ] {
         let change = format!("from typing import Any\n{write}");
         assert!(annotation_held("3.11.0", definition, "Value | None", &[("src/app/change.py", &change)]), "{write}");
