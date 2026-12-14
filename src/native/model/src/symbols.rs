@@ -220,6 +220,7 @@ impl Entity {
             receiver: Receiver::NotMeasured,
             annotation: None,
             inferred_builtin_type: None,
+            literal_type: None,
             inferred_type: None,
             modifiers: Vec::new(),
             conditional: false,
@@ -347,6 +348,7 @@ fn symbol(record: &Record<SymbolFact>) -> Option<Entity> {
         other => {
             let data = value(other)?;
             entity.annotation = nullable(&data.annotation);
+            entity.literal_type.clone_from(&data.literal_type);
             if kind == EntityKind::Binding {
                 entity.initializer = nullable(&data.initializer);
             }

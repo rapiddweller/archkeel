@@ -158,9 +158,8 @@ def test_real_fixture_f_architecture_window_rules_truncate_and_expand_with_all(
     assert core_only.run(base_args) == 1
     summary_out = capsys.readouterr().out
     assert not ANSI_ESCAPE.search(summary_out)
-    # The core reports one hold for each reason, so the real fixture has no hold to cut.
-    # The list of window rules is the real list that the summary cuts.
-    assert "more holds" not in summary_out
+    # A decorated dataclass keeps its annotation hold (AD-3954): the fixture has holds to cut.
+    assert "and 4 more holds; run with --all" in summary_out
     assert "and 17 more window rules; use --all or --json" in summary_out
     assert "DEP-RENDER-NO-CLI" in summary_out
     assert "TESTS-CONSTRUCT-NO-ANY: windows" not in summary_out
@@ -169,6 +168,7 @@ def test_real_fixture_f_architecture_window_rules_truncate_and_expand_with_all(
     full_out = capsys.readouterr().out
     assert not ANSI_ESCAPE.search(full_out)
     assert "more window rules" not in full_out
+    assert "more holds" not in full_out
     assert "TESTS-CONSTRUCT-NO-ANY: windows" in full_out
 
 

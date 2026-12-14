@@ -191,7 +191,7 @@ fn read(
                     id: id.as_str().to_owned(),
                     span: None,
                     operation: None,
-                    detail: None,
+                    own_state_reason: None,
                 },
                 RouteWithheld::EscapedNamespace,
                 scan.below(target),

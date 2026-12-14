@@ -2,6 +2,8 @@
 //! changes the node document of its component. The typed reader checks the result afterwards.
 
 use super::types::WriteError;
+use crate::window_patterns::{ReviewScope, WindowClass, WindowKind, WindowPattern};
+use crate::{DecidedBy, ItemId};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -105,6 +107,13 @@ pub(super) enum Edit {
     RemoveType {
         component: String,
         name: String,
+    },
+    /// Record a proposal. A reviewer must supply a separate decision and review.
+    AddWindowClass {
+        id: ItemId,
+        premise_id: ItemId,
+        rationale: String,
+        site: WindowClass,
     },
     /// Append one rule to the root contract's `rules` list; refuses a duplicate id or invalid rule.
     AddRule {
@@ -240,6 +249,7 @@ impl Edit {
             | Edit::RemoveType { component, .. } => Some(component),
             Edit::InitContract { .. }
             | Edit::AddComponent { .. }
+            | Edit::AddWindowClass { .. }
             | Edit::AddRule { .. }
             | Edit::SetRule { .. }
             | Edit::RemoveRule { .. }
@@ -251,13 +261,41 @@ impl Edit {
     pub(super) fn targets_root(&self) -> bool {
         matches!(
             self,
-            Edit::AddRule { .. } | Edit::SetRule { .. } | Edit::RemoveRule { .. }
+            Edit::AddWindowClass { .. }
+                | Edit::AddRule { .. }
+                | Edit::SetRule { .. }
+                | Edit::RemoveRule { .. }
         )
     }
 
     /// Change the root document. The typed reader checks the whole tree afterwards.
     pub(super) fn apply_root(self, document: &mut Value) -> Result<(), WriteError> {
         match self {
+            Edit::AddWindowClass {
+                id,
+                premise_id,
+                rationale,
+                site,
+            } => {
+                let mut pattern = WindowPattern {
+                    id,
+                    premise_id,
+                    window_kind: WindowKind::PythonWriter,
+                    site: ReviewScope::Class(site),
+                    decided_by: DecidedBy::Agent,
+                    authored_by: DecidedBy::Agent,
+                    approved_by: String::new(),
+                    rationale,
+                    entry_digest: String::new(),
+                };
+                pattern.entry_digest = pattern
+                    .digest()
+                    .ok_or_else(|| WriteError::Invalid("cannot digest the proposal".to_owned()))?;
+                if document.get("declarations").is_none() {
+                    document["declarations"] = json!({});
+                }
+                list(&mut document["declarations"], "window_patterns")?.push(json!(pattern));
+            }
             Edit::AddRule { rule } => {
                 let Some(id) = rule.get("id").and_then(Value::as_str) else {
                     return Err(WriteError::Invalid("rule must have a string id".to_owned()));
@@ -353,6 +391,7 @@ impl Edit {
             }
             Edit::InitContract { .. }
             | Edit::AddComponent { .. }
+            | Edit::AddWindowClass { .. }
             | Edit::AddRule { .. }
             | Edit::SetRule { .. }
             | Edit::RemoveRule { .. }

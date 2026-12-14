@@ -21,6 +21,10 @@ use type_conformity::{binding_language, push_found, Emit, Found};
 pub(crate) fn check(id: &str, model: &Model) -> Check {
     let declared = model.declared_signatures();
     let mut check = Check::default();
+    type_conformity::constants(id, model, &mut check);
+    if !model.contract().declares_conformity() {
+        return check;
+    }
     for related in model.related_signatures(declared) {
         let language = binding_language(model, related.declared.binding.as_deref());
         let found = of(&related, language);

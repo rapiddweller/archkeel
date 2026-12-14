@@ -313,13 +313,13 @@ impl Scope<'_> {
             };
             if !self.bound.sole(node.name.as_str(), stmt.start())
                 || reader.writes.mutates(node.name.as_str())
-                || !matches!(&*args.args,[base] if reader.form(base)==Some(Form::Enum))
+                || !matches!(&*args.args,[base] if matches!(reader.form(base), Some(Form::Enum(_))))
                 || !reader.class(node, false)
                 || node.body.iter().any(|s| matches!(s, Stmt::FunctionDef(_)))
             {
                 continue;
             }
-            for name in node.body.iter().filter_map(standard::enum_member) {
+            for (name, _) in node.body.iter().filter_map(super::literals::enum_member) {
                 members.push(format!("{}.{}.{name}", self.module.name, node.name));
             }
         }

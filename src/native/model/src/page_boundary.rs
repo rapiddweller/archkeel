@@ -76,6 +76,7 @@ impl PageBoundary {
                     file: Some(path.to_owned()),
                     line: Some(write.line),
                     window_kind: Some(RuntimeSiteKind::TypescriptOutsideScript),
+                    own_state_write: false,
                     runtime_site: Some(site.clone()),
                     origin: WindowOrigin::PageWrite {
                         id: write.id.clone(),

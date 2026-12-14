@@ -154,3 +154,42 @@ fn importing_a_submodule_runs_its_package_first() {
         );
     }
 }
+
+#[test]
+fn enum_values_must_work_with_the_declared_base() {
+    for (base, members, held) in [
+        ("StrEnum", "A = 1", true),
+        ("Enum", "mro = 1", true),
+        ("Enum", "A = 1\n    A = 2", true),
+        ("IntEnum", "A = 'bad'", true),
+        ("StrEnum", "A = 'a'\n    B = 'b'", false),
+        ("StrEnum", "A = 'a'\n    B = 'a'", true),
+        ("IntEnum", "A = 1\n    B = 2", false),
+        ("IntEnum", "A = 1\n    B = 1", true),
+    ] {
+        let source = format!(
+            "from enum import {base} as Base, unique\n@unique\nclass Value(Base):\n    {members}"
+        );
+        assert_eq!(
+            annotation_held("3.11.0", &source, "Value", &[]),
+            held,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn required_fields_can_follow_defaults_only_when_keyword_only() {
+    for (options, held) in [
+        ("", true),
+        ("(kw_only=False)", true),
+        ("(kw_only=True)", false),
+    ] {
+        let source = format!("from dataclasses import dataclass\n@dataclass{options}\nclass Value:\n    x: int = 1\n    y: int");
+        assert_eq!(
+            annotation_held("3.11.0", &source, "Value", &[]),
+            held,
+            "{source}"
+        );
+    }
+}

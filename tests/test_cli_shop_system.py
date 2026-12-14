@@ -24,7 +24,7 @@ SHOP = ROOT / "fixtures/F-architecture"
 # construct rows (`DYNAMIC`, `ASSERT`, `BROAD-EXCEPT`) decide PASS. Since the join carries the
 # construct evidence, no row reads "not measured" any more.
 CONSTRUCTS = {
-    "CONSTRUCT-NO-ANY": "a written form can hide a site of any_annotation in shop.app.orders",
+    "CONSTRUCT-NO-ANY": "a written form can hide a site of any_annotation in shop.app.maintenance",
     "CONSTRUCT-NO-PLACEHOLDER": "construct absence is not completely observed",
     "CONSTRUCT-NO-STRING-LITERAL-COMPARE": (
         "a written form can hide a site of string_literal_compare in shop.store.codec"

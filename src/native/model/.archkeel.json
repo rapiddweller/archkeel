@@ -3294,6 +3294,10 @@
           }
         },
         {
+          "name": "own_state_write",
+          "type": "bool"
+        },
+        {
           "name": "runtime_site",
           "type": {
             "optional": "native-facts.RuntimeSite"
@@ -3784,7 +3788,9 @@
         },
         {
           "type": "GapData",
-          "members": []
+          "members": [
+            "own_state_write"
+          ]
         },
         {
           "type": "GapEffect",

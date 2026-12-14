@@ -9,8 +9,15 @@ fn unpacked_receivers_and_replaced_typing_helpers_keep_the_hold() {
     let enumeration = "from enum import Enum\nclass Value(Enum): A = 1";
     for assignment in [
         "(Meta := EnumType)",
+        "for Meta in [EnumType]: pass",
+        "match EnumType:\n    case Meta: pass",
+        "class Provider:\n    def __getitem__(self, k): return EnumType\nMeta = Provider()[0]",
+        "class Provider:\n    def __new__(cls): return EnumType\nMeta = Provider()",
+        "def provider(): return EnumType\nMeta = provider()",
         "Meta = (Alias := EnumType)",
         "Meta, = (EnumType,)",
+        "items = []\nalias = items\nalias += [EnumType]\nMeta = items[0]",
+        "def provider(): yield EnumType\nfor Meta in provider(): pass",
         "[[Meta]] = [(EnumType,)]",
         "pair = (EnumType, int)\nMeta, *_ = pair",
     ] {
@@ -45,6 +52,7 @@ fn any_write_to_a_standard_dependency_blocks_its_proof_across_files() {
     let enumeration = "from enum import Enum\nclass Value(Enum): A = 1";
     let variable = "from typing import TypeVar\nValue = TypeVar('Value')";
     for (provider, change) in [
+        (enumeration, "from enum import EnumType\n[setattr(Meta, '__or__', lambda *args: Any) for Meta in [EnumType]]"),
         (enumeration, "from enum import EnumType\nEnumType.__or__ = lambda cls, other: Any"),
         (variable, "from typing import TypeVar\nTypeVar.__new__ = lambda cls, *args, **kwargs: Any"),
         (enumeration, "import enum as e\ne.EnumType.__ror__ = lambda cls, other: Any"),
@@ -159,6 +167,7 @@ fn indirect_writes_reach_the_module_that_supplied_the_object() {
         ("from typing import Literal\nValue = Literal[1]", "from typing import Literal\nLiteral.__class__.__getitem__ = lambda *args: Any"),
         ("from typing import TypeVar\nValue = TypeVar('Value')", "from typing import TypeVar\nTypeVar.__or__.__code__ = (lambda self, other: Any).__code__"),
         ("from enum import Enum\nclass Value(Enum): A = 1", "from enum import EnumType\nmetas = {'meta': EnumType}\nmetas['meta'].__or__ = lambda cls, other: Any"),
+        ("from enum import Enum\nclass Value(Enum): A = 1", "from enum import EnumType\nclass Holder: pass\nsetattr(Holder, 'meta', EnumType)\nHolder.meta.__or__ = lambda cls, other: Any"),
     ] {
         let change = format!("from typing import Any\n{write}");
         assert!(annotation_held("3.11.0", definition, "Value | None", &[("src/app/change.py", &change)]), "{write}");

@@ -74,6 +74,8 @@ pub struct Entity {
     pub signature: Option<Signature>,
     /// The measured receiver of a callable.
     pub receiver: Receiver,
+    /// The type the collector measured from a literal, separate from a written annotation.
+    pub literal_type: Option<String>,
     /// The written annotation.
     pub annotation: Option<String>,
     /// A proved built-in type and the written names that resolve to built-in types.

@@ -223,6 +223,11 @@ def _stale(db: sqlite3.Connection, repo: Path, paths: set[str], head: object) ->
         (row["path"], row["digest"])
         for row in db.execute("SELECT DISTINCT path,digest FROM location WHERE digest IS NOT NULL")
     ]
+    missing = paths - {name for name, _ in rows}
+    if missing:
+        raise SnapshotRefused(
+            f"the snapshot has no source digest for {min(missing)}; run `archkeel explore` again"
+        )
     changed = []
     for name, digest in rows:
         try:

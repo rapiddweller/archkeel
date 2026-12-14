@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Compare the agent's edit examples with the actual Writer and both discovery surfaces."""
 
+import hashlib
+import json
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -23,6 +25,16 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
         "decided_by": "agent",
         "provenance": ["AD-1"],
     }
+    sites = [
+        {
+            "path": "src/api.py",
+            "caller": "app.api",
+            "witness": {
+                "python_writer": {"anchor": "a" * 64, "statement": "self.x = x", "modules": []}
+            },
+        }
+    ]
+    encoded = json.dumps([sites, []], sort_keys=True, separators=(",", ":")).encode()
     edits = [
         {"op": "init_contract", "id": "app", "responsibilities": ["Run."]},
         {"op": "add_component", "id": "api", "directory": "api", "responsibilities": ["Read."]},
@@ -56,6 +68,19 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
         {"op": "set_layer", **core, "layer": "business"},
         {"op": "set_layer", **core, "layer": None},
         {"op": "set_layout", "positions": [{"id": "core", "x": 1.0, "y": 2.0}]},
+        {
+            "op": "add_window_class",
+            "id": "WRITES",
+            "premise_id": "P",
+            "rationale": "Review these writes.",
+            "site": {
+                "component": "api",
+                "cause": "own_state_not_proven",
+                "sites": sites,
+                "excluded": [],
+                "set_digest": hashlib.sha256(encoded).hexdigest(),
+            },
+        },
         {"op": "add_rule", "rule": rule},
         {"op": "set_rule", "rule": {**rule, "rationale": "Keep dependencies acyclic."}},
         {"op": "remove_rule", "id": "NO-CYCLES"},

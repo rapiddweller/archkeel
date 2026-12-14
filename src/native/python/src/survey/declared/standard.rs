@@ -14,18 +14,20 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Operator, Stmt, StmtClassDef};
 
 use super::kind;
+use super::literals::{enum_member, value_key};
 use super::shape_names::{Hidden, Names};
 use crate::module::{first_part, Module};
 use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
 use crate::survey::hazards_split::RootShadows;
+use ruff_text_size::Ranged;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Form {
     Guard,
     Base,
     Protocol,
-    Enum,
+    Enum(EnumValues),
     Unique,
     TypedDict,
     RuntimeCheckable,
@@ -51,9 +53,9 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::Dataclass,
         &["builtins"],
     ),
-    ("enum", "Enum", 10, Form::Enum, &[]),
-    ("enum", "StrEnum", 11, Form::Enum, &[]),
-    ("enum", "IntEnum", 10, Form::Enum, &[]),
+    ("enum", "Enum", 10, Form::Enum(EnumValues::Literal), &[]),
+    ("enum", "StrEnum", 11, Form::Enum(EnumValues::Text), &[]),
+    ("enum", "IntEnum", 10, Form::Enum(EnumValues::Integer), &[]),
     ("enum", "unique", 10, Form::Unique, &[]),
     ("typing", "TypedDict", 10, Form::TypedDict, &[]),
     (
@@ -225,15 +227,23 @@ pub(super) struct Reader<'a> {
     pub(super) writes: &'a ClassWrites,
 }
 
-// A special binding can change the enum namespace or the behavior of
-// the resulting members. Only ordinary literal members supply defaults.
-pub(super) fn enum_member(stmt: &Stmt) -> Option<&str> {
-    let Stmt::Assign(a) = stmt else { return None };
-    let [Expr::Name(name)] = a.targets.as_slice() else {
-        return None;
-    };
-    (name.id.starts_with(char::is_alphabetic) && a.value.is_literal_expr())
-        .then_some(name.id.as_str())
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EnumValues {
+    Literal,
+    Text,
+    Integer,
+}
+
+impl EnumValues {
+    fn accepts(self, value: &Expr) -> bool {
+        match self {
+            Self::Literal => value.is_literal_expr(),
+            Self::Text => matches!(value, Expr::StringLiteral(_)),
+            Self::Integer => {
+                matches!(value, Expr::NumberLiteral(n) if matches!(n.value, ruff_python_ast::Number::Int(_)))
+            }
+        }
+    }
 }
 
 impl Reader<'_> {
@@ -281,34 +291,56 @@ impl Reader<'_> {
         let Some(args) = &node.arguments else {
             return false;
         };
-        if node.type_params.is_some() || !kind::no_annotation_hooks(&Bound::of(&node.body)) {
+        let members = Bound::of(&node.body);
+        if node.type_params.is_some() || !kind::no_annotation_hooks(&members) {
             return false;
         }
-        let base = match &*args.args {
-            [base] => base,
-            [mixin, base]
-                if self.form(base) == Some(Form::Enum)
-                    && matches!(self.names.eager_binding(mixin, &Hidden::default()), Binding::Builtin {target} if matches!(target.as_str(),"str"|"int") && !self.writes.can_write(&target)) =>
-            {
-                base
+        let form = match &*args.args {
+            [base] => self.form(base),
+            [mixin, base] if self.form(base) == Some(Form::Enum(EnumValues::Literal)) => {
+                let Binding::Builtin { target } =
+                    self.names.eager_binding(mixin, &Hidden::default())
+                else {
+                    return false;
+                };
+                if self.writes.can_write(&target) {
+                    return false;
+                }
+                match target.as_str() {
+                    "str" => Some(Form::Enum(EnumValues::Text)),
+                    "int" => Some(Form::Enum(EnumValues::Integer)),
+                    _ => return false,
+                }
             }
             _ => return false,
         };
         let decorator = |form| matches!(&*node.decorator_list, [item] if self.form(&item.expression) == Some(form));
-        match self.form(base) {
-            Some(Form::Enum) => args.keywords.is_empty()
-                && (node.decorator_list.is_empty() || decorator(Form::Unique))
+        match form {
+            Some(Form::Enum(values)) => {
+                let unique = decorator(Form::Unique);
+                let mut seen = HashSet::new();
+                args.keywords.is_empty()
+                    && (node.decorator_list.is_empty() || unique)
+                    && node.body.iter().all(|s| match s {
+                        Stmt::Pass(_) => true,
+                        Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
+                        Stmt::FunctionDef(f) => {
+                            !f.name.starts_with("__") && self.method(f, deferred)
+                        }
+                        _ => enum_member(s).is_some_and(|(name, value)| {
+                            members.sole(name, s.start())
+                                && values.accepts(value)
+                                && (!unique || value_key(value).is_some_and(|key| seen.insert(key)))
+                        }),
+                    })
+            }
+            Some(Form::Protocol) => args.keywords.is_empty()
+                && decorator(Form::RuntimeCheckable)
                 && node.body.iter().all(|s| {
                     matches!(s, Stmt::Pass(_))
                         || matches!(s, Stmt::Expr(e) if matches!(&*e.value, Expr::StringLiteral(_)))
-                        || enum_member(s).is_some()
-                        // Enum builds its members immediately and can invoke special methods.
-                        || matches!(s, Stmt::FunctionDef(f) if !f.name.starts_with("__") && self.method(f, deferred))
+                        || matches!(s, Stmt::FunctionDef(f) if self.method(f,deferred))
                 }),
-            Some(Form::Protocol) => args.keywords.is_empty() && decorator(Form::RuntimeCheckable)
-                && node.body.iter().all(|s| matches!(s, Stmt::Pass(_))
-                    || matches!(s, Stmt::Expr(e) if matches!(&*e.value, Expr::StringLiteral(_)))
-                    || matches!(s, Stmt::FunctionDef(f) if self.method(f,deferred))),
             Some(Form::TypedDict) => {
                 node.decorator_list.is_empty()
                     && args.keywords.iter().all(|k| {
@@ -318,7 +350,11 @@ impl Reader<'_> {
                     && node.body.iter().all(|s| match s {
                         Stmt::Pass(_) => true,
                         Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
-                        Stmt::AnnAssign(a) => matches!(&*a.target, Expr::Name(_)) && a.value.is_none() && self.value(&a.annotation),
+                        Stmt::AnnAssign(a) => {
+                            matches!(&*a.target, Expr::Name(_))
+                                && a.value.is_none()
+                                && self.value(&a.annotation)
+                        }
                         _ => false,
                     })
             }
