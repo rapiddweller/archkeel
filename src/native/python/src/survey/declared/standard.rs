@@ -19,10 +19,8 @@ use super::{dataclass, kind, shapes};
 #[path = "project_annotations.rs"]
 mod project_annotations;
 use crate::module::{first_part, Module};
-use crate::survey::binders::Binders;
-use crate::survey::bound::Bound;
 use crate::survey::class_writes::{future_annotations, ClassWrites};
-use crate::survey::hazards_split::RootShadows;
+use crate::survey::{binders::Binders, bound::Bound, hazards_split::RootShadows};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Form {
@@ -50,12 +48,18 @@ const TYPED_DICT: &[&str] = &[
     "_type_check",
     "_type_convert",
 ];
-const TYPE_VAR: &[&str] = &[
-    "_BoundVarianceMixin",
+const TYPING_UNION: &[&str] = &[
+    "Union",
+    "_SpecialForm",
+    "_UnionGenericAlias",
+    "_GenericAlias",
+    "_BaseGenericAlias",
+    "_NotIterable",
     "_Final",
     "_type_check",
     "_type_convert",
 ];
+const TYPE_VAR: &[&str] = &["_BoundVarianceMixin", "_Immutable", "_PickleUsingNameMixin"];
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("typing", "TYPE_CHECKING", 10, Form::Guard, &[]),
     ("abc", "ABC", 10, Form::Base, &["ABCMeta"]),
@@ -99,11 +103,9 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::Literal,
         &[
             "_LiteralSpecialForm",
-            "_SpecialForm",
             "_LiteralGenericAlias",
             "_flatten_literal_params",
             "_value_and_type_iter",
-            "_GenericAlias",
         ],
     ),
     (
@@ -111,13 +113,7 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         "Annotated",
         10,
         Form::Annotated,
-        &[
-            "_AnnotatedAlias",
-            "_GenericAlias",
-            "_SpecialForm",
-            "_type_check",
-            "_type_convert",
-        ],
+        &["_AnnotatedAlias"],
     ),
     (
         "typing",
@@ -126,10 +122,8 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::Callable,
         &[
             "_CallableType",
-            "_type_check",
-            "_type_convert",
+            "_SpecialGenericAlias",
             "_CallableGenericAlias",
-            "_GenericAlias",
             "ABCMeta",
         ],
     ),
@@ -280,16 +274,24 @@ pub(in crate::survey) fn standard(
     let verified = verified_modules(modules, &by_module, targets);
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
+        let union = module == "typing"
+            && matches!(
+                form,
+                Form::TypeVar | Form::Callable | Form::Annotated | Form::Literal
+            );
+        let mut inputs = dependencies
+            .iter()
+            .chain(TYPING_UNION.iter().filter(|_| union));
         if writes.mutates(module)
             || writes.mutates(name)
-            || dependencies.iter().any(|dep| writes.mutates(dep))
+            || inputs.clone().any(|dep| writes.mutates(dep))
         {
             proof.invalidated.insert(target);
             continue;
         }
         if minor.number() < since
             || !stable(first_part(module))
-            || !dependencies.iter().all(|dep| stable(dep))
+            || !inputs.all(|dep| stable(dep))
             || !verified.contains(module)
         {
             continue;
@@ -323,7 +325,7 @@ impl Reader<'_> {
     fn definitions(&self, module: &Module, bound: &Bound, deferred: bool) -> Vec<String> {
         let mut found = Vec::new();
         for (name, target) in self.names.imported_names() {
-            if self.proof.reads(target, false) && !self.writes.can_replace_binding(name) {
+            if self.proof.reads(target, false) && !self.writes.mutates(name) {
                 found.push(format!("{}.{name}", module.name));
             }
         }
@@ -331,7 +333,7 @@ impl Reader<'_> {
             let Some(name) = self.definition(stmt, deferred) else {
                 continue;
             };
-            if bound.sole(name, stmt.start()) && !self.writes.can_replace_binding(name) {
+            if bound.sole(name, stmt.start()) && !self.writes.mutates(name) {
                 found.push(format!("{}.{name}", module.name));
             }
         }
@@ -447,7 +449,7 @@ impl Reader<'_> {
         match expr {
             Expr::Name(_) | Expr::Attribute(_) => {
                 match self.names.eager_binding(expr, &Hidden::default()) {
-                    Binding::Builtin { target } => !self.writes.can_replace_binding(&target),
+                    Binding::Builtin { target } => !self.writes.mutates(&target),
                     Binding::Imported { target } | Binding::Defined { target, .. } => {
                         self.proof.reads(&target, false)
                     }
@@ -480,7 +482,7 @@ impl Reader<'_> {
             _ => {
                 matches!(self.names.eager_binding(head, &Hidden::default()), Binding::Builtin {target}
                 if matches!(target.as_str(), "list" | "tuple" | "dict" | "set" | "frozenset" | "type")
-                    && !self.writes.can_replace_binding(&target))
+                    && !self.writes.mutates(&target))
                     && args.iter().all(|arg| self.value(arg))
             }
         }

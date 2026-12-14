@@ -84,7 +84,7 @@ pub(super) fn compose(
         for stmt in &scope.module.tree.body {
             let Stmt::ClassDef(node) = stmt else { continue };
             if scope.bound.sole(node.name.as_str(), stmt.start())
-                && !writes.can_replace_binding(node.name.as_str())
+                && !writes.mutates(node.name.as_str())
                 && dataclass::proven(node, scope.deferred, &reader)
             {
                 seed.plain_classes
@@ -97,9 +97,7 @@ pub(super) fn compose(
         for stmt in &scope.module.tree.body {
             let Stmt::ClassDef(node) = stmt else { continue };
             let target = format!("{}.{}", scope.module.name, node.name);
-            if project.plain_class(&target, writes)
-                && !writes.can_replace_binding(node.name.as_str())
-            {
+            if project.plain_class(&target, writes) && !writes.mutates(node.name.as_str()) {
                 proof.leaves.insert(target);
             }
         }
@@ -217,7 +215,7 @@ impl Scope<'_> {
                 continue;
             };
             if !self.bound.sole(node.name.as_str(), stmt.start())
-                || reader.writes.can_write(node.name.as_str())
+                || reader.writes.mutates(node.name.as_str())
                 || !matches!(&*args.args,[base] if reader.form(base)==Some(Form::Enum))
                 || !reader.class(node, false)
                 || node.body.iter().any(|s| matches!(s, Stmt::FunctionDef(_)))
