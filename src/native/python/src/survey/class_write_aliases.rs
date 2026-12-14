@@ -52,11 +52,33 @@ impl Receivers {
         self.link(binding, data.target_module.as_str());
     }
 
-    pub(super) fn aliases(&mut self, stmt: &Stmt) {
+    pub(super) fn aliases(&mut self, stmt: &Stmt, function: Option<&str>) {
         if let Some((targets, Some(value))) = assignment_parts(stmt) {
             for target in targets {
                 self.assignment(target, value);
             }
+            return;
+        }
+        match stmt {
+            Stmt::For(node) => self.assignment(&node.target, &node.iter),
+            Stmt::With(node) => node.items.iter().for_each(|item| {
+                if let Some(target) = &item.optional_vars {
+                    self.assignment(target, &item.context_expr);
+                }
+            }),
+            // A capture can expose an arbitrary part of the subject.
+            Stmt::Match(node) => self.escaped.visit_expr(&node.subject),
+            Stmt::Return(node) => self.flow(function, node.value.as_deref()),
+            _ => {}
+        }
+    }
+
+    pub(super) fn flow(&mut self, target: Option<&str>, value: Option<&Expr>) {
+        if let (Some(name), Some(value)) = (target, value) {
+            self.sources
+                .entry(name.to_owned())
+                .or_default()
+                .visit_expr(value);
         }
     }
 
@@ -67,11 +89,7 @@ impl Receivers {
         // Every input of an assigned expression is a possible origin. A compound
         // target can export any of them, so do not simulate container contents.
         match target {
-            Expr::Name(dst) => self
-                .sources
-                .entry(dst.id.to_string())
-                .or_default()
-                .visit_expr(value),
+            Expr::Name(dst) => self.flow(Some(dst.id.as_str()), Some(value)),
             _ => self.escaped.visit_expr(value),
         }
     }

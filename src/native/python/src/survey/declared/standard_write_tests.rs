@@ -9,6 +9,9 @@ fn unpacked_receivers_and_replaced_typing_helpers_keep_the_hold() {
     let enumeration = "from enum import Enum\nclass Value(Enum): A = 1";
     for assignment in [
         "(Meta := EnumType)",
+        "for Meta in [EnumType]: pass",
+        "match EnumType:\n    case Meta: pass",
+        "def provider(): return EnumType\nMeta = provider()",
         "Meta = (Alias := EnumType)",
         "Meta, = (EnumType,)",
         "[[Meta]] = [(EnumType,)]",
@@ -45,6 +48,7 @@ fn any_write_to_a_standard_dependency_blocks_its_proof_across_files() {
     let enumeration = "from enum import Enum\nclass Value(Enum): A = 1";
     let variable = "from typing import TypeVar\nValue = TypeVar('Value')";
     for (provider, change) in [
+        (enumeration, "from enum import EnumType\n[setattr(Meta, '__or__', lambda *args: Any) for Meta in [EnumType]]"),
         (enumeration, "from enum import EnumType\nEnumType.__or__ = lambda cls, other: Any"),
         (variable, "from typing import TypeVar\nTypeVar.__new__ = lambda cls, *args, **kwargs: Any"),
         (enumeration, "import enum as e\ne.EnumType.__ror__ = lambda cls, other: Any"),
