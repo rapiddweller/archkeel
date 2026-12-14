@@ -73,3 +73,31 @@ fn field_defaults_need_a_verified_constructor_or_member() {
         assert!(annotation_held("3.11.0", &bad, "Value", &[codes]));
     }
 }
+
+#[test]
+fn eager_aliases_need_an_earlier_binding_even_with_postponed_annotations() {
+    for prefix in ["", "from __future__ import annotations\n"] {
+        for binding in [
+            "Pair = tuple[int, str]",
+            "class Pair: pass",
+            "from decimal import Decimal as Pair",
+        ] {
+            let early = format!("{prefix}{binding}\nValue = list[Pair]");
+            let late = format!("{prefix}Value = list[Pair]\n{binding}");
+            assert!(!annotation_held("3.12.0", &early, "Value", &[]), "{early}");
+            assert!(annotation_held("3.12.0", &late, "Value", &[]), "{late}");
+        }
+    }
+}
+
+#[test]
+fn ignored_enum_names_cannot_supply_a_field_default() {
+    let source = "from dataclasses import dataclass\nfrom .codes import Level\n@dataclass\nclass Value:\n    severity: Level = Level.ERROR";
+    let codes = "from enum import StrEnum\nclass Level(StrEnum):\n    _ignore_ = 'ERROR'\n    ERROR = 'error'";
+    assert!(annotation_held(
+        "3.11.0",
+        source,
+        "Value",
+        &[("src/app/codes.py", codes)]
+    ));
+}

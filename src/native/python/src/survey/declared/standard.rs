@@ -320,9 +320,8 @@ pub(super) struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn definitions(&self, module: &Module, bound: &Bound) -> Vec<String> {
+    fn definitions(&self, module: &Module, bound: &Bound, deferred: bool) -> Vec<String> {
         let mut found = Vec::new();
-        let deferred = future_annotations(&module.tree);
         for (name, target) in self.names.imported_names() {
             if self.proof.reads(target, false) && !self.writes.can_replace_binding(name) {
                 found.push(format!("{}.{name}", module.name));
@@ -343,7 +342,8 @@ impl Reader<'_> {
         self.form(expr) == Some(Form::Dataclass)
     }
     fn form(&self, expr: &Expr) -> Option<Form> {
-        let Binding::Imported { target } = self.names.binding(expr, &Hidden::default()) else {
+        let Binding::Imported { target } = self.names.eager_binding(expr, &Hidden::default())
+        else {
             return None;
         };
         self.proof.forms.get(&target).copied()
@@ -389,7 +389,7 @@ impl Reader<'_> {
             [base] => base,
             [mixin, base]
                 if self.form(base) == Some(Form::Enum)
-                    && matches!(self.names.binding(mixin, &Hidden::default()), Binding::Builtin {target} if matches!(target.as_str(),"str"|"int") && !self.writes.can_write(&target)) =>
+                    && matches!(self.names.eager_binding(mixin, &Hidden::default()), Binding::Builtin {target} if matches!(target.as_str(),"str"|"int") && !self.writes.can_write(&target)) =>
             {
                 base
             }
@@ -402,7 +402,7 @@ impl Reader<'_> {
                 && node.body.iter().all(|s| {
                     matches!(s, Stmt::Pass(_))
                         || matches!(s, Stmt::Expr(e) if matches!(&*e.value, Expr::StringLiteral(_)))
-                        || matches!(s, Stmt::Assign(a) if matches!(a.targets.as_slice(), [Expr::Name(_)]) && a.value.is_literal_expr())
+                        || matches!(s, Stmt::Assign(a) if matches!(a.targets.as_slice(), [Expr::Name(name)] if name.id.as_str() != "_ignore_") && a.value.is_literal_expr())
                         || matches!(s, Stmt::FunctionDef(f) if self.method(f,deferred))
                 }),
             Some(Form::Protocol) => args.keywords.is_empty() && decorator(Form::RuntimeCheckable)
@@ -446,7 +446,7 @@ impl Reader<'_> {
     pub(super) fn value(&self, expr: &Expr) -> bool {
         match expr {
             Expr::Name(_) | Expr::Attribute(_) => {
-                match self.names.binding(expr, &Hidden::default()) {
+                match self.names.eager_binding(expr, &Hidden::default()) {
                     Binding::Builtin { target } => !self.writes.can_replace_binding(&target),
                     Binding::Imported { target } | Binding::Defined { target, .. } => {
                         self.proof.reads(&target, false)
@@ -478,7 +478,7 @@ impl Reader<'_> {
             }
             Some(Form::Generic) => args.iter().all(|arg| self.value(arg)),
             _ => {
-                matches!(self.names.binding(head, &Hidden::default()), Binding::Builtin {target}
+                matches!(self.names.eager_binding(head, &Hidden::default()), Binding::Builtin {target}
                 if matches!(target.as_str(), "list" | "tuple" | "dict" | "set" | "frozenset" | "type")
                     && !self.writes.can_replace_binding(&target))
                     && args.iter().all(|arg| self.value(arg))

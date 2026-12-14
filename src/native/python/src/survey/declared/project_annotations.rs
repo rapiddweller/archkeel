@@ -10,6 +10,7 @@ struct Scope<'a> {
     module: &'a Module,
     bound: &'a Bound,
     names: Names<'a>,
+    deferred: bool,
 }
 
 pub(super) fn compose(
@@ -55,11 +56,11 @@ pub(super) fn compose(
         if written.contains(&module.name) || bound.opaque {
             continue;
         }
-        let names = shapes::module_names(module, binder, bound, &imports, sets);
         let scope = Scope {
             module,
             bound,
-            names,
+            names: shapes::module_names(module, binder, bound, &imports, sets),
+            deferred: future_annotations(&module.tree),
         };
         scope.relative_routes(&imports, &mut seed);
         let reader = Reader {
@@ -68,11 +69,10 @@ pub(super) fn compose(
             writes,
         };
         let guarded = scope.guarded(&reader, &imports, sets.1);
-        let members = scope.enum_members(&reader);
+        proof.members.extend(scope.enum_members(&reader));
         if !guarded.is_empty() {
             proof.guarded.insert(module.name.clone(), guarded);
         }
-        proof.members.extend(members);
         scopes.push(scope);
     }
     for scope in &scopes {
@@ -85,7 +85,7 @@ pub(super) fn compose(
             let Stmt::ClassDef(node) = stmt else { continue };
             if scope.bound.sole(node.name.as_str(), stmt.start())
                 && !writes.can_replace_binding(node.name.as_str())
-                && dataclass::proven(node, future_annotations(&scope.module.tree), &reader)
+                && dataclass::proven(node, scope.deferred, &reader)
             {
                 seed.plain_classes
                     .insert(format!("{}.{}", scope.module.name, node.name));
@@ -114,7 +114,7 @@ pub(super) fn compose(
                 proof: &proof,
                 writes,
             };
-            found.extend(reader.definitions(scope.module, scope.bound));
+            found.extend(reader.definitions(scope.module, scope.bound, scope.deferred));
         }
         proof.leaves.extend(found);
         if proof.leaves.len() == before {
@@ -250,10 +250,11 @@ impl Reader<'_> {
             Expr::Call(call)
                 if call.arguments.args.is_empty() && call.arguments.keywords.is_empty() =>
             {
-                matches!(self.names.binding(&call.func,hidden), Binding::Builtin {target} if target=="frozenset" && !self.writes.can_write(&target))
+                matches!(self.names.eager_binding(&call.func,hidden), Binding::Builtin {target} if target=="frozenset" && !self.writes.can_write(&target))
             }
             Expr::Attribute(a) if !self.writes.can_write(a.attr.as_str()) => {
-                let Binding::Imported { target } = self.names.binding(&a.value, hidden) else {
+                let Binding::Imported { target } = self.names.eager_binding(&a.value, hidden)
+                else {
                     return false;
                 };
                 self.proof.members.contains(&format!("{target}.{}", a.attr))

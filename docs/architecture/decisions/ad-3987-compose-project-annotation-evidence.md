@@ -24,3 +24,9 @@ Do not infer a runtime definition from a separate declaration file.
 Keep the hold for missing or changed bindings and for longer unresolved
 chains. `project_annotation_tests.rs` checks cycles, a relative facade,
 opaque operands, metaclasses, replacement and field defaults.
+
+Alias assignment evaluates its right side immediately, even with future
+annotations. Use the sole binding position before accepting a proof from
+another round. An enum with `_ignore_` can remove names during construction.
+Withhold that proof instead of simulating the enum namespace.
+The project annotation tests reverse the binding order and remove a member.
