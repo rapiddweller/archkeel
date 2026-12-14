@@ -18,7 +18,7 @@ use archkeel_facts::{ConstructFact, GapFact, ImportFact, Record, SymbolFact};
 use archkeel_snapshot::Snapshot;
 use binders::Binders;
 use bound::Bound;
-use declared::standard::standard;
+use declared::project_annotations::annotations;
 use excluded::Excluded;
 use parse_files::parse_unshadowed;
 use std::collections::{HashMap, HashSet};
@@ -243,7 +243,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let sets = (&sole_binders, &ambiguous);
     let files_read = (input, &written);
     let targets = &resolved.targets;
-    let (plain, proof) = standard(minor, targets, coverage, &imports, sets, files_read);
+    let (plain, proof) = annotations(minor, targets, coverage, &imports, sets, files_read);
     let symbols = declarations(
         input,
         plain,

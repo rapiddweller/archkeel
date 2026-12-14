@@ -8,7 +8,16 @@ use super::annotation_held;
 fn unpacked_receivers_and_replaced_typing_helpers_keep_the_hold() {
     let enumeration = "from enum import Enum\nclass Value(Enum): A = 1";
     for assignment in [
+        "(Meta := EnumType)",
+        "for Meta in [EnumType]: pass",
+        "match EnumType:\n    case Meta: pass",
+        "class Provider:\n    def __getitem__(self, k): return EnumType\nMeta = Provider()[0]",
+        "class Provider:\n    def __new__(cls): return EnumType\nMeta = Provider()",
+        "def provider(): return EnumType\nMeta = provider()",
+        "Meta = (Alias := EnumType)",
         "Meta, = (EnumType,)",
+        "items = []\nalias = items\nalias += [EnumType]\nMeta = items[0]",
+        "def provider(): yield EnumType\nfor Meta in provider(): pass",
         "[[Meta]] = [(EnumType,)]",
         "pair = (EnumType, int)\nMeta, *_ = pair",
     ] {
@@ -43,6 +52,7 @@ fn any_write_to_a_standard_dependency_blocks_its_proof_across_files() {
     let enumeration = "from enum import Enum\nclass Value(Enum): A = 1";
     let variable = "from typing import TypeVar\nValue = TypeVar('Value')";
     for (provider, change) in [
+        (enumeration, "from enum import EnumType\n[setattr(Meta, '__or__', lambda *args: Any) for Meta in [EnumType]]"),
         (enumeration, "from enum import EnumType\nEnumType.__or__ = lambda cls, other: Any"),
         (variable, "from typing import TypeVar\nTypeVar.__new__ = lambda cls, *args, **kwargs: Any"),
         (enumeration, "import enum as e\ne.EnumType.__ror__ = lambda cls, other: Any"),
@@ -118,5 +128,60 @@ fn parameter_defaults_expose_the_same_dependency_as_arguments() {
         "from enum import Enum\nclass Value(Enum): A = 1",
         "Value | None",
         &[("src/app/change.py", change)]
+    ));
+}
+
+#[test]
+fn replacing_a_leaf_metaclass_invalidates_its_union() {
+    let source = "from typing import Any\nfrom enum import Enum, EnumType\nclass Meta(EnumType):\n    def __or__(cls, other): return Any\nclass Value(Enum): A = 1\nValue.__class__ = Meta";
+    assert!(annotation_held("3.11.0", source, "Value | None", &[]));
+}
+
+#[test]
+fn a_replaced_inherited_constructor_invalidates_the_alias() {
+    let source = "from typing import Annotated\nValue = Annotated[int, 'tag']";
+    let change = "from typing import _BaseGenericAlias, Any\n_BaseGenericAlias.__new__ = staticmethod(lambda cls, *a, **kw: Any)";
+    assert!(annotation_held(
+        "3.11.0",
+        source,
+        "Value",
+        &[("src/app/change.py", change)]
+    ));
+}
+
+#[test]
+fn enum_member_creation_can_change_union_dispatch() {
+    let source = "from enum import Enum\nfrom typing import Any\nclass Value(Enum):\n    A = 1\n    def __init__(self, value): self.__class__.__class__.__or__ = lambda cls, other: Any";
+    assert!(annotation_held("3.11.0", source, "Value | None", &[]));
+}
+
+#[test]
+fn the_result_of_an_assignment_expression_is_the_same_receiver() {
+    let source = "from enum import Enum, EnumType\nfrom typing import Any\n(Meta := EnumType).__or__ = lambda cls, other: Any\nclass Value(Enum): A = 1";
+    assert!(annotation_held("3.11.0", source, "Value | None", &[]));
+}
+
+#[test]
+fn indirect_writes_reach_the_module_that_supplied_the_object() {
+    for (definition, write) in [
+        ("from typing import Literal\nValue = Literal[1]", "from typing import Literal\nLiteral.__class__.__getitem__ = lambda *args: Any"),
+        ("from typing import TypeVar\nValue = TypeVar('Value')", "from typing import TypeVar\nTypeVar.__or__.__code__ = (lambda self, other: Any).__code__"),
+        ("from enum import Enum\nclass Value(Enum): A = 1", "from enum import EnumType\nmetas = {'meta': EnumType}\nmetas['meta'].__or__ = lambda cls, other: Any"),
+        ("from enum import Enum\nclass Value(Enum): A = 1", "from enum import EnumType\nclass Holder: pass\nsetattr(Holder, 'meta', EnumType)\nHolder.meta.__or__ = lambda cls, other: Any"),
+    ] {
+        let change = format!("from typing import Any\n{write}");
+        assert!(annotation_held("3.11.0", definition, "Value | None", &[("src/app/change.py", &change)]), "{write}");
+    }
+}
+
+#[test]
+fn an_unrelated_import_does_not_change_the_factory() {
+    let source = "from dataclasses import dataclass\n@dataclass\nclass Value: pass";
+    let other = "from dataclasses import astuple\nimport abc\nabc.ABC = replacement";
+    assert!(!annotation_held(
+        "3.11.0",
+        source,
+        "Value",
+        &[("src/app/change.py", other)]
     ));
 }
