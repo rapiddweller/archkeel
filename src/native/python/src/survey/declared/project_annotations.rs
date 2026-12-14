@@ -2,9 +2,62 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Compose annotation evidence from resolved imports and proven definitions (AD-3987).
+//! Compose annotation evidence from resolved imports and proven definitions.
 
-use super::*;
+use super::kind;
+use super::shape_names::Names;
+use super::standard::{self, Form, Proof, Reader};
+use super::{dataclass, shapes};
+use crate::module::Module;
+use crate::survey::class_writes::{future_annotations, ClassWrites};
+use crate::survey::{binders::Binders, bound::Bound, hazards_split::RootShadows};
+use archkeel_facts::envelope::Target;
+use archkeel_facts::pyminor::PyMinor;
+use archkeel_facts::{ImportFact, Record};
+use ruff_python_ast::{Expr, Stmt};
+use ruff_text_size::Ranged;
+use std::collections::{HashMap, HashSet};
+
+type Files<'a> = (
+    (&'a [Module], &'a [Binders], &'a [Bound]),
+    &'a HashSet<String>,
+);
+
+pub(in crate::survey) fn annotations(
+    minor: PyMinor,
+    targets: &[Target],
+    (shadows, writes, complete): (&RootShadows, &ClassWrites, bool),
+    imports: &[Record<ImportFact>],
+    sets: (&HashSet<String>, &HashSet<String>),
+    ((modules, binders, bounds), written): Files<'_>,
+) -> (kind::Project, Proof) {
+    let mut seed = kind::Project::default();
+    if !complete
+        || !(10..=13).contains(&minor.number())
+        || shadows.shadows("abc")
+        || writes.can_replace_binding("abc")
+    {
+        return (
+            kind::project(modules, binders, bounds, seed, |_, _| true),
+            Proof::default(),
+        );
+    }
+    let by_module = shapes::imports_by_module(imports);
+    let (bases, mut proof) = standard::verify(minor, targets, shadows, writes, modules, &by_module);
+    seed.plain_classes = bases;
+    if !dataclass::intact(modules, targets, writes, imports, sets) {
+        proof.forms.retain(|_, form| *form != Form::Dataclass);
+    }
+    compose(
+        seed,
+        proof,
+        ((modules, binders, bounds), written),
+        writes,
+        targets,
+        by_module,
+        sets,
+    )
+}
 
 struct Scope<'a> {
     module: &'a Module,
@@ -13,7 +66,7 @@ struct Scope<'a> {
     deferred: bool,
 }
 
-pub(super) fn compose(
+fn compose(
     mut seed: kind::Project,
     mut proof: Proof,
     ((modules, binders, bounds), written): Files<'_>,
@@ -239,25 +292,21 @@ fn member(stmt: &Stmt) -> Option<&ruff_python_ast::ExprName> {
 }
 
 impl Reader<'_> {
-    pub(in crate::survey::declared) fn field_default(
-        &self,
-        value: &Expr,
-        hidden: &Hidden<'_>,
-    ) -> bool {
-        match value {
-            Expr::Call(call)
-                if call.arguments.args.is_empty() && call.arguments.keywords.is_empty() =>
-            {
-                matches!(self.names.eager_binding(&call.func,hidden), Binding::Builtin {target} if target=="frozenset" && !self.writes.can_write(&target))
+    fn definitions(&self, module: &Module, bound: &Bound, deferred: bool) -> Vec<String> {
+        let mut found = Vec::new();
+        for (name, target) in self.names.imported_names() {
+            if self.proof.reads(target, false) && !self.writes.mutates(name) {
+                found.push(format!("{}.{name}", module.name));
             }
-            Expr::Attribute(a) if !self.writes.can_write(a.attr.as_str()) => {
-                let Binding::Imported { target } = self.names.eager_binding(&a.value, hidden)
-                else {
-                    return false;
-                };
-                self.proof.members.contains(&format!("{target}.{}", a.attr))
-            }
-            _ => false,
         }
+        for stmt in &module.tree.body {
+            let Some(name) = self.definition(stmt, deferred) else {
+                continue;
+            };
+            if bound.sole(name, stmt.start()) && !self.writes.mutates(name) {
+                found.push(format!("{}.{name}", module.name));
+            }
+        }
+        found
     }
 }

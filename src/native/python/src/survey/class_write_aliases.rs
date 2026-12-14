@@ -4,9 +4,11 @@
 
 //! Possible receiver identities only veto a proof. A shared spelling never grants one.
 
-use super::{Expr, HashMap, HashSet, ImportFact, Record, Stmt, WRITERS};
 use crate::survey::value::{assignment_parts, sequence_elts};
+use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
+use ruff_python_ast::{Expr, Stmt};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Receivers {
@@ -129,6 +131,7 @@ impl Receivers {
 /// Follow each import edge at most once, including cycles and renamed re-exports.
 pub(super) fn writer_aliases<'a>(
     records: impl Iterator<Item = &'a Record<ImportFact>>,
+    writers: &[&str],
 ) -> HashMap<String, HashSet<String>> {
     let mut consumers = HashMap::new();
     for record in records {
@@ -141,7 +144,7 @@ pub(super) fn writer_aliases<'a>(
         }
     }
     let mut aliases: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut pending: Vec<_> = WRITERS.iter().map(|name| ("builtins", *name)).collect();
+    let mut pending: Vec<_> = writers.iter().map(|name| ("builtins", *name)).collect();
     while let Some(writer) = pending.pop() {
         if let Some(imports) = consumers.remove(&writer) {
             for (module, binding) in imports {

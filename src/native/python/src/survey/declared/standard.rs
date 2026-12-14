@@ -12,18 +12,16 @@ use archkeel_facts::type_shape::Binding;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Operator, Stmt, StmtClassDef};
-use ruff_text_size::Ranged;
 
+use super::kind;
 use super::shape_names::{Hidden, Names};
-use super::{dataclass, kind, shapes};
-#[path = "project_annotations.rs"]
-mod project_annotations;
 use crate::module::{first_part, Module};
-use crate::survey::class_writes::{future_annotations, ClassWrites};
-use crate::survey::{binders::Binders, bound::Bound, hazards_split::RootShadows};
+use crate::survey::bound::Bound;
+use crate::survey::class_writes::ClassWrites;
+use crate::survey::hazards_split::RootShadows;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Form {
+pub(super) enum Form {
     Guard,
     Base,
     Protocol,
@@ -157,11 +155,11 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
 
 #[derive(Default)]
 pub(in crate::survey) struct Proof {
-    guarded: HashMap<String, HashMap<String, String>>,
+    pub(super) guarded: HashMap<String, HashMap<String, String>>,
     invalidated: HashSet<String>,
-    forms: HashMap<String, Form>,
-    leaves: HashSet<String>,
-    members: HashSet<String>,
+    pub(super) forms: HashMap<String, Form>,
+    pub(super) leaves: HashSet<String>,
+    pub(super) members: HashSet<String>,
 }
 
 impl Proof {
@@ -183,11 +181,6 @@ impl Proof {
                     || matches!(self.forms.get(target), Some(Form::Leaf)))
     }
 }
-
-type Files<'a> = (
-    (&'a [Module], &'a [Binders], &'a [Bound]),
-    &'a HashSet<String>,
-);
 
 // Passing the module itself to another function exposes all of its bindings.
 struct Exposure<'a> {
@@ -245,33 +238,21 @@ fn verified_modules(
     verified
 }
 
-pub(in crate::survey) fn standard(
+pub(super) fn verify(
     minor: PyMinor,
     targets: &[Target],
-    (shadows, writes, complete): (&RootShadows, &ClassWrites, bool),
-    imports: &[Record<ImportFact>],
-    sets: (&HashSet<String>, &HashSet<String>),
-    ((modules, binders, bounds), written): Files<'_>,
-) -> (kind::Project, Proof) {
-    let seed = kind::Project::default();
+    shadows: &RootShadows,
+    writes: &ClassWrites,
+    modules: &[Module],
+    by_module: &HashMap<&str, Vec<&Record<ImportFact>>>,
+) -> (HashSet<String>, Proof) {
+    let mut bases = HashSet::new();
     let mut proof = Proof::default();
-    if !complete
-        || !(10..=13).contains(&minor.number())
-        || shadows.shadows("abc")
-        || writes.can_replace_binding("abc")
-    {
-        return (
-            kind::project(modules, binders, bounds, seed, |_, _| true),
-            proof,
-        );
-    }
-    let mut seed = seed;
     let roots: HashSet<_> = modules.iter().map(|m| first_part(&m.name)).collect();
     let stable = |name: &str| {
         !writes.can_replace_binding(name) && !shadows.shadows(name) && !roots.contains(name)
     };
-    let by_module = shapes::imports_by_module(imports);
-    let verified = verified_modules(modules, &by_module, targets);
+    let verified = verified_modules(modules, by_module, targets);
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
         let union = module == "typing"
@@ -297,22 +278,11 @@ pub(in crate::survey) fn standard(
             continue;
         }
         if matches!(form, Form::Base | Form::Protocol) {
-            seed.plain_classes.insert(target.clone());
+            bases.insert(target.clone());
         }
         proof.forms.insert(target, form);
     }
-    if !dataclass::intact(modules, targets, writes, imports, sets) {
-        proof.forms.retain(|_, form| *form != Form::Dataclass);
-    }
-    project_annotations::compose(
-        seed,
-        proof,
-        ((modules, binders, bounds), written),
-        writes,
-        targets,
-        by_module,
-        sets,
-    )
+    (bases, proof)
 }
 
 pub(super) struct Reader<'a> {
@@ -322,28 +292,10 @@ pub(super) struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn definitions(&self, module: &Module, bound: &Bound, deferred: bool) -> Vec<String> {
-        let mut found = Vec::new();
-        for (name, target) in self.names.imported_names() {
-            if self.proof.reads(target, false) && !self.writes.mutates(name) {
-                found.push(format!("{}.{name}", module.name));
-            }
-        }
-        for stmt in &module.tree.body {
-            let Some(name) = self.definition(stmt, deferred) else {
-                continue;
-            };
-            if bound.sole(name, stmt.start()) && !self.writes.mutates(name) {
-                found.push(format!("{}.{name}", module.name));
-            }
-        }
-        found
-    }
-
     pub(super) fn dataclass(&self, expr: &Expr) -> bool {
         self.form(expr) == Some(Form::Dataclass)
     }
-    fn form(&self, expr: &Expr) -> Option<Form> {
+    pub(super) fn form(&self, expr: &Expr) -> Option<Form> {
         let Binding::Imported { target } = self.names.eager_binding(expr, &Hidden::default())
         else {
             return None;
@@ -351,7 +303,7 @@ impl Reader<'_> {
         self.proof.forms.get(&target).copied()
     }
 
-    fn definition<'a>(&self, stmt: &'a Stmt, deferred: bool) -> Option<&'a str> {
+    pub(super) fn definition<'a>(&self, stmt: &'a Stmt, deferred: bool) -> Option<&'a str> {
         let (target, value) = match stmt {
             Stmt::ClassDef(node) if self.class(node, deferred) => return Some(node.name.as_str()),
             Stmt::Assign(node) => {
@@ -380,7 +332,7 @@ impl Reader<'_> {
         proven.then_some(name.id.as_str())
     }
 
-    fn class(&self, node: &StmtClassDef, deferred: bool) -> bool {
+    pub(super) fn class(&self, node: &StmtClassDef, deferred: bool) -> bool {
         let Some(args) = &node.arguments else {
             return false;
         };
@@ -485,6 +437,26 @@ impl Reader<'_> {
                     && !self.writes.mutates(&target))
                     && args.iter().all(|arg| self.value(arg))
             }
+        }
+    }
+}
+
+impl Reader<'_> {
+    pub(super) fn field_default(&self, value: &Expr, hidden: &Hidden<'_>) -> bool {
+        match value {
+            Expr::Call(call)
+                if call.arguments.args.is_empty() && call.arguments.keywords.is_empty() =>
+            {
+                matches!(self.names.eager_binding(&call.func,hidden), Binding::Builtin {target} if target=="frozenset" && !self.writes.can_write(&target))
+            }
+            Expr::Attribute(a) if !self.writes.can_write(a.attr.as_str()) => {
+                let Binding::Imported { target } = self.names.eager_binding(&a.value, hidden)
+                else {
+                    return false;
+                };
+                self.proof.members.contains(&format!("{target}.{}", a.attr))
+            }
+            _ => false,
         }
     }
 }

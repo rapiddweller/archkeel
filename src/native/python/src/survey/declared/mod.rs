@@ -38,6 +38,7 @@ mod kind;
 mod members;
 mod parameters;
 pub(in crate::survey) mod placeholder;
+pub(super) mod project_annotations;
 pub(crate) mod pytest;
 mod reader;
 pub(in crate::survey) mod scope;

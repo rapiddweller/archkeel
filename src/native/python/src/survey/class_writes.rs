@@ -63,7 +63,7 @@ impl ClassWrites {
         records: impl Iterator<Item = &'a Record<ImportFact>>,
     ) -> Self {
         let mut writes = Self {
-            writer_aliases: aliases::writer_aliases(records),
+            writer_aliases: aliases::writer_aliases(records, &WRITERS),
             ..Self::default()
         };
         for module in modules {
