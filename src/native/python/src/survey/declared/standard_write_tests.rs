@@ -120,3 +120,21 @@ fn parameter_defaults_expose_the_same_dependency_as_arguments() {
         &[("src/app/change.py", change)]
     ));
 }
+
+#[test]
+fn replacing_a_leaf_metaclass_invalidates_its_union() {
+    let source = "from typing import Any\nfrom enum import Enum, EnumType\nclass Meta(EnumType):\n    def __or__(cls, other): return Any\nclass Value(Enum): A = 1\nValue.__class__ = Meta";
+    assert!(annotation_held("3.11.0", source, "Value | None", &[]));
+}
+
+#[test]
+fn a_replaced_inherited_constructor_invalidates_the_alias() {
+    let source = "from typing import Annotated\nValue = Annotated[int, 'tag']";
+    let change = "from typing import _BaseGenericAlias, Any\n_BaseGenericAlias.__new__ = staticmethod(lambda cls, *a, **kw: Any)";
+    assert!(annotation_held(
+        "3.11.0",
+        source,
+        "Value",
+        &[("src/app/change.py", change)]
+    ));
+}

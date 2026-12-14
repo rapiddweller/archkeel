@@ -50,13 +50,13 @@ const TYPING_UNION: &[&str] = &[
     "_SpecialForm",
     "_UnionGenericAlias",
     "_GenericAlias",
-];
-const TYPE_VAR: &[&str] = &[
-    "_BoundVarianceMixin",
+    "_BaseGenericAlias",
+    "_NotIterable",
     "_Final",
     "_type_check",
     "_type_convert",
 ];
+const TYPE_VAR: &[&str] = &["_BoundVarianceMixin", "_Immutable", "_PickleUsingNameMixin"];
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("abc", "ABC", 10, Form::Base, &["ABCMeta"]),
     (
@@ -109,7 +109,7 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         "Annotated",
         10,
         Form::Annotated,
-        &["_AnnotatedAlias", "_type_check", "_type_convert"],
+        &["_AnnotatedAlias"],
     ),
     (
         "typing",
@@ -118,8 +118,7 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::Callable,
         &[
             "_CallableType",
-            "_type_check",
-            "_type_convert",
+            "_SpecialGenericAlias",
             "_CallableGenericAlias",
             "ABCMeta",
         ],
@@ -323,7 +322,7 @@ impl Reader<'_> {
             if matches!(
                 self.proof.forms.get(target),
                 Some(Form::Leaf | Form::Generic)
-            ) && !self.writes.can_replace_binding(name)
+            ) && !self.writes.mutates(name)
             {
                 found.push(format!("{}.{name}", module.name));
             }
@@ -332,7 +331,7 @@ impl Reader<'_> {
             let name = match stmt {
                 Stmt::ClassDef(node)
                     if bound.sole(node.name.as_str(), stmt.start())
-                        && !self.writes.can_replace_binding(node.name.as_str())
+                        && !self.writes.mutates(node.name.as_str())
                         && dataclass::proven(node, deferred, self) =>
                 {
                     bases.insert(format!("{}.{}", module.name, node.name));
@@ -343,7 +342,7 @@ impl Reader<'_> {
             let Some(name) = name else {
                 continue;
             };
-            if bound.sole(name, stmt.start()) && !self.writes.can_replace_binding(name) {
+            if bound.sole(name, stmt.start()) && !self.writes.mutates(name) {
                 found.push(format!("{}.{name}", module.name));
             }
         }
@@ -458,7 +457,7 @@ impl Reader<'_> {
         match expr {
             Expr::Name(_) | Expr::Attribute(_) => {
                 match self.names.binding(expr, &Hidden::default()) {
-                    Binding::Builtin { target } => !self.writes.can_replace_binding(&target),
+                    Binding::Builtin { target } => !self.writes.mutates(&target),
                     Binding::Imported { target } => matches!(
                         self.proof.forms.get(&target),
                         Some(Form::Leaf | Form::Generic)
@@ -492,7 +491,7 @@ impl Reader<'_> {
             _ => {
                 matches!(self.names.binding(head, &Hidden::default()), Binding::Builtin {target}
                 if matches!(target.as_str(), "list" | "tuple" | "dict" | "set" | "frozenset" | "type")
-                    && !self.writes.can_replace_binding(&target))
+                    && !self.writes.mutates(&target))
                     && args.iter().all(|arg| self.value(arg))
             }
         }
