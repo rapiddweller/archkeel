@@ -478,6 +478,10 @@ fn unsigned_method_requires_a_stable_owner() {
     fs::write(config, scan + "python = \"3.11\"\n").unwrap();
     for (code, expected) in [
         ("class Page:\n    def read(self): pass", "PASS"),
+        ("class Page:\n    def read(self): pass\ndef make(): return Page()", "PASS"),
+        ("class Page:\n    def read(self): pass\ndef make():\n    p = Page()\n    return p", "PASS"),
+        ("class Page:\n    def read(self): pass\ndef make(): return Page", "UNKNOWN"),
+        ("from unittest.mock import patch\nclass Page: pass\nregistry = {'page': Page}\np = patch.object(registry['page'], 'read', lambda self: None, create=True)\np.start()", "UNKNOWN"),
         ("class Page: pass", "FAIL"),
         ("class Page:\n    def __getitem__(self, k): pass\n    def read(self): pass", "PASS"),
         ("class Base: pass\nclass Page(Base):\n    def read(self): pass", "PASS"),
