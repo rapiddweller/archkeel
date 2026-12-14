@@ -129,7 +129,11 @@ def test_a_missing_root_node_names_the_setting_that_points_at_it(
     )
     problem, fix = _refusal(lines)
     assert "the core cannot read the contract .archkeel.json" in problem
-    assert "docs/migration-4-to-5.md section 7" in problem
+    # The refusal is read in the user's repository, which has no ArchKeel docs folder.
+    assert (
+        "https://github.com/rapiddweller/archkeel/blob/main/docs/migration-4-to-5.md"
+        "#7-migrate-a-4x-contract-architecture-contractjson" in problem
+    )
     assert fix.startswith("Fix: check that the root node `.archkeel.json` exists")
 
 

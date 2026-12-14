@@ -95,7 +95,9 @@ fn the_removed_contract_key_is_refused_by_name_and_its_absence_is_fine() {
                 "{message}"
             );
             assert!(
-                message.contains("docs/migration-4-to-5.md section 7"),
+                message.contains(
+                    "https://github.com/rapiddweller/archkeel/blob/main/docs/migration-4-to-5.md#7-"
+                ),
                 "{message}"
             );
         }

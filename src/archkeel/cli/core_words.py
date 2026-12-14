@@ -130,6 +130,7 @@ PART_FIXES: Final = {
 }
 #: What to do for a refused configuration, by the words of its cause (#1708, first match wins).
 _CONFIG_FIXES: Final = (
+    ("RETIRED FORMAT: scan.", "delete that retired key from [scan], then run again."),
     ("cannot read", PART_FIXES[_RefusedPart.CONFIG]),
     ("is not a directory or file", "create that folder, or correct `roots` under [scan]."),
     ("is not a file", "create that file, or correct its path under [scan]."),
