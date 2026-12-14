@@ -21,7 +21,7 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from .core_json import RequestMismatch, as_object, as_text, as_texts
+from .core_json import CoreError, RequestMismatch, as_object, as_text, as_text_list, as_texts
 
 _BYTES = 64 << 20
 
@@ -230,6 +230,63 @@ def request_started_ns() -> int:
 
 
 CONTRACT_FILE: Final = ".archkeel.json"
+
+
+def read_premise(frame: Mapping[str, object], scan: bool, passes: bool) -> str | None:
+    """Read the collector's scope statement and require it for passing Python and TS scans."""
+    if "premise" not in frame:
+        test = as_object(frame.get("self_test", {}), "self_test")
+        collect = as_object(test.get("collect", {}), "collect")
+        request = as_object(collect.get("request", {}), "request")
+        resolver = as_object(request.get("resolver", {}), "resolver")
+        # A joined run (`self_test.parts`) states one scope for no language: each part has its own.
+        joined = "parts" in test
+        if scan and passes and not joined and resolver.get("language") in {"typescript", "python"}:
+            raise CoreError("the core frame of a TypeScript or Python scan states no premise")
+        return None
+    value = frame["premise"]
+    if not isinstance(value, str) or not value.strip():
+        raise CoreError("the core frame has a premise that is not a non-empty text")
+    return value
+
+
+def bind_coverage(frame: Mapping[str, object], scan: Mapping[str, object] | None) -> None:
+    """Match the primary scan and each further request in Core publication order."""
+    test = as_object(frame["self_test"], "self_test")
+    parts = test.get("parts", [])
+    rows = frame.get("coverage")
+    if not isinstance(parts, list) or not isinstance(rows, list) or len(rows) != len(parts) + 1:
+        raise CoreError("the core coverage does not include each requested scan unit once")
+    seen: set[str | None] = set()
+    projected = []
+    for index, value in enumerate(rows):
+        row = as_object(value, "coverage")
+        if "part" not in row or "states" not in row:
+            raise CoreError("the core coverage omits the part or its states")
+        name = None if row["part"] is None else as_text(row["part"], "coverage.part")
+        if scan is not None and (scan.get("system") is True) != (name is not None):
+            raise CoreError("the core coverage differs from the requested scan mode")
+        unit = as_object(parts[index - 1], "self_test.parts") if index else test
+        if name in seen or (parts and not name) or (index and unit.get("part") != name):
+            raise CoreError(f"the core coverage has a repeated or wrong part: {name}")
+        seen.add(name)
+        collect = as_object(unit.get("collect"), "collect")
+        request = as_object(collect.get("request"), "collect.request")
+        scope = as_object(request.get("scope"), "collect.request.scope")
+        roots = as_text_list(scope.get("roots"), "scope.roots")
+        labels = as_text_list(row.get("roots"), "coverage.roots")
+        if (
+            row.get("snapshot") != request.get("snapshot")
+            or not roots
+            or len(roots) != len(labels)
+            or any(
+                label not in (root, f"{root}/**") for root, label in zip(roots, labels, strict=True)
+            )
+        ):
+            raise CoreError(f"the core coverage differs from the request for {name or 'primary'}")
+        projected.append({"part": name, "states": row["states"]})
+    if as_object(frame["verification"], "verification").get("coverage") != projected:
+        raise CoreError("the core and verification coverage differ")
 
 
 def bind_request(

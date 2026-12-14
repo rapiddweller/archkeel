@@ -35,7 +35,7 @@ def result(
         "findings_count": 0,
         "gaps_count": 0,
         "gap_breakdown": {"collection": 0, "contract": 0},
-        "coverage": [],
+        "coverage": [{"part": None, "states": None}],
         "undecided_accesses": 0,
         "undecided_evidence_ids": 0,
         "access_causes": [],

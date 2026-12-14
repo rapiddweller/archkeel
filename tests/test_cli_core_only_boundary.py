@@ -163,11 +163,25 @@ def test_a_collection_gap_has_no_other_extra_field() -> None:
 
 
 def _document(status: Status) -> dict:
+    snapshot = {"root": str(Path.cwd()), "git_head": HEAD, "dirty": False}
     return {
         "protocol": "archkeel-core-frame-2",
         "mode": "verification",
         "outcome": "completed",
-        "coverage": [],
+        "coverage": [
+            dict(
+                part=None,
+                linked=True,
+                producer=dict(name="fixture", version="1", code_digest="a" * 64),
+                source_digest="b" * 64,
+                roots=["src"],
+                inputs=[],
+                selected_files=[],
+                states=None,
+                gap_ids=[],
+                snapshot=snapshot,
+            )
+        ],
         "engine": "archkeel-core " + "a" * 64,
         "contract_digest": hashlib.sha256(b"contract").hexdigest(),
         "contract_revision": hashlib.sha256(b"contract").hexdigest(),
@@ -208,7 +222,7 @@ def _document(status: Status) -> dict:
                 "contract_files": {".archkeel.json": hashlib.sha256(b"contract").hexdigest()},
                 "request": {
                     "protocol_version": "9.0.0",
-                    "snapshot": {"root": str(Path.cwd()), "git_head": HEAD, "dirty": False},
+                    "snapshot": snapshot,
                     "scope": {
                         "roots": ["src"],
                         "namespace": "app",
@@ -345,3 +359,15 @@ def test_a_frame_of_another_commit_or_work_tree_state_is_refused(
     result = json.loads(capsys.readouterr().out)
     assert result["status"] is None
     assert result["refusal"]["kind"] == RefusalKind.REQUEST_MISMATCH
+
+
+@pytest.mark.parametrize("field", ["findings", "gaps", "unknown"])
+def test_missing_rows(monkeypatch, capsys, field):
+    document = json.loads(frame(Status.FAIL)) if field == "findings" else _stated_once_frame()
+    assert document["verification"][field]
+    document["verification"][field] = []
+    monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
+    monkeypatch.setattr(core_only, "exchange", lambda *a, **kw: (_response(document), 0))
+    assert core_only.run(["validate", "--json"]) == 2
+    refusal = json.loads(capsys.readouterr().out)["refusal"]
+    assert refusal["kind"] == "core_error" and field in refusal["message"]
