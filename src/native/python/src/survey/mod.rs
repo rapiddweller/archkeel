@@ -161,7 +161,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut EvidenceMap::new(),
     );
     let writes = class_writes::ClassWrites::scan(
-        modules.iter().chain(&outside.modules),
+        modules
+            .iter()
+            .zip(&binders)
+            .chain(outside.modules.iter().zip(&outside.binders)),
         collected.records.iter().chain(&outside_imports.records),
     );
     outside.add_hazards(modules, &mut outside_imports.written);
@@ -451,11 +454,8 @@ fn declarations<'a>(
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
     let mut found = Vec::new();
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
-        // String annotations can read the class namespace on every version (AD-802).
-        let late = lazy_314 || class_writes::future_annotations(&module.tree);
-        let lazy = late.then_some(writes);
         let scan = (&mut *evidence, &kinds, pytest.as_ref());
-        let mut item = declared::records(module, binders, bound, lazy, scan);
+        let mut item = declared::records(module, binders, bound, Some((writes, lazy_314)), scan);
         item.index = index;
         found.push(item);
     }

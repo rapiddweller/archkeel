@@ -106,6 +106,16 @@ impl Symbols {
         self.by_name.get(name).cloned().unwrap_or_default()
     }
 
+    /// Definitions with this qualified name, without references to the name.
+    pub fn definitions(&self, name: &str) -> impl Iterator<Item = &Entity> {
+        self.by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter_map(|index| self.entities.get(*index))
+            .filter(|entity| entity.defined)
+    }
+
     /// The entity with the id `id`.
     pub fn get(&self, id: &str) -> Option<&Entity> {
         self.by_id.get(id).map(|index| &self.entities[*index])
@@ -224,6 +234,7 @@ impl Entity {
             inferred_type: None,
             modifiers: Vec::new(),
             conditional: false,
+            member_binding_static: None,
             initializer: None,
             evidence,
         }
@@ -383,6 +394,7 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
     }
     entity.annotation = nullable(&data.annotation);
     entity.receiver = receiver(entity.kind, data);
+    entity.member_binding_static = data.source_member_binding_static;
     if data.signature_complete != Some(false) {
         entity.signature = Some(Signature {
             parameters: data.parameters.iter().map(param).collect(),
@@ -456,6 +468,7 @@ fn attributes(record: &Record<SymbolFact>, data: &ClassData, owner: &Entity) -> 
             if field.is_static == Some(true) && !literal {
                 member.modifiers.push(ModifierKind::Static);
             }
+            member.member_binding_static = data.source_member_owner_static;
             member.conditional = owner.conditional;
             member
         })

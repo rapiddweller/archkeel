@@ -69,19 +69,20 @@ fn unretired_capabilities(
         .rules()
         .iter()
         .any(|rule| matches!(rule, Rule::CompleteRequires(_)));
-    let signatures = contract.signatures();
+    let signed = |hold: &Hold| {
+        contract
+            .signatures()
+            .iter()
+            .any(|s| s.component == hold.component && s.operation == hold.item)
+    };
     let types = contract.declared_types();
     let constants = contract.declared_constants();
     let retired = |hold: &Hold| match hold.field {
         "Operation.signature" | "Operation.async" => {
-            sig_covered
-                && hold.capability == SIGNATURE_CAPABILITY
-                && signatures
-                    .iter()
-                    .any(|s| s.component == hold.component && s.operation == hold.item)
+            (sig_covered || measured) && hold.capability == SIGNATURE_CAPABILITY && signed(hold)
         }
         "DataType.fields" => {
-            sig_covered
+            (sig_covered || measured)
                 && types.iter().any(|t| {
                     t.component == hold.component
                         && t.name == hold.item
@@ -91,7 +92,7 @@ fn unretired_capabilities(
                 })
         }
         "DataType.values" => {
-            sig_covered
+            (sig_covered || measured)
                 && types.iter().any(|t| {
                     t.component == hold.component
                         && t.name == hold.item
@@ -103,12 +104,10 @@ fn unretired_capabilities(
                 })
         }
         "DataType.methods" => {
-            sig_covered
-                && types.iter().any(|t| {
-                    t.component == hold.component
-                        && t.lifecycle.is_none()
-                        && t.methods.iter().any(|method| method.operation == hold.item)
-                })
+            (measured || (sig_covered && signed(hold)))
+                && types
+                    .iter()
+                    .any(|t| t.component == hold.component && t.declares_method(&hold.item))
         }
         "Constant.type" => {
             (sig_covered || measured)

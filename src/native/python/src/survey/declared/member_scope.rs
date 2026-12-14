@@ -152,7 +152,7 @@ impl<'a> AttributeUses<'a> {
 
     fn record_write(&mut self, receiver: &'a Expr, member: Option<&'a str>) {
         if let Expr::Name(name) = receiver {
-            let exact = member.filter(|m| !matches!(*m, "__class__" | "__dict__"));
+            let exact = member.filter(|m| !crate::survey::value::exposes_receiver(m));
             self.writes.insert((name.id.as_str(), exact));
         }
     }

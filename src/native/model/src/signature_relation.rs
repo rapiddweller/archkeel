@@ -154,12 +154,7 @@ fn relation_of<'a>(
     };
     // `module:Name` names the entity `module.Name`; a binding with no module part names it as written.
     let qualified = binding.replacen(':', ".", 1);
-    let found: Vec<&Entity> = symbols
-        .matching(&qualified)
-        .into_iter()
-        .map(|index| &symbols.entities[index])
-        .filter(|entity| entity.defined)
-        .collect();
+    let found: Vec<&Entity> = symbols.definitions(&qualified).collect();
     match found.as_slice() {
         [] => {
             let (complete_coverage, ev) = evidence
@@ -230,12 +225,7 @@ fn missing_coverage(evidence: &Graph, symbols: &Symbols, binding: &str) -> (bool
             return (false, Vec::new());
         };
         let owner_qual = format!("{left}.{owner_rel}");
-        let owners: Vec<&Entity> = symbols
-            .matching(&owner_qual)
-            .into_iter()
-            .map(|i| &symbols.entities[i])
-            .filter(|e| e.defined)
-            .collect();
+        let owners: Vec<&Entity> = symbols.definitions(&owner_qual).collect();
         return match owners.as_slice() {
             [] if !owner_rel.contains('.') => (
                 module_declarations_complete(evidence, symbols, left),
@@ -253,12 +243,7 @@ fn missing_coverage(evidence: &Graph, symbols: &Symbols, binding: &str) -> (bool
     }
     // `module.Type:method`: prove absence only when `left` is a defined owner in a cleanly scanned
     // module whose method inventory is complete.
-    let owners: Vec<&Entity> = symbols
-        .matching(left)
-        .into_iter()
-        .map(|i| &symbols.entities[i])
-        .filter(|e| e.defined)
-        .collect();
+    let owners: Vec<&Entity> = symbols.definitions(left).collect();
     let [owner] = owners.as_slice() else {
         return (false, Vec::new());
     };

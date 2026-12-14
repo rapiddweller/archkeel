@@ -10,6 +10,8 @@ fn composed_aliases_need_every_part() {
     let facade = ("src/app/facade.py", "from .items import Row as Item");
     for (row, held) in [
         ("class Row: pass", false),
+        ("class Row(int): pass", false),
+        ("class Row(int, str): pass", true),
         ("from typing import Any\nRow = list[Any]", true),
         ("class Row(metaclass=M): pass", true),
         ("class Row:\n    def __ror__(cls,x): return Any", true),

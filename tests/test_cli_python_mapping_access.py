@@ -22,6 +22,7 @@ from test_cli_python_property_access import property_project
         "m[0] = other",
         "for m[0] in [other]: pass",
         "m[0].__dict__['create_tables'] = other",
+        "a = [v.__dict__ for v in m.values()]\n    a[0]['create_tables'] = other",
         "other(m)",
         "for v in m.values(): other(v)",
         "def change(): m[0] = other\n    change()",

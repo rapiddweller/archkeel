@@ -83,7 +83,10 @@ impl<'a> Reads<'a> {
     // opaque call. Certify the terminal member of a result expression only.
     pub(super) fn result(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Attribute(attr) if attr.ctx == ExprContext::Load => {
+            Expr::Attribute(attr)
+                if attr.ctx == ExprContext::Load
+                    && !crate::survey::value::exposes_receiver(attr.attr.as_str()) =>
+            {
                 self.value_reads.insert(attr.value.range());
                 self.lookup(&attr.value, None);
             }
@@ -140,5 +143,24 @@ impl<'a> Visitor<'a> for Reads<'a> {
         } else {
             visitor::walk_expr(self, expr);
         }
+    }
+}
+
+#[test]
+fn a_comprehension_that_exposes_the_receiver_opens_the_mapping() {
+    use super::member_scope::AttributeUses;
+    for (member, closed) in [("run", true), ("__dict__", false), ("__class__", false)] {
+        let source =
+            format!("a = [v.{member} for v in m.values()]\na[0]['run'] = other\nreturn m[0].run");
+        let tree = ruff_python_parser::parse_module(&source)
+            .unwrap()
+            .into_syntax();
+        let uses = AttributeUses::of(&tree.body, None);
+        let (last, _) = uses.attributes.last().unwrap();
+        assert_eq!(
+            uses.mappings.owner(&last.value).is_some(),
+            closed,
+            "{member}"
+        );
     }
 }

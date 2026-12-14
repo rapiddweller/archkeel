@@ -5,7 +5,7 @@
 //! The declared data types, constants, and grant member-use entries of a marker-6 tree, projected
 //! as typed data for Eval. The Contract owns what is declared; Eval decides conformity.
 
-use crate::node6_signatures::{DeclaredSignature, DeclaredType};
+use crate::node6_signatures::DeclaredType;
 
 closed_enum!(
     /// A planned component or declaration owns no module yet.
@@ -77,10 +77,30 @@ pub struct DeclaredTypeSpec {
     pub fields: Vec<DeclaredField>,
     /// The declared variants of an enumeration type (empty for opaque and record types).
     pub variants: Vec<DeclaredVariant>,
-    /// The declared methods that state a signature, in declaration order.
-    pub methods: Vec<DeclaredSignature>,
+    /// Active method names. Only the signature projection carries their signatures.
+    pub methods: Vec<String>,
     /// The declared lifecycle, when planned (`None` when built).
     pub lifecycle: Option<Lifecycle>,
+}
+
+impl DeclaredTypeSpec {
+    /// Match the qualified operation of an active method in a contract hold.
+    pub fn declares_method(&self, item: &str) -> bool {
+        self.lifecycle.is_none()
+            && item
+                .strip_prefix(&self.name)
+                .and_then(|suffix| suffix.strip_prefix('.'))
+                .is_some_and(|name| self.methods.iter().any(|method| method == name))
+    }
+
+    /// True for a built type with a declared member surface.
+    pub fn checks_members(&self) -> bool {
+        self.lifecycle.is_none()
+            && (matches!(
+                self.kind,
+                DeclaredTypeKind::Record | DeclaredTypeKind::Enumeration
+            ) || !self.methods.is_empty())
+    }
 }
 
 /// One declared `Constant` of a marker-6 node, projected for Eval.

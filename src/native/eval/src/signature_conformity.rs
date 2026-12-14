@@ -6,25 +6,21 @@
 //! the collector measured. Eval compares the written text. It does not prove run-time types.
 
 use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
-use archkeel_model::{
-    Model, RelatedSignature, SignatureRelation, SymbolEntity, SymbolReceiver, SymbolSignature,
-};
+use archkeel_model::{Model, RelatedSignature, SymbolEntity, SymbolReceiver, SymbolSignature};
 
-use crate::signature_annotation::{compare_for, text, Compared, Language};
+use crate::signature_annotation::{annotation_of, record_comparison, Found, Language};
 use crate::violation::Check;
 
 #[path = "type_conformity.rs"]
 mod type_conformity;
 
-use type_conformity::{binding_language, push_found, Emit, Found};
+use type_conformity::{binding_language, push_found, Emit};
 
 pub(crate) fn check(id: &str, model: &Model) -> Check {
     let declared = model.declared_signatures();
     let mut check = Check::default();
     type_conformity::constants(id, model, &mut check);
-    if !model.contract().declares_conformity() {
-        return check;
-    }
+    type_conformity::check_into(id, model, &mut check);
     for related in model.related_signatures(declared) {
         let language = binding_language(model, related.declared.binding.as_deref());
         let found = of(&related, language);
@@ -42,34 +38,13 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
             &mut check,
         );
     }
-    type_conformity::check_into(id, model, &mut check);
     check
 }
 
 fn of(related: &RelatedSignature<'_>, language: Option<Language>) -> Found {
     let mut found = Found::default();
-    match &related.relation {
-        SignatureRelation::BindingMissing => found.unmeasured.push("binding missing".to_owned()),
-        SignatureRelation::NoSymbolTable => found
-            .unmeasured
-            .push("the collector states no signature evidence for this language".to_owned()),
-        SignatureRelation::NoObserved {
-            complete_coverage: true,
-            ..
-        } => found.differ("definition", "defined".to_owned(), "missing"),
-        SignatureRelation::NoObserved {
-            complete_coverage: false,
-            ..
-        } => found
-            .unmeasured
-            .push("no observed definition has the binding".to_owned()),
-        SignatureRelation::Ambiguous(_) => found
-            .unmeasured
-            .push("the binding names several definitions".to_owned()),
-        SignatureRelation::ObservedIncomplete(_) => found
-            .unmeasured
-            .push("the collector did not read the whole signature".to_owned()),
-        SignatureRelation::Matched(entity) => match (&entity.signature, language) {
+    if let Some(entity) = type_conformity::check_relation_common(&related.relation, &mut found) {
+        match (&entity.signature, language) {
             (Some(observed), Some(lang)) => {
                 compare_signature(lang, related.declared, entity, observed, &mut found)
             }
@@ -79,7 +54,7 @@ fn of(related: &RelatedSignature<'_>, language: Option<Language>) -> Found {
             (None, _) => found
                 .unmeasured
                 .push("the collector did not read the whole signature".to_owned()),
-        },
+        }
     }
     found
 }
@@ -173,6 +148,19 @@ fn parameter_of(
     found: &mut Found,
 ) {
     let place = format!("parameter {}", declared.name);
+    // Marker 6 has no field for a restricted calling convention.
+    if language == Language::Python {
+        let restricted = match observed.kind {
+            ParameterKind::KeywordOnly => Some("keyword_only"),
+            ParameterKind::PositionalOnly => Some("positional_only"),
+            _ => None,
+        };
+        if let Some(kind) = restricted {
+            found
+                .unmeasured
+                .push(format!("{place}: {kind} is not expressible in marker 6"));
+        }
+    }
     let has_default = observed.default.is_some();
     if !observed.default_known {
         found
@@ -244,33 +232,6 @@ fn parameters_of(
     }
     for (declared, observed) in declared.parameters.iter().zip(observed) {
         parameter_of(language, declared, observed, found);
-    }
-}
-
-fn annotation_of(
-    language: Language,
-    place: &str,
-    declared: &archkeel_contract::DeclaredType,
-    annotation: &str,
-    found: &mut Found,
-) {
-    let result = compare_for(language, declared, annotation);
-    record_comparison(place, declared, annotation, result, found);
-}
-
-fn record_comparison(
-    place: &str,
-    declared: &archkeel_contract::DeclaredType,
-    annotation: &str,
-    result: Compared,
-    found: &mut Found,
-) {
-    match result {
-        Compared::Same => {}
-        Compared::Differ => found.differ(place, text(declared), annotation),
-        Compared::Unmapped => found.unmeasured.push(format!(
-            "annotation form not mapped: {place} `{annotation}`"
-        )),
     }
 }
 

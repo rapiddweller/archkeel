@@ -9,6 +9,7 @@
 //! (`if`, `for`, `del`, a walrus, `global`) makes `Bound::sole` false for that name, so a name is
 //! never written when anything else can bind it.
 
+use crate::survey::annotation_forms::inert_annotation;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::AttributeDeclaration;
@@ -26,7 +27,7 @@ use crate::module::builtin_roles::{self, Role};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
-use crate::survey::value::assignment_parts;
+use crate::survey::value::{assignment_parts, inert_header};
 
 /// The attributes of a class and, for an enum, the names of its literals.
 pub(super) struct Attributes<'m> {
@@ -42,6 +43,7 @@ pub(super) fn attributes<'m>(
     node: &'m StmtClassDef,
     bound: &Bound,
     kind: Kind,
+    postponed: bool,
 ) -> Result<Attributes<'m>, Unwritable> {
     let mut annotations = Vec::new();
     let enumeration = kind == Kind::Enum;
@@ -90,7 +92,7 @@ pub(super) fn attributes<'m>(
                 (names, None)
             }
             other => {
-                if enumeration && !inert(other) {
+                if enumeration && !inert(other, postponed) {
                     return Ok(open());
                 }
                 continue;
@@ -164,12 +166,25 @@ fn plain_name(target: &Expr) -> Option<&str> {
     }
 }
 
-/// A statement of an enum body that binds no member and no other name.
-fn inert(statement: &Stmt) -> bool {
+/// Only evaluated expressions can bind extra names in the class namespace.
+fn inert(statement: &Stmt, postponed: bool) -> bool {
     match statement {
         Stmt::Pass(_) => true,
         Stmt::Expr(node) => matches!(&*node.value, Expr::StringLiteral(_)),
-        Stmt::FunctionDef(node) => node.decorator_list.is_empty(),
+        Stmt::FunctionDef(node) => {
+            inert_header(node, postponed, |default| default.is_none_or(constant))
+        }
+        Stmt::AnnAssign(node) => {
+            matches!(&*node.target, Expr::Name(_))
+                && (postponed || inert_annotation(Some(&node.annotation)))
+                && node.value.as_deref().is_none_or(constant)
+        }
+        Stmt::Assign(node) => {
+            node.targets
+                .iter()
+                .all(|target| plain_name(target).is_some())
+                && constant(&node.value)
+        }
         _ => false,
     }
 }
@@ -298,21 +313,57 @@ fn slot_names(value: &Expr) -> Option<Vec<String>> {
         .collect()
 }
 
-/// Why a member list is never complete: a base, a metaclass, a decorator and a write after the
-/// class body can add a member that the body does not show.
+/// Only a closed body with every declaration accounted for can prove absence.
+pub(super) fn closed(
+    node: &StmtClassDef,
+    attributes: &Attributes<'_>,
+    methods: usize,
+    postponed: bool,
+) -> bool {
+    if !slots(&node.body).is_some_and(|names| names.is_empty())
+        || !node.keywords().is_empty()
+        || !node.decorator_list.is_empty()
+        || node.type_params.is_some()
+        || !(node.bases().is_empty() || (node.bases().len() == 1 && attributes.literals.is_some()))
+    {
+        return false;
+    }
+    let mut fields = 0;
+    let mut functions = 0;
+    for stmt in &node.body {
+        if !inert(stmt, postponed) {
+            return false;
+        }
+        match stmt {
+            Stmt::AnnAssign(_) => fields += 1,
+            Stmt::Assign(_) if attributes.literals.is_some() => fields += 1,
+            Stmt::Assign(_) => return false,
+            Stmt::FunctionDef(_) => functions += 1,
+            _ => {}
+        }
+    }
+    fields == attributes.declarations.len() && functions == methods
+}
+
 const PARTIAL: &str =
     "a base, a metaclass, a decorator or a write after the class body can add a member";
 
-/// The partial member inventory of one kind of a class.
+/// The measured inventory of one kind of class member.
 pub(super) fn inventory(
     kind: archkeel_facts::vocab::MemberKind,
     definition_ids: Vec<FactId>,
+    closed: bool,
 ) -> archkeel_facts::nested::MemberInventory {
+    use archkeel_facts::vocab::InventoryStatus;
     archkeel_facts::nested::MemberInventory {
         definition_ids,
         kind,
-        reason: Some(PARTIAL.to_owned()),
+        reason: (!closed).then(|| PARTIAL.to_owned()),
         schema_version: "1.0.0".to_owned(),
-        status: archkeel_facts::vocab::InventoryStatus::Partial,
+        status: if closed {
+            InventoryStatus::Complete
+        } else {
+            InventoryStatus::Partial
+        },
     }
 }

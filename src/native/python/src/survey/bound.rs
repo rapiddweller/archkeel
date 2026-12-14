@@ -60,6 +60,16 @@ impl Bound {
         walk.bound
     }
 
+    /// Multiple direct callable definitions cannot prove a single signature or absence.
+    pub(super) fn repeated_callable(&self, name: &str) -> bool {
+        self.sites.get(name).is_some_and(|sites| {
+            sites.len() > 1
+                && sites
+                    .iter()
+                    .all(|site| site.plain && site.kind == Kind::Callable)
+        })
+    }
+
     /// The end of a sole direct binding to a callable that is not a loader.
     pub(super) fn local_callable_end(&self, body: &[Stmt], name: &str) -> Option<TextSize> {
         body.iter().find_map(|stmt| {

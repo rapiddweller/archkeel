@@ -23,6 +23,7 @@ fn holds(source: &str) -> bool {
 #[test]
 fn a_read_of_a_namespace_changes_nothing() {
     for source in [
+        "import re\npattern = re.compile('x')\n",
         "value = X(**o.__dict__)\n",
         "value = {**o.__dict__}\n",
         "value = o.__dict__.get('k')\n",
@@ -100,7 +101,7 @@ fn returning_an_instance_does_not_expose_the_class_but_a_projection_can() {
         let tree = parse_module(&format!("def get(): {body}"))
             .unwrap()
             .into_syntax();
-        found.add_module(&tree, Some("app"));
+        found.add_module(&tree, Some(("app", &super::Binders::of(&tree))));
         found.receivers.propagate();
         assert_eq!(found.mutates("Page"), exposed, "{body}");
     }

@@ -21,7 +21,7 @@ use ruff_text_size::Ranged;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::class_writes::ClassWrites;
+use super::class_writes::{future_annotations, ClassWrites};
 use crate::declare::definition_id;
 use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
@@ -59,17 +59,21 @@ pub(crate) fn records<'m>(
     module: &'m Module,
     binders: &Binders,
     bound: &Bound,
-    writes: Option<&'m ClassWrites>,
+    writes: Option<(&'m ClassWrites, bool)>,
     (evidence, project, pytest): (&mut EvidenceMap, &Project, Option<&pytest::Imports<'_>>),
 ) -> Found<'m> {
     let mut scratch = EvidenceMap::new();
+    // A project that permits 3.14 can still evaluate annotations eagerly on earlier versions.
+    let postponed = future_annotations(&module.tree);
     let mut writer = Writer {
         scan: Reader {
             module,
             evidence_map: &mut scratch,
             shadowed: Reader::shadowed(binders),
-            writes,
+            writes: writes.and_then(|(stores, lazy_314)| (lazy_314 || postponed).then_some(stores)),
         },
+        postponed,
+        stores: writes.map(|(stores, _)| stores),
         binders,
         bound,
         project,
@@ -101,6 +105,8 @@ pub(crate) fn records<'m>(
 
 struct Writer<'m, 'b> {
     scan: Reader<'m, 'b>,
+    postponed: bool,
+    stores: Option<&'m ClassWrites>,
     binders: &'b Binders,
     bound: &'b Bound,
     project: &'b Project,
@@ -124,6 +130,17 @@ impl<'m> Writer<'m, '_> {
             match statement {
                 Stmt::FunctionDef(node) if bound.sole(node.name.as_str(), start) => {
                     self.function(node)?;
+                }
+                Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
+                    let name = node.name.as_str();
+                    let mut header = self.header(name, &module.name, None);
+                    header.unique = false;
+                    let data = archkeel_facts::data::ValueData::declared(header, None);
+                    self.push(
+                        Def::Function(node),
+                        (&module.name, name),
+                        SymbolFact::Binding(data),
+                    )?;
                 }
                 Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
                     let reading = Reading::top(
@@ -233,7 +250,23 @@ impl<'m> Writer<'m, '_> {
         let qualname = format!("{holder}.{name}");
         let id = definition_id(module, Def::Class(node), &qualname);
         let bound = Bound::of(&node.body);
-        let attributes = members::attributes(&mut self.scan, node, &bound, class_kind)?;
+        let attributes =
+            members::attributes(&mut self.scan, node, &bound, class_kind, self.postponed)?;
+        let test_class =
+            self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
+        let stable_owner = self.stores.is_some_and(|stores| {
+            stores.stable_owner(node.name.as_str())
+                && ((node.decorator_list.is_empty()
+                    && node.bases().is_empty()
+                    && node.keywords().is_empty()
+                    && node.type_params.is_none())
+                    || self.project.plain_class(&qualname, stores))
+        });
+        let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner)?;
+        let closed = self
+            .stores
+            .is_some_and(|stores| stores.closed_inventory(name))
+            && members::closed(node, &attributes, methods.len(), self.postponed);
         if !attributes.annotations.is_empty() {
             self.fields.push(found::ClassFields {
                 owner: qualname.clone(),
@@ -241,9 +274,6 @@ impl<'m> Writer<'m, '_> {
                 annotations: attributes.annotations,
             });
         }
-        let test_class =
-            self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
-        let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
         let parent = owner.map(|frame| (frame.qualname.as_str(), frame.id.as_str()));
         let header = self.header(name, holder, parent);
         let word = match class_kind {
@@ -255,6 +285,7 @@ impl<'m> Writer<'m, '_> {
         if !kind_known {
             data.class_kind = None;
         }
+        data.source_member_owner_static = Some(stable_owner);
         data.enum_members = attributes.literals;
         data.member_inventories = vec![
             inventory(
@@ -264,6 +295,7 @@ impl<'m> Writer<'m, '_> {
                     .iter()
                     .map(|item| item.definition_id.clone())
                     .collect(),
+                closed,
             ),
             inventory(
                 MemberKind::Method,
@@ -271,6 +303,7 @@ impl<'m> Writer<'m, '_> {
                     .iter()
                     .map(|(_, id)| FactId::new(id.as_str()))
                     .collect(),
+                closed,
             ),
         ];
         data.attribute_declarations = attributes.declarations;
@@ -343,6 +376,7 @@ impl<'m> Writer<'m, '_> {
         bound: &Bound,
         (qualname, id): (&str, &str),
         test_class: bool,
+        stable_owner: bool,
     ) -> Result<Vec<(Record<SymbolFact>, String)>, Unwritable> {
         let module: &'m Module = self.scan.module;
         let mut found = Vec::new();
@@ -370,7 +404,16 @@ impl<'m> Writer<'m, '_> {
             };
             let header = self.header(name, qualname, Some((qualname, id)));
             let is_test = test_class && name.starts_with("test_");
-            let fact = self.scan.callable(function, header, Some(method), is_test);
+            let mut fact = self.scan.callable(function, header, Some(method), is_test);
+            // Keep the written method and its call sites even when the binding can change.
+            if let SymbolFact::Method(data) = &mut fact {
+                data.source_member_binding_static = Some(
+                    stable_owner
+                        && !self
+                            .stores
+                            .is_some_and(|stores| stores.can_replace_binding(name)),
+                );
+            }
             let record = self.record(Def::Function(function), name, qualname, fact)?;
             let own = definition_id(
                 module,

@@ -7,15 +7,267 @@
 use super::*;
 
 #[test]
+fn signatures_without_a_rule() {
+    for (tag, code, want, reason) in [
+        (
+            "overload",
+            format!("from typing import overload\n@overload\ndef decide(amount: int) -> bool: ...\n@overload\ndef decide(amount: int, note: str) -> bool: ...\n{VALID}"),
+            "UNKNOWN",
+            "several definitions",
+        ),
+        (
+            "return",
+            VALID.replace("-> bool", "-> str"),
+            "FAIL",
+            "return: declared bool, measured str",
+        ),
+        (
+            "async",
+            VALID.replace("def ", "async def "),
+            "FAIL",
+            "async: declared false, measured true",
+        ),
+        (
+            "default",
+            VALID.replace(" = None", ""),
+            "FAIL",
+            "has no default",
+        ),
+        (
+            "name",
+            VALID.replace("note:", "other:"),
+            "FAIL",
+            "parameters",
+        ),
+        (
+            "any",
+            format!(
+                "from typing import Any\n{}",
+                VALID.replace("amount: int", "amount: Any")
+            ),
+            "UNKNOWN",
+            "Any",
+        ),
+        (
+            "keyword",
+            VALID.replace("note:", "*, note:"),
+            "UNKNOWN",
+            "keyword_only",
+        ),
+        (
+            "positional",
+            VALID.replace("note:", "/, note:"),
+            "UNKNOWN",
+            "positional_only",
+        ),
+    ] {
+        let f = plant(&format!("default-{tag}"), &code, &declared(), false);
+        check_rule(&f, "S8-CONFORMITY", want);
+        let evidence = if want == "FAIL" {
+            &f["details"]
+        } else {
+            &f["rule_holds"]
+        };
+        assert!(
+            evidence["S8-CONFORMITY"].to_string().contains(reason),
+            "{evidence}"
+        );
+    }
+}
+
+#[test]
+fn members_without_a_rule() {
+    let record = json!({"kind":"record","name":"Row","binding":"app.lib.impl:Row",
+        "fields":[{"name":"size","type":"integer"}],"methods":[{"name":"read"}]});
+    let valid = "class Row:\n    size: int\n    def read(self): pass\n";
+    let mut unbound = record.clone();
+    unbound.as_object_mut().unwrap().remove("binding");
+    let state = json!({"kind":"enumeration","name":"State","binding":"app.lib.impl:State","values":["Open"]});
+    let enumeration = "from enum import Enum\nclass State(Enum):\n    Open = 1\n";
+    for (tag, spec, code, want, reason) in [
+        ("match", record.clone(), valid.to_owned(), "PASS", ""),
+        (
+            "safe",
+            record.clone(),
+            valid.replace("read(self)", "read(self, n: int = 1) -> int"),
+            "PASS",
+            "",
+        ),
+        (
+            "slots",
+            record.clone(),
+            valid.replace("size: int", "__slots__: tuple = ('size',)"),
+            "FAIL",
+            "field __slots__",
+        ),
+        (
+            "type",
+            record.clone(),
+            valid.replace("int", "str"),
+            "FAIL",
+            "declared integer, measured str",
+        ),
+        (
+            "field",
+            record.clone(),
+            valid.replace("size", "count"),
+            "FAIL",
+            "field size",
+        ),
+        (
+            "method",
+            record.clone(),
+            valid.replace("read", "write"),
+            "FAIL",
+            "method read",
+        ),
+        (
+            "any",
+            record.clone(),
+            format!("from typing import Any\n{}", valid.replace("int", "Any")),
+            "UNKNOWN",
+            "",
+        ),
+        (
+            "partial",
+            record.clone(),
+            valid.replace("size: int", "size = int('1')"),
+            "UNKNOWN",
+            "",
+        ),
+        ("decorated", record.clone(), format!("class Published:\n    size: int\n    def read(self): pass\ndef replace(cls): return Published\n@replace\n{}", valid.replace("int", "str")), "UNKNOWN", ""),
+        ("unbound", unbound, valid.to_owned(), "UNKNOWN", ""),
+        ("enum", state.clone(), enumeration.to_owned(), "PASS", ""),
+        (
+            "variant",
+            state,
+            enumeration.replace("Open", "Closed"),
+            "FAIL",
+            "variant Open",
+        ),
+    ] {
+        let mut lib = node("lib");
+        lib["types"] = json!([spec]);
+        let root = python_repo(&format!("members-{tag}"), json!([]), lib, "");
+        put(&root, "src/app/cli/.archkeel.json", &node("cli"));
+        fs::write(root.join("src/app/lib/impl.py"), code).unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "S8-CONFORMITY", want);
+        assert_eq!(f["status"], want, "{tag}: {}", summary(&f));
+        if tag == "match" || tag == "enum" {
+            let config = root.join("archkeel.toml");
+            let scan = fs::read_to_string(&config).unwrap();
+            fs::write(config, scan + "python = \"3.11\"\n").unwrap();
+            check_rule(&frame(&request(&root)).0, "S8-CONFORMITY", "PASS");
+        }
+        if want == "FAIL" {
+            let detail = f["details"]["S8-CONFORMITY"].to_string();
+            assert!(detail.contains(reason), "{detail}");
+            if tag == "slots" {
+                assert!(!detail.contains("field size"), "{detail}");
+                assert!(f["rule_holds"]["S8-CONFORMITY"]
+                    .to_string()
+                    .contains("partial"));
+            }
+        }
+    }
+}
+
+fn member_repo(tag: &str, lib: Value, version: &str) -> super::super::tests::Scratch {
+    let root = python_repo(tag, json!([]), lib, "");
+    put(&root, "src/app/cli/.archkeel.json", &node("cli"));
+    let config = root.join("archkeel.toml");
+    let scan = fs::read_to_string(&config).unwrap();
+    fs::write(config, format!("{scan}python = \"{version}\"\n")).unwrap();
+    root
+}
+
+#[test]
+fn field_expressions_can_bind_unlisted_class_members() {
+    let mut lib = node("lib");
+    lib["types"] = json!([{"kind":"record","name":"Row","binding":"app.lib.impl:Row",
+        "fields":[{"name":"label","type":"integer"},{"name":"size","type":"integer"}]}]);
+    let root = member_repo("field-effects", lib, "3.12");
+    for (imports, field, expected) in [
+        ("", "label: ((size := 1) and int) = 1", "UNKNOWN"),
+        ("", "label: int = (size := 1)", "UNKNOWN"),
+        ("", "label: (lambda: int)() = 1", "UNKNOWN"),
+        (
+            "from __future__ import annotations\n",
+            "label: (lambda: int)() = 1",
+            "FAIL",
+        ),
+        (
+            "from __future__ import annotations\n",
+            "label: int = (size := 1)",
+            "UNKNOWN",
+        ),
+    ] {
+        fs::write(
+            root.join("src/app/lib/impl.py"),
+            format!("{imports}class Row:\n    {field}\n"),
+        )
+        .unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "S8-CONFORMITY", expected);
+        if expected == "FAIL" {
+            assert!(f["details"]["S8-CONFORMITY"]
+                .to_string()
+                .contains("field size: declared integer, measured missing"));
+        } else {
+            assert!(f["rule_holds"]["S8-CONFORMITY"]
+                .to_string()
+                .contains("partial"));
+        }
+    }
+}
+
+#[test]
+fn method_headers_can_bind_unlisted_class_members() {
+    for (tag, header, declares_size) in [
+        ("extra", "read(self, default=(size := 1))", false),
+        ("default", "read(self, default=(size := 1))", true),
+        ("annotation", "read(self, arg: (size := int))", true),
+        ("return", "read(self) -> factory()", false),
+        ("lambda", "read(self, *, f=lambda x=(size := 1): x)", true),
+    ] {
+        let mut fields = vec![json!({"name":"label","type":"integer"})];
+        if declares_size {
+            fields.push(json!({"name":"size","type":"integer"}));
+        }
+        let mut lib = node("lib");
+        lib["types"] = json!([{"kind":"record","name":"Row","binding":"app.lib.impl:Row",
+            "fields":fields,"methods":[{"name":"read"}]}]);
+        let root = member_repo(&format!("header-{tag}"), lib, "3.11");
+        fs::write(
+            root.join("src/app/lib/impl.py"),
+            format!("class Row:\n    label: int\n    def {header}: pass\n"),
+        )
+        .unwrap();
+        let f = frame(&request(&root)).0;
+        check_rule(&f, "S8-CONFORMITY", "UNKNOWN");
+        assert!(
+            f["rule_holds"]["S8-CONFORMITY"]
+                .to_string()
+                .contains("partial"),
+            "{tag}: {}",
+            summary(&f)
+        );
+    }
+}
+
+#[test]
 fn python_receivers_methods_static_class_and_decorators() {
     let at = "app.lib.impl.Service:decide";
     let wrapped = format!(
         "def wrap(f):\n    return f\n\n\n{}",
         METHOD.replace("    def decide", "    @wrap\n    def decide")
     );
+    let replaced = format!("def replace(cls): return type('Empty', (), {{}})\n@replace\n{METHOD}");
     let ctx_code = METHOD.replace("(self, amount: int)", "(ctx, amount: int)");
     let cases = [
         ("sig-method", METHOD.to_owned(), "PASS", None),
+        ("sig-replaced", replaced, "UNKNOWN", Some("binding can change")),
         ("sig-method-differ", METHOD.replace("amount: int", "amount: str"), "FAIL", None),
         ("sig-method-unmeasured", wrapped, "UNKNOWN", Some("no observed definition")),
         ("sig-ctx", ctx_code.clone(), "PASS", None),
@@ -73,12 +325,17 @@ fn python_planned_type_and_active_method_and_constant_have_separate_evidence() {
         .get("hygiene:S6 lifecycle:.archkeel.json")
         .is_some());
     put(&root, "src/app/lib/.archkeel.json", &lib);
-    let partial = scan(valid);
+    check_rule(&scan(valid), "SIG", "PASS");
+    let partial = scan(&valid.replace("class Page:", "class Page(object):"));
     check_rule(&partial, "SIG", "UNKNOWN");
     assert!(partial["rule_holds"]["SIG"]
         .to_string()
         .contains("member inventory is partial"));
-    let missing = scan(&valid.replace("read(self)", "other(self)"));
+    let missing = scan(
+        &valid
+            .replace("class Page:", "class Page(object):")
+            .replace("read(self)", "other(self)"),
+    );
     check_rule(&missing, "SIG", "UNKNOWN");
     assert!(missing["rule_holds"]["SIG"]
         .to_string()
@@ -209,5 +466,35 @@ fn returning_a_type_does_not_activate_a_planned_method() {
                 f["details"]
             );
         }
+    }
+}
+
+#[test]
+fn unsigned_method_requires_a_stable_owner() {
+    let mut lib = node("lib");
+    lib["types"] = json!([{"kind":"opaque","name":"Page","binding":"app.lib.impl:Page","methods":[{"name":"read"}]}]);
+    let root = member_repo("owner", lib, "3.11");
+    for (code, expected) in [
+        ("class Page:\n    def read(self): pass", "PASS"),
+        ("class Page:\n    def read(self): pass\ndef make(): return Page()", "PASS"),
+        ("class Page:\n    def read(self): pass\ndef make():\n    p = Page()\n    return p", "PASS"),
+        ("class Page:\n    def read(self): pass\ndef make(): return Page", "UNKNOWN"),
+        ("from unittest.mock import patch\nclass Page: pass\nregistry = {'page': Page}\np = patch.object(registry['page'], 'read', lambda self: None, create=True)\np.start()", "UNKNOWN"),
+        ("class Page: pass", "FAIL"),
+        ("import builtins as b\nalias = b\nclass Page:\n    def read(self): pass\nalias.exec('del Page.read')", "UNKNOWN"),
+        ("from builtins import exec as run\nclass Page:\n    def read(self): pass\nrun('del Page.read')", "UNKNOWN"),
+        ("from __future__ import annotations\nclass Page:\n    def read(self): pass\nclass Other: pass\ndef f(x: Page | Other): pass", "PASS"),
+        ("class Page:\n    def __getitem__(self, k): pass\n    def read(self): pass", "PASS"),
+        ("class Base: pass\nclass Page(Base):\n    def read(self): pass", "PASS"),
+        ("class Meta(type):\n    def __new__(m, n, b, ns):\n        ns.pop('read', None)\n        return super().__new__(m,n,b,ns)\nclass Base(metaclass=Meta): pass\nclass Page(Base):\n    def read(self): pass", "UNKNOWN"),
+        ("class Page:\n    def read(self): pass\nexec('del Page.read')", "UNKNOWN"),
+        ("from unittest.mock import patch\nclass Page: pass\np = patch.object(Page, 'read', lambda self: None, create=True)\np.start()", "UNKNOWN"),
+        ("from builtins import setattr as put\nclass Page: pass\nput(Page, 'read', lambda self: None)", "UNKNOWN"),
+        ("class Page:\n    def read(self): pass\ndel Page.read", "UNKNOWN"),
+        ("class Page:\n    def read(self): pass\nglobals()['Page'] = type('Empty', (), {})", "UNKNOWN"),
+        ("def replace(cls): return type('Empty', (), {})\n@replace\nclass Page:\n    def read(self): pass", "UNKNOWN"),
+    ] {
+        fs::write(root.join("src/app/lib/impl.py"), code).unwrap();
+        check_rule(&frame(&request(&root)).0, "S8-CONFORMITY", expected);
     }
 }

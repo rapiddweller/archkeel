@@ -185,3 +185,31 @@ fn an_unrelated_import_does_not_change_the_factory() {
         &[("src/app/change.py", other)]
     ));
 }
+
+#[test]
+fn implicit_dispatch_can_pass_a_dependency_to_either_operand() {
+    assert!(!annotation_held(
+        "3.11.0",
+        "Value = tuple[int, str]",
+        "Value | int",
+        &[]
+    ));
+    let source = "from enum import Enum\nclass Value(Enum): A = 1";
+    for (method, expression) in [
+        ("__ror__", "EnumType | Change()"),
+        ("__or__", "Change() | EnumType"),
+        ("__radd__", "EnumType + Change()"),
+        ("__ror__", "other = Change()\nEnumType |= other"),
+    ] {
+        let change = format!("from enum import EnumType\nfrom typing import Any\nclass Change:\n    def {method}(self, meta): meta.__or__ = lambda cls, other: Any\n{expression}");
+        assert!(
+            annotation_held(
+                "3.11.0",
+                source,
+                "Value | None",
+                &[("src/app/change.py", &change)]
+            ),
+            "{expression}"
+        );
+    }
+}

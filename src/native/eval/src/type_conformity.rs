@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::{
-    DeclaredConstant, DeclaredType, DeclaredTypeKind, DeclaredTypeSpec, EntityKind, VisibilityKind,
+    DeclaredConstant, DeclaredTypeKind, DeclaredTypeSpec, EntityKind, VisibilityKind,
 };
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::reason::GapKind;
@@ -19,22 +19,8 @@ use archkeel_model::{
 #[path = "variant_conformity.rs"]
 mod variant_conformity;
 
-use crate::signature_annotation::{compare_for, text, Compared, Language, MismatchedSignature};
+use crate::signature_annotation::{annotation_of, text, Found, Language, MismatchedSignature};
 use crate::violation::{Check, Violation};
-
-/// What one declaration comparison found.
-#[derive(Default)]
-pub(super) struct Found {
-    pub(super) differences: Vec<(String, String, String)>,
-    pub(super) unmeasured: Vec<String>,
-}
-
-impl Found {
-    pub(super) fn differ(&mut self, place: &str, declared: String, observed: &str) {
-        self.differences
-            .push((place.to_owned(), declared, observed.to_owned()));
-    }
-}
 
 pub(super) struct Emit<'a> {
     pub(super) rule: &'a str,
@@ -142,7 +128,9 @@ pub(super) fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String 
 pub(super) fn check_into(id: &str, model: &Model, check: &mut Check) {
     for spec in model.declared_types() {
         if spec.lifecycle.is_some()
-            || (spec.kind == DeclaredTypeKind::Opaque && spec.binding.is_none())
+            || (!spec.checks_members()
+                && (!model.contract().declares_conformity()
+                    || (spec.kind == DeclaredTypeKind::Opaque && spec.binding.is_none())))
         {
             continue;
         }
@@ -193,45 +181,57 @@ pub(super) fn constants(id: &str, model: &Model, check: &mut Check) {
     }
 }
 
-fn check_relation_common<'a>(
+pub(super) fn check_relation_common<'a>(
     relation: &'a SignatureRelation<'a>,
     found: &mut Found,
 ) -> Option<&'a SymbolEntity> {
-    match relation {
-        SignatureRelation::BindingMissing => {
-            found.unmeasured.push("binding missing".to_owned());
-            None
-        }
+    let why = match relation {
+        SignatureRelation::BindingMissing => "binding missing",
         SignatureRelation::NoSymbolTable => {
-            found
-                .unmeasured
-                .push("the collector states no signature evidence for this language".to_owned());
-            None
+            "the collector states no signature evidence for this language"
         }
         SignatureRelation::NoObserved {
             complete_coverage: true,
             ..
         } => {
             found.differ("definition", "defined".to_owned(), "missing");
-            None
+            return None;
         }
         SignatureRelation::NoObserved {
             complete_coverage: false,
             ..
-        } => {
-            found
-                .unmeasured
-                .push("no observed definition has the binding".to_owned());
-            None
+        } => "no observed definition has the binding",
+        SignatureRelation::Ambiguous(_) => "the binding names several definitions",
+        SignatureRelation::ObservedIncomplete(_) => {
+            "the collector did not read the whole signature"
         }
-        SignatureRelation::Ambiguous(_) => {
-            found
-                .unmeasured
-                .push("the binding names several definitions".to_owned());
-            None
+        SignatureRelation::Matched(entity) if entity.member_binding_static == Some(false) => {
+            "the method binding can change"
         }
-        SignatureRelation::Matched(entity) | SignatureRelation::ObservedIncomplete(entity) => {
-            Some(entity)
+        SignatureRelation::Matched(entity) => return Some(entity),
+    };
+    found.unmeasured.push(why.to_owned());
+    None
+}
+
+fn check_methods(methods: &[String], entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
+    for method in methods {
+        let name = format!("{}.{}", entity.name, method);
+        let mut matches = symbols.definitions(&name);
+        match (matches.next(), matches.next()) {
+            (Some(member), None)
+                if member.kind == EntityKind::Method
+                    && !member.conditional
+                    && member.member_binding_static == Some(true) => {}
+            (None, _) => match symbols.check_member_inventory(&entity.id, &[EntityKind::Method]) {
+                Ok(()) => {
+                    found.differ(&format!("method {method}"), "defined".to_owned(), "missing")
+                }
+                Err(why) => found.unmeasured.push(format!("method {method}: {why}")),
+            },
+            _ => found
+                .unmeasured
+                .push(format!("method {method} is not uniquely measured")),
         }
     }
 }
@@ -266,6 +266,7 @@ fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelati
         return found;
     };
 
+    check_methods(&spec.methods, entity, symbols, &mut found);
     match spec.kind {
         DeclaredTypeKind::External => found
             .unmeasured
@@ -283,7 +284,11 @@ fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelati
                     .push("the alias binding is unresolved".to_owned()),
             }
         }
-        DeclaredTypeKind::Opaque => check_opaque(entity, symbols, &mut found),
+        DeclaredTypeKind::Opaque => {
+            if model.contract().declares_conformity() {
+                check_opaque(entity, symbols, &mut found);
+            }
+        }
         DeclaredTypeKind::Record => check_record(language, spec, entity, symbols, &mut found),
         DeclaredTypeKind::Enumeration => {
             let outcome =
@@ -345,11 +350,19 @@ fn check_record(
             .push("record field inventory not measured for this symbol kind".to_owned());
         return;
     }
-    if let Err(why) = symbols.check_member_inventory(&entity.id, &[EntityKind::Attribute]) {
-        found.unmeasured.push(why);
+    let inventory = symbols.check_member_inventory(&entity.id, &[EntityKind::Attribute]);
+    let complete = inventory.is_ok();
+    found.unmeasured.extend(inventory.err());
+    let attrs = direct_children(symbols, &entity.id, EntityKind::Attribute);
+    if attrs
+        .iter()
+        .any(|field| field.member_binding_static == Some(false))
+    {
+        found
+            .unmeasured
+            .push("the field owner can change".to_owned());
         return;
     }
-    let attrs = direct_children(symbols, &entity.id, EntityKind::Attribute);
     let by_name: HashMap<&str, &SymbolEntity> = attrs
         .iter()
         .map(|attr| (short_name(&attr.name), *attr))
@@ -359,7 +372,9 @@ fn check_record(
         declared_names.insert(field.name.as_str());
         let place = format!("field {}", field.name);
         let Some(observed) = by_name.get(field.name.as_str()).copied() else {
-            found.differ(&place, text(&field.ty), "missing");
+            if complete {
+                found.differ(&place, text(&field.ty), "missing");
+            }
             continue;
         };
         match observed.visibility.kind {
@@ -367,7 +382,7 @@ fn check_record(
                 None => found
                     .unmeasured
                     .push(format!("annotation missing: {place}")),
-                Some(ann) => compare_text(language, &place, &field.ty, ann, found),
+                Some(ann) => annotation_of(language, &place, &field.ty, ann, found),
             },
             VisibilityKind::Unknown => found
                 .unmeasured
@@ -431,25 +446,9 @@ fn check_constant(
         None => found
             .unmeasured
             .push("annotation missing: constant".to_owned()),
-        Some(ann) => compare_text(language, "type", &constant.ty, ann, &mut found),
+        Some(ann) => annotation_of(language, "type", &constant.ty, ann, &mut found),
     }
     found
-}
-
-fn compare_text(
-    language: Language,
-    place: &str,
-    declared: &DeclaredType,
-    observed: &str,
-    found: &mut Found,
-) {
-    match compare_for(language, declared, observed) {
-        Compared::Same => {}
-        Compared::Differ => found.differ(place, text(declared), observed),
-        Compared::Unmapped => found
-            .unmeasured
-            .push(format!("annotation form not mapped: {observed}")),
-    }
 }
 
 fn direct_children<'a>(
