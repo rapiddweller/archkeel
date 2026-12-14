@@ -13,6 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::binders::Binders;
 use crate::module::Module;
 use archkeel_facts::{ImportFact, Record};
 #[path = "class_write_aliases.rs"]
@@ -30,7 +31,8 @@ pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__d
 pub(crate) struct ClassWrites {
     names: HashSet<String>,
     receivers: aliases::Receivers,
-    pub(super) writer_aliases: HashMap<String, HashSet<String>>,
+    pub(super) writer_aliases: aliases::Aliases,
+    runner_aliases: aliases::Aliases,
     // A second read may expose a class to opaque code. Counts only veto a
     // resolved construction. Matching names never establish identity.
     reads: HashMap<Name, usize>,
@@ -68,18 +70,22 @@ impl ClassWrites {
     }
 
     pub(super) fn scan<'a>(
-        modules: impl Iterator<Item = &'a Module>,
+        modules: impl Iterator<Item = (&'a Module, &'a Binders)>,
         records: impl Iterator<Item = &'a Record<ImportFact>>,
     ) -> Self {
         let mut writes = Self::default();
-        writes.writer_aliases = aliases::writer_aliases(
+        aliases::builtin_aliases(
             records.inspect(|record| writes.receivers.import(record)),
-            &WRITERS,
+            [
+                (&WRITERS, &mut writes.writer_aliases),
+                (&RUNNERS, &mut writes.runner_aliases),
+            ],
         );
-        for module in modules {
-            writes.add_module(&module.tree, Some(&module.name));
+        for (module, binders) in modules {
+            writes.add_module(&module.tree, Some((&module.name, binders)));
         }
         writes.receivers.propagate();
+        writes.runner |= writes.receivers.uses_builtin_runner();
         writes
     }
 
@@ -92,10 +98,11 @@ impl ClassWrites {
         self.add_module(tree, None);
     }
 
-    fn add_module(&mut self, tree: &ModModule, module: Option<&str>) {
+    fn add_module(&mut self, tree: &ModModule, module: Option<(&str, &Binders)>) {
         Walk {
             writes: self,
             module,
+            postponed: future_annotations(tree),
         }
         .visit_body(&tree.body);
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
@@ -144,6 +151,7 @@ impl ClassWrites {
         Walk {
             writes: &mut writes,
             module: None,
+            postponed: false,
         }
         .visit_body(&node.body);
         writes.any = writes.opens_namespace();
@@ -182,10 +190,17 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
 
 struct Walk<'w> {
     writes: &'w mut ClassWrites,
-    module: Option<&'w str>,
+    module: Option<(&'w str, &'w Binders)>,
+    postponed: bool,
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
+    fn visit_annotation(&mut self, expr: &'a Expr) {
+        if !self.postponed {
+            self.visit_expr(expr);
+        }
+    }
+
     fn visit_parameters(&mut self, parameters: &'a ruff_python_ast::Parameters) {
         if self.module.is_some() {
             for default in parameters.iter().filter_map(|p| p.default()) {
@@ -196,8 +211,8 @@ impl<'a> Visitor<'a> for Walk<'_> {
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
-        if self.module.is_some() {
-            self.writes.receivers.aliases(stmt);
+        if let Some((_, binders)) = self.module {
+            self.writes.receivers.aliases(stmt, binders);
         }
         if let Stmt::ImportFrom(import) = stmt {
             for alias in &import.names {
@@ -224,12 +239,8 @@ impl<'a> Visitor<'a> for Walk<'_> {
         if let Some(name) = read {
             self.record_read(name);
         }
-        // Every call can retain its arguments, including an attribute writer.
-        if let (Some(_), Expr::Call(node)) = (self.module, expr) {
-            self.writes
-                .receivers
-                .escaped
-                .visit_arguments(&node.arguments);
+        if let Some((_, binders)) = self.module {
+            self.writes.receivers.expression(expr, binders);
         }
         if self.namespace_form(expr) {
             return;
@@ -247,16 +258,18 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
             // Any other use of a namespace can change it, and so can code run from a text.
             _ if namespace(expr) => self.writes.mapping = true,
-            _ if runner(expr) => self.writes.runner = true,
+            Expr::Name(n)
+                if RUNNERS.contains(&n.id.as_str())
+                    || self.alias(expr, &self.writes.runner_aliases) =>
+            {
+                self.writes.runner = true
+            }
+            Expr::Attribute(a) if RUNNERS.contains(&a.attr.as_str()) => {
+                self.writes.receivers.runner_owner(&a.value);
+            }
             Expr::Attribute(node) if node.ctx != ExprContext::Load => {
                 self.writes.receivers.escaped.visit_expr(&node.value);
                 self.writes.names.insert(node.attr.to_string());
-            }
-            Expr::Yield(_) | Expr::YieldFrom(_) if self.module.is_some() => {
-                self.writes.receivers.returned.visit_expr(expr);
-            }
-            Expr::Named(node) if self.module.is_some() => {
-                self.writes.receivers.assignment(&node.target, &node.value);
             }
             Expr::Call(node) if self.writer(&node.func) => {
                 self.call(node);
@@ -376,9 +389,12 @@ impl Walk<'_> {
     }
 
     fn writer(&self, expr: &Expr) -> bool {
-        let aliases = self.module.and_then(|m| self.writes.writer_aliases.get(m));
-        writer(expr)
-            || matches!(expr, Expr::Name(n) if aliases.is_some_and(|set| set.contains(n.id.as_str())))
+        writer(expr) || self.alias(expr, &self.writes.writer_aliases)
+    }
+
+    fn alias(&self, expr: &Expr, aliases: &aliases::Aliases) -> bool {
+        let names = self.module.and_then(|(name, _)| aliases.get(name));
+        matches!(expr, Expr::Name(n) if names.is_some_and(|set| set.contains(n.id.as_str())))
     }
 
     /// A call of a writer: the literal name in its first two arguments, or any name.
@@ -470,11 +486,6 @@ fn splats_a_namespace(keywords: &[ruff_python_ast::Keyword]) -> bool {
     keywords
         .iter()
         .any(|keyword| keyword.arg.is_none() && namespace(&keyword.value))
-}
-
-/// `exec`, `eval` or `compile`: code run from a text can store any name.
-fn runner(expr: &Expr) -> bool {
-    matches!(expr, Expr::Name(name) if RUNNERS.contains(&Name::as_str(&name.id)))
 }
 
 #[cfg(test)]

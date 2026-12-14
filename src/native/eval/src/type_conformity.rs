@@ -354,6 +354,15 @@ fn check_record(
     let complete = inventory.is_ok();
     found.unmeasured.extend(inventory.err());
     let attrs = direct_children(symbols, &entity.id, EntityKind::Attribute);
+    if attrs
+        .iter()
+        .any(|field| field.member_binding_static == Some(false))
+    {
+        found
+            .unmeasured
+            .push("the field owner can change".to_owned());
+        return;
+    }
     let by_name: HashMap<&str, &SymbolEntity> = attrs
         .iter()
         .map(|attr| (short_name(&attr.name), *attr))

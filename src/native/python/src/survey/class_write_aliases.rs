@@ -4,6 +4,8 @@
 
 //! Possible receiver identities only veto a proof. A shared spelling never grants one.
 
+use crate::module::builtin_roles::{self, Role};
+use crate::survey::binders::Binders;
 use crate::survey::value::assignment_parts;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
@@ -15,6 +17,7 @@ pub(super) struct Receivers {
     pub(super) escaped: Inputs,
     pub(super) returned: Inputs,
     sources: HashMap<String, Inputs>,
+    runner_owners: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -76,7 +79,32 @@ impl Receivers {
         self.link(binding, data.target_module.as_str());
     }
 
-    pub(super) fn aliases(&mut self, stmt: &Stmt) {
+    pub(super) fn expression(&mut self, expr: &Expr, binders: &Binders) {
+        match expr {
+            Expr::Call(call) => self.escaped.visit_arguments(&call.arguments),
+            Expr::BinOp(op) => self.operands(&op.left, &op.right, binders),
+            Expr::Yield(_) | Expr::YieldFrom(_) => self.returned.visit_expr(expr),
+            Expr::Named(node) => self.assignment(&node.target, &node.value),
+            _ => {}
+        }
+    }
+
+    // Both forward and reflected dispatch can give an operand to user code.
+    // A literal or visible builtin type cannot retain its peer.
+    fn operands(&mut self, left: &Expr, right: &Expr, binders: &Binders) {
+        let inert = |expr: &Expr| {
+            expr.is_literal_expr()
+                || matches!(expr, Expr::Name(n)
+                if builtin_roles::has(n.id.as_str(), Role::WRITTEN_TYPE)
+                    && binders.builtin_visible(n.id.as_str()))
+        };
+        if !inert(left) && !inert(right) {
+            self.escaped.visit_expr(left);
+            self.escaped.visit_expr(right);
+        }
+    }
+
+    pub(super) fn aliases(&mut self, stmt: &Stmt, binders: &Binders) {
         if let Some((targets, Some(value))) = assignment_parts(stmt) {
             for target in targets {
                 self.assignment(target, value);
@@ -85,7 +113,7 @@ impl Receivers {
         }
         match stmt {
             // In-place operations can export the operand through an existing alias.
-            Stmt::AugAssign(node) => self.escaped.visit_expr(&node.value),
+            Stmt::AugAssign(node) => self.operands(&node.target, &node.value, binders),
             Stmt::For(node) => self.assignment(&node.target, &node.iter),
             Stmt::With(node) => node.items.iter().for_each(|item| {
                 if let Some(target) = &item.optional_vars {
@@ -129,9 +157,17 @@ impl Receivers {
             .insert(source.to_owned());
     }
 
+    pub(super) fn runner_owner(&mut self, expr: &Expr) {
+        Roots(&mut self.runner_owners).visit_expr(expr);
+    }
+
+    pub(super) fn uses_builtin_runner(&self) -> bool {
+        self.runner_owners.contains("builtins")
+    }
+
     pub(super) fn propagate(&mut self) {
         // A returned value follows aliases. A projection or write follows
-        // every input, including a constructor. Visit each edge at most twice.
+        // every input, including a constructor.
         let mut pending: Vec<_> = self.returned.names.drain().collect();
         while let Some(name) = pending.pop() {
             if !self.returned.names.insert(name.clone()) {
@@ -145,17 +181,10 @@ impl Receivers {
         self.escaped.names.extend(self.returned.receivers.drain());
         self.escaped.names.extend(self.escaped.receivers.drain());
         self.escaped.names.extend(self.escaped.callees.drain());
-        pending.extend(self.escaped.names.iter().cloned());
-        while let Some(name) = pending.pop() {
-            let inputs = self.sources.remove(&name);
-            self.escaped.names.insert(name);
-            let Some(inputs) = inputs else {
-                continue;
-            };
-            pending.extend(inputs.names);
-            pending.extend(inputs.receivers);
-            pending.extend(inputs.callees);
-        }
+        // A qualified runner can be reached through the same assignments
+        // and re-exports as an ordinary receiver. Expand each origin set once.
+        expand(&self.sources, &mut self.escaped.names);
+        expand(&self.sources, &mut self.runner_owners);
         self.escaped.names.extend(self.returned.names.drain());
         self.sources.clear();
     }
@@ -165,34 +194,59 @@ impl Receivers {
     }
 }
 
-/// A possible write matters even through ambiguous or function-local imports.
-/// Follow each import edge at most once, including cycles and renamed re-exports.
-pub(super) fn writer_aliases<'a>(
-    records: impl Iterator<Item = &'a Record<ImportFact>>,
-    writers: &[&str],
-) -> HashMap<String, HashSet<String>> {
-    let mut consumers = HashMap::new();
-    for record in records {
-        let data = record.payload().data();
-        if let (Some(symbol), Some(binding)) = (data.symbol.as_deref(), data.binding.as_deref()) {
-            consumers
-                .entry((data.target_module.as_str(), symbol))
-                .or_insert_with(Vec::new)
-                .push((data.source_module.as_str(), binding));
-        }
-    }
-    let mut aliases: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut pending: Vec<_> = writers.iter().map(|name| ("builtins", *name)).collect();
-    while let Some(writer) = pending.pop() {
-        if let Some(imports) = consumers.remove(&writer) {
-            for (module, binding) in imports {
-                aliases
-                    .entry(module.to_owned())
-                    .or_default()
-                    .insert(binding.to_owned());
-                pending.push((module, binding));
+fn expand(sources: &HashMap<String, Inputs>, roots: &mut HashSet<String>) {
+    let mut pending: Vec<_> = roots.iter().cloned().collect();
+    while let Some(name) = pending.pop() {
+        let Some(inputs) = sources.get(&name) else {
+            continue;
+        };
+        for origin in inputs
+            .names
+            .iter()
+            .chain(&inputs.receivers)
+            .chain(&inputs.callees)
+        {
+            if roots.insert(origin.clone()) {
+                pending.push(origin.clone());
             }
         }
     }
-    aliases
+}
+
+pub(super) type Aliases = HashMap<String, HashSet<String>>;
+
+/// Follow the same import edges for writers and runners, including renamed
+/// re-exports. Each binding is expanded at most once per operation.
+pub(super) fn builtin_aliases<'a>(
+    records: impl Iterator<Item = &'a Record<ImportFact>>,
+    operations: [(&[&str], &mut Aliases); 2],
+) {
+    let mut consumers = HashMap::new();
+    for record in records {
+        let data = record.payload().data();
+        let Some(binding) = data.binding.as_deref() else {
+            continue;
+        };
+        let module = data.source_module.as_str();
+        if let Some(symbol) = data.symbol.as_deref() {
+            consumers
+                .entry((data.target_module.as_str(), symbol))
+                .or_insert_with(Vec::new)
+                .push((module, binding));
+        }
+    }
+    for (names, aliases) in operations {
+        let mut pending: Vec<_> = names.iter().map(|name| ("builtins", *name)).collect();
+        while let Some(source) = pending.pop() {
+            let Some(imports) = consumers.get(&source) else {
+                continue;
+            };
+            pending.extend(imports.iter().copied().filter(|(module, binding)| {
+                aliases
+                    .entry((*module).to_owned())
+                    .or_default()
+                    .insert((*binding).to_owned())
+            }));
+        }
+    }
 }

@@ -40,19 +40,11 @@ fn top_level(record: &Record<SymbolFact>) -> bool {
         .is_some_and(|rest| !rest.contains('.'))
 }
 
+type Imports = HashMap<String, HashMap<String, (String, Option<FactId>)>>;
+
 /// Follow intra-part re-export chains (`pkg.__init__` -> `pkg.sub:sym`) up to bounded depth.
-fn resolve_reexports(imports: &mut HashMap<String, HashMap<String, (String, Option<FactId>)>>) {
-    let snapshot: HashMap<String, HashMap<String, String>> = imports
-        .iter()
-        .map(|(module, map)| {
-            (
-                module.clone(),
-                map.iter()
-                    .map(|(binding, (target, _))| (binding.clone(), target.clone()))
-                    .collect(),
-            )
-        })
-        .collect();
+fn resolve_reexports(imports: &mut Imports) {
+    let snapshot = imports.clone();
     for map in imports.values_mut() {
         for (target, direct) in map.values_mut() {
             let resolved = follow_reexport_chain(&snapshot, target);
@@ -64,10 +56,7 @@ fn resolve_reexports(imports: &mut HashMap<String, HashMap<String, (String, Opti
     }
 }
 
-fn follow_reexport_chain(
-    snapshot: &HashMap<String, HashMap<String, String>>,
-    start: &str,
-) -> String {
+fn follow_reexport_chain(snapshot: &Imports, start: &str) -> String {
     let mut current = start.to_owned();
     let mut visited = HashSet::new();
     for _ in 0..8 {
@@ -77,7 +66,7 @@ fn follow_reexport_chain(
         let Some((mod_name, sym_name)) = current.rsplit_once('.') else {
             break;
         };
-        let Some(next) = snapshot.get(mod_name).and_then(|m| m.get(sym_name)) else {
+        let Some((next, _)) = snapshot.get(mod_name).and_then(|m| m.get(sym_name)) else {
             break;
         };
         current = next.clone();
@@ -91,6 +80,10 @@ pub(super) enum TypeRef {
     Named(String),
     Builtin(&'static str),
     External(String),
+    Mapping {
+        owner: String,
+        value: Option<Box<TypeRef>>,
+    },
     Container {
         kind: &'static str,
         elem: Option<Box<TypeRef>>,
@@ -107,19 +100,18 @@ pub(super) enum ModuleBinding {
 }
 
 /// The symbols of every module by qualified name, and the plain imports that bring one.
-#[derive(Default)]
 pub(crate) struct Context<'a> {
     binders: HashMap<&'a str, &'a Binders>,
     pub symbols: HashMap<String, Sym>,
     /// For each importing module: the name that a plain import binds to the qualified name.
-    pub(super) imports: HashMap<String, HashMap<String, (String, Option<FactId>)>>,
+    pub(super) imports: Imports,
     pub(super) module_bindings: HashMap<String, HashMap<String, ModuleBinding>>,
     pub(super) process_runs: HashMap<String, HashMap<String, EvidenceId>>,
     pub(super) returns: HashMap<String, TypeRef>,
     pub(super) names: HashMap<String, HashSet<String>>,
     pub(super) instance_reads: HashSet<String>,
     pub(super) fields: HashMap<String, HashMap<String, TypeRef>>,
-    pub(super) writer_aliases: HashMap<String, HashSet<String>>,
+    pub(super) writes: &'a ClassWrites,
     pub(super) unconstructible: HashSet<String>,
 }
 
@@ -132,20 +124,28 @@ impl<'a> Context<'a> {
         records: &[Record<ImportFact>],
         (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
         (targets, written): (&[Target], &HashSet<String>),
-        writes: &ClassWrites,
+        writes: &'a ClassWrites,
     ) -> Self {
         let mut index = Self {
-            writer_aliases: writes.writer_aliases.clone(),
+            writes,
             binders: modules
                 .iter()
                 .map(|m| m.name.as_str())
                 .zip(binders)
                 .collect(),
-            ..Self::default()
+            symbols: HashMap::new(),
+            imports: HashMap::new(),
+            module_bindings: HashMap::new(),
+            process_runs: HashMap::new(),
+            returns: HashMap::new(),
+            names: HashMap::new(),
+            fields: HashMap::new(),
+            instance_reads: HashSet::new(),
+            unconstructible: HashSet::new(),
         };
         for module in found {
             for record in &module.records {
-                index.index_record(record, written, writes, project);
+                index.index_record(record, written, project);
             }
         }
         index.collect_imports(records, (sole, ambiguous), (targets, written));
@@ -153,19 +153,19 @@ impl<'a> Context<'a> {
         for item in found {
             let module = &modules[item.index];
             index.index_annotations(module, item);
-            index.index_constructors(module, writes);
+            index.index_constructors(module);
         }
         index
     }
 
-    fn index_constructors(&mut self, module: &Module, writes: &ClassWrites) {
+    fn index_constructors(&mut self, module: &Module) {
         // An imported writer can change the allocator or class through an alias.
-        let writer = self.writer_aliases.contains_key(&module.name);
+        let writer = self.writes.writer_aliases.contains_key(&module.name);
         for stmt in &module.tree.body {
             let Stmt::ClassDef(node) = stmt else { continue };
             let target = format!("{}.{}", module.name, node.name);
             if let Some(sym) = self.symbols.get_mut(&target) {
-                sym.default_instance = !writer && sym.class && writes.preserves_instance(node);
+                sym.default_instance = !writer && sym.class && self.writes.preserves_instance(node);
             }
         }
     }
@@ -174,7 +174,6 @@ impl<'a> Context<'a> {
         &mut self,
         record: &Record<SymbolFact>,
         written: &HashSet<String>,
-        writes: &ClassWrites,
         project: &Project,
     ) {
         if top_level(record) {
@@ -193,7 +192,7 @@ impl<'a> Context<'a> {
                 _ => (false, false, None),
             };
             let sym = Sym {
-                plain_class: class && project.plain_class(name, writes),
+                plain_class: class && project.plain_class(name, self.writes),
                 type_alias: matches!(record.payload(), SymbolFact::TypeAlias(_)),
                 default_instance: false,
                 class,
@@ -203,7 +202,7 @@ impl<'a> Context<'a> {
             self.symbols.insert(name.to_owned(), sym);
         }
         match record.payload() {
-            SymbolFact::Class(data) => self.index_class_symbol(data, written, writes),
+            SymbolFact::Class(data) => self.index_class_symbol(data, written),
             SymbolFact::Method(data) => {
                 let Some(parent) = &data.parent else {
                     return;
@@ -227,7 +226,6 @@ impl<'a> Context<'a> {
         &mut self,
         data: &archkeel_facts::data::ClassData,
         written: &HashSet<String>,
-        writes: &ClassWrites,
     ) {
         if written.contains(data.module.as_str()) {
             self.unconstructible.insert(data.qualified_name.clone());
@@ -236,7 +234,8 @@ impl<'a> Context<'a> {
         for attr in &data.attribute_declarations {
             if attr.is_static != Some(false) {
                 attrs.insert(attr.name.clone());
-            } else if !writes.can_write(&attr.name) && !written.contains(data.module.as_str()) {
+            } else if !self.writes.can_write(&attr.name) && !written.contains(data.module.as_str())
+            {
                 self.instance_reads
                     .insert(format!("{}.{}", data.qualified_name, attr.name));
             }
@@ -364,13 +363,26 @@ impl Context<'_> {
     ) -> Option<TypeRef> {
         if let Expr::Subscript(sub) = expr {
             let head = self.annotation(&sub.value, module, hidden)?;
+            let mapping = |owner| match sub.slice.as_tuple_expr()?.elts.as_slice() {
+                [_, value] => Some(TypeRef::Mapping {
+                    owner,
+                    value: self.annotation(value, module, hidden).map(Box::new),
+                }),
+                _ => None,
+            };
+            let intact = |name| !self.writes.mutates(name);
             let kind = match head {
-                TypeRef::Builtin("dict") if matches!(&*sub.slice, Expr::Tuple(pair) if pair.elts.len() == 2) =>
-                {
-                    return Some(head);
-                }
+                TypeRef::Builtin("dict") => return mapping("builtins.dict".to_owned()),
                 TypeRef::Builtin(kind @ ("tuple" | "list" | "set" | "frozenset")) => kind,
                 TypeRef::External(name) => match name.as_str() {
+                    "typing.Mapping" | "collections.abc.Mapping" if intact("Mapping") => {
+                        return mapping(name)
+                    }
+                    "typing.MutableMapping" | "collections.abc.MutableMapping"
+                        if intact("Mapping") && intact("MutableMapping") =>
+                    {
+                        return mapping(name)
+                    }
                     "typing.Sequence" | "collections.abc.Sequence" => "Sequence",
                     "typing.Iterable" | "collections.abc.Iterable" => "Iterable",
                     _ => return None,
@@ -439,10 +451,7 @@ fn container_element_expr<'a>(kind: &'static str, slice: &'a Expr) -> Option<&'a
     if kind != "tuple" {
         return Some(slice);
     }
-    let Expr::Tuple(tuple) = slice else {
-        return None;
-    };
-    match tuple.elts.as_slice() {
+    match slice.as_tuple_expr()?.elts.as_slice() {
         [elem, Expr::EllipsisLiteral(_)] => Some(elem),
         _ => None,
     }

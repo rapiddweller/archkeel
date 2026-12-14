@@ -468,6 +468,7 @@ fn attributes(record: &Record<SymbolFact>, data: &ClassData, owner: &Entity) -> 
             if field.is_static == Some(true) && !literal {
                 member.modifiers.push(ModifierKind::Static);
             }
+            member.member_binding_static = data.source_member_owner_static;
             member.conditional = owner.conditional;
             member
         })

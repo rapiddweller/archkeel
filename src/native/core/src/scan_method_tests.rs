@@ -135,6 +135,7 @@ fn members_without_a_rule() {
             "UNKNOWN",
             "",
         ),
+        ("decorated", record.clone(), format!("class Published:\n    size: int\n    def read(self): pass\ndef replace(cls): return Published\n@replace\n{}", valid.replace("int", "str")), "UNKNOWN", ""),
         ("unbound", unbound, valid.to_owned(), "UNKNOWN", ""),
         ("enum", state.clone(), enumeration.to_owned(), "PASS", ""),
         (
@@ -172,16 +173,21 @@ fn members_without_a_rule() {
     }
 }
 
+fn member_repo(tag: &str, lib: Value, version: &str) -> super::super::tests::Scratch {
+    let root = python_repo(tag, json!([]), lib, "");
+    put(&root, "src/app/cli/.archkeel.json", &node("cli"));
+    let config = root.join("archkeel.toml");
+    let scan = fs::read_to_string(&config).unwrap();
+    fs::write(config, format!("{scan}python = \"{version}\"\n")).unwrap();
+    root
+}
+
 #[test]
 fn field_expressions_can_bind_unlisted_class_members() {
     let mut lib = node("lib");
     lib["types"] = json!([{"kind":"record","name":"Row","binding":"app.lib.impl:Row",
         "fields":[{"name":"label","type":"integer"},{"name":"size","type":"integer"}]}]);
-    let root = python_repo("field-effects", json!([]), lib, "");
-    put(&root, "src/app/cli/.archkeel.json", &node("cli"));
-    let config = root.join("archkeel.toml");
-    let scan = fs::read_to_string(&config).unwrap();
-    fs::write(config, scan + "python = \"3.12\"\n").unwrap();
+    let root = member_repo("field-effects", lib, "3.12");
     for (imports, field, expected) in [
         ("", "label: ((size := 1) and int) = 1", "UNKNOWN"),
         ("", "label: int = (size := 1)", "UNKNOWN"),
@@ -232,11 +238,7 @@ fn method_headers_can_bind_unlisted_class_members() {
         let mut lib = node("lib");
         lib["types"] = json!([{"kind":"record","name":"Row","binding":"app.lib.impl:Row",
             "fields":fields,"methods":[{"name":"read"}]}]);
-        let root = python_repo(&format!("header-{tag}"), json!([]), lib, "");
-        put(&root, "src/app/cli/.archkeel.json", &node("cli"));
-        let config = root.join("archkeel.toml");
-        let scan = fs::read_to_string(&config).unwrap();
-        fs::write(config, scan + "python = \"3.11\"\n").unwrap();
+        let root = member_repo(&format!("header-{tag}"), lib, "3.11");
         fs::write(
             root.join("src/app/lib/impl.py"),
             format!("class Row:\n    label: int\n    def {header}: pass\n"),
@@ -471,11 +473,7 @@ fn returning_a_type_does_not_activate_a_planned_method() {
 fn unsigned_method_requires_a_stable_owner() {
     let mut lib = node("lib");
     lib["types"] = json!([{"kind":"opaque","name":"Page","binding":"app.lib.impl:Page","methods":[{"name":"read"}]}]);
-    let root = python_repo("owner", json!([]), lib, "");
-    put(&root, "src/app/cli/.archkeel.json", &node("cli"));
-    let config = root.join("archkeel.toml");
-    let scan = fs::read_to_string(&config).unwrap();
-    fs::write(config, scan + "python = \"3.11\"\n").unwrap();
+    let root = member_repo("owner", lib, "3.11");
     for (code, expected) in [
         ("class Page:\n    def read(self): pass", "PASS"),
         ("class Page:\n    def read(self): pass\ndef make(): return Page()", "PASS"),
@@ -483,6 +481,9 @@ fn unsigned_method_requires_a_stable_owner() {
         ("class Page:\n    def read(self): pass\ndef make(): return Page", "UNKNOWN"),
         ("from unittest.mock import patch\nclass Page: pass\nregistry = {'page': Page}\np = patch.object(registry['page'], 'read', lambda self: None, create=True)\np.start()", "UNKNOWN"),
         ("class Page: pass", "FAIL"),
+        ("import builtins as b\nalias = b\nclass Page:\n    def read(self): pass\nalias.exec('del Page.read')", "UNKNOWN"),
+        ("from builtins import exec as run\nclass Page:\n    def read(self): pass\nrun('del Page.read')", "UNKNOWN"),
+        ("from __future__ import annotations\nclass Page:\n    def read(self): pass\nclass Other: pass\ndef f(x: Page | Other): pass", "PASS"),
         ("class Page:\n    def __getitem__(self, k): pass\n    def read(self): pass", "PASS"),
         ("class Base: pass\nclass Page(Base):\n    def read(self): pass", "PASS"),
         ("class Meta(type):\n    def __new__(m, n, b, ns):\n        ns.pop('read', None)\n        return super().__new__(m,n,b,ns)\nclass Base(metaclass=Meta): pass\nclass Page(Base):\n    def read(self): pass", "UNKNOWN"),

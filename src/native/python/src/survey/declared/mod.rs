@@ -25,14 +25,17 @@ use super::class_writes::{future_annotations, ClassWrites};
 use crate::declare::definition_id;
 use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
+#[cfg(test)]
+use kind::project;
+pub(crate) use kind::Project;
 use kind::{keep, nested, BaseSite, Frame, Kind, Local, Reading};
-pub(crate) use kind::{project, Project};
 use members::inventory;
 use reader::{header, Reader, Unwritable};
 
 mod dataclass;
 pub(super) mod found;
 mod kind;
+mod literals;
 mod members;
 mod parameters;
 pub(in crate::survey) mod placeholder;
@@ -251,7 +254,15 @@ impl<'m> Writer<'m, '_> {
             members::attributes(&mut self.scan, node, &bound, class_kind, self.postponed)?;
         let test_class =
             self.tests.is_some() && owner.is_none() && pytest::test_class(node, &bound);
-        let methods = self.methods(node, &bound, (&qualname, &id), test_class)?;
+        let stable_owner = self.stores.is_some_and(|stores| {
+            stores.stable_owner(node.name.as_str())
+                && ((node.decorator_list.is_empty()
+                    && node.bases().is_empty()
+                    && node.keywords().is_empty()
+                    && node.type_params.is_none())
+                    || self.project.plain_class(&qualname, stores))
+        });
+        let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner)?;
         let closed = self
             .stores
             .is_some_and(|stores| stores.closed_inventory(name))
@@ -274,6 +285,7 @@ impl<'m> Writer<'m, '_> {
         if !kind_known {
             data.class_kind = None;
         }
+        data.source_member_owner_static = Some(stable_owner);
         data.enum_members = attributes.literals;
         data.member_inventories = vec![
             inventory(
@@ -364,17 +376,10 @@ impl<'m> Writer<'m, '_> {
         bound: &Bound,
         (qualname, id): (&str, &str),
         test_class: bool,
+        stable_owner: bool,
     ) -> Result<Vec<(Record<SymbolFact>, String)>, Unwritable> {
         let module: &'m Module = self.scan.module;
         let mut found = Vec::new();
-        let stable_owner = self.stores.is_some_and(|stores| {
-            stores.stable_owner(node.name.as_str())
-                && ((node.decorator_list.is_empty()
-                    && node.bases().is_empty()
-                    && node.keywords().is_empty()
-                    && node.type_params.is_none())
-                    || self.project.plain_class(qualname, stores))
-        });
         for statement in &node.body {
             let Stmt::FunctionDef(function) = statement else {
                 continue;

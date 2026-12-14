@@ -13,7 +13,7 @@ use archkeel_facts::nested::ResultBinding;
 use archkeel_facts::vocab::{Area, MethodKind};
 use archkeel_facts::Record;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFor, StmtFunctionDef};
+use ruff_python_ast::{Expr, ExprAttribute, ExprContext, Stmt, StmtFunctionDef};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use super::super::members::method_kind;
@@ -21,6 +21,7 @@ use super::super::reader::Reader;
 use super::super::scope::{never, Stored};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
+use crate::survey::value::sequence_elts;
 
 /// The binding that `name = A()` stores.
 pub(super) fn result_binding(
@@ -81,17 +82,25 @@ pub(super) fn record<D>(
     )
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ScopedBinding<'a> {
+    Element(&'a Expr),
+    PairValue(&'a Expr),
+    Lookup(&'a Expr),
+    Hidden,
+}
+
 /// Non-call `ExprAttribute` reads and comprehension variable sources inside one body.
 #[derive(Default)]
 pub(super) struct AttributeUses<'a> {
+    pub(super) mappings: super::mapping_reads::Reads<'a>,
     pub attributes: Vec<(&'a ExprAttribute, bool)>,
-    // An unpacked target hides the outer name without proving its element type.
-    pub comp_iters: HashMap<TextSize, Option<&'a Expr>>,
+    pub scoped: HashMap<TextSize, ScopedBinding<'a>>,
     callees: HashSet<TextRange>,
     writes: HashSet<(&'a str, Option<&'a str>)>,
     writer_aliases: Option<&'a HashSet<String>>,
     aliases: Vec<(&'a str, &'a str)>,
-    comp_stack: Vec<(&'a str, Option<&'a Expr>)>,
+    comp_stack: Vec<(&'a str, ScopedBinding<'a>)>,
     dead: bool,
 }
 
@@ -103,6 +112,7 @@ impl<'a> AttributeUses<'a> {
             ..Self::default()
         };
         found.visit_body(body);
+        found.mappings.finish();
         if found.writes.is_empty() || found.aliases.is_empty() {
             return found;
         }
@@ -121,6 +131,7 @@ impl<'a> AttributeUses<'a> {
     }
 
     fn alias(&mut self, targets: &'a [Expr], value: &'a Expr) {
+        self.mappings.assignment(targets, value);
         let Expr::Name(original) = value else { return };
         for target in targets {
             if let Expr::Name(alias) = target {
@@ -141,7 +152,7 @@ impl<'a> AttributeUses<'a> {
 
     fn record_write(&mut self, receiver: &'a Expr, member: Option<&'a str>) {
         if let Expr::Name(name) = receiver {
-            let exact = member.filter(|m| !matches!(*m, "__class__" | "__dict__"));
+            let exact = member.filter(|m| !crate::survey::value::exposes_receiver(m));
             self.writes.insert((name.id.as_str(), exact));
         }
     }
@@ -160,8 +171,7 @@ impl<'a> AttributeUses<'a> {
     ) {
         let saved_len = self.comp_stack.len();
         for gen in generators {
-            self.visit_expr(&gen.iter);
-            self.push_comp_target(&gen.target, &gen.iter);
+            self.push_comp_target(&gen.target, &gen.iter, None);
             for cond in &gen.ifs {
                 self.visit_expr(cond);
             }
@@ -170,44 +180,50 @@ impl<'a> AttributeUses<'a> {
         self.comp_stack.truncate(saved_len);
     }
 
-    fn bind_for_target(&mut self, node: &'a StmtFor) {
-        if let Expr::Name(name) = &*node.target {
-            if !Bound::of(&node.body).names().contains(name.id.as_str()) {
-                self.push_comp_target(&node.target, &node.iter);
-                return;
+    fn push_comp_target(&mut self, target: &'a Expr, iter: &'a Expr, body: Option<&Bound>) {
+        let pair = sequence_elts(target).unwrap_or_default();
+        let (name, binding) = match (target, pair) {
+            (Expr::Name(n), _) => {
+                self.mappings.view(iter, n.id.as_str(), "values");
+                self.visit_expr(iter);
+                (n, ScopedBinding::Element(iter))
             }
-        }
-        self.mask_comp_target(&node.target);
-    }
-
-    fn push_comp_target(&mut self, target: &'a Expr, iter: &'a Expr) {
-        match target {
-            Expr::Name(name) => self.comp_stack.push((name.id.as_str(), Some(iter))),
-            _ => self.mask_comp_target(target),
-        }
+            (_, [Expr::Name(key), Expr::Name(value)]) if key.id != value.id => {
+                self.mappings.view(iter, value.id.as_str(), "items");
+                self.visit_expr(iter);
+                self.comp_stack
+                    .push((key.id.as_str(), ScopedBinding::Hidden));
+                (value, ScopedBinding::PairValue(iter))
+            }
+            _ => {
+                self.visit_expr(iter);
+                self.visit_expr(target);
+                return self.mask_comp_target(target);
+            }
+        };
+        let id = name.id.as_str();
+        let binding = if body.is_some_and(|b| !b.unbound(id)) {
+            ScopedBinding::Hidden
+        } else {
+            binding
+        };
+        self.comp_stack.push((id, binding));
     }
 
     fn mask_comp_target(&mut self, target: &'a Expr) {
         match target {
-            Expr::Name(name) => self.comp_stack.push((name.id.as_str(), None)),
-            Expr::Tuple(tuple) => {
-                for item in &tuple.elts {
-                    self.mask_comp_target(item);
-                }
-            }
-            Expr::List(list) => {
-                for item in &list.elts {
-                    self.mask_comp_target(item);
-                }
-            }
+            Expr::Name(name) => self
+                .comp_stack
+                .push((name.id.as_str(), ScopedBinding::Hidden)),
             Expr::Starred(star) => self.mask_comp_target(&star.value),
-            _ => {}
+            _ => sequence_elts(target)
+                .unwrap_or_default()
+                .iter()
+                .for_each(|item| self.mask_comp_target(item)),
         }
     }
-}
 
-impl<'a> Visitor<'a> for AttributeUses<'a> {
-    fn visit_body(&mut self, body: &'a [Stmt]) {
+    fn visit_block(&mut self, body: &'a [Stmt], loop_body: Option<&Bound>) {
         let before = self.dead;
         for stmt in body {
             self.visit_stmt(stmt);
@@ -217,12 +233,31 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
             ) {
                 self.dead = true;
             }
+            let (Some(bound), Stmt::Assign(assign)) = (loop_body, stmt) else {
+                continue;
+            };
+            let [Expr::Name(name)] = assign.targets.as_slice() else {
+                continue;
+            };
+            if bound.sole(name.id.as_str(), stmt.start())
+                && matches!(*assign.value, Expr::Subscript(_))
+            {
+                self.comp_stack
+                    .push((name.id.as_str(), ScopedBinding::Lookup(&assign.value)));
+            }
         }
         self.dead = before;
+    }
+}
+
+impl<'a> Visitor<'a> for AttributeUses<'a> {
+    fn visit_body(&mut self, body: &'a [Stmt]) {
+        self.visit_block(body, None);
     }
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
+            Stmt::Return(node) => node.value.iter().for_each(|v| self.mappings.result(v)),
             Stmt::Assign(node) => self.alias(&node.targets, &node.value),
             Stmt::AnnAssign(node) => {
                 if let Some(value) = &node.value {
@@ -232,7 +267,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
             _ => {}
         }
         match stmt {
-            Stmt::FunctionDef(_) | Stmt::ClassDef(_) => {}
+            Stmt::FunctionDef(_) | Stmt::ClassDef(_) => self.mappings.visit_stmt(stmt),
             Stmt::If(node) => {
                 self.visit_expr(&node.test);
                 self.within(never(&node.test), &node.body);
@@ -248,10 +283,10 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                 self.visit_body(&node.orelse);
             }
             Stmt::For(node) => {
-                self.visit_expr(&node.iter);
                 let saved_len = self.comp_stack.len();
-                self.bind_for_target(node);
-                self.visit_body(&node.body);
+                let bound = Bound::of(&node.body);
+                self.push_comp_target(&node.target, &node.iter, Some(&bound));
+                self.visit_block(&node.body, Some(&bound));
                 self.comp_stack.truncate(saved_len);
                 self.visit_body(&node.orelse);
             }
@@ -260,21 +295,19 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        self.mappings.observe(expr);
         match expr {
-            Expr::Lambda(_) => return,
+            Expr::Lambda(_) => return self.mappings.visit_expr(expr),
             Expr::ListComp(comp) => {
-                let elt = &comp.elt;
-                self.visit_comp(&comp.generators, |this| this.visit_expr(elt));
+                self.visit_comp(&comp.generators, |this| this.visit_expr(&comp.elt));
                 return;
             }
             Expr::SetComp(comp) => {
-                let elt = &comp.elt;
-                self.visit_comp(&comp.generators, |this| this.visit_expr(elt));
+                self.visit_comp(&comp.generators, |this| this.visit_expr(&comp.elt));
                 return;
             }
             Expr::Generator(comp) => {
-                let elt = &comp.elt;
-                self.visit_comp(&comp.generators, |this| this.visit_expr(elt));
+                self.visit_comp(&comp.generators, |this| this.visit_expr(&comp.elt));
                 return;
             }
             Expr::DictComp(comp) => {
@@ -309,7 +342,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
                     .rev()
                     .find(|(bound, _)| *bound == name.id.as_str())
                 {
-                    self.comp_iters.insert(name.range().start(), *iter);
+                    self.scoped.insert(name.range().start(), *iter);
                 }
             }
             _ => {}
@@ -325,12 +358,8 @@ fn immediate_receiver(body: &[Stmt]) -> Option<TextSize> {
     let [Stmt::Assign(_), Stmt::Return(result)] = body else {
         return None;
     };
-    let Expr::Call(call) = result.value.as_deref()? else {
-        return None;
-    };
-    let Expr::Attribute(attr) = &*call.func else {
-        return None;
-    };
+    let call = result.value.as_deref()?.as_call_expr()?;
+    let attr = call.func.as_attribute_expr()?;
     if !call.arguments.is_empty() {
         return None;
     }

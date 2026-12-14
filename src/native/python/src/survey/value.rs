@@ -7,6 +7,11 @@
 use super::annotation_forms::inert_annotation;
 use ruff_python_ast::{Expr, Stmt, StmtFunctionDef};
 
+/// Access to the class or instance namespace can affect any member.
+pub(super) fn exposes_receiver(name: &str) -> bool {
+    matches!(name, "__class__" | "__dict__")
+}
+
 /// A method header can bind class attributes before the method runs (AD-3647).
 pub(super) fn inert_header(
     method: &StmtFunctionDef,

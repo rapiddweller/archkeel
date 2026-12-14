@@ -14,16 +14,20 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Operator, Stmt, StmtClassDef};
 
 use super::kind;
+use super::literals::{enum_member, value_key};
 use super::shape_names::{Hidden, Names};
 use crate::module::{first_part, Module};
+use crate::survey::bound::Bound;
 use crate::survey::class_writes::ClassWrites;
 use crate::survey::hazards_split::RootShadows;
+use ruff_text_size::Ranged;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Form {
+    Guard,
     Base,
     Protocol,
-    Enum,
+    Enum(EnumValues),
     Unique,
     TypedDict,
     RuntimeCheckable,
@@ -39,6 +43,7 @@ pub(super) enum Form {
 // CPython 3.10–3.13. Only public forms and their implementation modules.
 // A changed import from a module invalidates the whole family of operations.
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
+    ("typing", "TYPE_CHECKING", 10, Form::Guard, &[]),
     ("abc", "ABC", 10, Form::Base, &[]),
     ("typing", "Protocol", 10, Form::Protocol, &["abc"]),
     (
@@ -48,9 +53,9 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::Dataclass,
         &["builtins"],
     ),
-    ("enum", "Enum", 10, Form::Enum, &[]),
-    ("enum", "StrEnum", 11, Form::Enum, &[]),
-    ("enum", "IntEnum", 10, Form::Enum, &[]),
+    ("enum", "Enum", 10, Form::Enum(EnumValues::Literal), &[]),
+    ("enum", "StrEnum", 11, Form::Enum(EnumValues::Text), &[]),
+    ("enum", "IntEnum", 10, Form::Enum(EnumValues::Integer), &[]),
     ("enum", "unique", 10, Form::Unique, &[]),
     ("typing", "TypedDict", 10, Form::TypedDict, &[]),
     (
@@ -94,12 +99,21 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
 
 #[derive(Default)]
 pub(in crate::survey) struct Proof {
+    pub(super) guarded: HashMap<String, HashMap<String, String>>,
     invalidated: HashSet<String>,
     pub(super) forms: HashMap<String, Form>,
     pub(super) leaves: HashSet<String>,
+    pub(super) members: HashSet<String>,
 }
 
 impl Proof {
+    pub(in crate::survey) fn guarded(&self, module: &str, name: &str) -> bool {
+        self.guarded
+            .get(module)
+            .and_then(|names| names.get(name))
+            .is_some_and(|target| self.reads(target, false))
+    }
+
     pub(in crate::survey) fn invalidated(&self, target: &str) -> bool {
         self.invalidated.contains(target)
     }
@@ -213,12 +227,32 @@ pub(super) struct Reader<'a> {
     pub(super) writes: &'a ClassWrites,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EnumValues {
+    Literal,
+    Text,
+    Integer,
+}
+
+impl EnumValues {
+    fn accepts(self, value: &Expr) -> bool {
+        match self {
+            Self::Literal => value.is_literal_expr(),
+            Self::Text => matches!(value, Expr::StringLiteral(_)),
+            Self::Integer => {
+                matches!(value, Expr::NumberLiteral(n) if matches!(n.value, ruff_python_ast::Number::Int(_)))
+            }
+        }
+    }
+}
+
 impl Reader<'_> {
     pub(super) fn dataclass(&self, expr: &Expr) -> bool {
         self.form(expr) == Some(Form::Dataclass)
     }
-    fn form(&self, expr: &Expr) -> Option<Form> {
-        let Binding::Imported { target } = self.names.binding(expr, &Hidden::default()) else {
+    pub(super) fn form(&self, expr: &Expr) -> Option<Form> {
+        let Binding::Imported { target } = self.names.eager_binding(expr, &Hidden::default())
+        else {
             return None;
         };
         self.proof.forms.get(&target).copied()
@@ -253,38 +287,60 @@ impl Reader<'_> {
         proven.then_some(name.id.as_str())
     }
 
-    fn class(&self, node: &StmtClassDef, deferred: bool) -> bool {
+    pub(super) fn class(&self, node: &StmtClassDef, deferred: bool) -> bool {
         let Some(args) = &node.arguments else {
             return false;
         };
-        if node.type_params.is_some() || !kind::no_annotation_hooks(node) {
+        let members = Bound::of(&node.body);
+        if node.type_params.is_some() || !kind::no_annotation_hooks(&members) {
             return false;
         }
-        let base = match &*args.args {
-            [base] => base,
-            [mixin, base]
-                if self.form(base) == Some(Form::Enum)
-                    && matches!(self.names.binding(mixin, &Hidden::default()), Binding::Builtin {target} if matches!(target.as_str(),"str"|"int") && !self.writes.can_write(&target)) =>
-            {
-                base
+        let form = match &*args.args {
+            [base] => self.form(base),
+            [mixin, base] if self.form(base) == Some(Form::Enum(EnumValues::Literal)) => {
+                let Binding::Builtin { target } =
+                    self.names.eager_binding(mixin, &Hidden::default())
+                else {
+                    return false;
+                };
+                if self.writes.can_write(&target) {
+                    return false;
+                }
+                match target.as_str() {
+                    "str" => Some(Form::Enum(EnumValues::Text)),
+                    "int" => Some(Form::Enum(EnumValues::Integer)),
+                    _ => return false,
+                }
             }
             _ => return false,
         };
         let decorator = |form| matches!(&*node.decorator_list, [item] if self.form(&item.expression) == Some(form));
-        match self.form(base) {
-            Some(Form::Enum) => args.keywords.is_empty()
-                && (node.decorator_list.is_empty() || decorator(Form::Unique))
+        match form {
+            Some(Form::Enum(values)) => {
+                let unique = decorator(Form::Unique);
+                let mut seen = HashSet::new();
+                args.keywords.is_empty()
+                    && (node.decorator_list.is_empty() || unique)
+                    && node.body.iter().all(|s| match s {
+                        Stmt::Pass(_) => true,
+                        Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
+                        Stmt::FunctionDef(f) => {
+                            !f.name.starts_with("__") && self.method(f, deferred)
+                        }
+                        _ => enum_member(s).is_some_and(|(name, value)| {
+                            members.sole(name, s.start())
+                                && values.accepts(value)
+                                && (!unique || value_key(value).is_some_and(|key| seen.insert(key)))
+                        }),
+                    })
+            }
+            Some(Form::Protocol) => args.keywords.is_empty()
+                && decorator(Form::RuntimeCheckable)
                 && node.body.iter().all(|s| {
                     matches!(s, Stmt::Pass(_))
                         || matches!(s, Stmt::Expr(e) if matches!(&*e.value, Expr::StringLiteral(_)))
-                        || matches!(s, Stmt::Assign(a) if matches!(a.targets.as_slice(), [Expr::Name(_)]) && a.value.is_literal_expr())
-                        // Enum builds its members immediately and can invoke special methods.
-                        || matches!(s, Stmt::FunctionDef(f) if !f.name.starts_with("__") && self.method(f, deferred))
+                        || matches!(s, Stmt::FunctionDef(f) if self.method(f,deferred))
                 }),
-            Some(Form::Protocol) => args.keywords.is_empty() && decorator(Form::RuntimeCheckable)
-                && node.body.iter().all(|s| matches!(s, Stmt::Pass(_))
-                    || matches!(s, Stmt::Expr(e) if matches!(&*e.value, Expr::StringLiteral(_)))
-                    || matches!(s, Stmt::FunctionDef(f) if self.method(f,deferred))),
             Some(Form::TypedDict) => {
                 node.decorator_list.is_empty()
                     && args.keywords.iter().all(|k| {
@@ -294,7 +350,11 @@ impl Reader<'_> {
                     && node.body.iter().all(|s| match s {
                         Stmt::Pass(_) => true,
                         Stmt::Expr(e) => matches!(&*e.value, Expr::StringLiteral(_)),
-                        Stmt::AnnAssign(a) => matches!(&*a.target, Expr::Name(_)) && a.value.is_none() && self.value(&a.annotation),
+                        Stmt::AnnAssign(a) => {
+                            matches!(&*a.target, Expr::Name(_))
+                                && a.value.is_none()
+                                && self.value(&a.annotation)
+                        }
                         _ => false,
                     })
             }
@@ -322,12 +382,11 @@ impl Reader<'_> {
     pub(super) fn value(&self, expr: &Expr) -> bool {
         match expr {
             Expr::Name(_) | Expr::Attribute(_) => {
-                match self.names.binding(expr, &Hidden::default()) {
+                match self.names.eager_binding(expr, &Hidden::default()) {
                     Binding::Builtin { target } => !self.writes.mutates(&target),
-                    Binding::Imported { target } => matches!(
-                        self.proof.forms.get(&target),
-                        Some(Form::Leaf | Form::Generic)
-                    ),
+                    Binding::Imported { target } | Binding::Defined { target, .. } => {
+                        self.proof.reads(&target, false)
+                    }
                     _ => false,
                 }
             }
@@ -355,11 +414,31 @@ impl Reader<'_> {
             }
             Some(Form::Generic) => args.iter().all(|arg| self.value(arg)),
             _ => {
-                matches!(self.names.binding(head, &Hidden::default()), Binding::Builtin {target}
+                matches!(self.names.eager_binding(head, &Hidden::default()), Binding::Builtin {target}
                 if matches!(target.as_str(), "list" | "tuple" | "dict" | "set" | "frozenset" | "type")
                     && !self.writes.mutates(&target))
                     && args.iter().all(|arg| self.value(arg))
             }
+        }
+    }
+}
+
+impl Reader<'_> {
+    pub(super) fn field_default(&self, value: &Expr, hidden: &Hidden<'_>) -> bool {
+        match value {
+            Expr::Call(call)
+                if call.arguments.args.is_empty() && call.arguments.keywords.is_empty() =>
+            {
+                matches!(self.names.eager_binding(&call.func,hidden), Binding::Builtin {target} if target=="frozenset" && !self.writes.can_write(&target))
+            }
+            Expr::Attribute(a) if !self.writes.can_write(a.attr.as_str()) => {
+                let Binding::Imported { target } = self.names.eager_binding(&a.value, hidden)
+                else {
+                    return false;
+                };
+                self.proof.members.contains(&format!("{target}.{}", a.attr))
+            }
+            _ => false,
         }
     }
 }

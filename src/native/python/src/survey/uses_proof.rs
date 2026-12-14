@@ -235,7 +235,7 @@ impl<'a> Visitor<'a> for Reads {
             Expr::Attribute(node) => {
                 // A namespace or a method can be reached without spelling the class name.
                 self.indirect |= node.ctx.is_load();
-                self.dynamic |= ["__class__", "__dict__"].contains(&node.attr.as_str());
+                self.dynamic |= crate::survey::value::exposes_receiver(node.attr.as_str());
                 self.qualified.insert(node.attr.to_string());
                 self.name(node.attr.as_str(), false);
                 self.visit_expr(&node.value);

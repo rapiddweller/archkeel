@@ -161,7 +161,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut EvidenceMap::new(),
     );
     let writes = class_writes::ClassWrites::scan(
-        modules.iter().chain(&outside.modules),
+        modules
+            .iter()
+            .zip(&binders)
+            .chain(outside.modules.iter().zip(&outside.binders)),
         collected.records.iter().chain(&outside_imports.records),
     );
     outside.add_hazards(modules, &mut outside_imports.written);
@@ -441,14 +444,13 @@ struct Symbols<'a> {
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
 fn declarations<'a>(
     (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
-    plain: HashSet<String>,
+    kinds: declared::Project,
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (targets, written): (&[Target], &HashSet<String>),
-    (writes, lazy_314, code_index): (&class_writes::ClassWrites, bool, bool),
+    (writes, lazy_314, code_index): (&'a class_writes::ClassWrites, bool, bool),
     evidence: &mut EvidenceMap,
 ) -> Symbols<'a> {
-    let kinds = declared::project(modules, binders, bounds, plain, |_, _| true);
     let pytest = code_index.then(|| declared::pytest::Imports::of(imports, targets));
     let mut found = Vec::new();
     for (index, ((module, binders), bound)) in modules.iter().zip(binders).zip(bounds).enumerate() {
