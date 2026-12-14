@@ -239,6 +239,32 @@ def test_gap_source_uses_the_index_and_order_preserves_every_row(tmp_path: Path)
     assert all("source_references" not in row for row in ordered[1:])
 
 
+def test_byte_budget_probes_do_not_repeat_source_lookups(tmp_path: Path) -> None:
+    import sqlite3
+
+    from test_explorer_verdict import _rows, _synthetic
+    from test_explorer_verification import _verification_payload, _with_verification_frame
+
+    from archkeel.explorer_verdict import ANSWER_BYTES
+    from archkeel.explorer_verification import read_verification
+
+    scan = _synthetic(tmp_path, _rows(tmp_path))
+    gaps = [
+        {"id": str(i), "reason": "x" * (ANSWER_BYTES // 6), "locations": [{"path": "a", "line": i}]}
+        for i in range(1, 10)
+    ]
+    payload = _verification_payload(status="UNKNOWN") | {"gaps": gaps, "gaps_count": len(gaps)}
+    _with_verification_frame(scan, payload)
+    statements = []
+    with sqlite3.connect(scan.snapshot) as db:
+        db.set_trace_callback(statements.append)
+        page = read_verification(db, tmp_path, {"limit": 9}, scan.snapshot.stem, None)
+    shown = page["verification"]["gaps"]
+    assert 0 < len(shown) < len(gaps) and shown == gaps[: len(shown)]
+    lookups = [sql for sql in statements if "FROM location WHERE" in sql]
+    assert len(lookups) == len(set(lookups)) == len(gaps)
+
+
 def test_access_examples_share_indexed_locations_with_mcp(tmp_path: Path) -> None:
     import sqlite3
     from types import SimpleNamespace

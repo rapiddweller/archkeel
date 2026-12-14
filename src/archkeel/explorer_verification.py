@@ -129,46 +129,40 @@ def read_verification(
     fresh = freshness["freshness"] == Freshness.FRESH
     kind = "current" if fresh and identity_known else "historical"
 
-    def rows_of(slot: tuple[str, str | None] | None, count: int) -> list[Any]:
+    elements: dict[tuple[str, str], str | None] = {}
+    stop = start + (1 if offset else limit)
+
+    def rows_of(slot: tuple[str, str | None] | None) -> list[Any]:
         if slot is None:
             assert holds is not None
-            return [target_row(db, hold) for hold in holds.items[start : start + count]]
-        found = result_rows(published, slot)[start : start + count]
+            return [target_row(db, hold) for hold in holds.items[start:stop]]
+        found = result_rows(published, slot)[start:stop]
         if slot in {("gaps", None), ("access_causes", None)}:
             return [
                 with_source_references(db, row) if isinstance(row, dict) else row for row in found
             ]
-        return [located_finding(db, row) for row in found] if slot == ("findings", None) else found
+        if slot == ("findings", None):
+            return [located_finding(db, row, elements) for row in found]
+        return found
+
+    prepared = {slot: rows_of(slot) for slot in slots}
 
     # A row over this size is sent in parts: the text of the row is cut, not its structure, so a
     # list at any depth of the row stays whole after the parts are joined again.
-    big = [
-        json.dumps(row)
-        for slot in slots
-        for row in rows_of(slot, 1)
-        if len(json.dumps(row)) > _BIG_ROW
-    ]
+    big: dict[tuple[str, str | None] | None, str] = {}
 
     def answer(rows: int, size: int = 0) -> Row:
         """`rows` rows from `start`; with `size`, each big row at `start` is cut into parts."""
         page = dict(published)
         topology = {}
         names: set[str] = set()
-        for slot in slots:
-            found = rows_of(slot, rows)
-            if size:
-                found = [
-                    {
-                        "row_part": {
-                            "offset": offset,
-                            "text": json.dumps(row)[offset : offset + size],
-                        }
-                    }
-                    if len(json.dumps(row)) > _BIG_ROW
-                    else row
-                    for row in found
-                    if offset == 0 or len(json.dumps(row)) > _BIG_ROW
-                ]
+        for slot, available in prepared.items():
+            found = available[:rows]
+            if size and slot in big:
+                text = big[slot][offset : offset + size]
+                found = [{"row_part": {"offset": offset, "text": text}}]
+            elif offset:
+                found = []
             if slot is None:
                 assert holds is not None
                 topology["target_holds"] = {
@@ -187,7 +181,7 @@ def read_verification(
                 )
             else:
                 page[name] = record_object(page[name]) | {member: found}
-        rest = size and any(len(text) > offset + size for text in big)
+        rest = size and any(len(text) > offset + size for text in big.values())
         taken = start + (1 if size else rows)
         more = (holds is not None and len(holds.items) > taken) or any(
             len(result_rows(published, slot)) > taken for slot in slots if slot is not None
@@ -219,7 +213,10 @@ def read_verification(
             candidate = answer(rows)
         if fits(candidate):
             return candidate
-    size = max((len(text) for text in big), default=1)
+    for slot, available in prepared.items():
+        if available and len(text := json.dumps(available[0])) > _BIG_ROW:
+            big[slot] = text
+    size = max(map(len, big.values()), default=1)
     candidate = answer(1, size)
     while not fits(candidate) and size > 1:
         size //= 2
