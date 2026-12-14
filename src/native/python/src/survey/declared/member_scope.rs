@@ -112,7 +112,7 @@ impl<'a> AttributeUses<'a> {
             ..Self::default()
         };
         found.visit_body(body);
-        found.mappings.finish();
+        found.mappings.finish(&found.writes);
         if found.writes.is_empty() || found.aliases.is_empty() {
             return found;
         }
