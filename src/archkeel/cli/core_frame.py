@@ -10,6 +10,7 @@ The core decides scope and verdicts. Refuse malformed frames with `CoreError`, n
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -248,8 +249,6 @@ def _check_verification(
     declared = as_texts(contract.get("rules"), "self_test.contract.rules")
     # Core counts the single UML declaration separately from the contract rule list (AD-470).
     targets = {rule for rule, row in rules.items() if row.kind == _UML_TARGET}
-    if len(targets) > 1:
-        raise CoreError("the core frame repeats the UML target")
     builtins = explain.rules.keys() - declared.keys() if explain else set()
     expected = declared.keys() | builtins
     # A named contract gap has no evaluated row. It cannot explain a passing scan.
@@ -257,7 +256,15 @@ def _check_verification(
         unsupported = as_object(frame["unsupported"], "unsupported")
         named = unsupported.get("rules")
         if isinstance(named, dict):
+            # A held UML target has only its stable Core ID, no rule kind (AD-470).
+            targets.update(
+                key
+                for key in named.keys() - expected
+                if re.fullmatch(r"UML-TARGET-[0-9a-f]{16}", key)
+            )
             expected -= named.keys()
+    if len(targets) > 1:
+        raise CoreError("the core frame repeats the UML target")
     if expected != rules.keys() - targets:
         raise CoreError(f"the core rule IDs differ: {sorted(expected ^ (rules.keys() - targets))}")
     rows = published.get("rules")

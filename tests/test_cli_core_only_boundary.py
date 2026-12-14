@@ -371,3 +371,33 @@ def test_missing_rows(monkeypatch, capsys, field):
     assert core_only.run(["validate", "--json"]) == 2
     refusal = json.loads(capsys.readouterr().out)["refusal"]
     assert refusal["kind"] == "core_error" and field in refusal["message"]
+
+
+def test_uml_declaration_with_a_gap_has_no_evaluated_row():
+    from archkeel.cli.core_frame import read_frame
+
+    document = json.loads(frame(Status.UNKNOWN))
+    target = "UML-TARGET-a2e40c5592b1b06a"
+    reason = "The model is unavailable"
+    document["rules"] = document["explained"] = document["unknown_kinds"] = {}
+    document["self_test"]["contract"]["rules"] = {}
+    document["unsupported"]["rules"] = {target: reason}
+    document["gaps"] = [dict(kind="other", subject=target, reason=reason)]
+    document["verification"] = result(
+        "UNKNOWN",
+        {},
+        declared_rules_count=1,
+        gaps_count=1,
+        gaps=[gap(target, "other", reason, source="contract")],
+    )
+    accepted = read_frame(_response(document), 3, scan=True)
+    assert accepted.status is Status.UNKNOWN and not accepted.rules
+    assert [item.subject for item in accepted.gaps] == [target]
+    document["verification"]["declared_rules_count"] = 0
+    with pytest.raises(CoreError, match="declared_rules_count"):
+        read_frame(_response(document), 3, scan=True)
+    document["verification"]["declared_rules_count"] = 1
+    document["unsupported"]["rules"] = {"unrelated": reason}
+    document["gaps"][0]["subject"] = document["verification"]["gaps"][0]["id"] = "unrelated"
+    with pytest.raises(CoreError, match="declared_rules_count"):
+        read_frame(_response(document), 3, scan=True)
