@@ -52,25 +52,40 @@ def evidence(tmp_path, monkeypatch):
     snapshot = {"root": str(tmp_path), "git_head": "a" * 40, "dirty": False}
     frame["rules"] = {name: [kind, "PASS"] for name, kind in rules.items()}
     frame["contract_digest"] = files[".archkeel.json"]
-    frame["self_test"]["contract"]["rules"] = rules
+    frame["self_test"]["contract"]["rules"] = {row["id"]: row["kind"] for row in root["rules"]}
+    frame["explain"] = dict(
+        version=1,
+        budgets=dict(
+            cycles_per_rule=50,
+            path_steps=64,
+            evidence_per_step=5,
+            held_per_rule=20,
+            rules_per_gap=200,
+            gaps=500,
+        ),
+        rules={
+            name: dict(kind=kind, direction="none", source=[], target=[])
+            for name, kind in rules.items()
+        },
+        cycles={},
+        holds=dict(rules={}, gaps=[], gaps_total=0, gaps_holding=0, gaps_truncated=False),
+    )
+    frame["windows"] = {"WINDOWS-ACCEPTED": []}
+    frame["window_inventory"] = {"WINDOWS-ACCEPTED": dict(count=0, complete=True)}
     frame["self_test"]["collect"]["request"]["snapshot"] = snapshot
     frame["self_test"]["collect"]["contract_files"] = files
     frame["coverage"] = [
-        dict(
-            part=name,
-            producer=dict(name="fixture", version="1", code_digest="a" * 64),
-            snapshot=snapshot,
-            source_digest="b" * 64,
-            roots=[name],
-            inputs=[],
-            selected_files=[],
-            states=None,
-            gap_ids=[],
-            linked=True,
-        )
+        dict(frame["coverage"][0], part=name, snapshot=snapshot, roots=[name])
         for name in ("one", "two")
     ]
     published = frame["verification"]
+    published["coverage"] = [dict(part=name, states=None) for name in ("one", "two")]
+    primary = frame["self_test"]["collect"]["request"]
+    primary["scope"]["roots"] = ["one"]
+    second = dict(primary, scope=dict(primary["scope"], roots=["two"]), snapshot=dict(snapshot))
+    frame["self_test"]["parts"] = [
+        dict(part="two", collect=dict(request=second, contract_files=dict(files)))
+    ]
     published["revision"] = dict(
         git_head="a" * 40, dirty=False, contract_revision=frame["contract_revision"]
     )
@@ -128,17 +143,6 @@ def test_system_rejects_an_accepted_frame_from_a_failed_or_different_command(
 
 def conditional_result(result):
     base = result["frame"]
-    test = base["self_test"]
-    primary = test["collect"]
-    other = {
-        "request": dict(primary["request"], snapshot=dict(primary["request"]["snapshot"])),
-        "contract_files": {
-            name: digest
-            for name, digest in primary["contract_files"].items()
-            if name.endswith(".archkeel.json")
-        },
-    }
-    test["parts"] = [dict(part="two", collect=other)]
     published = base["verification"]
     result["status"] = base["status"] = published["status"] = "CONDITIONAL_PASS"
     base["rules"]["one"][1] = published["rules"][0]["status"] = "CONDITIONAL_PASS"
@@ -180,9 +184,12 @@ def test_a_missing_repeated_or_foreign_part_is_refused(evidence, case):
         coverage.append(dict(coverage[0], part="three"))
     else:
         (root / "two" / "archkeel.toml").unlink()
-    assert release_system.check(result, root, wheel, "a" * 40) == [
+    expected = (
         "the reported parts differ from the parts of the checkout"
-    ]
+        if case == "no_config"
+        else "the core coverage does not include each requested scan unit once"
+    )
+    assert release_system.check(result, root, wheel, "a" * 40) == [expected]
 
 
 def test_a_real_dirty_checkout_is_refused(evidence):
@@ -207,12 +214,15 @@ def test_a_real_dirty_checkout_is_refused(evidence):
     assert clean is not None and clean[1] is False
     snapshot = result["frame"]["self_test"]["collect"]["request"]["snapshot"]
     snapshot["git_head"] = clean[0]
+    other = result["frame"]["self_test"]["parts"][0]["collect"]["request"]["snapshot"]
+    other["git_head"] = clean[0]
     result["frame"]["verification"]["revision"]["git_head"] = clean[0]
     assert release_system.check(result, root, wheel, clean[0]) == []
     (root / "untracked-source.py").write_text("pass\n")
     dirty = identity(root)
     assert dirty == (clean[0], True)
     snapshot["dirty"] = dirty[1]
+    other["dirty"] = dirty[1]
     assert release_system.check(result, root, wheel, clean[0]) == ["snapshot differs"]
 
 

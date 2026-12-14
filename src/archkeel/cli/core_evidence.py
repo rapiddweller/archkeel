@@ -161,6 +161,41 @@ def read_windows(
     return findings, findings
 
 
+def check_inventory(
+    frame: Mapping[str, object],
+    windows: Mapping[str, tuple[Window, ...]],
+    required: set[str],
+    passing: set[str],
+    violations: Mapping[str, int],
+) -> None:
+    """Compare the inventory with both projections, including a measured zero."""
+    inventory = as_object(frame.get("window_inventory", {}), "window_inventory")
+    if inventory.keys() != windows.keys() or not required <= inventory.keys():
+        missing = (inventory.keys() ^ windows.keys()) | (required - inventory.keys())
+        raise CoreError(f"inconsistent window inventory for {sorted(missing)}")
+    for rule, rows in windows.items():
+        item = as_object(inventory[rule], "window_inventory")
+        if as_count(item.get("count"), "window_inventory.count") != len(rows):
+            raise CoreError(f"window inventory count differs for {rule}")
+        if rule in passing and item.get("complete") is not True:
+            raise CoreError(f"incomplete window inventory for passing rule {rule}")
+        if sum(window.is_open for window in rows) != violations.get(rule, 0):
+            raise CoreError(f"open windows differ from the violation count for {rule}")
+    result = as_object(frame["verification"], "verification")
+    reported = _list(result.get("windows"), "verification.windows")
+    expected = ((rule, window) for rule, rows in windows.items() for window in rows)
+    if len(reported) != sum(map(len, windows.values())):
+        raise CoreError("verification.windows differs from the window inventory count")
+    for value, (rule, window) in zip(reported, expected, strict=True):
+        row = as_object(value, "verification.windows")
+        if (
+            row.get("rule") != rule
+            or row.get("id") != window.id
+            or row.get("open") is not window.is_open
+        ):
+            raise CoreError(f"verification.windows differs from the window inventory for {rule}")
+
+
 def _window(value: object) -> Window:
     row = as_object(value, "window")
     site = as_object(row["pattern_site"], "pattern_site") if "pattern_site" in row else None

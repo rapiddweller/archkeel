@@ -18,20 +18,6 @@ from archkeel.cli.core_frame import Status
 
 def _reviewed() -> dict:
     document = json.loads(frame(Status.PASS))
-    document["coverage"] = [
-        dict(
-            part=None,
-            linked=True,
-            producer=dict(name="fixture", version="1", code_digest="a" * 64),
-            source_digest="b" * 64,
-            roots=["src"],
-            inputs=[],
-            selected_files=[],
-            states=None,
-            gap_ids=[],
-            snapshot=document["self_test"]["collect"]["request"]["snapshot"],
-        )
-    ]
     document["status"] = "CONDITIONAL_PASS"
     document["rules"]["R1"] = ["unused_public", "CONDITIONAL_PASS"]
     document["self_test"]["contract"]["rules"]["R1"] = "unused_public"
