@@ -24,6 +24,7 @@ from test_explorer_verdict import Scan, _scan
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer_http
+from archkeel.explorer_queries import populate
 from archkeel.explorer_verdict import ANSWER_BYTES
 
 MODULES = 300
@@ -132,3 +133,14 @@ def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
     assert http_biggest <= ANSWER_BYTES and tool_biggest <= ANSWER_BYTES
     _same(http_rows, published)
     _same(tool_rows, published)
+
+
+def test_the_element_lookup_by_kind_and_name_has_an_index(tmp_path: Path) -> None:
+    """Each located finding looks up its module by name; a table scan for each makes a page slow."""
+    db = sqlite3.connect(":memory:")
+    populate(db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path)
+    indexed = [
+        [column[2] for column in db.execute(f"PRAGMA index_info({index[1]})")]
+        for index in db.execute("PRAGMA index_list(element)")
+    ]
+    assert any(set(columns[:2]) == {"kind", "name"} for columns in indexed)

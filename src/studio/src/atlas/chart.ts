@@ -9,6 +9,8 @@ export interface Group {
   files: AtlasModule[];
   inbound: AtlasData["currents"];
   outbound: AtlasData["currents"];
+  // Imports between modules of one component are neither inbound nor outbound.
+  internal: AtlasData["currents"];
   volume: number;
 }
 
@@ -17,7 +19,7 @@ export function groupsFor(data: AtlasData) {
   function group(id: string, label: string, part: string | null) {
     let item = groups.get(id);
     if (!item) {
-      item = { id, label, part, files: [], inbound: [], outbound: [], volume: 0 };
+      item = { id, label, part, files: [], inbound: [], outbound: [], internal: [], volume: 0 };
       groups.set(id, item);
     }
     return item;
@@ -28,9 +30,13 @@ export function groupsFor(data: AtlasData) {
     const source = groups.get(route.source);
     const target = groups.get(route.target);
     if (!source || !target) throw new Error("Missing Atlas endpoint");
+    source.volume += route.count;
+    if (source === target) {
+      source.internal.push(route);
+      continue;
+    }
     source.outbound.push(route);
     target.inbound.push(route);
-    source.volume += route.count;
     target.volume += route.count;
   }
   for (const item of groups.values()) {

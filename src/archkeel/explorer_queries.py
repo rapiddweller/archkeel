@@ -75,6 +75,8 @@ from .explorer_verification import (
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
     "CREATE INDEX children_order ON element(parent,id)",
+    # Each located finding looks up its module by name. Without this index each lookup scans.
+    "CREATE INDEX element_by_name ON element(kind,name)",
     "CREATE TABLE relation(id TEXT PRIMARY KEY,source TEXT,target TEXT,kind TEXT,body TEXT)",
     "CREATE INDEX outbound ON relation(source,id)",
     "CREATE INDEX inbound ON relation(target,id)",
@@ -234,7 +236,9 @@ def query(
             return {
                 "snapshot": path.stem,
                 **read_atlas(
-                    db, json.loads(coverage), artifact["kind"] is ArtifactKind.VERIFICATION
+                    db,
+                    json.loads(coverage),
+                    (verification_cache or VerificationProjectionCache()).get_or_load(path, db)[0],
                 ),
             }
         if op is _Operation.RELATIONSHIP_REVIEW:

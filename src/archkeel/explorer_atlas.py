@@ -10,6 +10,7 @@ from typing import TypedDict
 from .explorer_finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
 from .explorer_records import partial_scope, record_key
 from .explorer_relation_publish import RelationKind
+from .explorer_source import Row
 
 
 class _Component(TypedDict):
@@ -93,8 +94,19 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], bool]:
     return currents, capped
 
 
-def read_atlas(db: sqlite3.Connection, coverage: dict[str, object], verified: bool) -> AtlasReply:
-    """Keep unknown sizes and missing verification distinct from measured zeroes."""
+def read_atlas(
+    db: sqlite3.Connection, coverage: dict[str, object], published: Row | None
+) -> AtlasReply:
+    """Keep unknown sizes and missing verification distinct from measured zeroes.
+
+    `published` is the `verification` section of the frame. The totals are its counts: the stored
+    gap rows also hold the undecided rules, which the core does not count as gaps.
+    """
+    findings = published.get("findings_count") if published else None
+    gap_total = published.get("gaps_count") if published else None
+    totals = (
+        (findings, gap_total) if isinstance(findings, int) and isinstance(gap_total, int) else None
+    )
     components: dict[str, _Component] = {
         key: _Component(
             id=key,
@@ -119,14 +131,13 @@ def read_atlas(db: sqlite3.Connection, coverage: dict[str, object], verified: bo
     paths = Counter(row[2] for row in files)
     window_lines: dict[str, list[int]] = defaultdict(list)
     gaps: Counter[str] = Counter()
-    windows = gap_count = 0
+    windows = 0
     for window, at in db.execute(
         """SELECT 1,json_extract(body,'$.at') FROM violation WHERE rule=?
            UNION ALL SELECT 0,json_extract(body,'$.at') FROM gap""",
         (WINDOWS_ACCEPTED,),
     ):
         windows += window
-        gap_count += 1 - window
         if not at:
             continue
         path, _, line = at.rpartition(":")
@@ -166,9 +177,7 @@ def read_atlas(db: sqlite3.Connection, coverage: dict[str, object], verified: bo
         or bool(coverage.get("gaps") or coverage.get("collection_gaps_total"))
         or bool(coverage.get("call_coverage_partial")),
         capped_evidence=capped or bool(coverage.get("truncated")),
-        total_violations=db.execute("SELECT count(*) FROM violation").fetchone()[0]
-        if verified
-        else None,
-        total_gaps=gap_count if verified else None,
-        total_window_violations=windows if verified else None,
+        total_violations=totals[0] if totals else None,
+        total_gaps=totals[1] if totals else None,
+        total_window_violations=windows if totals else None,
     )

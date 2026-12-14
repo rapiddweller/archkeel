@@ -2,7 +2,7 @@
 
 Studio presents the system model and checked stories. The core decides architecture rules and verdicts.
 
-`src/app/main.tsx` is the Studio entry. Studio is one React application. It has five responsibilities.
+`src/application/main.tsx` is the Studio entry. Studio is one React application. It has five responsibilities.
 
 ```text
 Discovery / Contract / Verification
@@ -20,29 +20,30 @@ Discovery / Contract / Verification
 
 | Responsibility | Modules | What it does |
 | --- | --- | --- |
-| Application | `app/App.tsx`, `main.tsx`, `Search.tsx`, `RulesPanel.tsx` | Mounts Studio, connects the other four to page controls, and reads the public Story interface to coordinate the Workspace. |
-| Architecture Client | `studio-api.ts`, `studio-api-source.ts`, `app/contract-overview.ts` | Requests and checks every reply. |
-| Workspace | `app/workspace*.ts`, `design-data.ts`, `architecture-tree.ts`, `design-navigation.ts`, `map-scope.ts`, `contracts.ts` | Owns the mode, UML view, scope, facet, the one architecture selection, revision, card positions, the Target design data and the request order. |
+| Application | `application/` | Mounts Studio, connects the other four to page controls, and reads the public Story interface to coordinate the Workspace. |
+| Architecture Client | `api/` | Requests and checks every reply. |
+| Workspace | `workspace/` | Owns the mode, UML view, scope, facet, the one architecture selection, revision, card positions, the Target design data and the request order. |
 | Whiteboard | `whiteboard/`, `uml/` | Draws the published map and every UML diagram. Holds no shared state and no architecture request. |
 | Inspector | `inspector/`, `inspector/design/` | Explains the selection with its published evidence. Emits the intent to open another item. |
 
-The contract is the authority for the components, their layers and their files. This table is derived from `architecture-contract.json`:
+The contract is the authority for the components, their layers and their files. Each component is one folder of
+`src/` with its contract node `.archkeel.json`. This table is derived from these nodes:
 
 | Component | Layer | Files |
 | --- | --- | --- |
-| `application` | `startup` | `app/App.tsx`, `app/RulesPanel.tsx`, `app/Search.tsx`, `app/main.tsx` |
+| `application` | `startup` | `application/` |
 | `atlas` | `presentation` | `atlas/` |
 | `design-inspector` | `presentation` | `inspector/design/` |
-| `inspector` | `presentation` | `inspector/BrokenPath.tsx`, `inspector/Bundle.tsx`, `inspector/Edge.tsx`, `inspector/EvidenceSites.tsx`, `inspector/ObservedSurface.tsx`, `inspector/ObservedSurfaceModel.ts`, `inspector/Relations.tsx`, `inspector/SignatureType.tsx`, `inspector/Source.tsx`, `inspector/SourceExcerpt.tsx`, `inspector/Surface.tsx`, `inspector/index.tsx`, `inspector/view-model.ts` |
+| `inspector` | `presentation` | `inspector/`, without `inspector/design/` |
 | `story` | `presentation` | `story/` |
 | `studio-shell` | `presentation` | `shell/` |
 | `uml` | `presentation` | `uml/` |
 | `whiteboard` | `presentation` | `whiteboard/` |
-| `api` | `foundation` | `app/contract-overview.ts`, `map-page-validate.ts`, `studio-api-map.ts`, `studio-api-source.ts`, `studio-api.ts` |
-| `design-interface` | `foundation` | `contract-validate.ts`, `design/declared-interface.ts`, `design/declared-v6.ts`, `design/design-scope.ts`, `generated/contract-6.ts` |
-| `design-model` | `foundation` | `design/contracts.ts` |
-| `model` | `foundation` | `generated/map-page.ts`, `story-model.ts`, `studio-model.ts`, `type-shape.ts` |
-| `workspace` | `foundation` | `app/architecture-tree.ts`, `app/contracts.ts`, `app/design-data.ts`, `app/design-navigation.ts`, `app/map-scope.ts`, `app/workspace-state.ts`, `app/workspace.ts` |
+| `api` | `foundation` | `api/` |
+| `design-interface` | `foundation` | `design-interface/` |
+| `design-model` | `foundation` | `design-model/` |
+| `model` | `foundation` | `model/` |
+| `workspace` | `foundation` | `workspace/` |
 
 The five responsibilities are concepts. They are not five mandatory layers. The contract keeps its layer names
 (`startup`, `presentation`, `foundation`) and assigns each component to one of them. Owner decision D8.
@@ -55,7 +56,6 @@ Rules for ownership:
 - A local request through the Architecture Client must not replace Workspace state. Its reply is dropped when the selection, the scope or the snapshot it was asked for has changed.
 
 The Story is a component of its own in the layer `presentation`; the Application, in the layer `startup`, reads its public interface. It shows checked stories, their evidence and source. The shell (`shell/`) is also a component of its own, `studio-shell`, in `presentation`: page chrome and the Design board host.
-The Rules panel shows the historical rule rows.
 
 ## One UML board
 
@@ -72,7 +72,7 @@ actions a card offers. It cannot add a second renderer.
 
 A Target scope holds an interface set with five states: not loaded, unknown, empty, partial and
 complete. An empty list alone never means that no interface exists. The Board and the Inspector show
-each state in different words. `design/contracts.ts` owns the type.
+each state in different words. `design-model/contracts.ts` owns the type.
 
 ## Who owns what
 
@@ -82,7 +82,7 @@ each state in different words. `design/contracts.ts` owns the type.
 | Mode, scope, revision, the open type definition and its way back | Workspace |
 | The one architecture selection: item, edge, bundle, interface or declared UML entity | Workspace (`selection`, `edge`, `bundle`, `interfaceId`, `entity`) |
 | The Story screen, playback, step selection, local evidence and their requests | Story (`story/use-story.ts`), read through its public interface |
-| Contract nodes and `requires` relations of the Target scope | Workspace (`app/design-data.ts`) |
+| Contract nodes and `requires` relations of the Target scope | Workspace (`workspace/design-data.ts`) |
 | Where a person moved a card | Workspace (`positions`) |
 | One ELK call for every diagram | `uml/use-placement.ts` |
 | Hover, zoom, pan, a drag in progress, open panels, the expanded details of one Inspector section | the component that shows them |
@@ -107,7 +107,7 @@ them.
 
 | Decision | Where it is written | Effect today |
 | --- | --- | --- |
-| The grant `workspace -> design-interface` is authorized. | `STUDIO-WORKSPACE` `requires` in `architecture-contract.json`, with the consumers (`app/design-data.ts:9`) | in force |
+| The grant `workspace -> design-interface` is authorized. | `requires` of `workspace/.archkeel.json`, with the consumer `workspace/design-data.ts` | in force |
 
 The theme write was removed, not approved: the theme is React state and a `data-theme` attribute of `.studio-shell`, and Studio code does not write to the document (the Report pages do, in their own scripts).
 

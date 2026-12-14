@@ -84,7 +84,7 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
         <button type="button" id="explore-declared-interfaces" disabled={!first || workspace.status !== "ready"}
           aria-pressed={interfaces} onClick={() => first && onInterfaces(first.item.id)}
           title={interfaceNotice ?? "Show declared interfaces from the evaluated contract"}>
-          Interfaces{first && <span className="studio-interface-names"> · {names.length === 1 ? names[0] : names.length}</span>}
+          Interfaces{first && <> · <span className="studio-interface-names">{names.length === 1 ? names[0] : names.length}</span></>}
         </button>
         {interfaceNotice && <small role="status">{interfaceNotice}</small>}
       </>}

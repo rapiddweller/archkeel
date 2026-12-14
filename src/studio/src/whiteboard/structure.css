@@ -138,7 +138,9 @@ li > .ak-inventory-open span { margin-left: 4px; }
 .ak-wb .ak-wb-group { border: 1.5px solid var(--wb-control-border); border-radius: 10px; }
 .ak-wb .ak-wb-group-head { border-bottom: 1px solid var(--wb-divider); border-radius: 9px 9px 0 0; }
 .ak-public-preview { display: grid; margin-top: 5px; gap: 2px; color: var(--wb-focus); }
-.ak-public-preview code { min-width: 0; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: left; }
+/* A long module path keeps its last segment, the name a person looks for; the title holds the whole name. */
+.ak-public-preview code { min-width: 0; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.ak-public-preview code > bdi { direction: ltr; unicode-bidi: isolate; }
 .ak-inventory .ak-package-boundary { background: transparent; border-color: var(--wb-control-border); margin-block: 0 24px; }
 .ak-inventory-section:has(.ak-card-stack) { border: 1px solid var(--wb-control-border); border-radius: 10px; padding: 18px; }
 .ak-package-boundary .ak-inventory-section { border: none; padding: 0; }
