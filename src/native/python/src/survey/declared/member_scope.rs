@@ -90,6 +90,15 @@ pub(super) enum ScopedBinding<'a> {
     Hidden,
 }
 
+// A later lookup can return the same object, even through a different key.
+fn lookup_owner(expr: &Expr) -> Option<&Expr> {
+    if let Expr::Subscript(item) = expr {
+        return Some(&item.value);
+    }
+    let attr = expr.as_call_expr()?.func.as_attribute_expr()?;
+    (attr.attr.as_str() == "get").then_some(&attr.value)
+}
+
 /// Non-call `ExprAttribute` reads and comprehension variable sources inside one body.
 #[derive(Default)]
 pub(super) struct AttributeUses<'a> {
@@ -129,7 +138,9 @@ impl<'a> AttributeUses<'a> {
     }
 
     fn alias(&mut self, targets: &'a [Expr], value: &'a Expr) {
-        let Expr::Name(original) = value else { return };
+        let Some(original) = lookup_owner(value).unwrap_or(value).as_name_expr() else {
+            return;
+        };
         for target in targets {
             if let Expr::Name(alias) = target {
                 self.aliases.push((alias.id.as_str(), original.id.as_str()));
@@ -148,11 +159,9 @@ impl<'a> AttributeUses<'a> {
     }
 
     fn record_write(&mut self, receiver: &'a Expr, member: Option<&'a str>) {
-        // The next lookup can return the same object, even through a different key.
-        if let Expr::Subscript(item) = receiver {
-            self.record_write(&item.value, None);
-        }
-        if let Expr::Name(name) = receiver {
+        if let Some(owner) = lookup_owner(receiver) {
+            self.record_write(owner, None);
+        } else if let Expr::Name(name) = receiver {
             let exact = member.filter(|m| !matches!(*m, "__class__" | "__dict__"));
             self.writes.insert((name.id.as_str(), exact));
         }
@@ -351,12 +360,8 @@ fn immediate_receiver(body: &[Stmt]) -> Option<TextSize> {
     let [Stmt::Assign(_), Stmt::Return(result)] = body else {
         return None;
     };
-    let Expr::Call(call) = result.value.as_deref()? else {
-        return None;
-    };
-    let Expr::Attribute(attr) = &*call.func else {
-        return None;
-    };
+    let call = result.value.as_deref()?.as_call_expr()?;
+    let attr = call.func.as_attribute_expr()?;
     if !call.arguments.is_empty() {
         return None;
     }

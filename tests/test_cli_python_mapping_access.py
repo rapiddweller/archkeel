@@ -10,11 +10,14 @@ from test_cli_native_python_imports import covered_bindings, rows, session_proje
 from test_cli_python_property_access import property_project
 
 
-def test_mapped_instance_write_blocks_the_next_lookup(release_core: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("lookup", ["m[0]", "m.get(0)", "v = m[0]\n    v", "v = m.get(0)\n    v"])
+def test_mapped_instance_write_blocks_the_next_lookup(
+    release_core: Path, tmp_path: Path, lookup: str
+) -> None:
     source = (
         "from app.io.api import Session\n"
         "def read(m: dict[int, Session], other):\n"
-        "    m[0].create_tables = other\n"
+        f"    {lookup}.create_tables = other\n"
         "    return m[0].create_tables\n"
     )
     result = verdict(release_core, session_project(tmp_path, source))
