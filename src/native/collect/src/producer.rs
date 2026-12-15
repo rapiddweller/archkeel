@@ -157,10 +157,8 @@ impl Ready {
         match profile {
             Profile::Python => {
                 let request = request.python()?;
-                let build = &archkeel_python_collector::BUILD;
                 archkeel_python_collector::typed_reply_with_navigation(
                     &request,
-                    build,
                     explorer,
                     &self.excluded,
                     self.manifest.as_deref(),

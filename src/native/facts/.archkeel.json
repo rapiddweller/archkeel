@@ -1837,6 +1837,31 @@
       ]
     },
     {
+      "kind": "enumeration",
+      "name": "CollectorFailure",
+      "binding": "native.archkeel_facts.envelope:CollectorFailure",
+      "values": [
+        {
+          "name": "Project",
+          "fields": [
+            {
+              "name": "reason",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "Invalid",
+          "fields": [
+            {
+              "name": "reason",
+              "type": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "kind": "opaque",
       "name": "CommonData",
       "binding": "native.archkeel_facts:CommonData"

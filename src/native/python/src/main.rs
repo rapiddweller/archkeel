@@ -41,7 +41,7 @@ fn run() -> Result<(), String> {
         .read_to_end(&mut payload)
         .map_err(|error| format!("cannot read the request: {error}"))?;
     let request = decode_python(&payload)?;
-    let bytes = on_big_stack(move || collector::compressed_reply(&request, &collector::BUILD))?;
+    let bytes = on_big_stack(move || collector::compressed_reply(&request))?;
     std::io::stdout()
         .write_all(&bytes)
         .map_err(|error| format!("cannot write the reply: {error}"))

@@ -107,11 +107,11 @@ fn validation(version: &str) -> Validation {
 }
 
 /// The version and the code digest of this binary (`archkeel-build-support`).
-pub struct Build<'a> {
+pub(super) struct Build<'a> {
     /// The version of the binary.
-    pub version: &'a str,
+    pub(super) version: &'a str,
     /// The digest of the code of the binary.
-    pub code_digest: &'a str,
+    pub(super) code_digest: &'a str,
 }
 
 /// The compressed 10.0.0 reply of one survey.

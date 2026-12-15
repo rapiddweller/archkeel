@@ -45,10 +45,6 @@
               {
                 "name": "request",
                 "type": "native-facts.PythonRequest"
-              },
-              {
-                "name": "build",
-                "type": "text"
               }
             ],
             "returns": {
@@ -93,10 +89,6 @@
                 "type": "native-facts.PythonRequest"
               },
               {
-                "name": "build",
-                "type": "text"
-              },
-              {
                 "name": "navigation",
                 "type": "bool"
               },
@@ -104,6 +96,12 @@
                 "name": "excluded",
                 "type": {
                   "list": "text"
+                }
+              },
+              {
+                "name": "manifest",
+                "type": {
+                  "optional": "text"
                 }
               }
             ],
@@ -115,7 +113,7 @@
                     "native-facts.CollectionState"
                   ]
                 },
-                "text"
+                "native-facts.CollectorFailure"
               ]
             }
           }
@@ -167,11 +165,6 @@
     }
   ],
   "constants": [
-    {
-      "name": "BUILD",
-      "type": "text",
-      "binding": "native.archkeel_python_collector:BUILD"
-    },
     {
       "name": "TEST_FEATURES",
       "type": {

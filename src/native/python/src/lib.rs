@@ -39,7 +39,7 @@ use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Reply};
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
 
-pub(crate) use crate::reply::Build;
+use crate::reply::Build;
 pub(crate) use crate::requirement::Prepared;
 
 /// Test features read planted inputs. The composition refuses a build with one.
@@ -50,7 +50,7 @@ pub const TEST_FEATURES: &[&str] = if cfg!(feature = "dump") {
 };
 
 /// The version and the code digest of this build (`archkeel-build-support`).
-pub const BUILD: Build<'static> = Build {
+const BUILD: Build<'static> = Build {
     version: env!("ARCHKEEL_VERSION"),
     code_digest: env!("ARCHKEEL_CODE_DIGEST"),
 };
@@ -72,9 +72,9 @@ pub fn is_test_source(path: &str) -> bool {
 }
 
 /// The compressed reply of the subprocess path.
-pub fn compressed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Vec<u8>, String> {
+pub fn compressed_reply(request: &PythonRequest) -> Result<Vec<u8>, String> {
     let prepared = Prepared::of(request)?;
-    let result = reply::reply(&prepared, survey::survey(&prepared)?, build)?;
+    let result = reply::reply(&prepared, survey::survey(&prepared)?, &BUILD)?;
     verify(&prepared)?;
     Ok(result)
 }
@@ -82,7 +82,6 @@ pub fn compressed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Ve
 /// Collect the reply, written call-link coverage, and apply explicit `scan.exclude` rules.
 pub fn typed_reply_with_navigation(
     request: &PythonRequest,
-    build: &Build<'_>,
     navigation: bool,
     excluded: &[String],
     manifest: Option<&str>,
@@ -96,7 +95,7 @@ pub fn typed_reply_with_navigation(
         .signals
         .iter()
         .any(|record| matches!(record.payload(), SignalFact::AnyAnnotation(_)));
-    let mut reply = reply::typed(&prepared, survey, build)?;
+    let mut reply = reply::typed(&prepared, survey, &BUILD)?;
     verify(&prepared)?;
     reply.collection_mut().profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Supported,

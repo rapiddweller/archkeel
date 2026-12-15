@@ -793,13 +793,12 @@
           "name": "Map",
           "fields": [
             {
+              "name": "key",
+              "type": "DeclaredType"
+            },
+            {
               "name": "value",
-              "type": {
-                "tuple": [
-                  "DeclaredType",
-                  "DeclaredType"
-                ]
-              }
+              "type": "DeclaredType"
             }
           ]
         },
@@ -808,12 +807,11 @@
           "fields": [
             {
               "name": "value",
-              "type": {
-                "tuple": [
-                  "DeclaredType",
-                  "DeclaredType"
-                ]
-              }
+              "type": "DeclaredType"
+            },
+            {
+              "name": "error",
+              "type": "DeclaredType"
             }
           ]
         },
@@ -1746,6 +1744,16 @@
     },
     {
       "kind": "enumeration",
+      "name": "SourceProblem",
+      "binding": "native.archkeel_contract.policy:SourceProblem",
+      "values": [
+        "Unsafe",
+        "Duplicate",
+        "Unmounted"
+      ]
+    },
+    {
+      "kind": "enumeration",
       "name": "TreeError",
       "binding": "native.archkeel_contract.policy:TreeError",
       "values": [
@@ -1754,14 +1762,13 @@
           "name": "Source",
           "fields": [
             {
-              "name": "value",
+              "name": "problem",
+              "type": "SourceProblem"
+            },
+            {
+              "name": "paths",
               "type": {
-                "tuple": [
-                  "text",
-                  {
-                    "list": "text"
-                  }
-                ]
+                "list": "text"
               }
             }
           ]
