@@ -116,7 +116,7 @@ impl Written<'_, '_> {
 
     /// Deterministically trace the consumer's written re-export route through local `type` aliases
     /// and `use` renames to the published module and name for `def`.
-    fn written_type_route(
+    pub(super) fn written_type_route(
         &self,
         source: DefId,
         base: &rustc_hir::Ty<'_>,

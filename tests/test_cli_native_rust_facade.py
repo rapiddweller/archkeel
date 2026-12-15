@@ -13,6 +13,40 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
 
 
 @pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("pub fn check(x: &crate::b::Shown) { x.read(); }", "PASS"),
+        ("use crate::b::Shown as T;\npub fn check(x: &T) { x.read(); }", "PASS"),
+        ("pub fn check(x: &crate::b::Shown) { let y = x; y.read(); }", "UNKNOWN"),
+        ("pub fn check(x: &crate::b::Shown) { let x = x; x.read(); }", "UNKNOWN"),
+        ("pub fn check((x,): (&crate::b::Shown,)) { x.read(); }", "UNKNOWN"),
+    ],
+)
+def test_method_route_requires_the_written_parameter_binding(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, source: str, expected: str
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    parts = _facade_parts(("b",))
+    parts[2]["requires"][0].pop("through")
+    parts[3]["public"] = ["native.app.b:Shown"]
+    parts[4]["public"] = ["native.app.d:Y"]
+    root = repository(
+        tmp_path / "parameter",
+        release_core,
+        {
+            **FACADE_SOURCES,
+            "crates/app/src/a.rs": source,
+            "crates/app/src/b.rs": "pub use crate::d::Y as Shown;\n",
+            "crates/app/src/d.rs": "pub struct Y;\nimpl Y { pub fn read(&self) {} }\n",
+        },
+        components=parts,
+        rules=(CRATE_RULES[1],),
+    )
+    frame = validate(root)["frame"]
+    assert frame["rules"]["REQUIRES"][1] == expected
+
+
+@pytest.mark.parametrize(
     ("published", "denied"),
     [((), {2, 3}), (("Shown",), {3}), (("Shown", "Sibling"), set())],
 )

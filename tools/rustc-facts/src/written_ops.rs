@@ -284,7 +284,13 @@ impl<'tcx> Written<'_, 'tcx> {
                     callee,
                     Some(adt.did()),
                     Some(implementation),
-                    (nominal, facade),
+                    (
+                        nominal,
+                        facade.or_else(|| {
+                            tcx.inherent_impl_of_assoc(callee)?;
+                            self.parameter_facade(at, adt.did())
+                        }),
+                    ),
                 ),
                 ty::Bool
                 | ty::Char
@@ -398,6 +404,40 @@ impl<'tcx> Written<'_, 'tcx> {
             // A type that the compiler already normalized is bound by the paths that name it.
             _ => {}
         }
+    }
+
+    fn parameter_facade(&self, at: HirId, owner: DefId) -> Option<DefId> {
+        let Node::Expr(Expr {
+            kind: ExprKind::MethodCall(_, receiver, ..),
+            span,
+            ..
+        }) = self.tcx.hir_node(at)
+        else {
+            return None;
+        };
+        let ExprKind::Path(QPath::Resolved(None, path)) = receiver.kind else {
+            return None;
+        };
+        let Res::Local(binding) = path.res else {
+            return None;
+        };
+        if span.from_expansion() || path.span.from_expansion() {
+            return None;
+        }
+        let function = at.owner.def_id;
+        let body = self.tcx.hir_maybe_body_owned_by(function)?;
+        let index = body.params.iter().position(|p| p.pat.hir_id == binding)?;
+        let signature = self.tcx.hir_node_by_def_id(function).fn_decl()?;
+        let ty = signature.inputs.get(index)?.peel_refs();
+        let TyKind::Path(QPath::Resolved(None, written)) = ty.kind else {
+            return None;
+        };
+        // A deref target or a trait implementation can belong to a different owner.
+        if written.span.from_expansion() || !matches!(written.res, Res::Def(_, id) if id == owner) {
+            return None;
+        }
+        self.written_type_route(function.to_def_id(), ty, owner)
+            .map(|(module, _)| module)
     }
 
     fn operation_facade(&self, at: HirId) -> Option<DefId> {

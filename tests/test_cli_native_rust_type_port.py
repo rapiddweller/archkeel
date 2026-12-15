@@ -25,9 +25,8 @@ from test_cli_native_rust_selected_eq_edge import pytestmark as pytestmark
         ("crate::d::Y == crate::d::Y", "FAIL"),
         ("crate::d::Y == Alias", "FAIL"),
         ("crate::b::make() == crate::b::make()", "FAIL"),
-        # PRECISION LIMIT: the operand reaches the operation through a parameter or a field, so no
-        # written path names its facade (no value flow, AD-2260 rule 6): the rule holds UNKNOWN.
-        ('read(Alias) == ""', "UNKNOWN"),
+        # The parameter names the inherent method's owner, not a selected trait implementation.
+        ('read(Alias) == ""', "PASS"),
         ("copy(Alias)", "UNKNOWN"),
         ("Wrapped(Alias) == Wrapped(Alias)", "PASS"),
     ],
