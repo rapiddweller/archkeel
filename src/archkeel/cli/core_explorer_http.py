@@ -18,9 +18,6 @@ from urllib.parse import parse_qs, parse_qsl, urlsplit
 from archkeel.explorer.snapshot.runs import Run
 from archkeel.explorer_activity import activity
 from archkeel.explorer_agent import create_story
-from archkeel.explorer_comparison import compare_verification
-from archkeel.explorer_map import MapScopePages
-from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import query
 from archkeel.explorer_startup import ScanState, SnapshotSession
 from archkeel.explorer_stories import list_stories, read_story
@@ -78,48 +75,13 @@ class _ExplorerState(SnapshotSession):
         token: str | None = None,
     ) -> None:
         self.token = token  # the secret of `--restart`; None when the Studio is not recorded
-        self._snapshot_lock = Lock()
         super().__init__(path)
-        self.map_pages = MapScopePages()
-        self.verification_cache = ProjectionCache()
         self.root = root
         self.confirm = confirm
         self.fingerprint = fingerprint
         self.core = core
-        self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
-        self.runs: list[Run] = []
-        self.rescan_lock = Lock()
         self.write_lock = Lock()
         self.chat_lock = Lock()
-
-    def map_current(self) -> tuple[Path, MapScopePages]:
-        with self._snapshot_lock:
-            return self.snapshot, self.map_pages
-
-    def set_rescan(
-        self,
-        publish: Callable[[], tuple[Path, Sequence[Run]]],
-        initial_runs: Sequence[Run],
-    ) -> None:
-        """Install initial run history and the rescan publisher; state owns its updates."""
-        self.runs = list(initial_runs)
-        self._publish = publish
-
-    def can_rescan(self) -> bool:
-        """True when a rescan publisher is installed."""
-        return self._publish is not None
-
-    def run_rescan(self) -> str:
-        """Publish a fresh snapshot and atomically swap active server state."""
-        publish = self._publish
-        if publish is None:
-            raise ValueError("rescan is not configured")
-        path, kept_runs = publish()
-        with self._snapshot_lock:
-            self.runs = list(kept_runs)
-            self.snapshot = path
-            self.map_pages = MapScopePages()
-        return path.stem
 
 
 def run_rescan(state: _ExplorerState) -> str | None:
@@ -128,7 +90,7 @@ def run_rescan(state: _ExplorerState) -> str | None:
         return None
     try:
         with state.write_lock:
-            return state.run_rescan()
+            return state.run_rescan().stem
     finally:
         state.rescan_lock.release()
 
@@ -428,13 +390,7 @@ class _Browse(BaseHTTPRequestHandler):
             if operation == _COMPARISON:
                 if arguments:
                     raise ValueError("comparison takes no arguments")
-                with state.rescan_lock:
-                    runs = state.runs
-                    result = compare_verification(
-                        state.snapshot,
-                        runs[-2].path if len(runs) >= 2 else None,
-                        cache=state.verification_cache,
-                    )
+                result = state.comparison()
             elif operation == "verification":
                 previous = arguments.pop("previous", None) is not None
                 runs = state.runs
@@ -472,7 +428,7 @@ class _Browse(BaseHTTPRequestHandler):
                     verification_cache=state.verification_cache,
                 )
             elif operation == "map":
-                path, map_pages = state.map_current()
+                path, map_pages, _ = state.current()
                 result = query(path, state.root, operation, arguments, map_pages=map_pages)
             else:
                 path = state.snapshot

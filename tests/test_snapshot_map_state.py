@@ -11,8 +11,27 @@ from threading import Event
 
 import pytest
 
+from archkeel import explorer_startup
 from archkeel.cli import core_explorer_http as http
 from archkeel.explorer_map import MapScopePages
+from archkeel.explorer_mcp_session import _ActiveSession
+
+
+@pytest.mark.parametrize("transport", ["studio", "mcp"])
+def test_rescan_replaces_both_caches_and_refuses_a_stale_page(
+    tmp_path: Path, transport: str
+) -> None:
+    old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
+    state = http._ExplorerState(old, tmp_path) if transport == "studio" else _ActiveSession(old)
+    state.set_rescan(lambda: (new, ()), ())
+    _, maps, projections = state.current(old.stem)
+    state.run_rescan()
+    with pytest.raises(ValueError, match="snapshot changed"):
+        state.current(old.stem)
+    path, next_maps, next_projections = state.current(new.stem)
+    assert path == new
+    assert next_maps is not maps
+    assert next_projections is not projections
 
 
 def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypatch) -> None:
@@ -27,7 +46,7 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypa
             "INSERT INTO frame VALUES (?)",
             (json.dumps({"topology": {"layers": [{"part": "shell", "layers": layers}]}}),),
         )
-    assert state.map_current()[1]._layers(old_db)["part:shell"] == ["A", "B"]
+    assert state.current()[1]._layers(old_db)["part:shell"] == ["A", "B"]
     constructing, proceed, reading = Event(), Event(), Event()
 
     def delayed_cache() -> MapScopePages:
@@ -35,7 +54,7 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypa
         assert proceed.wait(5)
         return MapScopePages()
 
-    monkeypatch.setattr(http, "MapScopePages", delayed_cache)
+    monkeypatch.setattr(explorer_startup, "MapScopePages", delayed_cache)
     with ThreadPoolExecutor(max_workers=2) as pool:
         swap = pool.submit(http.run_rescan, state)
         assert constructing.wait(5)
@@ -43,17 +62,17 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypa
 
         def read_current():
             reading.set()
-            return state.map_current()
+            return state.current()
 
         read = pool.submit(read_current)
         try:
             assert reading.wait(5)
-            assert state._snapshot_lock.locked()
+            assert state._lock.locked()
             assert not read.done()
         finally:
             proceed.set()
         assert swap.result(timeout=5) == "new"
-        path, pages = read.result(timeout=5)
+        path, pages, _ = read.result(timeout=5)
     assert path == new
     assert pages._layers(new_db)["part:shell"] == ["B", "A"]
     old_db.close()

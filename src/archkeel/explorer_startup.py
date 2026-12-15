@@ -1,9 +1,9 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""First snapshot publication for Studio and MCP. A running scan is not an empty result."""
+"""Snapshot publication and rescan state for Studio and MCP."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from enum import StrEnum
@@ -12,6 +12,11 @@ from threading import Event, Lock
 from time import monotonic
 
 from .cli.native_scan import cancel_on_shutdown
+from .explorer.snapshot.runs import Run
+from .explorer_comparison import compare_verification
+from .explorer_map import MapScopePages
+from .explorer_projections import ProjectionCache
+from .explorer_source import Row
 
 
 class ScanPhase(StrEnum):
@@ -30,13 +35,18 @@ class ScanState(StrEnum):
 
 
 class SnapshotSession:
-    """Keep the first snapshot private until its publisher has finished."""
+    """Publish a snapshot with its run history and caches as one generation."""
 
     def __init__(self, path: Path | None) -> None:
         self._snapshot = path
         self.startup: Future[str | None] | None = None
         self._retry: Callable[[], Future[str | None]] | None = None
         self._lock = Lock()
+        self.rescan_lock = Lock()
+        self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
+        self.runs: tuple[Run, ...] = ()
+        self.map_pages = MapScopePages()
+        self.verification_cache = ProjectionCache()
         self.phase = ScanPhase.PREPARE
         self._started = monotonic()
 
@@ -50,6 +60,52 @@ class SnapshotSession:
     @snapshot.setter
     def snapshot(self, path: Path) -> None:
         self._snapshot = path
+
+    def current(self, expected: str | None = None) -> tuple[Path, MapScopePages, ProjectionCache]:
+        """Return one generation or refuse a stale selection."""
+        if reason := self.unavailable():
+            raise ValueError(reason["message"])
+        with self._lock:
+            if expected is not None and expected != self.snapshot.stem:
+                raise ValueError("snapshot changed; refresh the evidence")
+            return self.snapshot, self.map_pages, self.verification_cache
+
+    def comparison(self) -> Row:
+        """Compare findings and coverage before and after a rescan of this session.
+
+        A missing finding does not prove a fix. Inspect both stored revisions and coverage.
+        """
+        with self.rescan_lock:
+            path, _, cache = self.current()
+            previous = self.runs[-2].path if len(self.runs) >= 2 else None
+            return compare_verification(path, previous, cache=cache)
+
+    def set_rescan(
+        self,
+        publish: Callable[[], tuple[Path, Sequence[Run]]],
+        initial_runs: Sequence[Run],
+    ) -> None:
+        """Install the publisher and its first run."""
+        with self._lock:
+            self.runs = tuple(initial_runs)
+            self._publish = publish
+
+    def can_rescan(self) -> bool:
+        """Check whether the publisher is installed."""
+        return self._publish is not None
+
+    def run_rescan(self) -> Path:
+        """Swap both caches and the run history after publication succeeds."""
+        publish = self._publish
+        if publish is None:
+            raise ValueError("rescan is not configured")
+        path, kept_runs = publish()
+        with self._lock:
+            self.map_pages = MapScopePages()
+            self.verification_cache = ProjectionCache()
+            self.runs = tuple(kept_runs)
+            self.snapshot = path
+        return path
 
     def start(
         self,

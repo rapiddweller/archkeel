@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from enum import StrEnum
 from functools import partial
@@ -16,8 +16,7 @@ from threading import Lock
 from typing import Protocol
 
 from .cli.core_explorer_identity import FingerprintResult, snapshot_identity, unpack_fingerprint
-from .explorer.snapshot.runs import Run, attach_rescan
-from .explorer_comparison import compare_verification
+from .explorer.snapshot.runs import attach_rescan
 from .explorer_map import MapScopePages
 from .explorer_projections import ProjectionCache
 from .explorer_queries import Row, query
@@ -69,7 +68,7 @@ class _Session(Protocol):
 
     def has_rescan_recipe(self) -> bool: ...
 
-    def run_rescan(self) -> tuple[Path, Path]: ...
+    def run_rescan(self) -> Path: ...
 
 
 def read_session_page(
@@ -109,58 +108,13 @@ class _ActiveSession(SnapshotSession):
         config: str | None = None,
         binary: Path | None = None,
     ) -> None:
-        self.rescan_lock = Lock()
         super().__init__(path)
         self.mode = mode
         self.config = config
         self.binary = binary
-        self.map_pages = MapScopePages()
-        self.verification_cache = ProjectionCache()
-        self.runs: list[Run] = []
-        self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
-
-    def current(self, expected: str | None = None) -> tuple[Path, MapScopePages, ProjectionCache]:
-        if reason := self.unavailable():
-            raise ValueError(reason["message"])
-        with self._lock:
-            if expected is not None and expected != self.snapshot.stem:
-                raise ValueError("snapshot changed; refresh the evidence")
-            return self.snapshot, self.map_pages, self.verification_cache
-
-    def comparison(self) -> Row:
-        """Compare findings and coverage before and after a rescan of this session.
-
-        A missing finding does not prove a fix. Inspect both stored revisions and coverage.
-        """
-        with self.rescan_lock:
-            path, _, cache = self.current()
-            previous = self.runs[-2].path if len(self.runs) >= 2 else None
-            return compare_verification(path, previous, cache=cache)
 
     def has_rescan_recipe(self) -> bool:
-        return self.startup is not None or self._publish is not None
-
-    def set_rescan(
-        self,
-        publish: Callable[[], tuple[Path, Sequence[Run]]],
-        initial_runs: Sequence[Run],
-    ) -> None:
-        with self._lock:
-            self.runs = list(initial_runs)
-            self._publish = publish
-
-    def run_rescan(self) -> tuple[Path, Path]:
-        publish = self._publish
-        if publish is None:
-            raise ValueError("rescan is not configured")
-        previous = self.current()[0]
-        new_path, kept_runs = publish()
-        with self._lock:
-            self.runs = list(kept_runs)
-            self.snapshot = new_path
-            self.map_pages = MapScopePages()
-            self.verification_cache = ProjectionCache()
-        return previous, new_path
+        return self.startup is not None or self.can_rescan()
 
 
 def _session_of(source: Path | _Session) -> _Session:
@@ -272,7 +226,7 @@ def _publish_rescan(
         from .cli.core_json import CoreRefused
         from .cli.core_target import TargetRefused
 
-        previous, new_path = active.run_rescan()
+        new_path = active.run_rescan()
         _, _, cache = active.current()
         try:
             return _rescan_summary(previous, new_path, root, fingerprint, cache)
