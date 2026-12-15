@@ -130,7 +130,10 @@ impl Inputs {
     }
 
     pub(in crate::compiler) fn validate(&self) -> Result<()> {
-        let snapshot = self.lock();
+        Self::check(&self.lock())
+    }
+
+    fn check(snapshot: &Snapshot) -> Result<()> {
         if let Some(reason) = snapshot.problems.first() {
             return Err(reason.clone().into());
         }
@@ -141,9 +144,12 @@ impl Inputs {
         self.lock().input_digest(path).map(str::to_owned)
     }
 
-    pub(in crate::compiler) fn checked(&self) -> Result<Vec<Measured>> {
-        self.validate()?;
-        Ok(self.lock().inputs(|path, digest, _| Measured {
+    /// Call after the last compiler read. The compiler can retain its host.
+    /// Release its captured bytes before the collector verifies the digests on disk.
+    pub(in crate::compiler) fn finish(&self, root: &str) -> Result<Vec<Measured>> {
+        let snapshot = std::mem::replace(&mut *self.lock(), Snapshot::new(root));
+        Self::check(&snapshot)?;
+        Ok(snapshot.inputs(|path, digest, _| Measured {
             path: path.to_owned(),
             sha256: digest.to_owned(),
         }))

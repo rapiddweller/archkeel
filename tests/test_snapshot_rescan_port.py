@@ -61,37 +61,34 @@ def test_failed_publication_closes_new_lease_without_advancing_history(
     assert closed == ["closed"]
 
 
-def test_full_cache_retries_population_and_edge_callbacks(tmp_path: Path, monkeypatch) -> None:
+def test_full_cache_publishes_system_edges_in_one_build(tmp_path: Path) -> None:
     import sqlite3
 
     from archkeel.explorer.snapshot import store
 
     calls: list[str] = []
-    real_build = store._build
 
     def populate(db: sqlite3.Connection) -> None:
         calls.append("populate")
         db.execute("CREATE TABLE control(value TEXT)")
+        db.execute("INSERT INTO control VALUES ('edge')")
 
-    def edges(_db: sqlite3.Connection) -> list[str]:
+    def edges(db: sqlite3.Connection) -> list[str]:
         calls.append("edges")
-        return []
+        return [db.execute("SELECT value FROM control").fetchone()[0]]
 
-    def first_full(*args, **kwargs) -> None:
-        real_build(*args, **kwargs)
-        if calls.count("populate") == 1:
-            error = sqlite3.OperationalError("full")
-            error.sqlite_errorcode = sqlite3.SQLITE_FULL
-            raise error
-
-    monkeypatch.setattr(store, "_build", first_full)
-    monkeypatch.setattr(store, "_evict", lambda *_args: 4096)
-    path = tmp_path / "snapshot.sqlite"
-    identity = SnapshotIdentity("r", "c", "s")
-    store.publish_snapshot(path, identity, populate, "complete", system_edges=edges)
-    assert calls == ["populate", "edges", "populate", "edges"]
+    old = SnapshotIdentity("old", "c", "s")
+    first = store.cache_path(tmp_path, tmp_path / "one", old)
+    store.publish_snapshot(first, old, populate, "complete", system_edges=edges)
+    cap = first.stat().st_size
+    calls.clear()
+    identity = SnapshotIdentity("new", "c", "s")
+    path = store.cache_path(tmp_path, tmp_path / "two", identity)
+    store.publish_snapshot(path, identity, populate, "complete", max_bytes=cap, system_edges=edges)
+    assert not first.exists()
+    assert calls == ["populate", "edges"]
     with store.open_snapshot(path, identity) as db:
-        assert db.execute("SELECT count(*) FROM control").fetchone()[0] == 0
+        assert store.read_system_map(db) == ["edge"]
 
 
 @pytest.mark.parametrize("failure", ["missing", "unreadable"])

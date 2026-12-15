@@ -132,7 +132,7 @@ fn inspect(mut request: Request) -> Result<Output> {
             }
         }
     }
-    let inputs = project.inputs.checked()?;
+    let inputs = project.inputs.finish(&request.root)?;
     if context.is_canceled() {
         return Err("compiler timeout".into());
     }

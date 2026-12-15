@@ -122,6 +122,30 @@ impl<'a> Uses<'a> {
         }
     }
 
+    fn class_arguments(&mut self, args: &'a ruff_python_ast::Arguments) {
+        let mut custom = false;
+        for keyword in &args.keywords {
+            match keyword.arg.as_ref().map(|name| name.as_str()) {
+                // Class construction calls the metaclass. Only its arguments escape.
+                Some("metaclass") => {
+                    custom = true;
+                    self.operand(&keyword.value);
+                }
+                name => {
+                    custom |= name.is_none();
+                    self.visit_keyword(keyword);
+                }
+            }
+        }
+        for base in &args.args {
+            if custom {
+                self.visit_expr(base);
+            } else {
+                self.operand(base);
+            }
+        }
+    }
+
     fn imported(&self, name: &str) -> bool {
         self.imports.contains_key(name) || self.imports.contains_key("*")
     }
@@ -198,22 +222,7 @@ impl<'a> Visitor<'a> for Uses<'a> {
             self.visit_type_params(params);
         }
         if let Some(args) = &node.arguments {
-            let custom = args.keywords.iter().any(|kw| {
-                kw.arg
-                    .as_ref()
-                    .is_none_or(|name| name.as_str() == "metaclass")
-            });
-            for base in &args.args {
-                if !custom {
-                    self.operand(base);
-                } else {
-                    // An explicit metaclass can inspect and retain the bases.
-                    self.visit_expr(base);
-                }
-            }
-            for keyword in &args.keywords {
-                self.visit_keyword(keyword);
-            }
+            self.class_arguments(args);
         }
         self.visit_body(&node.body);
     }
