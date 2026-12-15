@@ -27,8 +27,7 @@ pub(crate) use crate::site::Site;
 use crate::tokens::{attribute_chains, plain, read_value, LINTS, MESSAGE_KEYS};
 use attributes::{attribute_strings, concern, expansion, helper_strings};
 use define::{
-    define_impl_item, define_item, define_trait_item, enter_impl, enter_trait, exact_type,
-    foreign_name,
+    define_impl_item, define_item, define_trait_item, enter_impl, enter_trait, foreign_name,
 };
 use gates::{item_name, Gates};
 use macros::{macro_call, macro_rules};
@@ -216,8 +215,12 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         if let Some(name) = item_name(item) {
             bind(&mut self.walker, name);
         }
+        let tools = self.walker.tools;
+        self.walker.tools &= !crate::attrs::kinds::no_tools(item_attributes(item));
+        let context =
+            crate::attrs::model::Context::of(item, self.walker.blocks() > 0, self.walker.tools);
+        let helpers = std::mem::replace(&mut self.walker.helpers, context);
         define_item(&mut self.walker, item);
-        exact_type(&mut self.walker, item);
         let outer = match item {
             Item::Impl(item) if self.walker.blocks() == 0 => {
                 Some(enter_impl(&mut self.walker, item))
@@ -227,11 +230,6 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             }
             _ => None,
         };
-        let tools = self.walker.tools;
-        self.walker.tools &= !crate::attrs::kinds::no_tools(item_attributes(item));
-        let context =
-            crate::attrs::model::Context::of(item, self.walker.blocks() > 0, self.walker.tools);
-        let helpers = std::mem::replace(&mut self.walker.helpers, context);
         visit::visit_item(self, item);
         self.walker.helpers = helpers;
         self.walker.tools = tools;

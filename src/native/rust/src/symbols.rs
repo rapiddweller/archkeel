@@ -120,6 +120,7 @@ fn inventories(
 
 fn fact(
     def: &Definition,
+    fields_partial: Option<&str>,
     header: Declared,
     attributes: Vec<AttributeDeclaration>,
     methods: &[FactId],
@@ -164,7 +165,7 @@ fn fact(
                 .iter()
                 .map(|field| field.definition_id.clone())
                 .collect();
-            data.member_inventories = inventories(&field_ids, def.fields_partial, methods);
+            data.member_inventories = inventories(&field_ids, fields_partial, methods);
             data.attribute_declarations = attributes;
             if def.form == Form::Enum {
                 data.enum_members = Some(def.variants.iter().map(|v| v.name.clone()).collect());
@@ -192,7 +193,11 @@ pub(crate) fn id(module: &str, qualified: &str, def: &Definition) -> String {
 impl Builder {
     /// The symbol records of one module. A definition that the scan cannot read gives no record
     /// and no gap (AD-351).
-    pub(crate) fn symbols(&mut self, module: &Module) {
+    pub(crate) fn symbols(
+        &mut self,
+        module: &Module,
+        proven_helpers: &std::collections::BTreeSet<usize>,
+    ) {
         let defs = &module.scan.definitions;
         let places = place(&module.module, defs);
         let ids: Vec<Option<String>> = (defs.iter().zip(&places))
@@ -237,6 +242,8 @@ impl Builder {
             let attributes = self.struct_attributes(module, &at.qualified, def);
             let mut data = fact(
                 def,
+                def.fields_partial
+                    .filter(|_| !proven_helpers.contains(&index)),
                 header,
                 attributes,
                 methods.get(&index).map_or(&[], Vec::as_slice),
@@ -454,7 +461,7 @@ impl Builder {
             };
             let identity = id(&module.module, &format!("{qualified}!{kind}"), &def);
             let data = match form {
-                Some(_) => fact(&def, header, Vec::new(), &[]),
+                Some(_) => fact(&def, def.fields_partial, header, Vec::new(), &[]),
                 None => SymbolFact::DynamicBinding(ValueData::declared(header, None, None)),
             };
             let evidence = self.cite(&module.rel, &call.site);

@@ -25,9 +25,9 @@ impl Module {
         workspace: &Workspace,
         index: &Index<'_>,
         modules: &[Module],
-    ) -> Vec<String> {
+    ) -> BTreeSet<usize> {
         if self.scan.helper_types.is_empty() {
-            return Vec::new();
+            return BTreeSet::new();
         }
         let local = Local::of(self);
         self.scan
@@ -38,7 +38,7 @@ impl Module {
                     .iter()
                     .all(|concern| proven(workspace, index, &local, concern, modules))
             })
-            .map(|(name, _)| name.clone())
+            .map(|(definition, _)| *definition)
             .collect()
     }
 }
@@ -242,7 +242,7 @@ pub(crate) fn prelude(
     name: &str,
     modules: &[Module],
 ) -> bool {
-    !local.module.scan.names.contains(name)
+    !local.shadows_prelude(scope, name)
         && namespace(workspace, index, local, scope, usage, name, modules)
 }
 

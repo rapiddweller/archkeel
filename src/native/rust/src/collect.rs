@@ -82,7 +82,7 @@ pub(crate) fn collect_with(
         .crates
         .iter()
         .any(|krate| krate.registry.has_packages());
-    let mut walked = walk_sources(
+    let walked = walk_sources(
         &mut source,
         &workspace,
         request.excludes_test_sources(),
@@ -97,7 +97,6 @@ pub(crate) fn collect_with(
     builder.facts_missing = missing_facts(&announced);
     let (unavailable, host_target) = load_facts(announced, &mut builder);
     hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
-    add_helper_types(&workspace, &mut walked.modules);
     let modules: BTreeMap<&str, &str> = walked
         .modules
         .iter()
@@ -117,7 +116,7 @@ pub(crate) fn collect_with(
         .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
         .collect();
     for module in &walked.modules {
-        builder_ref.module(&workspace, &modules_index, module);
+        builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
     if request.resolver.code_index {
         builder_ref.code_index_calls(&walked.modules);
@@ -159,19 +158,6 @@ pub(crate) fn collect_with(
     collected.host_target = host_target.filter(|_| written_sites.complete);
     collected.written_sites = Some(written_sites);
     collected
-}
-
-fn add_helper_types(workspace: &Workspace, modules: &mut [Module]) {
-    let proven: Vec<Vec<String>> = {
-        let index = index(workspace, modules);
-        modules
-            .iter()
-            .map(|module| module.proven_helper_types(workspace, &index, modules))
-            .collect()
-    };
-    for (module, names) in modules.iter_mut().zip(proven) {
-        module.add_exact_types(names);
-    }
 }
 
 fn selected_sources(files: &[String], walked: &Walked, builder: &mut Builder) -> Vec<String> {

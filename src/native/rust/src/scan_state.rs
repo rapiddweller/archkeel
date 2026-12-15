@@ -116,13 +116,11 @@ pub(crate) struct Scan {
     /// Each `extern crate foo as bar;` (or `extern crate foo;`) at the top level of the file, outside
     /// a function body: `bar` and `foo` (#1711).
     pub extern_aliases: Vec<(String, String)>,
-    /// The structs and enums at module level that are in every configuration (AD-383).
-    pub exact_types: BTreeSet<String>,
     /// The structs, enums and traits at module level that every configuration has, by their
     /// inline scope: only they anchor an impl of a macro expansion (#1374).
     pub exact_items: BTreeSet<(Vec<String>, String)>,
-    /// Written types whose derive-helper identity needs the workspace proof.
-    pub helper_types: Vec<(String, Vec<Concern>)>,
+    /// Definition indices keep same-name types in different scopes separate.
+    pub helper_types: Vec<(usize, Vec<Concern>)>,
     /// An inner attribute of the file may remove the module in some configuration.
     pub gated_file: bool,
     /// Expression paths whose first name can be hidden by a generic parameter in this file.

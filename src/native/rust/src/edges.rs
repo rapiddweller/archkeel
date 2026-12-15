@@ -25,7 +25,13 @@ use crate::site::Site;
 use crate::tree::Module;
 
 impl Builder {
-    pub(crate) fn module(&mut self, workspace: &Workspace, index: &Index<'_>, module: &Module) {
+    pub(crate) fn module(
+        &mut self,
+        workspace: &Workspace,
+        index: &Index<'_>,
+        module: &Module,
+        modules: &[Module],
+    ) {
         let first = module.first_line.as_str();
         let (line, column) = if first.is_empty() { (0, 0) } else { (1, 0) };
         let cited = Evidence::at(&module.rel, line, line, column, first);
@@ -35,7 +41,10 @@ impl Builder {
             cited,
         );
         self.edges(workspace, index, module);
-        self.symbols(module);
+        self.symbols(
+            module,
+            &module.proven_helper_types(workspace, index, modules),
+        );
     }
 
     pub(crate) fn concerns(
