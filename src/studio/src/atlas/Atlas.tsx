@@ -42,7 +42,6 @@ export interface AtlasView {
   height?: Height;
   layer?: Layer;
   limits?: Partial<Record<Height, number>>;
-  hideTests?: boolean;
   connections?: boolean;
 }
 
@@ -53,14 +52,14 @@ interface Navigation {
   explore(id: string): ReactNode;
 }
 
-export function Atlas({ snapshot, close, ...navigation }: Navigation & { snapshot: string; close(): void }) {
+export function Atlas({ snapshot, hideTests, close, ...navigation }: Navigation & { snapshot: string; hideTests: boolean; close(): void }) {
   const { view } = navigation;
-  const result = useAtlas(snapshot, view.hideTests);
+  const result = useAtlas(snapshot, hideTests);
   function change(next: AtlasView) {
     if (view.mode !== next.mode || view.selected !== next.selected || view.center !== next.center ||
         view.moduleFocus !== next.moduleFocus || view.neighbors !== next.neighbors ||
         view.city !== next.city || view.height !== next.height || view.layer !== next.layer ||
-        view.hideTests !== next.hideTests || view.limits !== next.limits || view.connections !== next.connections) navigation.change(next);
+        view.limits !== next.limits || view.connections !== next.connections) navigation.change(next);
   }
   const data = typeof result === "object" ? result : undefined;
   const hasRoutes = data && (groupRoutes(data).length || data.module_imports?.length);
@@ -69,19 +68,14 @@ export function Atlas({ snapshot, close, ...navigation }: Navigation & { snapsho
     <nav className="studio-seg" aria-label="Atlas views">
       <button onClick={close}>← Back to Explore</button>
       <strong>Atlas</strong>
-      {data && modes.filter(name => name === "Currents" ? hasRoutes : data.modules.length)
-        .map(name => <button key={name} aria-pressed={mode === name} onClick={() => {
+      {modes.map(name => <button key={name} aria-pressed={mode === name}
+        disabled={!data || !(name === "Currents" ? hasRoutes : data.modules.length)} onClick={() => {
           if (mode !== name) change({ ...view, mode: name });
         }}>{name}</button>)}
-      {(view.hideTests || (data?.module_imports && data.total_violations === null)) &&
-        <label title="Filter by test folders and file names. Inline tests can remain.">
-          <input type="checkbox" checked={!!view.hideTests}
-            onChange={e => change({ ...view, hideTests: e.target.checked })} /> Hide tests by path
-          {view.hideTests && data && ` · ${data.hidden_test_paths} hidden`}
-        </label>}
+      {hideTests && data && <small>{data.hidden_test_paths} test paths hidden</small>}
       <small title={snapshot}>Repository snapshot · {snapshot.slice(0, 8)}</small>
     </nav>
-    {data && view.hideTests && !data.modules.length ? <p role="status">No modules match. Clear Hide tests by path.</p> :
+    {data && hideTests && !data.modules.length ? <p role="status">No modules match. Select Show tests.</p> :
       data ? <Scene data={data} mode={mode} {...navigation} change={change} /> :
       <p role="status">{typeof result === "string" ? result : "Loading snapshot…"}</p>}
   </section>;
@@ -266,7 +260,7 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
           {mode === "Fingerprint" ? unowned ? "One dot per module · grouping does not imply ownership" : "One dot per module · grouped by owner" :
             heightLegend}
           {mode === "Fingerprint" && !layer ? <>
-            <span>Color: {scale.unit} · hollow = unavailable · crosshair = selected</span>
+            <span>Color: {scale.unit} · hollow = unavailable · ring = selected</span>
           </> : review ? <>
             <span>Review hints · {layer === "Coupling" ? "distinct import targets per file" : "declared interfaces per owner"}</span>
             <span className="atlas-gap">● Warning</span>
@@ -338,7 +332,7 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
             {action}
             {spatialLink}
             {node && <p>Recorded local modules: {node.incoming.length} in · {node.outgoing.length} out</p>}
-            {(review || targetHeights) && <p>{metricText(file.import_targets)} import targets · file
+            {(review || showTargets) && <p>{metricText(file.import_targets)} import targets · file
               {file.import_targets && <strong> · {file.import_targets.level}</strong>}</p>}
             <p className={(file.physical_lines ?? 0) > data.line_limit ? "atlas-fail" : ""}>
               {file.physical_lines === null ? "Size unmeasured" : `${file.physical_lines} physical lines`}

@@ -1,5 +1,5 @@
-import { decodeBasis, decodeHotspots, decodeQuestions, type HotspotView } from "./studio-api-engineering.js";
-export type { HotspotPage, HotspotView, ReviewQuestion } from "./studio-api-engineering.js";
+import { type AtlasData, decodeAtlas, decodeBasis, decodeHotspots, decodeQuestions, type HotspotView } from "./studio-api-engineering.js";
+export type { AtlasData, AtlasComponent, AtlasModule, HotspotPage, HotspotView, ReviewQuestion } from "./studio-api-engineering.js";
 import type {
   MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem,
 } from "../model/studio-model.js";
@@ -8,7 +8,7 @@ import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
 import {
-  type AtlasMetric, isAtlasMetric, isCheckedStep, isCount, isCoverage, isEdge, isEvidenceSite, isIdentity, isItem, isRecord,
+  isCheckedStep, isCount, isCoverage, isEdge, isEvidenceSite, isIdentity, isItem, isRecord,
   isStringList, optionalString, optionalStrings,
 } from "./studio-api-records.js";
 import { decodeCanonicalFindingsPage, decodeGroupedFindingsPage } from "./studio-api-review.js";
@@ -61,81 +61,10 @@ export async function fetchBasis(args: { snapshot: string; rule?: string; compon
 
 export type { AtlasMetric } from "./studio-api-records.js";
 
-export interface AtlasComponent {
-  declared_interfaces?: AtlasMetric;
-  id: string; label: string; part: string | null; layer: string | null;
-  module_count: number; physical_lines: number; unmeasured_modules: number;
-}
-export interface AtlasModule {
-  overview?: { id: string; label: string };
-  import_targets?: AtlasMetric;
-  calls_total?: number; typing_positions?: number; untyped_private_accesses?: number;
-  id: string; path: string; parent: string; part: string | null;
-  physical_lines: number | null; window_violations: number; gap_count: number; window_lines: number[];
-}
-export interface AtlasData {
-  line_limit: number;
-  hidden_test_paths: number;
-  grants?: [string, string][];
-  components: AtlasComponent[];
-  modules: AtlasModule[];
-  module_imports?: { source: string; target: string; count: number }[] | null;
-  overview_imports?: AtlasData["module_imports"];
-  currents: { source: string; target: string; count: number; covered: number; undecided: number }[];
-  partial_scope: boolean; capped_evidence: boolean;
-  total_violations: number | null; total_gaps: number | null; total_window_violations: number | null;
-}
-
-function isAtlas(data: unknown, snapshot: string): data is AtlasData {
-  return isRecord(data) && data.snapshot === snapshot &&
-    isCount(data.line_limit) && data.line_limit > 0 && isCount(data.hidden_test_paths) &&
-    typeof data.partial_scope === "boolean" && typeof data.capped_evidence === "boolean" &&
-    [data.total_violations, data.total_gaps, data.total_window_violations].every(n =>
-      data.total_violations === null ? n === null : isCount(n)) &&
-    Array.isArray(data.components) && data.components.every(c => isRecord(c) &&
-      typeof c.id === "string" && typeof c.label === "string" && (c.part === null || typeof c.part === "string") &&
-      (c.layer === null || typeof c.layer === "string") &&
-      (c.declared_interfaces === undefined || isAtlasMetric(c.declared_interfaces)) &&
-      isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
-    Array.isArray(data.modules) && data.modules.every(m => isRecord(m) &&
-      (m.overview === undefined || (isRecord(m.overview) && typeof m.overview.id === "string" && typeof m.overview.label === "string")) &&
-      typeof m.id === "string" && typeof m.path === "string" && typeof m.parent === "string" &&
-      (m.part === null || typeof m.part === "string") && (m.physical_lines === null || isCount(m.physical_lines)) &&
-      (m.import_targets === undefined || isAtlasMetric(m.import_targets)) &&
-      (m.calls_total === undefined || isCount(m.calls_total)) &&
-      (m.typing_positions === undefined || isCount(m.typing_positions)) &&
-      (m.untyped_private_accesses === undefined || isCount(m.untyped_private_accesses)) &&
-      isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
-      m.window_lines.every(isCount) && m.window_lines.length === m.window_violations) &&
-    [data.module_imports, data.overview_imports].every(rows => rows == null || (Array.isArray(rows) &&
-      rows.every(r => isRecord(r) && typeof r.source === "string" &&
-        typeof r.target === "string" && isCount(r.count) && r.count > 0))) &&
-    (data.grants === undefined || (Array.isArray(data.grants) && data.grants.every(g => isStringList(g) && g.length === 2))) &&
-    Array.isArray(data.currents) && data.currents.every(r => isRecord(r) &&
-      typeof r.source === "string" && typeof r.target === "string" && isCount(r.count) &&
-      isCount(r.covered) && isCount(r.undecided));
-}
-
 export async function fetchAtlas(snapshot: string, hideTests = false): Promise<AtlasData> {
-  const data = await request("atlas", { hide_tests: hideTests ? 1 : undefined });
-  if (!isAtlas(data, snapshot)) throw new Error("Atlas cannot read this snapshot. Refresh Studio.");
-  const ids = new Set(data.components.map(c => c.id));
-  if (data.grants?.some(g => g.some(id => !ids.has(id))) || data.currents.some(r => !ids.has(r.source) || !ids.has(r.target) || !r.count)) {
-    throw new Error("Invalid Atlas route.");
-  }
-  if (data.overview_imports) {
-    const groups = new Set(data.modules.map(m => m.overview?.id));
-    if (groups.has(undefined) || data.overview_imports.some(r => !groups.has(r.source) || !groups.has(r.target))) throw new Error("Invalid overview endpoint.");
-  }
-  if (data.module_imports) {
-    const modules = new Set(data.modules.map(m => m.id));
-    if (modules.size !== data.modules.length ||
-        data.module_imports.some(r => !modules.has(r.source) || !modules.has(r.target))) {
-      throw new Error("Invalid module import endpoint.");
-    }
-  }
-  return data;
+  return decodeAtlas(await request("atlas", { hide_tests: hideTests ? 1 : undefined }), snapshot);
 }
+
 export async function fetchArtifact(
   progress?: (value: ScanProgress) => void, signal?: AbortSignal, retry = false,
 ): Promise<StudioArtifact> {
@@ -247,7 +176,7 @@ export async function fetchItem(id: string, snapshot?: string | null): Promise<S
   return item;
 }
 
-export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string }, snapshot?: string | null) {
+export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string; hide_tests?: number }, snapshot?: string | null) {
   return itemPage(await request("search", args), args.limit, snapshot, args.cursor);
 }
 
@@ -281,8 +210,8 @@ function itemPage(value: unknown, limit: number, snapshot?: string | null, curso
   };
 }
 
-export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
-  const value = await request("map", { parent, view, cursor, limit });
+export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number, hideTests = false): Promise<MapResponse> {
+  const value = await request("map", { parent, view, cursor, limit, hide_tests: hideTests ? 1 : undefined });
   let reason = "Invalid map reply.";
   if (!isMapPage(value, parent, view, cursor, limit, why => { reason = why; })) throw new Error(reason);
   return value;
@@ -494,8 +423,8 @@ export async function draftStory(body: { prompt: string; element?: string; story
   return decodeStory(await reply.json());
 }
 
-export async function fetchEngineeringReview(snapshot: string, view: HotspotView, cursor?: string, limit = 8) {
-  return decodeHotspots(await request("engineering_review", { snapshot, view, cursor, limit }), snapshot, view);
+export async function fetchEngineeringReview(snapshot: string, view: HotspotView, cursor?: string, limit = 8, hideTests = false) {
+  return decodeHotspots(await request("engineering_review", { snapshot, view, cursor, limit, hide_tests: hideTests ? 1 : undefined }), snapshot, view);
 }
 
 export async function fetchReviewQuestions(snapshot: string) {

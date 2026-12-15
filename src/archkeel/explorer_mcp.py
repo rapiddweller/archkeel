@@ -12,23 +12,19 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from .cli.core_binary import installed_version, locate_core
 from .cli.core_binding import ProjectRoot
 from .cli.core_catalog import rule_catalog
-from .cli.core_edit_schema import EditInput, contract_edit_schema
 from .cli.core_explorer_identity import FingerprintResult
-from .cli.core_help import contract_operations
 from .explorer.snapshot.store import open_snapshot
 from .explorer_activity import Connection
 from .explorer_code_tools import open_code_tools
 from .explorer_engineering import EngineeringView
+from .explorer_mcp_contract import _contract_tools
 from .explorer_mcp_diagnostics import session_diagnostics
 from .explorer_mcp_session import (
-    _contract_edit_call,
-    _contract_read_call,
-    _contract_revision_call,
     _freshness_reason,
     _live_session,
     _Mode,
@@ -66,19 +62,33 @@ def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
         cursor: str = "",
         limit: int = 50,
         focus: str = "",
+        hide_tests: bool = False,
     ) -> Row:
-        """Use view='hierarchy' for the Studio overview. Follow next_cursor and aggregate links.
+        """Use view='hierarchy' and hide_tests=True for the default Discovery map.
+        Follow next_cursor and aggregate links. Inline tests can remain.
         physical_lines, import_targets and declared_interfaces are optional. Missing means unknown.
         A lower_bound is a minimum. Levels are review hints, not verdicts."""
-        return page("map", parent=parent, view=view, cursor=cursor, limit=limit, focus=focus)
+        return page(
+            "map",
+            parent=parent,
+            view=view,
+            cursor=cursor,
+            limit=limit,
+            focus=focus,
+            hide_tests=hide_tests,
+        )
 
     def children(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
         """List one page of children in the selected scope."""
         return page("children", parent=parent, cursor=cursor, limit=limit)
 
-    def search(text: str, cursor: str = "", limit: int = 50, parent: str = "") -> Row:
+    def search(
+        text: str, cursor: str = "", limit: int = 50, parent: str = "", hide_tests: bool = False
+    ) -> Row:
         """Match names, paths or languages. Missing call and typing counts are unknown."""
-        return page("search", text=text, cursor=cursor, limit=limit, parent=parent)
+        return page(
+            "search", text=text, cursor=cursor, limit=limit, parent=parent, hide_tests=hide_tests
+        )
 
     def relations(
         element: str = "",
@@ -139,6 +149,7 @@ def _verdict_tools(
         declaration: str = "",
         cursor: str = "",
         limit: int = 8,
+        hide_tests: bool = False,
     ) -> Row:
         """Find prompts and tools via view=catalog with principle=SPOT or question=Q11.
         In Discovery use view=coupling for imports and children for observed declarations.
@@ -155,6 +166,7 @@ def _verdict_tools(
             principle=principle,
             rule=rule,
             declaration=declaration,
+            hide_tests=hide_tests,
             cursor=cursor,
             limit=limit,
         )
@@ -307,52 +319,6 @@ def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
     if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM, _Mode.DISCOVERY):
         server.tool(story_template)
         server.tool(story_save)
-
-
-def _contract_tools(
-    server: FastMCP,
-    root: Path,
-    *,
-    mode: _Mode,
-    on_applied: Callable[[str, str, Row], None] | None = None,
-) -> None:
-    from .cli.core_contract import APPLIED, AUTHORIZATION, INITIAL_REVISION, OUTCOME_TABLE
-
-    def contract_revision() -> Row:
-        """Read the revision of the marker-6 contract that the next edit must carry."""
-        return _contract_revision_call(root)
-
-    def contract_read(component: str = "", include_documents: bool = True) -> Row:
-        """Read the marker-6 contract tree and its current revision through the Core reader."""
-        return _contract_read_call(root, component, include_documents)
-
-    server.tool(contract_revision)
-    server.tool(contract_read)
-    if mode == _Mode.PINNED_SNAPSHOT:
-        return
-    hint = _freshness_reason(mode)[1]
-
-    def contract_edit(expected_revision: str, edit: Annotated[Row, EditInput]) -> Row:
-        """Send one typed edit to the one Contract Writer; the answer is always returned.
-
-        An edit by an agent always returns authorized=false. A refusal names the cause
-        (stale, invalid, unsafe, store or exists).
-        Call contract_edit_schema(op) for nested fields.
-        The active snapshot is not refreshed by an edit.
-        """
-        answer = _contract_edit_call(root, expected_revision, edit, hint=hint)
-        after = answer.get("revision")
-        if on_applied and answer["outcome"] == APPLIED.value and isinstance(after, str):
-            on_applied(expected_revision, after, edit)
-        return answer
-
-    contract_edit.__doc__ = (
-        (contract_edit.__doc__ or "")
-        + f"\n{hint}\n({AUTHORIZATION}.) {OUTCOME_TABLE}.\n\n"
-        + contract_operations(INITIAL_REVISION)
-    )
-    server.tool(contract_edit_schema)
-    server.tool(contract_edit)
 
 
 def main() -> None:

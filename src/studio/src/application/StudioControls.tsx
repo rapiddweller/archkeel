@@ -4,6 +4,15 @@ import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
 import { fetchItem, type ScanProgress } from "../api/studio-api.js";
 
+export function TestPaths({ workspace }: { workspace: Workspace }) {
+  if (workspace.artifact !== "discovery" || workspace.mode !== "explore") return null;
+  return <label className="studio-control" title="Include test folders and file names in maps, search and Atlas. Inline tests can remain.">
+    <input type="checkbox" checked={!workspace.hideTests} disabled={workspace.status === "loading"}
+      onChange={event => workspace.restoreExplore(workspace.scope.slice(0, 1), null, workspace.facet, !event.target.checked)} />
+    Show tests
+  </label>;
+}
+
 export function InspectModule({ id, workspace, onInspect }: {
   id: string; workspace: Workspace; onInspect(): void;
 }) {

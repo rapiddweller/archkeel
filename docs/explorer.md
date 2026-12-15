@@ -34,14 +34,27 @@ part. The counters show how much of the loaded graph you see. Open a card for
 its neighbourhood. A part is not a component. An isolated card does not prove
 that the module has no dependencies.
 
+Discovery hides test paths by default. Select **Show tests** to include them
+in the map, search, module inventory, coupling ranking, Atlas and matrix.
+The filter uses directory and file names. Inline tests can remain.
+The snapshot, per-file measurements and verification results stay unchanged.
+
+**Review → Matrix** shows observed module groups when there is no contract.
+Read from a consumer row to a provider column. Select a count to see the
+module pairs and inspect either endpoint. One statement can produce many
+import records. A blank cell does not establish that a dependency is absent.
+**API surface** shows declarations. Use **Findings** in a verified snapshot
+for violations. **Copy MCP request** copies a tool call for a connected agent.
+
 Without component owners, **Atlas → Currents** shows recorded local import
-sites. Follow a card from importer to imported module. The inspector lists
+records. Follow a card from importer to imported module. The inspector lists
 all recorded neighbours, including any import within the same module.
 **Skyline** and **Strata** use distinct import targets on a square-root scale
 when no physical line counts exist. Targets can include external dependencies.
 They do not count import sites. Check the unit and the lower-bound mark `≥`.
 
-For the same Discovery snapshot, page MCP `map(parent="system", view="components")`
+For the default overview, use MCP `map(view="hierarchy", hide_tests=True)`.
+For the flat inventory, page `map(parent="system", view="components", hide_tests=True)`
 until `next_cursor` is null. Compare `import_targets` on modules. For Currents,
 use `import_site` edges with `resolution="local"` and two module endpoints.
 Use `relations(aggregate=...)`, `evidence(relation=...)` and `source(reference=...)`

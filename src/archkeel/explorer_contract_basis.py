@@ -17,6 +17,8 @@ from .explorer_records import ArtifactKind, _records, has_table, record_object, 
 from .explorer_review_identity import review_identity
 from .explorer_source import Row
 
+_SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
+
 
 def _links(
     db: sqlite3.Connection, frame: Row, docs: dict[str, Row], owners: dict[str, str]
@@ -48,14 +50,15 @@ def _links(
         text_arg(premise, "subject")
         for entries in premises_by_rule.values()
         for premise in _records(entries)
-        if premise.get("kind") == "exact_source"
+        if premise.get("kind") in _SYMBOL_PREMISES
     }
     exact: dict[str, str] = {}
     if subjects:
         definitions: dict[str, str] = dict(
             db.execute(
                 """SELECT name,id FROM element WHERE name IN (SELECT value FROM json_each(?))
-               AND id LIKE 'definition:%' GROUP BY name HAVING count(*)=1""",
+               AND (id LIKE 'definition:%' OR id LIKE 'definition@%')
+               GROUP BY name HAVING count(*)=1""",
                 (json.dumps(sorted(subjects)),),
             )
         )
@@ -68,12 +71,16 @@ def _links(
     for rule, premises in premises_by_rule.items():
         for premise in _records(premises):
             decision = record_object(premise.get("approval") or {})
+            external = record_object(premise.get("external_review") or {})
             subject = text_arg(premise, "subject")
+            kind = premise.get("kind")
             yield {
                 "kind": "premise",
                 "rule": rule,
-                "premise": subject,
-                "component": exact.get(subject) if premise.get("kind") == "exact_source" else None,
+                "premise_kind": kind,
+                "subject": subject,
+                "premise": decision.get("premise_id", external.get("digest")),
+                "component": exact.get(subject) if kind in _SYMBOL_PREMISES else None,
                 "declaration": decision.get("pattern_id"),
             }
     for rule, patterns in record_object(frame.get("window_patterns") or {}).items():
@@ -89,7 +96,7 @@ def _links(
             }
     for rule, holds in record_object(frame.get("rule_holds") or {}).items():
         for hold in _records(holds):
-            gaps = strings(hold, "gap_ids") if "gap_ids" in hold else []
+            gaps = strings(hold, "gap_ids") if hold.get("gap_ids") is not None else []
             if not gaps:
                 yield {"kind": "hold", "rule": rule, "reason": hold.get("reason")}
             for gap in gaps:
@@ -102,27 +109,31 @@ def _links(
             yield {"kind": "declared reach", "rule": rule, "declaration": key}
 
 
-def _windows(frame: Row, owners: dict[str, str], selected: str) -> Iterator[Row]:
+def _windows(frame: Row, owners: dict[str, str]) -> Iterator[Row]:
     verification = record_object(frame.get("verification") or {})
-    reach = record_object(frame.get("rule_windows") or {}).get(selected)
-    held = set(strings(record_object(reach), "ids")) if reach else set()
-    if isinstance(reach, dict) and reach.get("count") != len(held):
-        yield {
-            "kind": "window inventory",
-            "rule": selected,
-            "reason": "The published window IDs do not establish the full inventory.",
-        }
+    readers: dict[str, set[str]] = {}
+    for rule, raw in record_object(frame.get("rule_windows") or {}).items():
+        reach = record_object(raw)
+        ids = set(strings(reach, "ids"))
+        for key in ids:
+            readers.setdefault(key, set()).add(rule)
+        if reach.get("count") != len(ids):
+            yield {
+                "kind": "window inventory",
+                "rule": rule,
+                "reason": "The published window IDs do not establish the full inventory.",
+            }
     for window in _records(verification.get("windows")):
         approval = record_object(window.get("approval") or {})
         window_id = text_arg(window, "id")
-        linked = window_id in held
-        held.discard(window_id)
+        owner = text_arg(window, "rule")
+        rules = readers.pop(window_id, set()) | {owner}
         for location in list(_records(window.get("locations"))) or [{}]:
             path = text_arg(location, "path", "")
-            yield {
+            site = {
                 "kind": "window",
                 "window": window["id"],
-                "rule": selected if linked else window["rule"],
+                "window_rule": owner,
                 "open": window["open"],
                 "premise": approval.get("premise_id"),
                 "declaration": approval.get("pattern_id"),
@@ -131,8 +142,11 @@ def _windows(frame: Row, owners: dict[str, str], selected: str) -> Iterator[Row]
                 "path": path,
                 "line": location.get("line"),
             }
-    for key in sorted(held):
-        yield {"kind": "window", "window": key, "rule": selected}
+            for rule in sorted(rules):
+                yield {**site, "rule": rule}
+    for key in sorted(readers):
+        for rule in sorted(readers[key]):
+            yield {"kind": "window", "window": key, "rule": rule}
 
 
 def contract_basis(
@@ -187,7 +201,7 @@ def contract_basis(
                WHERE json_extract(body,'$.contract_declaration') IS NOT NULL ORDER BY 1,2,3"""
         ):
             links.append({"kind": "access", "component": source, "declaration": key, "rule": check})
-    links.extend(_windows(frame, owners, rule))
+    links.extend(_windows(frame, owners))
     patterns = {
         r["declaration"]
         for r in links

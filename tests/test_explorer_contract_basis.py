@@ -23,8 +23,13 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
     frame = {
         "premises": {
             "R": [
-                {"subject": "P", "approval": decision},
+                {"subject": "P", "approval": {"premise_id": "P"}},
                 {"kind": "exact_source", "subject": "m.read"},
+                {
+                    "kind": "external_user",
+                    "subject": "app.api:serve",
+                    "external_review": {"digest": "b" * 64},
+                },
             ]
         },
         "rule_windows": {"R": {"ids": ["W", "unlocated"], "count": 3}},
@@ -48,6 +53,9 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
         db.execute(
             "INSERT INTO element VALUES ('definition:f','m.read','function','module:m','{}')"
         )
+        db.execute(
+            "INSERT INTO element VALUES ('definition:g','app.api:serve','function','module:m','{}')"
+        )
         db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
 
@@ -60,14 +68,23 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
 
     impact = read(declaration="D")
     assert {item["rule"] for item in impact["items"]} == {"R", "S"}
-    basis = read(rule="R")["items"]
+    assert any(i["rule"] == "R" and i["window_rule"] == "S" for i in impact["items"])
+    basis = read(rule="R", limit=25)["items"]
     assert any(item["kind"] == "window inventory" for item in basis)
     assert any(item["kind"] == "premise" and item["premise"] == "P" for item in basis)
     assert {"kind": "window", "window": "unlocated", "rule": "R"} in basis
     assert any(item.get("window") == "W" and item["path"] == "m.py" for item in basis)
     assert any(item.get("gap") == "G" for item in read(rule="S")["items"])
     assert any(item.get("window") == "O" for item in read(component="flat-0")["items"])
-    assert any(item.get("premise") == "m.read" for item in read(component="flat-0")["items"])
+    scope = read(component="flat-0", limit=25)["items"]
+    assert any(item.get("subject") == "m.read" for item in scope)
+    for rows in (basis, scope):
+        assert any(
+            i.get("premise_kind") == "external_user"
+            and i["subject"] == "app.api:serve"
+            and i["premise"] == "b" * 64
+            for i in rows
+        )
     first = read(declaration="D", limit=1)
     assert first["truncated"] and first["untrusted"]
     with pytest.raises(ValueError, match="cursor"):

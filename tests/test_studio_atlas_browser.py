@@ -428,6 +428,9 @@ def test_hide_last_consumer_keeps_the_center_and_zero_count(tmp_path: Path) -> N
                 page = browser.new_page()
                 page.set_default_timeout(5000)
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
+                show_tests = page.get_by_label("Show tests", exact=True)
+                playwright.expect(show_tests).not_to_be_checked()
+                show_tests.check()
                 page.get_by_role("button", name="Atlas", exact=True).click()
                 page.get_by_role("button", name="Strata", exact=True).click()
                 panel = page.get_by_label("Atlas inspector")
@@ -435,11 +438,12 @@ def test_hide_last_consumer_keeps_the_center_and_zero_count(tmp_path: Path) -> N
                 page.get_by_label("Height", exact=True).select_option(label="Local consumers")
                 inbound = panel.locator("section").filter(has_text="Inbound · 1")
                 inbound.get_by_role("button").click()
-                page.get_by_label("Hide tests by path").check()
+                show_tests.uncheck()
                 playwright.expect(panel.locator("code")).to_have_text("app.py")
                 assert panel.locator(".atlas-files b").inner_text() == "0"
                 page.go_back()
                 playwright.expect(panel.locator("code")).to_have_text("tests/a.py")
+                playwright.expect(show_tests).to_be_checked()
                 browser.close()
         finally:
             server.shutdown()

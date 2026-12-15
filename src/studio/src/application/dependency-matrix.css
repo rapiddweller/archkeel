@@ -23,6 +23,8 @@
 .matrix-tools h3 { margin-right: auto; font-size: 23px; letter-spacing: -.6px; color: var(--studio-text); }
 .matrix-tools { column-gap: 24px; }
 .matrix-axis input { width: 14em; }
+.dependency-matrix section { overflow-wrap: anywhere; }
+.dependency-matrix select { max-width: 100%; }
 .matrix-axis span { min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
 .matrix-axis button { font-size: 17px; padding: 3px 11px; }
 .matrix-axis button:disabled { opacity: .42; cursor: default; }

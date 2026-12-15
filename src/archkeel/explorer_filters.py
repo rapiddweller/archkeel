@@ -9,6 +9,35 @@ import json
 import sqlite3
 from collections.abc import Mapping
 from enum import StrEnum
+from pathlib import PurePosixPath
+
+from .source_paths import discovery_test_path
+
+
+def hide_test_paths(db: sqlite3.Connection) -> None:
+    """Scope one read connection before grouping, counting or paging its evidence."""
+    hidden = [
+        key
+        for key, path in db.execute(
+            "SELECT id,json_extract(body,'$.path') FROM main.element WHERE kind='module'"
+        )
+        if path and discovery_test_path(PurePosixPath(path))
+    ]
+    if not hidden:
+        return
+    db.execute("CREATE TEMP TABLE hidden(id TEXT PRIMARY KEY) WITHOUT ROWID")
+    db.execute(
+        """WITH RECURSIVE tree(id) AS (
+           SELECT value FROM json_each(?) UNION
+           SELECT e.id FROM main.element e JOIN tree ON e.parent=tree.id)
+           INSERT INTO hidden SELECT id FROM tree""",
+        (json.dumps(hidden),),
+    )
+    db.execute("CREATE TEMP VIEW element AS SELECT * FROM main.element WHERE id NOT IN hidden")
+    db.execute(
+        """CREATE TEMP VIEW relation AS SELECT * FROM main.relation
+           WHERE source NOT IN hidden AND (target IS NULL OR target NOT IN hidden)"""
+    )
 
 
 class FindingFilter(StrEnum):

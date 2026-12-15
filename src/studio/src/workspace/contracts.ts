@@ -134,7 +134,8 @@ export interface Workspace {
     | { kind: "discovery"; files: boolean; inventory: MapResponse | null; error: string | null;
         load(): void; focus: string | null; focusFile(id: string | null): void } | null;
   facet: FacetId;
-  restoreExplore(scope: readonly StudioItem[], selection: StudioItem | null, facet: FacetId): void;
+  hideTests: boolean;
+  restoreExplore(scope: readonly StudioItem[], selection: StudioItem | null, facet: FacetId, hideTests: boolean): void;
   relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;
   /** The selected interface, apart from `selection`. Only the Design mode sets it. */

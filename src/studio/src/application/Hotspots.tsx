@@ -5,6 +5,7 @@ import { CopyMcp, sourceAction } from "./CopyMcp.js";
 import "./hotspots.css";
 
 interface Props {
+  hideTests: boolean;
   snapshot: string;
   observedOnly: boolean;
   surface: React.ReactNode;
@@ -44,7 +45,7 @@ export function Hotspots(props: Props) {
 type Position = { cursor?: string; start: number; maximum?: number };
 
 function Ranking(props: Props & { view: HotspotView; onCoupling(): void }) {
-  const { snapshot, view } = props;
+  const { snapshot, view, hideTests } = props;
   const [history, setHistory] = useState<Position[]>([{ start: 0 }]);
   const position = history[history.length - 1];
   const [page, setPage] = useState<Awaited<ReturnType<typeof fetchEngineeringReview>> | string>();
@@ -53,12 +54,12 @@ function Ranking(props: Props & { view: HotspotView; onCoupling(): void }) {
 
   useEffect(() => {
     let current = true;
-    fetchEngineeringReview(snapshot, view, position.cursor, limit).then(
+    fetchEngineeringReview(snapshot, view, position.cursor, limit, hideTests).then(
       result => { if (current) setPage(result); },
       reason => { if (current) setPage(reason instanceof Error ? reason.message : "Cannot load hotspots."); },
     );
     return () => { current = false; };
-  }, [snapshot, view, position]);
+  }, [snapshot, view, position, hideTests]);
 
   function navigate(next: Position[]) {
     setIndex(0);
@@ -79,7 +80,7 @@ function Ranking(props: Props & { view: HotspotView; onCoupling(): void }) {
     {view === "surface" && props.surface}
     {(view === "surface" || view === "dependencies") && <div className="hotspot-actions">
       <button type="button" onClick={props.onCoupling}>Inspect module coupling</button>
-      <CopyMcp name="engineering_review" args={{ view: "coupling", snapshot, limit }} label="Copy coupling call" />
+      <CopyMcp name="engineering_review" args={{ view: "coupling", snapshot, limit, hide_tests: hideTests || undefined }} label="Copy coupling call" />
     </div>}
   </section>;
 
@@ -91,7 +92,7 @@ function Ranking(props: Props & { view: HotspotView; onCoupling(): void }) {
   return <>
     <div className="hotspot-heading">
       <div><h2>{measure.title}</h2><p>{measure.hint}</p></div>
-      <div className="hotspot-handoff"><CopyMcp name="engineering_review" args={{ view, snapshot, limit, ...(position.cursor ? { cursor: position.cursor } : {}) }} />
+      <div className="hotspot-handoff"><CopyMcp name="engineering_review" args={{ view, snapshot, limit, hide_tests: hideTests || undefined, cursor: position.cursor }} />
         <details><summary>Connect an agent</summary>
           Start archkeel-mcp with the Root and Snapshot paths printed by Studio.
           <code>archkeel-mcp --root &quot;…&quot; --snapshot &quot;….sqlite3&quot;</code>

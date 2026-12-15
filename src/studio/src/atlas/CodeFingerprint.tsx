@@ -141,8 +141,8 @@ export function CodeFingerprint({ groups, focus, layer, labels, select, selected
         {marker &&
           <g transform={`translate(${marker.x} ${marker.y})`}
             pointerEvents="none" fill="none">
-            <path d="M-1.6 0h1 M.6 0h1 M0 -1.6v1 M0 .6v1" stroke="var(--studio-bg)" strokeWidth=".38" />
-            <path d="M-1.6 0h1 M.6 0h1 M0 -1.6v1 M0 .6v1" stroke="var(--ink)" strokeWidth=".2" />
+            <circle r=".46" stroke="var(--studio-bg)" strokeWidth=".18" />
+            <circle r=".46" stroke="var(--ink)" strokeWidth=".1" />
           </g>}
       </g>;
     })}

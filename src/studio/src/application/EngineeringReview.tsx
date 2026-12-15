@@ -51,7 +51,7 @@ export function EngineeringReview(props: ReviewProps) {
       </header>
       {open && snapshot && <div className="review-body" key={snapshot}>
         <div className="review-hotspot-host" hidden={tab !== "Hotspots" || !!detail}>
-          <Hotspots snapshot={snapshot} observedOnly={props.observedOnly || workspace.artifact === "discovery"}
+          <Hotspots snapshot={snapshot} hideTests={workspace.hideTests} observedOnly={props.observedOnly || workspace.artifact === "discovery"}
             surface={<SurfacePicker workspace={workspace} onSurface={props.onSurface} close={close} />}
             onRule={setDetail} inspectModule={id => props.inspectModule(id, close)}
             onAtlas={() => { close(); props.onAtlas(); }}
@@ -66,6 +66,7 @@ export function EngineeringReview(props: ReviewProps) {
         </section>}
         {tab === "Contract" && <ContractBasis snapshot={snapshot} />}
         {tab === "Dependencies" && <DependencyMatrix workspace={workspace}
+          inspectModule={id => props.inspectModule(id, close)}
           onInterfaces={provider => { close(); props.onInterfaces(provider); }}
           onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />}
         <div className="review-question-host" hidden={tab !== "Questions"}><Guide visible={tab === "Questions"} {...props} snapshot={snapshot}
@@ -114,7 +115,9 @@ function ContractBasis({ snapshot }: { snapshot: string }) {
         {row.rule && <button onClick={() => follow({ rule: row.rule ?? undefined })}>{row.rule}</button>}
         {row.declaration && <button onClick={() => follow({ declaration: row.declaration ?? undefined })}>{row.declaration}</button>}
         {row.component && <button onClick={() => follow({ component: row.component ?? undefined })}>{row.component}</button>}
-        {row.premise && <> · premise <code>{row.premise}</code></>}
+        {row.subject && <> · {row.premise_kind} <code>{row.subject}</code></>}
+        {row.premise && row.premise !== row.subject && <> · premise <code>{row.premise}</code></>}
+        {row.window_rule && row.rule !== row.window_rule && <> · window reported by {row.window_rule}</>}
         {row.window && <> · {row.open === true ? "open" : row.open === false ? "closed" : "state unavailable"} <code>{row.window}</code></>}
         {row.accepted !== undefined && <> · {row.accepted} accepted, {row.expected} expected</>}
         {row.gap && <> · gap <code>{row.gap}</code></>}
@@ -164,7 +167,7 @@ function SurfacePicker({ workspace, onSurface, close }: Pick<GuideProps, "worksp
       {surfaces.map(item => <option key={item.id} value={item.id}>{item.path ?? item.display_name ?? item.name}</option>)}
     </select></label>
     <button type="button" onClick={() => { close(); discovery?.focusFile(surface.id); onSurface(surface); }}>Inspect observed surface →</button>
-    <small>Use Load surface in the inspector. Public visibility alone does not establish a supported API.</small>
+    <small>Load surface in the inspector to see declarations. For rule violations, open Findings in a verified snapshot.</small>
   </div>;
 }
 
@@ -232,9 +235,10 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
           Open {question.view} →</button>
           : <span>{question.view} needs a matching verified scope{question.view === "Interfaces" ? " with a provider" : ""}.</span>}
         {question.view === "Architecture" && <button type="button" onClick={() => chooseTab("Dependencies")}>Dependency matrix</button>}
-        <CopyMcp name="engineering_review" args={{snapshot, view: "catalog", question: question.id}} label="Copy question" />
+        <CopyMcp name="engineering_review" args={{snapshot, view: "catalog", question: question.id}} label="Copy MCP request" />
         {measured && action !== onVerify && <button type="button" onClick={onVerify}>Verification details</button>}
       </div>
+      <p>Paste the request into an agent connected to this ArchKeel snapshot. Ask it to investigate the question and cite source locations.</p>
       <h3>Related checks</h3>
       {error && <p role="alert">{error} <button type="button" onClick={nextCursor ? loadMore : retry}>Retry</button></p>}
       {!question.kinds.length ? <p>This question needs a human review. It has no automatic verdict.</p>

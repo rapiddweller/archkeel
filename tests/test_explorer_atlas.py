@@ -188,6 +188,16 @@ def test_hidden_test_paths_leave_no_routes_and_do_not_change_the_snapshot(tmp_pa
     assert [r["count"] for r in visible["module_imports"]] == [1]
     assert [r["count"] for r in visible["overview_imports"]] == [1]
     assert len(query(snapshot, tmp_path, "atlas", {})["module_imports"]) == 3
+    filtered = {"hide_tests": True, "view": "hierarchy"}
+    overview = query(snapshot, tmp_path, "map", filtered)
+    assert overview["module_total"] == 2
+    assert len(overview["edges"]) == 1
+    edge = overview["edges"][0]
+    evidence = query(snapshot, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})
+    assert evidence["count"] == edge["count"] == 1
+    assert query(snapshot, tmp_path, "map", {"view": "hierarchy"})["module_total"] == 4
+    assert not query(snapshot, tmp_path, "search", {"text": "helper", "hide_tests": True})["items"]
+    assert query(snapshot, tmp_path, "search", {"text": "helper"})["items"]
 
 
 def test_atlas_preserves_a_dart_package_named_test(tmp_path: Path) -> None:

@@ -19,7 +19,7 @@ import { useStory } from "../story/use-story.js";
 import type { InterfaceAccessScope, StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { ExploreControls, ExportButton, InspectModule, LiveRefreshButton, StudioBrand, StudioStart, ThemeButton } from "./StudioControls.js";
+import { ExploreControls, ExportButton, InspectModule, LiveRefreshButton, StudioBrand, StudioStart, TestPaths, ThemeButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
@@ -329,7 +329,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Scenarios</button>
       </div>
       <span className="studio-artifact" id="artifact-banner" title={targetLabel} hidden={!target || storyActive}>{targetLabel}</span>
-      <div className="studio-provenance" hidden={target}>
+      {!storyActive && <TestPaths workspace={workspace} />}<div className="studio-provenance" hidden={target}>
         <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
           {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
         </span>
@@ -371,7 +371,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     </header>
     <RevisionNotice draft={contractDraft} reload={onReloadContract} />
     <main className="studio-main" hidden={storyActive}>
-      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} view={atlas} change={setAtlas} close={() => setAtlas(null)}
+      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} hideTests={workspace.hideTests} view={atlas} change={setAtlas} close={() => setAtlas(null)}
         selectedId={selection?.id} explore={inspectModule} /> : <>
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
@@ -383,7 +383,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
             onScenarios={() => story.openLibrary(selection?.id ?? null)} workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas({})}
             onMap={() => { setDetail(null); setShowInspector(Boolean(selection)); }}
             onInterfaces={provider => { setDetail({ provider }); onTab("inspector"); setShowInspector(!compact); }} />
-          {response && <Search snapshot={response.snapshot} key={`${response.snapshot}:${response.parent}`} parent={response.scope_truncated ? response.parent : undefined}
+          {response && <Search hideTests={workspace.hideTests} snapshot={response.snapshot} key={`${response.snapshot}:${response.parent}:${workspace.hideTests}`} parent={response.scope_truncated ? response.parent : undefined}
             onOpen={open} onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} />}
         </>}
         <button type="button" id="tree-toggle" className="studio-context-toggle" aria-pressed={showTree}

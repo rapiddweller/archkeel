@@ -17,7 +17,7 @@ from .explorer_compare import store_definition_digests
 from .explorer_elements import store_elements, store_symbols
 from .explorer_engineering import read_engineering_review
 from .explorer_files import store_files
-from .explorer_filters import bool_arg, number_arg, text_arg
+from .explorer_filters import bool_arg, hide_test_paths, number_arg, text_arg
 from .explorer_finding import dict_list, is_sha256_text
 from .explorer_hierarchy import ElementStatus, read_element_status
 from .explorer_map import (
@@ -242,6 +242,11 @@ def query(
             op = _Operation(operation)
         except ValueError:
             raise ValueError("unknown operation") from None
+        hide_tests = bool_arg(args, "hide_tests")
+        if hide_tests and artifact["kind"] is not ArtifactKind.DISCOVERY:
+            raise ValueError("Test path filtering requires Discovery")
+        if hide_tests and op is _Operation.SEARCH:
+            hide_test_paths(db)
         if op in (
             _Operation.ENGINEERING_REVIEW,
             _Operation.ATLAS,
@@ -276,7 +281,7 @@ def query(
                     projections.verification(db)[0]
                     if artifact["kind"] is ArtifactKind.VERIFICATION
                     else None,
-                    hide_tests=bool_arg(args, "hide_tests"),
+                    hide_tests=hide_tests,
                 ),
             }
         if op is _Operation.RELATIONSHIP_REVIEW:
@@ -317,7 +322,7 @@ def query(
             view = text_arg(args, "view", "components")
             focus = text_arg(args, "focus", "")
             stored = None
-            if (parent, view, focus) == SYSTEM_SCOPE:
+            if not hide_tests and (parent, view, focus) == SYSTEM_SCOPE:
                 stored = read_system_map(db)
             scene = map_view(
                 db,
@@ -330,6 +335,7 @@ def query(
                 map_pages,
                 stored,
                 measured=not is_target,
+                hide_tests=hide_tests,
             )
             if (
                 is_target
@@ -363,6 +369,7 @@ def query(
                 text_arg(args, "aggregate"),
                 text_arg(args, "cursor", ""),
                 number_arg(args, "limit", 50, 200),
+                discovery=artifact["kind"] is ArtifactKind.DISCOVERY,
             )
             if is_target:
                 aggregate.update(total=None, count=None)

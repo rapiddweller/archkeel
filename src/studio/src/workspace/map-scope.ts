@@ -5,6 +5,7 @@ import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { facets, mapScope, system } from "./workspace-state.js";
 
 interface Visit<T> {
+  hideTests: boolean;
   scope: Workspace["scope"];
   selection: Workspace["selection"];
   facet: FacetId;
@@ -15,7 +16,7 @@ interface Visit<T> {
 
 /** Keep measured items in the current snapshot. Browser entries only identify a visit. */
 export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
-  const { response, status, levels, scope, selection, facet } = workspace;
+  const { response, status, levels, scope, selection, facet, hideTests } = workspace;
   const snapshot = response?.snapshot;
   const parent = response?.parent;
   const visits = useMemo(() => new Map<string, Visit<T>>(), [snapshot]);
@@ -36,7 +37,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     restoring.current = visit;
     setScene({ snapshot, atlas: visit.atlas });
     setCards({ snapshot, parent: visit.scope.at(-1)?.id, facet: visit.facet, list: visit.list });
-    workspace.restoreExplore(visit.scope, visit.selection, visit.facet);
+    workspace.restoreExplore(visit.scope, visit.selection, visit.facet, visit.hideTests);
   });
   useEffect(() => {
     if (!enabled) return;
@@ -58,12 +59,12 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     const current = visits.get(history.state);
     if (current && current.scope.at(-1)?.id === parent && current.facet === facet &&
         current.selection?.id === selection?.id && current.focus === focus && current.list === list &&
-        current.atlas === atlas) return;
+        current.atlas === atlas && current.hideTests === hideTests) return;
     const key = crypto.randomUUID();
     if (current) history.pushState(key, "");
     else history.replaceState(key, "");
-    visits.set(key, { scope, selection, facet, focus, list, atlas });
-  }, [enabled, status, visits, scope, parent, facet, selection, discovery, focus, list, atlas]);
+    visits.set(key, { scope, selection, facet, focus, list, atlas, hideTests });
+  }, [enabled, status, visits, scope, parent, facet, selection, discovery, focus, list, atlas, hideTests]);
   return {
     atlas,
     setAtlas(next: T | null) { setScene({ snapshot, atlas: next }); },
@@ -71,12 +72,12 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   };
 }
 
-export async function loadMapScope(current: StudioItem, active: () => boolean, discovery = false): Promise<MapResponse | null> {
+export async function loadMapScope(current: StudioItem, active: () => boolean, discovery = false, hideTests = false): Promise<MapResponse | null> {
   const view = mapScope(current, discovery);
   let scope: MapResponse | undefined;
   let cursor: string | null = null;
   do {
-    const page: MapResponse = await fetchMapPage(current.id, view, cursor, 200);
+    const page: MapResponse = await fetchMapPage(current.id, view, cursor, 200, hideTests);
     if (!active()) return null;
     if (scope && (page.snapshot !== scope.snapshot || page.total !== scope.total || page.module_total !== scope.module_total ||
         page.group_total !== scope.group_total || page.stub_total !== scope.stub_total ||
@@ -111,7 +112,7 @@ function isFile(item: StudioItem) {
   return item.kind === "module" || item.kind === "directory" || item.kind === "file_group";
 }
 
-function useDiscoveryInventory(page: MapResponse | null) {
+function useDiscoveryInventory(page: MapResponse | null, hideTests: boolean) {
   const [state, setState] = useState<{
     page: MapResponse; inventory: MapResponse | null; error: string | null; focus: string | null;
   } | null>(null);
@@ -123,7 +124,7 @@ function useDiscoveryInventory(page: MapResponse | null) {
   useEffect(() => {
     if (!page || !loading) return;
     let active = true;
-    void loadMapScope(system, () => active).then(data => {
+    void loadMapScope(system, () => active, false, hideTests).then(data => {
       if (!active || !data) return;
       if (data.snapshot !== page.snapshot || data.scope_truncated ||
           (page.module_total !== null && data.items.length !== page.module_total) ||
@@ -137,7 +138,7 @@ function useDiscoveryInventory(page: MapResponse | null) {
       }
     });
     return () => { active = false; };
-  }, [page, loading]);
+  }, [page, loading, hideTests]);
   if (!page) return null;
   const focus = current?.focus ?? null;
   return {
@@ -151,10 +152,10 @@ function useDiscoveryInventory(page: MapResponse | null) {
   };
 }
 
-export function useMapContents(page: MapResponse | null, selection: StudioItem | null, kind: Workspace["artifact"]):
+export function useMapContents(page: MapResponse | null, selection: StudioItem | null, kind: Workspace["artifact"], hideTests: boolean):
   { contents: MapResponse | null; levels: Workspace["levels"] } {
   const discovery = useDiscoveryInventory(kind === "discovery" && page?.parent === system.id &&
-    page.view === "hierarchy" && page.items.every(isFile) ? page : null);
+    page.view === "hierarchy" && page.items.every(isFile) ? page : null, hideTests);
   const [choice, setChoice] = useState<{ parent: string; snapshot: string; files: boolean } | null>(null);
   const files = selection && isFile(selection) ? true : !!choice && choice.parent === page?.parent && choice.snapshot === page.snapshot && choice.files;
   const scope = useMemo(() => {

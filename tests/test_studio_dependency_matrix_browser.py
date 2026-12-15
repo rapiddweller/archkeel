@@ -3,13 +3,49 @@
 # SPDX-License-Identifier: MIT
 """Follow a directed import into the relationship inspector on the Studio server."""
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 from studio_dataset import open_studio, publish, studio, topology
 from test_explorer_atlas import atlas_snapshot
+from test_explorer_review_drilldown import _pub
 from test_explorer_verdict import Scan
 from test_explorer_verdict import broken as broken
+
+from archkeel.explorer_finding import VerdictRows
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_matrix_keeps_an_undecided_grant_without_imports(tmp_path: Path) -> None:
+    data = topology(["Client", "Service"], 1, part=False)
+    access = {
+        "source_component": "service-0",
+        "target_component": "client-0",
+        "verdict": "undecided",
+    }
+    verdict = VerdictRows(
+        "UNKNOWN", 0, 0, 1, "digest", {}, (), (), {}, access_conformance=(access,)
+    )
+
+    def frame(db: sqlite3.Connection) -> None:
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        published = {"findings_count": 0, "gaps_count": 1}
+        db.execute(
+            "INSERT INTO frame VALUES (?)",
+            (json.dumps({"topology": data, "verification": published}),),
+        )
+
+    with studio(tmp_path, _pub(tmp_path, "access.sqlite", data, verdict, frame)) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
+        cell = "document.querySelector('.matrix-cell')"
+        page.wait(f"{cell} !== null", timeout=5)
+        label = page.evaluate(f"{cell}.getAttribute('aria-label')")
+        assert "1 undecided" in label and "Import count unavailable" in label
+        assert "G?" in page.evaluate(f"{cell}.textContent")
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -88,6 +124,44 @@ def test_matrix_filters_consumers_and_opens_the_directed_pair_without_verificati
             "[data-consumer=flat-1][data-provider=flat-0]') !== null",
             timeout=10,
         )
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_discovery_matrix_opens_visible_module_pairs(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "python",
+            "files": [
+                {"module": "a", "path": "app/a.py"},
+                {"module": "b", "path": "lib/b.py"},
+                {"module": "t", "path": "tests/t.py"},
+            ],
+            "imports": [
+                {
+                    "id": source,
+                    "source_module": source,
+                    "target_module": "b",
+                    "resolution": "local",
+                    "evidence_ids": [],
+                }
+                for source in ("a", "t")
+            ],
+        }
+    ]
+    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
+        cells = "document.querySelectorAll('.matrix-cell')"
+        page.wait(f"{cells}.length === 1", timeout=5)
+        page.evaluate(f"{cells}[0].click()")
+        panel = """document.querySelector('[aria-label="Module pairs"]')"""
+        page.wait(f"{panel}?.innerText.includes('app/a.py → lib/b.py')", timeout=5)
+        assert not page.evaluate("document.querySelector('.matrix-flag') !== null")
+        page.evaluate(f"{panel}.querySelectorAll('button')[1].click()")
+        page.wait("!document.querySelector('.engineering-review').open", timeout=5)
 
 
 @pytest.mark.usefixtures("studio_assets")

@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from threading import Lock
 from typing import NamedTuple, NotRequired, TypedDict, TypeGuard
 
@@ -20,13 +20,14 @@ from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_atlas import AtlasProjection, AtlasReply, read_atlas
 from .explorer_catalog import question_ids, question_kinds, read_catalog
 from .explorer_contract_basis import contract_basis
-from .explorer_filters import number_arg, require_component, require_rule, text_arg
+from .explorer_filters import bool_arg, number_arg, require_component, require_rule, text_arg
 from .explorer_finding import dict_list
 from .explorer_map_nodes import Metric
 from .explorer_pages import bounded, cursor_scope, fit_page, parse_cursor
 from .explorer_records import ArtifactKind, has_table
 from .explorer_source import Row, indexed_location_reference
 from .explorer_verdict import finding_where, snapshot_freshness
+from .source_paths import discovery_test_path
 
 
 class EngineeringView(StrEnum):
@@ -134,13 +135,16 @@ def _files(
 
 
 def _measurements(
-    atlas: AtlasProjection, view: EngineeringView, component: str, verified: bool
+    atlas: AtlasProjection, selection: _Selection, verified: bool
 ) -> tuple[list[_Item], int | None]:
+    view, component = selection.view, selection.component
     names = {c["id"]: c["id"].removeprefix("component:") for c in atlas.data["components"]}
     items: list[_Item] = []
     missing = 0
     if view is EngineeringView.COUPLING:
         for module in atlas.data["modules"]:
+            if selection.hide_tests and discovery_test_path(PurePosixPath(module["path"])):
+                continue
             owner = names.get(module["parent"])
             if component and component != owner:
                 continue
@@ -206,6 +210,7 @@ class _Selection(NamedTuple):
     rule: str
     component: str
     question: str
+    hide_tests: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,8 +224,9 @@ class _Ranking:
 def _rank(
     db: sqlite3.Connection, atlas: AtlasProjection, selection: _Selection, verified: bool
 ) -> _Ranking | str:
-    view, rule, component, question = selection
+    view = selection.view
     if view is EngineeringView.FINDINGS:
+        rule, component, question = selection.rule, selection.component, selection.question
         kinds, counts = _checks(db, question, rule)
         if question and not kinds:
             return "no related check for this question"
@@ -231,7 +237,7 @@ def _rank(
         and not atlas.data["components"]
     ):
         return "no component ownership"
-    measures, missing = _measurements(atlas, view, component, verified)
+    measures, missing = _measurements(atlas, selection, verified)
     # Atlas returns ordered IDs, which keep ties stable between pages.
     measures.sort(key=lambda item: -item["count"])
     return _Ranking(measures, missing=missing)
@@ -323,7 +329,7 @@ def read_engineering_review(
         require_rule(db, rule)
     elif rule or question:
         raise ValueError("rule and question filters require the findings view")
-    selection = _Selection(view, rule, component, question)
+    selection = _Selection(view, rule, component, question, bool_arg(args, "hide_tests"))
     atlas, ranking = (pages or EngineeringPages())._ranking(db, coverage, selection, verified)
     if isinstance(ranking, str):
         return unavailable | {"reason": ranking}

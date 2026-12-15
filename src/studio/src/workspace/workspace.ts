@@ -70,7 +70,8 @@ export function useWorkspace({
     request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
     relationshipContext, entity, reveal, back, revealError,
   } = state;
-  const { contents, levels } = useMapContents(state.response, selection, kind);
+  const [hideTests, setHideTests] = useState(kind === "discovery");
+  const { contents, levels } = useMapContents(state.response, selection, kind, hideTests);
   const response = levels?.kind === "discovery" ? contents : state.response;
   const loading = status === "loading";
   const snapshotId = response?.snapshot ?? null;
@@ -128,7 +129,7 @@ export function useWorkspace({
           }
           return;
         }
-        let page = await loadMapScope(target, () => current, kind === "discovery");
+        let page = await loadMapScope(target, () => current, kind === "discovery", hideTests);
         let owner = target;
         if (page && mode === "design" && target.id === system.id) {
           owner = publishedRoot(page.items);
@@ -188,7 +189,7 @@ export function useWorkspace({
     void readScope();
     return () => { current = false; };
     // A tree that this run does not read must not restart it: each restart repeats the map request.
-  }, [active, loading, mode, kind, mode === "design" ? designSourceTree : null, request, target, state.preserveSelection,
+  }, [active, loading, mode, kind, hideTests, mode === "design" ? designSourceTree : null, request, target, state.preserveSelection,
     ...(state.preserveSelection ? [activeTree, tree, treeCurrent, treeFailed] : [null, null, null, null])]);
 
   useEffect(() => {
@@ -332,11 +333,13 @@ export function useWorkspace({
     reconciliationNotice,
     dismissReconciliationNotice() { setReconciliationNotice(null); },
     facet: activeFacet, relationships, levels,
-    restoreExplore(chain, item, facet) {
+    hideTests,
+    restoreExplore(chain, item, facet, filtered) {
       const owner = chain.at(-1);
       if (!owner || mode !== "explore") return;
       setChoice({ parent: owner.id, facet, files: false });
-      setState(previous => previous.status === "ready" && previous.target.id === owner.id
+      setHideTests(filtered);
+      setState(previous => filtered === hideTests && previous.status === "ready" && previous.target.id === owner.id
         ? choose(previous, item)
         : beginScope(previous, owner, undefined, item, false, chain));
     },

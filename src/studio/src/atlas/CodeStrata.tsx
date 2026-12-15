@@ -102,7 +102,7 @@ function polygon(points: Point[]) {
 const initial = { angle: .31, tilt: .31, zoom: 1, x: 0, y: 0 };
 const labelWidth = (w: number, labels: boolean) => labels && w > 580 ? Math.min(174, w * .2) : 0;
 
-function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, view: typeof initial, props: Props) {
+function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, view: typeof initial, props: Props, reveal = 1) {
   const { labels, attention, selected, focus, data, scale: heights } = props;
   const { canvas } = ctx;
   const style = getComputedStyle(canvas);
@@ -148,15 +148,21 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   }
   ctx.clearRect(0, 0, w, h);
   ctx.lineJoin = "round";
+  function connection(a: Point, b: Point, color: string, width: number, opacity: number) {
+    const path = new Path2D();
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const bend = Math.min(.18, 54 / Math.max(1, Math.hypot(dx, dy)));
+    path.moveTo(a.x, a.y);
+    path.quadraticCurveTo(a.x + dx / 2 - dy * bend, a.y + dy / 2 + dx * bend, b.x, b.y);
+    stroke(path, color, width, opacity * reveal);
+  }
   if (local) {
     const center = project(decks[1].towers[0]);
     for (const deck of [0, 2]) {
       for (const tower of decks[deck].towers) {
         const end = project(tower);
-        const path = new Path2D();
-        path.moveTo(center.x, center.y);
-        path.lineTo(end.x, end.y);
-        stroke(path, deck === 0 ? teal : copper, 1.5, .52);
+        if (deck === 0) connection(end, center, teal, 1.5, .65);
+        else connection(center, end, copper, 1.5, .65);
       }
     }
   }
@@ -165,9 +171,7 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
     const path = new Path2D();
     path.moveTo(a.x, a.y);
     const mid = (a.y + b.y) / 2 + from.x * .06 * scale;
-    path.lineTo(a.x, mid);
-    path.lineTo(b.x, mid);
-    path.lineTo(b.x, b.y);
+    path.bezierCurveTo(a.x, mid, b.x, mid, b.x, b.y);
     const active = focus.id === route.source || focus.id === route.target;
     const undecided = data.total_violations !== null && "undecided" in route && route.undecided > 0;
     const color = undecided ? gap : focus.id === route.source ? copper : teal;
@@ -254,11 +258,9 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
       for (const { file } of direction) {
         const end = anchors.get(file);
         if (!end) continue;
-        const path = new Path2D();
-        path.moveTo(center.x, center.y);
-        path.lineTo(end.x, end.y);
         if (direction === links.outgoing && incoming.has(file)) ctx.setLineDash([5, 5]);
-        stroke(path, direction === links.incoming ? teal : copper, 2, .9);
+        if (direction === links.incoming) connection(end, center, teal, 2, .9);
+        else connection(center, end, copper, 2, .9);
         ctx.setLineDash([]);
         const dot = new Path2D();
         dot.arc(end.x, end.y, 3, 0, Math.PI * 2);
@@ -300,6 +302,9 @@ export function CodeStrata(props: Props) {
       hover.current.textContent = file ? `${file.path} · ${props.scale.lowerBound(file) ? "≥" : ""}${value ?? "—"} ${props.scale.metric}` : "";
     }
     let frame = 0;
+    const fade = previous.current !== props.selected && (props.connections || neighborhood) &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = performance.now();
     const paint = () => {
       const ratio = devicePixelRatio;
       const width = Math.round(canvas.clientWidth * ratio);
@@ -310,7 +315,8 @@ export function CodeStrata(props: Props) {
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       const camera = view.current;
-      const scene = draw(ctx, model, camera, props);
+      const reveal = fade ? Math.min(1, (performance.now() - start) / 280) : 1;
+      const scene = draw(ctx, model, camera, props, reveal);
       const center = scene.center;
       const changed = previous.current !== props.selected;
       previous.current = props.selected;
@@ -318,8 +324,9 @@ export function CodeStrata(props: Props) {
           center.x > canvas.clientWidth - 12 || center.y > canvas.clientHeight - 12)) {
         view.current = { ...camera, x: camera.x + canvas.clientWidth / 2 - center.x,
           y: camera.y + canvas.clientHeight / 2 - center.y };
-        hits = draw(ctx, model, view.current, props).hits.reverse();
+        hits = draw(ctx, model, view.current, props, reveal).hits.reverse();
       } else hits = scene.hits.reverse();
+      if (reveal < 1) schedule();
     };
     const schedule = () => {
       cancelAnimationFrame(frame);

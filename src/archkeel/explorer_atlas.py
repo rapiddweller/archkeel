@@ -59,15 +59,22 @@ class _ModuleImport(TypedDict):
     count: int
 
 
-class _Current(_ModuleImport):
+class _AccessPair(TypedDict):
+    source: str
+    target: str
     covered: int
     undecided: int
+
+
+class _Current(_AccessPair):
+    count: int
 
 
 class _AtlasData(TypedDict):
     components: list[_Component]
     modules: list[_Module]
     currents: list[_Current]
+    access_without_import_count: list[_AccessPair]
     partial_scope: bool
     capped_evidence: bool
 
@@ -122,7 +129,7 @@ def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
     ]
 
 
-def _currents(db: sqlite3.Connection) -> tuple[list[_Current], bool]:
+def _currents(db: sqlite3.Connection) -> tuple[list[_Current], list[_AccessPair], bool]:
     # Access decisions count sites. They need not sum to the number of imports.
     decisions = {
         (record_key("component", src), record_key("component", dst)): (covered, undecided)
@@ -130,7 +137,8 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], bool]:
             """SELECT source_component,target_component,
                       count(*) FILTER (WHERE json_extract(body,'$.verdict')=?),
                       count(*) FILTER (WHERE json_extract(body,'$.verdict')=?)
-               FROM access_conformance GROUP BY source_component,target_component""",
+               FROM access_conformance WHERE source_component!='' AND target_component!=''
+               GROUP BY source_component,target_component ORDER BY 1,2""",
             (COVERED, UNDECIDED),
         )
     }
@@ -152,13 +160,18 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], bool]:
     ):
         capped |= bool(cut)
         if count:
-            covered, undecided = decisions.get((source, target), (0, 0))
+            covered, undecided = decisions.pop((source, target), (0, 0))
             currents.append(
                 _Current(
                     source=source, target=target, count=count, covered=covered, undecided=undecided
                 )
             )
-    return currents, capped
+    independent = [
+        _AccessPair(source=src, target=dst, covered=covered, undecided=undecided)
+        for (src, dst), (covered, undecided) in decisions.items()
+        if covered or undecided
+    ]
+    return currents, independent, capped
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,11 +304,12 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
             module["typing_positions"] = positions
             module["untyped_private_accesses"] = private
         modules.append(module)
-    currents, capped = _currents(db)
+    currents, independent, capped = _currents(db)
     data = _AtlasData(
         components=list(components.values()),
         modules=modules,
         currents=currents,
+        access_without_import_count=independent,
         partial_scope=partial_scope(coverage)
         or bool(coverage.get("gaps") or coverage.get("collection_gaps_total"))
         or bool(coverage.get("call_coverage_partial")),
