@@ -2,11 +2,30 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! A member grant of one type must not change the member verdicts of an unrelated type (#2633).
+//! Isolate member grants across types (#2633) and compiler configurations.
 
 use super::*;
 
 const MEMBERS: [&str; 3] = ["TEXT", "INTEGER", "BINARY"];
+
+#[test]
+fn a_build_cannot_supply_another_builds_member() {
+    let out = field_access(Proof::OtherConfiguration).unwrap();
+    assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
+    let rule = out.iter().find(|r| r.rule() == "REQ").unwrap();
+    let decisions = rule.access_decisions();
+    assert_eq!(decisions.len(), 2, "{decisions:?}");
+    let (covered, held) = (&decisions[0], &decisions[1]);
+    assert_eq!(covered.verdict, crate::AccessVerdict::Covered);
+    assert_eq!(held.verdict, crate::AccessVerdict::Undecided);
+    assert!(held.reason.is_some());
+    assert_eq!(covered.fact_id, held.fact_id);
+    assert_eq!(covered.observed_binding, held.observed_binding);
+    assert_eq!(
+        held.observed_binding.as_deref(),
+        Some("native.provider.source:Order")
+    );
+}
 
 fn kind_site(member: &str) -> Site {
     Site {

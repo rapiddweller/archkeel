@@ -200,11 +200,14 @@ pub(crate) fn requires(
     );
     let mut publication = false;
     let mut undecided = 0;
+    let mut unproven = HashSet::new();
     for crossing in crossings
         .iter()
-        .filter(|crossing| crossing.permission.verdict().is_none() && !crossing.from_written_doors)
+        .filter(|crossing| crossing.permission.verdict().is_none())
     {
-        if crossing.import.selected_impl() {
+        if crossing.from_written_doors {
+            unproven.insert(crossing.import.id());
+        } else if crossing.import.selected_impl() {
             publication = true;
         } else {
             undecided += 1;
@@ -247,7 +250,7 @@ pub(crate) fn requires(
             }
         })
         .collect();
-    let mut access_decisions = crossing_decisions(id, model, &crossings);
+    let mut access_decisions = crossing_decisions(id, model, &crossings, &unproven);
     crate::requires::check_grants(
         id,
         model,
@@ -268,36 +271,25 @@ fn crossing_decisions(
     rule_id: &str,
     model: &Model,
     crossings: &[Crossing<'_>],
+    unproven: &HashSet<&str>,
 ) -> Vec<AccessDecision> {
     crossings
         .iter()
         .filter_map(|c| {
             let module = c.import.target_module();
-            let obs = Some(match c.permission {
-                Permission::GrantedMember(_, _, ty, member) => {
+            // Only report a member if no build holds the same written site.
+            let held = unproven.contains(c.import.id());
+            let obs = Some(match (c.permission, c.import.symbol()) {
+                (Permission::GrantedMember(_, _, ty, member), _) if !held => {
                     format!("{module}:uses:{ty}.{member}")
                 }
-                _ => c
-                    .import
-                    .symbol()
-                    .map_or_else(|| module.to_owned(), |sym| format!("{module}:{sym}")),
+                (_, Some(sym)) => format!("{module}:{sym}"),
+                _ => module.to_owned(),
             });
             let (verdict, decl, op, reason, uses_constrained) = match c.permission.verdict() {
                 Some(false) => return None,
                 None => {
-                    let msg = if matches!(c.permission, Permission::MissingMember) {
-                        crate::requires_written::MISSING_MEMBER
-                    } else if matches!(c.permission, Permission::UnprovenRoute) {
-                        "a grant matches another type path, but the written route is unproven"
-                    } else if c.written_cause.is_some() {
-                        "written site does not resolve cross-component port"
-                    } else if c.import.written_binding() == Some(false) {
-                        "the import has no proven unique binding or origin"
-                    } else if c.import.selected_impl() {
-                        "published implementation without a granted port"
-                    } else {
-                        "incomplete import or port evidence"
-                    };
+                    let msg = crate::requires_written::undecided_reason(c);
                     (
                         AccessVerdict::Undecided,
                         None,

@@ -396,7 +396,6 @@ fn field_requires_one_public_same_provider_binding_and_exact_member() {
         (Proof::Alias, "UNKNOWN"),
         (Proof::Conflict, "UNKNOWN"),
         (Proof::Missing, "UNKNOWN"),
-        (Proof::OtherConfiguration, "UNKNOWN"),
     ] {
         let out = field_access(proof).unwrap();
         assert_eq!(verdict(&out, "REQ").0, expected, "{proof:?}");

@@ -17,6 +17,21 @@ use crate::crossing::{
 pub(super) const MISSING_MEMBER: &str =
     "written site does not identify accessed member for grant.uses";
 
+pub(super) fn undecided_reason(c: &Crossing<'_>) -> &'static str {
+    match c.permission {
+        Permission::MissingMember => MISSING_MEMBER,
+        Permission::UnprovenRoute => {
+            "a grant matches another type path, but the written route is unproven"
+        }
+        _ if c.written_cause.is_some() => "written site does not resolve cross-component port",
+        _ if c.import.written_binding() == Some(false) => {
+            "the import has no proven unique binding or origin"
+        }
+        _ if c.import.selected_impl() => "published implementation without a granted port",
+        _ => "incomplete import or port evidence",
+    }
+}
+
 fn member_permission<'m>(
     model: &'m Model,
     permission: Permission<'m>,
