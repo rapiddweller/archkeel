@@ -497,3 +497,43 @@ def test_unscanned_part_components_have_null_module_count(tmp_path: Path) -> Non
     assert scanned_counts == {"component:used": 1, "component:empty": 0}
     unscanned_scene = query(path, tmp_path, "map", {"parent": "part:unscanned"})
     assert unscanned_scene["items"][0]["module_count"] is None
+
+
+@pytest.mark.parametrize("text", ["Store", "store"])
+def test_exact_symbol_precedes_substrings_across_search_pages(tmp_path: Path, text: str) -> None:
+    topology = {
+        "version": 1,
+        "components": [],
+        "modules": [{"name": "pkg", "path": "pkg.py", "component": None}],
+        "edges": [],
+        "explorer": [
+            {
+                "language": "python",
+                "symbols": [
+                    {
+                        "id": key,
+                        "kind": "function",
+                        "module": "pkg",
+                        "qualified_name": f"pkg.{name}",
+                        "evidence_ids": [],
+                    }
+                    for key, name in (("a", "makeStore"), ("b", "Store"), ("c", "StoreTest"))
+                ],
+            }
+        ],
+    }
+    (tmp_path / "pkg.py").write_text("def Store(): pass\n")
+    snapshot = tmp_path / "search.sqlite"
+    publish_snapshot(
+        snapshot,
+        SnapshotIdentity("revision", "contract", "source"),
+        lambda db: populate(db, topology, tmp_path),
+        "UNKNOWN",
+    )
+    cursor = ""
+    for expected in ("Store", "makeStore", "StoreTest"):
+        page = query(snapshot, tmp_path, "search", {"text": text, "limit": 1, "cursor": cursor})
+        [row] = page["items"]
+        assert row["display_name"] == expected
+        cursor = page["next_cursor"]
+    assert cursor is None

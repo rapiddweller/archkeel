@@ -364,10 +364,26 @@ def query(
         table = "relation" if op is _Operation.RELATIONS else "element"
         limit = _number(args, "limit", 50, 200)
         cursor = _text(args, "cursor", "")
-        rows = db.execute(
-            f"SELECT id,body FROM {table} WHERE {where} AND id>? ORDER BY id LIMIT ?",
-            (*params, cursor, limit + 1),
-        ).fetchall()
+        if op is _Operation.SEARCH and "id" not in args:
+            # Keep the existing element ID cursor. Recover its rank from this snapshot
+            # so a page cut by the byte limit can resume across the exact-match boundary.
+            term = _text(args, "text")
+            rows = db.execute(
+                "WITH ranked AS NOT MATERIALIZED ("
+                "SELECT id,body,CASE WHEN name=? OR json_extract(body,'$.display_name')=? "
+                "THEN 0 WHEN lower(name)=lower(?) OR "
+                "lower(json_extract(body,'$.display_name'))=lower(?) THEN 1 ELSE 2 END "
+                "AS priority FROM element WHERE "
+                f"{where}) SELECT id,body FROM ranked "
+                "WHERE (priority,id) > (coalesce((SELECT priority FROM ranked WHERE id=?),0),?) "
+                "ORDER BY priority,id LIMIT ?",
+                (term, term, term, term, *params, cursor, cursor, limit + 1),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                f"SELECT id,body FROM {table} WHERE {where} AND id>? ORDER BY id LIMIT ?",
+                (*params, cursor, limit + 1),
+            ).fetchall()
         items = [json.loads(r[1]) for r in rows[:limit]]
         if op is _Operation.RELATIONS:
             for item in items:

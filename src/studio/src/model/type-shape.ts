@@ -43,6 +43,9 @@ export enum Unproven {
   MissingCompilerEvidence = "missing_compiler_evidence",
   MissingDefinition = "missing_definition",
   UnsupportedForm = "unsupported_form",
+  GenericParameter = "generic_parameter",
+  TraitSelf = "trait_self",
+  AssociatedType = "associated_type",
 }
 
 type Binding =

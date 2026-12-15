@@ -24,7 +24,7 @@ SHOP = ROOT / "fixtures/F-architecture"
 # construct rows (`DYNAMIC`, `ASSERT`, `BROAD-EXCEPT`) decide PASS. Since the join carries the
 # construct evidence, no row reads "not measured" any more.
 CONSTRUCTS = {
-    "CONSTRUCT-NO-ANY": "a written form can hide a site of any_annotation in shop.app.maintenance",
+    "CONSTRUCT-NO-ANY": "a written form can hide a site of any_annotation in shop.app.orders",
     "CONSTRUCT-NO-PLACEHOLDER": "construct absence is not completely observed",
     "CONSTRUCT-NO-STRING-LITERAL-COMPARE": (
         "a written form can hide a site of string_literal_compare in shop.store.codec"
@@ -34,13 +34,14 @@ CONSTRUCTS = {
         "in tests.integration.test_place_order"
     ),
     "TESTS-CONSTRUCT-NO-ANY": (
-        "a written form can hide a site of any_annotation in tests.support.orders"
+        "a written form can hide a site of any_annotation in tests.integration.test_place_order"
     ),
 }
 # A known conservative own-state window (AD-2260 rules 6 and 10, AD-2406): `OrderRepository` is
 # named in other modules, so `self._root = root` is not proven own state. The window rule FAILs,
 # the written rules keep their verdicts, and the fourth violation is intended by the door/window
 # model.
+SIGNATURE = {"S8-CONFORMITY": "UNKNOWN"}
 WINDOW = {"WINDOWS-ACCEPTED": "FAIL"}
 OWN_STATE = "escaped_write: own-state not proven: the class is named in another module"
 
@@ -81,10 +82,14 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
     # The construct rows and the unresolved uses hold. The guarded import has a grant.
     assert held == {
         **dict.fromkeys(CONSTRUCTS, "UNKNOWN"),
+        **SIGNATURE,
         "REQUIRES-COMPLETE": "UNKNOWN",
         **WINDOW,
     }
     _the_own_state_window(frame)
+    assert frame["unknown_kinds"]["S8-CONFORMITY"] == "undecided"
+    assert any(h["kind"] == "signature.unmeasured" for h in frame["rule_holds"]["S8-CONFORMITY"])
+    assert "model.Line" in frame["explained"]["S8-CONFORMITY"]
     for rule_id, cause in CONSTRUCTS.items():
         assert cause in frame["explained"][rule_id], frame["explained"][rule_id]
     assert "not measured" not in json.dumps(frame["explained"])
@@ -144,7 +149,9 @@ def test_type_only_import_is_covered_while_unresolved_accesses_hold(release_core
     hold = "unresolved member reference cannot verify grant.uses"
     assert any(hold in r for r in reasons), reasons
     assert rows["REQUIRES-COMPLETE"] == "UNKNOWN"
-    assert set(_held(rows)) == set(CONSTRUCTS) | {"REQUIRES-COMPLETE"} | set(WINDOW)
+    assert set(_held(rows)) == set(CONSTRUCTS) | set(SIGNATURE) | {"REQUIRES-COMPLETE"} | set(
+        WINDOW
+    )
 
 
 def test_omitting_a_used_member_from_shop_app_grant_fails_requires(release_core: Path) -> None:
@@ -183,7 +190,9 @@ def test_a_unit_test_that_reaches_the_shop_directly_breaks_the_requires_row(
         "shop.model.entities",
         "undeclared component dependency",
     )
-    assert set(_held(rows)) - {"REQUIRES-COMPLETE"} == set(CONSTRUCTS) | set(WINDOW)
+    assert set(_held(rows)) - {"REQUIRES-COMPLETE"} == set(CONSTRUCTS) | set(SIGNATURE) | set(
+        WINDOW
+    )
     assert (result["status"], result["exit_code"]) == ("FAIL", 1)
 
 
@@ -225,6 +234,7 @@ def test_any_part_config_names_the_same_system(release_core: Path, part: str) ->
         result = shop_verdict(release_core, root, part=part)
     assert _held(_rows(result["frame"])) == {
         **dict.fromkeys(CONSTRUCTS, "UNKNOWN"),
+        **SIGNATURE,
         "REQUIRES-COMPLETE": "UNKNOWN",
         **WINDOW,
     }
