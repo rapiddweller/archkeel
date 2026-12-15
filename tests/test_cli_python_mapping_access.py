@@ -10,6 +10,31 @@ from test_cli_native_python_imports import covered_bindings, rows, session_proje
 from test_cli_python_property_access import property_project
 
 
+@pytest.mark.parametrize("escape", ["", "other(value)", "other(value.__dict__)"])
+def test_mapping_field_in_a_loop_condition(release_core: Path, tmp_path: Path, escape: str) -> None:
+    source = f"""from typing import Mapping
+def check(items: Mapping[str, Session], keys: list[str], other):
+    for key in keys:
+        value = items[key]
+        {escape}
+        rows = value.create_tables if key else None
+        if rows != value.create_tables:
+            other(f"limit: {{value.create_tables}}")
+        if value.internal_reset:
+            return rows"""
+    result = verdict(release_core, property_project(tmp_path, source))
+    frame = result["frame"]
+    if escape:
+        assert rows(result)["REQUIRES"] == "UNKNOWN"
+        assert "app.io.session:Session.create_tables" not in covered_bindings(result)
+    else:
+        assert rows(result)["REQUIRES"] == "FAIL"
+        assert "app.io.session:Session.create_tables" in covered_bindings(result)
+        [denied] = frame["details"]["REQUIRES"]
+        assert denied["target"] == "app.io.session:uses:Session.internal_reset"
+        assert frame["locations"][denied["evidence"][0]]["line"] == 10
+
+
 @pytest.mark.parametrize(
     ("write", "receiver"),
     [

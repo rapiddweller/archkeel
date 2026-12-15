@@ -269,6 +269,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
         match stmt {
             Stmt::FunctionDef(_) | Stmt::ClassDef(_) => self.mappings.visit_stmt(stmt),
             Stmt::If(node) => {
+                self.mappings.result(&node.test);
                 self.visit_expr(&node.test);
                 self.within(never(&node.test), &node.body);
                 for clause in &node.elif_else_clauses {
