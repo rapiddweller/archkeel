@@ -5,9 +5,9 @@ import { canOpenScope } from "../workspace/workspace-state.js";
 
 type SearchRequest = { text: string; cursor?: string; previous: readonly (string | undefined)[] };
 
-export function Search({ parent, snapshot, onOpen, onSelect, id = "search" }: {
-  parent?: string; snapshot?: string; id?: string;
-  onOpen?(item: StudioItem): void;
+export function Search({ parent, snapshot, onOpen, onSelect }: {
+  parent?: string; snapshot?: string;
+  onOpen(item: StudioItem): void;
   onSelect(item: StudioItem): void;
 }) {
   const [disclosureOpen, setDisclosureOpen] = useState(false);
@@ -55,8 +55,8 @@ export function Search({ parent, snapshot, onOpen, onSelect, id = "search" }: {
       onChange={event => { setWholeSnapshot(event.currentTarget.value === "snapshot"); if (request) search({ text: request.text, previous: [] }); }}>
       <option value="scope">This scope</option><option value="snapshot">Entire snapshot</option>
     </select></label>}
-    <form id={id + "-form"} onSubmit={submit}>
-      <input id={id} name="search" aria-label="Search structure" placeholder="Name, path or language"
+    <form id="search-form" onSubmit={submit}>
+      <input id="search" name="search" aria-label="Search structure" placeholder="Name, path or language"
         type="search" required maxLength={180} onChange={event => {
           if (!event.currentTarget.value) search(null);
         }} />
@@ -74,7 +74,7 @@ export function Search({ parent, snapshot, onOpen, onSelect, id = "search" }: {
             <button type="button" onClick={() => choose(onSelect, item)}>{name}</button>
             <small>{item.class_kind ?? item.kind}{item.kind === "module" && item.language && ` · ${item.language}`}
               {item.part && ` · part ${item.part}`}{item.path && ` · ${item.path}`}{name !== item.name && ` · ${item.name}`}</small>
-            {onOpen && canOpenScope(item) ? <button type="button" aria-label={`Open ${name}`}
+            {canOpenScope(item) ? <button type="button" aria-label={`Open ${name}`}
               onClick={() => choose(onOpen, item)}>Open</button> : null}
           </li>;
         })}</ul>}

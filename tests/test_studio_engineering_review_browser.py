@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from explorer_support import Browser
 from studio_dataset import open_studio, publish, studio, topology
+from test_explorer_map_metrics import _inventory
 from test_explorer_storyboard_browser import _empty_project
 from test_explorer_verdict import Scan
 from test_explorer_verdict import broken as broken
@@ -55,6 +56,20 @@ def test_review_story_transitions(tmp_path: Path, monkeypatch) -> None:
         page.evaluate("document.getElementById('story-overview').click()")
         page.wait("document.querySelector('.story-board.overview') !== null")
         assert page.evaluate(f"{rows}.length") == 0
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_coupling_opens_the_module_outside_the_current_scope(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, _inventory(100, 30, 0), verified=False)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-hotspot-view=coupling]').click()")
+        action = "document.querySelector('.hotspot-actions button')"
+        page.wait(f"{action}?.innerText.includes('Inspect in Explore')", 6)
+        page.evaluate(f"{action}.click()")
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('reader')", 6)
+        assert not page.evaluate("document.querySelector('.engineering-review').open")
 
 
 @pytest.mark.usefixtures("studio_assets")

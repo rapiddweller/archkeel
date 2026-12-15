@@ -14,7 +14,7 @@ _TOOLS = {
     "Architecture": ("engineering_review", "relationship_review", "findings"),
     "Interfaces": ("map", "contract_read", "relationship_review"),
     "Atlas": ("engineering_review", "map"),
-    "Compare": ("search", "relations", "source"),
+    "Explore": ("search", "relations", "source"),
     "Scenarios": ("stories", "story_read", "source"),
     "Verification": ("verification", "findings", "source"),
 }
@@ -44,7 +44,7 @@ _QUESTIONS = (
     _Question(
         "Q01",
         "Zombie legacy",
-        "Compare",
+        "Explore",
         ("YAGNI",),
         "Which callers still use the old path?",
         "Check external clients and migrations before you remove it.",
@@ -54,7 +54,7 @@ _QUESTIONS = (
     _Question(
         "Q02",
         "Dual authority",
-        "Compare",
+        "Explore",
         ("SPOT", "DRY"),
         "Who owns the decision that both sites make?",
         "Try the same boundary value at both sites. Check whether their policies should agree.",
@@ -115,7 +115,7 @@ _QUESTIONS = (
     _Question(
         "Q08",
         "Duplicate representations",
-        "Compare",
+        "Explore",
         ("SPOT", "DRY"),
         "Which fields describe the same fact?",
         "Change one field. Does another owner need to repeat the change?",
@@ -266,7 +266,7 @@ _QUESTIONS = (
     _Question(
         "Q22",
         "Cosmetic refactoring",
-        "Compare",
+        "Explore",
         ("SoC", "KISS"),
         "Which responsibility moved?",
         "Compare owners and callers before and after the split. File count alone gives no answer.",

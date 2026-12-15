@@ -120,7 +120,8 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
   </>;
 }
 
-export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap, onAtlas, onVerify, onScenarios, onInspect, onSurface }: {
+export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap, onAtlas, onVerify, onScenarios, onInspect, onSurface, inspectModule }: {
+  inspectModule(id: string, close: () => void): React.ReactNode;
   onSurface: Workspace["select"];
   onVerify(trigger: HTMLButtonElement): void;
   onScenarios(): void;
@@ -146,7 +147,7 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
       </>}
       <button type="button" disabled={!workspace.response} onClick={onAtlas}>Atlas</button>
     </div>
-    <EngineeringReview observedOnly={observedOnly} onSurface={onSurface} key={workspace.response?.snapshot} workspace={workspace} onMap={onMap} onAtlas={onAtlas}
+    <EngineeringReview inspectModule={inspectModule} observedOnly={observedOnly} onSurface={onSurface} key={workspace.response?.snapshot} workspace={workspace} onMap={onMap} onAtlas={onAtlas}
       onVerify={onVerify} onInterfaces={onInterfaces} onScenarios={onScenarios} onInspect={onInspect} />
     {interfaces && providers.length > 1 && <label className="studio-provider">
       Provider <select aria-label="Interface provider" value={scope?.owner.id ?? ""}

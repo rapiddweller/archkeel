@@ -4,7 +4,7 @@ import { reviewSelection, relatedRules } from "../../src/studio/src/application/
 
 import { decodeQuestions, decodeHotspots } from "../../src/studio/src/api/studio-api-engineering.js";
 
-const compare = { id: "Q02", title: "Dual authority", view: "Compare", principles: ["DRY"],
+const compare = { id: "Q02", title: "Dual authority", view: "Explore", principles: ["DRY"],
   method: "Review", evidence: "Both policies",
   ask: "Who owns this?", probe: "Compare both definitions", kinds: [], tools: ["source"] };
 const catalog = { view: "catalog", snapshot: "s", truncated: false, next_cursor: null, total: 3,
@@ -62,7 +62,7 @@ test("coupling and pair rows retain their own units in Discovery", () => {
 });
 
 test("combine principle, topic and primary view", () => {
-  assert.deepEqual(reviewSelection(reviewQuestions, "DRY", "", "Compare"), [compare]);
+  assert.deepEqual(reviewSelection(reviewQuestions, "DRY", "", "Explore"), [compare]);
   assert.deepEqual(reviewSelection(reviewQuestions, "", "q16", "").map(row => row.id), ["Q16"]);
   assert.deepEqual(reviewSelection(reviewQuestions, "", "fallback", "Scenarios").map(row => row.id), ["Q03"]);
   assert.deepEqual(reviewSelection(reviewQuestions, "DRY", "q16", "Interfaces"), []);

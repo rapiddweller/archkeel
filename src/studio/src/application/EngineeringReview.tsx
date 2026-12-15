@@ -2,16 +2,14 @@ import { CopyMcp } from "./CopyMcp.js";
 import { Hotspots } from "./Hotspots.js";
 import { fetchReviewQuestions, type ReviewQuestion } from "../api/studio-api.js";
 import { useRulePages } from "./studio-hooks.js";
-import { ReviewEvidence } from "./ReviewEvidence.js";
 import { DependencyMatrix } from "./DependencyMatrix.js";
-import { SourceCompare } from "./SourceCompare.js";
 import { useEffect, useRef, useState } from "react";
 import type { Workspace } from "../workspace/contracts.js";
 import { reviewSelection, relatedRules } from "./review-questions.js";
 import { GroupedFindings } from "./GroupedFindings.js";
 import "./engineering-review.css";
 
-const tabs = ["Hotspots", "Questions", "Dependencies", "Compare", "Tests & docs"] as const;
+const tabs = ["Hotspots", "Questions", "Dependencies"] as const;
 type Tab = typeof tabs[number];
 
 interface ReviewProps {
@@ -24,6 +22,7 @@ interface ReviewProps {
   onScenarios(): void;
   onVerify(trigger: HTMLButtonElement): void;
   onInspect: Workspace["selectRelationship"];
+  inspectModule(id: string, close: () => void): React.ReactNode;
 }
 
 export function EngineeringReview(props: ReviewProps) {
@@ -32,10 +31,8 @@ export function EngineeringReview(props: ReviewProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [tab, setTab] = useState<Tab>("Hotspots");
   const [detail, setDetail] = useState<string>();
-  const [moduleId, setModuleId] = useState<string>();
   function chooseTab(next: Tab) {
     setDetail(undefined);
-    setModuleId(undefined);
     setTab(next);
   }
   const [open, setOpen] = useState(false);
@@ -56,7 +53,7 @@ export function EngineeringReview(props: ReviewProps) {
         <div className="review-hotspot-host" hidden={tab !== "Hotspots" || !!detail}>
           <Hotspots snapshot={snapshot} observedOnly={props.observedOnly || workspace.artifact === "discovery"}
             surface={<SurfacePicker workspace={workspace} onSurface={props.onSurface} close={close} />}
-            onRule={setDetail} onSource={id => { setModuleId(id); setTab("Compare"); }}
+            onRule={setDetail} inspectModule={id => props.inspectModule(id, close)}
             onAtlas={() => { close(); props.onAtlas(); }}
             onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />
         </div>
@@ -69,8 +66,6 @@ export function EngineeringReview(props: ReviewProps) {
         </section>}
         {tab === "Dependencies" && <DependencyMatrix workspace={workspace}
           onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />}
-        {tab === "Compare" && <SourceCompare moduleId={moduleId} artifact={workspace.artifact} snapshot={snapshot} />}
-        {tab === "Tests & docs" && <ReviewEvidence snapshot={snapshot} artifact={workspace.artifact} />}
         <div className="review-question-host" hidden={tab !== "Questions"}><Guide visible={tab === "Questions"} {...props} snapshot={snapshot}
           onInspect={input => { close(); onInspect(input); }}
           onVerify={() => { close(); if (trigger.current) props.onVerify(trigger.current); }}
@@ -146,7 +141,7 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
   const links: Record<string, (() => void) | null> = {
     Architecture: onMap, Atlas: onAtlas, Scenarios: onScenarios,
     Interfaces: provider && measured ? () => onInterfaces(provider.item.id) : null,
-    Verification: measured ? onVerify : null, Compare: () => chooseTab("Compare"),
+    Verification: measured ? onVerify : null, Explore: onMap,
   };
   const action = question && links[question.view];
   const components = [...new Set(rows.findings.flatMap(f => [f.source_component, f.target_component])
@@ -182,11 +177,10 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
         </select></label>}
       </>}
       <div className="review-actions">
-        {action ? <button type="button" className="review-primary" onClick={() => { if (question.view !== "Compare") close(); action(); }}>
+        {action ? <button type="button" className="review-primary" onClick={() => { close(); action(); }}>
           Open {question.view} →</button>
           : <span>{question.view} needs a matching verified scope{question.view === "Interfaces" ? " with a provider" : ""}.</span>}
         {question.view === "Architecture" && <button type="button" onClick={() => chooseTab("Dependencies")}>Dependency matrix</button>}
-        {(question.id === "Q23" || question.id === "Q24") && <button type="button" onClick={() => chooseTab("Tests & docs")}>Tests &amp; docs</button>}
         <CopyMcp name="engineering_review" args={{snapshot, view: "catalog", question: question.id}} label="Copy question" />
         {measured && action !== onVerify && <button type="button" onClick={onVerify}>Verification details</button>}
       </div>

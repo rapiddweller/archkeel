@@ -35,7 +35,7 @@ def test_questions_link_to_published_kinds_and_agent_tools() -> None:
     assert question_ids("no_component_cycles") == ["Q16"]
     assert question_kinds("Q02") == ()
     row = read_catalog({"question": "Q02"}, "run")["items"][0]
-    assert row["view"] == "Compare" and "source" in row["tools"]
+    assert row["view"] == "Explore" and "source" in row["tools"]
     assert "status" not in row
     with pytest.raises(ValueError, match="question"):
         read_catalog({"question": "Q00"}, "run")

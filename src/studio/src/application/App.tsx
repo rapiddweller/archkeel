@@ -225,6 +225,11 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   useEffect(() => { setDetail(null); }, [mode, response?.snapshot, response?.parent, selection?.id, edge?.id, bundle?.source.id, bundle?.target.id, bundle?.kind]);
   const [focusChange, setFocusChange] = useState<{ id: string }>();
   function showChanges() { onTab("changes"); setShowInspector(true); setShowTree(false); }
+  function inspectModule(id: string, close?: () => void) {
+    return <InspectModule key={id} id={id} workspace={workspace} onInspect={() => {
+      close?.(); setAtlas(false); showDetail(null);
+    }} />;
+  }
   function showChange(id: string) {
     const item = workspace.tree?.items.get(id);
     if (!item) return;
@@ -252,7 +257,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     snapshot: response.snapshot, revision: evaluatedRevision, provider: detail.provider.replace(/^component:/, ""),
   } : null, workspace.review.data, workspace.review.status === "loading");
   const selectedInterfaceId = exploreInterfaces ? detail.definition : workspace.interfaceId;
-  function showDetail(next: NonNullable<typeof detail>) {
+  function showDetail(next: typeof detail) {
     setDetail(next); onTab("inspector"); setShowInspector(true);
   }
   function selectComponent(id: string | null) {
@@ -289,10 +294,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   }, [storyActive]);
 
   const inspect: Workspace["selectRelationship"] = input => {
-    setDetail(null);
     workspace.selectRelationship(input);
-    onTab("inspector");
-    setShowInspector(true);
+    showDetail(null);
   };
 
   function showMode(next: Workspace["mode"]) {
@@ -369,14 +372,13 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     <RevisionNotice draft={contractDraft} reload={onReloadContract} />
     <main className="studio-main" hidden={storyActive}>
       {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} close={() => setAtlas(false)}
-        selectedId={selection?.id} explore={id => <InspectModule key={id} id={id} workspace={workspace}
-          onInspect={() => { setAtlas(false); setDetail(null); onTab("inspector"); setShowInspector(true); }} />} /> : <>
+        selectedId={selection?.id} explore={inspectModule} /> : <>
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
         onSelectVerification={openVerification} measurementsOpen={measurementsOpen}
         onMeasurementsOpenChange={setMeasurementsOpen}>
         {target ? null : <>
-          <ExploreControls onSurface={item => { setDetail(null); workspace.select(item); onTab("inspector"); setShowInspector(true); }}
+          <ExploreControls inspectModule={inspectModule} onSurface={item => { workspace.select(item); showDetail(null); }}
             onInspect={inspect} onVerify={trigger => openVerification("", trigger)}
             onScenarios={() => story.openLibrary(selection?.id ?? null)} workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas(true)}
             onMap={() => { setDetail(null); setShowInspector(Boolean(selection)); }}

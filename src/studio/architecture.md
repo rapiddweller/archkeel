@@ -52,7 +52,7 @@ Rules for ownership:
 
 - Each component owns the state of its responsibility. Shared semantic state has one authoritative owner.
 - Atlas draws imports, districts and module clusters from one checked snapshot reply. The four views share one local selection and inspector.
-- Application connects engineering questions to existing views. Dependencies uses the Atlas reader. Compare and Tests & docs reuse Search, Source and Relations. The checked story owns the transitions list. Eval alone supplies rule results.
+- Application connects engineering questions to existing views. Dependencies uses the Atlas reader. Hotspots and Atlas open modules in the Explore inspector. The checked story owns the transitions list. Eval alone supplies rule results.
 - Reading state through an authorized public interface is not a violation. The Application reads `story.screen` to pause the Workspace; the Story still owns it.
 - A local request through the Architecture Client must not replace Workspace state. Its reply is dropped when the selection, the scope or the snapshot it was asked for has changed.
 

@@ -13,7 +13,7 @@ import { Planned, Surface } from "./Surface.js";
 import { useOperationEvidence, Source } from "./Source.js";
 import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
-export { InterfaceAccesses, useOperationEvidence, RelationshipReview, Source, Relations };
+export { InterfaceAccesses, useOperationEvidence, RelationshipReview, Source };
 
 export function sourceForLeaf(response: InspectorProps["response"], onDependencies?: () => void) {
   const item = response.scope_chain.at(-1);

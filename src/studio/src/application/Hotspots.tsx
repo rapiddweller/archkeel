@@ -10,7 +10,7 @@ interface Props {
   surface: React.ReactNode;
   onRule(rule: string): void;
   onPair(consumer: string, provider: string): void;
-  onSource(module: string): void;
+  inspectModule(id: string): React.ReactNode;
   onAtlas(): void;
 }
 
@@ -151,7 +151,7 @@ function nameOf(item: HotspotPage["items"][number]) {
   return item.component;
 }
 
-function Evidence({ snapshot, page, index, onRule, onPair, onSource, onAtlas }: Props & {
+function Evidence({ snapshot, page, index, onRule, onPair, inspectModule, onAtlas }: Props & {
   page: HotspotPage; index: number;
 }) {
   if (page.view === "findings") {
@@ -167,7 +167,7 @@ function Evidence({ snapshot, page, index, onRule, onPair, onSource, onAtlas }: 
       {item.id && <code>{item.id}</code>}
       <div className="hotspot-actions">
         <button type="button" className="review-primary" onClick={() => onRule(item.rule)}>Review rule</button>
-        {module && <button type="button" onClick={() => onSource(module)}>Compare source</button>}
+        {module && inspectModule(module)}
       </div>
       {reference ? <Source pageAction={sourceAction} snapshot={snapshot} reference={reference} path={item.path}
         line={line ?? undefined} autoOpen={!matchMedia("(max-width: 800px)").matches} />
@@ -192,7 +192,7 @@ function Evidence({ snapshot, page, index, onRule, onPair, onSource, onAtlas }: 
     <div className="hotspot-actions">
       {"consumer" in item && <button type="button" className="review-primary"
         onClick={() => onPair(item.consumer, item.provider)}>Inspect pair</button>}
-      {"module" in item && <button type="button" onClick={() => onSource(item.module)}>Compare source</button>}
+      {"module" in item && inspectModule(item.module)}
       <button type="button" onClick={onAtlas}>Open Atlas</button>
     </div>
   </>;
