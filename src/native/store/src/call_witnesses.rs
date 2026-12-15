@@ -54,8 +54,8 @@ pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String
             || !symbols.contains(&target.definition_id)
             || !modules.contains(&target.source_root)
             || !envelope
-                .evidence_ids
-                .contains(target.expression_evidence_id.as_str())
+                .evidence
+                .contains_key(target.expression_evidence_id.as_str())
             || !row.evidence_ids.contains(&target.expression_evidence_id)
         {
             return Err("invalid written call target reference".to_owned());

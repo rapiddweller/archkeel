@@ -35,7 +35,7 @@ pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<()
         .flat_map(|written| &written.configurations)
         .flat_map(|configuration| &configuration.sites);
     for site in sites {
-        if !envelope.evidence_ids.contains(site.evidence.as_str()) {
+        if !envelope.evidence.contains_key(site.evidence.as_str()) {
             return Err(format!(
                 "dangling source evidence reference: {}",
                 site.evidence
@@ -206,10 +206,9 @@ impl Pass<'_> {
     /// record (`file:line` of its first evidence), so the user can find both.
     fn duplicate(&self, view: &View<'_>, (section, position): (usize, usize)) -> String {
         let place = |ids: &[EvidenceId]| {
-            let found = ids.first().and_then(|id| {
-                let rows = self.facts.evidence.iter();
-                rows.into_iter().find(|row| row.id == *id)
-            });
+            let found = ids
+                .first()
+                .and_then(|id| self.envelope.evidence.get(id.as_str()));
             found.map_or_else(
                 || "an unknown place".to_owned(),
                 |row| format!("{}:{}", row.file, row.line),
@@ -246,7 +245,7 @@ impl Visitor for Pass<'_> {
         if !view
             .evidence_ids
             .iter()
-            .all(|id| self.envelope.evidence_ids.contains(id.as_str()))
+            .all(|id| self.envelope.evidence.contains_key(id.as_str()))
         {
             return Err("dangling source evidence reference".to_owned());
         }
@@ -363,7 +362,7 @@ pub(crate) fn records(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), Stri
     let mut pass = Pass {
         facts,
         envelope,
-        modules: Modules::of(facts)?,
+        modules: Modules::of(facts, &envelope.evidence)?,
         section: 0,
         position: 0,
         places: HashMap::new(),

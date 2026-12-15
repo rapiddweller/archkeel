@@ -31,7 +31,7 @@ fn in_scope(name: &str, scope: &str) -> bool {
 pub(crate) struct Modules<'a> {
     files: HashMap<&'a str, &'a FileFact>,
     by_path: HashMap<&'a str, &'a str>,
-    evidence: HashMap<&'a str, &'a Evidence>,
+    evidence: &'a HashMap<&'a str, &'a Evidence>,
     /// The files that belong to another module (a Dart part, AD-468): a record of the owner may
     /// cite their evidence (AD-688: the owned file, not the profile, permits it).
     owned: &'a [OwnedFile],
@@ -89,7 +89,10 @@ impl<'a> Modules<'a> {
         }
     }
 
-    pub(crate) fn of(facts: &'a Facts) -> Result<Self, String> {
+    pub(crate) fn of(
+        facts: &'a Facts,
+        evidence: &'a HashMap<&str, &Evidence>,
+    ) -> Result<Self, String> {
         let paths = facts.files.iter().map(|file| file.rel_path.as_str());
         unique(paths, "module path")?;
         Ok(Modules {
@@ -103,11 +106,7 @@ impl<'a> Modules<'a> {
                 .iter()
                 .map(|file| (file.rel_path.as_str(), file.module.as_str()))
                 .collect(),
-            evidence: facts
-                .evidence
-                .iter()
-                .map(|entry| (entry.id.as_str(), entry))
-                .collect(),
+            evidence,
             owned: &facts.owned_files,
         })
     }

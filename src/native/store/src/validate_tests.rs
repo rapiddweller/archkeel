@@ -119,7 +119,17 @@ fn replay_and_typed_ingestion_refuse_conflicting_selector_capabilities_in_either
 #[test]
 fn a_changed_reply_fails_with_the_message_of_the_python_check() {
     type Change = fn(&mut Value);
-    let cases: [(&str, Change); 8] = [
+    let cases: [(&str, Change); 11] = [
+        ("duplicate evidence id", |v| {
+            v["facts"]["evidence"][0]["id"] = json!("");
+            v["facts"]["evidence"][1]["id"] = json!("");
+        }),
+        ("duplicate evidence id", |v| {
+            v["facts"]["evidence"][1]["id"] = v["facts"]["evidence"][0]["id"].clone();
+        }),
+        ("empty evidence id", |v| {
+            v["facts"]["evidence"][0]["id"] = json!("");
+        }),
         ("duplicate source record id", |v| {
             let first = records(v, "imports")[0].clone();
             if let Some(list) = records(v, "imports").as_array_mut() {
