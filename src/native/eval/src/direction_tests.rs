@@ -349,8 +349,7 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check() {
         });
         let reply = archkeel_store::ingest_typed(reply).unwrap();
         let model = crate::tests::derive_model(&own, &reply, shop_settings()).unwrap();
-        let imports: Vec<_> = crate::dependency_match::named_imports(&model, rule).collect();
-        let matches = crate::dependency_match::forbidden(&model, rule, &imports);
+        let matches = crate::dependency_match::named_imports(&model, rule);
         assert_eq!(
             matches.iter().filter(|(_, named)| named.is_none()).count(),
             usize::from(!known)

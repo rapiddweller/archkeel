@@ -22,8 +22,7 @@ use crate::cited::Cited;
 use crate::crossing::{Crossing, Permission, PortQuery};
 use crate::decide::{AccessDecision, AccessVerdict};
 use crate::dependency_match::{
-    forbidden as matching_imports, forbidden_chains, named_imports, peers, target_symbol_observed,
-    unused_dependency_allowances,
+    forbidden_chains, named_imports, peers, target_symbol_observed, unused_dependency_allowances,
 };
 use crate::selection::{dependency_sides, UnusedAllowance};
 use crate::violation::{CycleStep, Layered, Violation};
@@ -44,8 +43,15 @@ pub(crate) fn forbidden(
     rule: &ForbiddenDependency,
     model: &Model,
 ) -> (Vec<Violation>, Vec<Reason>, Vec<UnusedAllowance>) {
-    let names: Vec<_> = named_imports(model, rule).collect();
-    let pairs = matching_imports(model, rule, &names);
+    let mut pairs = named_imports(model, rule);
+    let chains = if *rule.indirect() {
+        forbidden_chains(model, rule)
+    } else {
+        Default::default()
+    };
+    let unused = unused_dependency_allowances(model, rule, &pairs, &chains);
+    let allowed = |source: &str| rule.allowed_sources().iter().any(|a| a.as_text() == source);
+    pairs.retain(|(import, _)| !allowed(import.source_module()));
     let holds = forbidden_holds(model, rule, &pairs);
     let direct = pairs
         .iter()
@@ -53,35 +59,20 @@ pub(crate) fn forbidden(
         .map(|(import, _)| Violation::forbidden(id, import));
     let mut direct = sorted(direct.collect());
     direct.dedup_by(|a, b| a.id() == b.id());
-    let chains = if *rule.indirect() {
-        forbidden_chains(model, rule)
-    } else {
-        Default::default()
-    };
-    let unused = unused_dependency_allowances(model, rule, &names, &chains);
     direct.extend(
         chains
             .iter()
-            .filter(|(source, _)| {
-                !rule
-                    .allowed_sources()
-                    .iter()
-                    .any(|entry| entry.as_text() == **source)
-            })
+            .filter(|(source, _)| !allowed(source))
             .filter_map(|(_, chain)| chained(id, chain)),
     );
     if direct.is_empty() {
         return (direct, holds, unused);
     }
-    let owners: HashMap<_, _> = model
-        .graph()
-        .module_rows()
-        .filter_map(|(id, module)| {
-            let component = model.component_by_id(model.owner(id)?)?;
-            Some((module.name(), component.id().as_text()))
-        })
-        .collect();
-    let owner = |name: &str| owners.get(name).map(|id| (*id).to_owned());
+    let owners = model.module_owners();
+    let owner = |name: &str| {
+        let component = model.component_by_id(*owners.get(name)?)?;
+        Some(component.id().as_text().to_owned())
+    };
     for violation in &mut direct {
         let Violation::Forbidden { cited, chain, .. } = violation else {
             continue;
