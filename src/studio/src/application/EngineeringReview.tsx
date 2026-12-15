@@ -153,6 +153,7 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
     {question && <section className="review-focus" key={question.id} aria-label="Question detail">
       <div className="review-kicker">{question.id} &nbsp; / &nbsp; {question.principles.join(" · ")}</div>
       <h2>{question.title}</h2><p className="review-ask">{question.ask}</p>
+      <p><strong>{question.method}</strong> · Evidence needed: {question.evidence}</p>
       <details className="review-probe"><summary>Try a counterexample</summary><p>{question.probe}</p></details>
       {question.view === "Interfaces" && <>
         {surface && <div className="review-surface">

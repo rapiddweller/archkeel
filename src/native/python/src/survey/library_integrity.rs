@@ -11,7 +11,6 @@ use crate::survey::{binders::Binders, guard::Guard};
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Decorator, ExprContext, Operator};
-use ruff_text_size::Ranged;
 
 impl ClassWrites {
     pub(in crate::survey) fn scan<'a>(
@@ -69,24 +68,6 @@ impl ClassWrites {
     }
 }
 
-impl super::Walk<'_> {
-    pub(super) fn store(&mut self, receiver: &Expr, name: &str) {
-        self.writes.receivers.escaped.visit_expr(receiver);
-        if !name.starts_with("__") || !name.ends_with("__") {
-            return;
-        }
-        // A sole plain local class cannot be an imported metaclass or factory.
-        let local = self.module.is_some_and(|(module, binders)| {
-            let Expr::Name(n) = receiver else { return false };
-            binders.count(&n.id) == Some(1) && module.tree.body.iter().any(|stmt| {
-                matches!(stmt, Stmt::ClassDef(c) if c.name.id==n.id && c.end()<=receiver.start()
-                    && c.decorator_list.is_empty() && c.arguments.is_none() && c.type_params.is_none())
-            })
-        });
-        self.writes.library_complete &= local;
-    }
-}
-
 struct Uses<'a> {
     receivers: &'a mut Receivers,
     binders: &'a Binders,
@@ -94,27 +75,10 @@ struct Uses<'a> {
     guard: &'a Guard,
 }
 
-// A type check passes its subject to the target's metaclass hooks.
-// A shadowed callee or argument expansion has no privileged operand.
-pub(super) fn type_check<'a>(
-    call: &'a ruff_python_ast::ExprCall,
-    binders: &Binders,
-) -> Option<(&'a Expr, &'a Expr)> {
-    let [subject, target] = call.arguments.args.as_ref() else {
-        return None;
-    };
-    (call.arguments.keywords.is_empty()
-        && !matches!(subject, Expr::Starred(_))
-        && !matches!(target, Expr::Starred(_))
-        && matches!(call.func.as_ref(), Expr::Name(n)
-            if matches!(n.id.as_str(), "isinstance" | "issubclass") && binders.builtin_visible(&n.id)))
-        .then_some((subject, target))
-}
-
 impl<'a> Uses<'a> {
     fn call(&mut self, call: &'a ruff_python_ast::ExprCall) {
         self.operand(&call.func);
-        if let Some((subject, target)) = type_check(call, self.binders) {
+        if let Some((subject, target)) = aliases::type_check(call, self.binders) {
             self.visit_expr(subject);
             self.operand(target);
         } else {

@@ -109,3 +109,25 @@ fn returning_an_instance_does_not_expose_the_class_but_a_projection_can() {
         assert_eq!(found.mutates("Page"), exposed, "{body}");
     }
 }
+
+#[test]
+fn a_written_owner_does_not_prove_a_stable_inventory() {
+    for (body, written) in [
+        ("Local.read = Page.read", true),
+        ("page = Page(); save(page)", true),
+        ("alias = Page; save(alias)", false),
+        ("alias = Page; alias.read = other", false),
+        ("page = Page(); save(page.__class__)", false),
+        ("page = make(); save(page.__class__)", false),
+    ] {
+        let module = crate::test_module(&format!("def make(): return Page()\n{body}"), 12);
+        let mut writes = ClassWrites::default();
+        writes.add_module(
+            &module.tree,
+            Some((&module, &super::Binders::of(&module.tree))),
+        );
+        writes.receivers.propagate();
+        assert_eq!(writes.written_owner("Page"), written, "{body}");
+        assert!(!writes.stable_owner("Page"), "{body}");
+    }
+}

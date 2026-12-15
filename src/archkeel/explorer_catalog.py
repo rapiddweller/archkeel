@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: MIT
 """Guide Studio and MCP to the same evidence for each engineering question."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import StrEnum
 
 from .explorer_filters import number_arg, text_arg
-from .explorer_finding import cursor_scope, parse_cursor
-from .explorer_pages import bounded
+from .explorer_pages import bounded, cursor_scope, parse_cursor
 from .explorer_source import Row
 
 _TOOLS = {
@@ -20,6 +20,13 @@ _TOOLS = {
 }
 
 
+class _Method(StrEnum):
+    CHECK = "Deterministic check"
+    INPUT = "Additional evidence"
+    SIGNAL = "Measurement"
+    REVIEW = "Review"
+
+
 @dataclass(frozen=True)
 class _Question:
     id: str
@@ -29,6 +36,8 @@ class _Question:
     ask: str
     probe: str
     kinds: tuple[str, ...] = ()
+    method: _Method = field(kw_only=True)
+    evidence: str = field(kw_only=True)
 
 
 _QUESTIONS = (
@@ -39,6 +48,8 @@ _QUESTIONS = (
         ("YAGNI",),
         "Which callers still use the old path?",
         "Check external clients and migrations before you remove it.",
+        method=_Method.INPUT,
+        evidence="Callers of both paths and a list of supported entry points.",
     ),
     _Question(
         "Q02",
@@ -47,6 +58,8 @@ _QUESTIONS = (
         ("SPOT", "DRY"),
         "Who owns the decision that both sites make?",
         "Try the same boundary value at both sites. Check whether their policies should agree.",
+        method=_Method.REVIEW,
+        evidence="Both decision sites and the policy that each owner must enforce.",
     ),
     _Question(
         "Q03",
@@ -55,6 +68,8 @@ _QUESTIONS = (
         ("Integrity",),
         "What replaces missing evidence?",
         "Remove a required input. Can a default still produce an apparent success?",
+        method=_Method.INPUT,
+        evidence="Required inputs and the observed result when one is absent.",
     ),
     _Question(
         "Q04",
@@ -63,6 +78,8 @@ _QUESTIONS = (
         ("KISS", "YAGNI"),
         "Which consumer needs this abstraction?",
         "Trace a direct call. Which validation, translation or isolation would disappear?",
+        method=_Method.REVIEW,
+        evidence="Current consumers and the guarantees of the abstraction.",
     ),
     _Question(
         "Q05",
@@ -71,6 +88,8 @@ _QUESTIONS = (
         ("KISS",),
         "Which step only forwards arguments?",
         "Check for an actual policy or trust boundary before removing a step.",
+        method=_Method.REVIEW,
+        evidence="Inputs, outputs and side effects at each step.",
     ),
     _Question(
         "Q06",
@@ -80,6 +99,8 @@ _QUESTIONS = (
         "Which definitions lack an observed user?",
         "Check external entry points, callbacks and scan coverage.",
         ("unused_public",),
+        method=_Method.SIGNAL,
+        evidence="Definitions and incoming references within the scanned scope.",
     ),
     _Question(
         "Q07",
@@ -88,6 +109,8 @@ _QUESTIONS = (
         ("YAGNI",),
         "Does this operation ignore its inputs?",
         "Find two inputs that require different results. Exclude intentional test doubles.",
+        method=_Method.INPUT,
+        evidence="Expected and actual outputs for distinct inputs.",
     ),
     _Question(
         "Q08",
@@ -96,6 +119,8 @@ _QUESTIONS = (
         ("SPOT", "DRY"),
         "Which fields describe the same fact?",
         "Change one field. Does another owner need to repeat the change?",
+        method=_Method.REVIEW,
+        evidence="Field meanings, writers and serialization boundaries.",
     ),
     _Question(
         "Q09",
@@ -105,6 +130,8 @@ _QUESTIONS = (
         "Does the consumer use a public operation or reach into an implementation?",
         "Check a permitted type transfer against a read of one of its members.",
         ("complete_requires", "interface_boundary", "forbidden_dependency", "sibling_isolation"),
+        method=_Method.CHECK,
+        evidence="Resolved accesses, provider publications and explicit grants.",
     ),
     _Question(
         "Q10",
@@ -114,6 +141,8 @@ _QUESTIONS = (
         "Who needs each published operation?",
         "Check supported external clients before narrowing the port.",
         ("unused_public",),
+        method=_Method.SIGNAL,
+        evidence="Published operations and observed consumers per operation.",
     ),
     _Question(
         "Q11",
@@ -123,6 +152,8 @@ _QUESTIONS = (
         "Which signature loses information?",
         "A matching signature can accept an opaque value. Inspect the declared type and its use.",
         ("signature_conformity", "forbidden_construct"),
+        method=_Method.CHECK,
+        evidence="Resolved signatures and the configured type restrictions.",
     ),
     _Question(
         "Q12",
@@ -131,6 +162,8 @@ _QUESTIONS = (
         ("Type safety", "KISS"),
         "Which parameters travel together?",
         "Compare real calls. A long signature alone does not justify a new type.",
+        method=_Method.SIGNAL,
+        evidence="Parameter counts and argument groups at independent call sites.",
     ),
     _Question(
         "Q13",
@@ -139,6 +172,8 @@ _QUESTIONS = (
         ("KISS", "YAGNI"),
         "Where does a caller repeat a check?",
         "Check whether untrusted data enters between the two checks.",
+        method=_Method.REVIEW,
+        evidence="Validation sites and input changes between them.",
     ),
     _Question(
         "Q14",
@@ -147,6 +182,8 @@ _QUESTIONS = (
         ("SoC", "Integrity"),
         "Which events change the allowed states?",
         "Try to reach a contradictory pair of flags. Verify the transition with a test.",
+        method=_Method.INPUT,
+        evidence="Allowed transitions and recorded before and after states.",
     ),
     _Question(
         "Q15",
@@ -156,6 +193,8 @@ _QUESTIONS = (
         "Who owns this module and who makes the decision?",
         "Even a module with one owner can implement another component’s policy.",
         ("complete_assignment",),
+        method=_Method.REVIEW,
+        evidence="Contract assignments, responsibilities and decision sites.",
     ),
     _Question(
         "Q16",
@@ -165,6 +204,8 @@ _QUESTIONS = (
         "Which dependency closes the cycle?",
         "Follow each directed edge back to its starting point. Check the source of each hop.",
         ("no_component_cycles",),
+        method=_Method.CHECK,
+        evidence="Directed imports and coverage at the configured module or component level.",
     ),
     _Question(
         "Q17",
@@ -173,6 +214,8 @@ _QUESTIONS = (
         ("DRY",),
         "Which step processes the same input again?",
         "Check input revision and execution count. Two call sites may run on different paths.",
+        method=_Method.INPUT,
+        evidence="Call counts per input digest and cache hits for one run.",
     ),
     _Question(
         "Q18",
@@ -181,6 +224,8 @@ _QUESTIONS = (
         ("KISS",),
         "What work grows with the input?",
         "Double the input and measure time and call count. A static edge has no duration.",
+        method=_Method.SIGNAL,
+        evidence="Phase timings, memory peaks and input sizes for comparable runs.",
     ),
     _Question(
         "Q19",
@@ -195,6 +240,8 @@ _QUESTIONS = (
             "complete_external_scope",
             "layer_order",
         ),
+        method=_Method.SIGNAL,
+        evidence="Granted operations and measured uses for the same consumer.",
     ),
     _Question(
         "Q20",
@@ -203,6 +250,8 @@ _QUESTIONS = (
         ("Integrity",),
         "What evidence is missing or cut?",
         "Compare delivered and total rows. Check coverage even when there are no findings.",
+        method=_Method.INPUT,
+        evidence="Expected scope, delivered rows, totals, truncation and gaps.",
     ),
     _Question(
         "Q21",
@@ -211,6 +260,8 @@ _QUESTIONS = (
         ("Integrity", "SPOT"),
         "Can a reviewer follow the exact finding to source?",
         "Select two findings on one edge and compare their IDs, snapshot and locations.",
+        method=_Method.INPUT,
+        evidence="Original findings and returned source references on one snapshot.",
     ),
     _Question(
         "Q22",
@@ -219,6 +270,8 @@ _QUESTIONS = (
         ("SoC", "KISS"),
         "Which responsibility moved?",
         "Compare owners and callers before and after the split. File count alone gives no answer.",
+        method=_Method.REVIEW,
+        evidence="Both revisions and the responsibility of each changed module.",
     ),
     _Question(
         "Q23",
@@ -227,6 +280,8 @@ _QUESTIONS = (
         ("Integrity",),
         "Which test detects the wrong behavior?",
         "Change the decision and check which assertion fails. A reference alone proves no outcome.",
+        method=_Method.INPUT,
+        evidence="A passing control and a failing test for a specific defect.",
     ),
     _Question(
         "Q24",
@@ -235,6 +290,8 @@ _QUESTIONS = (
         ("SPOT", "Integrity"),
         "Does the documented example match a real caller?",
         "Run the example on the same revision. Compare the arguments, output and error path.",
+        method=_Method.INPUT,
+        evidence="A versioned example and its actual execution result.",
     ),
 )
 
@@ -280,6 +337,8 @@ def read_catalog(args: Row, snapshot: str) -> Row:
                     "view": row.view,
                     "ask": row.ask,
                     "probe": row.probe,
+                    "method": row.method.value,
+                    "evidence": row.evidence,
                     "principles": list(row.principles),
                     "kinds": list(row.kinds),
                     "tools": [*_TOOLS[row.view], *(("rules",) if row.kinds else ())],

@@ -87,6 +87,21 @@ def test_the_clean_system_holds_only_what_the_instrument_cannot_decide(release_c
         **WINDOW,
     }
     _the_own_state_window(frame)
+    summary = [
+        item
+        for item in frame["verification"]["access_conformance"]["items"]
+        if any(
+            frame["locations"][ev]["path"] == "shop/app/orders.py"
+            and frame["locations"][ev]["line"] == 33
+            for ev in item["evidence"]
+        )
+    ]
+    assert {item["observed_binding"] for item in summary} == {
+        "shop.store.repository:OrderRepository",
+        "shop.store.repository:OrderRepository.load",
+        "shop.model.entities:Order.total",
+    }
+    assert all(item["verdict"] == "covered" for item in summary)
     assert frame["unknown_kinds"]["S8-CONFORMITY"] == "undecided"
     assert any(h["kind"] == "signature.unmeasured" for h in frame["rule_holds"]["S8-CONFORMITY"])
     assert "model.Line" in frame["explained"]["S8-CONFORMITY"]

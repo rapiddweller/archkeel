@@ -7,6 +7,16 @@
 /// The first words of each refusal; the shell counts them.
 const REFUSED: &str = "collect";
 
+/// One project whose manifest or producer could not supply observations.
+pub struct ProjectFailure {
+    /// Stable scope label in the inventory.
+    pub id: String,
+    /// Repository-relative source of the project settings.
+    pub manifest: String,
+    /// Original project diagnostic.
+    pub reason: String,
+}
+
 /// A part that the in-process path cannot run, by name.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Refusal {

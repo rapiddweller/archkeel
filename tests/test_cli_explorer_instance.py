@@ -217,7 +217,7 @@ def test_an_explicit_port_studio_leaves_the_default_record_intact(
             tmp_path / "core",
             snapshot,
             tmp_path / "snapshot.sqlite3",
-            lambda _lease: (tmp_path / "snapshot.sqlite3", snapshot),
+            lambda _lease, _startup: (tmp_path / "snapshot.sqlite3", snapshot),
         )
         assert seen == [None]  # no token: the forced server has no shutdown endpoint
         assert core_explorer_instance._record_path(root, shape).read_text() == before

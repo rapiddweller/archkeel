@@ -320,7 +320,8 @@ def read_discovery(
 ) -> Mapping[str, object]:
     """Read a Discovery response without creating an architecture verdict."""
     if exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP) or not stdout:
-        raise CoreExecutionError(f"the core exits with {exit_code}")
+        scope = f"Discovery in {request['root']}" if "root" in request else "Discovery"
+        raise CoreExecutionError(exit_code, scope)
     frame, _ = _document(stdout, True)
     if frame.get("mode") != "discovery":
         raise CoreError("the core frame mode differs from the request")
@@ -381,8 +382,7 @@ def read_frame(
         exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP)
         or (exit_code == CoreExit.NAMES_A_GAP and not stdout)
     ):
-        signal = f" (signal {-exit_code})" if exit_code < 0 else ""
-        raise CoreExecutionError(f"the core exits with {exit_code}{signal}")
+        raise CoreExecutionError(exit_code, "Verification")
     frame, _ = _document(stdout, scan)
     if scan and request is not None and frame.get("mode") != request.get("mode"):
         raise CoreError("the core frame mode differs from the request")

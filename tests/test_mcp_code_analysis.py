@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from mcp_support import PYTHON_LOGIC, client_for, python_project
+from mcp_support import PYTHON_LOGIC, client_for, python_project, wait_for_snapshot
 from rustc_dev_support import use_worker_facts_cache
 
 from archkeel.cli import core_explorer
@@ -29,9 +29,7 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
 
     async def drive() -> None:
         async with client_for(root, tmp_path / "cache", "--discovery") as client:
-            info = (
-                await client.call_tool("session_info", {"expected_root": str(root)})
-            ).structured_content
+            info = await wait_for_snapshot(client, root)
             assert info["worktree_match"] is True
             assert {"code_search", "code_source", "call_paths", "change_impact"} <= set(
                 info["available_tools"]
@@ -327,6 +325,10 @@ def test_hook():
 
     async def drive() -> None:
         async with client_for(root, tmp_path / "cache", "--code") as client:
+            info = (await client.call_tool("session_info", {})).structured_content
+            assert info["session_mode"] == "code" and "scan_state" not in info
+            assert info["capabilities"]["code_analysis"] is True
+            assert info["capabilities"]["verification_queries"] is False
             search = (
                 await client.call_tool("code_search", {"text": "Base.run"})
             ).structured_content

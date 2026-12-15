@@ -13,7 +13,7 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, TypeVar
 
 from .cli.core_binary import installed_version, locate_core
 from .cli.core_binding import ProjectRoot
@@ -46,6 +46,8 @@ from .explorer_stories import story_template as template
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
+    from fastmcp.tools import ToolResult
+    from mcp_types import CallToolRequestParams as Request
 
 
 def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
@@ -267,11 +269,11 @@ def _verdict_tools(
     def rescan() -> Row:
         return _rescan_call(active, root, fingerprint)
 
-    rescan.__doc__ = _freshness_reason(active.mode, active.can_rescan())[1]
+    rescan.__doc__ = _freshness_reason(active.mode, active.has_rescan_recipe())[1]
     readings = (verdict, verify, findings, unknowns, windows, rules, proposals, verification)
     for operation in (*readings, engineering_review, relationship_review, rescan):
         server.tool(operation)
-    if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.can_rescan():
+    if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.has_rescan_recipe():
         server.tool(active.comparison)
     server.tool(rule_catalog)
 
@@ -412,19 +414,22 @@ def main() -> None:
 
             try:
                 active, root, fingerprint = _live_session(
-                    root, session.config, session.system, lease, discovery=session.discovery
+                    root,
+                    session.config,
+                    session.system,
+                    lease,
+                    discovery=session.discovery,
+                    background=True,
                 )
             except (CoreError, OSError, ValueError) as error:
                 print(json.dumps({"error": str(error)}), file=sys.stderr)
                 raise SystemExit(2) from error
-        if active is not None:
+        if active is not None and (session.target or session.snapshot is not None):
             lease.enter_context(open_snapshot(active.current()[0]))
             query(active.current()[0], root, "overview", {"limit": 1})
-        server = FastMCP("ArchKeel Explorer", version=installed_version())
-        from typing import TypeVar
-
         from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
+        server = FastMCP("ArchKeel Explorer", version=installed_version())
         connection: Connection | None = None
 
         def record(before: str, after: str, edit: Row) -> None:
@@ -432,7 +437,7 @@ def main() -> None:
                 connection.applied(before, after, edit)
 
         async def session_info(expected_root: str = "") -> Row:
-            """Inspect MCP server version, Core binary identity, session mode, and diagnostics."""
+            """Check the worktree and capabilities. Wait for scan_state=ready for snapshot tools."""
             names = [tool.name for tool in await server.list_tools()]
             return await asyncio.to_thread(
                 session_diagnostics,
@@ -448,7 +453,7 @@ def main() -> None:
         Message = TypeVar("Message")
         Result = TypeVar("Result")
 
-        class Presence(Middleware):
+        class SessionMiddleware(Middleware):
             async def on_message(
                 self, context: MiddlewareContext[Message], call_next: CallNext[Message, Result]
             ) -> Result:
@@ -461,16 +466,22 @@ def main() -> None:
                     connection = lease.enter_context(Connection(root, client).lease())
                 return await call_next(context)
 
-        server.add_middleware(Presence())
+            async def on_call_tool(
+                self, context: MiddlewareContext[Request], call_next: CallNext[Request, ToolResult]
+            ) -> ToolResult:
+                if active is not None and context.message.name != session_info.__name__:
+                    if reason := active.unavailable():
+                        from fastmcp.exceptions import ToolError
+
+                        raise ToolError(reason["message"])
+                return await call_next(context)
+
+        server.add_middleware(SessionMiddleware())
         binary = active.binary if active is not None else locate_core()
         if binary is not None and not session.target and session.snapshot is None:
+            project = ProjectRoot.of(root, session.config)
             code = open_code_tools(
-                ProjectRoot.of(root, session.config),
-                binary,
-                session.system,
-                dependency,
-                lease,
-                compare_root=peer,
+                project, binary, session.system, dependency, lease, compare_root=peer
             )
             for operation in code.operations():
                 server.tool(operation)

@@ -27,14 +27,12 @@ use crate::rules::CoreInputs;
 mod collection_frame;
 #[path = "frame_parts.rs"]
 mod frame_parts;
-pub(crate) use collection_frame::discovered;
+pub(crate) use collection_frame::{discovered, Answered, Frame};
 #[cfg(test)]
-pub(crate) use collection_frame::{Discovered, ScopedCoverage};
+pub(crate) use collection_frame::{Discovered, ScopedCoverage, StoppedScan};
 #[cfg(test)]
-pub(crate) use frame_parts::{
-    typed_rows, Parts as FrameParts, StoppedScan, CODE_DIGEST, COMPLETED,
-};
-pub(crate) use frame_parts::{Answered, Collect, Frame, Phases, RunMode, RunStop, StopKind};
+pub(crate) use frame_parts::{typed_rows, Parts as FrameParts, CODE_DIGEST, COMPLETED};
+pub(crate) use frame_parts::{Collect, Phases, RunMode, RunStop, StopKind};
 use frame_parts::{ContractCheck, Parts, ReplyCheck, SelfTest, UnsupportedParts, ENGINE};
 #[cfg(any(test, feature = "harness"))]
 #[path = "base.rs"]

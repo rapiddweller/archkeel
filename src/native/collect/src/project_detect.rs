@@ -8,16 +8,14 @@
 //! use the same detectors. Only Discovery may admit independent scopes in one directory.
 
 use crate::config_scope::DeclaredScan;
-use crate::refusal::{refused, Refusal};
+use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
 use crate::repository::{self, Root};
 
-trait ProjectFiles {
-    fn root_name(&self) -> Option<&str>;
-    fn read_file(&self, path: &str) -> Result<Option<Vec<u8>>, Refusal>;
-    fn is_file(&self, path: &str) -> Result<bool, Refusal>;
-    fn is_dir(&self, path: &str) -> Result<bool, Refusal>;
-    fn child_names(&self, dir: &str) -> Result<Vec<String>, Refusal>;
-}
+mod layouts;
+use layouts::{
+    detect_dart, detect_python, detect_rust, detect_typescript, join_rel, DetectedProject,
+    ProjectFiles, Purpose, IGNORED_DIRS,
+};
 
 fn entry_type(root: &Root, path: &str) -> Result<Option<std::fs::FileType>, Refusal> {
     match root.contained(path) {
@@ -93,18 +91,6 @@ where
             .map(|entry| entry.rsplit('/').next().unwrap_or(&entry).to_owned())
             .collect())
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Purpose {
-    Standalone,
-    Discovery,
-}
-
-struct DetectedProject {
-    manifest: String,
-    scan: DeclaredScan,
-    owned_roots: Vec<String>,
 }
 
 /// Detect whether `base_dir` holds a single unambiguous standalone project manifest and return
@@ -218,7 +204,7 @@ fn probe_directory(
             match (detector.probe)(fs, dir, &path, purpose) {
                 Ok(Some(project)) => found.push(project),
                 Ok(None) => {}
-                Err(error) if error.kind == crate::RefusalKind::Project => on_failure(path, error)?,
+                Err(error) if error.kind == RefusalKind::Project => on_failure(path, error)?,
                 Err(error) => return Err(error),
             }
             break;
@@ -226,55 +212,6 @@ fn probe_directory(
     }
     Ok(found)
 }
-
-pub(super) fn join_rel(base_dir: &str, child: &str) -> String {
-    if base_dir.is_empty() || base_dir == "." {
-        child.to_owned()
-    } else {
-        format!("{base_dir}/{child}")
-    }
-}
-
-fn dir_or_dot(base_dir: &str) -> String {
-    if base_dir.is_empty() {
-        ".".to_owned()
-    } else {
-        base_dir.to_owned()
-    }
-}
-
-fn fallback_namespace(root_name: Option<&str>, base_dir: &str) -> String {
-    let raw = if base_dir.is_empty() || base_dir == "." {
-        root_name.unwrap_or("app")
-    } else {
-        base_dir.rsplit('/').next().unwrap_or("app")
-    };
-    sanitize_identifier(raw)
-}
-
-fn sanitize_identifier(raw: &str) -> String {
-    let trimmed = raw.rsplit('/').next().unwrap_or(raw);
-    let mut out = String::with_capacity(trimmed.len());
-    for ch in trimmed.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' {
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push('_');
-        }
-    }
-    let trimmed = out.trim_matches('_');
-    if trimmed.is_empty() {
-        return "app".to_owned();
-    }
-    if trimmed.as_bytes()[0].is_ascii_digit() {
-        format!("_{trimmed}")
-    } else {
-        trimmed.to_owned()
-    }
-}
-
-mod layouts;
-use layouts::{detect_dart, detect_python, detect_rust, detect_typescript, IGNORED_DIRS};
 
 #[cfg(all(test, unix))]
 #[test]
@@ -296,7 +233,7 @@ fn discovery_refuses_unreadable_inputs_but_allows_absent_manifests() {
 /// Candidate directories come from Git. The same detector owns each manifest decision.
 pub(super) fn discovery_projects(
     root: &Root,
-    failures: &mut Vec<crate::ProjectFailure>,
+    failures: &mut Vec<ProjectFailure>,
 ) -> Result<Vec<(String, String, DeclaredScan)>, Refusal> {
     let paths: Vec<_> = DETECTORS
         .iter()
@@ -325,7 +262,7 @@ pub(super) fn discovery_projects(
     let mut projects = Vec::new();
     for dir in dirs {
         for project in probe_directory(root, dir, Purpose::Discovery, |manifest, error| {
-            failures.push(crate::ProjectFailure {
+            failures.push(ProjectFailure {
                 id: manifest.clone(),
                 manifest,
                 reason: error.reason,

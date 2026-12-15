@@ -21,8 +21,8 @@ from .explorer_filters import (
     require_window_cursor,
     text_arg,
 )
-from .explorer_finding import cursor_scope, located_finding, parse_cursor, with_source_references
-from .explorer_pages import ANSWER_BYTES, bounded, fit_page
+from .explorer_finding import located_finding, with_source_references
+from .explorer_pages import ANSWER_BYTES, bounded, cursor_scope, fit_page, parse_cursor
 from .explorer_projections import SnapshotProjections
 from .explorer_records import _records, has_table, record_object
 from .explorer_source import Row

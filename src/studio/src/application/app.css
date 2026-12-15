@@ -1,5 +1,23 @@
 #studio-app { min-width: 0; }
-.studio-start { min-height: 100dvh; max-width: none; background: var(--surface-0); color: var(--ink); }
+.studio-start {
+  min-height: 100dvh; max-width: none; background: var(--surface-0); color: var(--ink);
+  font: 14px/1.5 var(--font-sans); overflow: auto;
+}
+.studio-start .studio-top { background: var(--surface-1); border-color: var(--line); }
+.studio-start section {
+  width: min(460px, 90vw); margin: clamp(24px, 15vh, 160px) auto; padding: 26px;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px;
+  overflow-wrap: anywhere; box-sizing: border-box;
+}
+.studio-start h1 { margin: 0 0 20px; font-size: 21px; }
+.startup-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.studio-start progress { width: 100%; height: 8px; margin: 12px 0; accent-color: var(--accent); }
+.studio-start ol { list-style: none; padding: 0; }
+.studio-start li { display: flex; align-items: center; gap: 12px; margin: 12px 0; color: var(--ink-muted); }
+.studio-start li span { width: 24px; line-height: 24px; text-align: center; border-radius: 50%; background: var(--surface-2); }
+.studio-start [aria-current=step] { color: var(--accent-text); font-weight: 600; }
+.studio-start [role=timer] { font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+.studio-start p[role=alert] { white-space: pre-wrap; }
 .studio-shell {
   --studio-bg: var(--surface-0);
   --studio-panel: var(--surface-1);

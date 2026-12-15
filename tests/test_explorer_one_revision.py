@@ -106,20 +106,38 @@ def test_an_mcp_edit_is_seen_by_studio_which_reloads_the_same_revision_and_overw
         tools = _mcp(scan.root)
         with studio_editor(scan, release_core, tmp_path / "profile") as editor:
             loaded = tools["contract_revision"]()["revision"]
+            revision = "document.getElementById('ce-revision').dataset.revision"
+            assert editor.page.evaluate(revision) == loaded
+            # Live refresh applies a clean tree automatically. A local edit requires review.
+            editor.fill("ce-component", "b")
+            editor.fill("ce-resp-text", "Unsaved in Studio.")
+            editor.press("ce-resp-add")
+            assert "1 pending edit." in editor.pending()
             edit = {"op": "add_responsibility", "component": "b", "text": "Written by MCP."}
             done = tools["contract_edit"](loaded, edit)
             assert done["outcome"] == "applied"
-            # Focus immediately checks the revision on disk and announces it without replacing the
-            # loaded tree.
+            disk = tools["contract_revision"]()["revision"]
+            assert disk == done["revision"] != loaded
             editor.page.evaluate("window.dispatchEvent(new Event('focus'))")
             editor.wait("document.getElementById('ce-changed') !== null")
-            assert done["revision"][:12] in editor.text("ce-changed")
+            assert disk[:12] in editor.text("ce-changed")
+            assert editor.page.evaluate(revision) == loaded
             assert loaded[:12] in editor.text("ce-revision")
+            assert "Written by MCP." not in editor.text("ce-responsibilities")
             editor.press("ce-reload-changed")
+            editor.wait("document.getElementById('review-accept') !== null")
+            assert editor.page.evaluate(revision) == loaded
+            assert "Unsaved in Studio." in editor.page.evaluate(
+                "document.querySelector('.design-review').innerText"
+            )
+            editor.press("review-accept")
             editor.wait("document.getElementById('ce-changed') === null")
-            assert done["revision"][:12] in editor.text("ce-revision")
+            assert editor.page.evaluate(revision) == disk
+            assert disk[:12] in editor.text("ce-revision")
+            assert "1 pending edit." in editor.pending()
             editor.fill("ce-component", "b")
             assert "Written by MCP." in editor.text("ce-responsibilities")
+            assert tools["contract_revision"]()["revision"] == disk
             assert git_diff_files(scan.root) == [B]
 
 

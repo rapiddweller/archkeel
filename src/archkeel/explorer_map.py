@@ -138,6 +138,7 @@ def _projection(
 ) -> tuple[str, tuple[str, str]]:
     # A more specific card owns its subtree, even when an ancestor also has a card.
     # Bridge `module:` owners to `module@` twins created per Explorer part so calls roll up.
+    # Keep seed membership uncorrelated so SQLite builds the lookup once per branch.
     sql = (
         """
         WITH RECURSIVE seeds(visible,id) AS MATERIALIZED (
@@ -149,11 +150,11 @@ def _projection(
             UNION
             SELECT descendants.visible,element.id FROM descendants
             JOIN element ON element.parent=descendants.id
-            WHERE NOT EXISTS (SELECT 1 FROM seeds WHERE seeds.id=element.id)
+            WHERE element.id NOT IN (SELECT id FROM seeds WHERE id IS NOT NULL)
             UNION
             SELECT descendants.visible,twin_map.twin_id FROM descendants
             JOIN twin_map ON twin_map.src_id=descendants.id
-            WHERE NOT EXISTS (SELECT 1 FROM seeds WHERE seeds.id=twin_map.twin_id)
+            WHERE twin_map.twin_id NOT IN (SELECT id FROM seeds WHERE id IS NOT NULL)
         ), owners(visible,id) AS MATERIALIZED (
             SELECT visible,id FROM descendants
             UNION SELECT id,id FROM element WHERE id=?

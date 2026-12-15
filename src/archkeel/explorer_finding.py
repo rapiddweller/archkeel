@@ -9,7 +9,6 @@ same Core finding evidence and snapshot links.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
 from collections.abc import Iterable, Mapping
@@ -428,25 +427,6 @@ _HEX = frozenset("0123456789abcdef")
 def is_sha256_text(value: object) -> bool:
     """Check whether the value is a SHA-256 digest in hexadecimal."""
     return isinstance(value, str) and len(value) == 64 and all(ch in _HEX for ch in value)
-
-
-def cursor_scope(snapshot: str, *parts: object) -> str:
-    """Build the cursor scope for a snapshot and query."""
-    payload = json.dumps([snapshot, *parts], separators=(",", ":")).encode()
-    return hashlib.sha256(payload).hexdigest()[:16]
-
-
-def parse_cursor(cursor: str, scope: str, total: int, label: str) -> int:
-    """Read an offset from a cursor for the expected scope."""
-    if not cursor:
-        return 0
-    head, sep, tail = cursor.partition(":")
-    if sep != ":" or head != scope or not tail.isascii() or not tail.isdecimal():
-        raise ValueError(f"stale or invalid {label} cursor for this snapshot and scope")
-    offset = int(tail)
-    if offset >= total:
-        raise ValueError(f"stale or invalid {label} cursor for this snapshot and scope")
-    return offset
 
 
 def _obs_binding_matches(observed: str | None, pattern: str) -> bool:

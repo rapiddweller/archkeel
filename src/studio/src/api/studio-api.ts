@@ -26,16 +26,31 @@ export interface Page<T> {
   snapshot?: string;
 }
 
+export type ScanProgress = { project: string; stages: string[]; current: number; elapsed: number };
+
 async function request(
   operation: string, args: Record<string, string | number | null | undefined> = {},
+  progress?: (value: ScanProgress) => void, signal?: AbortSignal,
 ): Promise<unknown> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(args)) {
     if (value != null) query.set(key, String(value));
   }
-  const response = await fetch("/api/v1/" + operation + "?" + query);
-  if (!response.ok) throw new Error(await response.text());
-  return response.json();
+  const url = "/api/v1/" + operation + "?" + query;
+  for (;;) {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(await response.text());
+    if (response.status !== 202) return response.json();
+    const value: unknown = await response.json();
+    if (!progress || !isRecord(value) || typeof value.project !== "string" ||
+        !isStringList(value.stages) || !isCount(value.current) || value.current >= value.stages.length ||
+        !isCount(value.elapsed)) {
+      throw new Error("Invalid scan progress.");
+    }
+    progress({ project: value.project, stages: value.stages, current: value.current, elapsed: value.elapsed });
+    await new Promise(resolve => setTimeout(resolve, 750));
+    signal?.throwIfAborted();
+  }
 }
 
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
@@ -90,8 +105,14 @@ export async function fetchAtlas(snapshot: string): Promise<AtlasData> {
   }
   return data;
 }
-export async function fetchArtifact(): Promise<StudioArtifact> {
-  const value = await request("overview", { limit: 1 });
+export async function fetchArtifact(
+  progress?: (value: ScanProgress) => void, signal?: AbortSignal, retry = false,
+): Promise<StudioArtifact> {
+  if (retry) {
+    const response = await fetch("/api/v1/startup/retry", { method: "POST", signal });
+    if (!response.ok) throw new Error(await response.text());
+  }
+  const value = await request("overview", { limit: 1 }, progress, signal);
   if (!isRecord(value)) throw new Error("Invalid overview reply.");
   if (!("artifact" in value)) {
     if (!isLegacyOverview(value)) throw new Error("Invalid overview reply.");

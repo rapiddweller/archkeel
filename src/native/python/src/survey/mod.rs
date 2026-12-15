@@ -481,18 +481,13 @@ fn declarations<'a>(
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
     let mut sites = declared::found::Sites::default();
     for item in &found {
-        let more = declared::site_records(
+        sites.extend(declared::site_records(
             (&modules[item.index], &binders[item.index]),
             item,
             &context,
             !written.contains(&modules[item.index].name),
             evidence,
-        );
-        sites.calls.extend(more.calls);
-        sites.references.extend(more.references);
-        sites.dead.extend(more.dead);
-        sites.direct.extend(more.direct);
-        sites.launches.extend(more.launches);
+        ));
     }
     let records = found.into_iter().flat_map(|item| item.records).collect();
     Symbols {

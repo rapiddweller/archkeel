@@ -8,6 +8,7 @@ use super::{
     built, config_resolve, finish_prepared, project_detect, refused, repository, test_features,
     Duration, Identity, LanguagePrepared, PhaseClock, PrepareError, Refusal, Scanned, TomlSource,
 };
+use crate::refusal::ProjectFailure;
 use std::collections::{BTreeMap, BTreeSet};
 
 struct Project {
@@ -20,16 +21,6 @@ struct Project {
 pub struct DiscoveryPlan {
     projects: Vec<Project>,
     failures: Vec<ProjectFailure>,
-}
-
-/// One project whose producer could not supply observations.
-pub struct ProjectFailure {
-    /// Stable scope label in the inventory.
-    pub id: String,
-    /// Repository-relative source of the project settings.
-    pub manifest: String,
-    /// Original producer diagnostic.
-    pub reason: String,
 }
 
 /// Validated observations and their explicitly incomplete siblings.

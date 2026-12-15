@@ -74,6 +74,7 @@ pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
     pub(super) routes: HashMap<(String, String), (String, String)>,
     pub(super) plain_classes: HashSet<String>,
+    pub(super) written_owners: HashSet<String>,
     pub(super) abc_meta: HashSet<(String, ruff_text_size::TextSize)>,
     pub(super) enum_owners: HashSet<String>,
 }
@@ -210,9 +211,8 @@ fn add_classes(
             .insert((module.name.clone(), name.to_owned()), kind)
             .is_none();
         if new && !writes.mutates(name) && plain_annotation(node, &class, binders, table) {
-            table
-                .plain_classes
-                .insert(format!("{}.{name}", module.name));
+            let target = format!("{}.{name}", module.name);
+            table.plain_classes.insert(target);
         }
         grew |= new;
     }

@@ -56,6 +56,8 @@ export interface ReviewQuestion {
   principles: string[];
   ask: string;
   probe: string;
+  method: string;
+  evidence: string;
   kinds: string[];
   tools: string[];
 }
@@ -119,6 +121,7 @@ export function decodeQuestions(value: unknown, snapshot: string): ReviewQuestio
       value.items.length !== value.total || !value.items.every(row => isRecord(row) &&
         typeof row.id === "string" && typeof row.title === "string" && typeof row.view === "string" &&
         typeof row.ask === "string" && typeof row.probe === "string" && isStringList(row.principles) &&
+        typeof row.method === "string" && typeof row.evidence === "string" &&
         isStringList(row.tools) && isStringList(row.kinds))) {
     throw new Error("Incomplete review guide. Check the snapshot and retry.");
   }

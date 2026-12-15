@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -18,6 +19,20 @@ from archkeel.cli.native_scan import prepare_disposable_git
 
 if TYPE_CHECKING:
     from fastmcp import Client
+
+
+async def wait_for_snapshot(client: Client, root: Path) -> dict[str, object]:
+    """Wait only for an explicitly pending scan. Never retry a failed tool call."""
+    async with asyncio.timeout(60):
+        while True:
+            response = await client.call_tool("session_info", {"expected_root": str(root)})
+            info = response.structured_content
+            assert info and info["worktree_match"] is True, info
+            if info["scan_state"] != "pending":
+                assert info["scan_state"] == "ready", info.get("message", info)
+                assert info["snapshot_id"]
+                return info
+            await asyncio.sleep(0.1)
 
 
 def client_for(root: Path, cache: Path, *flags: str) -> Client:

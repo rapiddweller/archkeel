@@ -22,6 +22,7 @@ import sys
 import threading
 from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from time import monotonic, sleep
 from typing import BinaryIO, Final, TextIO
@@ -40,6 +41,7 @@ SCAN_RESPONSE_BYTES: Final = 512 << 20
 _CHUNK_BYTES: Final = 1 << 20
 _TIMEOUT_SECONDS: Final = 600
 _CEILING_SECONDS: Final = 2 * 3600
+_CANCEL: ContextVar[threading.Event | None] = ContextVar("scan_cancel", default=None)
 # Git calls have no heartbeat: they keep one fixed limit.
 _GIT_TIMEOUT_SECONDS: Final = 1800
 # The fixed executable and the environment names of `src/native/collect/src/git.rs`, never `PATH`.
@@ -199,6 +201,16 @@ def prepare_disposable_git(root: Path) -> None:
             raise CoreError("Git could not prepare the disposable Explorer copy")
 
 
+@contextmanager
+def cancel_on_shutdown(stop: threading.Event) -> Iterator[None]:
+    """Limit cancellation to Core calls in the current startup worker."""
+    token = _CANCEL.set(stop)
+    try:
+        yield
+    finally:
+        _CANCEL.reset(token)
+
+
 def exchange(
     binary: str,
     kind: str,
@@ -216,6 +228,9 @@ def exchange(
     here: the caller wraps the call in `scan_progress`, so the line names the scanned root."""
     if max_output_bytes is not None and (max_output_bytes < 1 or output is not None):
         raise ValueError("the output byte limit requires a positive size and a captured response")
+    stop = _CANCEL.get()
+    if stop is not None and stop.is_set():
+        raise CoreError("the scan was cancelled")
     try:
         process = subprocess.Popen(
             [binary, kind, *arguments],
@@ -272,7 +287,8 @@ def exchange(
     while process.poll() is None:
         now = monotonic()
         silent = now - last_beat[0] > _TIMEOUT_SECONDS
-        if silent or now - started > _CEILING_SECONDS or oversized.is_set():
+        cancelled = stop is not None and stop.is_set()
+        if cancelled or silent or now - started > _CEILING_SECONDS or oversized.is_set():
             if sys.platform == "win32":
                 try:
                     subprocess.run(
@@ -292,9 +308,11 @@ def exchange(
                 except ProcessLookupError:
                     pass
             process.wait()
+            for thread in threads:
+                thread.join()
+            if cancelled:
+                raise CoreError("the scan was cancelled")
             if oversized.is_set():
-                for thread in threads:
-                    thread.join()
                 raise CoreError("the core response exceeds the output byte limit")
             what = f"{_TIMEOUT_SECONDS} s of silence" if silent else f"{_CEILING_SECONDS} s"
             raise CoreError(f"the core did not answer in {what}")

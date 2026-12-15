@@ -59,6 +59,10 @@ class CoreError(Exception):
 class CoreExecutionError(CoreError):
     """The core exited abnormally. No frame from that execution is valid."""
 
+    def __init__(self, code: int, scope: str) -> None:
+        signal = f" (signal {-code})" if code < 0 else ""
+        super().__init__(f"{scope}: the core exits with {code}{signal} without a valid frame")
+
 
 class CoreRefused(CoreError):
     """The core refused the run and named why: the frame has the outcome `refused` and a reason."""

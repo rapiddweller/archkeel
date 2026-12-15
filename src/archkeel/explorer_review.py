@@ -15,8 +15,9 @@ from pathlib import Path
 from . import explorer_map_relations as map_rel
 from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_filters import number_arg, text_arg
-from .explorer_finding import cursor_scope, parse_cursor, present_finding, str_list
+from .explorer_finding import present_finding, str_list
 from .explorer_ownership import component_catalog
+from .explorer_pages import cursor_scope, parse_cursor
 from .explorer_records import ArtifactKind, has_table
 from .explorer_review_budget import (
     AccessConformanceIndex,

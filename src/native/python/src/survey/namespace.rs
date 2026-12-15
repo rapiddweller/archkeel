@@ -17,6 +17,38 @@ use super::imports::Aliases;
 use crate::module::builtin_roles::{self, Role};
 use crate::module::namespace_tables::{GLOBAL, GLOBALS, LOCAL};
 
+/// In a class body, `locals()` and `vars()` expose the live class namespace.
+pub(super) fn namespace(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(node) => matches!(&*node.func, Expr::Name(name)
+            if matches!(name.id.as_str(), "vars" | "globals" | "locals")),
+        Expr::Attribute(node) => match node.attr.as_str() {
+            // A function exposes its module, and an alias can hide the receiver of sys.modules.
+            "__dict__" | "__annotations__" | "__dataclass_fields__" | "__globals__" | "modules" => {
+                true
+            }
+            _ => namespace(&node.value),
+        },
+        Expr::Subscript(node) => namespace(&node.value),
+        _ => false,
+    }
+}
+
+/// A method of a namespace that reads it and does not change it.
+pub(super) fn read_of_namespace(func: &Expr) -> bool {
+    const MUTATORS: [&str; 7] = [
+        "update",
+        "setdefault",
+        "pop",
+        "popitem",
+        "clear",
+        "__setitem__",
+        "__delitem__",
+    ];
+    matches!(func, Expr::Attribute(node)
+        if namespace(&node.value) && !MUTATORS.contains(&node.attr.as_str()))
+}
+
 /// `resolve_static_name` of a name or a name-rooted attribute. Any other node has the text of
 /// `ast.unparse`, which never equals one of the names above, so it is `None`.
 pub(super) fn resolve(expr: &Expr, aliases: &Aliases) -> Option<String> {

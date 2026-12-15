@@ -102,9 +102,10 @@ revision <id>: not authorized". The frame carries no authorization field, so Stu
 authorization is not established by ArchKeel (it is the Git review). The previous run stays inspectable
 beside the current one: the server keeps the earlier snapshot, and Studio shows its status, revision,
 commit, time and first findings under "Previous run (historical)". Studio evaluates nothing and calculates no revision: it compares the whole value of the frame with the whole value that the Core reads for the loaded tree, never a prefix (a short form on screen is display only, the full value is on hover). A change during a scan is refused by the scan path (`the project changed during the Explorer scan`); a change after the Core evaluated leaves the result labelled with the revision that the Core evaluated.
-An edit that another writer (MCP, the command line) saves is seen within seconds: the Edit tab shows
-"The Contract changed on disk" and a Reload button. Studio never replaces the loaded tree by itself, and a
-save from the older revision is refused as stale.
+With live refresh on, Studio loads an external edit automatically if there are no pending edits.
+With pending edits, Studio shows "The Contract changed on disk" and keeps the loaded tree.
+Review the changes and select **Use disk revision** to change the base. The edits stay pending.
+The Writer refuses a save from the older revision as stale.
 
 **Manual acceptance (10 steps).** `<repo>` is a Cargo workspace. Run each command in a terminal.
 
@@ -126,9 +127,10 @@ save from the older revision is refused as stale.
    prints the revision that the Edit tab shows.
 8. In a second terminal, change the same contract through the command line:
    `archkeel contract edit --root <repo> --expected-revision <revision of step 7> --edit '{"op":"add_responsibility","component":"app","text":"Run the base value."}'`.
-   Within a few seconds the Edit tab shows "The Contract changed on disk". Press **Reload**: it shows the
-   new revision. Press **Save** on a pending edit made before the reload: Studio says "Not saved. Another
-   edit changed the Contract first".
+   With live refresh on and no pending edits, check that Studio shows the new revision.
+   Stage a local edit. Repeat the external edit with the current revision and different text.
+   Check that Studio shows "The Contract changed on disk". Press **Save** before you change the base.
+   Studio says "Not saved. Another edit changed the Contract first".
 9. Remove the dependency of `app` in **Edit** and press **Save**. The panel turns historical at once and
    then shows FAIL with the import as evidence. `ARCHKEEL_ALLOW_BUILD=1 archkeel validate --root <repo>`
    gives the same verdict (exit 1).

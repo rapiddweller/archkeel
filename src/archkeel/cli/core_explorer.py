@@ -26,6 +26,7 @@ from archkeel.explorer.snapshot.store import (
     snapshot_lease,
 )
 from archkeel.explorer_queries import populate, system_map_edges
+from archkeel.explorer_startup import ScanPhase, SnapshotSession
 
 from .core_arguments import Options, OutputMode
 from .core_binary import locate_core
@@ -235,15 +236,25 @@ def prepare_snapshot(
     code_cache: Path | None = None,
     system: bool = False,
     lease: ExitStack | None = None,
+    startup: SnapshotSession | None = None,
 ) -> tuple[Path, SnapshotIdentity]:
     """Prepare a snapshot and return its path and identity."""
+
+    def collect(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
+        if startup is not None:
+            startup.phase = ScanPhase.SCAN
+        result = scan(target)
+        if startup is not None:
+            startup.phase = ScanPhase.PUBLISH
+        return result
+
     snapshot, digests = fingerprint(project, binary, discovery=observed, system=system)
     path = _ensure_snapshot(
         project,
         binary,
         snapshot,
         digests,
-        scan,
+        collect,
         observed=observed,
         system=system,
         lease=lease,
@@ -283,7 +294,7 @@ def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, bina
             binary,
             snapshot,
             path,
-            lambda later: prepare_target(project.path, later, binary),
+            lambda later, _: prepare_target(project.path, later, binary),
         )
 
 
@@ -295,24 +306,24 @@ def launch(
     scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
     verified: bool,
 ) -> int:
-    """Scan and publish a new snapshot, then start the local Explorer."""
+    """Open interactive Studio immediately. JSON callers consume the published path."""
     if (reused := reuse_running(options, mode, project)) is not None:
         return reused
-    with ExitStack() as lease:
-        path, snapshot = prepare_snapshot(
-            project, binary, scan, observed=not verified, system=options.system, lease=lease
-        )
-        return _launch_snapshot(
-            options,
-            mode,
+
+    def prepare(lease: ExitStack, startup: SnapshotSession | None) -> tuple[Path, SnapshotIdentity]:
+        return prepare_snapshot(
             project,
             binary,
-            snapshot,
-            path,
-            lambda later: prepare_snapshot(
-                project, binary, scan, observed=not verified, system=options.system, lease=later
-            ),
+            scan,
+            observed=not verified,
+            system=options.system,
+            lease=lease,
+            startup=startup,
         )
+
+    with ExitStack() as lease:
+        path, snapshot = prepare(lease, None) if mode == OutputMode.JSON else (None, None)
+        return _launch_snapshot(options, mode, project, binary, snapshot, path, prepare)
 
 
 def _launch_snapshot(
@@ -320,51 +331,62 @@ def _launch_snapshot(
     mode: OutputMode,
     project: ProjectRoot,
     binary: Path,
-    snapshot: SnapshotIdentity,
-    path: Path,
-    rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
+    snapshot: SnapshotIdentity | None,
+    path: Path | None,
+    prepare: Callable[[ExitStack, SnapshotSession | None], tuple[Path, SnapshotIdentity]],
 ) -> int:
     """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
-    pinned = [snapshot]
-    active = [path]
     shape = _shape(options, project)
     # An explicit `--port` Studio is never reused, so it must not own or replace the record.
     token = None if options.port_given else new_token()
 
     def rescan_tracked(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
-        new_path, new_snapshot = rescan(stack)
-        active[0] = new_path
-        pinned[0] = new_snapshot
-        return new_path, new_snapshot
+        nonlocal snapshot
+        current, snapshot = prepare(stack, None)
+        return current, snapshot
+
+    def fingerprint_current() -> tuple[SnapshotIdentity, dict[str, str]] | None:
+        return snapshot_identity(server.snapshot, project.path, binary)
 
     def confirm_snapshot() -> None:
         if options.target:
             return
-        probed = snapshot_identity(active[0], project.path, binary)
-        if probed is None or probed[0] != pinned[0]:
+        probed = fingerprint_current()
+        if probed is None or probed[0] != snapshot:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
     code = exit_for(Outcome.COMPLETED, None)
     with (
         ExitStack() as later,
-        open_snapshot(path, snapshot),
         _open_server(
             path,
             project.path,
             options.port,
             confirm_snapshot,
-            None if options.target else lambda: snapshot_identity(active[0], project.path, binary),
+            None if options.target else fingerprint_current,
             lambda: binary,
             None,
             token,
         ) as server,
     ):
-        attach_rescan(server, rescan_tracked, later)
+        if path is None:
+
+            def initialize(initial: ExitStack) -> None:
+                nonlocal snapshot
+                current, snapshot = prepare(initial, server.state)
+                with open_snapshot(current, snapshot):
+                    server.state.snapshot = current
+                    attach_rescan(server, rescan_tracked, initial)
+
+            server.state.start(later, initialize, lambda message: print(message, file=sys.stderr))
+        else:
+            later.enter_context(open_snapshot(path, snapshot))
+            attach_rescan(server, rescan_tracked, later)
         # Startup already bracketed the scan with pre-scan + post-scan fingerprints in `_publish`;
         # `confirm_snapshot` remains wired on the HTTP server for mutation gates (story-chat).
         url = f"http://127.0.0.1:{server.server_port}/"
         marker = None if token is None else record(project.path, shape, server.server_port, token)
-        _announce(options, mode, project, url, path, code)
+        _announce(options, mode, project, url, path, code, reused=False)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -372,6 +394,8 @@ def _launch_snapshot(
         finally:
             if marker is not None:
                 forget(marker)
+    if path is None and server.state.unavailable():
+        return exit_for(Outcome.COMMAND_REFUSED, None)
     return code
 
 
@@ -388,7 +412,14 @@ def _shape(options: Options, project: ProjectRoot) -> str:
 
 
 def _announce(
-    options: Options, mode: OutputMode, project: ProjectRoot, url: str, path: Path | None, code: int
+    options: Options,
+    mode: OutputMode,
+    project: ProjectRoot,
+    url: str,
+    path: Path | None,
+    code: int,
+    *,
+    reused: bool,
 ) -> None:
     """Print the Studio URL, then open the browser unless `--no-open` is set."""
     if mode is OutputMode.JSON:
@@ -396,11 +427,13 @@ def _announce(
             "url": url,
             "snapshot": None if path is None else str(path),
             "root": str(project.path),
-            "reused": path is None,
+            "reused": reused,
         }
         print(json.dumps(result), flush=True)
     else:
-        detail = "Reusing the running Studio" if path is None else f"Snapshot: {path}"
+        detail = "Reusing the running Studio" if reused else "Preparing the first snapshot"
+        if path is not None:
+            detail = f"Snapshot: {path}"
         print(
             f"ArchKeel Explorer: {url} (Ctrl-C to stop)\n{detail}\nRoot: {project.path}", flush=True
         )
@@ -425,5 +458,5 @@ def reuse_running(options: Options, mode: OutputMode, project: ProjectRoot) -> i
     if url is None:
         return None
     code = exit_for(Outcome.COMPLETED, None)
-    _announce(options, mode, project, url, None, code)
+    _announce(options, mode, project, url, None, code, reused=True)
     return code

@@ -142,6 +142,7 @@ def test_member_access_uses_only_proven_receivers(
         ("local = Local()\nlocal.__class__ = Session", "UNKNOWN"),
         ("local = Local()\nalias = local\nalias.__class__ = Session", "UNKNOWN"),
         ("local = Local()\nLocal.internal_reset = Session.internal_reset", "FAIL"),
+        ("local = Local()\nLocal.reset = Session.internal_reset", "FAIL"),
     ],
 )
 def test_mutation_prevents_claiming_that_the_call_is_local(
@@ -153,6 +154,90 @@ def test_mutation_prevents_claiming_that_the_call_is_local(
     assert rows(result)["REQUIRES"] == expected
     if expected == "FAIL":
         assert "Session.internal_reset" in str(result["frame"]["details"]["REQUIRES"])
+    assert_last_call_undecided(result, source)
+
+
+@pytest.mark.parametrize(
+    ("prefix", "suffix"),
+    [
+        ("", "alias = Session\nalias.internal_reset = lambda self: None"),
+        ("def replace(cls): return type('Other', (), {})\n@replace\n", ""),
+    ],
+)
+def test_replaced_method_has_no_written_target(
+    release_core: Path, tmp_path: Path, prefix: str, suffix: str
+) -> None:
+    source = (
+        "from app.io.api import Session\nclass Local: pass\nLocal.reset = Session.internal_reset\n"
+    )
+    root = session_project(tmp_path, source)
+    provider = root / "src/app/io/session.py"
+    original = provider.read_text()
+    changed = original.replace("class Session:", prefix + "class Session:")
+    provider.write_text(changed + suffix + "\n")
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "p = Session(); p.__class__.create_tables = lambda self: 8",
+        "p = Session(); type(p).create_tables = lambda self: 4",
+        "import builtins\nbuiltins.type(Session()).create_tables = lambda self: 5",
+        "T = type\nT(Session()).create_tables = lambda self: 92",
+        "from builtins import type as T\nT(Session()).create_tables = lambda self: 93",
+        "def T(p): return p.__class__\nT(Session()).create_tables = lambda self: 94",
+        "def T(p): return type(p)\nT(Session()).create_tables = lambda self: 95",
+        "def project(_, *, p): return type(p)\n"
+        "alias = project(None, p=Session())\nalias.create_tables = lambda self: 96",
+        "alias = type(Session()); alias.create_tables = lambda self: 9",
+        "def make(): return Session()\nalias = type(make()); alias.create_tables = lambda self: 6",
+        "from unittest.mock import patch\n"
+        "p = Session(); patch.object(type(p), 'create_tables', lambda self: 6).start()",
+    ],
+)
+def test_class_projection_holds_the_granted_read(
+    release_core: Path, tmp_path: Path, change: str
+) -> None:
+    source = (
+        "from app.io.api import Session\nclass Local: pass\nLocal.reset = Session.create_tables\n"
+    )
+    root = session_project(tmp_path, source)
+    provider = root / "src/app/io/session.py"
+    provider.write_text(provider.read_text() + change + "\n")
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    frame = result["frame"]
+    [read] = [
+        item
+        for item in frame["verification"]["access_conformance"]["items"]
+        if any(
+            frame["locations"][ev]["path"] == "src/app/runtime/__init__.py"
+            and frame["locations"][ev]["line"] == 3
+            and frame["locations"][ev]["column"] == len("Local.reset = ")
+            for ev in item["evidence"]
+        )
+    ]
+    assert read["verdict"] == "undecided"
+    assert read["observed_binding"] is None
+
+
+def test_projected_class_patch_holds_an_annotated_call(release_core: Path, tmp_path: Path) -> None:
+    source = (
+        "from app.io.api import Session\n"
+        "def use(session: Session):\n    return session.create_tables()\n"
+    )
+    root = session_project(tmp_path, source)
+    provider = root / "src/app/io/session.py"
+    with provider.open("a") as out:
+        out.write(
+            "from unittest.mock import patch\n"
+            "def project(p): return type(p)\n"
+            "patch.object(project(Session()), 'create_tables', lambda self: 6).start()\n"
+        )
+    result = verdict(release_core, root)
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
     assert_last_call_undecided(result, source)
 
 

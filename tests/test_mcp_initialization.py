@@ -1,0 +1,172 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""MCP startup must answer before the first live snapshot exists."""
+
+import asyncio
+import sys
+from pathlib import Path
+from threading import Event
+
+import pytest
+from mcp_recording import record_server
+from mcp_support import make_repo
+
+from archkeel import explorer_mcp, explorer_mcp_session
+from archkeel.cli import core_binary, core_explorer
+from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer_queries import populate
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_initial_scan_gate(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, fail: bool
+) -> None:
+    fastmcp = pytest.importorskip("fastmcp")
+    root = tmp_path / "repo"
+    make_repo(root)
+    revision = explorer_mcp_session._contract_revision_call(root)["revision"]
+    assert revision
+    edit = {
+        "expected_revision": revision,
+        "edit": {"op": "add_responsibility", "component": "a", "text": "Own the workflow."},
+    }
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(root)])
+    started, release, closed = Event(), Event(), Event()
+    prepare = core_explorer.prepare_snapshot
+
+    def slow(*args, lease, **kwargs):
+        if not started.is_set():
+            lease.callback(closed.set)
+            started.set()
+            assert release.wait(20)
+        return prepare(*args, lease=lease, **kwargs)
+
+    def reject_snapshot(*args, **kwargs):
+        raise OSError("test publication failure")
+
+    async def drive(server):
+        async with fastmcp.Client(server) as client:
+            assert started.wait(5)
+
+            async def info():
+                return (await client.call_tool("session_info", {})).structured_content
+
+            async def blocked(state):
+                result = await info()
+                assert result["scan_state"] == state
+                assert result["session_mode"] == "live_part"
+                assert result["snapshot_id"] is None
+                assert result["fresh_measurement_supported"] is False
+                assert result["capabilities"]["code_analysis"] is False
+                assert result["capabilities"]["verification_queries"] is False
+                assert result["capabilities"]["fresh_verification_rescan"] is False
+                assert result["capabilities"]["contract_read"] is False
+                assert result["capabilities"]["contract_edit"] is False
+                calls = {
+                    "code_search": {"text": "value"},
+                    "contract_read": {"include_documents": False},
+                    "contract_revision": {},
+                    "contract_edit": edit,
+                    "overview": {},
+                    "verification": {},
+                    "stories": {},
+                    "comparison": {},
+                    "rescan": {},
+                }
+                for tool, args in calls.items():
+                    answer = await client.call_tool(tool, args, raise_on_error=False)
+                    assert answer.is_error and state in answer.content[0].text
+                    assert answer.structured_content is None
+                assert explorer_mcp_session._contract_revision_call(root)["revision"] == revision
+
+            try:
+                await blocked("pending")
+                assert not closed.is_set()
+            finally:
+                release.set()
+            async with asyncio.timeout(30):
+                while (result := await info())["scan_state"] == "pending":
+                    await asyncio.sleep(0.05)
+            if fail:
+                assert "test publication failure" in result["message"]
+                await blocked("failed")
+                assert closed.is_set()
+                return
+            assert result["scan_state"] == "ready"
+            assert result["capabilities"]["code_analysis"] is True
+            assert result["capabilities"]["verification_queries"] is True
+            assert not closed.is_set()
+            read = (await client.call_tool("contract_read", {})).structured_content
+            assert read["revision"] == revision
+            found = (await client.call_tool("code_search", {"text": "value"})).structured_content
+            assert found["items"]
+            assert (await client.call_tool("overview", {})).structured_content["items"]
+            (root / "src/app/b/__init__.py").write_text("def changed(): pass\n")
+            rescan = (await client.call_tool("rescan", {})).structured_content
+            assert rescan["outcome"] == "completed"
+            assert rescan["previous_snapshot"] == result["snapshot_id"]
+            assert rescan["snapshot"] != result["snapshot_id"]
+            refreshed = await info()
+            assert refreshed["scan_state"] == "ready"
+            assert refreshed["snapshot_id"] == rescan["snapshot"]
+            assert (await client.call_tool("search", {"text": "changed"})).structured_content[
+                "items"
+            ]
+
+    def run(server, **kwargs):
+        asyncio.run(drive(server))
+
+    monkeypatch.setattr(core_explorer, "prepare_snapshot", slow)
+    if fail:
+        monkeypatch.setattr(explorer_mcp_session, "query", reject_snapshot)
+    monkeypatch.setattr(fastmcp.FastMCP, "run", run)
+    explorer_mcp.main()
+    assert closed.is_set()
+
+
+def test_cancel_transport_during_initial_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    started, cancelled, closed = Event(), Event(), Event()
+
+    def scan(*args, lease, **kwargs):
+        lease.callback(closed.set)
+        started.set()
+        assert cancelled.wait(5)
+        raise OSError("scan failed after disconnect")
+
+    def disconnect():
+        assert started.wait(5) and not closed.is_set()
+        try:
+            raise asyncio.CancelledError
+        finally:
+            cancelled.set()
+
+    monkeypatch.setattr(core_binary, "locate_core", lambda: Path(sys.executable))
+    monkeypatch.setattr(core_explorer, "prepare_snapshot", scan)
+    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(tmp_path)])
+    record_server(monkeypatch, during_run=disconnect)
+    with pytest.raises(asyncio.CancelledError):
+        explorer_mcp.main()
+    assert closed.is_set()
+
+
+def test_pinned_snapshot_is_immediately_readable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    path = tmp_path / "pinned.sqlite"
+    topology = {"version": 1, "components": [], "modules": [], "edges": []}
+    publish_snapshot(
+        path,
+        SnapshotIdentity("one", "contract", "one"),
+        lambda db: populate(db, topology, tmp_path),
+        "complete",
+    )
+
+    def read():
+        assert tools["overview"]()["snapshot"] == path.stem
+        assert tools["rescan"]()["cause"] == "pinned_snapshot"
+
+    tools = record_server(monkeypatch, during_run=read)
+    monkeypatch.setattr(
+        sys, "argv", ["archkeel-mcp", "--root", str(tmp_path), "--snapshot", str(path)]
+    )
+    explorer_mcp.main()

@@ -58,7 +58,9 @@ _SCHEMA = (
     "CREATE TABLE excluded(path TEXT PRIMARY KEY)",
     "CREATE TABLE access_conformance(id INTEGER PRIMARY KEY,source_component TEXT,"
     "target_component TEXT,body TEXT)",
-    "CREATE INDEX access_conformance_pair ON access_conformance(source_component,target_component)",
+    # Atlas counts verdicts per pair without decoding every access record on first use.
+    "CREATE INDEX access_conformance_pair ON access_conformance("
+    "source_component,target_component,json_extract(body,'$.verdict'))",
 )
 
 

@@ -151,6 +151,7 @@ archkeel-mcp --root . --system --config src/archkeel/archkeel.toml
 
 Point the client at `.venv/bin/archkeel-mcp` if it does not use the active environment.
 Call `session_info` to check the repository, session mode and available tools.
+[Wait for the first snapshot](docs/explorer.md#wait-for-the-first-snapshot) before querying.
 
 | Ask the agent | MCP tools |
 | --- | --- |

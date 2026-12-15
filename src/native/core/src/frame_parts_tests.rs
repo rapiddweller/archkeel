@@ -2,8 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::super::collection_frame::locations;
-use super::{Answered, RunMode, RunStop};
+use super::{locations, Answered, RunMode, RunStop};
 use archkeel_facts::identity::evidence_id;
 
 #[test]

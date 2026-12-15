@@ -20,9 +20,9 @@ from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_atlas import AtlasProjection, AtlasReply, read_atlas
 from .explorer_catalog import question_ids, question_kinds, read_catalog
 from .explorer_filters import number_arg, require_component, require_rule, text_arg
-from .explorer_finding import cursor_scope, dict_list, parse_cursor
+from .explorer_finding import dict_list
 from .explorer_map_nodes import Metric
-from .explorer_pages import bounded, fit_page
+from .explorer_pages import bounded, cursor_scope, fit_page, parse_cursor
 from .explorer_records import ArtifactKind, has_table
 from .explorer_source import Row, indexed_location_reference
 from .explorer_verdict import finding_where, snapshot_freshness

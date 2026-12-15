@@ -156,7 +156,7 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 <!-- studio-operations -->
 | Operation | Query arguments Studio sends | Reply type in `studio-api.ts` | Producer |
 | --- | --- | --- | --- |
-| `overview` | `limit`, `parent?` | `StudioArtifact` (artifact kind, contract revision) | `explorer_queries.query` |
+| `overview` | `limit`, `parent?` | `StudioArtifact` after publication; HTTP 202 with `ScanProgress` during the initial scan | `explorer_queries.query` or the startup session |
 | `children` | `parent`, `limit`, `cursor?` | `Page<StudioItem>` | `explorer_queries.query` |
 | `search` | `text` or `id`, `parent?`, `limit`, `cursor?` | `Page<StudioItem>` | `explorer_queries.query` |
 | `relations` | `element`, `kind?`, `direction?`, `limit`, `cursor?`; or `aggregate`, `limit`, `cursor?` | `Page<StudioEdge>`, `AggregatePage` | `explorer_queries.query` |
@@ -192,7 +192,9 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 | 409 | the snapshot or the source cannot be read; the chat is busy; the project changed | text; JSON `{ error }` for the chat |
 | 503 | the chat model is unavailable | JSON `{ error }` |
 
-The client throws `Error(<body text>)` on a non-200 reply (`request` in `studio-api.ts`), and `draftStory` reads `{ error }`.
+The client polls `overview` on HTTP 202. On **Retry**, it sends `POST /api/v1/startup/retry`
+before reading the overview. The server repeats only a failed initial scan.
+The client throws `Error(<body text>)` on an HTTP error (`request` in `studio-api.ts`), and `draftStory` reads `{ error }`.
 Every 200 reply is checked by the client before a view uses it.
 
 ### What is enforced

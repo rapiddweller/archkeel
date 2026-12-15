@@ -10,7 +10,6 @@ use archkeel_contract::RuleKind;
 use archkeel_facts::request::Request;
 use archkeel_store::Ingested;
 use serde::Serialize;
-use serde_json::{Map, Value};
 
 use crate::section_rows::SectionRow;
 
@@ -252,33 +251,6 @@ pub(super) fn report_check(
     }
 }
 
-/// Keep the large Discovery projection typed until the response is written.
-#[derive(Serialize)]
-#[serde(untagged)]
-pub(crate) enum Frame {
-    Document(Map<String, Value>),
-    Discovery(Box<super::collection_frame::Discovered>),
-}
-
-#[cfg(test)]
-impl Frame {
-    pub(crate) fn json(&self) -> Value {
-        serde_json::to_value(self).expect("serializable frame")
-    }
-}
-
-/// The frame document and whether it names an unsupported or refused part.
-pub(crate) struct Answered {
-    pub(crate) frame: Frame,
-    /// HTML belongs to the scan response only.
-    pub(crate) names_a_gap: bool,
-    /// The seconds of the phases (#659). `None` when a scan was refused, in whole or in a part of a
-    /// system run. Not part of the frame.
-    pub(crate) timings: Option<Phases>,
-    /// The request asked for the timings: the core then writes one timings line on standard error.
-    pub(crate) timings_asked: bool,
-}
-
 pub(crate) const COMPLETED: &str = "completed";
 
 #[derive(Clone, Copy, ::serde::Deserialize, Serialize, ::schemars::JsonSchema)]
@@ -320,38 +292,6 @@ impl From<archkeel_collect::RefusalKind> for StopKind {
     }
 }
 
-#[derive(Serialize, ::schemars::JsonSchema)]
-pub(crate) struct StoppedScan {
-    #[schemars(extend("const" = "archkeel-core-frame-2"))]
-    protocol: &'static str,
-    engine: &'static str,
-    mode: RunMode,
-    #[serde(flatten)]
-    stop: RunStop,
-}
-
-impl Answered {
-    /// Publish why a request stopped. No ruling is made for this result.
-    pub(crate) fn stopped_scan(stop: RunStop, mode: RunMode) -> Result<Self, String> {
-        let frame = serde_json::to_value(StoppedScan {
-            protocol: "archkeel-core-frame-2",
-            engine: ENGINE,
-            mode,
-            stop,
-        })
-        .map_err(|error| error.to_string())?;
-        let Value::Object(frame) = frame else {
-            return Err("the stopped scan did not produce a frame object".to_owned());
-        };
-        Ok(Self {
-            frame: Frame::Document(frame),
-            names_a_gap: true,
-            timings: None,
-            timings_asked: false,
-        })
-    }
-}
-
 #[path = "phase_timings.rs"]
 mod phase_timings;
 pub(crate) use phase_timings::Phases;
@@ -359,7 +299,3 @@ pub(crate) use phase_timings::Phases;
 #[cfg(test)]
 #[path = "phases_tests.rs"]
 mod phases_tests;
-
-#[cfg(test)]
-#[path = "frame_parts_tests.rs"]
-mod tests;

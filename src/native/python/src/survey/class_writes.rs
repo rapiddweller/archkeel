@@ -14,6 +14,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::binders::Binders;
+use super::namespace::{namespace, read_of_namespace};
 use crate::module::Module;
 use archkeel_facts::{ImportFact, Record};
 #[path = "class_write_aliases.rs"]
@@ -24,6 +25,7 @@ mod library_integrity;
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
+use ruff_text_size::Ranged;
 
 /// The functions that write an attribute by a name in an argument.
 pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
@@ -48,21 +50,24 @@ pub(crate) struct ClassWrites {
     runner: bool,
 }
 
-/// The methods of a mapping that change it.
-const MUTATORS: [&str; 7] = [
-    "update",
-    "setdefault",
-    "pop",
-    "popitem",
-    "clear",
-    "__setitem__",
-    "__delitem__",
-];
-
 /// The functions that run code from a text.
 const RUNNERS: [&str; 3] = ["exec", "eval", "compile"];
 
 impl ClassWrites {
+    pub(super) fn written_owner(&self, name: &str) -> bool {
+        !self.opens_namespace() && !self.can_write(name) && !self.receivers.direct.contains(name)
+    }
+
+    pub(super) fn projected_class(&self, target: &str) -> bool {
+        target
+            .rsplit_once('.')
+            .is_some_and(|(_, name)| self.receivers.projected.contains(name))
+    }
+
+    pub(super) fn projected_write(&self, target: &str, member: &str) -> bool {
+        self.receivers.member_arguments.contains(member) && self.projected_class(target)
+    }
+
     pub(super) fn stable_owner(&self, name: &str) -> bool {
         !self.opens_namespace() && !self.mutates(name)
     }
@@ -287,6 +292,22 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn store(&mut self, receiver: &Expr, name: &str) {
+        self.writes.receivers.escaped.visit_expr(receiver);
+        if !name.starts_with("__") || !name.ends_with("__") {
+            return;
+        }
+        // A sole plain local class cannot be an imported metaclass or factory.
+        let local = self.module.is_some_and(|(module, binders)| {
+            let Expr::Name(n) = receiver else { return false };
+            binders.count(&n.id) == Some(1) && module.tree.body.iter().any(|stmt| {
+                matches!(stmt, Stmt::ClassDef(c) if c.name.id==n.id && c.end()<=receiver.start()
+                    && c.decorator_list.is_empty() && c.arguments.is_none() && c.type_params.is_none())
+            })
+        });
+        self.writes.library_complete &= local;
+    }
+
     /// The forms that read a namespace or store a name through it, with their own rules (AD-1640).
     /// True when the form is handled and its parts are walked.
     fn namespace_form(&mut self, expr: &Expr) -> bool {
@@ -431,33 +452,6 @@ pub(super) fn writer(expr: &Expr) -> bool {
     match expr {
         Expr::Name(name) => WRITERS[..2].contains(&Name::as_str(&name.id)),
         Expr::Attribute(node) => WRITERS.contains(&Identifier::as_str(&node.attr)),
-        _ => false,
-    }
-}
-
-/// In a class body, `locals()` and `vars()` expose the live class namespace.
-fn namespace(expr: &Expr) -> bool {
-    match expr {
-        Expr::Call(node) => matches!(&*node.func, Expr::Name(name)
-            if matches!(name.id.as_str(), "vars" | "globals" | "locals")),
-        Expr::Attribute(node) => match Identifier::as_str(&node.attr) {
-            // A function exposes its module, and an alias can hide the receiver of sys.modules.
-            "__dict__" | "__annotations__" | "__dataclass_fields__" | "__globals__" | "modules" => {
-                true
-            }
-            _ => namespace(&node.value),
-        },
-        Expr::Subscript(node) => namespace(&node.value),
-        _ => false,
-    }
-}
-
-/// A method of a namespace that reads it and does not change it.
-fn read_of_namespace(func: &Expr) -> bool {
-    match func {
-        Expr::Attribute(node) => {
-            namespace(&node.value) && !MUTATORS.contains(&Identifier::as_str(&node.attr))
-        }
         _ => false,
     }
 }

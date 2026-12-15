@@ -337,21 +337,27 @@ def session_diagnostics(
         "available_tools": list(registered_tools),
         "diagnostic_taxonomy": diagnostic_taxonomy(),
     }
-    if source is None:
-        return common | {
-            "session_mode": "code",
-            "snapshot_id": None,
-            "native_core": _core_identity(core_binary_path),
-            "fresh_measurement_supported": False,
-            "capabilities": {
-                "code_analysis": _CODE_TOOLS.issubset(registered_tools),
-                "system_scope": system,
-                "verification_queries": False,
-                "contract_read": False,
-                "contract_edit": False,
-            },
-        }
-    active = _session_of(source)
+    active = _session_of(source) if source is not None else None
+    unavailable = active.unavailable() if active is not None else None
+    if active is None or unavailable:
+        return (
+            common
+            | (unavailable or {})
+            | {
+                "session_mode": active.mode if active is not None else "code",
+                "snapshot_id": None,
+                "native_core": _core_identity(core_binary_path),
+                "fresh_measurement_supported": False,
+                "capabilities": {
+                    "code_analysis": active is None and _CODE_TOOLS.issubset(registered_tools),
+                    "system_scope": system,
+                    "verification_queries": False,
+                    "fresh_verification_rescan": False,
+                    "contract_read": False,
+                    "contract_edit": False,
+                },
+            }
+        )
     snapshot_path, _, _ = active.current()
     overview_row = query(snapshot_path, resolved_root, "overview", {"limit": 1})
     raw_artifact, raw_ident = overview_row.get("artifact"), overview_row.get("identity")
@@ -360,7 +366,8 @@ def session_diagnostics(
 
     snapshot_kind = artifact.get("kind")
     session_mode = active.mode
-    fresh_supported, fresh_reason = _freshness_reason(session_mode, active.can_rescan())
+    rescan = active.has_rescan_recipe()
+    fresh_supported, fresh_reason = _freshness_reason(session_mode, rescan)
     verdict_freshness: object = None
     verdict_kind: object = "target" if snapshot_kind == "target" else None
     if snapshot_kind != "target":
@@ -377,6 +384,7 @@ def session_diagnostics(
         "native_core": core_info,
         "config": active.config,
         "session_mode": session_mode,
+        "scan_state": "ready",
         "snapshot_kind": snapshot_kind,
         "fresh_measurement_supported": fresh_supported,
         "fresh_measurement_reason": fresh_reason,
@@ -393,7 +401,7 @@ def session_diagnostics(
             "contract_read": core_ok,
             "contract_edit": core_ok and "contract_edit" in registered_tools,
             "contract_edit_authorizes": False,
-            "target_projection_rescan": session_mode == _Mode.TARGET and active.can_rescan(),
+            "target_projection_rescan": session_mode == _Mode.TARGET and rescan,
             "fresh_verification_rescan": fresh_supported,
             "verification_queries": snapshot_kind == "verification",
             "system_scope": session_mode == _Mode.LIVE_SYSTEM,

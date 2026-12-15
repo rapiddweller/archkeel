@@ -18,6 +18,9 @@ pub(super) struct Receivers {
     pub(super) escaped: Inputs,
     pub(super) returned: Inputs,
     sources: HashMap<String, Inputs>,
+    pub(super) direct: HashSet<String>,
+    pub(super) projected: HashSet<String>,
+    pub(super) member_arguments: HashSet<String>,
     runner_owners: HashSet<String>,
 }
 
@@ -26,6 +29,8 @@ pub(super) struct Inputs {
     names: HashSet<String>,
     callees: HashSet<String>,
     receivers: HashSet<String>,
+    exposed_classes: HashSet<String>,
+    projected: HashSet<String>,
 }
 
 // A returned call gives the caller its result, not its callee. A projection
@@ -35,11 +40,16 @@ impl<'a> Visitor<'a> for Inputs {
         match expr {
             Expr::Call(call) => {
                 Roots(&mut self.callees).visit_expr(&call.func);
+                // An escaping result can expose the class of any argument.
+                Roots(&mut self.projected).visit_arguments(&call.arguments);
                 self.visit_arguments(&call.arguments);
             }
             Expr::Attribute(attr) => {
                 self.names.insert(attr.attr.to_string());
                 Roots(&mut self.receivers).visit_expr(&attr.value);
+                if attr.attr.starts_with("__") {
+                    Roots(&mut self.exposed_classes).visit_expr(&attr.value);
+                }
             }
             Expr::Name(name) => {
                 self.names.insert(name.id.to_string());
@@ -72,6 +82,22 @@ pub(super) fn builtin_type(expr: &Expr, binders: &Binders) -> bool {
             && binders.builtin_visible(n.id.as_str()))
 }
 
+// A type check passes its subject to the target's metaclass hooks.
+pub(super) fn type_check<'a>(
+    call: &'a ruff_python_ast::ExprCall,
+    binders: &Binders,
+) -> Option<(&'a Expr, &'a Expr)> {
+    let [subject, target] = call.arguments.args.as_ref() else {
+        return None;
+    };
+    (call.arguments.keywords.is_empty()
+        && !matches!(subject, Expr::Starred(_))
+        && !matches!(target, Expr::Starred(_))
+        && matches!(call.func.as_ref(), Expr::Name(n)
+            if matches!(n.id.as_str(), "isinstance" | "issubclass") && binders.builtin_visible(&n.id)))
+        .then_some((subject, target))
+}
+
 impl Receivers {
     // All imports, including sources outside the selected package, contribute possible
     // origins. Only the import resolver can establish a binding.
@@ -89,11 +115,14 @@ impl Receivers {
     pub(super) fn expression(&mut self, expr: &Expr, binders: &Binders, in_annotation: bool) {
         match expr {
             Expr::Call(call) => {
-                if let Some((subject, _)) = super::library_integrity::type_check(call, binders) {
+                if let Some((subject, _)) = type_check(call, binders) {
                     // Pass the value, not the constructor that returned it.
                     self.returned.visit_expr(subject);
                 } else {
                     self.escaped.visit_arguments(&call.arguments);
+                    // An opaque call can take both a projected class and a member to replace.
+                    self.member_arguments
+                        .extend(member_arguments(&call.arguments));
                 }
             }
             // The annotation reader resolves type arguments. Runtime subscription
@@ -202,16 +231,28 @@ impl Receivers {
     pub(super) fn propagate(&mut self) {
         // A returned value follows aliases. A projection or write follows
         // every input, including a constructor.
-        let mut pending: Vec<_> = self.returned.names.drain().collect();
-        while let Some(name) = pending.pop() {
-            if !self.returned.names.insert(name.clone()) {
-                continue;
-            }
-            if let Some(inputs) = self.sources.get(&name) {
-                self.escaped.names.extend(inputs.receivers.iter().cloned());
-                pending.extend(inputs.names.iter().cloned());
-            }
-        }
+        let exposed = &mut self.escaped.exposed_classes;
+        let projected = &mut self.projected;
+        projected.extend(self.escaped.projected.drain());
+        projected.extend(self.returned.projected.drain());
+        exposed.extend(self.returned.exposed_classes.drain());
+        follow_names(&self.sources, &mut self.returned.names, |inputs| {
+            self.escaped
+                .receivers
+                .extend(inputs.receivers.iter().cloned());
+            exposed.extend(inputs.exposed_classes.iter().cloned());
+            projected.extend(inputs.projected.iter().cloned());
+        });
+        // A method value or a construction result is not the class itself.
+        self.direct = self.escaped.names.clone();
+        follow_names(&self.sources, &mut self.direct, |inputs| {
+            exposed.extend(inputs.exposed_classes.iter().cloned());
+            projected.extend(inputs.projected.iter().cloned());
+        });
+        self.direct.extend(self.returned.names.iter().cloned());
+        expand(&self.sources, exposed);
+        expand(&self.sources, projected);
+        self.direct.extend(exposed.drain());
         self.escaped.names.extend(self.returned.receivers.drain());
         self.escaped.names.extend(self.escaped.receivers.drain());
         self.escaped.names.extend(self.escaped.callees.drain());
@@ -226,6 +267,33 @@ impl Receivers {
 
     pub(super) fn contains(&self, name: &str) -> bool {
         self.escaped.names.contains(name)
+    }
+}
+
+fn member_arguments(args: &ruff_python_ast::Arguments) -> impl Iterator<Item = String> + '_ {
+    args.args
+        .iter()
+        .chain(args.keywords.iter().map(|k| &k.value))
+        .filter_map(|arg| match arg {
+            Expr::StringLiteral(text) if args.len() > 1 => Some(text.value.to_str().to_owned()),
+            _ => None,
+        })
+}
+
+fn follow_names(
+    sources: &HashMap<String, Inputs>,
+    roots: &mut HashSet<String>,
+    mut projections: impl FnMut(&Inputs),
+) {
+    let mut pending: Vec<_> = roots.drain().collect();
+    while let Some(name) = pending.pop() {
+        if !roots.insert(name.clone()) {
+            continue;
+        }
+        if let Some(inputs) = sources.get(&name) {
+            projections(inputs);
+            pending.extend(inputs.names.iter().cloned());
+        }
     }
 }
 

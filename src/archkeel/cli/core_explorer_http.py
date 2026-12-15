@@ -20,6 +20,7 @@ from archkeel.explorer_comparison import compare_verification
 from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import query
+from archkeel.explorer_startup import ScanState, SnapshotSession
 from archkeel.explorer_stories import list_stories, read_story
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
@@ -60,12 +61,12 @@ _CSP = (
 )
 
 
-class _ExplorerState:
+class _ExplorerState(SnapshotSession):
     """Mutable server state owned separately from ThreadingHTTPServer inheritance (Q01/SoC)."""
 
     def __init__(
         self,
-        path: Path,
+        path: Path | None,
         root: Path,
         confirm: Callable[[], None] | None = None,
         fingerprint: Callable[[], FingerprintResult] | None = None,
@@ -75,7 +76,7 @@ class _ExplorerState:
     ) -> None:
         self.token = token  # the secret of `--restart`; None when the Studio is not recorded
         self._snapshot_lock = Lock()
-        self.snapshot = path
+        super().__init__(path)
         self.map_pages = MapScopePages()
         self.verification_cache = ProjectionCache()
         self.root = root
@@ -141,7 +142,7 @@ class _ExplorerServer(ThreadingHTTPServer):
 
     def __init__(
         self,
-        path: Path,
+        path: Path | None,
         root: Path,
         port: int,
         confirm: Callable[[], None] | None = None,
@@ -163,20 +164,8 @@ class _ExplorerServer(ThreadingHTTPServer):
         return self._state.snapshot
 
     @property
-    def runs(self) -> list[Run]:
-        return self._state.runs
-
-    @property
     def assets(self) -> dict[str, tuple[bytes, str]]:
         return self._state.assets
-
-    @property
-    def write_lock(self) -> Lock:
-        return self._state.write_lock
-
-    @property
-    def rescan(self) -> Callable[[], str] | None:
-        return self._state.run_rescan if self._state.can_rescan() else None
 
     def set_rescan(
         self, publish: Callable[[], tuple[Path, Sequence[Run]]], runs: Sequence[Run]
@@ -185,7 +174,7 @@ class _ExplorerServer(ThreadingHTTPServer):
 
 
 def _open_server(
-    path: Path,
+    path: Path | None,
     root: Path,
     port: int,
     confirm: Callable[[], None] | None = None,
@@ -247,9 +236,6 @@ class _Browse(BaseHTTPRequestHandler):
     def _contract_edit(self) -> None:
         """One typed edit with its base revision, sent to the Contract Writer. The answer is the
         typed answer of the Writer, never a guess: `outcome`, `cause`, `revision`, `message`."""
-        if not self._local(write=True):
-            self._json(403, {"error": "Open Studio from its local page to edit."})
-            return
         try:
             lengths = self.headers.get_all("Content-Length") or []
             if self.headers.get_content_type() != "application/json" or len(lengths) != 1:
@@ -295,9 +281,6 @@ class _Browse(BaseHTTPRequestHandler):
     def _contract_rescan(self) -> None:
         """Scan the Contract on disk again. The answer is the new snapshot id; the old view stays
         historical until then. One scan at a time."""
-        if not self._local(write=True):
-            self._json(403, {"error": "Open Studio from its local page to rescan."})
-            return
         state = self.server.state
         if not state.can_rescan():
             self._json(409, {"error": "This Studio cannot scan again."})
@@ -320,6 +303,16 @@ class _Browse(BaseHTTPRequestHandler):
             if stopping:
                 Thread(target=self.server.shutdown, daemon=True).start()
             return
+        if not self._local(write=True):
+            self._json(403, {"error": "Open Studio from its local page."})
+            return
+        if self.path == "/api/v1/startup/retry":
+            self.server.state.retry_failed()
+            self._json(200, {})
+            return
+        if blocked := self.server.state.unavailable():
+            self._json(503, blocked)
+            return
         if self.path == "/api/v1/contract/edit":
             self._contract_edit()
             return
@@ -328,9 +321,6 @@ class _Browse(BaseHTTPRequestHandler):
             return
         if self.path != "/api/v1/story-chat":
             self._reply(405, b"Method not allowed.")
-            return
-        if not self._local(write=True):
-            self._json(403, {"error": "Open the chat from the local Studio page."})
             return
         if self.headers.get_content_type() != "application/json":
             self._json(415, {"error": "Send a JSON chat request."})
@@ -389,6 +379,12 @@ class _Browse(BaseHTTPRequestHandler):
                 self._reply(200, *self.server.state.assets[url.path])
             elif url.path == IDENTITY_PATH:
                 self._json(200, identity(self.server.state.root))
+            elif blocked := self.server.state.unavailable():
+                state = self.server.state
+                if url.path == "/api/v1/overview" and blocked["scan_state"] == ScanState.PENDING:
+                    self._json(202, state.progress(state.root))
+                else:
+                    self._reply(503, blocked["message"].encode())
             elif url.path == "/api/v1/contract":
                 self._contract_read()
             elif url.path == "/api/v1/contract/revision":

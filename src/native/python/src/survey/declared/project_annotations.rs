@@ -215,7 +215,20 @@ impl Scope<'_> {
         for stmt in &self.module.tree.body {
             let Stmt::ClassDef(node) = stmt else { continue };
             let name = node.name.as_str();
-            if !self.bound.sole(name, stmt.start()) || reader.writes.mutates(name) {
+            if !self.bound.sole(name, stmt.start()) {
+                continue;
+            }
+            let dataclass = dataclass::proven(node, self.deferred, reader);
+            if reader.writes.written_owner(name)
+                && (dataclass
+                    || (node.decorator_list.is_empty()
+                        && node.arguments.is_none()
+                        && node.type_params.is_none()))
+            {
+                seed.written_owners
+                    .insert(format!("{}.{name}", self.module.name));
+            }
+            if reader.writes.mutates(name) {
                 continue;
             }
             if matches!(node.keywords(), [keyword]
@@ -225,7 +238,7 @@ impl Scope<'_> {
                 seed.abc_meta
                     .insert((self.module.name.clone(), stmt.start()));
             }
-            if dataclass::proven(node, self.deferred, reader) {
+            if dataclass {
                 seed.plain_classes
                     .insert(format!("{}.{name}", self.module.name));
             }

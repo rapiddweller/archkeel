@@ -8,8 +8,53 @@ from pathlib import Path
 import pytest
 from explorer_support import Browser
 from studio_dataset import open_studio, publish, studio, topology
+from test_explorer_storyboard_browser import _empty_project
 from test_explorer_verdict import Scan
 from test_explorer_verdict import broken as broken
+
+from archkeel.cli import core_explorer_http
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_review_story_transitions(tmp_path: Path, monkeypatch) -> None:
+    steps = [
+        {"node": "api.read", "function": "read", "status": "recorded"},
+        {"node": "io.read", "function": "read", "status": "resolved", "calls": []},
+        {"node": "api.read", "transition": "return", "status": "unknown"},
+        {"node": "api.on_error", "note": "If empty, use fallback", "status": "claim"},
+    ]
+    story = {"id": "review", "title": "Review", "steps": steps, "chapters": [], "coverage": {}}
+    monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
+    monkeypatch.setattr(core_explorer_http, "query", _empty_project)
+    with studio(tmp_path, tmp_path / "db") as (page, url):
+        page.send("Page.navigate", url=url + "?story=review")
+        page.wait("document.querySelector('.story-node') !== null")
+        page.evaluate("document.getElementById('story-transitions').click()")
+        rows = "document.querySelectorAll('.transition-step')"
+        page.wait(f"{rows}.length === 4")
+        assert "Unknown" in page.evaluate(f"{rows}[1].innerText")
+        assert "Claim" in page.evaluate(f"{rows}[3].innerText")
+        page.evaluate("document.getElementById('story-repeats').click()")
+        page.wait(f"{rows}.length === 2")
+        assert "return" in page.evaluate(f"{rows}[1].innerText")
+        page.evaluate(f"{rows}[1].click()")
+        page.wait("document.querySelector('#story-position').innerText.includes('Step 3')")
+        assert "api.read" in page.evaluate("document.querySelector('#details').innerText")
+        page.evaluate("document.getElementById('story-repeats').click()")
+        page.evaluate(
+            """(() => {
+                const input = document.getElementById('transition-search');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+                    .set.call(input, 'fallback');
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+            })()"""
+        )
+        page.wait(f"{rows}.length === 1")
+        page.evaluate(f"{rows}[0].click()")
+        page.wait("document.querySelector('#details').innerText.includes('If empty')")
+        page.evaluate("document.getElementById('story-overview').click()")
+        page.wait("document.querySelector('.story-board.overview') !== null")
+        assert page.evaluate(f"{rows}.length") == 0
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -22,6 +67,9 @@ def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> N
         page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
         page.wait("document.querySelector('.review-index button') !== null", 6)
         assert page.evaluate("document.querySelectorAll('.review-index button').length") == 24
+        assert "Evidence needed:" in page.evaluate(
+            "document.querySelector('.review-focus').innerText"
+        )
         assert page.evaluate("document.querySelector('.review-focus [data-verdict]') === null")
         page.select_control("select[aria-label='Primary view']", "Interfaces")
         assert page.evaluate("document.querySelectorAll('.review-index button').length") == 3

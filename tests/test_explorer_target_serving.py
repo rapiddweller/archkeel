@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""MCP and CLI Target serving, marker-6 documents, and studio auto-target mode."""
+"""MCP and CLI Target serving, marker-6 documents, and Studio mode selection."""
 
 import json
 import sys
@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from mcp_recording import record_server
+from test_cli_optional_toml_explore import _commit, _run_explore_once
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_binary, core_explorer, core_only, core_target
@@ -181,38 +182,53 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     assert ("S8 signature conformity", "calls.fetch") in held
 
 
-def test_studio_dot_auto_starts_target_mode_on_valid_v6_root_and_refuses_invalid_contract(
-    tmp_path: Path, monkeypatch, capsys
+def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
+    tmp_path: Path, release_core: Path, monkeypatch, capsys
 ) -> None:
-    from archkeel.cli import core_explorer, core_only
-
+    root = tmp_path / "demo"
+    root.mkdir()
+    monkeypatch.chdir(root)
     valid = {
         "schema": "archkeel-contract-6",
         "id": "demo",
         "responsibilities": ["Serve the demo."],
     }
-    (tmp_path / ".archkeel.json").write_text(json.dumps(valid), encoding="utf-8")
-    launched: list[tuple[bool, Path]] = []
+    (root / ".archkeel.json").write_text(json.dumps(valid), encoding="utf-8")
+    for args in (["studio", "."], ["studio", ".", "--discovery"]):
+        code, doc, _, observed = _run_explore_once(
+            args, release_core, tmp_path, monkeypatch, capsys
+        )
+        assert code == 2 and not observed, doc
+        assert doc["refusal"]["kind"] == "core_error"
+        assert "Git work tree with a commit" in doc["refusal"]["message"]
 
-    def fake_launch_target(options, mode, project, binary) -> int:
-        launched.append((options.target, project.path))
-        return 0
+    code, doc, _, observed = _run_explore_once(
+        ["studio", ".", "--target"], release_core, tmp_path, monkeypatch, capsys
+    )
+    assert code == 0, doc
+    assert observed["root"] == root.resolve()
+    assert observed["overview"]["artifact"]["kind"] == "target"
 
-    monkeypatch.setattr(core_explorer, "launch_target", fake_launch_target)
-    monkeypatch.chdir(tmp_path)
-    code = core_only.run(["studio", "."])
-    captured = capsys.readouterr()
-    assert code == 0
-    assert launched == [(True, tmp_path.resolve())]
-    assert "Target mode" in captured.err
+    (root / "tsconfig.json").write_text('{"include":["src"]}', encoding="utf-8")
+    (root / "src").mkdir()
+    (root / "src/app.ts").write_text("export const value = 1;", encoding="utf-8")
+    _commit(root)
+    code, doc, _, observed = _run_explore_once(
+        ["studio", "."], release_core, tmp_path, monkeypatch, capsys
+    )
+    assert code == 0, doc
+    assert observed["overview"]["artifact"]["kind"] == "discovery"
 
-    # Explicit --discovery must never silently fall back to Target mode.
-    code_disc = core_only.run(["studio", ".", "--discovery"])
-    assert code_disc == 2
 
-    # Invalid root .archkeel.json must refuse cleanly via real Target validation, never recover.
-    monkeypatch.undo()
+def test_studio_target_refuses_an_invalid_v6_contract(
+    tmp_path: Path, release_core: Path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".archkeel.json").write_text('{"schema":"archkeel-contract-6"}', encoding="utf-8")
-    code_invalid = core_only.run(["studio", ".", "--no-open"])
-    assert code_invalid == 2
+    code, doc, _, observed = _run_explore_once(
+        ["studio", ".", "--target"], release_core, tmp_path, monkeypatch, capsys
+    )
+    assert code == 2 and not observed, doc
+    assert doc["issues"][0]["kind"] == "invalid_node"
+    assert doc["issues"][0]["path"] == ".archkeel.json"
+    assert not list((tmp_path / "cache").rglob("*.sqlite3"))

@@ -3,11 +3,31 @@
 # SPDX-License-Identifier: MIT
 """Enforce the response size limit for bounded Explorer queries."""
 
+import hashlib
 import json
 from collections.abc import Callable
 
 ANSWER_BYTES = 16 * 1024
 OVERSIZED = "verdict data exceed the snapshot answer limit; use archkeel validate --json"
+
+
+def cursor_scope(snapshot: str, *parts: object) -> str:
+    """Build the cursor scope for a snapshot and query."""
+    payload = json.dumps([snapshot, *parts], separators=(",", ":")).encode()
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
+def parse_cursor(cursor: str, scope: str, total: int, label: str) -> int:
+    """Read an offset from a cursor for the expected scope."""
+    if not cursor:
+        return 0
+    head, sep, tail = cursor.partition(":")
+    if sep != ":" or head != scope or not tail.isascii() or not tail.isdecimal():
+        raise ValueError(f"stale or invalid {label} cursor for this snapshot and scope")
+    offset = int(tail)
+    if offset >= total:
+        raise ValueError(f"stale or invalid {label} cursor for this snapshot and scope")
+    return offset
 
 
 def bounded(answer: dict[str, object]) -> dict[str, object]:

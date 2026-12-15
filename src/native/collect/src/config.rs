@@ -167,10 +167,10 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
         ));
     }
     stated_root(scan)?;
-    let language = language(scan)?;
+    let profile = profile(scan)?;
     let python = match scan.get("python") {
         None => None,
-        Some(Value::String(value)) if language == "python" => Some(value.clone()),
+        Some(Value::String(value)) if profile == Profile::Python => Some(value.clone()),
         Some(_) => {
             return Err(invalid(
                 "scan.python must be a Python target version string",
@@ -179,7 +179,7 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
     };
     let tsconfig = match scan.get("tsconfig") {
         None => "tsconfig.json".to_owned(),
-        Some(_) if language != "typescript" => {
+        Some(_) if profile != Profile::TypeScript => {
             return Err(invalid(
                 "scan.tsconfig is only valid when scan.language is typescript",
             ))
@@ -187,36 +187,23 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
         Some(value) => safe_path(value, "scan.tsconfig", false)?,
     };
     let bundler = flag(scan, "bundler", "scan.bundler must be a boolean")?;
-    if scan.contains_key("bundler") && language != "typescript" {
+    if scan.contains_key("bundler") && profile != Profile::TypeScript {
         return Err(invalid(
             "scan.bundler is only valid when scan.language is typescript",
         ));
     }
-    let (assembly_manifest, assembly_page) = assembly_paths(scan, language)?;
+    let (assembly_manifest, assembly_page) = assembly_paths(scan, profile)?;
     collector_limits(scan)?;
     let roots = roots(scan)?;
-    let namespace = namespace(scan, language == "python")?;
-    let import_roots_ambiguous = ambiguous_roots(scan, language, &namespace)?;
+    let namespace = namespace(scan, profile == Profile::Python)?;
+    let import_roots_ambiguous = ambiguous_roots(scan, profile, &namespace)?;
     let contract = contract.clone();
-    let typescript_declarations = declarations_flag(scan, language)?;
+    let typescript_declarations = declarations_flag(scan, profile)?;
     let exclude_test_sources = flag(
         scan,
         "exclude_test_sources",
         "scan.exclude_test_sources must be a boolean",
     )?;
-    let profile = match language {
-        "typescript" => Profile::TypeScript,
-        "rust" => Profile::Rust,
-        "python" => Profile::Python,
-        "dart" => Profile::Dart,
-        _ => {
-            // AD-406: each other profile stays on stage 1 by name.
-            return Err(Refused::Unsupported(
-                "profile",
-                format!("the profile {language} has no collector in the core process yet"),
-            ));
-        }
-    };
     if let Some(argv) = scan.get("collector_argv") {
         let first = match argv {
             Value::Array(items) => items.first().and_then(Value::as_str).unwrap_or_default(),
@@ -245,7 +232,7 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
 
 fn assembly_paths(
     scan: &Table,
-    language: &str,
+    profile: Profile,
 ) -> Result<(Option<String>, Option<String>), Refused> {
     let manifest = scan
         .get("assembly_manifest")
@@ -255,7 +242,9 @@ fn assembly_paths(
         .get("assembly_page")
         .map(|value| safe_path(value, "scan.assembly_page", false))
         .transpose()?;
-    if manifest.is_some() != page.is_some() || (manifest.is_some() && language != "typescript") {
+    if manifest.is_some() != page.is_some()
+        || (manifest.is_some() && profile != Profile::TypeScript)
+    {
         return Err(invalid(
             "scan.assembly_manifest and scan.assembly_page require a TypeScript scan",
         ));
@@ -263,13 +252,13 @@ fn assembly_paths(
     Ok((manifest, page))
 }
 
-fn declarations_flag(scan: &Table, language: &str) -> Result<bool, Refused> {
+fn declarations_flag(scan: &Table, profile: Profile) -> Result<bool, Refused> {
     let asked = flag(
         scan,
         "typescript_declarations",
         "scan.typescript_declarations must be a boolean",
     )?;
-    if asked && language != "typescript" {
+    if asked && profile != Profile::TypeScript {
         return Err(invalid(
             "scan.typescript_declarations is only valid when scan.language is typescript",
         ));
@@ -277,14 +266,14 @@ fn declarations_flag(scan: &Table, language: &str) -> Result<bool, Refused> {
     Ok(asked)
 }
 
-fn ambiguous_roots(scan: &Table, language: &str, namespace: &str) -> Result<bool, Refused> {
+fn ambiguous_roots(scan: &Table, profile: Profile, namespace: &str) -> Result<bool, Refused> {
     let ambiguous = flag(
         scan,
         "import_roots_ambiguous",
         "scan.import_roots_ambiguous must be a boolean",
     )?;
     if scan.contains_key("import_roots_ambiguous")
-        && (language != "python" || !namespace.is_empty())
+        && (profile != Profile::Python || !namespace.is_empty())
     {
         return Err(invalid(
             "scan.import_roots_ambiguous needs Python import roots",
@@ -294,15 +283,16 @@ fn ambiguous_roots(scan: &Table, language: &str, namespace: &str) -> Result<bool
 }
 
 /// `_language_settings`: absent means Python (AD-97).
-fn language(scan: &Table) -> Result<&str, Refused> {
-    match scan.get("language") {
-        None => Ok("python"),
-        Some(Value::String(text))
-            if matches!(text.as_str(), "python" | "dart" | "typescript" | "rust") =>
-        {
-            Ok(text.as_str())
-        }
-        Some(_) => Err(invalid(
+fn profile(scan: &Table) -> Result<Profile, Refused> {
+    let Some(value) = scan.get("language") else {
+        return Ok(Profile::Python);
+    };
+    match value.as_str() {
+        Some("python") => Ok(Profile::Python),
+        Some("dart") => Ok(Profile::Dart),
+        Some("typescript") => Ok(Profile::TypeScript),
+        Some("rust") => Ok(Profile::Rust),
+        _ => Err(invalid(
             "scan.language must be \"python\", \"dart\", \"typescript\", or \"rust\"",
         )),
     }

@@ -5,6 +5,7 @@ import { reviewSelection, relatedRules } from "../../src/studio/src/application/
 import { decodeQuestions, decodeHotspots } from "../../src/studio/src/api/studio-api-engineering.js";
 
 const compare = { id: "Q02", title: "Dual authority", view: "Compare", principles: ["DRY"],
+  method: "Review", evidence: "Both policies",
   ask: "Who owns this?", probe: "Compare both definitions", kinds: [], tools: ["source"] };
 const catalog = { view: "catalog", snapshot: "s", truncated: false, next_cursor: null, total: 3,
   items: [compare, {...compare, id: "Q03", title: "Silent fallback", view: "Scenarios", principles: []},
@@ -13,6 +14,7 @@ const reviewQuestions = decodeQuestions(catalog, "s");
 
 test("reject incomplete guides, mixed snapshots and wrong ranking units", () => {
   assert.throws(() => decodeQuestions({...catalog, truncated: true}, "s"));
+  assert.throws(() => decodeQuestions({...catalog, total: 1, items: [{...compare, evidence: null}]}, "s"));
   assert.throws(() => decodeQuestions(catalog, "other"));
   const ranking = { ...catalog, view: "surface", total: 1, partial_scope: false, verified: false,
     capped_evidence: false, freshness: "fresh", unlocated: null, unavailable: 0,

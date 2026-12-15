@@ -102,7 +102,7 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
 
     from archkeel import explorer_mcp
     from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
-    from archkeel.explorer_queries import populate, query
+    from archkeel.explorer_queries import populate
 
     active = SnapshotIdentity("old", "policy", "source")
     replacement = SnapshotIdentity("new", "policy", "source")
@@ -110,13 +110,29 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
     other = cache_path(tmp_path, tmp_path / "second", replacement)
 
     def build(db: sqlite3.Connection) -> None:
-        populate(db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path)
+        topology = {
+            "version": 1,
+            "components": [{"id": "shell", "name": "shell", "parent": None}],
+            "modules": [
+                {"name": "display", "path": "display.py", "component": "shell"},
+                {"name": "other_display", "path": "other_display.py", "component": None},
+            ],
+            "edges": [],
+        }
+        populate(db, topology, tmp_path)
 
     publish_snapshot(snapshot, active, build, "UNKNOWN")
     cap = snapshot.stat().st_size
 
     def during_run() -> None:
-        assert query(snapshot, tmp_path, "overview", {})["items"] == []
+        assert registered["overview"]()["snapshot"] == snapshot.stem
+        assert registered["stories"]() == [{"id": "one"}]
+        assert registered["story_read"]("one") == {"id": "one"}
+        assert {"story_save", "contract_edit", "create_story"}.isdisjoint(registered)
+        assert registered["map"](view="hierarchy")["view"] == "hierarchy"
+        result = registered["search"]("display", parent="component:shell")
+        assert [row["id"] for row in result["items"]] == ["module:display"]
+        assert result["next_cursor"] is None
         with pytest.raises(ValueError, match="budget"):
             publish_snapshot(other, replacement, build, "UNKNOWN", max_bytes=cap)
         assert snapshot.exists() and not other.exists()
@@ -127,7 +143,6 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
     monkeypatch.setattr(
         sys, "argv", ["archkeel-mcp", "--snapshot", str(snapshot), "--root", str(tmp_path)]
     )
-    monkeypatch.setattr(explorer_mcp, "query", lambda path, root, op, args, **options: args)
     monkeypatch.setattr(explorer_mcp, "list_stories", lambda root, path: [{"id": "one"}])
     monkeypatch.setattr(explorer_mcp, "read_story", lambda root, path, id: {"id": id})
     if transport_fails:
@@ -137,12 +152,6 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
         explorer_mcp.main()
     publish_snapshot(other, replacement, build, "UNKNOWN", max_bytes=cap)
     assert other.exists() and not snapshot.exists()
-    assert registered["stories"]() == [{"id": "one"}]
-    assert registered["story_read"]("one") == {"id": "one"}
-    assert {"story_save", "contract_edit"}.isdisjoint(registered)
-    assert registered["map"](view="hierarchy")["view"] == "hierarchy"
-    assert registered["search"]("display", parent="shell")["parent"] == "shell"
-    assert "create_story" not in registered
 
 
 def test_followup_sends_bounded_context_and_converts_chapters(

@@ -8,6 +8,11 @@ Without a contract, the Explorer shows observed source and package groups. It do
 contract. A project-specific schema file or a gap-free scan is not required to open it. UNKNOWN and partial
 coverage remain visible; they do not become a PASS.
 
+Interactive Studio opens before the first source scan finishes. It shows
+the current step and elapsed time, then opens the workspace automatically.
+If the scan fails, correct the cause and select **Retry**. A new `--json`
+session waits for publication so scripts can use the snapshot path immediately.
+
 Use `uv run archkeel studio --system` in a checkout with a connected system.
 Open **Explore** and choose a component. If a scope contains both components and
 files, use **Subcomponents** or **Modules** to switch between them. The breadcrumb
@@ -311,7 +316,7 @@ state the concrete cause and exact recovery step from the diagnostic taxonomy be
 
 Start `archkeel-mcp` from a pinned virtualenv/wheel install or from a checkout (`uv sync --extra mcp`):
 
-- **Live part** (default for a single `archkeel.toml` scan):
+- **Live part** (verify a configured part with a contract; without a contract the default is Discovery):
 
   ```sh
   /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
@@ -350,6 +355,25 @@ For an installed wheel, install its optional `mcp` extra instead of running `uv 
 python -m pip install '/abs/path/to/archkeel-<version>-<tags>.whl[mcp]'
 ```
 
+### Wait for the first snapshot
+
+`archkeel-mcp` and `python -m archkeel.explorer_mcp` serve the same stdio API.
+Live verification and Discovery start the first scan in the background.
+The handshake and tool list do not prove that the snapshot is ready.
+
+1. Call `session_info(expected_root="/abs/path/to/repository")`. Check `worktree_match`.
+2. While `scan_state` is `pending`, repeat `session_info` with a delay and a deadline.
+3. If `scan_state` is `failed`, read `message`, correct the cause and restart the server.
+4. On `ready`, check `snapshot_id`, `session_mode` and `capabilities` before querying.
+
+Before `ready`, only `session_info()` can run. All other tool calls return errors,
+including code searches, contract reads, edits and `rescan()`. Tool registration
+does not grant access. A tool error is not an empty result. A failed later rescan keeps the last
+published snapshot. A disconnect can wait for the current Core call to finish.
+
+`--snapshot` and `--target` open synchronously. `--code` has no `scan_state`;
+it scans on demand. See [AD-4013](architecture/decisions/ad-4013-start-mcp-before-the-live-scan-finishes.md).
+
 ### Verified Codex setup & reloading
 
 Installing the skill (`archkeel skill install codex`) writes `.agents/skills/archkeel/SKILL.md` **only**.
@@ -373,7 +397,7 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 
 1. `missing_registration`: No `archkeel` MCP server in client config (installing `SKILL.md` alone does not register MCP). Register with `codex mcp add ...` and reload.
 2. `configured_server_not_loaded`: Configured on disk (`codex mcp list`), absent from the current running session. Start a new client session or reload MCP servers.
-3. `connection_failure`: Client failed to start `archkeel-mcp` (missing `archkeel-core`, invalid `--config`, corrupt `.archkeel.json`, or non-committed root). Run `archkeel-mcp --root <repo>` directly in a shell to read stderr.
+3. `connection_failure`: The client could not start `archkeel-mcp` (for example, missing `archkeel-core` or invalid `--config`). Run `archkeel-mcp --root <repo>` directly in a shell to read stderr. If the handshake succeeded, check `scan_state` and `message` instead.
 4. `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is absent. Run `pip install 'archkeel[mcp]'` (or `uv sync --extra mcp`).
 5. `wrong_worktree`: `session_info(expected_root=...)` reports `worktree_match: false` because `bound_worktree` points at another checkout or Git worktree. Re-register `--root` for the intended worktree and reload.
 6. `unsupported_capability`: Operation is unavailable in the active `session_mode` (e.g., `verdict`/`findings` in `target` mode, or `rescan()` in `pinned_snapshot` mode). Restart with `--root` (and `--system` if multi-part).
@@ -382,7 +406,7 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 ### Complete 10-step MCP authoring & verification workflow
 
 1. **Bootstrap (if needed):** If the repository has no `.archkeel.json` / `archkeel.toml`, run `archkeel init` via CLI once to scaffold the directory-owned marker-6 skeleton.
-2. **Connect & inspect session:** Connect `archkeel-mcp` and call `session_info(expected_root="/abs/path/to/repository")` (or `overview()`). Confirm `bound_worktree`, `session_mode`, and `fresh_measurement_supported`.
+2. **Connect & inspect session:** Connect `archkeel-mcp` and [wait for the first snapshot](#wait-for-the-first-snapshot). Confirm `bound_worktree`, `session_mode`, and `fresh_measurement_supported`.
 3. **Read contract & revision:** Call `contract_read()` and `contract_revision()` to obtain the marker-6 node documents and the current `revision` token.
 4. **Apply one typed edit:** Call `contract_edit(expected_revision=rev, edit={"op": "add_responsibility", "component": "orders", "text": "Own order pricing."})`. Every edit writes **DRAFT intent** (`authorized: false`) and never auto-approves observed dependencies.
 5. **Read back the applied revision:** Inspect `outcome == "applied"` and the new `revision` returned by `contract_edit`, then call `contract_read()` to verify the updated node document.
@@ -627,7 +651,7 @@ limit, it only sets the search order. Each path still needs source evidence.
 | `version` | Pinned commit ID in `commit` | Working tree |
 | `dependency` | Pinned Python producer | Local producer with the same consumer |
 
-Use `--code` to start only the four code tools and `session_info`. The server
+Use `--code` to start only the code tools and `session_info`. The server
 then scans on the first query. It does not open a verification snapshot or
 offer contract edits. A full source query still has the Core work limits.
 

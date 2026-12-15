@@ -24,7 +24,7 @@ mod config_resolve;
 mod config_scope;
 mod dart;
 mod discovery;
-pub use discovery::{DiscoveryPlan, DiscoveryResult, ProjectFailure};
+pub use discovery::{DiscoveryPlan, DiscoveryResult};
 mod entry_points;
 mod facts_lock;
 mod file_sizes;
@@ -78,7 +78,7 @@ pub use crate::identity::Identity;
 pub use crate::phase_clock::PhaseClock;
 pub use crate::progress::steps;
 use crate::refusal::refused;
-pub use crate::refusal::{Refusal, RefusalKind};
+pub use crate::refusal::{ProjectFailure, Refusal, RefusalKind};
 pub use crate::repository::{ContractDirectories, ContractFiles, DirectoryReadError, Over};
 pub use crate::run::check;
 #[cfg(test)]

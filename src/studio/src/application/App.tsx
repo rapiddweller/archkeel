@@ -4,7 +4,7 @@ import { DesignInspector, ContractJsonView } from "../inspector/design/DesignIns
 import { Inspector, InterfaceAccesses, useOperationEvidence, RelationshipReview, sourceForLeaf } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
 import { Atlas } from "../atlas/Atlas.js";
-import { fetchArtifact, rescanViews } from "../api/studio-api.js";
+import { fetchArtifact, rescanViews, type ScanProgress } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
 import { DesignCanvas } from "../shell/DesignCanvas.js";
@@ -19,7 +19,7 @@ import { useStory } from "../story/use-story.js";
 import type { InterfaceAccessScope, StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { ExploreControls, ExportButton, LiveRefreshButton, StudioBrand, ThemeButton } from "./StudioControls.js";
+import { ExploreControls, ExportButton, LiveRefreshButton, StudioBrand, StudioStart, ThemeButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
@@ -29,11 +29,12 @@ import {
   collectDeclaredLayoutPositions, loadPersistedContext, loadTheme, projectStorageKey, savePersistedContext, saveTheme, useWorkspace,
 } from "../workspace/workspace.js";
 type ArtifactRequest =
-  | { status: "loading" }
+  | { status: "loading"; retry?: boolean }
   | { status: "ready"; artifact: StudioArtifact }
   | { status: "error"; message: string };
 export function App() {
   const [request, setRequest] = useState<ArtifactRequest>({ status: "loading" });
+  const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [artifactVersion, setArtifactVersion] = useState(0);
   const [tab, setTab] = useState<InspectorTab>("inspector");
   const [activeMode, setActiveMode] = useState<StudioMode | null>(null);
@@ -100,17 +101,17 @@ export function App() {
 
   useEffect(() => {
     if (request.status !== "loading") return;
-    let active = true;
+    const controller = new AbortController();
     const epoch = ++artifactEpochRef.current;
-    void fetchArtifact().then(
-      artifact => { if (active && epoch === artifactEpochRef.current) setRequest({ status: "ready", artifact }); },
+    void fetchArtifact(setProgress, controller.signal, request.retry).then(
+      artifact => { if (!controller.signal.aborted && epoch === artifactEpochRef.current) setRequest({ status: "ready", artifact }); },
       (error: unknown) => {
-        if (active && epoch === artifactEpochRef.current) setRequest({
+        if (!controller.signal.aborted && epoch === artifactEpochRef.current) setRequest({
           status: "error", message: error instanceof Error ? error.message : "The artifact request failed.",
         });
       },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [request]);
 
   if (request.status === "ready") {
@@ -119,11 +120,8 @@ export function App() {
       onModeChange={setActiveMode} onReloadContract={reloadContract}
       onRescanSource={rescanExplicit} rescanning={manualRescanning || draft.rescan.phase === "running"} />;
   }
-  return <main className="studio-start" data-theme={loadTheme()}>
-    <h1>ArchKeel Studio</h1>
-    {request.status === "loading" ? <p role="status">Loading artifact…</p>
-      : <p role="alert">{request.message} <button type="button" onClick={() => setRequest({ status: "loading" })}>Retry</button></p>}
-  </main>;
+  return <StudioStart theme={loadTheme()} progress={progress} error={request.status === "error" ? request.message : null}
+    retry={() => { setProgress(null); setRequest({ status: "loading", retry: true }); }} />;
 }
 
 const kindLabel: Record<ArtifactKind, string> = {

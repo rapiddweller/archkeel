@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from mcp_support import client_for, wait_for_snapshot
 
 from archkeel.cli.native_scan import prepare_disposable_git
 
@@ -53,7 +54,7 @@ def test_real_stdio_discovery_rescan_without_contract(
             },
         )
         async with fastmcp.Client(transport) as client:
-            info = (await client.call_tool("session_info", {})).structured_content
+            info = await wait_for_snapshot(client, root)
             assert info["session_mode"] == "discovery"
             assert info["snapshot_kind"] == "discovery"
             assert info["capabilities"]["verification_queries"] is False
@@ -89,8 +90,6 @@ def test_real_stdio_discovery_rescan_without_contract(
 def test_discovery_preserves_compiler_diagnostics_in_overview(
     tmp_path: Path, release_core: Path
 ) -> None:
-    from mcp_support import client_for
-
     root = tmp_path / "repo"
     root.mkdir()
     (root / "tsconfig.json").write_text(
@@ -101,6 +100,7 @@ def test_discovery_preserves_compiler_diagnostics_in_overview(
 
     async def drive() -> None:
         async with client_for(root, tmp_path / "cache") as client:
+            await wait_for_snapshot(client, root)
             response = (await client.call_tool("overview", {})).structured_content
             assert response["artifact"]["kind"] == "discovery"
             assert any(

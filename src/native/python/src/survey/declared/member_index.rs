@@ -15,7 +15,10 @@ use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
 
-use super::super::{found::Found, Project};
+use super::super::{
+    found::{top_level, Found},
+    Project,
+};
 
 const MAPPING_OWNERS: [&str; 5] = [
     "Mapping",
@@ -33,17 +36,6 @@ pub(crate) struct Sym {
     pub(super) default_instance: bool,
     pub function: bool,
     pub(super) direct_function: Option<FactId>,
-}
-
-/// True for a record whose name is the module and one part: a class, function or value.
-fn top_level(record: &Record<SymbolFact>) -> bool {
-    let fields = record.payload().fields();
-    let (Some(name), Some(Some(module))) = (fields.qualified_name, fields.module) else {
-        return false;
-    };
-    name.strip_prefix(module)
-        .and_then(|rest| rest.strip_prefix('.'))
-        .is_some_and(|rest| !rest.contains('.'))
 }
 
 type Imports = HashMap<String, HashMap<String, (String, Option<FactId>)>>;
@@ -116,6 +108,7 @@ pub(crate) struct Context<'a> {
     pub(super) returns: HashMap<String, TypeRef>,
     pub(super) names: HashMap<String, HashSet<String>>,
     pub(super) instance_reads: HashSet<String>,
+    pub(super) class_reads: HashSet<String>,
     pub(super) fields: HashMap<String, HashMap<String, TypeRef>>,
     pub(super) writes: &'a ClassWrites,
     pub(super) unconstructible: HashSet<String>,
@@ -147,6 +140,7 @@ impl<'a> Context<'a> {
             names: HashMap::new(),
             fields: HashMap::new(),
             instance_reads: HashSet::new(),
+            class_reads: HashSet::new(),
             unconstructible: HashSet::new(),
         };
         for module in found {
@@ -216,13 +210,16 @@ impl<'a> Context<'a> {
                 if data.name == "__new__" {
                     self.unconstructible.insert(parent.clone());
                 }
-                if data.source_member_binding_static != Some(true) {
+                let stable = data.source_member_binding_static == Some(true);
+                if !stable && !project.written_owners.contains(parent) {
                     return;
                 }
-                self.names
-                    .entry(parent.clone())
-                    .or_default()
-                    .insert(data.name.clone());
+                if !stable && self.writes.can_write(&data.name) {
+                    self.class_reads.insert(data.qualified_name.clone());
+                    return;
+                }
+                let names = self.names.entry(parent.clone()).or_default();
+                names.insert(data.name.clone());
             }
             _ => {}
         }

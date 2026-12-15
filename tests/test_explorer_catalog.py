@@ -18,6 +18,18 @@ def test_catalog_is_complete_and_the_cursor_is_bound_to_the_selection() -> None:
             read_catalog({"cursor": first["next_cursor"], "question": question}, snapshot)
 
 
+def test_studio_can_load_all_review_methods_without_implying_a_verdict() -> None:
+    catalog = read_catalog({"limit": 25}, "run")
+    assert not catalog["truncated"]
+    guide = {row["id"]: row for row in catalog["items"]}
+    assert all(row["evidence"] and "status" not in row for row in guide.values())
+    assert guide["Q16"]["method"] == "Deterministic check"
+    assert guide["Q18"]["method"] == "Measurement"
+    assert guide["Q18"]["kinds"] == []
+    assert guide["Q02"]["method"] == "Review"
+    assert guide["Q20"]["method"] == "Additional evidence"
+
+
 def test_questions_link_to_published_kinds_and_agent_tools() -> None:
     assert "signature_conformity" in question_kinds("Q11")
     assert question_ids("no_component_cycles") == ["Q16"]

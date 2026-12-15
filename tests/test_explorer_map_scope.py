@@ -11,7 +11,16 @@ from pathlib import Path
 import pytest
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate, query, system_map_edges
+from archkeel.explorer_map_nodes import StructuralKind
+from archkeel.explorer_queries import Row, populate, query, system_map_edges
+
+
+def _sample_symbols(path: Path, root: Path, filename: str) -> list[Row]:
+    page = query(path, root, "search", {"text": "sample."})
+    assert page["next_cursor"] is None
+    modules = [row for row in page["items"] if row["kind"] == StructuralKind.MODULE]
+    assert [(row["id"], row["path"]) for row in modules] == [("module:sample", filename)]
+    return [row for row in page["items"] if row["kind"] != StructuralKind.MODULE]
 
 
 def test_observed_facts_survive_snapshot_queries(tmp_path: Path) -> None:
@@ -81,12 +90,12 @@ def test_observed_facts_survive_snapshot_queries(tmp_path: Path) -> None:
     )
     fields = details["Mode"].keys() | details["read"].keys()
     parent = {"parent": "module:sample"}
-    for operation, args in (
-        ("search", {"text": "sample."}),
-        ("children", parent),
-        ("map", parent | {"view": "hierarchy"}),
+    for items in (
+        _sample_symbols(path, tmp_path, "sample.py"),
+        query(path, tmp_path, "children", parent)["items"],
+        query(path, tmp_path, "map", parent | {"view": "hierarchy"})["items"],
     ):
-        items = query(path, tmp_path, operation, args)["items"]
+        assert len(items) == len(details) + 1
         assert {
             row["display_name"]: {key: row[key] for key in fields if key in row} for row in items
         } == details | {"old": {}}
@@ -130,11 +139,11 @@ def test_a_non_public_item_is_never_published_as_public(tmp_path: Path) -> None:
         lambda db: populate(db, topology, tmp_path),
         "UNKNOWN",
     )
-    for operation, args in (
-        ("children", {"parent": "module:sample"}),
-        ("search", {"text": "sample."}),
+    for items in (
+        query(path, tmp_path, "children", {"parent": "module:sample"})["items"],
+        _sample_symbols(path, tmp_path, "sample.rs"),
     ):
-        items = query(path, tmp_path, operation, args)["items"]
+        assert len(items) == len(kinds)
         assert {row["display_name"]: row["visibility_detail"]["kind"] for row in items} == kinds
 
 

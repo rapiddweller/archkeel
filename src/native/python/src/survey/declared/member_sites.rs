@@ -154,7 +154,7 @@ impl MemberResolver<'_> {
             };
         }
         if let Expr::Name(base) = &*attr.value {
-            if let Some(target) = self.resolve_named_attr_prefix(base.id.as_str(), member) {
+            if let Some(target) = self.resolve_named_attr_prefix(base.id.as_str(), member, &usage) {
                 return Some(target);
             }
         }
@@ -162,6 +162,9 @@ impl MemberResolver<'_> {
         let receiver = self.receiver_type(attr, &mut seen)?;
         match receiver {
             TypeRef::Named(cls) => {
+                if self.context.writes.projected_write(&cls, member) {
+                    return None;
+                }
                 let target = format!("{cls}.{member}");
                 // A property identifies a read, not the callable returned by its getter.
                 (self.has_declared_member(&cls, member)
@@ -422,15 +425,24 @@ impl MemberResolver<'_> {
         }
     }
 
-    fn resolve_named_attr_prefix(&self, name: &str, member: &str) -> Option<ResolvedAttr> {
+    fn resolve_named_attr_prefix(
+        &self,
+        name: &str,
+        member: &str,
+        usage: &Access,
+    ) -> Option<ResolvedAttr> {
         if self.hidden.contains(name) {
             return None;
         }
         if let Some((class_name, sym)) = self.context.resolve(name, self.module, self.hidden) {
+            // A class read needs the class object, not just an annotated instance type.
             if sym.class {
-                return self
-                    .has_declared_member(&class_name, member)
-                    .then(|| ResolvedAttr::Local(format!("{class_name}.{member}")));
+                let target = format!("{class_name}.{member}");
+                let declared = self.has_declared_member(&class_name, member)
+                    || (matches!(usage, Access::Read)
+                        && self.context.class_reads.contains(&target));
+                return (declared && !self.context.writes.projected_class(&class_name))
+                    .then_some(ResolvedAttr::Local(target));
             }
         }
         let ModuleBinding::ExternalSymbol(ext) =

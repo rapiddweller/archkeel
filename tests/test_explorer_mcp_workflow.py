@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from mcp_support import wait_for_snapshot
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_binary, core_contract
@@ -321,6 +322,7 @@ def test_real_stdio_mcp_session_fail_to_pass_rescan(tmp_path: Path, release_core
             env=env,
         )
         async with fastmcp.Client(transport) as client:
+            await wait_for_snapshot(client, root)
             before = (await client.call_tool("verdict", {})).structured_content
             assert before["status"] == "FAIL"
             (root / "src" / "app" / "a" / "__init__.py").write_text("VALUE = 1\n", encoding="utf-8")
@@ -474,8 +476,9 @@ def test_mcp_cli_system_flag_and_mutual_exclusions(
         _lease: object,
         *,
         discovery: bool = False,
+        background: bool = False,
     ) -> tuple[_ActiveSession, Path, Callable[[], None]]:
-        assert not discovery
+        assert background and not discovery
         captured.append((given_root, config, system))
         raise ValueError("stop-after-parse")
 
