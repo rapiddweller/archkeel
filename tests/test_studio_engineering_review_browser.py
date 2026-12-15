@@ -86,6 +86,12 @@ def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> N
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-hotspot-view=surface]').click()")
         page.wait("document.querySelector('.hotspot-list .review-surface') !== null", 6)
+        assert page.evaluate("""(() => {
+            const label = document.createRange();
+            const button = document.querySelector('.hotspot-list .review-surface button');
+            label.selectNodeContents(button);
+            return label.getClientRects().length === 1;
+        })()""")
         page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
         page.wait("document.querySelector('.review-index button') !== null", 6)
         assert page.evaluate("document.querySelectorAll('.review-index button').length") == 24

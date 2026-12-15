@@ -70,7 +70,7 @@
   border-block: 1px solid var(--studio-line);
   flex: 1;
 }
-.review-hotspots .hotspot-list button {
+.review-hotspots .hotspot-list > button {
   display: grid;
   width: 100%;
   grid-template-columns: 2em minmax(0, 1.4fr) minmax(0, 1fr) minmax(3.2em, max-content);
@@ -85,7 +85,7 @@
   border-radius: 0;
   outline-offset: -2px;
 }
-.review-hotspots .hotspot-list button[aria-pressed=true] {
+.review-hotspots .hotspot-list > button[aria-pressed=true] {
   color: var(--studio-text);
   background: var(--accent-subtle);
   border-color: var(--line);
@@ -104,7 +104,7 @@
 .hotspot-track { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .hotspot-track, .hotspot-track span { display: block; height: 12px; border-radius: 3px; }
 .hotspot-track span { background: var(--accent); }
-.review-hotspots .hotspot-list button strong { text-align: right; font-size: 17px; }
+.review-hotspots .hotspot-list > button strong { text-align: right; font-size: 17px; }
 .hotspot-pages { padding-top: 12px; }
 .hotspot-pages span { color: var(--studio-muted); margin-right: auto; }
 .review-hotspots .hotspot-pages button { padding: 5px 10px; font-size: 12px; }
@@ -147,7 +147,7 @@
 .hotspot-evidence .source .marked { background: var(--studio-active); box-shadow: -3px 0 var(--accent); }
 .hotspot-evidence .source button { font-size: 12px; padding: 4px 8px; margin-right: 6px; }
 @media (max-height: 840px) {
-  .review-hotspots .hotspot-list button { min-height: 48px; padding-block: 5px; }
+  .review-hotspots .hotspot-list > button { min-height: 48px; padding-block: 5px; }
   .hotspot-heading { padding-top: 12px; }
 }
 @media (max-width: 800px), (max-height: 560px) {
@@ -157,7 +157,7 @@
   .review-hotspots .hotspot-heading h2 { font-size: 22px; }
   .hotspot-content { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; gap: 14px; }
   .hotspot-evidence { padding: 14px; }
-  .review-hotspots .hotspot-list button {
+  .review-hotspots .hotspot-list > button {
     grid-template-columns: 1.5em minmax(0, 2fr) minmax(0, 1fr) minmax(2.5em, max-content);
     gap: 6px;
     padding: 6px;
