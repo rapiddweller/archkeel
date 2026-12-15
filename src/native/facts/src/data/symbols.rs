@@ -4,6 +4,7 @@
 
 //! The data of the symbols section.
 
+use crate::data::entry_points::EntryEvidence;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::nested::{
     AttributeDeclaration, BaseDeclaration, ContextmanagerSignature, DefinitionContext, Field,
@@ -136,7 +137,7 @@ facts_data! {
         /// The last line of the complete callable, when it differs from its declaration evidence.
         [wire never] body_end_line: Option<i64>,
         /// Console commands bound to this definition in the live collection (AD-4061).
-        [live never] console_scripts: Vec<crate::data::entry_points::EntryEvidence>,
+        [live never] console_scripts: Vec<EntryEvidence>,
         /// The kind of the method.
         [read skip] method_kind: Option<MethodKind>,
         /// The modifiers as written.

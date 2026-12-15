@@ -330,7 +330,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&snapshot.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
-    let inspected_outside: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
+    let mut resolution: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
+    resolution.insert(&prepared.manifest);
     let index = symbols.sites.index();
     let count_context = call_count::Context::new(
         &imports,
@@ -422,17 +423,15 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         sole_binders,
         ambiguous,
         parsed: snapshot
-            .inputs(|path, digest, selected| Input {
-                path: path.to_owned(),
-                digest: digest.to_owned(),
-                role: Role::of_read(selected),
+            .inputs(|path, digest, source| {
+                (selected.contains(path) || resolution.contains(path)).then(|| Input {
+                    path: path.to_owned(),
+                    digest: digest.to_owned(),
+                    role: Role::of_read(source),
+                })
             })
             .into_iter()
-            .filter(|input| {
-                selected.contains(input.path.as_str())
-                    || inspected_outside.contains(input.path.as_str())
-                    || input.path == prepared.manifest
-            })
+            .flatten()
             .collect(),
         symbols: symbols.records,
         calls: symbols.sites.calls,
