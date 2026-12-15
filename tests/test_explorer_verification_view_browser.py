@@ -48,11 +48,11 @@ def test_diagnostic_filter_keeps_importers_on_later_pages(tmp_path: Path) -> Non
             "kind": "source_resolution_gap",
             "source": "collection",
             "reason": f"importer-{i}",
-            "detail": "pkg/index.js:2:4" if i in (0, 50) else None,
+            "detail": "pkg/index.js:2:4" if i in (0, 100) else None,
             "rule": None,
             "action": None,
         }
-        for i in range(51)
+        for i in range(101)
     ]
     payload = _verification_payload(status="UNKNOWN") | {"gaps": gaps, "gaps_count": len(gaps)}
     _with_verification_frame(scan, payload)
@@ -65,12 +65,10 @@ def test_diagnostic_filter_keeps_importers_on_later_pages(tmp_path: Path) -> Non
         page.evaluate(f"{first}.querySelector('summary').click()")
         page.evaluate(f"{first}.querySelector('button').click()")
         section = """document.querySelector('section[aria-label="Gaps"]')"""
-        page.wait(f"{section}.innerText.includes('1 of 2 gap rows loaded')", timeout=5)
-        page.evaluate(f"{section}.querySelector('p button').click()")
         page.wait(f"{section}.innerText.includes('2 of 2 gap rows loaded')", timeout=5)
         assert page.evaluate(
             "Array.from(document.querySelectorAll('#verification-gaps li'), li => li.dataset.gapId)"
-        ) == ["gap-0", "gap-50"]
+        ) == ["gap-0", "gap-100"]
 
 
 @pytest.mark.usefixtures("studio_assets")

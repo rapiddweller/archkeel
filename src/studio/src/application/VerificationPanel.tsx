@@ -102,8 +102,12 @@ export function VerificationPanel({
   const [sourceFinding, setSourceFinding] = useState<VerificationFinding | null>(null);
   const [openGap, setOpenGap] = useState<string | null>(null);
   const [diagnostic, setDiagnostic] = useState<string>();
+  const [allGaps, setAllGaps] = useState(false);
   const related = diagnostic ? rows.gaps.filter(row => row.diagnostic_group === diagnostic) : [];
-  useEffect(() => { setDiagnostic(undefined); }, [head?.snapshot, rule, gapRequest]);
+  useEffect(() => {
+    setDiagnostic(undefined);
+    setAllGaps(false);
+  }, [head, rule, gapRequest]);
   const panelRef = useRef<HTMLDivElement>(null);
   const gapsRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -152,7 +156,10 @@ export function VerificationPanel({
   }
 
   const verification = head?.verification ?? null;
-  useRulePages(open, state);
+  const missingGaps = rows.gaps.length < (verification?.gaps_count ?? 0);
+  const needGaps = missingGaps && (diagnostic
+    ? related.length < (related[0]?.diagnostic_total ?? 0) : allGaps);
+  useRulePages(open, state, shown("gaps") && needGaps);
 
   const evaluated = verification?.revision.contract_revision ?? null;
   const unknownIdentity = head !== null && head.kind !== "discovery" && (!head.identity_known || !evaluated);
@@ -383,6 +390,9 @@ export function VerificationPanel({
         </section>
         <section ref={gapsRef} tabIndex={-1} aria-label="Gaps" hidden={!shown("gaps")}>
           <h3>Gaps: unmeasured, never a dependency</h3>
+          {!diagnostic && missingGaps && nextCursor && <button onClick={() => setAllGaps(!allGaps)}>
+            {allGaps ? "Pause" : "Load all gaps"} · {rows.gaps.length} of {verification.gaps_count} loaded
+          </button>}
           {head?.target_holds && !rule && !component && <details>
             <summary>Unknown import targets · {rows.targetHolds?.length ?? 0} of {head.target_holds.total}</summary>
             {head.target_holds.truncated && <p>The published topology omits additional imports.</p>}
@@ -398,8 +408,9 @@ export function VerificationPanel({
             </li>)}</ol>
           </details>}
           {diagnostic && <p>
+            {related[0]?.detail}<br />
             Same diagnostic across all rules · {related.length} of {related[0]?.diagnostic_total} gap rows loaded
-            {nextCursor && related.length !== related[0]?.diagnostic_total && <button onClick={loadMore}>Load more evidence</button>}
+            {nextCursor && needGaps && !error && " · Loading evidence… "}
             <button onClick={() => setDiagnostic(undefined)}>Clear diagnostic filter</button>
           </p>}
           <ul id="verification-gaps">{(diagnostic ? related : rows.gaps.filter(row => !rule || row.rule === rule || row.affected_rules?.includes(rule))).map(row =>
@@ -410,12 +421,17 @@ export function VerificationPanel({
                   expandForEvidence();
                 } else setOpenGap(current => current === row.id ? null : current);
               }}>
-                <summary>{row.rule ? `${row.rule}: ` : ""}{row.reason}{!!row.locations?.length && <small>
+                <summary>{row.rule ? `${row.rule}: ` : ""}{diagnostic && row.locations?.length === 1
+                  ? `${row.locations[0].path}:${row.locations[0].line}` : row.reason}
+                  {!!row.locations?.length && (!diagnostic || row.locations.length !== 1) && <small>
                   {row.locations.length === 1 ? ` · ${row.locations[0].path}:${row.locations[0].line}` : ` · ${row.locations.length} locations`}
                 </small>}</summary>
                 <p>{row.source} · {row.kind} · <code>{row.id}</code></p>
-                {row.detail && <p>Collector diagnostic · {row.detail}</p>}
+                {diagnostic && row.locations?.length === 1 ? <p>{row.reason}</p>
+                  : !diagnostic && row.detail && <p>Collector diagnostic · {row.detail}</p>}
                 {!diagnostic && row.diagnostic_group && <button onClick={() => {
+                  setAllGaps(false);
+                  setOpenGap(null);
                   setDiagnostic(row.diagnostic_group);
                   gapsRef.current?.scrollIntoView({ block: "start" });
                 }}>Show {row.diagnostic_total} gaps with this diagnostic</button>}

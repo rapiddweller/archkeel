@@ -17,6 +17,9 @@ show the same links across pages. The total counts matching gap rows,
 not unique files, runtime calls or dependencies. No consumer parses reasons.
 Read the four record fields as data. A mapping pattern compares literal
 keys and triggered four string comparisons in the self-check.
+Studio follows the existing verification cursor until it has all requested
+rows. A page without another matching gap does not end the search. Stop
+on error, a closed view, a cleared selection or the end of the stream.
 
 **Limits.** The first witness does not enumerate every possible execution.
 A computed loader still blocks proof. The change cannot enable PASS.
