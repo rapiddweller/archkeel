@@ -126,6 +126,7 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
             onClick={() => onActivateFinding({ snapshot: page.snapshot, finding })}>
             <code>{finding.id ?? finding.rule}</code> · {finding.observed_binding ?? finding.source}
           </button>
+          {finding.target && finding.target !== finding.observed_binding && <div>{finding.target}</div>}
           {finding.contract_declaration && <div>Contract: <code>{finding.contract_declaration}</code></div>}
           {finding.guidance && <div>Suggested action: {finding.guidance}</div>}
           {finding.locations.map((loc, locIdx) => (

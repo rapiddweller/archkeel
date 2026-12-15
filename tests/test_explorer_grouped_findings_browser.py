@@ -38,7 +38,7 @@ window.fetch = async path => {
     return Response.json({snapshot:'saved', freshness:'fresh', rationales:{}, items:[
       {id:'F27', source:'cart', rule:'R', source_component:'shop', target_component:'B',
        cause:'denied', observed_binding:'B.read', contract_declaration:'shop#requires.B',
-       guidance:'Check the public operation.', target:null, locations:[], evidence:[]}],
+       guidance:'Check the public operation.', target:'B.read.total', locations:[], evidence:[]}],
       total:1, truncated:false, next_cursor:null});
   }
   const more = params.get('cursor') === (groups ? 'groups' : 'details');
@@ -141,6 +141,7 @@ createRoot(document.body).render(createElement(Findings));
         assert page.evaluate("document.querySelectorAll('.verification-grouped-row').length") == 1
         page.evaluate("document.querySelector('[aria-expanded=false]').click()")
         page.wait("document.body.innerText.includes('shop#requires.B')", timeout=5)
+        assert page.evaluate("document.body.innerText.includes('B.read.total')")
         assert page.evaluate("document.body.innerText.includes('Check the public operation.')")
         copied = page.evaluate(
             "JSON.parse(document.querySelector('.verification-grouped-row .mcp-copy button').title)"
