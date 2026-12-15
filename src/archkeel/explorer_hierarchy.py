@@ -247,7 +247,7 @@ def scope_id(db: sqlite3.Connection, parent: str) -> tuple[StructuralKind, str, 
     else:
         kind, owner, name = StructuralKind.COMPONENT, parent, ""
     if (
-        owner != "system"
+        owner != StructuralKind.SYSTEM
         and db.execute(
             "SELECT 1 FROM element WHERE id=? AND kind IN ('component','part')", (owner,)
         ).fetchone()
@@ -398,7 +398,7 @@ def module_hierarchy(
             if node["parent"] == owner:
                 node["parent"] = root
     if (
-        root == "system"
+        root == StructuralKind.SYSTEM
         and view is MapView.HIERARCHY
         and all(node["kind"] is StructuralKind.MODULE for node in scoped)
     ):
@@ -479,7 +479,10 @@ class ElementStatus(Enum):
 
 def read_element_status(db: sqlite3.Connection, element: str) -> ElementStatus:
     """Check whether an element exists in the snapshot."""
-    if element == "system" or db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone():
+    if (
+        element == StructuralKind.SYSTEM
+        or db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone()
+    ):
         return ElementStatus.KNOWN
     if element.startswith("["):
         try:

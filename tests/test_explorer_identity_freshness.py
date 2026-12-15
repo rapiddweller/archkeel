@@ -233,49 +233,6 @@ def _mcp_tools(
     return registered
 
 
-@pytest.mark.parametrize("mode", [OutputMode.TEXT, OutputMode.JSON])
-def test_studio_reports_published_paths(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    mode: OutputMode,
-) -> None:
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    root, binary = _init_repo(tmp_path)
-    paths: list[Path] = []
-
-    def serve(server: core_explorer_http._ExplorerServer) -> None:
-        if server.state.startup is not None:
-            assert server.state.startup.result(timeout=10) is None
-        paths.append(server.snapshot)
-        server.state.run_rescan()
-        paths.append(server.snapshot)
-
-    monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", serve)
-    assert (
-        core_explorer.launch(
-            Options(port=0, port_given=True, no_open=True),
-            mode,
-            ProjectRoot.of(root, None),
-            binary,
-            lambda _: (b"", _verification_frame(root)),
-            verified=True,
-        )
-        == 0
-    )
-    output = capsys.readouterr().out
-    if mode == OutputMode.JSON:
-        assert json.loads(output)["snapshot"] == str(paths[0])
-    else:
-        assert output.startswith("ArchKeel Explorer: http://127.0.0.1:")
-        assert [line for line in output.splitlines() if line.startswith("Snapshot:")] == [
-            f"Snapshot: {path}" for path in paths
-        ]
-    assert paths[0] != paths[1]
-    for path in paths:
-        assert query(path, root, "overview", {})["identity"]
-
-
 @pytest.mark.usefixtures("studio_assets")
 def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

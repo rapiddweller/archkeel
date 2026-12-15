@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The browser can see progress before the first live snapshot exists."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
@@ -20,6 +21,50 @@ from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.cli.core_frame import CoreError
+from archkeel.explorer_queries import query
+
+
+@pytest.mark.parametrize("mode", [OutputMode.TEXT, OutputMode.JSON])
+def test_studio_reports_published_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mode: OutputMode,
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root, binary = _init_repo(tmp_path)
+    paths: list[Path] = []
+
+    def serve(server: _ExplorerServer) -> None:
+        if server.state.startup is not None:
+            assert server.state.startup.result(timeout=10) is None
+        paths.append(server.snapshot)
+        server.state.run_rescan()
+        paths.append(server.snapshot)
+
+    monkeypatch.setattr(_ExplorerServer, "serve_forever", serve)
+    assert (
+        core_explorer.launch(
+            Options(port=0, port_given=True, no_open=True),
+            mode,
+            ProjectRoot.of(root, None),
+            binary,
+            lambda _: (b"", _verification_frame(root)),
+            verified=True,
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    if mode == OutputMode.JSON:
+        assert json.loads(output)["snapshot"] == str(paths[0])
+    else:
+        assert output.startswith("ArchKeel Explorer: http://127.0.0.1:")
+        assert [line for line in output.splitlines() if line.startswith("Snapshot:")] == [
+            f"Snapshot: {path}" for path in paths
+        ]
+    assert paths[0] != paths[1]
+    for path in paths:
+        assert query(path, root, "overview", {})["identity"]
 
 
 @pytest.mark.usefixtures("studio_assets")

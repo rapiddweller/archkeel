@@ -12,7 +12,7 @@ from typing import NotRequired, TypedDict
 
 from .explorer_finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
 from .explorer_hierarchy import module_hierarchy
-from .explorer_map_nodes import Metric
+from .explorer_map_nodes import Metric, StructuralKind
 from .explorer_records import ImportResolution, partial_scope, record_key
 from .explorer_relation_publish import RelationKind
 from .explorer_source import Row
@@ -79,7 +79,7 @@ class AtlasReply(_AtlasData):
 def _overview_imports(
     db: sqlite3.Connection, modules: list[_Module], imports: list[_ModuleImport]
 ) -> list[_ModuleImport]:
-    layout, aliases = module_hierarchy(db, "system")
+    layout, aliases = module_hierarchy(db, StructuralKind.SYSTEM)
     cards = {
         node["id"]: _OverviewCard(id=node["id"], label=node.get("path") or node["name"])
         for node in layout["items"]
@@ -175,7 +175,9 @@ class AtlasProjection:
             total_window_violations=self.windows if totals else None,
         )
         imports = reply["module_imports"]
-        if imports is not None and all(m["parent"] == "system" for m in reply["modules"]):
+        if imports is not None and all(
+            m["parent"] == StructuralKind.SYSTEM for m in reply["modules"]
+        ):
             reply["overview_imports"] = _overview_imports(db, reply["modules"], imports)
         return reply
 

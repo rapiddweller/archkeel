@@ -20,6 +20,7 @@ _PAGE = 4096
 # Keep a leased generation usable during a full-size refresh.
 _GENERATION_BYTES = 1024**3
 _CACHE_BYTES = 2 * _GENERATION_BYTES
+_SUFFIX = ".sqlite3"
 _KEY = re.compile(r"[0-9a-f]{64}")
 _SNAPSHOT = re.compile(r"([0-9a-f]{64})(?:-[0-9a-f]{32})?")
 
@@ -41,7 +42,7 @@ class SnapshotIdentity:
 def cache_path(cache_root: Path, repository: Path, identity: SnapshotIdentity) -> Path:
     """Locate a snapshot within its repository namespace."""
     repo = hashlib.sha256(os.fsencode(repository.resolve())).hexdigest()
-    return cache_root / repo / (identity.key() + ".sqlite3")
+    return cache_root / repo / (identity.key() + _SUFFIX)
 
 
 def _root(path: Path) -> Path:
@@ -197,14 +198,14 @@ def _usage(root: Path) -> int:
 
 def _managed(item: Path) -> bool:
     return (
-        item.suffix == ".sqlite3"
+        item.suffix == _SUFFIX
         and _KEY.fullmatch(item.parent.name) is not None
         and _SNAPSHOT.fullmatch(item.stem) is not None
     )
 
 
 def _evict(root: Path, keep: Path, needed: int) -> int:
-    candidates = [item for item in root.glob("*/*.sqlite3") if item != keep and _managed(item)]
+    candidates = [item for item in root.glob(f"*/*{_SUFFIX}") if item != keep and _managed(item)]
     ordered = sorted((item.stat().st_mtime_ns, item) for item in candidates)
     # Keep this repository usable if a larger replacement still exceeds the budget.
     latest = max((stamp for stamp, item in ordered if item.parent == keep.parent), default=None)
