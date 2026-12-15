@@ -290,6 +290,13 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     changeVerificationOpen(false);
   }, [storyActive]);
 
+  const inspect: Workspace["selectRelationship"] = input => {
+    setDetail(null);
+    workspace.selectRelationship(input);
+    onTab("inspector");
+    setShowInspector(true);
+  };
+
   function showMode(next: Workspace["mode"]) {
     workspace.setMode(next);
     story.close();
@@ -368,7 +375,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         onSelectVerification={openVerification} measurementsOpen={measurementsOpen}
         onMeasurementsOpenChange={setMeasurementsOpen}>
         {target ? null : <>
-          <ExploreControls workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas(true)}
+          <ExploreControls onSurface={item => { setDetail(null); workspace.select(item); onTab("inspector"); setShowInspector(true); }}
+            onInspect={inspect} onVerify={trigger => openVerification("", trigger)}
+            onScenarios={() => story.openLibrary(selection?.id ?? null)} workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas(true)}
             onMap={() => { setDetail(null); setShowInspector(Boolean(selection)); }}
             onInterfaces={provider => { setDetail({ provider }); onTab("inspector"); setShowInspector(!compact); }} />
           <Search snapshot={response?.snapshot} key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
@@ -468,12 +477,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         open={verificationOpen} onOpenChange={changeVerificationOpen}
         verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
         onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} onOpen={open}
-        onActivateRelationship={input => {
-          setDetail(null);
-          workspace.selectRelationship(input);
-          onTab("inspector");
-          setShowInspector(true);
-        }} />
+        onActivateRelationship={inspect} />
       <footer className="studio-footer">
         <span className="studio-status-kind">● {kind}</span>
         {liveRevision ? <span title={contractDraft.tree?.revision ?? artifact.contract_revision}>Contract revision {liveRevision}</span> : null}

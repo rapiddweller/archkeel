@@ -3,11 +3,13 @@
 # SPDX-License-Identifier: MIT
 """Project measured imports and located findings from one pinned Studio snapshot."""
 
+import json
 import sqlite3
 from collections import Counter, defaultdict
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from .explorer_finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
+from .explorer_map_nodes import Metric
 from .explorer_records import partial_scope, record_key
 from .explorer_relation_publish import RelationKind
 from .explorer_source import Row
@@ -21,6 +23,7 @@ class _Component(TypedDict):
     module_count: int
     physical_lines: int
     unmeasured_modules: int
+    declared_interfaces: NotRequired[Metric]
 
 
 class _Module(TypedDict):
@@ -32,6 +35,7 @@ class _Module(TypedDict):
     window_violations: int
     gap_count: int
     window_lines: list[int]
+    import_targets: NotRequired[Metric]
 
 
 class _Current(TypedDict):
@@ -107,8 +111,12 @@ def read_atlas(
     totals = (
         (findings, gap_total) if isinstance(findings, int) and isinstance(gap_total, int) else None
     )
-    components: dict[str, _Component] = {
-        key: _Component(
+    components: dict[str, _Component] = {}
+    for key, name, part, layer, interfaces in db.execute(
+        "SELECT id,name,json_extract(body,'$.part'),json_extract(body,'$.layer'),"
+        "json_extract(body,'$.declared_interfaces') FROM element WHERE kind='component' ORDER BY id"
+    ):
+        components[key] = _Component(
             id=key,
             label=name,
             part=part,
@@ -117,14 +125,11 @@ def read_atlas(
             physical_lines=0,
             unmeasured_modules=0,
         )
-        for key, name, part, layer in db.execute(
-            "SELECT id,name,json_extract(body,'$.part'),json_extract(body,'$.layer') FROM element "
-            "WHERE kind='component' ORDER BY id"
-        )
-    }
+        if interfaces is not None:
+            components[key]["declared_interfaces"] = json.loads(interfaces)
     files = db.execute(
         """SELECT id,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),
-                  json_extract(body,'$.physical_lines.count')
+                  json_extract(body,'$.physical_lines.count'),json_extract(body,'$.import_targets')
            FROM element WHERE kind='module' ORDER BY id"""
     ).fetchall()
     # A path shared by parts does not identify a module by itself.
@@ -148,7 +153,7 @@ def read_atlas(
         else:
             gaps[path] += 1
     modules: list[_Module] = []
-    for key, parent, path, part, lines in files:
+    for key, parent, path, part, lines, targets in files:
         if owner := components.get(parent):
             owner["module_count"] += 1
             if lines is None:
@@ -156,18 +161,19 @@ def read_atlas(
             else:
                 owner["physical_lines"] += lines
         sites = sorted(window_lines.get(path, []))
-        modules.append(
-            _Module(
-                id=key,
-                path=path,
-                part=part,
-                parent=parent,
-                physical_lines=lines,
-                window_violations=len(sites),
-                gap_count=gaps[path],
-                window_lines=sites,
-            )
+        module = _Module(
+            id=key,
+            path=path,
+            part=part,
+            parent=parent,
+            physical_lines=lines,
+            window_violations=len(sites),
+            gap_count=gaps[path],
+            window_lines=sites,
         )
+        if targets is not None:
+            module["import_targets"] = json.loads(targets)
+        modules.append(module)
     currents, capped = _currents(db)
     return AtlasReply(
         components=list(components.values()),

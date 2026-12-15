@@ -1,3 +1,4 @@
+import { EngineeringReview } from "./EngineeringReview.js";
 import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
@@ -68,7 +69,11 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
   </>;
 }
 
-export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap, onAtlas }: {
+export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap, onAtlas, onVerify, onScenarios, onInspect, onSurface }: {
+  onSurface: Workspace["select"];
+  onVerify(trigger: HTMLButtonElement): void;
+  onScenarios(): void;
+  onInspect: Workspace["selectRelationship"];
   onAtlas(): void;
   workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(id: string): void; onMap(): void;
 }) {
@@ -90,6 +95,8 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
       </>}
       <button type="button" disabled={!workspace.response} onClick={onAtlas}>Atlas</button>
     </div>
+    <EngineeringReview onSurface={onSurface} key={workspace.response?.snapshot} workspace={workspace} onMap={onMap} onAtlas={onAtlas}
+      onVerify={onVerify} onInterfaces={onInterfaces} onScenarios={onScenarios} onInspect={onInspect} />
     {interfaces && providers.length > 1 && <label className="studio-provider">
       Provider <select aria-label="Interface provider" value={scope?.owner.id ?? ""}
         onChange={event => onInterfaces(event.currentTarget.value)}>

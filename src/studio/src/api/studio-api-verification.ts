@@ -97,6 +97,9 @@ function isVerification(value: unknown): value is Verification {
       nullableText(row.id) && nullableText(row.source_component) && nullableText(row.target_component) && nullableText(row.source_element) &&
       nullableText(row.target_element) && nullableText(row.source_module_element) &&
       typeof row.source === "string" && nullableText(row.target) && typeof row.cause === "string" &&
+      (row.path === undefined || rows(row.path, step => typeof step.from === "string" && typeof step.to === "string" &&
+        (step.possible === undefined || typeof step.possible === "boolean") &&
+        (step.imports === undefined || nonNegInt(step.imports)) && (step.locations === undefined || locatedRow(step)))) &&
       Array.isArray(row.evidence) && locatedRow(row) && nullableText(row.guidance)) &&
     rows(value.gaps, row => typeof row.id === "string" && typeof row.reason === "string" &&
       (row.affected_rules === undefined || strings(row.affected_rules)) &&

@@ -114,7 +114,7 @@ export function CodeFingerprint({ groups, focus, layer, labels, select }: {
         {group.files.map((file, i) => {
           const { x, y } = dots[i];
           const strength = 42 + Math.min(58, (file.physical_lines ?? 0) / 8);
-          const fill = mark(file, layer, `color-mix(in srgb, ${color} ${strength}%, var(--surface-2))`);
+          const fill = mark(file, layer, group, `color-mix(in srgb, ${color} ${strength}%, var(--surface-2))`);
           return <circle key={file.id} cx={x} cy={y} r={.46} fill={fill}
             onClick={event => { event.stopPropagation(); select(file); }}
             stroke="var(--ink)" strokeOpacity={.3} strokeWidth={.6} vectorEffect="non-scaling-stroke">

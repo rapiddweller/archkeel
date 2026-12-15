@@ -1,0 +1,160 @@
+import { useContext, useMemo, useState } from "react";
+import type { AtlasComponent, AtlasData } from "../api/studio-api.js";
+import { useAtlas } from "../atlas/Atlas.js";
+import type { VerificationFinding } from "../model/verification-model.js";
+import type { Workspace } from "../workspace/contracts.js";
+import { ViolationContext } from "../workspace/violation-context.js";
+import { componentKeyOf } from "../workspace/workspace.js";
+import "./dependency-matrix.css";
+
+function importCount(count: number) {
+  return `${count} import${count === 1 ? "" : "s"}`;
+}
+
+export function FindingPath({ finding }: { finding: VerificationFinding }) {
+  if (!finding.path?.length) return null;
+  return <ol className="finding-path" aria-label="Published dependency path">
+    {finding.path.map((step, index) => <li key={index}>
+      <strong>{step.from} → {step.to}</strong>
+      {step.possible && " · possible dependency"}
+      {step.imports !== undefined && ` · ${importCount(step.imports)}`}
+      {step.locations?.map((site, i) => <code key={i}> · {site.path}:{site.line}</code>)}
+    </li>)}
+  </ol>;
+}
+
+type MatrixProps = {
+  workspace: Workspace;
+  onPair(consumer: string, provider: string): void;
+};
+
+export function DependencyMatrix(props: MatrixProps) {
+  if (props.workspace.artifact === "target") return <p className="dependency-matrix" role="status">
+    Target snapshots contain declarations only. Open a Verification snapshot to review measured imports.
+  </p>;
+  const snapshot = props.workspace.response?.snapshot;
+  return snapshot ? <SnapshotMatrix key={snapshot} snapshot={snapshot} {...props} /> :
+    <p role="status">No measured snapshot available.</p>;
+}
+
+function SnapshotMatrix({ snapshot, ...props }: MatrixProps & { snapshot: string }) {
+  const data = useAtlas(snapshot);
+  if (typeof data !== "object") return <p className="dependency-matrix" role="status">
+    {data ?? "Loading component imports…"}
+  </p>;
+  if (!data.components.length) return <p className="dependency-matrix" role="status">
+    No component ownership in this snapshot. Inspect modules in Architecture or run Verification with a contract.
+  </p>;
+  return <Matrix data={data} {...props} />;
+}
+
+const pageSize = 24;
+type Route = AtlasData["currents"][number];
+
+function useAxis(components: readonly AtlasComponent[], axis: string) {
+  const [offset, setOffset] = useState(0);
+  const [query, setQuery] = useState("");
+  const key = query.trim().toLowerCase();
+  const matches = components.filter(item => [item.id, item.label, item.part].some(name => name?.toLowerCase().includes(key)));
+  return {
+    items: matches.slice(offset, offset + pageSize),
+    controls: <div className="matrix-axis">
+      <input type="search" aria-label={axis} placeholder={axis} value={query} onChange={event => {
+        setQuery(event.currentTarget.value); setOffset(0);
+      }} />
+      <button type="button" disabled={!offset} aria-label={`Previous ${axis}`} onClick={() => setOffset(offset - pageSize)}>‹</button>
+      <span>{matches.length ? `${offset + 1}–${Math.min(offset + pageSize, matches.length)} of ${matches.length}` : "No match"}</span>
+      <button type="button" disabled={offset + pageSize >= matches.length}
+        aria-label={`Next ${axis}`} onClick={() => setOffset(offset + pageSize)}>›</button>
+    </div>,
+  };
+}
+
+function componentId(item: AtlasComponent) {
+  return componentKeyOf({ id: item.id, name: item.label, kind: "component" });
+}
+
+function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) {
+  const violations = useContext(ViolationContext);
+  const [hint, setHint] = useState("");
+  const { rows, nextCursor, loadMore, error, retry, head } = workspace.verification;
+  const summary = workspace.verificationSummary;
+  const bound = head?.snapshot === workspace.response?.snapshot && summary?.snapshot === head?.snapshot;
+  const verified = data.total_violations !== null;
+  const current = bound && summary?.kind === "current";
+  const { routes, order } = useMemo(() => {
+    const routes = new Map<string, Route>();
+    const volume = new Map<string, number>();
+    for (const route of data.currents) {
+      routes.set(`${route.source}\0${route.target}`, route);
+      if (route.source !== route.target) {
+        for (const id of [route.source, route.target]) volume.set(id, (volume.get(id) ?? 0) + route.count);
+      }
+    }
+    const order = [...data.components].sort((a, b) => (volume.get(b.id) ?? 0) - (volume.get(a.id) ?? 0));
+    return { routes, order };
+  }, [data]);
+  const consumers = useAxis(order, "Consumers");
+  const providers = useAxis(order, "Providers");
+  const paths = bound ? rows.findings.filter(row => row.path?.length) : [];
+
+  function cell(from: AtlasComponent, to: AtlasComponent) {
+    const key = `${from.id}\0${to.id}`;
+    const route = routes.get(key);
+    const finding = current && violations.has(key);
+    if (!route && !finding) return <td key={to.id} aria-label="No import count published" />;
+    const consumer = componentId(from);
+    const provider = componentId(to);
+    const internal = from.id === to.id;
+    const uncertain = verified && !!route?.undecided;
+    const interfaces = to.declared_interfaces;
+    const label = [
+      `${consumer} → ${provider}`, route ? importCount(route.count) : "Import count unavailable",
+      internal && "internal", finding && "reported violation",
+      verified && route && `Access sites · ${route.covered} covered · ${route.undecided} undecided`,
+      interfaces && `Provider interfaces declared: ${interfaces.lower_bound ? "≥" : ""}${interfaces.count}`,
+    ].filter(Boolean).join(" · ");
+    return <td key={to.id}>
+      <button type="button" className="matrix-cell" data-internal={internal} data-violation={finding}
+        data-undecided={uncertain} aria-label={label} title={label}
+        onFocus={() => setHint(label)} onBlur={() => setHint("")}
+        onPointerEnter={() => setHint(label)} onPointerLeave={() => setHint("")}
+        disabled={!consumer || !provider} onClick={() => consumer && provider && onPair(consumer, provider)}>
+        {route?.count}{finding && "!"}{uncertain && "?"}
+      </button>
+    </td>;
+  }
+
+  return <section className="dependency-matrix" aria-label="Dependency matrix">
+    <div className="matrix-tools">{consumers.controls}{providers.controls}</div>
+    <div className="matrix-meta">
+      <strong>Imports · repository</strong>
+      <span>Shaded diagonal = internal</span>
+      {verified ? <span>? Undecided access</span> : <span>Access decisions unavailable</span>}
+      {current && <span>! Linked finding · {rows.findings.length} of {summary.findingsCount} findings loaded</span>}
+      {verified && !current && <span>Current finding overlay unavailable</span>}
+      {data.partial_scope && <b>Partial scope</b>}
+      {data.capped_evidence && <b>Evidence capped</b>}
+      {error ? <button type="button" onClick={retry}>Retry verification</button> :
+        bound && nextCursor && <button type="button" onClick={loadMore}>Load more verification rows</button>}
+    </div>
+    <div className="matrix-detail">{hint || "Select a pair to inspect declared grants, observed access sites and evidence."}</div>
+    {consumers.items.length && providers.items.length ? <div className="matrix-grid">
+      <table aria-label="Imports from row consumer to column provider">
+        <thead><tr><th>Consumer ↓<br />Provider →</th>
+          {providers.items.map(item => <th key={item.id} scope="col" title={item.label}>
+            <span>{componentId(item)}</span></th>)}
+        </tr></thead>
+        <tbody>{consumers.items.map(from => <tr key={from.id}>
+          <th scope="row" title={from.label}>{componentId(from)}</th>
+          {providers.items.map(to => cell(from, to))}
+        </tr>)}</tbody>
+      </table>
+    </div> : <p>No components match the current axes.</p>}
+    <div className="matrix-foot">Ordered by cross-component import volume. Blank cells have no published import count. Coverage and grants are separate.</div>
+    {paths.length > 0 && <details>
+      <summary>Published paths in loaded findings · {summary?.kind} snapshot</summary>
+      {paths.map((row, i) => <section key={row.id ?? i}><b>{row.rule}</b> · {row.cause}<FindingPath finding={row} /></section>)}
+    </details>}
+  </section>;
+}

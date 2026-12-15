@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { fetchAtlas, type AtlasData, type AtlasModule } from "../api/studio-api.js";
-import { groupsFor, type Group, type Layer } from "./chart.js";
+import { groupsFor, layers, metricText, type Group, type Layer } from "./chart.js";
 import { CodeFingerprint } from "./CodeFingerprint.js";
 import { CodeSkyline } from "./CodeSkyline.js";
 import { CodeStrata } from "./CodeStrata.js";
@@ -17,7 +17,7 @@ const count = (n: number | null, noun: string) => `${n} ${noun}${n === 1 ? "" : 
 const pathText = (path: string) => path.split("/").map((part, index, parts) =>
   <Fragment key={index}>{part}{index < parts.length - 1 && <>/<wbr /></>}</Fragment>);
 
-function useAtlas(snapshot: string) {
+export function useAtlas(snapshot: string) {
   const [result, setResult] = useState<AtlasData | string>();
   useEffect(() => {
     let active = true;
@@ -58,12 +58,16 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
   const [isolate, setIsolate] = useState(false);
   const currents = mode === "Currents";
   const strata = mode === "Strata";
+  const review = !currents && !strata && (layer === "Coupling" || layer === "API surface");
   const [attention, setAttention] = useState(false);
   const [reset, setReset] = useState(0);
   const choices = currents ? hubs : owners;
   const chosen = selection && ("parent" in selection ? groups.get(selection.parent) : selection);
   const focus = chosen && choices.includes(chosen) ? chosen : choices[0];
-  const file = selection && "parent" in selection ? selection : focus?.files[0];
+  const files = useMemo(() => review && layer === "Coupling"
+    ? [...(focus?.files ?? [])].sort((a, b) => (b.import_targets?.count ?? -1) - (a.import_targets?.count ?? -1))
+    : focus?.files ?? [], [review, layer, focus]);
+  const file = selection && "parent" in selection ? selection : files[0];
   const inspector = useRef<HTMLElement>(null);
   useEffect(() => { inspector.current?.scrollTo(0, 0); }, [mode, selection]);
   const verified = data.total_violations !== null;
@@ -95,8 +99,11 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
             <button onClick={() => setReset(reset + 1)}>Reset view</button>
           </> : <>
             {mode === "Fingerprint" && <button aria-pressed={labels} onClick={() => setLabels(!labels)}>Labels</button>}
-            {(["Windows", "Gaps"] as const).map(name =>
-              <button key={name} disabled={!verified} aria-pressed={verified && layer === name} onClick={() => setLayer(name)}>{name}</button>)}
+            {layers.map(name => {
+              const disabled = !verified && (name === "Windows" || name === "Gaps");
+              return <button key={name} disabled={disabled} aria-pressed={!disabled && layer === name}
+                onClick={() => setLayer(name)}>{name}</button>;
+            })}
           </>}
         </header>
         {!focus ? <p>{currents ? "No measured component imports in this snapshot." : "No modules in this snapshot."}</p> :
@@ -118,9 +125,16 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
         </> : <>
           {mode === "Fingerprint" ? "One dot per module · grouped by owner" :
             missing === data.modules.length ? "Flat tiles · no file sizes in snapshot" : "Tower height = physical lines"}
+          {review ? <>
+            <span>Review hints · {layer === "Coupling" ? "distinct import targets per file" : "declared interfaces per owner"}</span>
+            <span className="atlas-gap">● Warning</span>
+            <span className="atlas-accent">● High or critical</span>
+            <span>○ Unknown or unavailable · ≥ lower bound</span>
+          </> : <>
           {verified && <span className={layer === "Windows" ? "atlas-fail" : "atlas-gap"}>● {layer}</span>}
           <span className="atlas-accent">● Over 500 lines</span>
           {missing > 0 && <span>○ Unmeasured</span>}
+          </>}
         </>}</footer>
       </section>
       {focus && <aside ref={inspector} aria-label="Atlas inspector">
@@ -155,9 +169,13 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
           <h2>{focus.label}</h2>
           <p>{count(focus.files.length, "owned module")}</p>
           {verified && <p>{count(focus.files.reduce((n, m) => n + m.window_violations, 0), "window")} · {count(focus.files.reduce((n, m) => n + m.gap_count, 0), "gap")}</p>}
+          {review && <p>{metricText(focus.interfaces)} declared interfaces · owner
+            {focus.interfaces && <strong> · {focus.interfaces.level}</strong>}</p>}
           {file && <section>
             <h3>Selected module</h3>
             <code>{pathText(file.path)}</code>
+            {review && <p>{metricText(file.import_targets)} import targets · file
+              {file.import_targets && <strong> · {file.import_targets.level}</strong>}</p>}
             <p className={(file.physical_lines ?? 0) > 500 ? "atlas-accent" : ""}>
               {file.physical_lines === null ? "Size unmeasured" : `${file.physical_lines} physical lines`}</p>
             {verified && <>
@@ -165,12 +183,35 @@ function Scene({ data, mode }: { data: AtlasData; mode: Mode }) {
               {!!file.window_lines.length && <p>Window lines: {file.window_lines.join(", ")}</p>}
             </>}
           </section>}
-          <h3>{focus.files[0]?.physical_lines == null ? "Modules" : "Largest files first"}</h3>
-          {focus.files.map(m => <button key={m.id} aria-pressed={file === m} onClick={() => select(m)}>
-            <span>{pathText(m.path)}</span><b>{m.physical_lines ?? "—"}</b>
+          {review && <ReviewHints owners={owners} layer={layer} select={select} />}
+          <h3>{review && layer === "Coupling" ? "Import targets by file" :
+            focus.files[0]?.physical_lines == null ? "Modules" : "Largest files first"}</h3>
+          {files.map(m => <button key={m.id} aria-pressed={file === m} onClick={() => select(m)}>
+            <span>{pathText(m.path)}</span><b>{review && layer === "Coupling" ? metricText(m.import_targets) : m.physical_lines ?? "—"}</b>
           </button>)}
         </>}
       </aside>}
     </div>
   </>;
+}
+
+function ReviewHints({ owners, layer, select }: {
+  owners: Group[]; layer: "Coupling" | "API surface"; select(item: Group | AtlasModule): void;
+}) {
+  const ranked = useMemo(() => {
+    const rows = layer === "API surface"
+      ? owners.map(item => ({ item, name: item.label, metric: item.interfaces }))
+      : owners.flatMap(owner => owner.files.map(item => ({ item, name: item.path, metric: item.import_targets })));
+    return rows.filter(row => row.metric).sort((a, b) => (b.metric?.count ?? 0) - (a.metric?.count ?? 0));
+  }, [owners, layer]);
+  return <section>
+    <h3>{layer === "API surface" ? "Owners by declared interfaces" : "Files by import targets"}</h3>
+    <p>{ranked.length ? `Top ${Math.min(5, ranked.length)} of ${ranked.length} measured in this view` :
+      "No published measurements in this view."}</p>
+    {ranked.slice(0, 5).map(({ item, name, metric }) =>
+      <button key={item.id} onClick={() => select(item)}>
+        <span>{pathText(name)}</span><b>{metricText(metric)}</b>
+      </button>)}
+    <p>Inspect callers before removing a wrapper or stub. This map has no dead-code or duplication evidence.</p>
+  </section>;
 }

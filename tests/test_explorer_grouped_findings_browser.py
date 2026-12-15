@@ -12,12 +12,18 @@ from explorer_support import browser, serve
 def test_group_and_detail_continue_on_their_own_cursor(tmp_path: Path) -> None:
     studio = Path(__file__).resolve().parents[1] / "src/studio"
     script = """
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GroupedFindings } from './src/application/GroupedFindings.tsx';
+import { useReviewState } from './src/workspace/review-state.ts';
 let changed = true;
+window.reviews = [];
 window.fetch = async path => {
   const params = new URL(path, location.href).searchParams;
+  if (path.startsWith('/api/v1/review?')) {
+    window.reviews.push(Object.fromEntries(params));
+    return new Response('No relationship evidence', {status: 404});
+  }
   const groups = params.has('group_by');
   const more = params.get('cursor') === (groups ? 'groups' : 'details');
   const stale = more && !groups && changed;
@@ -26,6 +32,12 @@ window.fetch = async path => {
     return Response.json({snapshot:'saved', freshness:'fresh', rationales:{}, items:[],
       total:1, truncated:true, next_cursor:null});
   }
+  if (params.get('cause') === 'c2') {
+    return Response.json({snapshot:'saved', freshness:'fresh', rationales:{}, items:[
+      {id:'F26', source:'cart', rule:'R', source_component:null, target_component:'B',
+       cause:'c2', target:null, locations:[], evidence:[]}],
+      total:1, truncated:false, next_cursor:null});
+  }
   const valid = params.get('component') === 'shop' && params.get('rule') === 'R' &&
     (groups || (params.get('match') === 'pair_cause' && !params.has('provider')
       && params.get('consumer') === 'shop' && params.get('cause') === 'c0'));
@@ -33,7 +45,8 @@ window.fetch = async path => {
   const items = Array.from({length: more ? 1 : 25}, (_, index) => {
     const i = more ? 25 : index;
     return groups
-      ? {consumer:'shop', provider:null, cause:'c'+i, rule_ids:['R'],
+      ? {consumer:i === 2 ? null : 'shop', provider:i === 2 || i === 3 ? 'B' : null,
+         cause:'c'+i, rule_ids:['R'],
          count:i === 0 ? 26 : 1, sample_finding_ids:[]}
       : {id:'F'+i, source:'cart', rule:'R', source_component:'shop', target_component:null,
          cause:'c0', target:null, locations:[{path:'cart.ts', line:i+1}], evidence:[]};
@@ -42,10 +55,22 @@ window.fetch = async path => {
     total:26, items, truncated:!more, next_cursor:more ? null : groups ? 'groups' : 'details',
     ...(groups ? {group_by:'pair_cause', total_findings:51} : {})});
 };
-createRoot(document.body).render(createElement(GroupedFindings, {
-  open:true, available:true, rule:'R', component:'shop', snapshot:'saved',
-  onActivateFinding: selection => window.selected=selection.finding
-}));
+const scope = [{id:'component:A', kind:'component', name:'A'}];
+function Findings() {
+  const [context, select] = useState(null);
+  const review = useReviewState({active:!!context, snapshotId:'saved', artifactVersion:1,
+    contractRevision:null, interfaceProvider:null, relationshipContext:context,
+    selection:null, scope, neighborFocus:'all'});
+  return createElement('main', {'data-status':review.status}, createElement(GroupedFindings, {
+    open:true, available:true, rule:'R', component:'shop', snapshot:'saved',
+    onActivateFinding: ({consumer, provider, finding}) => {
+      window.selected = finding;
+      select({consumer:consumer ?? '', provider:provider ?? '',
+        focus:finding && {snapshot:'saved', finding}});
+    }
+  }));
+}
+createRoot(document.body).render(createElement(Findings));
 """
     subprocess.run(
         ["node_modules/.bin/esbuild", "--bundle", f"--outfile={tmp_path / 'test.js'}"],
@@ -83,3 +108,16 @@ createRoot(document.body).render(createElement(GroupedFindings, {
         page.evaluate("document.querySelector('[data-cause=c1] [aria-expanded=false]').click()")
         page.wait("document.body.innerText.includes('Partial result')", timeout=5)
         assert page.evaluate("document.body.innerText.includes('0 of 1 findings loaded')")
+
+        page.evaluate("document.querySelector('[data-cause=c2] [aria-expanded=false]').click()")
+        detail = "document.querySelector('[data-cause=c2] .verification-canonical-item button')"
+        page.wait(f"!!{detail}", timeout=5)
+        page.evaluate(f"{detail}.click()")
+        page.wait("window.selected?.id === 'F26'", timeout=5)
+        assert page.evaluate("window.reviews") == []
+        assert page.evaluate("document.querySelector('main').dataset.status") == "idle"
+        assert page.evaluate("document.querySelectorAll('.verification-pair-btn').length") == 1
+        page.evaluate("document.querySelector('[data-cause=c3] .verification-pair-btn').click()")
+        page.wait("window.reviews.length === 1", timeout=5)
+        assert page.evaluate("window.reviews[0].consumer") == "shop"
+        assert page.evaluate("window.reviews[0].provider") == "B"

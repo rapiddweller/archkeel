@@ -148,6 +148,16 @@ const anonymous = render(null, 60);
 assert.match(anonymous, /ID not published/);
 assert.match(anonymous, /Open source at cart.ts:60/);
 assert.doesNotMatch(render("VIO-2", 78, "older"), /VIO-2|cart.ts:78/);
+const noSite = renderToStaticMarkup(createElement(RelationshipReview, {
+  review: { status: "idle", data: null }, snapshot: "snap", focus: { snapshot: "snap",
+    finding: { id: null, rule: "REQUIRES", cause: "undeclared", locations: [],
+      source: "order.submit", target: "item.reserve", evidence: ["ev-first", "ev-last"] } }
+}));
+assert.match(noSite, /order\.submit/);
+assert.match(noSite, /item\.reserve/);
+assert.match(noSite, /ev-first.*ev-last/);
+assert.match(noSite, /Site location not published/);
+assert.doesNotMatch(noSite, /Architecture intent vs implementation/);
 """)
 
 

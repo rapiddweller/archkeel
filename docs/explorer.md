@@ -27,6 +27,27 @@ on the loaded page, including files with no connections.
 A layer frame follows the contract. A directory frame follows the recorded path.
 Language marks summarize the recorded modules, including those in child components.
 
+### Review an engineering principle
+
+Open **Explore → Review**. Filter by principle, primary view or question ID.
+A question suggests what to investigate. Related checks show the verdict of
+each individual Eval rule. Load more rows when the current snapshot is partial.
+
+| Question IDs | Where to investigate |
+| --- | --- |
+| Q01, Q02, Q08, Q22 | **Compare** two definitions, their owners and recorded callers in one snapshot. Use the existing run comparison for changes between snapshots. |
+| Q03, Q05, Q13, Q14, Q17, Q18 | **Scenarios → Transitions** shows checked calls, claims and missing links. Search for a condition or filter repeated names. Verify execution counts separately. |
+| Q04, Q06, Q07 | **Atlas → Fingerprint** or **Skyline** ranks files by import targets and owners by declared interfaces. A large count alone cannot identify dead code or duplicate work. |
+| Q09, Q15, Q16, Q19 | **Architecture** and **Dependencies** show consumers in rows and providers in columns. Choose a pair for grants, access evidence and findings. Blank cells have no published count. |
+| Q10, Q11, Q12 | **Interfaces** opens the selected declaration. Inspect the observed public surface separately, including in Discovery. |
+| Q20, Q21, Q23, Q24 | **Verification** shows checks and evidence gaps. **Tests & docs** lets you compare the implementation with excerpts from the same revision. |
+
+For a failed check, choose a group and then a finding. Groups and findings
+have separate page controls. The inspector retains the selected row even if
+one endpoint is missing. In **Tests & docs**, changing definitions or leaving
+the tab clears local inputs. An optional Stryker JSON file stays in the browser.
+Studio shows statuses for the exact path and cannot confirm the report revision.
+
 ### Review size and coupling
 
 Studio and the MCP `map` tool use the same snapshot counts. Each count has a

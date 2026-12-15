@@ -1,0 +1,60 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Review prompts navigate to evidence without manufacturing a Discovery verdict."""
+
+from pathlib import Path
+
+import pytest
+from studio_dataset import open_studio, publish, studio, topology
+from test_explorer_verdict import Scan
+from test_explorer_verdict import broken as broken
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> None:
+    data = topology([], 2, part=False)
+    snapshot = publish(tmp_path, data, verified=False)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        assert page.evaluate("document.querySelectorAll('.review-index button').length") == 24
+        assert page.evaluate("document.querySelector('.review-focus [data-verdict]') === null")
+        page.select_control("select[aria-label='Primary view']", "Interfaces")
+        assert page.evaluate("document.querySelectorAll('.review-index button').length") == 3
+        assert (
+            page.evaluate("document.querySelector('.review-focus h2').innerText")
+            == "Excessive public API"
+        )
+        page.evaluate("document.querySelector('.review-surface button').click()")
+        page.wait(
+            "document.querySelector('#selection-details "
+            "[aria-label=\"Observed public surface\"]') !== null",
+            5,
+        )
+        assert page.evaluate("!document.querySelector('dialog.engineering-review').open")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_first_verification_error_can_be_retried(broken: Scan) -> None:
+    with studio(broken.root, broken.snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""{
+              const request = window.fetch;
+              window.fetch = (...args) => {
+                if (String(args[0]).includes('/verification?') && !window.retried) {
+                  window.retried = true;
+                  return Promise.resolve(new Response('Check failed', {status: 400}));
+                }
+                return request(...args);
+              };
+            }""",
+        )
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        retry = "document.querySelector('.review-focus [role=alert] button')"
+        page.wait(f"{retry} !== null", 5)
+        page.evaluate(f"{retry}.click()")
+        page.wait("document.querySelector('.review-rules') !== null", 5)
+        assert page.evaluate(f"{retry} === null")

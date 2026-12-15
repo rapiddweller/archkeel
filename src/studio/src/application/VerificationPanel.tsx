@@ -1,3 +1,4 @@
+import { FindingPath } from "./DependencyMatrix.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchComparison, fetchSearch } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
@@ -362,6 +363,7 @@ export function VerificationPanel({
                   event.currentTarget.click();
                 }
               }}>{row.rule}: {row.cause}</summary>
+                <FindingPath finding={row} />
                 <p>Evidence {row.evidence.length ? row.evidence.join(", ") : "none listed"}</p>
                 <p>Rationale: {head?.rationales[row.rule] ?? "none published for this rule"}</p>
                 <p>Action: {row.guidance ?? "none published for this finding"}</p>

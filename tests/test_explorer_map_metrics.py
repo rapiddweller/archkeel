@@ -155,3 +155,43 @@ def test_diagram_shows_measured_counts_and_lower_bounds(tmp_path: Path) -> None:
             "document.querySelector('.ak-measures [data-level=critical]')?.textContent"
             " === '≥30 import targets'"
         )
+
+
+def test_atlas_reuses_map_metrics_and_distinguishes_no_measurement(tmp_path: Path) -> None:
+    data = _inventory(100, 30, 0)
+    data["coverage"] = []
+    snap = publish(tmp_path, data)
+    atlas = query(snap, tmp_path, "atlas", {})
+    assert atlas["components"][0]["declared_interfaces"] == {
+        "count": 0,
+        "lower_bound": False,
+        "level": "normal",
+    }
+    module = query(snap, tmp_path, "map", {"parent": "component:io", "view": "contents"})
+    assert atlas["modules"][0]["import_targets"] == module["items"][0]["import_targets"]
+    assert atlas["modules"][0]["import_targets"]["lower_bound"]
+    del data["documents"]
+    del data["explorer"]
+    empty = query(publish(tmp_path, data, "missing"), tmp_path, "atlas", {})
+    assert "declared_interfaces" not in empty["components"][0]
+    assert "import_targets" not in empty["modules"][0]
+
+
+def test_atlas_layers_keep_module_and_component_units(tmp_path: Path) -> None:
+    data = _inventory(501, 30, 5)
+    data["coverage"] = []
+    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+        open_studio(page, url)
+        for label in ("Atlas", "Fingerprint", "Coupling", "API surface"):
+            button = (
+                f"[...document.querySelectorAll('button')].find(b => b.innerText === '{label}')"
+            )
+            page.wait(button + " !== undefined", timeout=5)
+            page.evaluate(button + ".click()")
+        page.wait(
+            "document.querySelector('.atlas aside')?.innerText.includes('≥30 import targets')"
+        )
+        page.wait(
+            "document.querySelector('.atlas aside')?.innerText.includes('5 declared interfaces')"
+        )
+        assert "Review hints" in page.evaluate("document.querySelector('.atlas footer').innerText")

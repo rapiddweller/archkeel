@@ -33,6 +33,10 @@ export interface VerificationFinding {
   source_references?: readonly (string | null)[];
   guidance: string | null;
   from_declared_reach: boolean;
+  path?: readonly {
+    from: string; to: string; imports?: number; possible?: boolean;
+    locations?: readonly Pick<Located, "path" | "line">[];
+  }[];
 }
 
 // A coverage or contract gap: never a violation, never a dependency.

@@ -108,8 +108,14 @@ function BoundarySummary({ data }: { data: ReviewResponse }) {
 function FindingDetails({ finding, snapshot, focused }: {
   finding: ReviewFinding; snapshot: string; focused?: boolean;
 }) {
+  const evidence = Array.isArray(finding.evidence) ? finding.evidence.filter(id => typeof id === "string") : [];
   return <>
     <div><strong>{finding.id ?? "ID not published"}</strong> · <code>{finding.rule}</code> · {finding.cause}</div>
+    {(focused || !finding.id || !finding.locations.length) && <>
+      <div className="inspector-muted">Source: <code>{finding.source || "not published"}</code></div>
+      <div className="inspector-muted">Target: <code>{finding.target || "not published"}</code></div>
+      {evidence.length > 0 && <div className="inspector-muted">Evidence IDs: <code>{evidence.join(", ")}</code></div>}
+    </>}
     {finding.observed_binding && <div className="inspector-muted">Observed binding: <code>{finding.observed_binding}</code></div>}
     {finding.contract_declaration && <div className="inspector-muted">Contract declaration: <code>{finding.contract_declaration}</code></div>}
     {finding.guidance && <div className="inspector-muted" data-finding-guidance="">Fix: {finding.guidance}</div>}

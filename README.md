@@ -117,6 +117,7 @@ Studio reads a local SQLite snapshot for source evidence and verification result
 | View | Question it answers |
 | --- | --- |
 | **Explore** | Which components depend on this one? Select a relation to inspect its evidence. |
+| **Explore → Review** | Which principle is at risk? Filter Q01–Q24, inspect dependencies, compare two definitions or check test and documentation excerpts. |
 | **Design** | Which interfaces and dependencies does the contract allow? |
 | **Scenarios** | Which steps in a proposed call path have source evidence? |
 | **Atlas → Import Currents** | Which components send or receive the most imports? |

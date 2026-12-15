@@ -38,11 +38,20 @@ async function request(
 
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
 
+export type AtlasMetric = NonNullable<StudioItem["import_targets"]>;
+function optionalMetric(value: unknown): value is AtlasMetric | undefined {
+  return value === undefined || (isRecord(value) && isCount(value.count) && typeof value.lower_bound === "boolean" &&
+    (value.level === "normal" || value.level === "warning" || value.level === "high" ||
+      value.level === "critical" || value.level === "unknown"));
+}
+
 export interface AtlasComponent {
+  declared_interfaces?: AtlasMetric;
   id: string; label: string; part: string | null; layer: string | null;
   module_count: number; physical_lines: number; unmeasured_modules: number;
 }
 export interface AtlasModule {
+  import_targets?: AtlasMetric;
   id: string; path: string; parent: string; part: string | null;
   physical_lines: number | null; window_violations: number; gap_count: number; window_lines: number[];
 }
@@ -62,11 +71,11 @@ function isAtlas(data: unknown, snapshot: string): data is AtlasData {
     Array.isArray(data.components) && data.components.every(c => isRecord(c) &&
       typeof c.id === "string" && typeof c.label === "string" && (c.part === null || typeof c.part === "string") &&
       (c.layer === null || typeof c.layer === "string") &&
-      isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
+      optionalMetric(c.declared_interfaces) && isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
     Array.isArray(data.modules) && data.modules.every(m => isRecord(m) &&
       typeof m.id === "string" && typeof m.path === "string" && typeof m.parent === "string" &&
       (m.part === null || typeof m.part === "string") && (m.physical_lines === null || isCount(m.physical_lines)) &&
-      isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
+      optionalMetric(m.import_targets) && isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
       m.window_lines.every(isCount) && m.window_lines.length === m.window_violations) &&
     Array.isArray(data.currents) && data.currents.every(r => isRecord(r) &&
       typeof r.source === "string" && typeof r.target === "string" && isCount(r.count) &&

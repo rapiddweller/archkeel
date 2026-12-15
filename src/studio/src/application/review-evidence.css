@@ -1,0 +1,20 @@
+.review-evidence { padding: 0 16px 16px; }
+.review-evidence p { color: var(--studio-muted); margin: 0 0 10px; }
+.review-excerpts {
+  min-width: 0; overflow-wrap: anywhere; padding: 16px; background: var(--studio-panel);
+  border: 1px solid var(--studio-line); border-radius: 10px;
+}
+.review-excerpts h3 { margin: 0 0 8px; color: var(--studio-accent); font-size: 15px; }
+.review-excerpts label { display: grid; gap: 7px; margin-bottom: 10px; }
+.review-excerpts textarea {
+  resize: vertical; font: 12px/1.6 var(--font-mono); background: var(--studio-bg); color: var(--studio-text);
+  border: 1px solid var(--studio-line); border-radius: 6px; padding: 10px; min-width: 0;
+}
+.review-excerpts textarea:disabled { opacity: .68; }
+.review-mutants { margin: 12px 0 16px; border-bottom: 1px solid var(--studio-line); }
+.review-mutants input { width: 100%; min-width: 0; }
+.review-mutants ul { display: flex; padding: 0; flex-wrap: wrap; list-style: none; gap: 6px; }
+.review-mutants li { background: var(--studio-sub); border-radius: 5px; padding: 5px 9px; }
+.review-mutants li[data-status="Survived"], .review-mutants li[data-status="NoCoverage"] {
+  background: var(--studio-active); color: var(--studio-accent);
+}

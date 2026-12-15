@@ -1,0 +1,152 @@
+import { ReviewEvidence } from "./ReviewEvidence.js";
+import { DependencyMatrix } from "./DependencyMatrix.js";
+import { SourceCompare } from "./SourceCompare.js";
+import { useRef, useState } from "react";
+import type { Workspace } from "../workspace/contracts.js";
+import { reviewQuestions, reviewSelection, relatedRules, views } from "./review-questions.js";
+import { GroupedFindings } from "./GroupedFindings.js";
+import "./engineering-review.css";
+
+const principles = [...new Set(reviewQuestions.flatMap(q => q.principles))].sort();
+const tabs = ["Questions", "Dependencies", "Compare", "Tests & docs"] as const;
+type Tab = typeof tabs[number];
+
+interface ReviewProps {
+  workspace: Workspace;
+  onMap(): void;
+  onSurface: Workspace["select"];
+  onInterfaces(provider: string): void;
+  onAtlas(): void;
+  onScenarios(): void;
+  onVerify(trigger: HTMLButtonElement): void;
+  onInspect: Workspace["selectRelationship"];
+}
+
+export function EngineeringReview(props: ReviewProps) {
+  const { workspace, onInspect } = props;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [tab, setTab] = useState<Tab>("Questions");
+  const [open, setOpen] = useState(false);
+  const snapshot = workspace.response?.snapshot;
+  function close() { dialog.current?.close(); setOpen(false); }
+  return <>
+    <button className="studio-control" id="engineering-review" ref={trigger} type="button" disabled={!snapshot}
+      aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>Review</button>
+    <dialog ref={dialog} className="engineering-review" aria-label="Engineering review" onClose={() => setOpen(false)}>
+      <header>
+        <div><h2>Engineering review</h2>
+          <small>{workspace.verificationSummary?.kind ?? workspace.artifact} · snapshot {snapshot?.slice(0, 8)}</small></div>
+        <nav aria-label="Review tools">{tabs.map(t => <button type="button" key={t} data-review-tab={t}
+          aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</nav>
+        <button type="button" onClick={close} aria-label="Close engineering review">Close</button>
+      </header>
+      {open && snapshot && <div className="review-body" key={snapshot}>
+        {tab === "Dependencies" && <DependencyMatrix workspace={workspace}
+          onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />}
+        {tab === "Compare" && <SourceCompare artifact={workspace.artifact} snapshot={snapshot} />}
+        {tab === "Tests & docs" && <ReviewEvidence snapshot={snapshot} artifact={workspace.artifact} />}
+        <div className="review-question-host" hidden={tab !== "Questions"}><Questions {...props} snapshot={snapshot}
+          onInspect={input => { close(); onInspect(input); }}
+          onVerify={() => { close(); if (trigger.current) props.onVerify(trigger.current); }}
+          close={close} chooseTab={setTab} /></div>
+      </div>}
+    </dialog>
+  </>;
+}
+
+function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVerify, onInspect, onSurface, close, snapshot, chooseTab }: Omit<ReviewProps, "onVerify"> & {
+  snapshot: string; close(): void; onVerify(): void; chooseTab(tab: Tab): void;
+}) {
+  const [principle, setPrinciple] = useState("");
+  const [view, setView] = useState("");
+  const [search, setSearch] = useState("");
+  const [selected, select] = useState("Q09");
+  const [ruleId, setRule] = useState("");
+  const [component, setComponent] = useState("");
+  const options = reviewSelection(principle, search, view);
+  const question = options.find(row => row.id === selected) ?? options[0];
+  const { rows, nextCursor, loadMore, error, retry, head } = workspace.verification;
+  const summary = workspace.verificationSummary;
+  const measured = summary?.snapshot === snapshot && head?.snapshot === snapshot;
+  const rules = question && measured ? relatedRules(question, rows.rules) : [];
+  const active = rules.find(r => r.id === ruleId) ?? rules.find(r => r.status === "FAIL") ?? rules[0];
+  const [surfaceId, setSurface] = useState("");
+  const [providerId, setProvider] = useState("");
+  const providers = workspace.design.providers;
+  const provider = providers.find(p => p.item.id === providerId) ?? providers[0];
+  const surfaces = (workspace.response?.items ?? []).filter(i => i.kind === "component" || i.kind === "module");
+  const surface = surfaces.find(i => i.id === surfaceId) ?? surfaces[0];
+  const links = {
+    Architecture: onMap, Atlas: onAtlas, Scenarios: onScenarios,
+    Interfaces: provider && measured ? () => onInterfaces(provider.item.id) : null,
+    Verification: measured ? onVerify : null, Compare: () => chooseTab("Compare"),
+  };
+  const action = question && links[question.view];
+  const components = [...new Set(rows.findings.flatMap(f => [f.source_component, f.target_component])
+    .filter((name): name is string => !!name))].sort();
+  return <section className="review-questions">
+    <div className="review-filters">
+      <input type="search" aria-label="Find a review question" placeholder="Search Q01–Q24 or a topic"
+        value={search} onChange={event => setSearch(event.currentTarget.value)} />
+      <select aria-label="Engineering principle" value={principle} onChange={event => setPrinciple(event.currentTarget.value)}>
+        <option value="">All principles</option>{principles.map(p => <option key={p}>{p}</option>)}
+      </select>
+      <select aria-label="Primary view" value={view} onChange={event => setView(event.currentTarget.value)}>
+        <option value="">All views</option>{views.map(v => <option key={v}>{v}</option>)}
+      </select>
+      <span role="status">{options.length} of {reviewQuestions.length} questions</span>
+      <button type="button" onClick={() => { setSearch(""); setView(""); setPrinciple(""); setRule(""); setComponent(""); }}>Reset</button>
+    </div>
+    <div className="review-index" aria-label="Review questions">
+      {options.map(row => <button type="button" key={row.id} aria-pressed={row === question}
+        onClick={() => { select(row.id); setRule(""); }}>
+        <code>{row.id}</code><span>{row.title}<small>{row.view}</small></span></button>)}
+      {!question && <p>No matching questions. Clear a filter.</p>}
+    </div>
+    {question && <section className="review-focus" key={question.id} aria-label="Question detail">
+      <div className="review-kicker">{question.id} &nbsp; / &nbsp; {question.principles.join(" · ")}</div>
+      <h2>{question.title}</h2><p className="review-ask">{question.ask}</p>
+      <div className="review-probe"><strong>Counterexample</strong><p>{question.probe}</p></div>
+      {question.view === "Interfaces" && <>
+        {surface && <div className="review-surface">
+          <label>In this scope <select aria-label="Observed surface" value={surface.id} onChange={e => setSurface(e.currentTarget.value)}>
+            {surfaces.map(item => <option key={item.id} value={item.id}>{item.path ?? item.display_name ?? item.name}</option>)}
+          </select></label>
+          <button type="button" onClick={() => { close(); onSurface(surface); }}>Inspect observed surface →</button>
+          <small>Use Load surface in the inspector. Public visibility alone does not establish a supported API.</small>
+        </div>}
+        {measured && provider && <label>Declared provider <select value={provider.item.id} onChange={e => setProvider(e.currentTarget.value)}>
+          {providers.map(p => <option key={p.item.id} value={p.item.id}>{p.item.display_name ?? p.item.name}</option>)}
+        </select></label>}
+      </>}
+      <div className="review-actions">
+        {action ? <button type="button" className="review-primary" onClick={() => { if (question.view !== "Compare") close(); action(); }}>
+          Open {question.view} →</button>
+          : <span>{question.view} needs a matching verified scope{question.view === "Interfaces" ? " with a provider" : ""}.</span>}
+        {question.view === "Architecture" && <button type="button" onClick={() => chooseTab("Dependencies")}>Dependency matrix</button>}
+        {(question.id === "Q23" || question.id === "Q24") && <button type="button" onClick={() => chooseTab("Tests & docs")}>Tests &amp; docs</button>}
+        {measured && action !== onVerify && <button type="button" onClick={onVerify}>Verification details</button>}
+      </div>
+      <h3>Related checks</h3>
+      {error && <p role="alert">{error} <button type="button" onClick={nextCursor ? loadMore : retry}>Retry</button></p>}
+      {!question.kinds ? <p>This question needs a human review. It has no automatic verdict.</p>
+        : !measured ? !error && <p>No verified rule results available for this snapshot.</p> : <>
+          <p>Each result applies to its own rule. It does not decide the entire question.</p>
+          <div className="review-rules">{rules.map(rule => <button type="button" key={rule.id}
+            aria-pressed={rule === active} onClick={() => setRule(rule.id)}>
+            <b data-verdict={rule.status}>{rule.status.replace("_", " ")}</b> {rule.id}</button>)}</div>
+          {!rules.length && <p>No related check in the loaded rows.</p>}
+          {active && <p>{active.rationale ?? active.kind}</p>}
+          {!error && nextCursor && <button type="button" onClick={loadMore}>Load more verification rows</button>}
+          {active?.status === "FAIL" && <>
+            <label>Findings for <select value={component} aria-label="Findings component" onChange={e => setComponent(e.currentTarget.value)}>
+              <option value="">All components</option>{components.map(c => <option key={c}>{c}</option>)}
+            </select></label>
+            {nextCursor && <small>Component choices come from loaded rows.</small>}
+            <GroupedFindings open available snapshot={snapshot} rule={active.id} component={component} onActivateFinding={onInspect} />
+          </>}
+        </>}
+    </section>}
+  </section>;
+}

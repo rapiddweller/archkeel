@@ -81,15 +81,16 @@ function Groups(scope: Scope) {
 function Group({ row, ...scope }: Scope & { row: GroupedFindingRow }) {
   const [expanded, setExpanded] = useState(false);
   const { consumer, provider, cause } = row;
-  const pair = `${consumer ?? "(unresolved)"} → ${provider ?? "(unresolved)"}`;
+  const pair = `${consumer || "(unresolved)"} → ${provider || "(unresolved)"}`;
+  const caption = <><strong>{pair}</strong> · {cause} ({row.count.toLocaleString()})</>;
   return <li className="verification-grouped-row" data-consumer={consumer ?? ""}
     data-provider={provider ?? ""} data-cause={cause}>
     <div className="verification-grouped-head">
-      <button type="button" className="verification-pair-btn"
+      {consumer && provider ? <button type="button" className="verification-pair-btn"
         aria-label={`Inspect ${pair}: ${cause} (${row.count} findings)`}
         onClick={() => scope.onActivateFinding({ consumer, provider })}>
-        <strong>{pair}</strong> · {cause} ({row.count.toLocaleString()})
-      </button>
+        {caption}
+      </button> : <span>{caption}</span>}
       <span className="verification-origin">{row.rule_ids.join(", ")}</span>
       <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? "Hide findings" : `Show findings (${row.count})`}
@@ -109,7 +110,7 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
       {page?.items.map((finding, idx) => (
         <li key={finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">
           <button type="button"
-            aria-label={`Highlight finding ${finding.id ?? finding.rule} in diagram`}
+            aria-label={`Inspect finding ${finding.id ?? finding.rule}`}
             onClick={() => onActivateFinding({
               consumer: finding.source_component, provider: finding.target_component, finding,
             })}>

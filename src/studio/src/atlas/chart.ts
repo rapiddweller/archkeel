@@ -1,12 +1,23 @@
 import type { KeyboardEvent } from "react";
-import type { AtlasData, AtlasModule } from "../api/studio-api.js";
+import type { AtlasData, AtlasMetric, AtlasModule } from "../api/studio-api.js";
 
-export type Layer = "Windows" | "Gaps";
+export const layers = ["Windows", "Gaps", "Coupling", "API surface"] as const;
+export type Layer = typeof layers[number];
+export function metricText(value?: AtlasMetric) {
+  return value ? `${value.lower_bound ? "≥" : ""}${value.count}` : "Unavailable";
+}
+
+const reviewColors = {
+  normal: "var(--atlas-module)", warning: "var(--unknown)", high: "var(--accent)",
+  critical: "var(--accent)", unknown: "var(--line-strong)",
+};
+
 export interface Group {
   id: string;
   label: string;
   part: string | null;
   files: AtlasModule[];
+  interfaces?: AtlasMetric;
   inbound: AtlasData["currents"];
   outbound: AtlasData["currents"];
   // Imports between modules of one component are neither inbound nor outbound.
@@ -24,7 +35,7 @@ export function groupsFor(data: AtlasData) {
     }
     return item;
   }
-  for (const c of data.components) group(c.id, c.label, c.part);
+  for (const c of data.components) group(c.id, c.label, c.part).interfaces = c.declared_interfaces;
   for (const file of data.modules) group(file.parent, "Owner unavailable", null).files.push(file);
   for (const route of data.currents) {
     const source = groups.get(route.source);
@@ -47,7 +58,9 @@ export function groupsFor(data: AtlasData) {
   return groups;
 }
 
-export function mark(file: AtlasModule, layer: Layer, measured = "var(--atlas-module)") {
+export function mark(file: AtlasModule, layer: Layer, group: Group, measured = "var(--atlas-module)") {
+  if (layer === "Coupling") return reviewColors[file.import_targets?.level ?? "unknown"];
+  if (layer === "API surface") return reviewColors[group.interfaces?.level ?? "unknown"];
   if (layer === "Windows" && file.window_violations) return "var(--fail)";
   if (layer === "Gaps" && file.gap_count) return "var(--unknown)";
   if (file.physical_lines === null) return "var(--line-strong)";

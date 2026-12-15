@@ -33,7 +33,7 @@ export function CodeSkyline({ groups, selected, layer, select }: {
         {group.files.map((file, i) => {
           const { u, v } = slots[i];
           const h = (file.physical_lines ?? 0) * height / peak;
-          return <g key={file.id} transform={`translate(${u - v} ${(u + v) / 2})`} fill={mark(file, layer)}
+          return <g key={file.id} transform={`translate(${u - v} ${(u + v) / 2})`} fill={mark(file, layer, group)}
             stroke={file === selected ? "var(--ink)" : "var(--studio-bg)"} strokeWidth={file === selected ? .11 : .04}
             {...pick(file.path, () => select(file))}>
             <title>{group.label} · {file.path} · {file.physical_lines ?? "Unmeasured"}</title>
