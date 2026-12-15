@@ -55,7 +55,9 @@ class _Session(Protocol):
     binary: Path | None
     rescan_lock: Lock
 
-    def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]: ...
+    def current(
+        self, expected: str | None = None
+    ) -> tuple[Path, MapScopePages, VerificationProjectionCache]: ...
 
     def comparison(self) -> Row: ...
 
@@ -86,8 +88,12 @@ class _ActiveSession:
         self.runs: list[Run] = []
         self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
 
-    def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]:
+    def current(
+        self, expected: str | None = None
+    ) -> tuple[Path, MapScopePages, VerificationProjectionCache]:
         with self._lock:
+            if expected is not None and expected != self.snapshot.stem:
+                raise ValueError("snapshot changed; refresh the evidence")
             return self.snapshot, self.map_pages, self.verification_cache
 
     def comparison(self) -> Row:

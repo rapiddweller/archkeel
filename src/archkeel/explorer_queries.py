@@ -16,6 +16,7 @@ from .explorer_atlas import read_atlas
 from .explorer_call_paths import code_projection, store_inventory
 from .explorer_compare import store_definition_digests
 from .explorer_elements import store_elements, store_symbols
+from .explorer_engineering import read_engineering_review
 from .explorer_files import store_files
 from .explorer_finding import dict_list, is_sha256_text
 from .explorer_hierarchy import ElementStatus, read_element_status
@@ -90,6 +91,7 @@ Row = dict[str, object]
 
 class _Operation(Enum):
     ATLAS = "atlas"
+    ENGINEERING_REVIEW = "engineering_review"
     OVERVIEW = "overview"
     CHILDREN = "children"
     CONTAINING_MODULE = "containing_module"
@@ -178,17 +180,29 @@ def populate(
             "INSERT INTO element VALUES (?,?,?,?,?)", (key, name, kind, parent, json.dumps(body))
         )
 
+    def index_sites(
+        record: Mapping[str, object], assessed: Mapping[str, str] | None = None
+    ) -> None:
+        for loc in dict_list(record.get("locations")):
+            path, line = loc.get("path"), loc.get("line")
+            if not isinstance(path, str) or type(line) is not int or line < 1:
+                continue
+            if assessed is not None:
+                # A finding may cite files outside the scan. Use only its captured source digest.
+                if not is_sha256_text(digest := assessed.get(path)):
+                    continue
+                digests[path] = digest
+            reference(path, line)
+
     if topology.get("code_index"):
         topology = code_projection(topology)
     if verdict:
-        # A compiler-selected field may have no import relation at its source.
+        # Windows and compiler-selected fields may have no import relation at their source.
+        for finding in verdict.findings:
+            if finding.canonical is not None:
+                index_sites(finding.canonical, verdict.sources)
         for access in verdict.access_conformance:
-            for loc in dict_list(access.get("locations")):
-                if (
-                    isinstance(path := loc.get("path"), str)
-                    and type(line := loc.get("line")) is int
-                ):
-                    reference(path, line)
+            index_sites(access)
     store_elements(topology, element, reference)
     store_relations(
         connection, topology, store_symbols(connection, topology, element, reference), reference
@@ -230,6 +244,17 @@ def query(
             op = _Operation(operation)
         except ValueError:
             raise ValueError("unknown operation") from None
+        if op is _Operation.ENGINEERING_REVIEW:
+            return read_engineering_review(
+                db,
+                root,
+                args,
+                path.stem,
+                current,
+                digests,
+                kind=artifact["kind"],
+                coverage=json.loads(coverage) if coverage else {},
+            )
         if op is _Operation.ATLAS:
             if is_target:
                 return {"snapshot": path.stem, "status": "not_available", "reason": "no scan"}

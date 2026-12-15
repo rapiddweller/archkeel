@@ -46,13 +46,16 @@ _ROUTES = {
 }
 _OPERATIONS = frozenset(
     (
-        "overview atlas children search relations evidence source story map rules "
-        "findings verdict verify unknowns windows proposals verification"
+        "overview atlas engineering_review children search relations evidence source story map "
+        "rules findings verdict verify unknowns windows proposals verification"
     ).split()
 ) | {_COMPARISON}
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
 _FINGERPRINTED = frozenset(
-    "verdict verify findings unknowns rules windows proposals verification review".split()
+    (
+        "verdict verify findings unknowns rules windows proposals verification "
+        "review engineering_review"
+    ).split()
 )
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "

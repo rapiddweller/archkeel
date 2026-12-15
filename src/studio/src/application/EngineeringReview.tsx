@@ -1,19 +1,22 @@
+import { CopyMcp } from "./CopyMcp.js";
+import { Hotspots } from "./Hotspots.js";
+import { fetchReviewQuestions, type ReviewQuestion } from "../api/studio-api.js";
 import { useRulePages } from "./studio-hooks.js";
 import { ReviewEvidence } from "./ReviewEvidence.js";
 import { DependencyMatrix } from "./DependencyMatrix.js";
 import { SourceCompare } from "./SourceCompare.js";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Workspace } from "../workspace/contracts.js";
-import { reviewQuestions, reviewSelection, relatedRules, views } from "./review-questions.js";
+import { reviewSelection, relatedRules } from "./review-questions.js";
 import { GroupedFindings } from "./GroupedFindings.js";
 import "./engineering-review.css";
 
-const principles = [...new Set(reviewQuestions.flatMap(q => q.principles))].sort();
-const tabs = ["Questions", "Dependencies", "Compare", "Tests & docs"] as const;
+const tabs = ["Hotspots", "Questions", "Dependencies", "Compare", "Tests & docs"] as const;
 type Tab = typeof tabs[number];
 
 interface ReviewProps {
   workspace: Workspace;
+  observedOnly: boolean;
   onMap(): void;
   onSurface: Workspace["select"];
   onInterfaces(provider: string): void;
@@ -27,49 +30,90 @@ export function EngineeringReview(props: ReviewProps) {
   const { workspace, onInspect } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [tab, setTab] = useState<Tab>("Questions");
+  const [tab, setTab] = useState<Tab>("Hotspots");
+  const [detail, setDetail] = useState<string>();
+  const [moduleId, setModuleId] = useState<string>();
+  function chooseTab(next: Tab) {
+    setDetail(undefined);
+    setModuleId(undefined);
+    setTab(next);
+  }
   const [open, setOpen] = useState(false);
   const snapshot = workspace.response?.snapshot;
   function close() { dialog.current?.close(); setOpen(false); }
   return <>
     <button className="studio-control" id="engineering-review" ref={trigger} type="button" disabled={!snapshot}
-      aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>Review</button>
+      aria-haspopup="dialog" onClick={() => { chooseTab("Hotspots"); setOpen(true); dialog.current?.showModal(); }}>Review</button>
     <dialog ref={dialog} className="engineering-review" aria-label="Engineering review" onClose={() => setOpen(false)}>
       <header>
         <div><h2>Engineering review</h2>
           <small>{workspace.verificationSummary?.kind ?? workspace.artifact} · snapshot {snapshot?.slice(0, 8)}</small></div>
         <nav aria-label="Review tools">{tabs.map(t => <button type="button" key={t} data-review-tab={t}
-          aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</nav>
+          aria-pressed={tab === t} onClick={() => chooseTab(t)}>{t === "Dependencies" ? "Matrix" : t}</button>)}</nav>
         <button type="button" onClick={close} aria-label="Close engineering review">Close</button>
       </header>
       {open && snapshot && <div className="review-body" key={snapshot}>
+        <div className="review-hotspot-host" hidden={tab !== "Hotspots" || !!detail}>
+          <Hotspots snapshot={snapshot} observedOnly={props.observedOnly || workspace.artifact === "discovery"}
+            onRule={setDetail} onSource={id => { setModuleId(id); setTab("Compare"); }}
+            onAtlas={() => { close(); props.onAtlas(); }}
+            onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />
+        </div>
+        {detail && <section className="review-rule-detail">
+          <button type="button" onClick={() => setDetail(undefined)}>← Back to hotspots</button>
+          <h2>{detail}</h2>
+          <CopyMcp name="findings" args={{ snapshot, rule: detail, group_by: "pair_cause", limit: 25 }} />
+          <GroupedFindings open available snapshot={snapshot} rule={detail} component=""
+            onActivateFinding={input => { close(); onInspect(input); }} />
+        </section>}
         {tab === "Dependencies" && <DependencyMatrix workspace={workspace}
           onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />}
-        {tab === "Compare" && <SourceCompare artifact={workspace.artifact} snapshot={snapshot} />}
+        {tab === "Compare" && <SourceCompare moduleId={moduleId} artifact={workspace.artifact} snapshot={snapshot} />}
         {tab === "Tests & docs" && <ReviewEvidence snapshot={snapshot} artifact={workspace.artifact} />}
-        <div className="review-question-host" hidden={tab !== "Questions"}><Questions {...props} snapshot={snapshot}
+        <div className="review-question-host" hidden={tab !== "Questions"}><Guide visible={tab === "Questions"} {...props} snapshot={snapshot}
           onInspect={input => { close(); onInspect(input); }}
           onVerify={() => { close(); if (trigger.current) props.onVerify(trigger.current); }}
-          close={close} chooseTab={setTab} /></div>
+          close={close} chooseTab={chooseTab} /></div>
       </div>}
     </dialog>
   </>;
 }
 
-function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVerify, onInspect, onSurface, close, snapshot, chooseTab }: Omit<ReviewProps, "onVerify"> & {
-  snapshot: string; close(): void; onVerify(): void; chooseTab(tab: Tab): void;
-}) {
+type GuideProps = Omit<ReviewProps, "onVerify"> & {
+  snapshot: string; visible: boolean; close(): void; onVerify(): void; chooseTab(tab: Tab): void;
+};
+
+function Guide(props: GuideProps) {
+  const [catalog, setCatalog] = useState<ReviewQuestion[] | string>();
+  useEffect(() => {
+    if (!props.visible || catalog !== undefined) return;
+    let active = true;
+    void fetchReviewQuestions(props.snapshot).then(
+      result => { if (active) setCatalog(result); },
+      reason => { if (active) setCatalog(reason instanceof Error ? reason.message : "Guide unavailable."); },
+    );
+    return () => { active = false; };
+  }, [catalog, props.visible, props.snapshot]);
+  if (typeof catalog === "string") return <p role="alert">{catalog}
+    <button type="button" onClick={() => setCatalog(undefined)}>Retry</button></p>;
+  return catalog ? <Questions {...props} reviewQuestions={catalog} /> : <p role="status">Loading guide…</p>;
+}
+
+function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVerify, onInspect, onSurface,
+  close, snapshot, chooseTab, visible, reviewQuestions }: GuideProps & { reviewQuestions: ReviewQuestion[] }) {
+  const principles = [...new Set(reviewQuestions.flatMap(q => q.principles))].sort();
+  const views = [...new Set(reviewQuestions.map(q => q.view))].sort();
   const [principle, setPrinciple] = useState("");
   const [view, setView] = useState("");
   const [search, setSearch] = useState("");
   const [selected, select] = useState("Q09");
   const [ruleId, setRule] = useState("");
   const [component, setComponent] = useState("");
-  const options = reviewSelection(principle, search, view);
+  const options = reviewSelection(reviewQuestions, principle, search, view);
   const question = options.find(row => row.id === selected) ?? options[0];
   const { rows, nextCursor, loadMore, error, retry, head } = workspace.verification;
   const summary = workspace.verificationSummary;
-  const { expectedRules, loadingRules } = useRulePages(!!question?.kinds, workspace.verification);
+  const { expectedRules, loadingRules } = useRulePages(visible && !!question?.kinds.length, workspace.verification);
   const measured = summary?.snapshot === snapshot && head?.snapshot === snapshot;
   const rules = question && measured ? relatedRules(question, rows.rules) : [];
   const active = rules.find(r => r.id === ruleId) ?? rules.find(r => r.status === "FAIL") ?? rules[0];
@@ -79,7 +123,7 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
   const provider = providers.find(p => p.item.id === providerId) ?? providers[0];
   const surfaces = (workspace.response?.items ?? []).filter(i => i.kind === "component" || i.kind === "module");
   const surface = surfaces.find(i => i.id === surfaceId) ?? surfaces[0];
-  const links = {
+  const links: Record<string, (() => void) | null> = {
     Architecture: onMap, Atlas: onAtlas, Scenarios: onScenarios,
     Interfaces: provider && measured ? () => onInterfaces(provider.item.id) : null,
     Verification: measured ? onVerify : null, Compare: () => chooseTab("Compare"),
@@ -109,7 +153,7 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
     {question && <section className="review-focus" key={question.id} aria-label="Question detail">
       <div className="review-kicker">{question.id} &nbsp; / &nbsp; {question.principles.join(" · ")}</div>
       <h2>{question.title}</h2><p className="review-ask">{question.ask}</p>
-      <div className="review-probe"><strong>Counterexample</strong><p>{question.probe}</p></div>
+      <details className="review-probe"><summary>Try a counterexample</summary><p>{question.probe}</p></details>
       {question.view === "Interfaces" && <>
         {surface && <div className="review-surface">
           <label>In this scope <select aria-label="Observed surface" value={surface.id} onChange={e => setSurface(e.currentTarget.value)}>
@@ -128,11 +172,12 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
           : <span>{question.view} needs a matching verified scope{question.view === "Interfaces" ? " with a provider" : ""}.</span>}
         {question.view === "Architecture" && <button type="button" onClick={() => chooseTab("Dependencies")}>Dependency matrix</button>}
         {(question.id === "Q23" || question.id === "Q24") && <button type="button" onClick={() => chooseTab("Tests & docs")}>Tests &amp; docs</button>}
+        <CopyMcp name="engineering_review" args={{snapshot, view: "catalog", question: question.id}} label="Copy question" />
         {measured && action !== onVerify && <button type="button" onClick={onVerify}>Verification details</button>}
       </div>
       <h3>Related checks</h3>
       {error && <p role="alert">{error} <button type="button" onClick={nextCursor ? loadMore : retry}>Retry</button></p>}
-      {!question.kinds ? <p>This question needs a human review. It has no automatic verdict.</p>
+      {!question.kinds.length ? <p>This question needs a human review. It has no automatic verdict.</p>
         : !measured ? !error && <p>No verified rule results available for this snapshot.</p> : <>
           <p>Each result applies to its own rule. It does not decide the entire question.</p>
           <div className="review-rules">{rules.map(rule => <button type="button" key={rule.id}
@@ -146,6 +191,7 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
             <label>Findings for <select value={component} aria-label="Findings component" onChange={e => setComponent(e.currentTarget.value)}>
               <option value="">All components</option>{components.map(c => <option key={c}>{c}</option>)}
             </select></label>
+            <CopyMcp name="findings" args={{snapshot, rule: active.id, component, group_by: "pair_cause", limit: 25}} />
             {nextCursor && <small>Component choices come from loaded rows.</small>}
             <GroupedFindings open available snapshot={snapshot} rule={active.id} component={component} onActivateFinding={onInspect} />
           </>}

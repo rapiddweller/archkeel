@@ -98,3 +98,40 @@ def test_matrix_keeps_the_published_cycle_direction_and_evidence(broken: Scan) -
         ]
         assert "shop/model/entities.py:11" in page.evaluate(f"{path}.textContent")
         assert "shop/store/repository.py:11" in page.evaluate(f"{path}.textContent")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_matrix_scales_imports_without_internal_counts(tmp_path: Path) -> None:
+    data = topology([], 25, part=False)
+    data["component_edges"] = [
+        {
+            "id": f"i{source}",
+            "source": f"flat-{source}",
+            "target": "flat-0",
+            "resolution": "resolved",
+            "count": count,
+        }
+        for source, count in enumerate([859, 49, 1])
+    ]
+    with studio(tmp_path, publish(tmp_path, data, verified=False), width=390, height=844) as (
+        page,
+        url,
+    ):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
+        cells = "document.querySelectorAll('.dependency-matrix td button')"
+        page.wait(f"{cells}.length === 3", timeout=10)
+        assert page.evaluate(
+            "document.querySelector('.matrix-grid thead th').offsetHeight"
+            " < document.querySelector('.matrix-grid').clientHeight"
+        )
+        colors = page.evaluate(f"[...{cells}].map(cell => getComputedStyle(cell).backgroundColor)")
+        assert len(set(colors)) == 3
+        assert "49" in page.evaluate("document.querySelector('.matrix-scale').innerText")
+        page.evaluate(f"[...{cells}].find(b => b.title.startsWith('flat-1 →')).focus()")
+        page.wait(
+            "document.querySelector('.matrix-detail').innerText.includes('flat-1 → flat-0')",
+            timeout=5,
+        )
+        assert "49 imports" in page.evaluate("document.querySelector('.matrix-detail').innerText")

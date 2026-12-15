@@ -10,6 +10,7 @@ interface SourceProps {
   label?: string;
   className?: string;
   autoOpen?: boolean;
+  pageAction?(args: {snapshot: string; reference: string; start: number; limit: number}): React.ReactNode;
   snapshot: string | null | undefined;
   language?: string | null;
 }
@@ -26,7 +27,7 @@ function BoundSource({
   label,
   className = "source",
   autoOpen = false,
-  snapshot, language,
+  snapshot, language, pageAction,
 }: SourceProps & { snapshot: string }) {
   const section = useRef<HTMLElement>(null);
   const request = useRef(0);
@@ -82,6 +83,7 @@ function BoundSource({
         <button type="button" onClick={() => void load(requestedStart)}>Retry</button>
       </p>
     )}
+    {excerpt && pageAction?.({ snapshot, reference, start: excerpt.start, limit: SOURCE_LINES })}
     {excerpt && <SourceExcerpt excerpt={excerpt} language={language} label={colonLabel} busy={loading} onPage={start => void load(start)} />}
   </section>;
 }

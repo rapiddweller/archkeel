@@ -1,3 +1,4 @@
+import { CopyMcp, sourceAction } from "./CopyMcp.js";
 import { useEffect, useState } from "react";
 import { fetchCanonicalFindings, fetchGroupedFindings } from "../api/studio-api.js";
 import type { CanonicalFindingsPage, GroupedFindingRow, GroupedFindingsPage } from "../model/review-model.js";
@@ -101,11 +102,13 @@ function Group({ row, ...scope }: Scope & { row: GroupedFindingRow }) {
 }
 
 function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & { row: GroupedFindingRow }) {
-  const { page, controls } = usePages(snapshot, cursor => fetchCanonicalFindings({
+  const args = {
     match: "pair_cause", rule: rule || undefined, component: component || undefined,
-    consumer: row.consumer ?? undefined, provider: row.provider ?? undefined, cause: row.cause, cursor, limit: 25,
-  }), row.count);
+    consumer: row.consumer ?? undefined, provider: row.provider ?? undefined, cause: row.cause, limit: 25,
+  } as const;
+  const { page, controls } = usePages(snapshot, cursor => fetchCanonicalFindings({ ...args, cursor }), row.count);
   return <>
+    <CopyMcp name="findings" args={{ ...args, snapshot }} />
     <ul className="verification-canonical-list">
       {page?.items.map((finding, idx) => (
         <li key={finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">
@@ -117,7 +120,7 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
             <code>{finding.id ?? finding.rule}</code> · {finding.observed_binding ?? finding.source}
           </button>
           {finding.locations.map((loc, locIdx) => (
-            <Source snapshot={snapshot} key={`${loc.path}:${loc.line}:${locIdx}`}
+            <Source pageAction={sourceAction} snapshot={snapshot} key={`${loc.path}:${loc.line}:${locIdx}`}
               reference={finding.source_references?.[locIdx]} path={loc.path} line={loc.line}
               label={`${loc.path}:${loc.line}`} />
           ))}

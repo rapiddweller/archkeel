@@ -95,7 +95,7 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
       </>}
       <button type="button" disabled={!workspace.response} onClick={onAtlas}>Atlas</button>
     </div>
-    <EngineeringReview onSurface={onSurface} key={workspace.response?.snapshot} workspace={workspace} onMap={onMap} onAtlas={onAtlas}
+    <EngineeringReview observedOnly={observedOnly} onSurface={onSurface} key={workspace.response?.snapshot} workspace={workspace} onMap={onMap} onAtlas={onAtlas}
       onVerify={onVerify} onInterfaces={onInterfaces} onScenarios={onScenarios} onInspect={onInspect} />
     {interfaces && providers.length > 1 && <label className="studio-provider">
       Provider <select aria-label="Interface provider" value={scope?.owner.id ?? ""}

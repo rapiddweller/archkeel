@@ -40,8 +40,8 @@
 .review-focus h2 {font-size:29px;letter-spacing:-.8px;margin:5px 0 6px}
 .review-focus h3 {font-size:16px;margin:16px 0 6px}
 .review-focus .review-ask {font-size:17px}
-.review-probe {padding:12px 16px;background:var(--studio-sub);border-inline-start:3px solid var(--accent);margin:18px 0}
-.review-probe strong {color:var(--studio-accent)}
+.review-probe {padding:8px 12px;background:var(--studio-sub);border-inline-start:3px solid var(--accent);margin:12px 0}
+.review-probe summary {cursor:pointer;color:var(--studio-accent);font-weight:600}
 .review-actions {border-bottom:1px solid var(--studio-line);padding-bottom:20px}
 .review-rules {margin:12px 0;max-height:180px;overflow:auto}
 .review-rules button {overflow-wrap:anywhere;white-space:normal}
@@ -52,8 +52,8 @@
 .review-focus > p + button {margin:10px 0}
 @media (max-width:740px) {
   .engineering-review > header {padding:10px;gap:6px;justify-content:space-between}
-  .engineering-review > header nav {order:3;margin:0;flex-wrap:nowrap;overflow-x:auto;width:100%}
-  .engineering-review > header nav button {white-space:nowrap}
+  .engineering-review > header nav {order:3;margin:0;flex-wrap:wrap;width:100%;gap:4px}
+  .engineering-review > header nav button {white-space:nowrap;flex-shrink:0;font-size:12px;padding:5px}
   .review-questions {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr}
   .review-filters {padding:8px;gap:5px}
   .review-filters select {max-width:46%}
@@ -63,7 +63,21 @@
   .review-focus h2 {font-size:22px}
   .engineering-review :is(input,button,select) {padding:5px 7px}
 }
-.review-question-host {height:100%; min-height:0}
+.review-hotspot-host,.review-question-host {height:100%; min-height:0}
 .review-surface {margin:12px 0}
 .review-surface button {margin:6px}
 .review-actions {margin-top:12px}
+
+.review-rule-detail {padding:20px 26px;overflow-wrap:anywhere}
+.review-rule-detail h2 {margin:16px 0 8px}
+.mcp-copy button {display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mcp-copy textarea {display:block;width:100%;min-width:180px;box-sizing:border-box;font:12px/1.5 var(--font-mono)}
+.review-hotspot-host:not([hidden]) {display:flex;flex-direction:column}
+.review-hotspot-host[hidden],.review-question-host[hidden] {display:none}
+.engineering-review .verification-grouped ul {list-style:none;padding-inline-start:0}
+.engineering-review .verification-grouped-row {border-top:1px solid var(--studio-line);padding:10px 0}
+.engineering-review .verification-grouped-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.engineering-review .verification-grouped-head button {text-align:left;overflow-wrap:anywhere}
+.engineering-review .verification-canonical-list {padding:8px;background:var(--studio-sub);margin:8px 0}
+.engineering-review .verification-canonical-item {padding:6px 12px;overflow-wrap:anywhere}
+.engineering-review .verification-canonical-item button {text-align:left;white-space:normal;overflow-wrap:anywhere}

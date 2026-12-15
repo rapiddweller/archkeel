@@ -1,3 +1,5 @@
+import { decodeHotspots, decodeQuestions, type HotspotView } from "./studio-api-engineering.js";
+export type { HotspotPage, HotspotRow, HotspotView, ReviewQuestion } from "./studio-api-engineering.js";
 import type {
   MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem,
 } from "../model/studio-model.js";
@@ -444,4 +446,12 @@ export async function draftStory(body: { prompt: string; element?: string; story
     throw new Error(result.error ?? "Story drafting failed.");
   }
   return decodeStory(await reply.json());
+}
+
+export async function fetchEngineeringReview(snapshot: string, view: HotspotView, cursor?: string, limit = 8) {
+  return decodeHotspots(await request("engineering_review", { snapshot, view, cursor, limit }), snapshot, view);
+}
+
+export async function fetchReviewQuestions(snapshot: string) {
+  return decodeQuestions(await request("engineering_review", { snapshot, view: "catalog", limit: 25 }), snapshot);
 }

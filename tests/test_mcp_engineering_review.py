@@ -1,0 +1,168 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Drive the review and exact finding requests through the real MCP protocol."""
+
+import asyncio
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+from studio_dataset import publish, topology
+from test_explorer_atlas import atlas_snapshot
+from test_explorer_map_metrics import _inventory
+from test_explorer_review_drilldown import _finding, _pub
+
+from archkeel.explorer_finding import Basis, Finding, VerdictRows
+from archkeel.explorer_mcp import _query_tools, _story_tools, _verdict_tools
+from archkeel.explorer_mcp_session import _ActiveSession
+from archkeel.explorer_queries import query
+
+fastmcp = pytest.importorskip("fastmcp")
+
+
+def test_review_pages_match_studio_and_reject_another_snapshot(tmp_path: Path) -> None:
+    path = atlas_snapshot(tmp_path, size=4)
+    server = fastmcp.FastMCP("review")
+    _verdict_tools(server, path, tmp_path)
+
+    async def drive() -> None:
+        async with fastmcp.Client(server) as client:
+            args = {"view": "dependencies", "snapshot": path.stem, "limit": 1}
+            page = (await client.call_tool("engineering_review", args)).structured_content
+            assert page == query(path, tmp_path, "engineering_review", args)
+            assert page["truncated"] and page["next_cursor"] and page["total"] == 3
+            after = dict(args, cursor=page["next_cursor"])
+            second = (await client.call_tool("engineering_review", after)).structured_content
+            assert second == query(path, tmp_path, "engineering_review", after)
+            assert second["items"] != page["items"]
+            stale = await client.call_tool(
+                "engineering_review", dict(after, snapshot="stale"), raise_on_error=False
+            )
+            assert stale.is_error and "snapshot" in str(stale.content)
+
+    asyncio.run(drive())
+
+
+def test_discovery_can_read_a_question_without_claiming_findings(tmp_path: Path) -> None:
+    path = publish(tmp_path, _inventory(100, 30, 0), verified=False)
+    server = fastmcp.FastMCP("review")
+    _verdict_tools(server, path, tmp_path)
+
+    async def drive() -> None:
+        async with fastmcp.Client(server) as client:
+            args = {"view": "catalog", "question": "Q11"}
+            result = (await client.call_tool("engineering_review", args)).structured_content
+            assert result == json.loads(
+                json.dumps(query(path, tmp_path, "engineering_review", args))
+            )
+            assert [row["id"] for row in result["items"]] == ["Q11"]
+            filtered = await client.call_tool(
+                "engineering_review", {"view": "catalog", "principle": "DRY"}
+            )
+            assert {row["id"] for row in filtered.structured_content["items"]} == {
+                "Q02",
+                "Q08",
+                "Q17",
+            }
+            unsupported = await client.call_tool(
+                "engineering_review", {"view": "coupling", "principle": "DRY"}, raise_on_error=False
+            )
+            assert unsupported.is_error and "principle" in str(unsupported.content)
+            empty = (await client.call_tool("engineering_review", {})).structured_content
+            assert empty["status"] == "not_available"
+            for view in ("coupling", "surface"):
+                filters = {"view": view, "component": "io"}
+                metric = (await client.call_tool("engineering_review", filters)).structured_content
+                assert metric == query(path, tmp_path, "engineering_review", filters)
+                assert metric["items"] and not metric["verified"]
+
+    asyncio.run(drive())
+
+
+def test_agent_can_follow_filtered_findings_to_checked_source(tmp_path: Path) -> None:
+    source = tmp_path / "reader.py"
+    source.write_text("value = 1\n")
+    evidence = {"locations": [{"path": source.name, "line": 1}]}
+    finding = Finding("R", "site", "reader.py:1", Basis.PROVEN, (), canonical=evidence)
+    verdict = VerdictRows(
+        "FAIL",
+        1,
+        1,
+        0,
+        "digest",
+        {},
+        (finding,),
+        (),
+        {source.name: hashlib.sha256(source.read_bytes()).hexdigest()},
+        rules=({"rule": "R", "kind": "signature_conformity", "status": "FAIL"},),
+    )
+    path = _pub(tmp_path, "verified.sqlite", topology([], 1, part=False), verdict)
+    server = fastmcp.FastMCP("review")
+    _verdict_tools(server, path, tmp_path)
+    _query_tools(server, path, tmp_path)
+
+    async def drive() -> None:
+        async with fastmcp.Client(server) as client:
+            filters = {"question": "Q11", "rule": "R"}
+            page = (await client.call_tool("engineering_review", filters)).structured_content
+            assert page == query(path, tmp_path, "engineering_review", filters)
+            first = page["items"][0]
+            assert "Q11" in first["question_ids"]
+            args = {"reference": first["source_reference"], "snapshot": page["snapshot"]}
+            result = (await client.call_tool("source", args)).structured_content
+            assert result["lines"] == ["value = 1"]
+
+    asyncio.run(drive())
+
+
+def test_mcp_exact_group_distinguishes_null_empty_and_named_endpoints(tmp_path: Path) -> None:
+    unknown = Finding("R", "unknown", None, Basis.PROVEN, (), canonical={"id": "null", "cause": ""})
+    rows = (unknown, _finding("R", "known", "a", "b", ""), _finding("R", "empty", "", "", ""))
+    path = _pub(
+        tmp_path,
+        "groups.sqlite3",
+        topology([], 0, part=False),
+        VerdictRows("FAIL", 1, 1, 0, None, {"R": "R"}, rows, (), {}),
+    )
+    server = fastmcp.FastMCP("review")
+    _verdict_tools(server, path, tmp_path)
+
+    async def drive() -> None:
+        async with fastmcp.Client(server) as client:
+            assert (await client.call_tool("findings", {})).structured_content["total"] == 3
+            args = {"match": "pair_cause"}
+            result = (await client.call_tool("findings", args)).structured_content
+            assert [row["id"] for row in result["items"]] == ["null"]
+            blank = await client.call_tool("findings", dict(args, consumer="", provider=""))
+            assert [row["id"] for row in blank.structured_content["items"]] == ["empty"]
+            invalid = await client.call_tool(
+                "findings", dict(args, group_by="pair_cause"), raise_on_error=False
+            )
+            assert invalid.is_error and "match" in str(invalid.content)
+
+    asyncio.run(drive())
+
+
+def test_review_handoffs_refuse_an_obsolete_snapshot(tmp_path: Path) -> None:
+    session = _ActiveSession(atlas_snapshot(tmp_path))
+    server = fastmcp.FastMCP("review")
+    _verdict_tools(server, session, tmp_path)
+    _story_tools(server, session, tmp_path)
+
+    async def drive() -> None:
+        async with fastmcp.Client(server) as client:
+            snapshot = session.snapshot.stem
+            session.snapshot = publish(tmp_path, topology([], 2, part=False), verified=False)
+            for name, args in (
+                ("relationship_review", {"consumer": "flat-1", "provider": "flat-0"}),
+                ("story_read", {"id": "stale"}),
+                ("findings", {"rule": "R"}),
+            ):
+                answer = await client.call_tool(
+                    name, dict(args, snapshot=snapshot), raise_on_error=False
+                )
+                assert answer.is_error and "snapshot changed" in str(answer.content)
+
+    asyncio.run(drive())

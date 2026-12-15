@@ -40,7 +40,7 @@ function useStoryKeys(story: Story, active: boolean, exit?: () => void) {
   }, [story, active, exit]);
 }
 
-export function StoryScreen({ story }: { story: Story }) {
+export function StoryScreen({ story, handoff }: { story: Story; handoff?: React.ReactNode }) {
   const { screen, error, playing, context, motion, overview, transitions } = story;
   const [showDetails, setShowDetails] = useState(true);
   const [presenting, setPresenting] = useState(false);
@@ -130,6 +130,7 @@ export function StoryScreen({ story }: { story: Story }) {
           {screen?.kind === "library" && <><Heading kind="Story" title="Story library" />{chat}</>}
           {step && board && <>
             <Heading kind={`Step ${board.index + 1} / ${steps.length}`} title={step.title ?? step.function ?? step.node} />
+            {transitions && handoff}
             <StepDetails step={step} index={board.index}
               onSource={reference => story.showSource(reference)} />
             {chat}

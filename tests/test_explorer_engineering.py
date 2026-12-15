@@ -1,0 +1,191 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Check the shared engineering review against the immutable Explorer snapshot."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+from studio_dataset import publish, topology
+from test_explorer_atlas import atlas_snapshot
+from test_explorer_map_metrics import _inventory
+from test_explorer_review_drilldown import _pub
+
+from archkeel.explorer_finding import Basis, Finding, VerdictRows
+from archkeel.explorer_queries import query
+from archkeel.explorer_verdict import ANSWER_BYTES
+
+
+def _review(path: Path, **args: object):
+    return query(path, path.parent, "engineering_review", args)
+
+
+def _finding(rule: str, fid: str | None, *places: tuple[str, int]) -> Finding:
+    return Finding(
+        rule,
+        "foo",
+        None,
+        Basis.PROVEN,
+        ("flat-0",),
+        canonical={
+            "id": fid,
+            "source": "foo",
+            "locations": [{"path": path, "line": line} for path, line in places],
+        },
+    )
+
+
+def _snapshot(root: Path, name: str, findings: tuple[Finding, ...]) -> Path:
+    return _pub(
+        root,
+        name,
+        topology([], 2, part=False),
+        VerdictRows(
+            "FAIL",
+            1,
+            2,
+            0,
+            "digest",
+            {},
+            findings,
+            (),
+            {},
+            rules=(
+                {"rule": "R", "kind": "signature_conformity", "status": "FAIL"},
+                {"rule": "W", "kind": "windows_accepted", "status": "FAIL"},
+            ),
+        ),
+    )
+
+
+def test_review_ranks_files_once_per_finding_and_keeps_unlocated(tmp_path: Path) -> None:
+    findings = (
+        _finding("R", "F1", ("b.rs", 5), ("a.rs", 4), ("a.rs", 5)),
+        _finding("W", None, ("a.rs", 7)),
+        _finding("W", None, ("a.rs", 8)),
+        _finding("R", "F2"),
+    )
+    snap = _snapshot(tmp_path, "one", findings)
+    page = _review(snap, limit=1)
+    assert page["total"] == 2 and page["truncated"] and page["unlocated"] == 1
+    assert page["verified"] and page["freshness"] == "unknown"
+    first = page["items"][0]
+    assert (first["path"], first["line"], first["count"], first["id"]) == ("a.rs", 4, 3, "F1")
+    assert first["source_reference"] is None and "Q11" in first["question_ids"]
+    assert _review(snap, limit=1, cursor=page["next_cursor"])["items"][0]["path"] == "b.rs"
+    assert _review(snap, component="flat-1")["total"] == 0
+    assert _review(snap, question="Q11")["items"][0]["count"] == 1
+    assert _review(snap, question="Q02")["status"] == "not_available"
+    assert _review(snap, question="Q16")["status"] == "not_available"
+    assert _review(snap, rule="W")["items"][0]["count"] == 2
+    for args in ({"view": "dependencies"}, {"rule": "W"}, {"component": "flat-0"}):
+        with pytest.raises(ValueError, match="cursor"):
+            _review(snap, cursor=page["next_cursor"], **args)
+    with pytest.raises(ValueError, match="cursor"):
+        _review(_snapshot(tmp_path, "two", findings), cursor=page["next_cursor"])
+    with pytest.raises(ValueError, match="snapshot"):
+        _review(snap, snapshot="two")
+    with pytest.raises(ValueError, match="rule"):
+        _review(snap, rule="missing")
+
+
+def test_finding_indexes_assessed_sites_without_guessing_a_part(tmp_path: Path) -> None:
+    data = topology([], 2)
+    data["system_parts"].append({"id": "other", "title": "other"})
+    data["modules"] = [
+        {"name": "shared", "path": "shared.py", "part": part, "component": f"flat-{i}"}
+        for i, part in enumerate(("main", "other"))
+    ]
+    assessed = tmp_path / "shared.py"
+    assessed.write_text("# sample\nvalue = 1\n")
+    (tmp_path / "unassessed.py").write_text("# outside the scan\n")
+    finding = _finding("R", "F1", ("shared.py", 2), ("unassessed.py", 1))
+    digests = {assessed.name: hashlib.sha256(assessed.read_bytes()).hexdigest()}
+    verdict = VerdictRows("FAIL", 1, 1, 0, "digest", {}, (finding,), (), digests)
+    snap = _pub(tmp_path, "shared", data, verdict)
+    shared, unassessed = _review(snap)["items"]
+    assert shared["path"] == assessed.name and "module" not in shared
+    assert unassessed["source_reference"] is None
+    args = {"reference": shared["source_reference"]}
+    excerpt = query(snap, tmp_path, "source", args)
+    assert excerpt["line"] == 2 and excerpt["lines"][1] == "value = 1"
+    assessed.write_text("changed")
+    with pytest.raises(ValueError, match="source changed"):
+        query(snap, tmp_path, "source", args)
+
+
+def test_review_shrinks_pages_without_losing_or_repeating_a_row(tmp_path: Path) -> None:
+    paths = [f"{i:02}-{'é' * 200}.py" for i in range(25)]
+    snap = _snapshot(tmp_path, "many", tuple(_finding("R", None, (p, 1)) for p in paths))
+    seen = []
+    cursor = ""
+    for _ in paths:
+        page = _review(snap, limit=25, cursor=cursor)
+        assert len(json.dumps(page).encode()) <= ANSWER_BYTES
+        assert page["items"] and page["total"] == 25
+        seen.extend(row["path"] for row in page["items"])
+        assert page["truncated"] == bool(page["next_cursor"])
+        if not (cursor := page["next_cursor"]):
+            break
+    assert seen == paths
+
+
+def test_review_preserves_direction_and_partial_scope(tmp_path: Path) -> None:
+    snap = atlas_snapshot(tmp_path, 4)
+    page = _review(snap, view="dependencies")
+    assert page["partial_scope"] and page["capped_evidence"]
+    assert [row["count"] for row in page["items"]] == [5, 4, 3]
+    assert page["items"][-1] == {
+        "consumer": "flat-1",
+        "provider": "flat-0",
+        "count": 3,
+        "covered": 1,
+        "undecided": 1,
+    }
+    assert _review(snap, view="dependencies", component="flat-0")["total"] == 2
+    first = _review(snap)["items"][0]
+    assert first["path"] == "src/m1.py" and first["module"] == "module:m1"
+    with pytest.raises(ValueError):
+        _review(snap, view="dependencies", rule="R")
+    with pytest.raises(ValueError):
+        _review(snap, view="missing")
+    with pytest.raises(ValueError):
+        _review(snap, limit=26)
+
+
+def test_discovery_keeps_measurements_separate_from_verification(tmp_path: Path) -> None:
+    data = _inventory(100, 30, 0)
+    data["coverage"] = []
+    snap = publish(tmp_path, data, verified=False)
+    assert _review(snap)["status"] == "not_available"
+    page = _review(snap, view="coupling")
+    assert not page["verified"] and page["unavailable"] == 0
+    item = page["items"][0]
+    assert item["component"] == "io" and item["path"] == "reader.py"
+    assert item["count"] == 30 and item["lower_bound"]
+    surface = _review(snap, view="surface")
+    assert surface["items"][0]["count"] == 0 and surface["unavailable"] == 0
+    del data["documents"]
+    del data["explorer"]
+    empty = publish(tmp_path, data, "missing", verified=False)
+    for view in ("coupling", "surface"):
+        page = _review(empty, view=view)
+        assert page["unavailable"] == 1 and page["items"] == []
+
+
+@pytest.mark.parametrize("status", ["UNKNOWN", "PASS"])
+def test_no_located_findings_does_not_decide_a_question(tmp_path: Path, status: str) -> None:
+    rules = tuple(
+        {"rule": key, "kind": "no_component_cycles", "status": status} for key in ("A", "B")
+    )
+    verdict = VerdictRows(status, 1, 1, 0, "digest", {}, (), (), {}, rules=rules)
+    snap = _pub(tmp_path, "empty", topology([], 2, part=False), verdict)
+    page = _review(snap, question="Q16")
+    assert page["total"] == 0
+    assert page["check_status_counts"] == {status: 2}
+    assert _review(snap, question="Q16", rule="A")["check_status_counts"] == {status: 1}
+    prompt = _review(snap, view="catalog", question="Q16")
+    assert prompt["check_status_counts"] == {status: 2}
+    assert "rules" in prompt["items"][0]["tools"]

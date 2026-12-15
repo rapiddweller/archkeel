@@ -18,6 +18,8 @@ def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> N
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
+        page.wait("document.querySelector('.review-index button') !== null", 6)
         assert page.evaluate("document.querySelectorAll('.review-index button').length") == 24
         assert page.evaluate("document.querySelector('.review-focus [data-verdict]') === null")
         page.select_control("select[aria-label='Primary view']", "Interfaces")
@@ -53,6 +55,8 @@ def test_first_verification_error_can_be_retried(broken: Scan) -> None:
         )
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
+        page.wait("document.querySelector('.review-index button') !== null", 6)
         retry = "document.querySelector('.review-focus [role=alert] button')"
         page.wait(f"{retry} !== null", 5)
         page.evaluate(f"{retry}.click()")
@@ -65,6 +69,8 @@ def test_cycle_question_keeps_the_finding_through_to_the_inspector(broken: Scan)
     with studio(broken.root, broken.snapshot) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
+        page.wait("document.querySelector('.review-index button') !== null", 6)
         page.evaluate(
             "[...document.querySelectorAll('.review-index button')]"
             ".find(b => b.textContent.startsWith('Q16')).click()"
@@ -104,6 +110,8 @@ def test_review_finds_checks_beyond_the_first_verification_page(broken: Scan) ->
         )
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
+        page.wait("document.querySelector('.review-index button') !== null", 6)
         page.evaluate(
             "[...document.querySelectorAll('.review-index button')]"
             ".find(b => b.textContent.startsWith('Q16')).click()"
@@ -111,4 +119,38 @@ def test_review_finds_checks_beyond_the_first_verification_page(broken: Scan) ->
         page.wait(
             "document.querySelector('.review-rules')?.innerText.includes('COMPONENT-NO-CYCLES')",
             8,
+        )
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_hotspot_handoff_preserves_the_snapshot_and_dependency_direction(tmp_path: Path) -> None:
+    from test_explorer_atlas import atlas_snapshot
+
+    snapshot = atlas_snapshot(tmp_path)
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""Object.defineProperty(navigator, 'clipboard', {value: {
+              writeText: async text => {window.copied = JSON.parse(text)}
+            }})""",
+        )
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.wait("document.querySelector('.review-hotspots') !== null", 5)
+        page.evaluate("document.querySelector('[data-hotspot-view=dependencies]').click()")
+        page.wait("document.querySelector('.hotspot-actions .review-primary') !== null", 6)
+        assert "flat-1 → flat-0" in page.evaluate(
+            "document.querySelector('.hotspot-list button').innerText"
+        )
+        page.evaluate("document.querySelector('.hotspot-heading .mcp-copy button').click()")
+        page.wait("!!window.copied", 5)
+        assert page.evaluate("window.copied") == {
+            "name": "engineering_review",
+            "arguments": {"snapshot": snapshot.stem, "view": "dependencies", "limit": 8},
+        }
+        page.evaluate("document.querySelector('.hotspot-actions .review-primary').click()")
+        page.wait(
+            "document.querySelector('.inspector-review-endpoints"
+            "[data-consumer=flat-1][data-provider=flat-0]') !== null",
+            timeout=10,
         )

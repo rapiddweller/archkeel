@@ -29,7 +29,38 @@ Language marks summarize the recorded modules, including those in child componen
 
 ### Review an engineering principle
 
-Open **Explore → Review**. Filter by principle, primary view or question ID.
+Open **Explore → Review → Hotspots**. Start with one measure.
+
+| View | What is ranked | MCP view |
+| --- | --- | --- |
+| Findings | Files by published findings. Each finding counts once per affected file. Counts across files can overlap. | `findings` |
+| Coupling | Modules by distinct import targets. ≥ marks a lower bound. | `coupling` |
+| API surface | Components by declared interface count. Check callers before narrowing the API. | `surface` |
+| Dependencies | Directed pairs by cross-component imports. The Matrix shows internal imports in grey. | `dependencies` |
+
+The last three measures guide inspection. Only Eval decides violations. Discovery
+starts with Coupling. Missing measurements and findings without a location
+appear separately. The example on the right represents one finding in a file.
+**Review rule** opens all groups for that rule across the snapshot.
+
+For the same evidence in an agent, use the **Root** and **Snapshot** paths
+printed when Studio starts. Configure the MCP client to launch
+`archkeel-mcp --root "<root>" --snapshot "<snapshot-file>"`.
+Choose **Copy MCP call**. The resulting JSON contains the tool name and
+arguments. A separate live scan has a different snapshot ID even at the
+same commit. Stale calls fail. A pinned session can have unknown freshness.
+Browser-only text and imported mutation reports stay local.
+
+Call `engineering_review(view="catalog", question="Q16")` for the prompt,
+suggested tools and counts of matching rule statuses. Then try
+`engineering_review(view="findings", question="Q16")` on that snapshot.
+Zero files can coexist with UNKNOWN checks. `verified` identifies the
+artifact type. `check_status_counts` covers the matching rules across
+the snapshot even when the file list is narrowed by component.
+Use `rules` to read individual verdicts. For a selected group, `findings`
+with `match="pair_cause"` matches omitted endpoints as null.
+
+Open **Questions** to filter by principle, primary view or question ID.
 A question suggests what to investigate. Related checks show the verdict of
 each individual Eval rule. Load more rows when the current snapshot is partial.
 
@@ -425,6 +456,7 @@ different IDs. Previously published snapshots keep their IDs.
 
 | Operation | Input | Result |
 | --- | --- | --- |
+| engineering_review | view, snapshot, cursor, limit (1–25, default 8). Filter catalog by principle or question, findings by rule or question, rankings by component. | Ranked evidence or prompts. Repeat the same filters with next_cursor. |
 | overview, children | parent (default system), cursor, limit | Elements with ID, name, kind and parent |
 | map | parent, view, optional focus, cursor, limit | Use `hierarchy` for the module board. Focus a visible group to inspect its edges. Use `components` or `modules` for a list with a cursor. |
 | search | text, optional parent, cursor, limit | Matching elements, or matching modules within a branch |

@@ -31,7 +31,7 @@ def test_compare_keeps_context_and_refuses_changed_source(tmp_path: Path) -> Non
         source = f"def shipping(total):\n    return total {check} 100\n"
         if name == "draft":
             source = "def shipping(total):\n    return orders.shipping(total)\n"
-        (tmp_path / path).write_text(source)
+        (tmp_path / path).write_text(source + "# next line\n" * 36)
         data["modules"].append({"name": name, "component": f"flat-{i % 2}", "path": path})
         data["locations"][name] = {"path": path, "line": 1}
         symbols.append(
@@ -95,3 +95,12 @@ def test_compare_keeps_context_and_refuses_changed_source(tmp_path: Path) -> Non
         page.wait(f"{right}.querySelector('[role=alert]')?.textContent.includes('source')", 5)
         assert not page.evaluate(f"{right}.querySelector('pre') !== null")
         assert page.evaluate(f"{left}.querySelector('pre').textContent.includes('total > 100')")
+        call = f"JSON.parse({left}.querySelector('.source .mcp-copy button').title).arguments"
+        first = page.evaluate(call)
+        assert first["snapshot"] == snapshot.stem and first["start"] == 1
+        page.evaluate(
+            f"[...{left}.querySelectorAll('button')].find(b=>b.innerText==='Next lines').click()"
+        )
+        page.wait(f"{left}.querySelector('.source .mcp-copy button') !== null", 5)
+        assert page.evaluate(call) == dict(first, start=first["limit"] + 1)
+        assert page.evaluate(f"{right}.querySelector('.source .mcp-copy') === null")

@@ -1,3 +1,4 @@
+import { CopyMcp } from "./CopyMcp.js";
 import { useContext, useMemo, useState } from "react";
 import type { AtlasComponent, AtlasData } from "../api/studio-api.js";
 import { useAtlas } from "../atlas/Atlas.js";
@@ -59,7 +60,7 @@ function useAxis(components: readonly AtlasComponent[], axis: string) {
   return {
     items: matches.slice(offset, offset + pageSize),
     controls: <div className="matrix-axis">
-      <input type="search" aria-label={axis} placeholder={axis} value={query} onChange={event => {
+      <input type="search" aria-label={axis} placeholder={`Filter ${axis.toLowerCase()}`} value={query} onChange={event => {
         setQuery(event.currentTarget.value); setOffset(0);
       }} />
       <button type="button" disabled={!offset} aria-label={`Previous ${axis}`} onClick={() => setOffset(offset - pageSize)}>‹</button>
@@ -76,23 +77,26 @@ function componentId(item: AtlasComponent) {
 
 function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) {
   const violations = useContext(ViolationContext);
-  const [hint, setHint] = useState("");
+  const [hint, setHint] = useState<{ row: string; column: string; label: string }>();
   const { rows, nextCursor, loadMore, error, retry, head } = workspace.verification;
   const summary = workspace.verificationSummary;
   const bound = head?.snapshot === workspace.response?.snapshot && summary?.snapshot === head?.snapshot;
   const verified = data.total_violations !== null;
   const current = bound && summary?.kind === "current";
-  const { routes, order } = useMemo(() => {
+  // Keep the scale fixed when a filter or page hides the largest cross-component import.
+  const { routes, order, peak } = useMemo(() => {
+    let peak = 0;
     const routes = new Map<string, Route>();
     const volume = new Map<string, number>();
     for (const route of data.currents) {
       routes.set(`${route.source}\0${route.target}`, route);
       if (route.source !== route.target) {
+        peak = Math.max(peak, route.count);
         for (const id of [route.source, route.target]) volume.set(id, (volume.get(id) ?? 0) + route.count);
       }
     }
     const order = [...data.components].sort((a, b) => (volume.get(b.id) ?? 0) - (volume.get(a.id) ?? 0));
-    return { routes, order };
+    return { routes, order, peak };
   }, [data]);
   const consumers = useAxis(order, "Consumers");
   const providers = useAxis(order, "Providers");
@@ -114,44 +118,59 @@ function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) 
       verified && route && `Access sites · ${route.covered} covered · ${route.undecided} undecided`,
       interfaces && `Provider interfaces declared: ${interfaces.lower_bound ? "≥" : ""}${interfaces.count}`,
     ].filter(Boolean).join(" · ");
+    const preview = () => setHint({ row: from.id, column: to.id, label });
+    const intensity = !internal && route ? `${100 * route.count / peak}%` : undefined;
     return <td key={to.id}>
-      <button type="button" className="matrix-cell" data-internal={internal} data-violation={finding}
-        data-undecided={uncertain} aria-label={label} title={label}
-        onFocus={() => setHint(label)} onBlur={() => setHint("")}
-        onPointerEnter={() => setHint(label)} onPointerLeave={() => setHint("")}
+      <button type="button" className="matrix-cell" data-internal={internal} aria-label={label} title={label}
+        style={intensity ? { backgroundColor: `color-mix(in srgb, var(--matrix-high) ${intensity}, var(--matrix-low))` } : undefined}
+        onFocus={preview} onBlur={() => setHint(undefined)}
+        onPointerEnter={preview} onPointerLeave={() => setHint(undefined)}
         disabled={!consumer || !provider} onClick={() => consumer && provider && onPair(consumer, provider)}>
-        {route?.count}{finding && "!"}{uncertain && "?"}
+        {route?.count ?? "—"}
+        {finding && <span className="matrix-flag">!</span>}
+        {uncertain && <span className="matrix-flag pending">?</span>}
       </button>
     </td>;
   }
 
   return <section className="dependency-matrix" aria-label="Dependency matrix">
-    <div className="matrix-tools">{consumers.controls}{providers.controls}</div>
-    <div className="matrix-meta">
-      <strong>Imports · repository</strong>
-      <span>Shaded diagonal = internal</span>
-      {verified ? <span>? Undecided access</span> : <span>Access decisions unavailable</span>}
-      {current && <span>! Linked finding · {rows.findings.length} of {summary.findingsCount} findings loaded</span>}
+    <div className="matrix-tools">
+      <h3>Dependency matrix</h3>
+      {consumers.controls}{providers.controls}
+      <CopyMcp name="engineering_review" label="Copy ranked pairs" args={{snapshot: workspace.response?.snapshot, view: "dependencies", limit: 8}} />
+    </div>
+    <div className="matrix-legend">
+      <span className="matrix-scale">
+        {peak ? <><span>Cross-component imports</span> 0 <i aria-hidden="true" /> {peak}</>
+          : "No cross-component counts published"}
+      </span>
+      <span className="matrix-internal">Internal</span>
+      {verified ? <span><span className="matrix-flag pending">?</span>Undecided access</span> : <span>Access decisions unavailable</span>}
+      {current && <span><span className="matrix-flag">!</span>Linked finding</span>}
       {verified && !current && <span>Current finding overlay unavailable</span>}
       {data.partial_scope && <b>Partial scope</b>}
       {data.capped_evidence && <b>Evidence capped</b>}
-      {error ? <button type="button" onClick={retry}>Retry verification</button> :
-        bound && nextCursor && <button type="button" onClick={loadMore}>Load more verification rows</button>}
     </div>
-    <div className="matrix-detail">{hint || "Select a pair to inspect declared grants, observed access sites and evidence."}</div>
+    <div className="matrix-detail">{hint?.label ?? "Select an import count to inspect the pair’s grants, access sites and evidence."}</div>
     {consumers.items.length && providers.items.length ? <div className="matrix-grid">
       <table aria-label="Imports from row consumer to column provider">
         <thead><tr><th>Consumer ↓<br />Provider →</th>
-          {providers.items.map(item => <th key={item.id} scope="col" title={item.label}>
-            <span>{componentId(item)}</span></th>)}
+          {providers.items.map(item => <th key={item.id} scope="col" title={componentId(item) ?? item.label}
+            data-highlight={hint?.column === item.id}><span>{componentId(item)}</span></th>)}
         </tr></thead>
         <tbody>{consumers.items.map(from => <tr key={from.id}>
-          <th scope="row" title={from.label}>{componentId(from)}</th>
+          <th scope="row" title={componentId(from) ?? from.label} data-highlight={hint?.row === from.id}>
+            {componentId(from)}</th>
           {providers.items.map(to => cell(from, to))}
         </tr>)}</tbody>
       </table>
     </div> : <p>No components match the current axes.</p>}
-    <div className="matrix-foot">Ordered by cross-component import volume. Blank cells have no published import count. Coverage and grants are separate.</div>
+    <div className="matrix-foot">
+      <span>Ordered by cross-component import volume. Blank cells have no published import count.</span>
+      {current && <span>{rows.findings.length} of {summary.findingsCount} findings loaded</span>}
+      {error ? <button type="button" onClick={retry}>Retry verification</button> :
+        bound && nextCursor && <button type="button" onClick={loadMore}>Load more verification rows</button>}
+    </div>
     {paths.length > 0 && <details>
       <summary>Published paths in loaded findings · {summary?.kind} snapshot</summary>
       {paths.map((row, i) => <section key={row.id ?? i}><b>{row.rule}</b> · {row.cause}<FindingPath finding={row} /></section>)}

@@ -23,6 +23,7 @@ from .cli.core_help import contract_operations
 from .explorer.snapshot.store import open_snapshot
 from .explorer_activity import Connection
 from .explorer_code_tools import open_code_tools
+from .explorer_engineering import EngineeringView
 from .explorer_mcp_diagnostics import session_diagnostics
 from .explorer_mcp_session import (
     _contract_edit_call,
@@ -45,13 +46,21 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
 
-def _query_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
-    active = _session_of(source)
+def _provided(args: Row) -> Row:
+    """Omit absent parameters but preserve explicitly empty endpoint names."""
+    return {key: value for key, value in args.items() if value is not None}
+
+
+def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
+    active = _session_of(session)
+
+    def page(operation: str, *, expected: str | None = None, **args: object) -> Row:
+        path, maps, _ = active.current(expected)
+        return query(path, root, operation, _provided(args), map_pages=maps)
 
     def overview(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
         """Show system parts, verdict and coverage for the active scan."""
-        path, _, _ = active.current()
-        return query(path, root, "overview", {"parent": parent, "cursor": cursor, "limit": limit})
+        return page("overview", parent=parent, cursor=cursor, limit=limit)
 
     def map(
         parent: str = "system",
@@ -65,26 +74,15 @@ def _query_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         Map items can include physical_lines, import_targets and declared_interfaces.
         A lower_bound is a minimum. An absent measurement is unknown. Levels are
         review hints and never change a contract verdict."""
-        path, map_pages, _ = active.current()
-        return query(
-            path,
-            root,
-            "map",
-            {"parent": parent, "view": view, "cursor": cursor, "limit": limit, "focus": focus},
-            map_pages=map_pages,
-        )
+        return page("map", parent=parent, view=view, cursor=cursor, limit=limit, focus=focus)
 
     def children(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
         """List one page of children in the selected scope."""
-        path, _, _ = active.current()
-        return query(path, root, "children", {"parent": parent, "cursor": cursor, "limit": limit})
+        return page("children", parent=parent, cursor=cursor, limit=limit)
 
     def search(text: str, cursor: str = "", limit: int = 50, parent: str = "") -> Row:
         """Find elements by name, or find modules within a map branch."""
-        path, _, _ = active.current()
-        return query(
-            path, root, "search", {"text": text, "cursor": cursor, "limit": limit, "parent": parent}
-        )
+        return page("search", text=text, cursor=cursor, limit=limit, parent=parent)
 
     def relations(
         element: str = "",
@@ -96,49 +94,32 @@ def _query_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         scope: str = "",
     ) -> Row:
         """List edge evidence or use scope="unlinked_calls" for open calls across descendants."""
-        path, _, _ = active.current()
-        return query(
-            path,
-            root,
+        return page(
             "relations",
-            {
-                "element": element,
-                "direction": direction,
-                "cursor": cursor,
-                "limit": limit,
-                **({"kind": kind} if kind else {}),
-                **({"scope": scope} if scope else {}),
-                **({"aggregate": aggregate} if aggregate else {}),
-            },
+            element=element,
+            direction=direction,
+            cursor=cursor,
+            limit=limit,
+            kind=kind or None,
+            scope=scope or None,
+            aggregate=aggregate or None,
         )
 
     def evidence(relation: str, limit: int = 200, cursor: str = "") -> Row:
         """Read the evidence locations for one relationship."""
-        path, _, _ = active.current()
-        return query(
-            path, root, "evidence", {"relation": relation, "limit": limit, "cursor": cursor}
-        )
+        return page("evidence", relation=relation, limit=limit, cursor=cursor)
 
-    def source_excerpt(
+    def source(
         reference: str, limit: int = 24, start: int | None = None, snapshot: str | None = None
     ) -> Row:
         """Read a bounded source excerpt at an evidence location."""
-        path, _, _ = active.current()
-        if snapshot is not None and snapshot != path.stem:
-            raise ValueError("snapshot changed; refresh the evidence")
-        arguments: Row = {"reference": reference, "limit": limit}
-        if start is not None:
-            arguments["start"] = start
-        return query(path, root, "source", arguments)
-
-    source_excerpt.__name__ = "source"
+        return page("source", expected=snapshot, reference=reference, limit=limit, start=start)
 
     def story(id: str) -> Row:
         """Read checked story steps and their coverage."""
-        path, _, _ = active.current()
-        return query(path, root, "story", {"id": id})
+        return page("story", id=id)
 
-    for operation in (overview, map, children, search, relations, evidence, source_excerpt, story):
+    for operation in (overview, map, children, search, relations, evidence, source, story):
         server.tool(operation)
 
 
@@ -150,10 +131,39 @@ def _verdict_tools(
 ) -> None:
     active = _session_of(source)
 
-    def page(view: str, **args: object) -> Row:
-        path, _, _ = active.current()
+    def page(operation: str, *, expected: str | None = None, **args: object) -> Row:
+        path, _, cache = active.current(expected)
         current, digests = unpack_fingerprint(fingerprint)
-        return query(path, root, view, args, current=current, digests=digests)
+        data = _provided(args)
+        return query(
+            path, root, operation, data, current=current, digests=digests, verification_cache=cache
+        )
+
+    def engineering_review(
+        view: EngineeringView = EngineeringView.FINDINGS,
+        snapshot: str = "",
+        component: str = "",
+        question: str = "",
+        principle: str = "",
+        rule: str = "",
+        cursor: str = "",
+        limit: int = 8,
+    ) -> Row:
+        """Find prompts and tools via view=catalog with principle=SPOT or question=Q11.
+        Filter view=findings by question or rule. The other views measure architecture.
+        verified identifies the scan type. Read check_status_counts even for zero files.
+        Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25."""
+        return page(
+            "engineering_review",
+            view=view,
+            snapshot=snapshot,
+            component=component,
+            question=question,
+            principle=principle,
+            rule=rule,
+            cursor=cursor,
+            limit=limit,
+        )
 
     def verdict() -> Row:
         """Read the historical contract verdict and its freshness."""
@@ -166,24 +176,29 @@ def _verdict_tools(
     def findings(
         rule: str = "",
         component: str = "",
-        consumer: str = "",
-        provider: str = "",
+        consumer: str | None = None,
+        provider: str | None = None,
         cause: str = "",
         group_by: str = "",
         cursor: str = "",
         limit: int = 25,
+        match: str | None = None,
+        snapshot: str | None = None,
     ) -> Row:
-        """List one page of canonical violations or pair_cause groups (limit 1..100, default 25)."""
+        """Use group_by=pair_cause for groups. For exact details set match=pair_cause, copy cause
+        and both endpoints. Omit null endpoints to match only null. Limit 1..100, default 25."""
         return page(
             "findings",
+            expected=snapshot,
             rule=rule,
             component=component,
-            consumer=consumer,
-            provider=provider,
             cause=cause,
-            group_by=group_by,
             cursor=cursor,
             limit=limit,
+            consumer=consumer,
+            provider=provider,
+            group_by=group_by or None,
+            match=match,
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:
@@ -199,8 +214,13 @@ def _verdict_tools(
         premise_id and rationale to contract_edit with op add_window_class. Only a human
         GitHub review can approve the unique writes. Excluded sites stay open.
         """
-        args = {"component": component, "cursor": cursor, "limit": limit}
-        return page("windows", **args, draft_own_state=draft_own_state)
+        return page(
+            "windows",
+            component=component,
+            cursor=cursor,
+            limit=limit,
+            draft_own_state=draft_own_state,
+        )
 
     def verification(cursor: str = "", limit: int = 25) -> Row:
         """Read rule verdicts, stream coverage, undecided accesses and premises (limit 1..200).
@@ -208,21 +228,11 @@ def _verdict_tools(
         A window and a collection gap with the same ID describe one observation.
         Follow access_causes for cited examples and access_conformance.items for all rows.
         """
-        path, _, verification_cache = active.current()
-        current, digests = unpack_fingerprint(fingerprint)
-        return query(
-            path,
-            root,
-            "verification",
-            {"cursor": cursor, "limit": limit},
-            current=current,
-            digests=digests,
-            verification_cache=verification_cache,
-        )
+        return page("verification", cursor=cursor, limit=limit)
 
-    def rules(cursor: str = "", limit: int = 25) -> Row:
+    def rules(cursor: str = "", limit: int = 25, snapshot: str | None = None) -> Row:
         """List rule verdicts, premise IDs and open window counts (limit 1..100, default 25)."""
-        return page("rules", cursor=cursor, limit=limit)
+        return page("rules", expected=snapshot, cursor=cursor, limit=limit)
 
     def proposals() -> Row:
         """Read the proposals of `archkeel init` (grants, operations, gaps): read-only, the same
@@ -230,9 +240,7 @@ def _verdict_tools(
         proposal belongs to this snapshot. It proves no authorization and no authentic measurement.
         A refusal has a named reason: identity_mismatch, tree_changed, tree_unknown, invalid or
         unreadable."""
-        path, _, _ = active.current()
-        current, _ = unpack_fingerprint(fingerprint)
-        return query(path, root, "proposals", {}, current=current)
+        return page("proposals")
 
     def relationship_review(
         consumer: str = "",
@@ -245,6 +253,7 @@ def _verdict_tools(
         interface_operation: str = "",
         compact: bool = False,
         imports_only: bool = False,
+        snapshot: str | None = None,
     ) -> Row:
         """Review grants, accesses, findings and gaps. Start with compact=true to group rules
         and source locations by access. Follow next_cursor with the same filters (limit 1..200).
@@ -253,36 +262,28 @@ def _verdict_tools(
         False means not seen here. Null means no measured scope is available.
         Check coverage and freshness before drawing conclusions about missing evidence.
         """
-        path, _, _ = active.current()
-        current, digests = unpack_fingerprint(fingerprint)
-        return query(
-            path,
-            root,
+        return page(
             "relationship_review",
-            {
-                "consumer": consumer,
-                "provider": provider,
-                "component": component,
-                "direction": direction,
-                "scope_only": scope_only,
-                "cursor": cursor,
-                "limit": limit,
-                "interface_operation": interface_operation,
-                "compact": compact,
-                "imports_only": imports_only,
-            },
-            current=current,
-            digests=digests,
+            expected=snapshot,
+            consumer=consumer,
+            provider=provider,
+            component=component,
+            direction=direction,
+            scope_only=scope_only,
+            cursor=cursor,
+            limit=limit,
+            interface_operation=interface_operation,
+            compact=compact,
+            imports_only=imports_only,
         )
 
     def rescan() -> Row:
         return _rescan_call(active, root, fingerprint)
 
     rescan.__doc__ = _freshness_reason(active.mode, active.can_rescan())[1]
-    for operation in (verdict, verify, findings, unknowns, windows, rules, proposals, verification):
+    readings = (verdict, verify, findings, unknowns, windows, rules, proposals, verification)
+    for operation in (*readings, engineering_review, relationship_review, rescan):
         server.tool(operation)
-    server.tool(relationship_review)
-    server.tool(rescan)
     if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.can_rescan():
         server.tool(active.comparison)
     server.tool(rule_catalog)
@@ -295,9 +296,9 @@ def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         """List saved stories checked against the active snapshot."""
         return list_stories(root, active.current()[0])
 
-    def story_read(id: str) -> Row:
-        """Read and check a saved story against the active snapshot."""
-        return read_story(root, active.current()[0], id)
+    def story_read(id: str, snapshot: str | None = None) -> Row:
+        """Read a saved story and check its steps against the selected snapshot."""
+        return read_story(root, active.current(snapshot)[0], id)
 
     def story_template(id: str, title: str, functions: list[str]) -> Row:
         """Start with the entry function. Use qualified names from search in path order.

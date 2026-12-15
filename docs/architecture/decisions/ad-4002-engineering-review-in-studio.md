@@ -4,7 +4,7 @@ Status: proposed with #2769, #2770, #2771, #2772, #2773 and #2774.
 
 ## Decision
 
-Keep the 24 prompts in the Studio application. Each prompt points to one
+AD-4003 moves the 24 prompts into the shared Explorer query. Each prompt points to one
 primary view and an experiment that could disprove a suspicion. Match related
 checks by the rule kind published by Eval. One check may help answer several
 questions. Only the original check has a verdict.

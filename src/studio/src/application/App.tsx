@@ -1,3 +1,4 @@
+import { CopyMcp } from "./CopyMcp.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector, InterfaceAccesses, useOperationEvidence, RelationshipReview, sourceForLeaf } from "../inspector/index.js";
@@ -309,6 +310,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     changeVerificationOpen(false);
   }
 
+  const pair = workspace.relationshipContext;
   return <ViolationContext.Provider value={violations}><div className="studio-shell" data-theme={theme} data-relationship-workspace={!target && !exploreInterfaces && facet !== "structure"} data-tree-open={showTree} data-context-open={target || showInspector}>
     <header className="studio-top">
       <StudioBrand />
@@ -461,12 +463,15 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               operationEvidence={operations?.detail} />}
             {target && (workspace.relationshipContext || edge) ? <RelationshipReview review={workspace.review} mode="pair"
               focus={workspace.relationshipContext?.focus} snapshot={response?.snapshot} /> : null}
-          </> : null : response ? <Inspector item={selection} edge={edge} bundle={bundle}
+          </> : null : response ? <>
+            {pair?.consumer && pair.provider && <CopyMcp name="relationship_review"
+              args={{snapshot: response.snapshot, consumer: pair.consumer, provider: pair.provider, compact: true}} label="Copy pair call" />}
+            <Inspector item={selection} edge={edge} bundle={bundle}
               relationshipContext={workspace.relationshipContext} review={workspace.review}
               entity={workspace.entity} artifact={artifact.kind}
               response={response} onOpen={open} onSelect={workspace.select} onSelectEntity={selectEntity}
               backTo={workspace.back} revealError={workspace.revealError}
-              onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
+              onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /></> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null}
           edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={enforcement} />}
           changes={<ChangesView draft={contractDraft} snapshot={workspace.verificationSummary?.snapshot} show={target ? showChange : undefined} />} pending={contractDraft.draft.length} />
@@ -487,6 +492,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     </main>
     {story.error && !storyActive ? <p id="story-startup-error" role="alert">{story.error.text} {story.error.retry ?
       <button type="button" onClick={story.error.retry}>Retry Story</button> : null}</p> : null}
-    <StoryScreen story={story} />
+    <StoryScreen story={story} handoff={story.screen?.kind === "story" && story.screen.story.snapshot &&
+      <CopyMcp name="story_read" args={{id: story.screen.story.id, snapshot: story.screen.story.snapshot}} label="Copy story call" />} />
   </div></ViolationContext.Provider>;
 }

@@ -1,41 +1,83 @@
 .dependency-matrix {
+  --matrix-low: color-mix(in srgb, var(--accent) 14%, var(--studio-panel));
+  --matrix-high: var(--accent);
+  --matrix-internal: var(--surface-3);
   display: flex;
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  gap: 10px;
-  padding: 14px 18px;
+  gap: 12px;
+  padding: 18px 24px;
   box-sizing: border-box;
 }
-.matrix-meta, .matrix-tools, .matrix-axis {
+.studio-shell[data-theme="dark"] .dependency-matrix {
+  --matrix-high: color-mix(in srgb, var(--accent) 48%, var(--studio-panel));
+}
+.matrix-legend, .matrix-tools, .matrix-axis, .matrix-foot {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   color: var(--studio-muted);
 }
-.matrix-axis input { width: 15em; }
-.matrix-axis span { min-width: 8em; text-align: center; }
-.matrix-axis button { padding: 3px 11px; }
-.matrix-tools { justify-content: space-between; }
-.matrix-meta { column-gap: 16px; }
-.matrix-meta strong { color: var(--studio-text); }
-.matrix-meta b { color: var(--unknown-text); }
-.matrix-meta button { margin-left: auto; }
+.matrix-tools h3 { margin-right: auto; font-size: 23px; letter-spacing: -.6px; color: var(--studio-text); }
+.matrix-tools { column-gap: 24px; }
+.matrix-axis input { width: 14em; }
+.matrix-axis span { min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
+.matrix-axis button { font-size: 17px; padding: 3px 11px; }
+.matrix-axis button:disabled { opacity: .42; cursor: default; }
+.matrix-legend { column-gap: 22px; }
+.matrix-legend > span { display: inline-flex; gap: 6px; align-items: center; }
+.matrix-legend b { color: var(--unknown-text); background: var(--unknown-subtle); padding: 3px 8px; border-radius: 4px; font-size: 12px; }
+.matrix-scale { font-weight: 600; color: var(--studio-text); }
+.matrix-scale i {
+  background: linear-gradient(90deg, var(--matrix-low), var(--matrix-high));
+  width: 96px;
+  height: 10px;
+  border-radius: 2px;
+}
+.matrix-internal::before {
+  content: "";
+  background: var(--matrix-internal);
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+.matrix-flag {
+  display: inline-block;
+  text-align: center;
+  font: 800 11px/15px var(--font-mono);
+  width: 15px;
+  color: var(--fail-text);
+  background: var(--fail-subtle);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--fail);
+}
+.matrix-flag.pending {
+  color: var(--unknown-text);
+  background: var(--unknown-subtle);
+  box-shadow: inset 0 0 0 1px var(--unknown);
+}
 .matrix-detail {
   font: 13px/1.5 var(--font-mono);
   padding: 8px 12px;
-  color: var(--accent-text);
-  background: var(--studio-active);
+  color: var(--studio-text);
+  background: var(--studio-sub);
   border-radius: 6px;
   overflow-wrap: anywhere;
 }
-.matrix-grid { overflow: auto; min-height: 210px; border: 1px solid var(--studio-line); border-radius: 6px; }
+.matrix-grid {
+  overflow: auto;
+  min-height: 210px;
+  border: 1px solid var(--studio-line);
+  border-radius: 8px;
+  scroll-padding: 132px 0 0 175px;
+}
 .matrix-grid table { border-collapse: separate; border-spacing: 0; width: 100%; }
 .matrix-grid th, .matrix-grid td {
   border: none;
-  border-bottom: 1px solid var(--studio-line);
-  border-right: 1px solid var(--studio-line);
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
   padding: 0;
   text-align: center;
   font: 12px/1.3 var(--font-mono);
@@ -50,38 +92,50 @@
 .matrix-grid th[scope="col"] span {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  max-height: 12em;
+  max-height: 116px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: start;
 }
-.matrix-grid th:first-child { left: 0; padding: 4px 11px; text-align: left; white-space: nowrap; }
+.matrix-grid th:first-child {
+  left: 0;
+  padding: 4px 11px;
+  text-align: left;
+  min-width: 100px;
+  max-width: 16em;
+  overflow-wrap: anywhere;
+}
 .matrix-grid thead th:first-child { z-index: 2; color: var(--studio-accent); font-weight: bold; }
-.matrix-grid td { min-width: 33px; height: 24px; }
-.matrix-grid tr:is(:hover, :focus-within) :is(td, th) { background: var(--studio-active); }
+.matrix-grid td { min-width: 34px; height: 27px; }
+.matrix-grid th[data-highlight="true"] { background: var(--matrix-high); font-weight: 700; }
+.matrix-grid tr:is(:hover, :focus-within) td { background: var(--studio-sub); }
 .matrix-grid button.matrix-cell {
   display: block;
   width: 100%;
+  min-width: max-content;
   height: 100%;
-  padding: 3px 4px;
+  padding: 3px;
   border: none;
   border-radius: 0;
   font: 600 12px/1.35 var(--font-mono);
-  color: var(--accent-text);
-  background: color-mix(in srgb, var(--accent) 15%, var(--studio-panel));
+  color: var(--studio-text);
+  white-space: nowrap;
 }
-.matrix-grid button[data-internal="true"] { color: var(--studio-text); background: var(--studio-line); }
-.matrix-grid button[data-undecided="true"] { color: var(--unknown-text); background: var(--unknown-subtle); }
-.matrix-grid button[data-violation="true"] { color: var(--fail-text); background: var(--fail-subtle); }
-.matrix-grid button:is(:hover, :focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
-.matrix-foot { color: var(--studio-muted); font-size: 12px; }
+.matrix-grid button[data-internal="true"] { color: var(--studio-muted); background: var(--matrix-internal); }
+.matrix-cell .matrix-flag { margin-left: 2px; }
+.matrix-grid button.matrix-cell:is(:hover, :focus-visible) { outline: 2px solid var(--studio-text); outline-offset: -2px; }
+.matrix-foot { font-size: 12px; column-gap: 16px; }
+.matrix-foot span:first-child { margin-right: auto; }
+.matrix-foot button { padding: 4px 9px; }
 .finding-path { overflow-wrap: anywhere; padding-left: 24px; }
 .finding-path li { margin-block: 4px; }
-@media (max-width: 690px) {
-  .dependency-matrix { padding: 8px; height: auto; }
+@media (max-width: 780px) {
+  .dependency-matrix { padding: 10px; height: auto; gap: 8px; }
   .matrix-axis { width: 100%; gap: 4px; }
   .matrix-axis input { min-width: 0; flex: 1; }
-  .matrix-grid { max-height: 55vh; }
-  .matrix-grid th:first-child { max-width: 122px; white-space: normal; overflow-wrap: anywhere; }
+  .matrix-grid { max-height: 55vh; scroll-padding-left: 122px; }
+  .matrix-grid th:first-child { padding-inline: 6px; max-width: 100px; }
+  .matrix-grid th[scope="col"] span { max-height: 100px; }
+  .matrix-legend { font-size: 12px; column-gap: 12px; }
 }
