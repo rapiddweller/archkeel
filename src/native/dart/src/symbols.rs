@@ -119,7 +119,9 @@ fn symbol(
 ) -> SymbolFact {
     match body {
         DeclarationBody::FunctionAlias => {
-            SymbolFact::TypeAlias(ValueData::declared(header, Some(SymbolCategory::TypeAlias)))
+            let mut data = ValueData::declared(header, Some(SymbolCategory::TypeAlias));
+            data.source_file = Some(source.rel_path.clone());
+            SymbolFact::TypeAlias(data)
         }
         DeclarationBody::Class {
             kind,
