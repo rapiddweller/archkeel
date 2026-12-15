@@ -11,7 +11,6 @@
   "modules": [
     "studio.src.studio.src.api.contract_x2d_overview_x2e_ts",
     "studio.src.studio.src.api.studio_x2d_api_x2d_contract_x2e_ts",
-    "studio.src.studio.src.api.studio_x2d_api_x2d_engineering_x2e_ts",
     "studio.src.studio.src.api.studio_x2d_api_x2d_map_x2e_ts",
     "studio.src.studio.src.api.studio_x2d_api_x2d_records_x2e_ts",
     "studio.src.studio.src.api.studio_x2d_api_x2d_review_x2e_ts",

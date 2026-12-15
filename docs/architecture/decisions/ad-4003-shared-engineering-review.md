@@ -26,3 +26,10 @@ Keep local test excerpts and imported mutation data in the browser.
 
 Exercise these cases in Explorer queries, FastMCP and Studio browser tests.
 Verify ranking and source coordinates against one shared ArchKeel snapshot.
+
+## Public boundary
+
+The nine review modules added in #2777 have only same-component importers.
+Directory nodes own these files. In contract 6 a `modules` entry publishes
+a whole-module port. Keep the review implementation internal. Application
+continues to call the existing Studio API module and Story screen.
