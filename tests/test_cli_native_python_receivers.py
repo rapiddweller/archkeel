@@ -223,7 +223,41 @@ def test_class_projection_holds_the_granted_read(
     assert read["observed_binding"] is None
 
 
-def test_projected_class_patch_holds_an_annotated_call(release_core: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ("patch.object(project(Session()), 'create_tables', lambda self: 6).start()", "UNKNOWN"),
+        (
+            "member = 'create_tables'\n"
+            "patch.object(project(Session()), member, lambda self: 6).start()",
+            "UNKNOWN",
+        ),
+        (
+            "alias = project(Session())\n"
+            "patch.object(alias, 'create_tables', lambda self: 6).start()",
+            "UNKNOWN",
+        ),
+        (
+            "alias = project(Session())\n"
+            "member = 'create_tables'\n"
+            "patch.object(attribute=member, target=alias, new=lambda self: 6).start()",
+            "UNKNOWN",
+        ),
+        (
+            "patch.object(project(Session()), 'internal_reset', lambda self: 6).start()\n"
+            "print('create_tables', 1)",
+            "PASS",
+        ),
+        (
+            "print(project(Session()))\n"
+            "patch.object(project(Other()), 'create_tables', lambda self: 6, create=True).start()",
+            "PASS",
+        ),
+    ],
+)
+def test_projected_class_patch_at_an_annotated_call(
+    release_core: Path, tmp_path: Path, change: str, expected: str
+) -> None:
     source = (
         "from app.io.api import Session\n"
         "def use(session: Session):\n    return session.create_tables()\n"
@@ -231,14 +265,14 @@ def test_projected_class_patch_holds_an_annotated_call(release_core: Path, tmp_p
     root = session_project(tmp_path, source)
     provider = root / "src/app/io/session.py"
     with provider.open("a") as out:
-        out.write(
-            "from unittest.mock import patch\n"
-            "def project(p): return type(p)\n"
-            "patch.object(project(Session()), 'create_tables', lambda self: 6).start()\n"
-        )
+        out.write(f"from unittest.mock import patch\ndef project(p): return type(p)\n{change}\n")
+    compile(provider.read_text(), str(provider), "exec")
     result = verdict(release_core, root)
-    assert rows(result)["REQUIRES"] == "UNKNOWN"
-    assert_last_call_undecided(result, source)
+    assert rows(result)["REQUIRES"] == expected
+    if expected == "UNKNOWN":
+        assert_last_call_undecided(result, source)
+    else:
+        assert "app.io.session:Session.create_tables" in covered_bindings(result)
 
 
 @pytest.mark.parametrize(

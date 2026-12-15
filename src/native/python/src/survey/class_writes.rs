@@ -63,7 +63,9 @@ impl ClassWrites {
     }
 
     pub(super) fn projected_write(&self, target: &str, member: &str) -> bool {
-        self.receivers.member_arguments.contains(member) && self.projected_class(target)
+        target
+            .rsplit_once('.')
+            .is_some_and(|(_, name)| self.receivers.projected_write(name, member))
     }
 
     pub(super) fn stable_owner(&self, name: &str) -> bool {

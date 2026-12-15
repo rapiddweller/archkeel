@@ -209,7 +209,11 @@ fn class_rec(
 
 fn const_rec(id: &str, name: &str, annotation: Option<&str>) -> Record<SymbolFact> {
     let qualified = format!("shop.src.api_x2e_ts.{name}");
-    let mut data = ValueData::declared(header(name, &qualified), Some(SymbolCategory::Constant));
+    let mut data = ValueData::declared(
+        header(name, &qualified),
+        Some(SymbolCategory::Constant),
+        None,
+    );
     if let Some(ann) = annotation {
         data.annotation = Nullable::Value(ann.to_owned());
     }

@@ -96,6 +96,7 @@ fn make_method_and_const_symbols(
     let mut cdata = ValueData::declared(
         header("LIMIT", "native.provider.LIMIT"),
         Some(SymbolCategory::Constant),
+        None,
     );
     if let Some(ty) = const_ann {
         cdata.annotation = Nullable::Value(ty.to_owned());
@@ -170,6 +171,7 @@ fn constants_only_contract_is_selected_by_scope_receipt() {
         let mut cdata = ValueData::declared(
             header("LIMIT", "native.provider.LIMIT"),
             Some(SymbolCategory::Constant),
+            None,
         );
         cdata.annotation = Nullable::Value(ann.to_owned());
         Record {
@@ -285,6 +287,7 @@ fn py_const(ann: Option<&str>) -> Record<SymbolFact> {
     let mut c = ValueData::declared(
         py_header("LIMIT", "pyapp.provider.LIMIT"),
         Some(SymbolCategory::Constant),
+        None,
     );
     c.annotation = ann
         .map(|s| Nullable::Value(s.to_owned()))

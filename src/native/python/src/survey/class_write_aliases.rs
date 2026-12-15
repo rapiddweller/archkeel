@@ -9,7 +9,7 @@ use crate::survey::binders::Binders;
 use crate::survey::value::assignment_parts;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, Stmt};
+use ruff_python_ast::{Arguments, Expr, Stmt};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
@@ -20,8 +20,30 @@ pub(super) struct Receivers {
     sources: HashMap<String, Inputs>,
     pub(super) direct: HashSet<String>,
     pub(super) projected: HashSet<String>,
-    pub(super) member_arguments: HashSet<String>,
+    named_writes: HashMap<String, Projection>,
+    computed_writes: Projection,
     runner_owners: HashSet<String>,
+}
+
+#[derive(Default)]
+struct Projection {
+    aliases: HashSet<String>,
+    origins: HashSet<String>,
+}
+
+impl Projection {
+    fn add(&mut self, inputs: &Inputs) {
+        self.aliases.extend(inputs.names.iter().cloned());
+        self.origins.extend(inputs.projected.iter().cloned());
+    }
+
+    fn resolve(&mut self, sources: &HashMap<String, Inputs>) {
+        follow_names(sources, &mut self.aliases, |inputs| {
+            self.origins.extend(inputs.projected.iter().cloned());
+        });
+        expand(sources, &mut self.origins);
+        self.aliases.clear();
+    }
 }
 
 #[derive(Default)]
@@ -119,10 +141,7 @@ impl Receivers {
                     // Pass the value, not the constructor that returned it.
                     self.returned.visit_expr(subject);
                 } else {
-                    self.escaped.visit_arguments(&call.arguments);
-                    // An opaque call can take both a projected class and a member to replace.
-                    self.member_arguments
-                        .extend(member_arguments(&call.arguments));
+                    self.call_arguments(&call.arguments);
                 }
             }
             // The annotation reader resolves type arguments. Runtime subscription
@@ -135,6 +154,46 @@ impl Receivers {
             Expr::Named(node) => self.assignment(&node.target, &node.value),
             _ => {}
         }
+    }
+
+    fn call_arguments(&mut self, args: &Arguments) {
+        if args.len() < 2 {
+            self.escaped.visit_arguments(args);
+            return;
+        }
+        let values = || args.iter_source_order().map(|arg| arg.value());
+        let variables = values().filter(|arg| arg.is_name_expr()).count();
+        // A variable cannot supply both the projected receiver and its member.
+        let receiver = |arg: &Expr| {
+            (arg.is_call_expr() && variables > 0) || (arg.is_name_expr() && variables > 1)
+        };
+        let mut inputs = Inputs::default();
+        for arg in values().filter(|arg| receiver(arg)) {
+            inputs.visit_expr(arg);
+        }
+        self.computed_writes.add(&inputs);
+        for arg in values().filter(|arg| !receiver(arg)) {
+            inputs.visit_expr(arg);
+        }
+        for name in values().filter_map(Expr::as_string_literal_expr) {
+            self.named_writes
+                .entry(name.value.to_str().to_owned())
+                .or_default()
+                .add(&inputs);
+        }
+        self.escaped.names.extend(inputs.names);
+        self.escaped.callees.extend(inputs.callees);
+        self.escaped.receivers.extend(inputs.receivers);
+        self.escaped.exposed_classes.extend(inputs.exposed_classes);
+        self.escaped.projected.extend(inputs.projected);
+    }
+
+    pub(super) fn projected_write(&self, class: &str, member: &str) -> bool {
+        self.computed_writes.origins.contains(class)
+            || self
+                .named_writes
+                .get(member)
+                .is_some_and(|p| p.origins.contains(class))
     }
 
     fn subscription_key(&mut self, expr: &Expr, binders: &Binders) {
@@ -262,22 +321,16 @@ impl Receivers {
         expand(&self.sources, &mut self.runner_owners);
         expand(&self.sources, &mut self.library_values);
         self.escaped.names.extend(self.returned.names.drain());
+        self.computed_writes.resolve(&self.sources);
+        for projection in self.named_writes.values_mut() {
+            projection.resolve(&self.sources);
+        }
         self.sources.clear();
     }
 
     pub(super) fn contains(&self, name: &str) -> bool {
         self.escaped.names.contains(name)
     }
-}
-
-fn member_arguments(args: &ruff_python_ast::Arguments) -> impl Iterator<Item = String> + '_ {
-    args.args
-        .iter()
-        .chain(args.keywords.iter().map(|k| &k.value))
-        .filter_map(|arg| match arg {
-            Expr::StringLiteral(text) if args.len() > 1 => Some(text.value.to_str().to_owned()),
-            _ => None,
-        })
 }
 
 fn follow_names(

@@ -421,6 +421,8 @@ fn declaration_line(symbol: &archkeel_facts::SymbolFact) -> Result<i64, String> 
         }
         SymbolFact::TypeAlias(data) => {
             assert_eq!(data.name, "Callback");
+            assert_eq!(data.module.as_str(), "shop.a");
+            assert_eq!(data.source_file.as_deref(), Some("lib/p.dart"));
             assert_eq!(data.symbol_category, Some(SymbolCategory::TypeAlias));
             assert!(data.alias.is_none());
             assert!(!data.source_binding_unique);

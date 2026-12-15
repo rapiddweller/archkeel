@@ -406,7 +406,12 @@ impl CallableData {
 impl ValueData {
     /// A constant, a static, a type alias or a macro. `category` is `None` for a static, which
     /// the host reads from the kind.
-    pub fn declared(header: Declared, category: Option<SymbolCategory>) -> Self {
+    /// `source_file` identifies the physical file when the producer supplies it.
+    pub fn declared(
+        header: Declared,
+        category: Option<SymbolCategory>,
+        source_file: Option<String>,
+    ) -> Self {
         ValueData {
             alias: None,
             annotation: Nullable::Absent,
@@ -432,7 +437,7 @@ impl ValueData {
             returns: Nullable::Absent,
             signature_complete: None,
             source_binding_unique: header.unique,
-            source_file: None,
+            source_file,
             source_member_binding_static: None,
             symbol_category: category,
             visibility: None,

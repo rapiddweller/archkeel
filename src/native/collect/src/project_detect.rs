@@ -11,6 +11,7 @@ use crate::config_scope::DeclaredScan;
 use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
 use crate::repository::{self, Root};
 use archkeel_facts::language::Language;
+use std::collections::BTreeMap;
 
 mod layouts;
 use layouts::{
@@ -106,7 +107,8 @@ pub(crate) fn standalone_project_roots(
         read_file,
         child_dirs,
     };
-    let mut found = detect_candidates(&fs, base_dir).map_err(|refusal| refusal.to_string())?;
+    let mut found = probe_directory(&fs, base_dir, Purpose::Standalone)
+        .map_err(|refusal| refusal.to_string())?;
     match found.len() {
         0 => Ok(None),
         1 => Ok(Some(found.remove(0).owned_roots)),
@@ -135,7 +137,7 @@ fn no_project() -> Refusal {
 }
 
 fn one_project(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refusal> {
-    let mut found = detect_candidates(root, base_dir)?;
+    let mut found = probe_directory(root, base_dir, Purpose::Standalone)?;
     match found.len() {
         0 => Ok(None),
         1 => Ok(Some(found.remove(0).scan)),
@@ -157,7 +159,10 @@ fn one_project(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refu
 
 enum Purpose<'a> {
     Standalone,
-    Discovery(&'a mut Vec<ProjectFailure>),
+    Discovery {
+        manifests: &'a [&'a str],
+        failures: &'a mut Vec<ProjectFailure>,
+    },
 }
 
 struct Detector {
@@ -184,13 +189,6 @@ const DETECTORS: &[Detector] = &[
     },
 ];
 
-fn detect_candidates(
-    fs: &impl ProjectFiles,
-    base_dir: &str,
-) -> Result<Vec<DetectedProject>, Refusal> {
-    probe_directory(fs, base_dir, Purpose::Standalone)
-}
-
 fn probe_directory(
     fs: &impl ProjectFiles,
     base_dir: &str,
@@ -200,6 +198,10 @@ fn probe_directory(
     let mut found = Vec::new();
     for detector in DETECTORS {
         for name in detector.manifests {
+            if matches!(&purpose, Purpose::Discovery { manifests, .. } if !manifests.contains(name))
+            {
+                continue;
+            }
             let path = join_rel(dir, name);
             if !fs.is_file(&path)? {
                 continue;
@@ -209,7 +211,7 @@ fn probe_directory(
                 Language::TypeScript => detect_typescript(fs, dir, &path),
                 Language::Dart => detect_dart(fs, dir, &path),
                 Language::Python => {
-                    detect_python(fs, dir, &path, matches!(purpose, Purpose::Discovery(_)))
+                    detect_python(fs, dir, &path, matches!(purpose, Purpose::Discovery { .. }))
                 }
             };
             match result {
@@ -217,7 +219,7 @@ fn probe_directory(
                 Ok(None) => {}
                 Err(error) if error.kind == RefusalKind::Project => match &mut purpose {
                     Purpose::Standalone => return Err(error),
-                    Purpose::Discovery(failures) => failures.push(ProjectFailure {
+                    Purpose::Discovery { failures, .. } => failures.push(ProjectFailure {
                         id: path.clone(),
                         manifest: path,
                         reason: error.reason,
@@ -248,7 +250,50 @@ fn discovery_refuses_unreadable_inputs_but_allows_absent_manifests() {
     assert!(root.child_names(".").is_err());
 }
 
-/// Candidate directories come from Git. The same detector owns each manifest decision.
+#[test]
+fn discovery_only_probes_git_visible_manifests() {
+    use std::fs;
+
+    let dir = crate::repository::tests::scratch("manifest-inventory");
+    assert!(std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&dir)
+        .status()
+        .unwrap()
+        .success());
+    fs::write(dir.join(".gitignore"), "Cargo.toml\npyproject.toml\n").unwrap();
+    fs::write(dir.join("Cargo.toml"), "[workspace]").unwrap();
+    fs::create_dir_all(dir.join("app/pkg")).unwrap();
+    fs::write(dir.join("app/pkg/__init__.py"), "").unwrap();
+    fs::write(dir.join("app/setup.py"), "").unwrap();
+    fs::write(dir.join("app/pyproject.toml"), "[").unwrap();
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let mut failures = Vec::new();
+    let projects = discovery_projects(&root, &mut failures).unwrap();
+    assert_eq!(
+        projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
+        ["app/setup.py"]
+    );
+    assert!(failures.is_empty());
+    assert_eq!(detect_single_language(&root, ".").unwrap().language, "rust");
+
+    fs::write(dir.join(".gitignore"), "pyproject.toml\n").unwrap();
+    let projects = discovery_projects(&root, &mut failures).unwrap();
+    assert_eq!(
+        projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
+        ["Cargo.toml", "app/setup.py"]
+    );
+    assert!(failures.is_empty());
+
+    fs::write(dir.join(".gitignore"), "").unwrap();
+    let projects = discovery_projects(&root, &mut failures).unwrap();
+    assert_eq!(projects.len(), 1);
+    assert_eq!(projects[0].1, "Cargo.toml");
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].manifest, "app/pyproject.toml");
+}
+
+/// Git supplies the candidate manifests. The shared detectors interpret them in priority order.
 pub(super) fn discovery_projects(
     root: &Root,
     failures: &mut Vec<ProjectFailure>,
@@ -265,21 +310,23 @@ pub(super) fn discovery_projects(
     }
     let names = std::str::from_utf8(&listing.stdout)
         .map_err(|_| refused("config", "a project manifest path is not UTF-8"))?;
-    let mut dirs = std::collections::BTreeSet::from(["."]);
+    let mut dirs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in names.split_terminator('\0') {
-        let Some((dir, _)) = path.rsplit_once('/') else {
-            continue;
-        };
+        let (dir, manifest) = path.rsplit_once('/').unwrap_or((".", path));
         if !dir
             .split('/')
             .any(|name| IGNORED_DIRS.contains(&name) || name == "fixtures")
         {
-            dirs.insert(dir);
+            dirs.entry(dir).or_default().push(manifest);
         }
     }
     let mut projects = Vec::new();
-    for dir in dirs {
-        for project in probe_directory(root, dir, Purpose::Discovery(failures))? {
+    for (dir, manifests) in dirs {
+        let purpose = Purpose::Discovery {
+            manifests: &manifests,
+            failures,
+        };
+        for project in probe_directory(root, dir, purpose)? {
             projects.push((dir.to_owned(), project.manifest, project.scan));
         }
     }

@@ -7845,6 +7845,12 @@
                 "type": {
                   "optional": "SymbolCategory"
                 }
+              },
+              {
+                "name": "source_file",
+                "type": {
+                  "optional": "text"
+                }
               }
             ],
             "returns": "ValueData"

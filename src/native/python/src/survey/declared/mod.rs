@@ -135,7 +135,7 @@ impl<'m> Writer<'m, '_> {
                     let name = node.name.as_str();
                     let mut header = self.header(name, &module.name, None);
                     header.unique = false;
-                    let data = archkeel_facts::data::ValueData::declared(header, None);
+                    let data = archkeel_facts::data::ValueData::declared(header, None, None);
                     self.push(
                         Def::Function(node),
                         (&module.name, name),

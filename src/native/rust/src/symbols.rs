@@ -125,7 +125,7 @@ fn fact(
     methods: &[FactId],
 ) -> SymbolFact {
     let value = |category| {
-        let mut data = ValueData::declared(header.clone(), category);
+        let mut data = ValueData::declared(header.clone(), category, None);
         if let Some(annotation) = &def.annotation {
             data.annotation = Nullable::Value(annotation.clone());
         }
@@ -455,7 +455,7 @@ impl Builder {
             let identity = id(&module.module, &format!("{qualified}!{kind}"), &def);
             let data = match form {
                 Some(_) => fact(&def, header, Vec::new(), &[]),
-                None => SymbolFact::DynamicBinding(ValueData::declared(header, None)),
+                None => SymbolFact::DynamicBinding(ValueData::declared(header, None, None)),
             };
             let evidence = self.cite(&module.rel, &call.site);
             self.symbols.push(Record {

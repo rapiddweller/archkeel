@@ -233,7 +233,7 @@ pub(crate) fn fact(
     unread: &mut usize,
 ) -> Option<SymbolFact> {
     if declaration.alias {
-        let mut value = ValueData::declared(header, None);
+        let mut value = ValueData::declared(header, None, None);
         value.alias = Some(format!(
             "{}#{}",
             declaration.declaration.file, declaration.declared_name
@@ -244,12 +244,12 @@ pub(crate) fn fact(
         "function" | "method" => Some(callable(declaration, header, ids, unread)),
         "interface" | "class" | "enum" => Some(class_like(declaration, header, evidence, methods)),
         "type_alias" => {
-            let mut value = ValueData::declared(header, Some(SymbolCategory::TypeAlias));
+            let mut value = ValueData::declared(header, Some(SymbolCategory::TypeAlias), None);
             value.alias = declaration.written.clone();
             Some(SymbolFact::TypeAlias(value))
         }
         "const" => {
-            let mut value = ValueData::declared(header, Some(SymbolCategory::Constant));
+            let mut value = ValueData::declared(header, Some(SymbolCategory::Constant), None);
             value.annotation = declaration
                 .written
                 .clone()
@@ -417,6 +417,7 @@ pub(crate) fn field_record(
                 |access| access.detail(),
             ),
         },
+        None,
         None,
     );
     value.annotation = field
