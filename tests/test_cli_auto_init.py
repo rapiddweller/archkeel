@@ -258,6 +258,7 @@ def test_init_drafts_a_python_layout_and_refuses_typescript_without_writing(
     code, text = run(capsys, ts_root, "init", "--json")
     refusal = json.loads(text)["refusal"]
     assert code == 2 and "TypeScript" in refusal["message"]
+    assert "archkeel.toml" in refusal["message"] and "studio --discovery" in refusal["message"]
     assert drafted(ts_root) == set() and not (ts_root / ".archkeel.json").exists()
 
 

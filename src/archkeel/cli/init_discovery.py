@@ -51,7 +51,7 @@ from .core_binding import CONTRACT_FILE
 from .core_contract import run_edit
 from .core_json import CoreError
 from .init_areas import Layout, NothingToDraft
-from .init_draft import CONFIG, File, _detect, write_missing
+from .init_draft import CONFIG, DOCUMENT, File, _detect, write_missing
 from .native_scan import tracked_and_unignored, tracked_at
 
 NODE = CONTRACT_FILE
@@ -165,8 +165,9 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
     layout = _area(repo, area)
     if layout.language not in {"rust", "python"}:
         raise NothingToDraft(
-            "a draft supports Cargo workspaces and Python projects; "
-            f"the layout is {layout.language}. TypeScript and Dart are not supported yet."
+            f"init cannot draft this {layout.language} layout. "
+            "For TypeScript or Dart, write archkeel.toml and run `archkeel studio --discovery`. "
+            f"Guide: {DOCUMENT}"
         )
     if layout.language == "rust" and (
         len(layout.crates) != len(layout.parts) or not all(part.directory for part in layout.parts)

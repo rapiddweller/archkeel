@@ -1,16 +1,11 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The command shell: the Rust core decides each run and the shell prints its frame (AD-432).
-
-The shell sends the scan identity and maps the result to the exit code. It holds no
-rule, fact or contract logic. `init` drafts the files of a new project (`init_draft`, AD-626) and
-starts no core. A command that the core does not serve stays registered and gives a typed refusal
-with exit 2. Each exit code comes from `exit_for` (AD-731).
-"""
+"""Send scan identities to the Rust core (AD-432) and map outcomes with exit_for (AD-731)."""
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import sys
@@ -81,7 +76,11 @@ def run(argv: Sequence[str]) -> int:
         message = _message(error, output=output)
         kind = _refusal_kind(error)
         fix = error.fix if isinstance(error, NotOnThisLine) else None
-        return _refused(_command_or_none(argv), kind, message, mode, fix=fix)
+        refused_command = _command_or_none(argv)
+        if refused_command in {Command.STUDIO, Command.EXPLORE} and isinstance(error, OSError):
+            if error.errno == errno.EADDRINUSE:
+                fix = "omit `--port` or choose a free port with `--port`."
+        return _refused(refused_command, kind, message, mode, fix=fix)
     except Exception as error:
         traceback.print_exc()
         return _refused(

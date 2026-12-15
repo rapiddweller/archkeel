@@ -6,7 +6,26 @@ a verdict. You need the native-core development build installed (`archkeel --ver
 ## 0. Inspect before drafting (optional)
 
 Discovery requires an existing [scan configuration](reference.md#configuration).
-It does not require a Contract. If you have no scan configuration, go to step 1.
+It does not require a Contract. For a Python project or Cargo workspace without a scan
+configuration, go to step 1.
+
+For TypeScript, create `archkeel.toml` at the repository root. This example assumes that
+`tsconfig.json` is at the root and production code is under `src`. Adjust the paths and namespace
+to match your project.
+
+```toml
+[scan]
+language = "typescript"
+roots = ["src"]
+namespace = "plugin"
+tsconfig = "tsconfig.json"
+```
+
+Run `archkeel studio --discovery` from that root. For verification, write and review a
+contract separately. See the [TypeScript example](../fixtures/H-typescript/.archkeel.json).
+The draft command cannot create a TypeScript contract yet.
+
+For a configuration in another directory, use its path.
 
 ```bash
 archkeel studio --discovery --config path/to/archkeel.toml

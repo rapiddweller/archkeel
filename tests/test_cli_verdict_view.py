@@ -343,3 +343,32 @@ def test_guidance_footer_reflects_state_style_and_flags() -> None:
         ],
     }
     assert "archkeel contract edit --help" in render(draft_unknown, Style.PLAIN)
+
+
+@pytest.mark.parametrize("style", [Style.PLAIN, Style.MARKDOWN])
+def test_cycle_heading_cites_the_displayed_path(style: Style) -> None:
+    finding = {
+        "rule": "CYCLES",
+        "cause": "dependency cycle",
+        "source": "a -> c",
+        "target": "a",
+        "locations": [{"path": "b.ts", "line": 10}],
+        "path": [
+            {"from": "a", "to": "c", "locations": [{"path": "a.ts", "line": 27}]},
+            {"from": "c", "to": "a", "locations": [{"path": "c.ts", "line": 14}]},
+        ],
+    }
+    text = render({**RESULT, "findings": [finding]}, style, show_all=True)
+    assert any("CYCLES" in line and "a.ts:27" in line for line in text.splitlines()), text
+
+
+def test_unlocated_path_does_not_borrow_a_group_location() -> None:
+    finding = {
+        "rule": "CYCLES",
+        "source": "a -> c",
+        "target": "a",
+        "locations": [{"path": "b.ts", "line": 10}],
+        "path": [{"from": "a", "to": "c"}, {"from": "c", "to": "a"}],
+    }
+    text = render({**RESULT, "findings": [finding]}, show_all=True)
+    assert "no source location" in text and "b.ts:10" not in text
