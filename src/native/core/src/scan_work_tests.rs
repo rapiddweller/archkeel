@@ -76,7 +76,7 @@ fn discovery_without_a_contract_retains_observations_and_cannot_satisfy_verifica
     let parses = archkeel_contract::testing::parse_count();
     let rules = archkeel_eval::testing::rule_execution_count();
     let answer = crate::scan_answer(discovery.to_string().as_bytes()).unwrap();
-    let frame = Value::Object(answer.frame);
+    let frame = answer.frame.json();
     assert_discovery_frame(&frame);
     assert_eq!(COLLECTION_STARTS.get(), before + 1);
     assert_eq!(archkeel_contract::testing::parse_count(), parses);

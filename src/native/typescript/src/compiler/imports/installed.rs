@@ -254,11 +254,15 @@ impl Closure {
 }
 
 fn step(project: &Project<'_>, resolvers: &Resolvers<'_>, file: &'static str) -> Result<Step> {
+    project.inputs.validate()?;
     let (source, detached) = open(project, file);
     let mut result = Step::default();
     result.blocker = match source {
         Some(source) => inspect(project, resolvers, source, detached, &mut result.next)?,
-        None => Some("not read by the compiler".to_owned()),
+        None => project
+            .inputs
+            .take_detached_size_gap(file)
+            .or_else(|| Some("not read by the compiler".to_owned())),
     };
     Ok(result)
 }

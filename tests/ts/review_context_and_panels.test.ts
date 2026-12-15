@@ -44,7 +44,7 @@ test("relationship context preserves direction and ignores display_name-only col
   assert.equal(matchesRelationship(modCall, ctx, items), true);
   assert.equal(matchesRelationship(reversedEdge, ctx, items), false);
 
-  const pairCtx = relationshipContextFromPair("runtime", "io", items);
+  const pairCtx = relationshipContextFromPair({ consumer: "runtime", provider: "io" }, items);
   assert.equal(findMatchingMapEdge([reversedEdge, modCall], pairCtx, items)?.id, "call:run->store");
   assert.equal(findMatchingMapEdge([reversedEdge], pairCtx, items), null);
 });

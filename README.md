@@ -41,6 +41,10 @@ At commit `a25b4ef24`, this check returned `FAIL` with 248 violations. Exit code
 
 ### Check your own repository
 
+For a first look, run `archkeel studio` at the project root. With no contract, Studio
+opens Discovery. A single supported project with an unambiguous manifest needs no
+`archkeel.toml`. Add one to customize the scope. Discovery gives no verdict.
+
 In a Python project or Cargo workspace, use `archkeel init` to draft a configuration and contract.
 Review the responsibilities and allowed dependencies before you use the contract in CI.
 See the [onboarding guide](docs/onboarding.md) for a first decision.

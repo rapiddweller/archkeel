@@ -161,7 +161,7 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 | `search` | `text` or `id`, `parent?`, `limit`, `cursor?` | `Page<StudioItem>` | `explorer_queries.query` |
 | `relations` | `element`, `kind?`, `direction?`, `limit`, `cursor?`; or `aggregate`, `limit`, `cursor?` | `Page<StudioEdge>`, `AggregatePage` | `explorer_queries.query` |
 | `evidence` | `relation`, `limit`, `cursor?` | `EvidencePage` | `explorer_records` |
-| `source` | `reference`, `limit`, `start?` | source excerpt | `explorer_source` |
+| `source` | `reference`, `limit`, `start?`, `snapshot?` | source excerpt | `explorer_source` |
 | `story` | `id` | `{ items: hop[]; reason? }` (the Shell serves it; the Studio client does not call it) | `explorer_records` |
 | `map` | `parent`, `view`, `cursor?`, `limit` | `MapResponse` | `explorer_map` |
 | `engineering_review` | `snapshot`, `view`, `cursor?`, `limit` | `HotspotPage` or catalog page containing `ReviewQuestion[]` | `explorer_engineering.read_engineering_review` |

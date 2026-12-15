@@ -479,15 +479,11 @@ export function useWorkspace({
         return choose(state, null, { bundle, relationshipContext: context });
       });
     },
-    selectRelationship({ consumer, provider, finding }) {
-      const snapshot = verification.head?.snapshot;
+    selectRelationship(input) {
       setState(state => {
-        if (finding && (!snapshot || snapshot !== state.response?.snapshot)) return state;
         const items = knownItemsMap(activeTree, state.response);
-        const context = relationshipContextFromPair(consumer ?? "", provider ?? "", items, design.scope?.contracts,
-          finding?.source_element, finding?.target_element, state.target.id);
-        const focus = finding && snapshot ? { snapshot, finding } : undefined;
-        return choose(state, null, { relationshipContext: { ...context, focus } });
+        const relationshipContext = relationshipContextFromPair(input, items, design.scope?.contracts, state.target.id);
+        return choose(state, null, { relationshipContext });
       });
     },
     selectEntity(entity) { setState(state => choose(state, null, { entity })); },

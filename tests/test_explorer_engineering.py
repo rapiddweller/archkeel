@@ -6,6 +6,7 @@
 import hashlib
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from studio_dataset import publish, topology
@@ -13,9 +14,12 @@ from test_explorer_atlas import atlas_snapshot
 from test_explorer_map_metrics import _inventory
 from test_explorer_review_drilldown import _pub
 
+from archkeel import explorer_engineering
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer_finding import Basis, Finding, VerdictRows
+from archkeel.explorer_pages import ANSWER_BYTES
+from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import query
-from archkeel.explorer_verdict import ANSWER_BYTES
 
 
 def _review(path: Path, **args: object):
@@ -175,6 +179,18 @@ def test_discovery_keeps_measurements_separate_from_verification(tmp_path: Path)
         assert page["unavailable"] == 1 and page["items"] == []
 
 
+def test_review_uses_published_metrics_for_an_unfamiliar_language(tmp_path: Path) -> None:
+    data = _inventory(100, 30, 0)
+    data["modules"][0]["path"] = "reader.example"
+    data["explorer"][0]["language"] = "example"
+    data["explorer"][0]["files"][0]["path"] = "reader.example"
+    data["file_sizes"]["size"]["lines"] = {"reader.example": 100}
+    snapshot = publish(tmp_path, data, verified=False)
+    page = _review(snapshot, view="coupling")
+    assert page["unavailable"] == 0
+    assert [(row["path"], row["count"]) for row in page["items"]] == [("reader.example", 30)]
+
+
 @pytest.mark.parametrize("status", ["UNKNOWN", "PASS"])
 def test_no_located_findings_does_not_decide_a_question(tmp_path: Path, status: str) -> None:
     rules = tuple(
@@ -189,3 +205,72 @@ def test_no_located_findings_does_not_decide_a_question(tmp_path: Path, status: 
     prompt = _review(snap, view="catalog", question="Q16")
     assert prompt["check_status_counts"] == {status: 2}
     assert "rules" in prompt["items"][0]["tools"]
+
+
+def test_pages_reuse_rankings_and_atlas_but_never_reply_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = atlas_snapshot(tmp_path, size=6)
+    cache = ProjectionCache()
+    expected_first = _review(path, limit=1)
+    read_atlas = Mock(wraps=explorer_engineering.read_atlas)
+    rank_files = Mock(wraps=explorer_engineering._files)
+    monkeypatch.setattr(explorer_engineering, "read_atlas", read_atlas)
+    monkeypatch.setattr(explorer_engineering, "_files", rank_files)
+
+    def review(**args):
+        return query(path, tmp_path, "engineering_review", args, verification_cache=cache)
+
+    first = review(limit=1)
+    first["items"][0]["question_ids"].append("invalid")
+    first["check_status_counts"]["PASS"] = 100
+    assert review(limit=1) == expected_first
+    second = review(limit=2, cursor=first["next_cursor"])
+    assert [item["path"] for item in second["items"]] == ["src/m12.py", "src/m23.py"]
+    directions = review(view="dependencies", limit=1)
+    assert review(view="dependencies", cursor=directions["next_cursor"])["items"][0]["count"] == 6
+    atlas = query(path, tmp_path, "atlas", {}, verification_cache=cache)
+    assert atlas["total_violations"] == 1
+    atlas["currents"].clear()
+    assert len(query(path, tmp_path, "atlas", {}, verification_cache=cache)["currents"]) == 5
+    read_atlas.assert_called_once()
+    rank_files.assert_called_once()
+
+    # With four resident rankings, the fifth selector evicts the oldest one.
+    for i in range(3):
+        review(component=f"flat-{i}")
+    assert review(limit=1) == expected_first
+    assert rank_files.call_count == 5
+    read_atlas.assert_called_once()
+
+
+def test_rankings_bind_filters_and_file_identity_and_refresh_tree_state(tmp_path: Path) -> None:
+    path = _snapshot(
+        tmp_path, "one", (_finding("R", "r", ("f.py", 1)), _finding("W", "w", ("g.py", 2)))
+    )
+    cache = ProjectionCache()
+
+    def review(current=None, **args):
+        return query(
+            path, tmp_path, "engineering_review", args, current=current, verification_cache=cache
+        )
+
+    first = review(limit=1)
+    assert first["freshness"] == "unknown"
+    second = review(SnapshotIdentity("a" * 40, "c", "one"), cursor=first["next_cursor"])
+    assert second["freshness"] == "fresh" and second["items"][0]["path"] == "g.py"
+    assert review(question="Q11")["total"] == 1
+    assert review(rule="W")["items"][0]["path"] == "g.py"
+    assert review(component="flat-1")["total"] == 0
+    assert review(question="Q02")["status"] == "not_available"
+    with pytest.raises(ValueError, match="cursor"):
+        review(question="Q11", cursor=first["next_cursor"])
+    replacement = _snapshot(
+        tmp_path,
+        "two",
+        (_finding("R", "next", ("changed.py", 1)), _finding("W", "later", ("other.py", 2))),
+    )
+    replacement.replace(path)
+    with pytest.raises(ValueError, match="cursor"):
+        review(cursor=first["next_cursor"])
+    assert review()["items"][0]["path"] == "changed.py"

@@ -11,6 +11,7 @@ import json
 import sys
 from collections.abc import Callable
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -18,7 +19,7 @@ from .cli.core_binary import installed_version, locate_core
 from .cli.core_binding import ProjectRoot
 from .cli.core_catalog import rule_catalog
 from .cli.core_edit_schema import EditInput, contract_edit_schema
-from .cli.core_explorer_identity import FingerprintResult, unpack_fingerprint
+from .cli.core_explorer_identity import FingerprintResult
 from .cli.core_help import contract_operations
 from .explorer.snapshot.store import open_snapshot
 from .explorer_activity import Connection
@@ -37,6 +38,7 @@ from .explorer_mcp_session import (
     _Session,
     _session_of,
     _target_session,
+    read_session_page,
 )
 from .explorer_queries import Row, query
 from .explorer_stories import list_stories, read_story, save_story
@@ -46,17 +48,8 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
 
-def _provided(args: Row) -> Row:
-    """Omit absent parameters but preserve explicitly empty endpoint names."""
-    return {key: value for key, value in args.items() if value is not None}
-
-
 def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
-    active = _session_of(session)
-
-    def page(operation: str, *, expected: str | None = None, **args: object) -> Row:
-        path, maps, _ = active.current(expected)
-        return query(path, root, operation, _provided(args), map_pages=maps)
+    page = partial(read_session_page, _session_of(session), root, None)
 
     def overview(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
         """Show system parts, verdict and coverage for the active scan."""
@@ -81,7 +74,7 @@ def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
         return page("children", parent=parent, cursor=cursor, limit=limit)
 
     def search(text: str, cursor: str = "", limit: int = 50, parent: str = "") -> Row:
-        """Find elements by name, or find modules within a map branch."""
+        """Find elements by name or modules by file path, optionally within a map branch."""
         return page("search", text=text, cursor=cursor, limit=limit, parent=parent)
 
     def relations(
@@ -131,13 +124,7 @@ def _verdict_tools(
 ) -> None:
     active = _session_of(source)
 
-    def page(operation: str, *, expected: str | None = None, **args: object) -> Row:
-        path, _, cache = active.current(expected)
-        current, digests = unpack_fingerprint(fingerprint)
-        data = _provided(args)
-        return query(
-            path, root, operation, data, current=current, digests=digests, verification_cache=cache
-        )
+    page = partial(read_session_page, active, root, fingerprint)
 
     def engineering_review(
         view: EngineeringView = EngineeringView.FINDINGS,
@@ -389,7 +376,7 @@ def main() -> None:
     if session.target and (session.config is not None or session.system):
         parser.error("--target reads the contract tree; omit --config and --system")
     if session.discovery and session.system:
-        parser.error("--discovery collects one part; omit --system")
+        parser.error("--discovery and --system select different modes")
     if session.snapshot is not None and session.system:
         parser.error("--snapshot reads a pinned file; omit --system")
     try:

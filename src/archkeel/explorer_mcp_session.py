@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
@@ -17,8 +18,8 @@ from .cli.core_explorer_identity import FingerprintResult, snapshot_identity, un
 from .explorer.snapshot.runs import Run, attach_rescan
 from .explorer_comparison import compare_verification
 from .explorer_map import MapScopePages
+from .explorer_projections import ProjectionCache
 from .explorer_queries import Row, query
-from .explorer_verification import VerificationProjectionCache
 
 
 class _Mode(StrEnum):
@@ -57,13 +58,39 @@ class _Session(Protocol):
 
     def current(
         self, expected: str | None = None
-    ) -> tuple[Path, MapScopePages, VerificationProjectionCache]: ...
+    ) -> tuple[Path, MapScopePages, ProjectionCache]: ...
 
     def comparison(self) -> Row: ...
 
     def can_rescan(self) -> bool: ...
 
     def run_rescan(self) -> tuple[Path, Path]: ...
+
+
+def read_session_page(
+    session: _Session,
+    root: Path,
+    fingerprint: Callable[[], FingerprintResult] | None,
+    operation: str,
+    *,
+    expected: str | None = None,
+    **args: object,
+) -> Row:
+    """Read one page from the currently selected snapshot and its session caches."""
+    path, maps, cache = session.current(expected)
+    current, digests = unpack_fingerprint(fingerprint)
+    # Omit absent parameters but preserve explicitly empty endpoint names.
+    data = {key: value for key, value in args.items() if value is not None}
+    return query(
+        path,
+        root,
+        operation,
+        data,
+        current=current,
+        digests=digests,
+        map_pages=maps,
+        verification_cache=cache,
+    )
 
 
 class _ActiveSession:
@@ -84,13 +111,11 @@ class _ActiveSession:
         self.config = config
         self.binary = binary
         self.map_pages = MapScopePages()
-        self.verification_cache = VerificationProjectionCache()
+        self.verification_cache = ProjectionCache()
         self.runs: list[Run] = []
         self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
 
-    def current(
-        self, expected: str | None = None
-    ) -> tuple[Path, MapScopePages, VerificationProjectionCache]:
+    def current(self, expected: str | None = None) -> tuple[Path, MapScopePages, ProjectionCache]:
         with self._lock:
             if expected is not None and expected != self.snapshot.stem:
                 raise ValueError("snapshot changed; refresh the evidence")
@@ -127,7 +152,7 @@ class _ActiveSession:
             self.runs = list(kept_runs)
             self.snapshot = new_path
             self.map_pages = MapScopePages()
-            self.verification_cache = VerificationProjectionCache()
+            self.verification_cache = ProjectionCache()
         return previous, new_path
 
 
@@ -142,7 +167,7 @@ def _rescan_summary(
     current_path: Path,
     root: Path,
     fingerprint: Callable[[], FingerprintResult] | None,
-    cache: VerificationProjectionCache,
+    cache: ProjectionCache,
 ) -> Row:
     current, digests = unpack_fingerprint(fingerprint)
     verdict_row = query(current_path, root, "verdict", {}, current=current, digests=digests)
@@ -387,12 +412,14 @@ def _live_session(
     from .cli.core_binding import ProjectRoot
     from .cli.core_explorer import prepare_snapshot
     from .cli.core_frame import CoreFrame
-    from .cli.core_only import explorer_scan
+    from .cli.core_only import explorer_scan, use_discovery
 
     project = ProjectRoot.of(root, config)
     binary = locate_core()
 
     options = Options(config_given=config is not None, system=system, discovery=discovery)
+    discovery = use_discovery(project, options)
+    options = dataclasses.replace(options, discovery=discovery)
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
         return explorer_scan(options, target, binary)

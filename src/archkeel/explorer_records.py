@@ -11,8 +11,9 @@ from enum import Enum, StrEnum
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
+from .explorer_filters import text_arg
 from .explorer_origin import _origin_locations as _origin_locations
-from .explorer_source import Row, _text
+from .explorer_source import Row
 
 OPEN_MODULE = "open_module"
 _RESOLVED = "resolved"
@@ -61,6 +62,12 @@ class ContractRevision:
     files: Mapping[str, str]
 
 
+def has_table(db: sqlite3.Connection, name: str) -> bool:
+    """An index or view with the same name does not identify a stored table."""
+    statement = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?"
+    return db.execute(statement, (name,)).fetchone() is not None
+
+
 def store_target_metadata(
     connection: sqlite3.Connection,
     root: Path,
@@ -87,14 +94,12 @@ def target_overview(db: sqlite3.Connection, args: Row, result: Row) -> None:
     ]
     rules, declarations = db.execute("SELECT rules,declarations FROM contract_revision").fetchone()
     result.update(declared_rules=json.loads(rules), declarations=json.loads(declarations))
-    if db.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_document'"
-    ).fetchone():
+    if has_table(db, "declared_document"):
         document = db.execute(
             "SELECT declared_document.path, declared_document.body "
             "FROM element JOIN declared_document ON declared_document.path="
             "json_extract(element.body,'$.contract_path') WHERE element.id=?",
-            (_text(args, "parent", "system"),),
+            (text_arg(args, "parent", "system"),),
         ).fetchone()
         if document is not None:
             result.update(contract_path=document[0], contract_document=json.loads(document[1]))
@@ -102,15 +107,10 @@ def target_overview(db: sqlite3.Connection, args: Row, result: Row) -> None:
 
 def read_artifact(connection: sqlite3.Connection) -> _Artifact:
     """Identify the kind of stored snapshot."""
-    target = connection.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='contract_revision'"
-    ).fetchone()
-    if target:
+    if has_table(connection, "contract_revision"):
         digest = connection.execute("SELECT digest FROM contract_revision").fetchone()[0]
         return {"kind": ArtifactKind.TARGET, "contract_revision": digest}
-    has_verdict = connection.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verdict'"
-    ).fetchone()
+    has_verdict = has_table(connection, "verdict")
     verified = has_verdict and connection.execute("SELECT 1 FROM verdict").fetchone()
     return {"kind": ArtifactKind.VERIFICATION if verified else ArtifactKind.DISCOVERY}
 
@@ -127,9 +127,7 @@ def _system_identity(connection: sqlite3.Connection) -> tuple[str | None, str | 
         contract_id = raw_id.removeprefix("component:") if isinstance(raw_id, str) else None
         name = row[1] if isinstance(row[1], str) and row[1] else contract_id
         return contract_id, name
-    if connection.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='system_identity'"
-    ).fetchone():
+    if has_table(connection, "system_identity"):
         found = connection.execute("SELECT id,name FROM system_identity LIMIT 1").fetchone()
         if found is not None:
             return str(found[0]), str(found[1])
@@ -161,10 +159,7 @@ def _extract_frame_revision(document: Mapping[str, object]) -> tuple[str | None,
 
 def frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | None]:
     """Read `(contract_revision, git_head)` from the stored frame table, or `(None, None)`."""
-    has_frame = connection.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='frame'"
-    ).fetchone()
-    if not has_frame:
+    if not has_table(connection, "frame"):
         return None, None
     # Keep the verification object even without a revision: only Discovery can use coverage.
     stored = connection.execute(
@@ -202,9 +197,7 @@ def snapshot_identity(connection: sqlite3.Connection, artifact: _Artifact) -> Ro
             "contract_revision": artifact["contract_revision"],
             **system_fields,
         }
-    frame = connection.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='frame'"
-    ).fetchone()
+    frame = has_table(connection, "frame")
     document = (
         json.loads(connection.execute("SELECT document FROM frame").fetchone()[0]) if frame else {}
     )
@@ -241,7 +234,7 @@ def unmeasured_nodes(rows: list[Row]) -> None:
 def story_step(db: sqlite3.Connection, args: Row) -> Row:
     """Read the recorded call for a story step."""
     row = db.execute(
-        "SELECT body FROM relation WHERE id=? AND kind='call'", (_text(args, "id"),)
+        "SELECT body FROM relation WHERE id=? AND kind='call'", (text_arg(args, "id"),)
     ).fetchone()
     if not row:
         return {"status": "UNKNOWN", "reason": "No call evidence for this step", "items": []}
@@ -290,7 +283,7 @@ def module_endpoint(db: sqlite3.Connection, name: object, part: object, file: ob
         return None
     if not db.execute(
         "SELECT 1 FROM element WHERE id=? AND json_extract(body,'$.fact_id')=?",
-        (key, _text(row, "id")),
+        (key, text_arg(row, "id")),
     ).fetchone():
         return None
     return key
@@ -369,16 +362,16 @@ def source_call_records(topology: Row) -> Iterator[Row]:
     locations = record_object(topology.get("locations", {}))
     for part in _records(topology.get("explorer")):
         for row in _records(part.get("source_call_candidates")):
-            site = _text(row, "call_evidence")
-            declaration = _text(row, "declaration_evidence")
+            site = text_arg(row, "call_evidence")
+            declaration = text_arg(row, "declaration_evidence")
             yield {
                 **row,
                 "id": json.dumps(["source_call", part.get("part"), site, declaration]),
                 "part": part.get("part"),
-                "source": _text(row, "source_module"),
-                "target": _text(row, "target_module"),
-                "expression": _text(row, "expression"),
-                "declaration": _text(row, "target"),
+                "source": text_arg(row, "source_module"),
+                "target": text_arg(row, "target_module"),
+                "expression": text_arg(row, "expression"),
+                "declaration": text_arg(row, "target"),
                 "resolution": "candidate",
                 "evidence": [
                     dict(record_object(locations.get(key)), role=role)
@@ -403,7 +396,9 @@ def import_records(topology: Row) -> Iterator[Row]:
 
 
 def _part_coverage(part: Row) -> Row:
-    files = [(_text(row, "module"), _text(row, "path")) for row in _records(part.get("files"))]
+    files = [
+        (text_arg(row, "module"), text_arg(row, "path")) for row in _records(part.get("files"))
+    ]
     facts: dict[str, int | None] = {}
     summary: Row = {
         "part": part.get("part"),
@@ -463,7 +458,7 @@ def store_coverage(connection: sqlite3.Connection, topology: Row, root: Path) ->
     ):
         coverage["call_coverage_partial"] = True
     packages = {
-        _text(row, "target_module")
+        text_arg(row, "target_module")
         for row in _rows(topology, "imports")
         if (row.get("resolution"), row.get("evidence_class")) == ("external", "FACT")
         and not row.get("inferred_receiver")
@@ -494,9 +489,7 @@ def site_locations(raw: object) -> list[Row]:
 
 def declared_docs(db: sqlite3.Connection) -> dict[str, Row]:
     """Load persisted Target contract documents keyed by component ID when present."""
-    if not db.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_document'"
-    ).fetchone():
+    if not has_table(db, "declared_document"):
         return {}
     docs: dict[str, Row] = {}
     for _, raw in db.execute("SELECT path,body FROM declared_document"):

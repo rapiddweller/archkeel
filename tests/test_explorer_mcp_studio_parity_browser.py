@@ -23,7 +23,7 @@ from test_explorer_identity_freshness import (
     _verification_frame,
 )
 
-from archkeel import explorer_queries, explorer_verification
+from archkeel import explorer_projections, explorer_queries
 from archkeel.cli import core_explorer, core_explorer_http, core_explorer_identity
 from archkeel.cli.core_binding import ProjectRoot
 from archkeel.explorer.snapshot.store import (
@@ -166,14 +166,14 @@ def test_studio_http_request_counts_and_verification_projection_cache(
     project = ProjectRoot.of(root, None)
 
     frame_loads = 0
-    real_load = explorer_verification._load_verification_projection
+    real_load = explorer_projections._load_verification_projection
 
     def spy_load(db: sqlite3.Connection) -> Any:
         nonlocal frame_loads
         frame_loads += 1
         return real_load(db)
 
-    monkeypatch.setattr(explorer_verification, "_load_verification_projection", spy_load)
+    monkeypatch.setattr(explorer_projections, "_load_verification_projection", spy_load)
 
     requests: list[tuple[str, str]] = []
     real_do_get = core_explorer_http._Browse.do_GET

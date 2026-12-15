@@ -129,7 +129,12 @@ PART_FIXES: Final = {
     _RefusedPart.TYPE_REACH: "set ARCHKEEL_FACTS_CACHE to a directory that the scan can write.",
 }
 #: What to do for a refused configuration, by the words of its cause (#1708, first match wins).
+_SELECT_PROJECT: Final = (
+    "select one project with `archkeel studio PATH` or specify its scope in archkeel.toml."
+)
 _CONFIG_FIXES: Final = (
+    ("no deterministic single-language project", _SELECT_PROJECT),
+    ("ambiguous project layout", _SELECT_PROJECT),
     ("RETIRED FORMAT: scan.", "delete that retired key from [scan], then run again."),
     ("cannot read", PART_FIXES[_RefusedPart.CONFIG]),
     ("is not a directory or file", "create that folder, or correct `roots` under [scan]."),

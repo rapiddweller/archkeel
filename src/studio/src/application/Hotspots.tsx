@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchEngineeringReview, type HotspotView, type HotspotRow, type HotspotPage } from "../api/studio-api.js";
+import { fetchEngineeringReview, type HotspotView, type HotspotPage } from "../api/studio-api.js";
 import { Source } from "../inspector/index.js";
 import { CopyMcp, sourceAction } from "./CopyMcp.js";
 import "./hotspots.css";
@@ -46,7 +46,7 @@ function Ranking(props: Props & { view: HotspotView }) {
   const { snapshot, view } = props;
   const [history, setHistory] = useState<Position[]>([{ start: 0 }]);
   const position = history[history.length - 1];
-  const [page, setPage] = useState<HotspotPage | string>();
+  const [page, setPage] = useState<Awaited<ReturnType<typeof fetchEngineeringReview>> | string>();
   const [index, setIndex] = useState(0);
   const evidence = useRef<HTMLDivElement>(null);
 
@@ -72,6 +72,12 @@ function Ranking(props: Props & { view: HotspotView }) {
     {page} <button type="button" onClick={() => navigate([...history.slice(0, -1), { ...position }])}>Retry</button>
     {history.length > 1 && previous}
   </div>;
+
+  if ("reason" in page) return <p className="hotspot-message" role="status">
+    {page.reason === "no component ownership"
+      ? "This snapshot has no component ownership. Open Coupling to inspect imports by module."
+      : page.reason}
+  </p>;
 
   const measure = measures[view];
   const { items, total, next_cursor: next, truncated, partial_scope, capped_evidence } = page;
@@ -108,15 +114,15 @@ function Ranking(props: Props & { view: HotspotView }) {
               if (matchMedia("(max-width: 800px)").matches) evidence.current?.focus();
             }}>
             <span className="hotspot-rank" aria-hidden="true">{String(position.start + i + 1).padStart(2, "0")}</span>
-            <span className="hotspot-name" title={item.path ?? nameOf(item)}>
+            <span className="hotspot-name" title={"path" in item ? item.path : nameOf(item)}>
               <b>{nameOf(item)}</b>
-              {item.path?.includes("/") && <small>{item.path.slice(0, item.path.lastIndexOf("/"))}</small>}
+              {"path" in item && item.path.includes("/") && <small>{item.path.slice(0, item.path.lastIndexOf("/"))}</small>}
             </span>
             <span className="hotspot-track" aria-hidden="true">
               {maximum > 0 && <span style={{ width: (item.count / maximum * 100) + "%",
                 opacity: .55 + .45 * item.count / maximum }} />}
             </span>
-            <strong>{item.lower_bound && "≥"}{item.count}</strong>
+            <strong>{"lower_bound" in item && item.lower_bound && "≥"}{item.count}</strong>
           </button>)}
           {!items.length && <p className="hotspot-message">No ranked rows available for this scope.</p>}
         </div>
@@ -128,49 +134,61 @@ function Ranking(props: Props & { view: HotspotView }) {
         </div>
       </section>
       {selected && <div className="hotspot-evidence" aria-label="Hotspot evidence" role="region" ref={evidence} tabIndex={-1}>
-        <Evidence key={index} {...props} item={selected} />
+        <Evidence key={index} {...props} page={page} index={index} />
       </div>}
     </div>
   </>;
 }
 
-function nameOf(item: HotspotRow) {
-  if (item.path) return item.path.slice(item.path.lastIndexOf("/") + 1);
-  if (item.consumer && item.provider) return `${item.consumer} → ${item.provider}`;
-  return item.component ?? undefined;
+function nameOf(item: HotspotPage["items"][number]) {
+  if ("path" in item) return item.path.slice(item.path.lastIndexOf("/") + 1);
+  if ("consumer" in item) return `${item.consumer} → ${item.provider}`;
+  return item.component;
 }
 
-function Evidence({ snapshot, view, item, onRule, onPair, onSource, onAtlas }: Props & {
-  view: HotspotView; item: HotspotRow;
+function Evidence({ snapshot, page, index, onRule, onPair, onSource, onAtlas }: Props & {
+  page: HotspotPage; index: number;
 }) {
-  const { rule, path, module, consumer, provider, line, source_reference: reference } = item;
+  if (page.view === "findings") {
+    const item = page.items[index];
+    const { line, module, source_reference: reference } = item;
+    return <>
+      <div className="hotspot-label">Example finding</div>
+      <h3>{nameOf(item)}{line != null && <span> · line {line}</span>}</h3>
+      <code>{item.path}</code>
+      <div className="hotspot-rule"><b>{item.status && item.status + " · "}{item.rule}</b> {item.question_ids.join(" · ")}</div>
+      {item.cause && <p><strong>{item.cause}</strong></p>}
+      <p>Source · {item.source}{item.target && " → " + item.target}</p>
+      {item.id && <code>{item.id}</code>}
+      <div className="hotspot-actions">
+        <button type="button" className="review-primary" onClick={() => onRule(item.rule)}>Review rule</button>
+        {module && <button type="button" onClick={() => onSource(module)}>Compare source</button>}
+      </div>
+      {reference ? <Source pageAction={sourceAction} snapshot={snapshot} reference={reference} path={item.path}
+        line={line ?? undefined} autoOpen={!matchMedia("(max-width: 800px)").matches} />
+        : <p>Source reference unavailable for this finding.</p>}
+    </>;
+  }
+  const item = page.items[index];
+  const minimum = "lower_bound" in item && item.lower_bound;
   return <>
-    <div className="hotspot-label">{view === "findings" ? "Example finding" : "Selected measurement"}</div>
-    <h3>{nameOf(item)}{line != null && <span> · line {line}</span>}</h3>
-    {path && <code>{path}</code>}
-    {view === "coupling" && module && <p>{module}</p>}
-    {rule && <div className="hotspot-rule"><b>{item.status && item.status + " · "}{rule}</b> {item.question_ids?.join(" · ")}</div>}
-    {item.cause && <p><strong>{item.cause}</strong></p>}
-    {item.source && <p>Source · {item.source}{item.target && " → " + item.target}</p>}
-    {item.id && <code>{item.id}</code>}
-    {view === "dependencies" && <div className="hotspot-access">
+    <div className="hotspot-label">Selected measurement</div>
+    <h3>{nameOf(item)}</h3>
+    {"path" in item && <><code>{item.path}</code><p>{item.module}</p></>}
+    {"consumer" in item && <div className="hotspot-access">
       <span>Covered sites <b>{item.covered ?? "Unknown"}</b></span>
       <span>Undecided sites <b>{item.undecided ?? "Unknown"}</b></span>
     </div>}
-    {view !== "findings" && <p className="hotspot-value">
-      <b>{item.lower_bound && "≥"}{item.count}</b> {measures[view].unit}
-      {item.lower_bound && " · lower bound"}
-      {path && item.component && " · " + item.component}
-    </p>}
+    <p className="hotspot-value">
+      <b>{minimum && "≥"}{item.count}</b> {measures[page.view].unit}
+      {minimum && " · lower bound"}
+      {"path" in item && item.component && " · " + item.component}
+    </p>
     <div className="hotspot-actions">
-      {rule && <button type="button" className="review-primary" onClick={() => onRule(rule)}>Review rule</button>}
-      {consumer && provider && <button type="button" className="review-primary"
-        onClick={() => onPair(consumer, provider)}>Inspect pair</button>}
-      {module && <button type="button" onClick={() => onSource(module)}>Compare source</button>}
-      {view !== "findings" && <button type="button" onClick={onAtlas}>Open Atlas</button>}
+      {"consumer" in item && <button type="button" className="review-primary"
+        onClick={() => onPair(item.consumer, item.provider)}>Inspect pair</button>}
+      {"module" in item && <button type="button" onClick={() => onSource(item.module)}>Compare source</button>}
+      <button type="button" onClick={onAtlas}>Open Atlas</button>
     </div>
-    {reference && <Source pageAction={sourceAction} snapshot={snapshot} reference={reference} path={path} line={line ?? undefined}
-      autoOpen={!matchMedia("(max-width: 800px)").matches} />}
-    {rule && !reference && <p>Source reference unavailable for this finding.</p>}
   </>;
 }

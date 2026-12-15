@@ -11,6 +11,14 @@ export function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+export type AtlasMetric = NonNullable<StudioItem["import_targets"]>;
+
+export function isAtlasMetric(value: unknown): value is AtlasMetric {
+  return isRecord(value) && isCount(value.count) && typeof value.lower_bound === "boolean" &&
+    (value.level === "normal" || value.level === "warning" || value.level === "high" ||
+      value.level === "critical" || value.level === "unknown");
+}
+
 export function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === "string");
 }

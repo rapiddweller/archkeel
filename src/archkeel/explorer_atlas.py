@@ -6,6 +6,8 @@
 import json
 import sqlite3
 from collections import Counter, defaultdict
+from copy import deepcopy
+from dataclasses import dataclass
 from typing import NotRequired, TypedDict
 
 from .explorer_finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
@@ -46,14 +48,17 @@ class _Current(TypedDict):
     undecided: int
 
 
-class AtlasReply(TypedDict):
-    """Measured Atlas data. Only verified snapshots have finding totals."""
-
+class _AtlasData(TypedDict):
     components: list[_Component]
     modules: list[_Module]
     currents: list[_Current]
     partial_scope: bool
     capped_evidence: bool
+
+
+class AtlasReply(_AtlasData):
+    """Measured Atlas data. Only verified snapshots have finding totals."""
+
     total_violations: int | None
     total_gaps: int | None
     total_window_violations: int | None
@@ -98,19 +103,30 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], bool]:
     return currents, capped
 
 
-def read_atlas(
-    db: sqlite3.Connection, coverage: dict[str, object], published: Row | None
-) -> AtlasReply:
-    """Keep unknown sizes and missing verification distinct from measured zeroes.
+@dataclass(frozen=True, slots=True)
+class AtlasProjection:
+    """Snapshot facts shared by the Atlas and engineering review."""
 
-    `published` is the `verification` section of the frame. The totals are its counts: the stored
-    gap rows also hold the undecided rules, which the core does not count as gaps.
-    """
-    findings = published.get("findings_count") if published else None
-    gap_total = published.get("gaps_count") if published else None
-    totals = (
-        (findings, gap_total) if isinstance(findings, int) and isinstance(gap_total, int) else None
-    )
+    data: _AtlasData
+    unique_modules: dict[str, str]
+    windows: int
+
+    def reply(self, published: Row | None) -> AtlasReply:
+        """Return detached data with totals from the frame, including a verified zero."""
+        # The gap table also contains undecided rule rows.
+        findings = published.get("findings_count") if published else None
+        gaps = published.get("gaps_count") if published else None
+        totals = (findings, gaps) if isinstance(findings, int) and isinstance(gaps, int) else None
+        return AtlasReply(
+            **deepcopy(self.data),
+            total_violations=totals[0] if totals else None,
+            total_gaps=totals[1] if totals else None,
+            total_window_violations=self.windows if totals else None,
+        )
+
+
+def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
+    """Read the measured topology without loading a verification frame."""
     components: dict[str, _Component] = {}
     for key, name, part, layer, interfaces in db.execute(
         "SELECT id,name,json_extract(body,'$.part'),json_extract(body,'$.layer'),"
@@ -153,7 +169,10 @@ def read_atlas(
         else:
             gaps[path] += 1
     modules: list[_Module] = []
+    unique: dict[str, str] = {}
     for key, parent, path, part, lines, targets in files:
+        if paths[path] == 1:
+            unique[path] = key
         if owner := components.get(parent):
             owner["module_count"] += 1
             if lines is None:
@@ -175,7 +194,7 @@ def read_atlas(
             module["import_targets"] = json.loads(targets)
         modules.append(module)
     currents, capped = _currents(db)
-    return AtlasReply(
+    data = _AtlasData(
         components=list(components.values()),
         modules=modules,
         currents=currents,
@@ -183,7 +202,5 @@ def read_atlas(
         or bool(coverage.get("gaps") or coverage.get("collection_gaps_total"))
         or bool(coverage.get("call_coverage_partial")),
         capped_evidence=capped or bool(coverage.get("truncated")),
-        total_violations=totals[0] if totals else None,
-        total_gaps=totals[1] if totals else None,
-        total_window_violations=windows if totals else None,
     )
+    return AtlasProjection(data, unique, windows)

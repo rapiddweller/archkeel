@@ -25,10 +25,20 @@ const MAX_MANIFESTS: usize = 500;
 
 /// The entry points of the scan, or `None` when no reader exists for its language.
 /// `files` holds the module and the path of each scanned file.
-pub(crate) fn read(root: &Root, profile: Profile, files: &[(&str, &str)]) -> Option<EntryPoints> {
+pub(crate) fn read(
+    root: &Root,
+    manifest: Option<&str>,
+    profile: Profile,
+    files: &[(&str, &str)],
+) -> Option<EntryPoints> {
     let mut found = EntryPoints::default();
     match profile {
-        Profile::Python => python(root, files, &mut found),
+        Profile::Python => python(
+            root,
+            manifest.unwrap_or("pyproject.toml"),
+            files,
+            &mut found,
+        ),
         Profile::Rust => each_manifest(root, files, Manifest::Cargo, &mut found),
         Profile::TypeScript => each_manifest(root, files, Manifest::Package, &mut found),
         Profile::Dart => return None,
@@ -68,26 +78,22 @@ fn observed(kind: EntryKind, name: &str, path: &str) -> EntryPoint {
     }
 }
 
-fn script_entry(script: &Script) -> EntryPoint {
+fn script_entry(script: &Script, manifest: &str) -> EntryPoint {
     let (kind, table) = match script.table {
         ScriptTable::Console => (EntryKind::PythonScript, "project.scripts"),
         ScriptTable::Gui => (EntryKind::PythonGuiScript, "project.gui-scripts"),
     };
     let key = format!("{table}.{}", script.name);
-    declared(
-        kind,
-        &script.name,
-        Some(&script.target),
-        "pyproject.toml",
-        key,
-    )
+    declared(kind, &script.name, Some(&script.target), manifest, key)
 }
 
-fn python(root: &Root, files: &[(&str, &str)], found: &mut EntryPoints) {
+fn python(root: &Root, manifest: &str, files: &[(&str, &str)], found: &mut EntryPoints) {
     match root.path().to_str() {
-        Some(text) => match archkeel_python_collector::scripts(text) {
-            Ok(scripts) => found.entries.extend(scripts.iter().map(script_entry)),
-            Err(why) => found.unread.push(format!("pyproject.toml: {why}")),
+        Some(text) => match archkeel_python_collector::scripts(text, manifest) {
+            Ok(scripts) => found
+                .entries
+                .extend(scripts.iter().map(|script| script_entry(script, manifest))),
+            Err(why) => found.unread.push(format!("{manifest}: {why}")),
         },
         None => found
             .unread

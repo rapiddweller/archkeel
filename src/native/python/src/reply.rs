@@ -214,7 +214,8 @@ fn parts(
     let request = &prepared.request;
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let selected = survey.coverage.selected_files.clone();
-    let (inputs, source_digest) = inputs::inputs(&mut snapshot, &selected, &survey.parsed);
+    let (inputs, source_digest) =
+        inputs::inputs(&mut snapshot, &selected, &survey.parsed, &prepared.manifest);
     same_inputs(&inputs, &survey.parsed)?;
     let provenance = provenance(prepared, &mut snapshot, build)?;
     let validation = validation(&provenance.runtime.version);
@@ -273,13 +274,14 @@ fn provenance(
     snapshot: &mut Snapshot,
     build: &Build<'_>,
 ) -> Result<Provenance, String> {
-    let (required, requirement_state) = requirement::requirement(snapshot);
+    let (required, requirement_state) = requirement::requirement(snapshot, &prepared.manifest);
+    let manifest = &prepared.manifest;
     let interpreter = &prepared.interpreter;
     let source = prepared.source;
     let source_text = match source {
         TargetSource::Config => match &required {
             Some(text) => {
-                format!("scan.python in archkeel.toml; requires-python {text:?} in pyproject.toml")
+                format!("scan.python in archkeel.toml; requires-python {text:?} in {manifest}")
             }
             None => "scan.python in archkeel.toml".to_owned(),
         },
@@ -287,7 +289,7 @@ fn provenance(
             let text = required
                 .as_deref()
                 .ok_or("the Python requirement changed")?;
-            format!("requires-python {text:?} in pyproject.toml")
+            format!("requires-python {text:?} in {manifest}")
         }
         TargetSource::Default => "the collector default".to_owned(),
         TargetSource::Legacy => String::new(),

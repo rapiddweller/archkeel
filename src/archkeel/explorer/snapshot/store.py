@@ -16,7 +16,9 @@ from pathlib import Path
 _FORMAT = 24
 _READABLE_FORMATS = frozenset({18, 19, 20, 21, 22, 23, _FORMAT})
 _PAGE = 4096
-_CACHE_BYTES = 1024**3
+# Keep a leased generation usable during a full-size refresh.
+_GENERATION_BYTES = 1024**3
+_CACHE_BYTES = 2 * _GENERATION_BYTES
 _KEY = re.compile(r"[0-9a-f]{64}")
 _SNAPSHOT = re.compile(r"([0-9a-f]{64})(?:-[0-9a-f]{32})?")
 
@@ -136,7 +138,11 @@ def read_system_map(db: sqlite3.Connection) -> list[str] | None:
 
 
 def _usage(root: Path) -> int:
-    return sum(entry.stat().st_size for entry in root.rglob("*") if entry.is_file())
+    return sum(
+        entry.stat().st_size
+        for entry in root.rglob("*")
+        if entry.name != ".building.sqlite3" and entry.is_file()
+    )
 
 
 def _evict(root: Path, keep: Path, needed: int) -> int:
@@ -232,40 +238,29 @@ def publish_snapshot(
     root = _root(path)
     root.mkdir(parents=True, mode=0o700, exist_ok=True)
     path.parent.mkdir(mode=0o700, exist_ok=True)
-    with _lock(root / ".publisher", exclusive=True, timeout=30):
-        temp = root / ".building.sqlite3"
+    # Different repositories can index concurrently. Each keeps at most one
+    # private build. A crashed writer leaves a known file for the next writer.
+    with _lock(path.parent / ".builder", exclusive=True, timeout=30):
+        temp = path.parent / ".building.sqlite3"
         temp.unlink(missing_ok=True)
-        available = max_bytes - _usage(root)
         try:
-            while True:
-                try:
-                    _build(
-                        temp,
-                        identity,
-                        populate,
-                        coverage,
-                        available,
-                        system_edges,
-                        (config, discovery, system),
-                    )
-                    break
-                except (ValueError, sqlite3.OperationalError) as exc:
-                    full = available < _PAGE or (
-                        isinstance(exc, sqlite3.OperationalError)
-                        and exc.sqlite_errorcode == sqlite3.SQLITE_FULL
-                    )
-                    if not full:
-                        raise
-                    temp.unlink(missing_ok=True)
-                    # Retry with increasing space, evicting the oldest idle snapshots first.
-                    reclaimed = _evict(root, path, max(available, 3 * _PAGE))
-                    if not reclaimed:
-                        raise
-                    available += reclaimed
-            if path.exists():
-                with _lock(_lease(path), exclusive=True, timeout=30):
+            _build(
+                temp,
+                identity,
+                populate,
+                coverage,
+                min(max_bytes, _GENERATION_BYTES),
+                system_edges,
+                (config, discovery, system),
+            )
+            with _lock(root / ".publisher", exclusive=True, timeout=30):
+                needed = _usage(root) + temp.stat().st_size - max_bytes
+                if needed > 0 and _evict(root, path, needed) < needed:
+                    raise ValueError("Explorer snapshot cache budget exhausted")
+                if path.exists():
+                    with _lock(_lease(path), exclusive=True, timeout=30):
+                        temp.replace(path)
+                else:
                     temp.replace(path)
-            else:
-                temp.replace(path)
         finally:
             temp.unlink(missing_ok=True)

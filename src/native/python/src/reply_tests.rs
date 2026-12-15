@@ -249,7 +249,7 @@ fn the_source_digest_is_the_digest_of_the_python_collector() {
         "src/app/__init__.py".to_owned(),
         "src/app/sub.py".to_owned(),
     ];
-    let (_, expected) = inputs::inputs(&mut snapshot, &selected, &[]);
+    let (_, expected) = inputs::inputs(&mut snapshot, &selected, &[], inputs::PYPROJECT);
     let (reply, _) = decoded(&SHOP);
     assert_eq!(reply.observations().source.source_digest, expected);
     assert_eq!(reply.observations().source.scope, ["src/**"]);

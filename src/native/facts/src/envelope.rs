@@ -451,3 +451,29 @@ pub const fn test_features(dump: bool) -> &'static [&'static str] {
         false => &[],
     }
 }
+
+/// Why a linked collector could not submit a reply. Only an explicit project
+/// diagnostic can leave independent siblings usable in automatic Discovery.
+#[derive(Debug)]
+pub enum CollectorFailure {
+    /// Unsupported or invalid project settings.
+    Project(String),
+    /// Unknown errors, input changes and inconsistent evidence fail the run.
+    Invalid(String),
+}
+
+impl From<String> for CollectorFailure {
+    fn from(reason: String) -> Self {
+        Self::Invalid(reason)
+    }
+}
+
+impl std::fmt::Display for CollectorFailure {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Project(reason) | Self::Invalid(reason) => out.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for CollectorFailure {}

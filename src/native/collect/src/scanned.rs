@@ -17,6 +17,7 @@ use crate::{entry_points, file_sizes, implicit_scope};
 
 /// The result of one scan: what the core needs to decide the run.
 pub struct Scanned {
+    pub(crate) manifest: Option<String>,
     /// The profile whose collector made the reply; the core reads its name (`collector`).
     pub(crate) profile: Profile,
     /// The scan roots of the contract.
@@ -75,7 +76,7 @@ impl Scanned {
         let files: Vec<(&str, &str)> = (self.reply.facts().files.iter())
             .map(|file| (file.module.as_str(), file.rel_path.as_str()))
             .collect();
-        entry_points::read(&self.root, self.profile, &files)
+        entry_points::read(&self.root, self.manifest.as_deref(), self.profile, &files)
     }
 
     /// The name of the collector that made the reply: the adapter name that its reply must have.

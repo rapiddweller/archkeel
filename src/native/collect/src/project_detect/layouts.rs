@@ -1,0 +1,226 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Interpret each ecosystem's manifest and source layout within its project directory.
+use super::{
+    dir_or_dot, fallback_namespace, join_rel, refused, sanitize_identifier, DeclaredScan,
+    DetectedProject, ProjectFiles, Purpose, Refusal,
+};
+
+pub(super) fn detect_rust(
+    fs: &dyn ProjectFiles,
+    base_dir: &str,
+    manifest: &str,
+    _purpose: Purpose,
+) -> Result<Option<DetectedProject>, Refusal> {
+    let Some(bytes) = fs.read_file(manifest)? else {
+        return Ok(None);
+    };
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| Refusal::project(format!("invalid {manifest}: not UTF-8")))?;
+    let table: toml::Table = text
+        .parse()
+        .map_err(|error| Refusal::project(format!("invalid {manifest}: {error}")))?;
+    let namespace = table
+        .get("package")
+        .and_then(toml::Value::as_table)
+        .and_then(|pkg| pkg.get("name"))
+        .and_then(toml::Value::as_str)
+        .map(sanitize_identifier)
+        .or_else(|| {
+            table
+                .contains_key("workspace")
+                .then(|| fallback_namespace(fs.root_name(), base_dir))
+        });
+    let Some(namespace) = namespace else {
+        return Ok(None);
+    };
+    let root = dir_or_dot(base_dir);
+    Ok(Some(DetectedProject {
+        manifest: manifest.to_owned(),
+        scan: DeclaredScan {
+            language: "rust".to_owned(),
+            roots: vec![root.clone()],
+            namespace,
+            tsconfig: None,
+        },
+        owned_roots: vec![root],
+    }))
+}
+
+pub(super) fn detect_typescript(
+    fs: &dyn ProjectFiles,
+    base_dir: &str,
+    tsconfig: &str,
+    _purpose: Purpose,
+) -> Result<Option<DetectedProject>, Refusal> {
+    let package_name = fs
+        .read_file(&join_rel(base_dir, "package.json"))?
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|doc| doc.get("name")?.as_str().map(sanitize_identifier));
+    let namespace = package_name.unwrap_or_else(|| fallback_namespace(fs.root_name(), base_dir));
+    // Part ownership separates a conventional src tree from sibling projects.
+    // The compiler can still select other files inside the project boundary.
+    let src = join_rel(base_dir, "src");
+    let owned = if fs.is_dir(&src)? {
+        src
+    } else {
+        dir_or_dot(base_dir)
+    };
+    Ok(Some(DetectedProject {
+        manifest: tsconfig.to_owned(),
+        scan: DeclaredScan {
+            language: "typescript".to_owned(),
+            roots: vec![dir_or_dot(base_dir)],
+            namespace,
+            tsconfig: Some(tsconfig.to_owned()),
+        },
+        owned_roots: vec![owned],
+    }))
+}
+
+pub(super) fn detect_dart(
+    fs: &dyn ProjectFiles,
+    base_dir: &str,
+    pubspec: &str,
+    _purpose: Purpose,
+) -> Result<Option<DetectedProject>, Refusal> {
+    let Some(bytes) = fs.read_file(pubspec)? else {
+        return Ok(None);
+    };
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| Refusal::project(format!("invalid {pubspec}: not UTF-8")))?;
+    let name = archkeel_dart_collector::package_name(text)
+        .map_err(|error| Refusal::project(format!("invalid {pubspec}: {error}")))?;
+    let Some(namespace) = name.map(|raw| sanitize_identifier(&raw)) else {
+        return Ok(None);
+    };
+    let lib = join_rel(base_dir, "lib");
+    let scan_root = if fs.is_dir(&lib)? {
+        lib
+    } else {
+        dir_or_dot(base_dir)
+    };
+    Ok(Some(DetectedProject {
+        manifest: pubspec.to_owned(),
+        scan: DeclaredScan {
+            language: "dart".to_owned(),
+            roots: vec![scan_root.clone()],
+            namespace,
+            tsconfig: None,
+        },
+        owned_roots: vec![scan_root],
+    }))
+}
+
+pub(super) fn detect_python(
+    fs: &dyn ProjectFiles,
+    base_dir: &str,
+    manifest: &str,
+    purpose: Purpose,
+) -> Result<Option<DetectedProject>, Refusal> {
+    let declared = if manifest.ends_with("setup.py") {
+        None
+    } else {
+        fs.read_file(manifest)?
+            .map(|bytes| archkeel_python_collector::python_source(&bytes))
+            .transpose()
+            .map_err(Refusal::project)?
+            .flatten()
+    };
+    let src = archkeel_snapshot::paths::join(base_dir, declared.as_deref().unwrap_or("src"));
+    if !archkeel_facts::identity::inside(&src) {
+        return Err(refused(
+            "config",
+            format!("{manifest}: python-source escapes repository"),
+        ));
+    }
+    let src_pkgs = if fs.is_dir(&src)? {
+        regular_python_packages(fs, &src)?
+    } else {
+        Vec::new()
+    };
+    let (scan_root, pkg_parent, packages) = if !src_pkgs.is_empty() || declared.is_some() {
+        (src.clone(), src, src_pkgs)
+    } else {
+        (
+            dir_or_dot(base_dir),
+            base_dir.to_owned(),
+            regular_python_packages(fs, base_dir)?,
+        )
+    };
+    if packages.is_empty() {
+        if declared.is_some() && purpose == Purpose::Discovery {
+            return Err(Refusal::project(format!(
+                "no importable packages in declared python-source {scan_root}"
+            )));
+        }
+        return Ok(None);
+    }
+    // Report the concrete Python package directories so container roots (e.g. root `pyproject.toml`
+    // packaging `src/archkeel` when `src/archkeel` is a child part) are distinguished cleanly from
+    // root-owned packages sitting beside child parts.
+    let owned_roots: Vec<String> = packages
+        .iter()
+        .map(|pkg| join_rel(&pkg_parent, pkg))
+        .collect();
+    // A dedicated import root can contain independent modules beside the package.
+    // Flat projects must not treat every repository directory as part of one package.
+    let discovery = purpose == Purpose::Discovery;
+    let namespace = if packages.len() == 1 && (!discovery || scan_root == dir_or_dot(base_dir)) {
+        packages[0].clone()
+    } else {
+        String::new()
+    };
+    Ok(Some(DetectedProject {
+        manifest: manifest.to_owned(),
+        scan: DeclaredScan {
+            language: "python".to_owned(),
+            roots: if !discovery || namespace.is_empty() {
+                vec![scan_root]
+            } else {
+                owned_roots.clone()
+            },
+            namespace,
+            tsconfig: None,
+        },
+        owned_roots,
+    }))
+}
+
+pub(super) const IGNORED_DIRS: [&str; 10] = [
+    ".git",
+    ".venv",
+    "venv",
+    "node_modules",
+    "target",
+    "build",
+    "dist",
+    "test",
+    "tests",
+    "__tests__",
+];
+
+fn regular_python_packages(fs: &dyn ProjectFiles, dir: &str) -> Result<Vec<String>, Refusal> {
+    let mut pkgs = Vec::new();
+    for name in fs.child_names(dir)? {
+        if !name.is_empty()
+            && !name.starts_with('.')
+            && !IGNORED_DIRS.contains(&name.as_str())
+            && is_python_identifier(&name)
+            && fs.is_file(&join_rel(dir, &format!("{name}/__init__.py")))?
+        {
+            pkgs.push(name);
+        }
+    }
+    Ok(pkgs)
+}
+
+fn is_python_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}

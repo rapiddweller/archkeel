@@ -4,6 +4,7 @@ import {
   applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, readyScopeState, startLookup, system,
 } from "../../src/studio/src/workspace/workspace-state.js";
 import { buildTree, loadArchitectureTree, treeMatchesSnapshot } from "../../src/studio/src/workspace/architecture-tree.js";
+import { relationshipContextFromPair } from "../../src/studio/src/workspace/relationship-context.js";
 import { reconcileExploreState } from "../../src/studio/src/workspace/context-persistence.js";
 import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 
@@ -82,6 +83,25 @@ test("clearing the selection clears every slot", () => {
   const full = choose(initialScope(), null, { entity });
   const cleared = choose(full, null);
   assert.deepEqual([cleared.selection, cleared.edge, cleared.bundle, cleared.entity, cleared.interfaceId], [null, null, null, null, null]);
+});
+
+test("finding selection is bound to the evidence snapshot across rescans and late clicks", () => {
+  const first = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const finding = {
+    id: "F1", rule: "R", source_component: "a", target_component: null,
+    source: "file", target: null, cause: "cause", evidence: [], locations: [],
+  };
+  const relationshipContext = relationshipContextFromPair({ snapshot: "s1", finding }, new Map());
+  const empty = initialScope();
+  assert.equal(choose(empty, null, { relationshipContext }), empty);
+  const chosen = choose(first, null, { relationshipContext });
+  assert.equal(chosen.relationshipContext?.focus?.finding, finding);
+  const rescan = beginScope(chosen, system, undefined, null, true);
+  assert.equal(finishScope(rescan, rescan.request, reply("s1")).relationshipContext, relationshipContext);
+  const next = finishScope(rescan, rescan.request, reply("s2"));
+  assert.equal(next.relationshipContext, null);
+  const selected = choose(next, item("b"));
+  assert.equal(choose(selected, null, { relationshipContext }), selected);
 });
 
 test("a choice keeps the scope and the loaded page", () => {

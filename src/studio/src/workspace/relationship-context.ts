@@ -1,6 +1,6 @@
 import type { ContractNodeView, DesignDependency } from "../design-model/contracts.js";
 import type { MapEdge, MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
-import type { ArchitectureTree, EdgeBundle, RelationshipContext } from "./contracts.js";
+import type { ArchitectureTree, EdgeBundle, RelationshipContext, RelationshipSelection } from "./contracts.js";
 
 export function knownItemsMap(
   tree: ArchitectureTree | null,
@@ -118,17 +118,19 @@ export function relationshipContextFromBundle(
 }
 
 export function relationshipContextFromPair(
-  consumer: string,
-  provider: string,
+  input: RelationshipSelection,
   items: ReadonlyMap<string, StudioItem>,
   contracts?: ReadonlyMap<string, ContractNodeView>,
-  sourceElementId?: string | null,
-  targetElementId?: string | null,
   scopeId?: string | null,
 ): RelationshipContext {
+  const consumer = input.finding ? input.finding.source_component ?? "" : input.consumer;
+  const provider = input.finding ? input.finding.target_component ?? "" : input.provider;
+  const sourceElementId = input.finding?.source_element;
+  const targetElementId = input.finding?.target_element;
   const srcComp = (sourceElementId ? items.get(sourceElementId) : null) ?? findComponentByKey(consumer, items, contracts);
   const dstComp = (targetElementId ? items.get(targetElementId) : null) ?? findComponentByKey(provider, items, contracts);
   return {
+    focus: input.finding ? input : undefined,
     sourceId: sourceElementId ?? srcComp?.id ?? (consumer ? `component:${consumer}` : ""),
     targetId: targetElementId ?? dstComp?.id ?? (provider ? `component:${provider}` : null),
     sourceComponentId: srcComp?.id ?? (consumer ? `component:${consumer}` : null),

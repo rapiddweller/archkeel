@@ -17,8 +17,8 @@ from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer.snapshot.runs import attach_rescan
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_comparison import compare_verification
+from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import query
-from archkeel.explorer_verification import VerificationProjectionCache
 
 
 def test_compare_real_rescan_in_both_directions(release_core: Path, tmp_path: Path) -> None:
@@ -32,7 +32,7 @@ def test_compare_real_rescan_in_both_directions(release_core: Path, tmp_path: Pa
         after = query(second, root, "verification", {})["verification"]
         assert before["status"] == "PASS" and after["status"] == "FAIL"
         assert before["revision"] != after["revision"]
-        cache = VerificationProjectionCache()
+        cache = ProjectionCache()
         delta = compare_verification(second, scan.snapshot, cache=cache)
         assert delta["snapshot"] == second.stem and delta["previous_snapshot"] == scan.snapshot.stem
         assert delta["status"] == "available"

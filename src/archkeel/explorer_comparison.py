@@ -13,10 +13,10 @@ from pathlib import Path
 from .cli.core_frame import Status
 from .cli.core_schema import frame_variants
 from .explorer.snapshot.store import open_snapshot
-from .explorer_records import ArtifactKind, read_artifact
+from .explorer_pages import ANSWER_BYTES
+from .explorer_projections import ProjectionCache
+from .explorer_records import ArtifactKind, has_table, read_artifact
 from .explorer_source import Row
-from .explorer_verdict import ANSWER_BYTES, has_table
-from .explorer_verification import VerificationProjectionCache
 
 _EXAMPLES = 5
 _VERDICTS = frame_variants("Conformity")
@@ -53,11 +53,11 @@ def _streams(coverage: object) -> dict[str | None, Row] | None:
     return streams
 
 
-def _published(path: Path, cache: VerificationProjectionCache) -> _Published | str:
+def _published(path: Path, cache: ProjectionCache) -> _Published | str:
     with open_snapshot(path) as db:
         if read_artifact(db)["kind"] != ArtifactKind.VERIFICATION or not has_table(db, "frame"):
             return "This snapshot has no verification frame."
-        result, _, _ = cache.get_or_load(path, db)
+        result, _, _ = cache.for_snapshot(path).verification(db)
     if not result or result.get("mode") != ArtifactKind.VERIFICATION:
         return "This snapshot has no published verification."
     revision = result.get("revision")
@@ -117,7 +117,7 @@ def _group(ids: set[str], findings: dict[str, Row], budget: int) -> Row:
 
 
 def compare_verification(
-    current: Path, previous: Path | None, *, cache: VerificationProjectionCache | None = None
+    current: Path, previous: Path | None, *, cache: ProjectionCache | None = None
 ) -> Row:
     """Read both snapshots once. Bound examples independently from the full finding counts."""
     runs: Row = {
@@ -126,7 +126,7 @@ def compare_verification(
     }
     if previous is None:
         return runs | {"status": "not_available", "reason": "No previous run. Rescan to compare."}
-    projections = cache or VerificationProjectionCache()
+    projections = cache or ProjectionCache()
     before = _published(previous, projections)
     if isinstance(before, str):
         return runs | {"status": "not_available", "reason": "Previous run. " + before}

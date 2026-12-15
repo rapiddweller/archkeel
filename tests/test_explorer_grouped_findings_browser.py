@@ -15,6 +15,7 @@ def test_group_and_detail_continue_on_their_own_cursor(tmp_path: Path) -> None:
 import { createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GroupedFindings } from './src/application/GroupedFindings.tsx';
+import { relationshipContextFromPair } from './src/workspace/relationship-context.ts';
 import { useReviewState } from './src/workspace/review-state.ts';
 let changed = true;
 window.reviews = [];
@@ -63,10 +64,9 @@ function Findings() {
     selection:null, scope, neighborFocus:'all'});
   return createElement('main', {'data-status':review.status}, createElement(GroupedFindings, {
     open:true, available:true, rule:'R', component:'shop', snapshot:'saved',
-    onActivateFinding: ({consumer, provider, finding}) => {
-      window.selected = finding;
-      select({consumer:consumer ?? '', provider:provider ?? '',
-        focus:finding && {snapshot:'saved', finding}});
+    onActivateFinding: input => {
+      window.selected = input.finding;
+      select(relationshipContextFromPair(input, new Map()));
     }
   }));
 }

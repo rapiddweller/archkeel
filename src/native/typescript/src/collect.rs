@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{
     Evidence, ExcludedSource, FileFact, Input, Provenance, Role, SectionName,
 };
@@ -224,9 +225,9 @@ fn observe<D: DeserializeOwned>(
     paths: &Inventory,
     sources: &mut HashMap<String, Vec<String>>,
     roots: &[String],
-    exports: bool,
+    mode: compiler::Mode,
     inventory: Option<&str>,
-) -> Result<(Scan, D), String> {
+) -> Result<(Scan, D), CollectorFailure> {
     let page_inputs =
         page_loads::page_inputs(snapshot, &paths.pages, request.resolver.assembly.as_ref());
     let scope = compiler::Scope {
@@ -241,7 +242,7 @@ fn observe<D: DeserializeOwned>(
         scan,
         inputs,
         declarations,
-    } = compiler::run(request, scope, exports, inventory)?;
+    } = compiler::run(request, scope, mode, inventory)?;
     verify(snapshot, sources, inputs)?;
     let declarations =
         serde_json::from_value(serde_json::to_value(declarations).map_err(|e| e.to_string())?)
@@ -252,9 +253,9 @@ fn observe<D: DeserializeOwned>(
 pub(crate) fn gather<D: DeserializeOwned>(
     request: &TypeScriptRequest,
     provenance: Provenance,
-    exports: bool,
+    mode: compiler::Mode,
     inventory: Option<&str>,
-) -> Result<Collected<D>, String> {
+) -> Result<Collected<D>, CollectorFailure> {
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let roots: Vec<_> = request
         .scope
@@ -270,11 +271,11 @@ pub(crate) fn gather<D: DeserializeOwned>(
         &paths,
         &mut sources,
         &roots,
-        exports,
+        mode,
         inventory,
     )?;
     if !sources.contains_key(&request.resolver.tsconfig) || scan.files.is_empty() {
-        return Err("missing TypeScript project evidence".to_owned());
+        return Err("missing TypeScript project evidence".to_owned().into());
     }
     let namespace = &request.scope.namespace;
     let mut plan = Plan::default();
@@ -284,7 +285,7 @@ pub(crate) fn gather<D: DeserializeOwned>(
     for file in scan.files {
         let path = &file.path;
         if !roots.iter().any(|root| within(root, path)) || paths.excluded.contains(path) {
-            return Err(format!("invalid TypeScript source: {path}"));
+            return Err(format!("invalid TypeScript source: {path}").into());
         }
         let lines = sources
             .get(path)
@@ -320,8 +321,7 @@ pub(crate) fn gather<D: DeserializeOwned>(
     for gap in scan.gaps {
         positioned(gap, namespace, &sources, &mut plan)?;
     }
-    paths.code.extend(scan.installed_sources);
-    unselected(paths.code, &mut plan);
+    unselected(&paths.code, &scan.installed_sources, &mut plan);
     for reason in &snapshot.problems {
         plan.problem(reason);
     }
@@ -381,8 +381,14 @@ pub(crate) fn gather<D: DeserializeOwned>(
     })
 }
 
-fn unselected(code: BTreeSet<String>, plan: &mut Plan) {
-    for path in code {
+fn unselected(code: &BTreeSet<String>, installed: &BTreeSet<String>, plan: &mut Plan) {
+    for path in code.union(installed) {
+        if installed.contains(path) {
+            plan.problem(&format!(
+                "Installed TypeScript input under the scan roots is outside project modules: {path}"
+            ));
+            continue;
+        }
         let kind = match path.rsplit_once('.').map(|(_, suffix)| suffix) {
             Some("vue") => Some("Vue single-file components"),
             Some("svelte") => Some("Svelte components"),

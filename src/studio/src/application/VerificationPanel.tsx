@@ -331,9 +331,8 @@ export function VerificationPanel({
         <section aria-label="Findings" hidden={!shown("findings")}>
           <h3>Proven violations</h3>
           {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map((row, rowIndex) => {
-            const activate = () => onActivateRelationship({
-              consumer: row.source_component, provider: row.target_component, finding: row,
-            });
+            const snapshot = head.snapshot;
+            const activate = snapshot ? () => onActivateRelationship({ snapshot, finding: row }) : null;
             const findingKey = `${row.id ?? "finding"}:${rowIndex}`;
             return <li key={findingKey} data-rule={row.rule}>
               <details onToggle={event => {
@@ -359,7 +358,7 @@ export function VerificationPanel({
               </details>
               {row.source_component ? <Target name={row.source_component} element={row.source_element} onGo={id => go(id, true)} /> : null}
               {row.target_component ? <> → <Target name={row.target_component} element={row.target_element} onGo={id => go(id, true)} /></> : null}
-              {row.source_element && row.target_element ? <button type="button"
+              {activate && row.source_element && row.target_element ? <button type="button"
                 aria-label={`Highlight dependency ${row.source_component ?? row.source_element} to ${row.target_component ?? row.target_element}`}
                 onClick={activate}
                 onKeyDown={event => {

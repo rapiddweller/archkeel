@@ -11,10 +11,10 @@ import pytest
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_filters import require_component, require_rule, require_window_cursor
+from archkeel.explorer_pages import ANSWER_BYTES, fit_page
 from archkeel.explorer_queries import populate, query
+from archkeel.explorer_records import has_table
 from archkeel.explorer_rule_causes import with_causes
-from archkeel.explorer_verdict import ANSWER_BYTES
-from archkeel.explorer_verification import _shrink_to_budget
 from archkeel.explorer_window_guidance import PAGE_GUIDANCE, guided
 
 MODULES = 60
@@ -52,6 +52,28 @@ def test_search_page_stays_within_the_answer_bound_and_pages_everything(tmp_path
         if not cursor:
             break
     assert len(found) == MODULES
+
+
+def test_snapshot_table_requires_a_table_not_an_index() -> None:
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE element(id TEXT)")
+        db.execute("CREATE INDEX frame ON element(id)")
+        assert has_table(db, "element")
+        assert not has_table(db, "frame")
+
+
+def test_search_accepts_http_and_mcp_limits_and_rejects_malformed_arguments(tmp_path: Path) -> None:
+    snapshot = _snapshot(tmp_path)
+    args = {"text": "module_"}
+    page = query(snapshot, tmp_path, "search", args | {"limit": 1})
+    assert len(page["items"]) == 1
+    assert query(snapshot, tmp_path, "search", args | {"limit": "1"}) == page
+    for limit in (True, "١", "0", "201", " 1"):
+        with pytest.raises(ValueError, match="invalid limit"):
+            query(snapshot, tmp_path, "search", args | {"limit": limit})
+    for cursor in (None, "x" * 4097):
+        with pytest.raises(ValueError, match="invalid cursor"):
+            query(snapshot, tmp_path, "search", args | {"cursor": cursor})
 
 
 def test_unknown_component_and_rule_are_refused_not_answered_empty() -> None:
@@ -135,13 +157,17 @@ def test_rule_cause_is_named_from_the_frame() -> None:
 
 
 def test_budget_page_takes_the_most_items_that_fit() -> None:
+    rendered: list[int] = []
+
     def render(shown: int) -> dict[str, object]:
+        rendered.append(shown)
         return {"items": ["x" * 1000] * shown}
 
-    page = _shrink_to_budget(render, 200)
+    page = fit_page(render, 200)
+    assert len(rendered) == len(set(rendered))
     assert len(json.dumps(page).encode()) <= ANSWER_BYTES
     assert len(json.dumps(render(len(page["items"]) + 1)).encode()) > ANSWER_BYTES
-    assert _shrink_to_budget(render, 0) == {"items": []}
+    assert fit_page(render, 0) == {"items": []}
 
 
 def test_an_approved_window_is_approved_with_no_draft_and_holds_no_rule() -> None:

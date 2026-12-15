@@ -245,7 +245,7 @@ def test_byte_budget_probes_do_not_repeat_source_lookups(tmp_path: Path) -> None
     from test_explorer_verdict import _rows, _synthetic
     from test_explorer_verification import _verification_payload, _with_verification_frame
 
-    from archkeel.explorer_verdict import ANSWER_BYTES
+    from archkeel.explorer_pages import ANSWER_BYTES
     from archkeel.explorer_verification import read_verification
 
     scan = _synthetic(tmp_path, _rows(tmp_path))

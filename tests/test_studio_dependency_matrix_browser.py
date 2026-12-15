@@ -129,17 +129,26 @@ def test_matrix_scales_imports_without_internal_counts(tmp_path: Path) -> None:
         colors = page.evaluate(f"[...{cells}].map(cell => getComputedStyle(cell).backgroundColor)")
         assert len(set(colors)) == 3
         assert "49" in page.evaluate("document.querySelector('.matrix-scale').innerText")
-        page.evaluate(f"[...{cells}].find(b => b.title.startsWith('flat-1 →')).focus()")
+        page.send("Page.bringToFront")
+        focused = f"[...{cells}].find(b => b.title.startsWith('flat-1 →'))"
+        page.evaluate(f"{focused}.focus()")
+        assert page.evaluate(f"document.activeElement === {focused}")
         page.wait(
             "document.querySelector('.matrix-detail').innerText.includes('flat-1 → flat-0')",
             timeout=5,
         )
         assert "49 imports" in page.evaluate("document.querySelector('.matrix-detail').innerText")
-        # Pointer exit must not discard a keyboard selection.
-        page.evaluate(
-            "document.activeElement.dispatchEvent(new PointerEvent('pointerout', {bubbles:true}))"
+        # A pointer preview must return to the focused cell when the pointer leaves.
+        point = page.evaluate(
+            f"(() => {{ const b = [...{cells}].find(b => b.title.startsWith('flat-2 →'));"
+            "const r = b.getBoundingClientRect(); return {x:r.x+r.width/2, y:r.y+r.height/2}; })()"
         )
-        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-        assert "49 imports" in page.evaluate("document.querySelector('.matrix-detail').innerText")
+        page.send("Input.dispatchMouseEvent", type="mouseMoved", **point)
+        detail = "document.querySelector('.matrix-detail').innerText"
+        page.wait(f"{detail}.includes('flat-2 → flat-0')", timeout=5)
+        page.send("Input.dispatchMouseEvent", type="mouseMoved", x=1, y=1)
+        page.wait(f"{detail}.includes('flat-1 → flat-0')", timeout=5)
+        assert page.evaluate(f"document.activeElement === {focused}")
+        assert "49 imports" in page.evaluate(detail)
         page.evaluate("document.activeElement.blur()")
-        page.wait("!document.querySelector('.matrix-detail').innerText.includes('49 imports')")
+        page.wait(f"!{detail}.includes('49 imports')", timeout=5)

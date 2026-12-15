@@ -145,7 +145,7 @@ fn parse_payload(
     }
 }
 
-fn resolve_without_toml(
+pub(super) fn resolve_without_toml(
     root: &Root,
     base_dir: &str,
     contract_scan: Option<&DeclaredScan>,
@@ -241,6 +241,7 @@ pub(crate) fn code_index_sources(
     root: &Root,
     config: &mut Config,
     part_dir: &str,
+    project_dirs: &std::collections::BTreeSet<String>,
     producer: &mut crate::producer::Plan,
 ) -> Result<Vec<String>, Refusal> {
     let typescript = match config.profile {
@@ -265,6 +266,15 @@ pub(crate) fn code_index_sources(
             } else {
                 archkeel_python_collector::is_test_source(file)
             }
+        })
+        // Expand only the nearest project. Keep the explicit production roots intact.
+        .filter(|file| {
+            std::path::Path::new(file)
+                .ancestors()
+                .skip(1)
+                .filter_map(std::path::Path::to_str)
+                .find(|dir| project_dirs.contains(*dir))
+                .is_none_or(|owner| owner == part_dir)
         })
         .filter(|file| !root.absent(file))
         .map(str::to_owned)

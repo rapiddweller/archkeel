@@ -7,33 +7,34 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections import OrderedDict
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Mapping
 from heapq import nsmallest
 from pathlib import Path
-from threading import Lock
 from typing import Any, cast
 
-from .cli.core_topology import TargetHolds
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_filters import FindingFilter, FindingGroup, require_component, require_window_cursor
+from .explorer_filters import (
+    FindingFilter,
+    FindingGroup,
+    number_arg,
+    require_component,
+    require_window_cursor,
+    text_arg,
+)
 from .explorer_finding import cursor_scope, located_finding, parse_cursor, with_source_references
-from .explorer_records import _records, record_object
-from .explorer_source import Row, _number, _text
+from .explorer_pages import ANSWER_BYTES, bounded, fit_page
+from .explorer_projections import SnapshotProjections
+from .explorer_records import _records, has_table, record_object
+from .explorer_source import Row
 from .explorer_verdict import (
-    ANSWER_BYTES,
     NO_VERDICT,
     Freshness,
-    bounded,
     finding_where,
-    has_table,
     snapshot_freshness,
     stored_verdict,
     untrusted_text,
 )
 from .explorer_verification_projection import (
-    read_target_holds,
     result_rows,
     result_slots,
     target_row,
@@ -41,52 +42,6 @@ from .explorer_verification_projection import (
 from .explorer_window_guidance import PAGE_GUIDANCE, class_page, guided, window_location_ids
 
 _BIG_ROW = ANSWER_BYTES // 4
-
-_Projection = tuple[Row | None, Row | None, TargetHolds | None]
-
-
-def _load_verification_projection(db: sqlite3.Connection) -> _Projection:
-    """Read the authoritative `verification` and `rule_rationales` sections of the stored frame."""
-    row = db.execute("SELECT document FROM frame").fetchone()
-    document = json.loads(row[0]) if row is not None else {}
-    if not isinstance(document, dict):
-        return None, None, None
-    published = document.get("verification")
-    stated = document.get("rule_rationales")
-    return (
-        published if isinstance(published, dict) else None,
-        stated if isinstance(stated, dict) else None,
-        read_target_holds(document),
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class VerificationProjectionCache:
-    """Cache immutable snapshot projections; the SQLite frame remains authoritative."""
-
-    max_entries: int = 4
-    _entries: OrderedDict[tuple[Path, int, int, int, int], _Projection] = field(
-        default_factory=OrderedDict
-    )
-    _lock: Lock = field(default_factory=Lock)
-
-    def get_or_load(self, path: Path, db: sqlite3.Connection) -> _Projection:
-        """Return the cached verification projection for `path`, loading from `frame` on miss."""
-        resolved = path.resolve()
-        stat = resolved.stat()
-        key = (resolved, stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)
-        with self._lock:
-            cached = self._entries.get(key)
-            if cached is not None:
-                self._entries.move_to_end(key)
-                return cached
-        loaded = _load_verification_projection(db)
-        with self._lock:
-            self._entries[key] = loaded
-            self._entries.move_to_end(key)
-            while len(self._entries) > self.max_entries:
-                self._entries.popitem(last=False)
-        return loaded
 
 
 def read_verification(
@@ -97,25 +52,20 @@ def read_verification(
     current: SnapshotIdentity | None,
     digests: Mapping[str, str] | None = None,
     *,
-    path: Path | None = None,
-    cache: VerificationProjectionCache | None = None,
+    projections: SnapshotProjections | None = None,
 ) -> Row:
     """The `verification` key of the stored frame, paged by row. Nothing is counted or decided here.
 
     `kind` is `current` only when the inputs of the snapshot match the tree now; any other
     snapshot is `historical`. A snapshot without the key (a Discovery) says `discovery`, no verdict.
     """
-    published, stated, holds = (
-        cache.get_or_load(path, db)
-        if cache is not None and path is not None
-        else _load_verification_projection(db)
-    )
+    published, stated, holds = (projections or SnapshotProjections()).verification(db)
     freshness = snapshot_freshness(db, root, current, digests)
     if published is None:
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
-    row_text, _, part_text = (_text(args, "cursor", "0") or "0").partition(":")
+    row_text, _, part_text = (text_arg(args, "cursor", "0") or "0").partition(":")
     start, offset = int(row_text), int(part_text or 0)
-    limit = _number(args, "limit", 25, 200)
+    limit = number_arg(args, "limit", 25, 200)
     if args.get("gap_order") == "located_first" and isinstance(gaps := published.get("gaps"), list):
         published = published | {
             "gaps": sorted(gaps, key=lambda gap: not record_object(gap).get("locations"))
@@ -285,9 +235,9 @@ def read_windows(
     digests: Mapping[str, str] | None = None,
 ) -> Row:
     """Serve one byte-bounded page of published windows with only page-referenced locations."""
-    component = _text(args, "component", "")
-    cursor = _text(args, "cursor", "")
-    limit = _number(args, "limit", 50, 200)
+    component = text_arg(args, "component", "")
+    cursor = text_arg(args, "cursor", "")
+    limit = number_arg(args, "limit", 50, 200)
     require_component(db, component)
     require_window_cursor(cursor)
     draft = args.get("draft_own_state") is True
@@ -305,7 +255,7 @@ def read_windows(
     freshness = snapshot_freshness(db, root, current, digests)
     if draft:
         render, remaining = class_page(document, component, cursor, result | freshness)
-        return bounded(_shrink_to_budget(render, min(limit, remaining)))
+        return bounded(fit_page(render, min(limit, remaining)))
     total = 0
     matches: list[tuple[str, Row]] = []
     for rule, windows in record_object(document.get("windows", {})).items():
@@ -315,7 +265,7 @@ def read_windows(
                 assignment.get("kind") == "assigned" and assignment.get("component_id") == component
             ):
                 total += 1
-                key = json.dumps([rule, _text(window, "id")], separators=(",", ":"))
+                key = json.dumps([rule, text_arg(window, "id")], separators=(",", ":"))
                 if key > cursor:
                     matches.append((key, {"rule": rule, "window": window}))
     candidates = nsmallest(limit, matches, key=lambda item: item[0])
@@ -357,19 +307,7 @@ def read_windows(
             | freshness
         )
 
-    return _shrink_to_budget(build_page, len(candidates))
-
-
-def _shrink_to_budget(render: Callable[[int], Row], start_shown: int) -> Row:
-    """Render the most items that fit within `ANSWER_BYTES`; halving left half the page unused."""
-    low, high = min(1, start_shown), start_shown
-    while low < high:
-        middle = (low + high + 1) // 2
-        if len(json.dumps(render(middle)).encode()) <= ANSWER_BYTES:
-            low = middle
-        else:
-            high = middle - 1
-    return render(low)
+    return fit_page(build_page, len(candidates))
 
 
 def grouped_findings(
@@ -383,18 +321,18 @@ def grouped_findings(
     """Group canonical findings by `(consumer, provider, cause)` with bounded sample IDs."""
     if stored_verdict(db) is None:
         raise ValueError(NO_VERDICT)
-    group_by = _text(args, FindingFilter.GROUP_BY, "")
+    group_by = text_arg(args, FindingFilter.GROUP_BY, "")
     if group_by != FindingGroup.PAIR_CAUSE:
         raise ValueError("invalid group_by: expected '' or 'pair_cause'")
     condition, params = finding_where(args)
-    limit, cursor = _number(args, "limit", 25, 100), _text(args, "cursor", "")
+    limit, cursor = number_arg(args, "limit", 25, 100), text_arg(args, "cursor", "")
     scope = cursor_scope(
         snap,
-        _text(args, "rule", ""),
-        _text(args, "component", ""),
-        _text(args, "consumer", ""),
-        _text(args, "provider", ""),
-        _text(args, "cause", ""),
+        text_arg(args, "rule", ""),
+        text_arg(args, "component", ""),
+        text_arg(args, "consumer", ""),
+        text_arg(args, "provider", ""),
+        text_arg(args, "cause", ""),
         group_by,
     )
     groups = db.execute(
@@ -456,7 +394,7 @@ def grouped_findings(
             "next_cursor": f"{scope}:{offset + shown}" if cut and shown else None,
         }
 
-    return bounded(_shrink_to_budget(render_page, len(page_groups)))
+    return bounded(fit_page(render_page, len(page_groups)))
 
 
 def scoped_gaps(

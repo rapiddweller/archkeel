@@ -17,7 +17,6 @@ use archkeel_facts::{GapFact, Record, Section};
 use archkeel_model::Settings;
 use archkeel_store::Ingested;
 use serde::Serialize;
-use serde_json::Value;
 
 use super::frame_parts::{collection_gaps, Collect, CollectionGap, Location, COMPLETED, ENGINE};
 use super::{Answered, Phases, RunMode};
@@ -238,7 +237,11 @@ pub(crate) struct Discovered {
 }
 
 /// Publish validated collector records without creating a model or invoking eval.
-pub(crate) fn discovered(scans: &[(String, Scanned)], system: bool) -> Result<Answered, String> {
+pub(crate) fn discovered(
+    scans: &[(String, Scanned)],
+    system: bool,
+    failures: Vec<archkeel_collect::ProjectFailure>,
+) -> Result<Answered, String> {
     let mut frame = Discovered {
         protocol: "archkeel-core-frame-2",
         engine: ENGINE,
@@ -246,7 +249,7 @@ pub(crate) fn discovered(scans: &[(String, Scanned)], system: bool) -> Result<An
         outcome: super::frame_parts::COMPLETED,
         coverage: Vec::new(),
         explorer: Vec::new(),
-        collection_gaps: Vec::new(),
+        collection_gaps: failures.into_iter().map(CollectionGap::project).collect(),
         locations: BTreeMap::new(),
         connectors: Vec::new(),
     };
@@ -290,12 +293,8 @@ pub(crate) fn discovered(scans: &[(String, Scanned)], system: bool) -> Result<An
         phases.collect += scanned.collected;
         phases.validate += scanned.validated;
     }
-    let Value::Object(frame) = serde_json::to_value(frame).map_err(|error| error.to_string())?
-    else {
-        return Err("Discovery did not produce a frame object".to_owned());
-    };
     Ok(Answered {
-        frame,
+        frame: super::Frame::Discovery(Box::new(frame)),
         names_a_gap: false,
         timings: Some(phases),
         timings_asked: false,

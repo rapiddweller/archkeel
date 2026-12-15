@@ -307,7 +307,7 @@ fn write_response<E: From<String>>(
 
 #[derive(::serde::Serialize)]
 struct Response<'a> {
-    frame: &'a serde_json::Map<String, serde_json::Value>,
+    frame: &'a dual_run::Frame,
 }
 
 #[cfg(test)]

@@ -137,21 +137,13 @@ export function finishScope(
   if (!scope) {
     return failScope(state, request, "The map does not publish the requested scope chain.");
   }
-  return {
-    ...state, target, scope, response, view: state.requestedView, status: "ready",
-    selection: state.after ?? (state.preserveSelection ? state.selection : null),
-    interfaceId: state.preserveSelection && state.after === null ? state.interfaceId : null,
-    edge: state.preserveSelection && state.after === null ? state.edge : null,
-    bundle: state.preserveSelection && state.after === null ? state.bundle : null,
-    relationshipContext: state.preserveSelection && state.after === null ? state.relationshipContext : null,
-    entity: state.preserveSelection && state.after === null ? state.entity : null,
-    error: null,
-    after: null, reveal: null, back: null, revealError: null, preserveSelection: false,
-  };
+  return readyScopeState(state, request, target, scope, response);
 }
 
 // A new choice replaces the selection and drops everything that belonged to the previous one.
 export function choose(state: ScopeState, selection: StudioItem | null, patch: Partial<ScopeState> = {}): ScopeState {
+  const focus = patch.relationshipContext?.focus;
+  if (focus && focus.snapshot !== state.response?.snapshot) return state;
   return {
     ...state, selection, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
     ...(state.status === "loading" && !state.preserveSelection ? { after: selection } : {}),
@@ -197,6 +189,8 @@ export function readyScopeState(
 ): ScopeState {
   if (previous.request !== request) return previous;
   const keep = previous.preserveSelection && previous.after === null;
+  const focus = previous.relationshipContext?.focus;
+  const keepRelationship = keep && (!focus || focus.snapshot === (response ?? previous.response)?.snapshot);
   return {
     ...previous,
     target: owner,
@@ -208,7 +202,7 @@ export function readyScopeState(
     interfaceId: keep ? previous.interfaceId : null,
     edge: keep ? previous.edge : null,
     bundle: keep ? previous.bundle : null,
-    relationshipContext: keep ? previous.relationshipContext : null,
+    relationshipContext: keepRelationship ? previous.relationshipContext : null,
     entity: keep ? previous.entity : null,
     error: null,
     after: null,

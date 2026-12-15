@@ -57,11 +57,15 @@ def test_studio_dispatches_and_shows_explorer_help(
 
 
 def test_explorer_does_not_draft_a_contract(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    release_core: Path,
 ) -> None:
-    monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "unused")
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path.parent / "cache"))
     assert core_only.run(["explore", "--root", str(tmp_path), "--json"]) == 2
-    assert "archkeel explore --discovery" in capsys.readouterr().out
+    assert "Git work tree with a commit" in capsys.readouterr().out
     assert not list(tmp_path.iterdir())
 
 
@@ -96,7 +100,7 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
     root = tmp_path / "project"
     root.mkdir()
     (root / "archkeel.toml").write_text("")
-    (root / "architecture-contract.json").write_text("{}")
+    (root / ".archkeel.json").write_text("{}")
     (root / "app.py").write_text("value = 1\n")
     commit_tree(root)
     binary = tmp_path / "core"
@@ -111,7 +115,7 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
             "scope": "complete",
             "collection_gaps": [],
             "verification": {"findings": [], "unknown": []},
-            "self_test": {"collect": {"contract_files": {"architecture-contract.json": {}}}},
+            "self_test": {"collect": {"contract_files": {".archkeel.json": {}}}},
             "topology": {
                 "version": 1,
                 "complete": True,

@@ -27,13 +27,14 @@ mod inputs;
 mod names;
 mod parse;
 mod requirement;
-pub use crate::requirement::{scripts, Script, ScriptTable};
+pub use crate::requirement::{python_source, scripts, Script, ScriptTable};
 
 mod claims;
 pub use crate::claims::check;
 
 mod source;
 
+use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Reply};
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
@@ -84,8 +85,9 @@ pub fn typed_reply_with_navigation(
     build: &Build<'_>,
     navigation: bool,
     excluded: &[String],
-) -> Result<(Reply, archkeel_facts::envelope::CollectionState), String> {
-    let mut prepared = Prepared::of(request)?;
+    manifest: Option<&str>,
+) -> Result<(Reply, archkeel_facts::envelope::CollectionState), CollectorFailure> {
+    let mut prepared = Prepared::at(request, manifest).map_err(CollectorFailure::Project)?;
     prepared.navigation = navigation;
     prepared.excluded = excluded.to_vec();
     let survey = survey::survey(&prepared)?;
@@ -111,7 +113,10 @@ pub fn typed_reply_with_navigation(
 
 /// Refuse a scan when its selected target changes while the collector reads the snapshot.
 fn verify(prepared: &Prepared) -> Result<(), String> {
-    let again = Prepared::of(&prepared.request)?;
+    let again = Prepared::at(
+        &prepared.request,
+        prepared.discovery.then_some(&prepared.manifest),
+    )?;
     if again.interpreter != prepared.interpreter || again.source != prepared.source {
         return Err("the Python target changed during the scan".to_owned());
     }

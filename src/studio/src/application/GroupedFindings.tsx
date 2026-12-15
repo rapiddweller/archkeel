@@ -114,9 +114,7 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
         <li key={finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">
           <button type="button"
             aria-label={`Inspect finding ${finding.id ?? finding.rule}`}
-            onClick={() => onActivateFinding({
-              consumer: finding.source_component, provider: finding.target_component, finding,
-            })}>
+            onClick={() => onActivateFinding({ snapshot: page.snapshot, finding })}>
             <code>{finding.id ?? finding.rule}</code> · {finding.observed_binding ?? finding.source}
           </button>
           {finding.locations.map((loc, locIdx) => (

@@ -12,12 +12,12 @@ from pathlib import Path
 
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_atlas import read_atlas
 from .explorer_call_paths import code_projection, store_inventory
 from .explorer_compare import store_definition_digests
 from .explorer_elements import store_elements, store_symbols
 from .explorer_engineering import read_engineering_review
 from .explorer_files import store_files
+from .explorer_filters import number_arg, text_arg
 from .explorer_finding import dict_list, is_sha256_text
 from .explorer_hierarchy import ElementStatus, read_element_status
 from .explorer_map import (
@@ -30,6 +30,8 @@ from .explorer_map import (
     map_search,
     map_view,
 )
+from .explorer_pages import ANSWER_BYTES
+from .explorer_projections import ProjectionCache, SnapshotProjections
 from .explorer_proposals import proposals
 from .explorer_records import (
     ArtifactKind,
@@ -49,15 +51,12 @@ from .explorer_relation_publish import store_relations
 from .explorer_review import _relationship_review
 from .explorer_source import (
     _Direction,
-    _number,
     _relation_evidence,
     _source,
     _source_path,
-    _text,
     location_reference,
 )
 from .explorer_verdict import (
-    ANSWER_BYTES,
     VerdictRows,
     read_findings,
     read_rules,
@@ -67,7 +66,6 @@ from .explorer_verdict import (
     verify_snapshot,
 )
 from .explorer_verification import (
-    VerificationProjectionCache,
     grouped_findings,
     read_verification,
     read_windows,
@@ -228,7 +226,7 @@ def query(
     current: SnapshotIdentity | None = None,
     digests: Mapping[str, str] | None = None,
     map_pages: MapScopePages | None = None,
-    verification_cache: VerificationProjectionCache | None = None,
+    verification_cache: ProjectionCache | None = None,
 ) -> Row:
     """Serve one bounded operation against an immutable published database.
 
@@ -244,6 +242,12 @@ def query(
             op = _Operation(operation)
         except ValueError:
             raise ValueError("unknown operation") from None
+        if op in (_Operation.ENGINEERING_REVIEW, _Operation.ATLAS, _Operation.VERIFICATION):
+            projections = (
+                verification_cache.for_snapshot(path)
+                if verification_cache
+                else SnapshotProjections()
+            )
         if op is _Operation.ENGINEERING_REVIEW:
             return read_engineering_review(
                 db,
@@ -254,16 +258,19 @@ def query(
                 digests,
                 kind=artifact["kind"],
                 coverage=json.loads(coverage) if coverage else {},
+                pages=projections.engineering,
             )
         if op is _Operation.ATLAS:
             if is_target:
                 return {"snapshot": path.stem, "status": "not_available", "reason": "no scan"}
             return {
                 "snapshot": path.stem,
-                **read_atlas(
+                **projections.engineering.atlas(
                     db,
                     json.loads(coverage),
-                    (verification_cache or VerificationProjectionCache()).get_or_load(path, db)[0],
+                    projections.verification(db)[0]
+                    if artifact["kind"] is ArtifactKind.VERIFICATION
+                    else None,
                 ),
             }
         if op is _Operation.RELATIONSHIP_REVIEW:
@@ -279,11 +286,11 @@ def query(
             )
         if is_target and (op in _ANSWERS or op in {_Operation.WINDOWS, _Operation.VERIFICATION}):
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
-        if op is _Operation.FINDINGS and _text(args, "group_by", ""):
+        if op is _Operation.FINDINGS and text_arg(args, "group_by", ""):
             return grouped_findings(db, root, args, path.stem, current, digests)
         if op is _Operation.VERIFICATION:
             return read_verification(
-                db, root, args, path.stem, current, digests, path=path, cache=verification_cache
+                db, root, args, path.stem, current, digests, projections=projections
             )
         if op in _ANSWERS:
             return _ANSWERS[op](db, root, args, path.stem, current, digests)
@@ -296,13 +303,13 @@ def query(
             if is_target:
                 target_overview(db, args, result)
         if op is _Operation.CONTAINING_MODULE:
-            return result | {"module": containing_module(db, _text(args, "parent"))}
+            return result | {"module": containing_module(db, text_arg(args, "parent"))}
         if op is _Operation.WINDOWS:
             return read_windows(db, root, args, result, current, digests)
         if op is _Operation.MAP:
-            parent = _text(args, "parent", "system")
-            view = _text(args, "view", "components")
-            focus = _text(args, "focus", "")
+            parent = text_arg(args, "parent", "system")
+            view = text_arg(args, "view", "components")
+            focus = text_arg(args, "focus", "")
             stored = None
             if (parent, view, focus) == SYSTEM_SCOPE:
                 stored = read_system_map(db)
@@ -311,8 +318,8 @@ def query(
                 path.stem,
                 parent,
                 view,
-                _text(args, "cursor", ""),
-                _number(args, "limit", 50, 200),
+                text_arg(args, "cursor", ""),
+                number_arg(args, "limit", 50, 200),
                 focus,
                 map_pages,
                 stored,
@@ -347,23 +354,23 @@ def query(
         if op is _Operation.RELATIONS and "aggregate" in args:
             aggregate = aggregate_relations(
                 db,
-                _text(args, "aggregate"),
-                _text(args, "cursor", ""),
-                _number(args, "limit", 50, 200),
+                text_arg(args, "aggregate"),
+                text_arg(args, "cursor", ""),
+                number_arg(args, "limit", 50, 200),
             )
             if is_target:
                 aggregate.update(total=None, count=None)
             return result | aggregate
         if op in {_Operation.OVERVIEW, _Operation.CHILDREN}:
-            where, params = "parent=?", [_text(args, "parent", "system")]
+            where, params = "parent=?", [text_arg(args, "parent", "system")]
         elif op is _Operation.SEARCH:
             if "id" in args:
-                where, params = "id=?", [_text(args, "id")]
+                where, params = "id=?", [text_arg(args, "id")]
             else:
-                where, params = map_search(db, _text(args, "text"), _text(args, "parent", ""))
+                where, params = map_search(db, text_arg(args, "text"), text_arg(args, "parent", ""))
         elif op is _Operation.RELATIONS:
-            direction = _text(args, "direction", "both")
-            elem = _text(args, "element")
+            direction = text_arg(args, "direction", "both")
+            elem = text_arg(args, "element")
             element_status = read_element_status(db, elem)
             result["element_status"] = element_status.value
             if args.get("scope") == "unlinked_calls":
@@ -383,16 +390,32 @@ def query(
                     params = [elem]
             if "kind" in args:
                 where += " AND kind=?"
-                params.append(_text(args, "kind"))
+                params.append(text_arg(args, "kind"))
         else:
             raise ValueError("unknown operation")
         table = "relation" if op is _Operation.RELATIONS else "element"
-        limit = _number(args, "limit", 50, 200)
-        cursor = _text(args, "cursor", "")
-        rows = db.execute(
-            f"SELECT id,body FROM {table} WHERE {where} AND id>? ORDER BY id LIMIT ?",
-            (*params, cursor, limit + 1),
-        ).fetchall()
+        limit = number_arg(args, "limit", 50, 200)
+        cursor = text_arg(args, "cursor", "")
+        if op is _Operation.SEARCH and "id" not in args:
+            # Keep the existing element ID cursor. Recover its rank from this snapshot
+            # so a page cut by the byte limit can resume across the exact-match boundary.
+            term = text_arg(args, "text")
+            rows = db.execute(
+                "WITH ranked AS NOT MATERIALIZED ("
+                "SELECT id,body,CASE WHEN name=? OR json_extract(body,'$.display_name')=? "
+                "THEN 0 WHEN lower(name)=lower(?) OR "
+                "lower(json_extract(body,'$.display_name'))=lower(?) THEN 1 ELSE 2 END "
+                "AS priority FROM element WHERE "
+                f"{where}) SELECT id,body FROM ranked "
+                "WHERE (priority,id) > (coalesce((SELECT priority FROM ranked WHERE id=?),0),?) "
+                "ORDER BY priority,id LIMIT ?",
+                (term, term, term, term, *params, cursor, cursor, limit + 1),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                f"SELECT id,body FROM {table} WHERE {where} AND id>? ORDER BY id LIMIT ?",
+                (*params, cursor, limit + 1),
+            ).fetchall()
         items = [json.loads(r[1]) for r in rows[:limit]]
         if op is _Operation.RELATIONS:
             for item in items:

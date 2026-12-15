@@ -1,5 +1,5 @@
 import { decodeHotspots, decodeQuestions, type HotspotView } from "./studio-api-engineering.js";
-export type { HotspotPage, HotspotRow, HotspotView, ReviewQuestion } from "./studio-api-engineering.js";
+export type { HotspotPage, HotspotView, ReviewQuestion } from "./studio-api-engineering.js";
 import type {
   MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem,
 } from "../model/studio-model.js";
@@ -8,7 +8,7 @@ import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
 import {
-  isCheckedStep, isCount, isCoverage, isEdge, isEvidenceSite, isIdentity, isItem, isRecord,
+  type AtlasMetric, isAtlasMetric, isCheckedStep, isCount, isCoverage, isEdge, isEvidenceSite, isIdentity, isItem, isRecord,
   isStringList, optionalString, optionalStrings,
 } from "./studio-api-records.js";
 import { decodeCanonicalFindingsPage, decodeGroupedFindingsPage } from "./studio-api-review.js";
@@ -40,12 +40,7 @@ async function request(
 
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
 
-export type AtlasMetric = NonNullable<StudioItem["import_targets"]>;
-function optionalMetric(value: unknown): value is AtlasMetric | undefined {
-  return value === undefined || (isRecord(value) && isCount(value.count) && typeof value.lower_bound === "boolean" &&
-    (value.level === "normal" || value.level === "warning" || value.level === "high" ||
-      value.level === "critical" || value.level === "unknown"));
-}
+export type { AtlasMetric } from "./studio-api-records.js";
 
 export interface AtlasComponent {
   declared_interfaces?: AtlasMetric;
@@ -73,11 +68,13 @@ function isAtlas(data: unknown, snapshot: string): data is AtlasData {
     Array.isArray(data.components) && data.components.every(c => isRecord(c) &&
       typeof c.id === "string" && typeof c.label === "string" && (c.part === null || typeof c.part === "string") &&
       (c.layer === null || typeof c.layer === "string") &&
-      optionalMetric(c.declared_interfaces) && isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
+      (c.declared_interfaces === undefined || isAtlasMetric(c.declared_interfaces)) &&
+      isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
     Array.isArray(data.modules) && data.modules.every(m => isRecord(m) &&
       typeof m.id === "string" && typeof m.path === "string" && typeof m.parent === "string" &&
       (m.part === null || typeof m.part === "string") && (m.physical_lines === null || isCount(m.physical_lines)) &&
-      optionalMetric(m.import_targets) && isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
+      (m.import_targets === undefined || isAtlasMetric(m.import_targets)) &&
+      isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
       m.window_lines.every(isCount) && m.window_lines.length === m.window_violations) &&
     Array.isArray(data.currents) && data.currents.every(r => isRecord(r) &&
       typeof r.source === "string" && typeof r.target === "string" && isCount(r.count) &&

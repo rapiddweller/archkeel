@@ -5,9 +5,10 @@
 
 from dataclasses import dataclass
 
+from .explorer_filters import number_arg, text_arg
 from .explorer_finding import cursor_scope, parse_cursor
-from .explorer_source import Row, _number, _text
-from .explorer_verdict import bounded
+from .explorer_pages import bounded
+from .explorer_source import Row
 
 _TOOLS = {
     "Architecture": ("engineering_review", "relationship_review", "findings"),
@@ -257,17 +258,17 @@ def question_ids(kind: str) -> list[str]:
 
 def read_catalog(args: Row, snapshot: str) -> Row:
     """Page the review guide. The snapshot binds subsequent evidence requests."""
-    if _text(args, "component", "") or _text(args, "rule", ""):
+    if text_arg(args, "component", "") or text_arg(args, "rule", ""):
         raise ValueError("catalog takes question or principle filters")
-    question = _text(args, "question", "")
-    principle = _text(args, "principle", "")
+    question = text_arg(args, "question", "")
+    principle = text_arg(args, "principle", "")
     if principle and not any(principle in row.principles for row in _QUESTIONS):
         raise ValueError(f"unknown engineering principle: {principle}")
     source = (_question(question),) if question else _QUESTIONS
     rows = [row for row in source if not principle or principle in row.principles]
     scope = cursor_scope(snapshot, "catalog", question, principle)
-    start = parse_cursor(_text(args, "cursor", ""), scope, len(rows), "catalog")
-    end = start + _number(args, "limit", 8, 25)
+    start = parse_cursor(text_arg(args, "cursor", ""), scope, len(rows), "catalog")
+    end = start + number_arg(args, "limit", 8, 25)
     return bounded(
         {
             "snapshot": snapshot,

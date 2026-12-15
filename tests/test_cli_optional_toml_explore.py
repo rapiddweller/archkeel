@@ -259,13 +259,14 @@ def test_explore_discovery_without_toml_delegates_admission_to_core(
     limit = 1 << 20
     cargo = b'[package]\nname = "app"\nversion = "0.1.0"\n#'
     for size, reason in [
-        (limit, "ambiguous project layout"),
+        (limit, None),
         (limit + 1, "Cargo.toml is too large"),
     ]:
         ambig = tmp_path / str(size)
         (ambig / "src" / "app").mkdir(parents=True)
         (ambig / "pyproject.toml").write_text('[project]\nname = "app"\n', encoding="utf-8")
         (ambig / "Cargo.toml").write_bytes(cargo.ljust(size))
+        (ambig / "src/lib.rs").write_text("pub fn hello() {}")
         (ambig / "src" / "app" / "__init__.py").touch()
         _commit(ambig)
         code, doc, _, observed = _run_explore_once(
@@ -275,30 +276,38 @@ def test_explore_discovery_without_toml_delegates_admission_to_core(
             monkeypatch,
             capsys,
         )
+        if reason is None:
+            assert code == 0 and observed["overview"], doc
+            continue
         assert code == 2, doc
         assert reason in str(doc["refusal"])
         assert not observed
 
 
-def test_studio_dot_opens_target_mode_for_container_root_and_verification_for_root_scan(
+def test_studio_dot_opens_discovery_for_container_root_and_verification_for_root_scan(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # 1. Container/multi-part root without root scan (scan.exclude only) opens Target mode.
+    # 1. Container/multi-part root without root scan (scan.exclude only) discovers both projects.
     container = tmp_path / "container"
     _write_multipart_repo_without_toml(container)
     monkeypatch.chdir(container)
-    code_target, doc_target, err_target, observed_target = _run_explore_once(
-        ["studio", "."],
+    code, doc, _, observed = _run_explore_once(
+        ["studio", "."], release_core, tmp_path, monkeypatch, capsys
+    )
+    assert code == 0, doc
+    overview = observed["overview"]
+    assert isinstance(overview, dict) and overview["artifact"]["kind"] == "discovery"
+    code_target, doc_target, _, observed_target = _run_explore_once(
+        ["studio", "--target", "."],
         release_core,
         tmp_path,
         monkeypatch,
         capsys,
     )
     assert code_target == 0, doc_target
-    assert "Target mode" in err_target
     overview_target = observed_target["overview"]
     assert isinstance(overview_target, dict) and overview_target["artifact"]["kind"] == "target"
 
@@ -327,6 +336,8 @@ def test_contractless_refusals_do_not_claim_discovery_needs_config(
 ) -> None:
     empty = tmp_path / "contractless"
     empty.mkdir()
+    (empty / "README.md").touch()
+    _commit(empty)
     monkeypatch.chdir(empty)
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
 
@@ -334,7 +345,7 @@ def test_contractless_refusals_do_not_claim_discovery_needs_config(
     doc_studio = json.loads(capsys.readouterr().out)
     assert code_studio == 2, doc_studio
     message = str(doc_studio["refusal"]["message"])
-    assert "archkeel explore --discovery" in message
+    assert "no deterministic single-language project" in message
     assert "Discovery needs a scan configuration" not in message
     assert "use --config" not in message
 
@@ -459,3 +470,24 @@ def test_init_dart_pubspec_rejects_malformed_names(tmp_path: Path, pubspec: str)
     (pkg / "lib" / "main.dart").write_text("void main() {}\n", encoding="utf-8")
     with pytest.raises(NothingToDraft, match="no pubspec name"):
         init_areas._dart_layout(pkg, pkg)
+
+
+def test_studio_discovers_a_typescript_project_without_writing(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "plugin"
+    (root / "src").mkdir(parents=True)
+    (root / "tsconfig.json").write_text('{"include":["src"]}', encoding="utf-8")
+    (root / "src" / "app.ts").write_text("export const value = 1;", encoding="utf-8")
+    _commit(root)
+    code, doc, _, observed = _run_explore_once(
+        ["studio", str(root)], release_core, tmp_path, monkeypatch, capsys
+    )
+    assert code == 0, doc
+    overview = observed["overview"]
+    assert isinstance(overview, dict) and overview["artifact"]["kind"] == "discovery"
+    assert not (root / "archkeel.toml").exists()
+    assert not (root / ".archkeel.json").exists()

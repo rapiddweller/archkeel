@@ -155,10 +155,10 @@ fn discover(
     })?;
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
-    let scanned = prepared
+    let result = prepared
         .collect(clock, request.explorer || request.code_index)
         .map_err(crate::refusal::Error::Refused)?;
-    dual_run::discovered(&[(String::new(), scanned)], false).map_err(Into::into)
+    dual_run::discovered(&result.scans, result.scoped, result.failures).map_err(Into::into)
 }
 
 /// The frame of the scan of one configuration.

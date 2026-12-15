@@ -128,7 +128,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut parsed.modules,
         (&scope.selected, &scope.foreign, &scope.linked),
         naming,
-        uncertain.then_some(crate::inputs::PYPROJECT),
+        uncertain.then_some(prepared.manifest.as_str()),
     );
     let (module_names, directories) = module_uses::module_names(&parsed.modules);
     let mut namespace_packages: Vec<String> = directories
@@ -138,7 +138,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     namespace_packages.sort();
     let mut outside = outside::inspect(&mut snapshot, (roots, &scope.selected), excluded_paths);
     let settings = &request.resolver;
-    let lazy_314 = crate::requirement::lazy_annotations(&mut snapshot, settings, minor.number());
+    let lazy_314 = crate::requirement::lazy_annotations(
+        &mut snapshot,
+        settings,
+        minor.number(),
+        &prepared.manifest,
+    );
     let modules = &parsed.modules;
     let binders: Vec<Binders> = modules
         .iter()

@@ -15,10 +15,10 @@ fn a_failed_verification_has_no_current_verdict_in_its_frame() {
         RunMode::Verification,
     )
     .unwrap();
-    assert_eq!(failed.frame["mode"], "verification");
-    assert_eq!(failed.frame["outcome"], "failed");
-    assert!(failed.frame.get("status").is_none());
-    assert!(failed.frame.get("contract_digest").is_none());
+    assert_eq!(failed.frame.json()["mode"], "verification");
+    assert_eq!(failed.frame.json()["outcome"], "failed");
+    assert!(failed.frame.json().get("status").is_none());
+    assert!(failed.frame.json().get("contract_digest").is_none());
 }
 
 #[test]

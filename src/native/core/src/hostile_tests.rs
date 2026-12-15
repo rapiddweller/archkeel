@@ -30,8 +30,7 @@ fn request(reply: &[u8]) -> Value {
 }
 
 fn frame(value: &Value) -> Value {
-    answer(value.to_string().as_bytes())
-        .map_or(Value::Null, |answered| Value::Object(answered.frame))
+    answer(value.to_string().as_bytes()).map_or(Value::Null, |answered| answered.frame.json())
 }
 
 /// Item 4: the request has no field for a status or a verdict; the status comes from the report.

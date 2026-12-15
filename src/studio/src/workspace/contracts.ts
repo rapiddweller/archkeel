@@ -46,6 +46,10 @@ export interface RelationshipContext {
   readonly scopeId?: string | null;
 }
 
+export type RelationshipSelection =
+  | { consumer: string; provider: string; finding?: never }
+  | NonNullable<RelationshipContext["focus"]>;
+
 export interface InterfaceAccessScope {
   provider: string;
   consumer: string | null;
@@ -173,11 +177,7 @@ export interface Workspace {
   selectInterface(id: string | null): void;
   selectEdge(edge: MapEdge | null): void;
   selectBundle(bundle: EdgeBundle | null): void;
-  selectRelationship(input: {
-    consumer: string | null;
-    provider: string | null;
-    finding?: ReviewFinding;
-  }): void;
+  selectRelationship(input: RelationshipSelection): void;
   selectEntity(entity: DeclaredEntity | null): void;
   retry(): void;
   retryTree(): void;

@@ -109,7 +109,13 @@ def test_atlas_keeps_declared_layers(tmp_path: Path) -> None:
     assert [c["layer"] for c in query(path, tmp_path, "atlas", {})["components"]] == ["core", "ui"]
 
 
-def test_empty_discovery(tmp_path: Path) -> None:
+def test_empty_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def reject_frame_read(*args: object) -> None:
+        pytest.fail("Discovery has no verification frame to decode")
+
+    monkeypatch.setattr(
+        "archkeel.explorer_projections._load_verification_projection", reject_frame_read
+    )
     path = publish(tmp_path, topology([], 0), verified=False)
     result = query(path, tmp_path, "atlas", {})
     assert result["partial_scope"]

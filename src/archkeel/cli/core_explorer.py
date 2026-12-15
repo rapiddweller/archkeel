@@ -40,6 +40,23 @@ from .core_json import as_object, as_text
 from .core_target import enrich_topology_from_contract, publish_target, read_contract
 
 
+def _project_gaps(rows: object) -> list[str] | None:
+    """Bound the shared coverage summary. The snapshot retains every diagnostic."""
+    if not isinstance(rows, list):
+        return None
+    # Report skipped projects first, then collection failures from any producer.
+    reasons = [
+        gap["reason"]
+        for kind in ("project_gap", "collection_gap")
+        for gap in rows
+        if isinstance(gap, dict) and gap.get("kind") == kind and isinstance(gap.get("reason"), str)
+    ]
+    shown = [reason[:300] for reason in reasons[:5]]
+    if len(reasons) > 5:
+        shown.append(f"{len(reasons) - 5} more project or collection gaps")
+    return shown or None
+
+
 def _publish(
     path: Path,
     project: ProjectRoot,
@@ -52,7 +69,7 @@ def _publish(
     code_index: bool = False,
     system: bool = False,
 ) -> None:
-    _, frame = scan(project)
+    frame = scan(project)[1]
     if observed:
         if not isinstance(frame, Mapping):
             raise CoreError("the core did not give a Discovery frame")
@@ -67,6 +84,7 @@ def _publish(
             "connectors": document.get("connectors", []),
             "coverage": document.get("coverage"),
             "collection_gaps": document.get("collection_gaps"),
+            "gaps": _project_gaps(document.get("collection_gaps")),
             "observed_only": True,
             "code_index": code_index,
             "verdict": None,

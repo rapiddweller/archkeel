@@ -14,9 +14,10 @@ from pathlib import Path
 
 from . import explorer_map_relations as map_rel
 from .explorer.snapshot.store import SnapshotIdentity
+from .explorer_filters import number_arg, text_arg
 from .explorer_finding import cursor_scope, parse_cursor, present_finding, str_list
 from .explorer_ownership import component_catalog
-from .explorer_records import ArtifactKind
+from .explorer_records import ArtifactKind, has_table
 from .explorer_review_budget import (
     AccessConformanceIndex,
     build_access_conformance_index,
@@ -36,8 +37,7 @@ from .explorer_review_sites import (
     _interface_evidence,
     _written_accesses,
 )
-from .explorer_source import Row, _Direction, _number, _text
-from .explorer_verdict import has_table
+from .explorer_source import Row, _Direction
 from .explorer_verification import scoped_gaps
 
 _CANDIDATE_SITE_KEYS = ("relation_id", "binding", "symbol", "condition", "evidence_id", "locations")
@@ -377,7 +377,7 @@ def _bool_arg(args: Row, name: str) -> bool:
 
 
 def _selector(args: Row, role: str) -> str:
-    value = _text(args, role, "")
+    value = text_arg(args, role, "")
     prefix = "component:"
     if value == prefix or value.startswith(prefix + prefix):
         raise ValueError(f"unknown {role} in this snapshot")
@@ -396,19 +396,19 @@ def _relationship_review(
     coverage: Row | None,
 ) -> Row:
     consumer, provider = _selector(args, "consumer"), _selector(args, "provider")
-    component, raw_direction = _selector(args, "component"), _text(args, "direction", "")
+    component, raw_direction = _selector(args, "component"), text_arg(args, "direction", "")
     try:
         direction = _Direction(raw_direction) if raw_direction else None
     except ValueError:
         raise ValueError("invalid direction: expected '', 'both', 'in', or 'out'") from None
-    scope_only, cursor = _bool_arg(args, "scope_only"), _text(args, "cursor", "")
-    interface_operation = _text(args, "interface_operation", "")
+    scope_only, cursor = _bool_arg(args, "scope_only"), text_arg(args, "cursor", "")
+    interface_operation = text_arg(args, "interface_operation", "")
     if interface_operation and (
         not provider
         or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*", interface_operation)
     ):
         raise ValueError("interface_operation requires provider and interface.operation")
-    limit = _number(args, "limit", 50, 200)
+    limit = number_arg(args, "limit", 50, 200)
     compact = _bool_arg(args, "compact")
     imports_only = _bool_arg(args, "imports_only")
     selection = _ReviewScope(

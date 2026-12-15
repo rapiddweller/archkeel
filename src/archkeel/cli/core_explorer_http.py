@@ -18,9 +18,9 @@ from archkeel.explorer_activity import activity
 from archkeel.explorer_agent import create_story
 from archkeel.explorer_comparison import compare_verification
 from archkeel.explorer_map import MapScopePages
+from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import query
 from archkeel.explorer_stories import list_stories, read_story
-from archkeel.explorer_verification import VerificationProjectionCache
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
 from .core_explorer_identity import FingerprintResult, unpack_fingerprint
@@ -52,11 +52,8 @@ _OPERATIONS = frozenset(
 ) | {_COMPARISON}
 # These reads compare the snapshot with the tree: a stale answer is never served as current.
 _FINGERPRINTED = frozenset(
-    (
-        "verdict verify findings unknowns rules windows proposals verification "
-        "review engineering_review"
-    ).split()
-)
+    "verdict verify findings unknowns rules windows proposals verification review".split()
+) | {"engineering_review"}
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -80,7 +77,7 @@ class _ExplorerState:
         self._snapshot_lock = Lock()
         self.snapshot = path
         self.map_pages = MapScopePages()
-        self.verification_cache = VerificationProjectionCache()
+        self.verification_cache = ProjectionCache()
         self.root = root
         self.confirm = confirm
         self.fingerprint = fingerprint
@@ -464,8 +461,10 @@ class _Browse(BaseHTTPRequestHandler):
                     "run_at": run.at if run else None,
                     "has_previous": len(runs) >= 2,
                 }
-            elif operation in _FINGERPRINTED:
-                current, digests = unpack_fingerprint(state.fingerprint)
+            elif operation in _FINGERPRINTED or operation == "atlas":
+                current, digests = unpack_fingerprint(
+                    state.fingerprint if operation in _FINGERPRINTED else None
+                )
                 query_op = "relationship_review" if operation == "review" else operation
                 result = query(
                     state.snapshot,
@@ -474,6 +473,7 @@ class _Browse(BaseHTTPRequestHandler):
                     arguments,
                     current=current,
                     digests=digests,
+                    verification_cache=state.verification_cache,
                 )
             elif operation == "map":
                 path, map_pages = state.map_current()

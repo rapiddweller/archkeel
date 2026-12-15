@@ -12,6 +12,7 @@ from enum import Enum, StrEnum
 from .cli.core_words import readable
 from .explorer_call_paths import connector_calls
 from .explorer_elements import LocationReference, metric_hint
+from .explorer_filters import number_arg, text_arg
 from .explorer_records import (
     OPEN_MODULE,
     ImportResolution,
@@ -25,7 +26,7 @@ from .explorer_records import (
     record_object,
     source_call_records,
 )
-from .explorer_source import Row, _number, _text
+from .explorer_source import Row
 
 
 class _Section(Enum):
@@ -76,7 +77,7 @@ def store_relations(
     locations = record_object(topology.get("locations", {}))
     parts = topology.get("system_part_ids")
     if parts is None and (system_parts := list(_records(topology.get("system_parts")))):
-        parts = [_text(part, "id") for part in system_parts]
+        parts = [text_arg(part, "id") for part in system_parts]
     sections: tuple[tuple[_Section, RelationKind, _Domain | None, Iterable[Row]], ...] = (
         (_Section.CALL, RelationKind.CALL, None, (row for group in calls for row in group)),
         (
@@ -171,7 +172,10 @@ def store_relations(
             key = record_key("relation:" + section.value, str(identity))
             refs = [
                 dict(
-                    loc, reference=reference(_text(loc, "path"), _number(loc, "line", 1, 2**31 - 1))
+                    loc,
+                    reference=reference(
+                        text_arg(loc, "path"), number_arg(loc, "line", 1, 2**31 - 1)
+                    ),
                 )
                 for loc in _records(row.get("evidence"))
             ]
@@ -217,7 +221,7 @@ def store_relations(
             continue
         scope = inventory.get("part")
         for file in _records(inventory.get("files")):
-            key = record_key("module", _text(file, "module"), scope)
+            key = record_key("module", text_arg(file, "module"), scope)
             hint = metric_hint(
                 len(targets.get(key, ())),
                 warning=15,
@@ -227,5 +231,5 @@ def store_relations(
             connection.execute(
                 "UPDATE element SET body=json_set(body,'$.import_targets',json(?)) "
                 "WHERE id=? AND json_extract(body,'$.path')=?",
-                (json.dumps(hint), key, _text(file, "path")),
+                (json.dumps(hint), key, text_arg(file, "path")),
             )

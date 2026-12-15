@@ -21,8 +21,8 @@ from .cli.impact_scope import prepare_code_index, stage_local_lock
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from .explorer_call_paths import ChangedLines, continued_definitions, paths
 from .explorer_compare import compare
+from .explorer_filters import text_arg
 from .explorer_records import _records, record_object
-from .explorer_source import _text
 
 Row = dict[str, object]
 _RENAMED = "renamed"
@@ -67,7 +67,7 @@ def _binding_changes(
 
 
 def _origin(origins: Mapping[str, SourcePath], location: Row) -> Row:
-    source = origins.get(_text(location, "path"))
+    source = origins.get(text_arg(location, "path"))
     if source is None:
         raise ValueError("the combined scan has no source provenance")
     return location | {"repository": str(source.repository), "path": source.path}
@@ -355,7 +355,7 @@ class _CodeAnalysis:
                         item = _qualified(origins, item)
                     symbol = record_object(item["symbol"])
                     if symbol.get("is_test") is True:
-                        tests.add(_text(symbol, "id"))
+                        tests.add(text_arg(symbol, "id"))
                     rows.append({"side": side, **item})
                 sides[side] = {
                     "revision": revision,

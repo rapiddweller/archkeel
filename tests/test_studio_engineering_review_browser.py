@@ -6,6 +6,7 @@
 from pathlib import Path
 
 import pytest
+from explorer_support import Browser
 from studio_dataset import open_studio, publish, studio, topology
 from test_explorer_verdict import Scan
 from test_explorer_verdict import broken as broken
@@ -78,17 +79,7 @@ def test_cycle_question_keeps_the_finding_through_to_the_inspector(broken: Scan)
         rule = "document.querySelector('.review-rules [data-verdict=FAIL]')"
         page.wait(f"{rule} !== null", 8)
         assert "COMPONENT-NO-CYCLES" in page.evaluate(f"{rule}.parentElement.innerText")
-        group = "document.querySelector('.review-focus .verification-grouped-head [aria-expanded]')"
-        page.wait(f"{group} !== null", 8)
-        page.evaluate(f"{group}.click()")
-        detail = "document.querySelector('.review-focus .verification-canonical-item button')"
-        page.wait(f"{detail} !== null", 8)
-        identity = page.evaluate(f"{detail}.querySelector('code').textContent")
-        page.evaluate(f"{detail}.click()")
-        focus = """document.querySelector('[aria-label="Selected finding"]')"""
-        page.wait(f"{focus} !== null", 8)
-        shown = page.evaluate(f"{focus}.innerText")
-        assert "COMPONENT-NO-CYCLES" in shown and identity in shown
+        assert "COMPONENT-NO-CYCLES" in _inspect_first_finding(page, ".review-focus")
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -154,3 +145,51 @@ def test_hotspot_handoff_preserves_the_snapshot_and_dependency_direction(tmp_pat
             "[data-consumer=flat-1][data-provider=flat-0]') !== null",
             timeout=10,
         )
+
+
+@pytest.mark.usefixtures("studio_assets")
+@pytest.mark.parametrize("failure", ["error", "pending"])
+def test_hotspot_selection_uses_the_finding_page_when_verification_is_unavailable(
+    broken: Scan, failure: str
+) -> None:
+    with studio(broken.root, broken.snapshot) as (page, url):
+        response = (
+            "Promise.resolve(new Response('Check failed', {status: 400}))"
+            if failure == "error"
+            else "new Promise(() => {})"
+        )
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source=f"""{{
+              const request = window.fetch;
+              window.fetch = (...args) => {{
+                if (String(args[0]).includes('/verification?')) {{
+                  window.verificationRequested = true;
+                  return {response};
+                }}
+                return request(...args);
+              }};
+            }}""",
+        )
+        open_studio(page, url)
+        page.wait("!!window.verificationRequested", 5)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        action = "document.querySelector('.hotspot-actions .review-primary')"
+        page.wait(f"{action} !== null", 8)
+        page.evaluate(f"{action}.click()")
+        _inspect_first_finding(page, ".review-rule-detail")
+
+
+def _inspect_first_finding(page: Browser, container: str) -> str:
+    group = f"document.querySelector('{container} .verification-grouped-head [aria-expanded]')"
+    page.wait(f"{group} !== null", 8)
+    page.evaluate(f"{group}.click()")
+    detail = f"document.querySelector('{container} .verification-canonical-item button')"
+    page.wait(f"{detail} !== null", 8)
+    identity = page.evaluate(f"{detail}.querySelector('code').textContent")
+    page.evaluate(f"{detail}.click()")
+    focus = """document.querySelector('[aria-label="Selected finding"]')"""
+    page.wait(f"{focus} !== null", 8)
+    shown = page.evaluate(f"{focus}.innerText")
+    assert isinstance(shown, str) and identity and identity in shown
+    return shown

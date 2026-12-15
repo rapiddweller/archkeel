@@ -1,12 +1,13 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Refuse a filter that no snapshot row can match, so an empty page means "none found"."""
+"""Validate Explorer arguments and reject unknown snapshot filters."""
 
 from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Mapping
 from enum import StrEnum
 
 
@@ -21,6 +22,24 @@ class FindingGroup(StrEnum):
     """Grouping shared by the summary and its exact detail filter."""
 
     PAIR_CAUSE = "pair_cause"
+
+
+def text_arg(args: Mapping[str, object], name: str, default: str | None = None) -> str:
+    """An omitted required argument and an explicit null are invalid."""
+    value = args.get(name, default)
+    if not isinstance(value, str) or len(value) > 4096:
+        raise ValueError(f"invalid {name}")
+    return value
+
+
+def number_arg(args: Mapping[str, object], name: str, default: int, maximum: int) -> int:
+    """Read an integer from MCP or its ASCII decimal form from HTTP."""
+    value = args.get(name, default)
+    if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 10:
+        value = int(value)
+    if type(value) is not int or not 1 <= value <= maximum:
+        raise ValueError(f"invalid {name}: expected 1..{maximum}")
+    return value
 
 
 def require_component(db: sqlite3.Connection, component: str) -> None:

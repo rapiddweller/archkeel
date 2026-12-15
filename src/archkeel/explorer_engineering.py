@@ -7,22 +7,25 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import NotRequired, TypedDict
+from threading import Lock
+from typing import NamedTuple, NotRequired, TypedDict, TypeGuard
 
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_atlas import AtlasReply, read_atlas
+from .explorer_atlas import AtlasProjection, AtlasReply, read_atlas
 from .explorer_catalog import question_ids, question_kinds, read_catalog
-from .explorer_filters import require_component, require_rule
+from .explorer_filters import number_arg, require_component, require_rule, text_arg
 from .explorer_finding import cursor_scope, dict_list, parse_cursor
 from .explorer_map_nodes import Metric
-from .explorer_records import ArtifactKind
-from .explorer_source import Row, _number, _text, indexed_location_reference
-from .explorer_verdict import bounded, finding_where, has_table, snapshot_freshness
-from .explorer_verification import _shrink_to_budget
+from .explorer_pages import bounded, fit_page
+from .explorer_records import ArtifactKind, has_table
+from .explorer_source import Row, indexed_location_reference
+from .explorer_verdict import finding_where, snapshot_freshness
 
 
 class EngineeringView(StrEnum):
@@ -70,6 +73,10 @@ class _Pair(TypedDict):
 
 
 _Item = _File | _Coupling | _Surface | _Pair
+
+
+def _is_file(item: _Item) -> TypeGuard[_File]:
+    return "line" in item
 
 
 def _sites(finding: Row) -> dict[str, int | None]:
@@ -125,13 +132,13 @@ def _files(
 
 
 def _measurements(
-    atlas: AtlasReply, view: EngineeringView, component: str, verified: bool
+    atlas: AtlasProjection, view: EngineeringView, component: str, verified: bool
 ) -> tuple[list[_Item], int | None]:
-    names = {c["id"]: c["id"].removeprefix("component:") for c in atlas["components"]}
+    names = {c["id"]: c["id"].removeprefix("component:") for c in atlas.data["components"]}
     items: list[_Item] = []
     missing = 0
     if view is EngineeringView.COUPLING:
-        for module in atlas["modules"]:
+        for module in atlas.data["modules"]:
             owner = names.get(module["parent"])
             if component and component != owner:
                 continue
@@ -148,7 +155,7 @@ def _measurements(
                 )
             )
     elif view is EngineeringView.SURFACE:
-        for node in atlas["components"]:
+        for node in atlas.data["components"]:
             name = names[node["id"]]
             if component and component != name:
                 continue
@@ -157,7 +164,7 @@ def _measurements(
                 continue
             items.append(_Surface(component=name, **interfaces))
     else:
-        for route in atlas["currents"]:
+        for route in atlas.data["currents"]:
             src, dst = names[route["source"]], names[route["target"]]
             if src == dst or (component and component not in (src, dst)):
                 continue
@@ -192,6 +199,78 @@ def _checks(
     return kinds, dict(counts)
 
 
+class _Selection(NamedTuple):
+    view: EngineeringView
+    rule: str
+    component: str
+    question: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Ranking:
+    items: Sequence[_Item]
+    unlocated: int | None = None
+    missing: int | None = None
+    counts: dict[str, int] | None = None
+
+
+def _rank(
+    db: sqlite3.Connection, atlas: AtlasProjection, selection: _Selection, verified: bool
+) -> _Ranking | str:
+    view, rule, component, question = selection
+    if view is EngineeringView.FINDINGS:
+        kinds, counts = _checks(db, question, rule)
+        if question and not kinds:
+            return "no related check for this question"
+        files, unlocated = _files(db, rule, component, kinds, question)
+        return _Ranking(files, unlocated=unlocated, counts=counts)
+    if (
+        view in {EngineeringView.DEPENDENCIES, EngineeringView.SURFACE}
+        and not atlas.data["components"]
+    ):
+        return "no component ownership"
+    measures, missing = _measurements(atlas, view, component, verified)
+    # Atlas returns ordered IDs, which keep ties stable between pages.
+    measures.sort(key=lambda item: -item["count"])
+    return _Ranking(measures, missing=missing)
+
+
+class EngineeringPages:
+    """Keep the Atlas and a bounded set of rankings for one pinned snapshot."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._atlas: AtlasProjection | None = None
+        self._rankings: OrderedDict[_Selection, _Ranking] = OrderedDict()
+
+    def _projection(self, db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
+        # Called under the session's projection lock. No database connection is retained.
+        if self._atlas is None:
+            self._atlas = read_atlas(db, coverage)
+        return self._atlas
+
+    def atlas(self, db: sqlite3.Connection, coverage: Row, published: Row | None) -> AtlasReply:
+        """Serve the Atlas operation from the same measurements used for review."""
+        with self._lock:
+            atlas = self._projection(db, coverage)
+        return atlas.reply(published)
+
+    def _ranking(
+        self, db: sqlite3.Connection, coverage: Row, selection: _Selection, verified: bool
+    ) -> tuple[AtlasProjection, _Ranking | str]:
+        with self._lock:
+            atlas = self._projection(db, coverage)
+            if selection in self._rankings:
+                self._rankings.move_to_end(selection)
+                return atlas, self._rankings[selection]
+            result = _rank(db, atlas, selection, verified)
+            if isinstance(result, _Ranking):
+                self._rankings[selection] = result
+                if len(self._rankings) > 4:
+                    self._rankings.popitem(last=False)
+            return atlas, result
+
+
 def read_engineering_review(
     db: sqlite3.Connection,
     root: Path,
@@ -202,84 +281,67 @@ def read_engineering_review(
     *,
     kind: ArtifactKind,
     coverage: Row,
+    pages: EngineeringPages | None = None,
 ) -> Row:
     """Return one ordered page. Cursors bind to the scan, unit and active filters."""
-    if (expected := _text(args, "snapshot", "")) and expected != snapshot:
+    if (expected := text_arg(args, "snapshot", "")) and expected != snapshot:
         raise ValueError("engineering review snapshot changed")
-    view = EngineeringView(_text(args, "view", EngineeringView.FINDINGS))
+    view = EngineeringView(text_arg(args, "view", EngineeringView.FINDINGS))
     if view is EngineeringView.CATALOG:
         catalog = read_catalog(args, snapshot)
-        if catalog["items"] and (selected := _text(args, "question", "")):
+        if catalog["items"] and (selected := text_arg(args, "question", "")):
             catalog["check_status_counts"] = _checks(db, selected, "")[1]
         return catalog
-    if _text(args, "principle", ""):
+    if text_arg(args, "principle", ""):
         raise ValueError("principle requires the catalog view")
     unavailable: Row = {"snapshot": snapshot, "status": "not_available"}
     if kind is ArtifactKind.TARGET:
         return unavailable | {"reason": "no scan"}
     verified = kind is ArtifactKind.VERIFICATION
-    rule = _text(args, "rule", "")
-    component = _text(args, "component", "")
-    question = _text(args, "question", "")
-    limit = _number(args, "limit", 8, 25)
-    cursor = _text(args, "cursor", "")
+    rule = text_arg(args, "rule", "")
+    component = text_arg(args, "component", "")
+    question = text_arg(args, "question", "")
+    limit = number_arg(args, "limit", 8, 25)
+    cursor = text_arg(args, "cursor", "")
     require_component(db, component)
-    unlocated = missing = None
-    items: Sequence[_Item]
-    files: list[_File] = []
-    # The published totals are not needed here. Avoid loading the full verification document.
-    atlas = read_atlas(db, coverage, None)
     if view is EngineeringView.FINDINGS:
         if not verified:
             return unavailable | {"reason": "no verification"}
         require_rule(db, rule)
-        kinds, counts = _checks(db, question, rule)
-        if question and not kinds:
-            return unavailable | {"reason": "no related check for this question"}
-        files, unlocated = _files(db, rule, component, kinds, question)
-        items = files
-    else:
-        if rule or question:
-            raise ValueError("rule and question filters require the findings view")
-        if (
-            view in {EngineeringView.DEPENDENCIES, EngineeringView.SURFACE}
-            and not atlas["components"]
-        ):
-            return unavailable | {"reason": "no component ownership"}
-        measures, missing = _measurements(atlas, view, component, verified)
-        # Atlas returns ordered IDs, which keep ties stable between pages.
-        items = sorted(measures, key=lambda item: -item["count"])
-    total = len(items)
-    scope = cursor_scope(snapshot, "engineering_review", view, rule, component, question)
+    elif rule or question:
+        raise ValueError("rule and question filters require the findings view")
+    selection = _Selection(view, rule, component, question)
+    atlas, ranking = (pages or EngineeringPages())._ranking(db, coverage, selection, verified)
+    if isinstance(ranking, str):
+        return unavailable | {"reason": ranking}
+    total = len(ranking.items)
+    # Pinned clients can open a replacement under the same file name.
+    identity = tuple(db.execute("SELECT revision,source,contract FROM snapshot").fetchone())
+    scope = cursor_scope(snapshot, "engineering_review", identity, *selection)
     start = parse_cursor(cursor, scope, total, "engineering review")
-    page = items[start : start + limit]
-    if files:
-        # A file shared across system parts cannot identify one module.
-        unique: dict[str, str | None] = {}
-        for module in atlas["modules"]:
-            path = module["path"]
-            unique[path] = None if path in unique else module["id"]
-        for item in files[start : start + limit]:
-            if owner := unique.get(item["path"]):
-                item["module"] = owner
-            if item["line"] is not None:
-                item["source_reference"] = indexed_location_reference(
-                    db, item["path"], item["line"]
-                )
+    # Keep mutable replies and source lookups confined to this page.
+    page = deepcopy(ranking.items[start : start + limit])
+    for item in page:
+        if not _is_file(item):
+            continue
+        if owner := atlas.unique_modules.get(item["path"]):
+            item["module"] = owner
+        if item["line"] is not None:
+            item["source_reference"] = indexed_location_reference(db, item["path"], item["line"])
     metadata: Row = {
         "snapshot": snapshot,
         "view": view,
         "verified": verified,
-        "partial_scope": atlas["partial_scope"],
-        "capped_evidence": atlas["capped_evidence"],
+        "partial_scope": atlas.data["partial_scope"],
+        "capped_evidence": atlas.data["capped_evidence"],
         "freshness": snapshot_freshness(db, root, current, digests)["freshness"],
-        "unlocated": unlocated,
-        "unavailable": missing,
+        "unlocated": ranking.unlocated,
+        "unavailable": ranking.missing,
         "total": total,
     }
 
-    if view is EngineeringView.FINDINGS:
-        metadata["check_status_counts"] = counts
+    if ranking.counts is not None:
+        metadata["check_status_counts"] = ranking.counts.copy()
 
     def render(shown: int) -> Row:
         end = start + shown
@@ -289,4 +351,4 @@ def read_engineering_review(
             "next_cursor": f"{scope}:{end}" if end < total else None,
         }
 
-    return bounded(_shrink_to_budget(render, len(page)))
+    return bounded(fit_page(render, len(page)))

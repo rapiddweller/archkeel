@@ -52,7 +52,7 @@ impl EvaluatedScan {
         let mut timings = self.timings;
         timings.render += PhaseClock::elapsed(clock, started);
         Ok(Answered {
-            frame,
+            frame: super::Frame::Document(frame),
             names_a_gap: self.names_a_gap,
             timings: Some(timings),
             timings_asked: false,

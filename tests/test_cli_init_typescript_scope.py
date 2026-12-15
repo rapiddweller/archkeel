@@ -47,3 +47,85 @@ def test_discovery_uses_compiler_roots_inherited_from_a_package(
         "shared/api.ts",
         "src/api.ts",
     }
+
+
+def test_oversized_runtime_keeps_the_import_gap_and_a_proven_violation(
+    tmp_path: Path, release_core: Path
+) -> None:
+    for name, local, expected in [
+        ("external", "", "UNKNOWN"),
+        ("both", 'import "../b/b.js";', "FAIL"),
+    ]:
+        result = _validate(
+            tmp_path / name,
+            release_core,
+            {
+                "tsconfig.json": '{"compilerOptions":{"module":"Node16"},"include":["src"]}',
+                "src/a/a.ts": f'import {{ x }} from "pkg"; export const y = x; {local}',
+                "node_modules/pkg/package.json": '{"types":"index.d.ts","main":"index.js"}',
+                "node_modules/pkg/index.d.ts": "export declare const x: number;",
+                "node_modules/pkg/index.js": " " * (4 * 1024 * 1024 + 1),
+            },
+        )
+        frame = result["frame"]
+        assert frame["rules"]["REQUIRES"][1] == expected, frame["rules"]
+        gap = next(g for g in frame["collection_gaps"] if "size limit" in g["reason"])
+        assert "node_modules/pkg/index.js" in gap["reason"]
+        assert frame["locations"][gap["evidence"][0]]["path"] == "src/a/a.ts"
+
+
+def test_discovery_finds_nested_projects_once(tmp_path: Path, release_core: Path) -> None:
+    for name, body in {
+        "apps/frontend/tsconfig.json": '{"include":["src"]}',
+        "apps/frontend/src/main.ts": "export const x = 1;",
+        "service/pyproject.toml": '[project]\nname="svc"\n',
+        "service/src/svc/__init__.py": "x = 1",
+        "engine/Cargo.toml": '[workspace]\nmembers=["worker"]\nresolver="2"\n',
+        "engine/worker/Cargo.toml": '[package]\nname="worker"\nversion="0.1.0"\nedition="2021"\n',
+        "engine/worker/src/lib.rs": "pub fn run() {}",
+        "node_modules/vendor/tsconfig.json": "invalid",
+    }.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    frame = discover(tmp_path, release_core)
+    parts = frame["explorer"]
+    assert len(parts) == 3
+    assert sum(len(part["files"]) for part in parts) == 4
+    assert {row["path"] for part in parts for row in part["files"]} == {
+        "apps/frontend/src/main.ts",
+        "service/src/svc/__init__.py",
+        "engine/worker/Cargo.toml",
+        "engine/worker/src/lib.rs",
+    }
+    assert len({part["part"] for part in parts}) == 3
+    assert "verification" not in frame
+    assert not list(tmp_path.rglob("archkeel.toml"))
+
+
+def test_nested_discovery_rejects_duplicate_sources_and_respects_override(
+    tmp_path: Path, release_core: Path
+) -> None:
+    for case in ("nested", "overlap", "configured"):
+        root = tmp_path / case
+        (root / "app/src").mkdir(parents=True)
+        (root / "app/src/index.ts").write_text("export const x = 1;")
+        (root / "app/tsconfig.json").write_text('{"include":["src"]}')
+        if case == "nested":
+            assert discover(root, release_core)["explorer"][0]["part"] == "app"
+            continue
+        (root / "tsconfig.json").write_text('{"include":["**/*.ts"]}')
+        if case == "overlap":
+            frame = discover(root, release_core)
+            assert len(frame["explorer"]) == 1
+            (gap,) = [g for g in frame["collection_gaps"] if g["kind"] == "project_gap"]
+            assert gap["part"] == "app"
+            assert "overlapping projects" in gap["reason"] and "app/src/index.ts" in gap["reason"]
+            continue
+        frame = discover(
+            root,
+            release_core,
+            '[scan]\nlanguage="typescript"\nnamespace="app"\nroots=["app/src"]\ntsconfig="tsconfig.json"\n',
+        )
+        assert len(frame["explorer"]) == 1
+        assert not frame["explorer"][0]["part"]

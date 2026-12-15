@@ -24,8 +24,8 @@ from test_explorer_verdict import Scan, _scan
 
 from archkeel import explorer_mcp
 from archkeel.cli import core_explorer_http
+from archkeel.explorer_pages import ANSWER_BYTES
 from archkeel.explorer_queries import populate
-from archkeel.explorer_verdict import ANSWER_BYTES
 
 MODULES = 300
 

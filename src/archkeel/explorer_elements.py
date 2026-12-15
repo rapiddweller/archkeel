@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from json import dumps
 
+from .explorer_filters import number_arg, text_arg
 from .explorer_map_nodes import Metric, MetricLevel
 from .explorer_records import (
     _records,
@@ -18,7 +19,7 @@ from .explorer_records import (
     record_object,
     strings,
 )
-from .explorer_source import Row, _number, _text
+from .explorer_source import Row
 from .explorer_symbols import _symbol_rows
 
 _AddElement = Callable[[str, str, str, str, Row], None]
@@ -56,10 +57,10 @@ def _line_counts(topology: Row) -> dict[str, int]:
 def store_elements(topology: Row, element: _AddElement, reference: LocationReference) -> None:
     """Project topology elements into the snapshot."""
     parts = list(_records(topology.get("system_parts")))
-    part_ids = {_text(part, "id") for part in parts}
+    part_ids = {text_arg(part, "id") for part in parts}
     modules = list(_records(topology["modules"]))
     components = list(_records(topology["components"]))
-    parents = {_text(row, "id"): row["parent"] for row in components}
+    parents = {text_arg(row, "id"): row["parent"] for row in components}
     component_parts: dict[str, set[str]] = {}
     component_languages: dict[str, set[str]] = {}
     unknown_languages: set[str] = set()
@@ -82,7 +83,7 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
                 unknown_languages.add(owner)
             owner = parents.get(owner)
     for part in parts:
-        key = _text(part, "id")
+        key = text_arg(part, "id")
         files = [module for module in modules if module.get("part") == key]
         langs = sorted(
             {lang for module in files if isinstance(lang := module.get("language"), str)}
@@ -90,7 +91,7 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
         unknown = not files or any(not module.get("language") for module in files)
         element(
             record_key("part", key),
-            _text(part, "title"),
+            text_arg(part, "title"),
             "part",
             "system",
             dict(
@@ -104,9 +105,9 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
     for node in record_object(topology.get("documents") or {}).values():
         doc = record_object(node)
         count = sum(1 for _ in _records(doc.get("provides")))
-        interfaces[_text(doc, "id")] = metric_hint(count, warning=5, critical=10)
+        interfaces[text_arg(doc, "id")] = metric_hint(count, warning=5, critical=10)
     for row in components:
-        key = _text(row, "id")
+        key = text_arg(row, "id")
         owners = component_parts.get(key, set())
         part = row.get("part")
         if "part" not in row and len(owners) == 1 and key not in unknown_parts:
@@ -118,7 +119,7 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
         langs = sorted(component_languages.get(key, set()))
         element(
             record_key("component", key),
-            _text(row, "name"),
+            text_arg(row, "name"),
             "component",
             parent or "system",
             dict(
@@ -144,13 +145,13 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
     module_keys: set[str] = set()
     for row in modules:
         owner = endpoint("component", row["component"])
-        key = record_key("module", _text(row, "name"), row.get("part"))
+        key = record_key("module", text_arg(row, "name"), row.get("part"))
         element(
             key,
-            _text(row, "name"),
+            text_arg(row, "name"),
             "module",
             owner or "system",
-            dict(row, component=owner, **file_fields(_text(row, "path"))),
+            dict(row, component=owner, **file_fields(text_arg(row, "path"))),
         )
         module_keys.add(key)
     for part in _records(topology.get("explorer")):
@@ -159,7 +160,7 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
             raise ValueError("invalid Explorer part")
         observed: set[str] = set()
         for file in _records(part.get("files")):
-            module_name = _text(file, "module")
+            module_name = text_arg(file, "module")
             if scope is not None and module_name in observed:
                 raise ValueError(f"repeated module {module_name} in part {scope}")
             observed.add(module_name)
@@ -172,7 +173,7 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
                     "system",
                     {
                         "path": file["path"],
-                        **file_fields(_text(file, "path")),
+                        **file_fields(text_arg(file, "path")),
                         "language": part.get("language"),
                         "ownership": "unknown",
                         "part": scope,
@@ -254,8 +255,8 @@ def store_symbols(
             name = row.get("qualified_name")
             if not isinstance(name, str) or not row.get("module"):
                 continue
-            key = record_key("definition", _text(row, "id"), scope)
-            domain, parent = _text(row, "parent_domain"), _text(row, "parent")
+            key = record_key("definition", text_arg(row, "id"), scope)
+            domain, parent = text_arg(row, "parent_domain"), text_arg(row, "parent")
             owner = (
                 module_endpoint(db, parent, scope, row.get("module_file"))
                 if domain == "module"
@@ -267,14 +268,16 @@ def store_symbols(
                     loc = record_object(locations[evidence_id])
                     loc.update(
                         evidence_id=evidence_id,
-                        reference=reference(_text(loc, "path"), _number(loc, "line", 1, 2**31 - 1)),
+                        reference=reference(
+                            text_arg(loc, "path"), number_arg(loc, "line", 1, 2**31 - 1)
+                        ),
                     )
                     evidence.append(loc)
             anchor = evidence[0]["reference"] if evidence else None
             element(
                 key,
                 name,
-                _text(row, "kind"),
+                text_arg(row, "kind"),
                 owner or "system",
                 _field_sources(record_object(row["body"]), files, locations, counts, reference)
                 | {

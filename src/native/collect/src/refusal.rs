@@ -19,6 +19,14 @@ pub struct Refusal {
 }
 
 impl Refusal {
+    pub(crate) fn project(reason: impl Into<String>) -> Self {
+        Self {
+            kind: RefusalKind::Project,
+            part: "collector",
+            reason: reason.into(),
+        }
+    }
+
     /// The scan cannot use its contract.
     pub fn contract(reason: impl Into<String>) -> Self {
         Self {
@@ -34,6 +42,8 @@ impl Refusal {
 pub enum RefusalKind {
     /// The input uses a feature that this binary does not support.
     Unsupported,
+    /// An independent project producer failed before submitting any facts.
+    Project,
     /// The scan cannot proceed with its contract input.
     Contract,
     /// The parse of the input exceeds the work limit.
@@ -44,7 +54,7 @@ impl std::fmt::Display for Refusal {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.kind {
             RefusalKind::ParseWork => write!(out, "{REFUSED}: {}", self.reason),
-            RefusalKind::Unsupported | RefusalKind::Contract => write!(
+            RefusalKind::Project | RefusalKind::Unsupported | RefusalKind::Contract => write!(
                 out,
                 "{REFUSED}: unsupported: {}: {}",
                 self.part, self.reason

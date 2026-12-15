@@ -62,7 +62,6 @@ export function App() {
     setRequest({ status: "ready", artifact: nextArtifact });
     setArtifactVersion(previous => previous + 1);
   }, []);
-
   // Design saves update the live contract. Only Target needs to re-project external edits.
   const onPersisted = artifactKind === "verification" && resolvedMode === "design" ? undefined : runRescan;
   const onExternalApplied = artifactKind === "target" ? runRescan : undefined;
@@ -382,8 +381,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
             onScenarios={() => story.openLibrary(selection?.id ?? null)} workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas(true)}
             onMap={() => { setDetail(null); setShowInspector(Boolean(selection)); }}
             onInterfaces={provider => { setDetail({ provider }); onTab("inspector"); setShowInspector(!compact); }} />
-          <Search snapshot={response?.snapshot} key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
-            onOpen={open} onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} />
+          {response && <Search snapshot={response.snapshot} key={`${response.snapshot}:${response.parent}`} parent={response.scope_truncated ? response.parent : undefined}
+            onOpen={open} onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} />}
         </>}
         <button type="button" id="tree-toggle" className="studio-context-toggle" aria-pressed={showTree}
           aria-controls="architecture-tree" onClick={() => { setShowTree(!showTree); setShowInspector(false); }}>Browse</button>
@@ -404,7 +403,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           {contractDraft.loadError} <button type="button" onClick={() => void onReloadContract()}>Retry contract</button>
         </> : null}
         {incomplete && <details className="studio-coverage"><summary>Incomplete snapshot</summary>
-          <span>Snapshot coverage incomplete or unknown; connections may be missing.</span></details>}
+          <span>Snapshot coverage incomplete or unknown; connections may be missing.</span>
+          {coverage?.gaps?.map((gap,i) => <span key={i}>{gap}</span>)}</details>}
         {response?.scope_truncated && response.module_total != null
           ? ` ${response.module_total.toLocaleString()} indexed modules · Search this scope to find any module.` : null}
       </p>
