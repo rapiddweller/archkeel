@@ -63,6 +63,7 @@ export interface AtlasComponent {
   module_count: number; physical_lines: number; unmeasured_modules: number;
 }
 export interface AtlasModule {
+  overview?: { id: string; label: string };
   import_targets?: AtlasMetric;
   id: string; path: string; parent: string; part: string | null;
   physical_lines: number | null; window_violations: number; gap_count: number; window_lines: number[];
@@ -71,6 +72,7 @@ export interface AtlasData {
   components: AtlasComponent[];
   modules: AtlasModule[];
   module_imports?: { source: string; target: string; count: number }[] | null;
+  overview_imports?: AtlasData["module_imports"];
   currents: { source: string; target: string; count: number; covered: number; undecided: number }[];
   partial_scope: boolean; capped_evidence: boolean;
   total_violations: number | null; total_gaps: number | null; total_window_violations: number | null;
@@ -87,13 +89,14 @@ function isAtlas(data: unknown, snapshot: string): data is AtlasData {
       (c.declared_interfaces === undefined || isAtlasMetric(c.declared_interfaces)) &&
       isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
     Array.isArray(data.modules) && data.modules.every(m => isRecord(m) &&
+      (m.overview === undefined || (isRecord(m.overview) && typeof m.overview.id === "string" && typeof m.overview.label === "string")) &&
       typeof m.id === "string" && typeof m.path === "string" && typeof m.parent === "string" &&
       (m.part === null || typeof m.part === "string") && (m.physical_lines === null || isCount(m.physical_lines)) &&
       (m.import_targets === undefined || isAtlasMetric(m.import_targets)) &&
       isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
       m.window_lines.every(isCount) && m.window_lines.length === m.window_violations) &&
-    (data.module_imports == null || (Array.isArray(data.module_imports) &&
-      data.module_imports.every(r => isRecord(r) && typeof r.source === "string" &&
+    [data.module_imports, data.overview_imports].every(rows => rows == null || (Array.isArray(rows) &&
+      rows.every(r => isRecord(r) && typeof r.source === "string" &&
         typeof r.target === "string" && isCount(r.count) && r.count > 0))) &&
     Array.isArray(data.currents) && data.currents.every(r => isRecord(r) &&
       typeof r.source === "string" && typeof r.target === "string" && isCount(r.count) &&
@@ -106,6 +109,10 @@ export async function fetchAtlas(snapshot: string): Promise<AtlasData> {
   const ids = new Set(data.components.map(c => c.id));
   if (data.currents.some(r => !ids.has(r.source) || !ids.has(r.target) || !r.count)) {
     throw new Error("Invalid Atlas route.");
+  }
+  if (data.overview_imports) {
+    const groups = new Set(data.modules.map(m => m.overview?.id));
+    if (groups.has(undefined) || data.overview_imports.some(r => !groups.has(r.source) || !groups.has(r.target))) throw new Error("Invalid overview endpoint.");
   }
   if (data.module_imports) {
     const modules = new Set(data.modules.map(m => m.id));

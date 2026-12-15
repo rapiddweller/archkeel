@@ -100,6 +100,50 @@ def hierarchy_groups(
     return list(groups.values())
 
 
+def _observed_branch(
+    root: str, nodes: list[MapNode]
+) -> tuple[list[MapNode], list[MapNode], list[tuple[str, str]]]:
+    """Keep loose files and open each observed part to its first directory split."""
+    folders = {n["id"]: n for n in nodes if n["kind"] is StructuralKind.DIRECTORY}
+    branches: dict[tuple[str, str | None], set[str]] = defaultdict(set)
+    parts: dict[str, set[str | None]] = defaultdict(set)
+    paths: list[tuple[MapNode, list[str]]] = []
+    for node in nodes:
+        if node["kind"] is not StructuralKind.MODULE:
+            continue
+        path: list[str] = []
+        key = node["parent"]
+        while key in folders:
+            path.append(key)
+            parts[key].add(node.get("part"))
+            parent = folders[key]["parent"]
+            branches[parent, node.get("part")].add(key)
+            key = parent
+        paths.append((node, path))
+    cards: dict[str, MapNode] = {}
+    aliases: list[tuple[str, str]] = []
+    for module, path in paths:
+        part = module.get("part")
+        for key in reversed(path):
+            folder = folders[key]
+            if len(parts[key]) > 1 or (
+                branches[key, part] and len(branches[folder["parent"], part]) == 1
+            ):
+                continue
+            card = cards.setdefault(key, folder)
+            card["module_count"] = (card.get("module_count") or 0) + 1
+            card["part"] = part
+            card["collapsed"] = True
+            aliases.append((key, module["id"]))
+            break
+        else:
+            module["collapsed"] = False
+            cards[module["id"]] = module
+    for card in cards.values():
+        card["parent"] = root
+    return list(cards.values()), [], aliases
+
+
 def _hierarchy_branch(
     parent: str,
     nodes: list[MapNode],
@@ -353,7 +397,14 @@ def module_hierarchy(
         for node in nodes:
             if node["parent"] == owner:
                 node["parent"] = root
-    items, groups, aliases = _grouped_branch(root, nodes, collapse_packages=collapse_packages)
+    if (
+        root == "system"
+        and view is MapView.HIERARCHY
+        and all(node["kind"] is StructuralKind.MODULE for node in scoped)
+    ):
+        items, groups, aliases = _observed_branch(root, nodes)
+    else:
+        items, groups, aliases = _grouped_branch(root, nodes, collapse_packages=collapse_packages)
     if collapse_packages:
         items.sort(
             key=lambda item: (

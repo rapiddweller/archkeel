@@ -10,7 +10,7 @@ import { DiscoveryOverview, ModuleNavigator, UndrawnEvidence } from "./Structure
 import { fileLabel, itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
-import { buildLayoutGraph, connectionAnchors, denseRelationLimit, discoveryLayout, focusMap, folderSection, isWithin, pageItems } from "./layout.js";
+import { buildLayoutGraph, connectionAnchors, denseRelationLimit, focusMap, folderSection, isWithin, pageItems } from "./layout.js";
 import type { Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
@@ -84,11 +84,10 @@ function InitialView({
 }
 
 function Diagram({
-  layout, frames, response, facet, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
+  layout, response, facet, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
   positions, onMove, edge, bundle, relationshipContext, neighborFocus = "all", onFitGroup, getViewport, viewportRestoreKey, onViewportChange, focusId,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
-  frames?: ReturnType<typeof discoveryLayout>["frames"];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
   layers: ReturnType<typeof layerOverview>;
   vertical: boolean; focusId: string | null;
@@ -108,13 +107,11 @@ function Diagram({
       if (parentId && !groups.has(id)) childCounts.set(parentId, (childCounts.get(parentId) ?? 0) + 1);
     }
     return layout.nodes.flatMap(({ id, parentId, position, width, height }): MapNode[] => {
-      const frame = frames?.get(id);
-      if (frame) return [{ id, type: "scopeGroup", position, width, height, data: frame, draggable: false, selectable: false }];
       const item = items.get(id);
       if (!item) return [];
       const group = groups.has(id);
       const layer = layers?.get(id);
-      const saved = !frames && neighborFocus === "all" ? positions.get(layoutKey)?.get(id) : undefined;
+      const saved = neighborFocus === "all" ? positions.get(layoutKey)?.get(id) : undefined;
       const holder = parentId === undefined ? undefined : placed.get(parentId);
       const bounded = saved && holder ? {
         x: Math.max(0, Math.min(holder.width - width, saved.x)),
@@ -131,10 +128,11 @@ function Diagram({
           internal: internal.get(id),
         } }]
         : [{ ...node, type: "card", extent: parentId ? "parent" : undefined, data: {
-          item, observed, vertical, outside: outside.has(id), internal: internal.get(id), label: item.kind === "module" && item.path ? fileLabel(item) : labels.get(id),
+          item, observed, vertical, outside: outside.has(id), internal: internal.get(id),
+          label: item.kind === "module" && item.path ? fileLabel(item) : labels.get(id),
         } }];
     });
-  }, [frames, internal, items, layoutKey, layers, layout, reading, neighborFocus, observed, positions, response.groups, response.stubs, vertical]);
+  }, [internal, items, layoutKey, layers, layout, reading, neighborFocus, observed, positions, response.groups, response.stubs, vertical]);
   const [nodes, setNodes, onNodesChange] = useNodesState<MapNode>(initial);
   useEffect(() => {
     setNodes(initial);
@@ -239,15 +237,14 @@ function Diagram({
         clearTimeout(pendingClick.current);
         setPreviewId(null);
         const { item } = node.data;
-        if (!item) return;
         if (event.shiftKey || event.metaKey || event.ctrlKey) onSelect(item);
         else if (item.kind !== "component") onOpen(item);
         else if (event.detail < 2) pendingClick.current = setTimeout(() => onSelect(item), 300);
       }}
-      onNodeDoubleClick={(_, node) => { clearTimeout(pendingClick.current); if (node.data.item) onOpen(node.data.item); }}
-      onNodeMouseEnter={(_, node) => { if (node.data.item) setHovered(node.id); }}
+      onNodeDoubleClick={(_, node) => { clearTimeout(pendingClick.current); onOpen(node.data.item); }}
+      onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}
-      onNodeDragStop={(_, node) => { if (!frames && neighborFocus === "all") onMove(layoutKey, node.id, node.position); }}
+      onNodeDragStop={(_, node) => { if (neighborFocus === "all") onMove(layoutKey, node.id, node.position); }}
       onMoveEnd={(_, nextViewport) => { if (neighborFocus === "all") onViewportChange?.(nextViewport); }}
       onPaneClick={() => { clearTimeout(pendingClick.current); setPreviewId(null); onSelect(null); }}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
@@ -273,7 +270,7 @@ function Diagram({
           </button>}
         </section>
       </Panel>}
-      <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${layout.nodes.length}`} viewport={!frames && neighborFocus === "all" ? getViewport?.() : null}
+      <InitialView focusId={neighborFocus === "all" ? null : focusId} key={`${key}:${facet}:${layout.nodes.length}`} viewport={neighborFocus === "all" ? getViewport?.() : null}
         viewportRestoreKey={viewportRestoreKey} onViewportChange={neighborFocus === "all" ? onViewportChange : undefined} />
       <Background gap={20} color="var(--wb-dot)" />
       <Controls showInteractive={false} fitViewOptions={fitViewOptions}>
@@ -326,10 +323,11 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
   const focusMode = facet === "structure" ? "all" : props.neighborFocus ?? "all";
   const focusId = props.neighborAnchor?.id ?? null;
   const activeFocusId = focusMode === "all" ? null : focusId;
-  const fileFocus = props.inventory && (page.items.length + stubs.length > (narrow ? 3 : lines.length ? 6 : 4) || lines.length > 8);
+  const discovery = props.levels?.kind === "discovery" ? props.levels : null;
+  const overview = !!discovery && !discovery.files;
+  const fileFocus = discovery ? discovery.files :
+    props.inventory && (page.items.length + stubs.length > (narrow ? 3 : lines.length ? 6 : 4) || lines.length > 8);
   const [chosenAnchor, setChosenAnchor] = useState<string | null>(null);
-  const discovery = fileFocus && props.observed && !props.levels && scope.parent === system.id && page.items.every(item => item.kind === "module");
-  const overview = discovery && !activeFocusId && !props.selectedId && !chosenAnchor && !props.edge && !props.bundle && !props.relationshipContext;
   const stage = useRef<HTMLDivElement>(null);
   const [capacity, setCapacity] = useState(4);
   useEffect(() => {
@@ -342,22 +340,22 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
     observer.observe(stage.current);
     return () => observer.disconnect();
   }, [props.inventory, overview]);
-  const dense = fileFocus || (lines.length > denseRelationLimit && !layers && internal.size === 0);
+  const dense = fileFocus || (!overview && lines.length > denseRelationLimit && !layers && internal.size === 0);
   const [wholeMap, setWholeMap] = useState(false);
   const anchors = useMemo(() => {
-    if (!dense || overview) return [];
+    if (!dense) return [];
     const candidates = connectionAnchors(lines, page.items);
     if (!fileFocus) return candidates;
     const local = new Set(page.items.map(item => item.id));
     return candidates.filter(({ item }) => local.has(item.id));
-  }, [dense, fileFocus, lines, overview, page.items]);
-  const source = discovery ? props.edge?.source ?? props.bundle?.source.id : null;
-  const anchor = activeFocusId ?? [props.selectedId, chosenAnchor, source].find(id => anchors.some(({ item }) => item.id === id))
+  }, [dense, fileFocus, lines, page.items]);
+  const anchor = activeFocusId ?? [props.selectedId, discovery?.focus ?? chosenAnchor].find(id => anchors.some(({ item }) => item.id === id))
     ?? anchors.find(({ item }) => !item.stub)?.item.id ?? anchors[0]?.item.id ?? null;
   const anchorItem = anchor ? entries.get(anchor) : undefined;
   const reading = dense && (fileFocus || !wholeMap) && !!anchor;
   function chooseAnchor(id: string | null) {
-    setChosenAnchor(id);
+    if (discovery) discovery.focusFile(id);
+    else setChosenAnchor(id);
     setChunk({ anchor: id ?? "", offset: 0 });
     props.onSelect(null);
   }
@@ -374,8 +372,8 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
     }
     return focusMap(page, anchored.lines.slice(offset, offset + chunkSize), internal, mode, anchor);
   }, [anchor, anchored, chunkSize, fileFocus, internal, lines, mode, offset, page, reading]);
-  const sample = useMemo(() => overview ? discoveryLayout(page, lines, narrow) : null, [overview, page, lines, narrow]);
-  const { graph: input, vertical } = useMemo(() => sample ?? buildLayoutGraph(focused.page, focused.lines, collapsed, narrow), [sample, collapsed, focused, narrow]);
+  const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow, overview),
+    [collapsed, focused, narrow, overview]);
   const empty = !input.children?.length;
   const evidenceOnly = facet !== "structure" && !drawn.length;
   const layout = usePlacement(empty ? null : input);
@@ -403,23 +401,20 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
   const target = emptyInfo?.actionTarget;
   const action = target && emptyInfo.actionLabel && <button type="button" className="ak-wb-facet-link"
     onClick={() => props.onOpen(target)}>{emptyInfo.actionLabel}</button>;
-  const evidence = evidenceOnly && activeFacet && <UndrawnEvidence key={facet} empty={empty} label={facetLabel}
-    records={response.edges.filter(edge => activeFacet.kinds.includes(edge.kind))} onSelectEdge={props.onSelectEdge}>
+  const evidence = (evidenceOnly || (overview && notDrawn.publisher > 0)) && activeFacet &&
+    <UndrawnEvidence key={facet} empty={empty} label={facetLabel} entries={entries}
+    records={response.edges.filter(edge => activeFacet.kinds.includes(edge.kind) && (evidenceOnly || !edge.drawn))} onSelectEdge={props.onSelectEdge}>
     {zeroHint}{action}
   </UndrawnEvidence>;
   const stageView = <div ref={stage} className="ak-wb-stage" data-connection-focus={reading || undefined}>
     {empty ? <p className="ak-wb-state">{truncatedScope ? "No items published for this incomplete scope." : "No items in this scope."}</p>
       : layout === undefined ? <p className="ak-wb-state" role="status">Arranging the diagram…</p>
       : layout ? <Diagram key={reading ? `connections:${anchor}:${mode}:${offset}:${chunkSize}` : focusMode === "all" ? "all" : `${focusMode}:${focusId ?? "boundary"}`} {...props} response={focused.page} layout={layout}
-        frames={sample?.frames} onOpen={sample ? item => chooseAnchor(item.id) : props.onOpen}
-        relations={sample?.lines ?? focused.lines} internal={focused.internal} layers={layers} focusId={reading ? anchor : focusId} neighborFocus={mode}
+        onOpen={item => overview && item.kind === "module" && !item.stub ? chooseAnchor(item.id) : props.onOpen(item)}
+        relations={focused.lines} internal={focused.internal} layers={layers} focusId={reading ? anchor : focusId} neighborFocus={mode}
         vertical={vertical} onFitGroup={(fit) => setFitGroup(() => fit)} />
       : <p className="ak-wb-state" role="alert">The diagram layout failed.</p>}
   </div>;
-  if (sample) return <>{evidence}<DiscoveryOverview response={scope} onFocus={chooseAnchor}
-    summary={facet === "structure" ? "Module sample" : `${facetLabel} sample · ${sample.lines.length} of ${lines.length} loaded lines`}>
-    {stageView}
-  </DiscoveryOverview></>;
   return <>
     {evidence}
     {dense && <div className="ak-connection-toolbar" role="group" aria-label="Connection view">
@@ -463,7 +458,7 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
         {truncatedScope && " · truncated"}
       </span></details>}
       {action}
-      {notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">
+      {!overview && notDrawn.publisher > 0 && <details className="ak-wb-outside ak-wb-undrawn">
         <summary>{notDrawn.publisher.toLocaleString()} not drawn in this facet</summary>
         <dl>{Array.from(undrawnReasons, ([reason, count]) => <div key={reason}>
           <dt>{reason}</dt><dd>{count.toLocaleString()}</dd>
@@ -482,8 +477,10 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
         {page.groups.map(group => <option key={group.id} value={group.id}>{itemName(group)}</option>)}
       </select>}
     </div>}
-    <div className="ak-map-content">
+    {overview && discovery ? <DiscoveryOverview response={scope} levels={discovery} onFocus={chooseAnchor}>
+      {stageView}
+    </DiscoveryOverview> : <div className="ak-map-content">
     {fileFocus && anchor && <ModuleNavigator items={page.items} anchor={anchor} onFocus={chooseAnchor} />}
-    {stageView}</div>
+    {stageView}</div>}
   </>;
 }

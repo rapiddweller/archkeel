@@ -130,7 +130,9 @@ export interface Workspace {
   response: MapResponse | null;
   status: "loading" | "ready" | "error";
   error: string | null;
-  levels: { modules: number; components: number; files: boolean; showFiles(value: boolean): void } | null;
+  levels: { kind: "component"; modules: number; components: number; files: boolean; showFiles(value: boolean): void }
+    | { kind: "discovery"; files: boolean; inventory: MapResponse | null; error: string | null;
+        load(): void; focus: string | null; focusFile(id: string | null): void } | null;
   facet: FacetId;
   relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;

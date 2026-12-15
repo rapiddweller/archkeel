@@ -157,6 +157,47 @@ def test_module_imports_keep_direction_and_part_without_ownership(tmp_path: Path
     ]
 
 
+def test_discovery_overview_opens_the_only_folder_beside_loose_files(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "python",
+            "files": [
+                {"module": "entry", "path": "entry.py"},
+                {"module": "a", "path": "src/api/a.py"},
+                {"module": "b", "path": "src/api/b.py"},
+                {"module": "c", "path": "src/core/c.py"},
+                {"module": "unused", "path": "src/core/unused.py"},
+            ],
+            "imports": [
+                {
+                    "id": f"i{i}",
+                    "source_module": source,
+                    "target_module": target,
+                    "resolution": "local",
+                    "evidence_ids": [],
+                }
+                for i, (source, target) in enumerate([("a", "c"), ("b", "c"), ("a", "b")])
+            ],
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    page = query(snapshot, tmp_path, "map", {"view": "hierarchy"})
+    assert page["module_total"] == 5
+    cards = {item["path"]: item["id"] for item in page["items"]}
+    assert set(cards) == {"entry.py", "src/api", "src/core"}
+    atlas = query(snapshot, tmp_path, "atlas", {})
+    assert {m["overview"]["id"] for m in atlas["modules"]} == set(cards.values())
+    pairs = {(e["source"], e["target"]): e["count"] for e in atlas["overview_imports"]}
+    assert pairs == {
+        (cards["src/api"], cards["src/core"]): 2,
+        (cards["src/api"], cards["src/api"]): 1,
+    }
+    assert pairs == {(e["source"], e["target"]): e["count"] for e in page["edges"]}
+    assert sum(e["drawn"] for e in page["edges"]) == 1
+
+
 def test_atlas_keeps_orphan_without_assigning_its_lines(tmp_path: Path) -> None:
     data = topology([], 1, part=False)
     data.update(

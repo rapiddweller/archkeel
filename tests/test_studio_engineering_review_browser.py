@@ -61,13 +61,15 @@ def test_review_story_transitions(tmp_path: Path, monkeypatch) -> None:
 def test_discovery_surface_opens_the_selected_unowned_module(tmp_path: Path) -> None:
     data = topology([], 0, part=False)
     data["modules"] = [
-        {"name": name, "path": f"src/{name}.py", "component": None} for name in ("alpha", "beta")
+        {"name": name, "path": f"src/{name}/main.py", "component": None}
+        for name in ("alpha", "beta")
     ]
     with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-hotspot-view=surface]').click()")
         page.wait("document.querySelector('.hotspot-message .review-surface') !== null", 6)
+        assert page.evaluate("document.querySelectorAll('.review-surface option').length") == 2
         page.select_control("select[aria-label='Observed surface']", "module:beta")
         page.evaluate("document.querySelector('.hotspot-message .review-surface button').click()")
         page.wait(

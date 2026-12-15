@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import NotRequired, TypedDict
 
 from .explorer_finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
+from .explorer_hierarchy import module_hierarchy
 from .explorer_map_nodes import Metric
 from .explorer_records import ImportResolution, partial_scope, record_key
 from .explorer_relation_publish import RelationKind
@@ -28,7 +29,13 @@ class _Component(TypedDict):
     declared_interfaces: NotRequired[Metric]
 
 
+class _OverviewCard(TypedDict):
+    id: str
+    label: str
+
+
 class _Module(TypedDict):
+    overview: NotRequired[_OverviewCard]
     id: str
     path: str
     parent: str
@@ -66,6 +73,29 @@ class AtlasReply(_AtlasData):
     total_gaps: int | None
     total_window_violations: int | None
     module_imports: list[_ModuleImport] | None
+    overview_imports: list[_ModuleImport] | None
+
+
+def _overview_imports(
+    db: sqlite3.Connection, modules: list[_Module], imports: list[_ModuleImport]
+) -> list[_ModuleImport]:
+    layout, aliases = module_hierarchy(db, "system")
+    cards = {
+        node["id"]: _OverviewCard(id=node["id"], label=node.get("path") or node["name"])
+        for node in layout["items"]
+    }
+    by_module = {member: group for group, member in aliases}
+    for module in modules:
+        key = module["id"]
+        module["overview"] = cards[by_module.get(key, key)]
+    counts: Counter[tuple[str, str]] = Counter()
+    for route in imports:
+        source, target = route["source"], route["target"]
+        counts[by_module.get(source, source), by_module.get(target, target)] += route["count"]
+    return [
+        _ModuleImport(source=source, target=target, count=count)
+        for (source, target), count in sorted(counts.items())
+    ]
 
 
 def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
@@ -136,13 +166,18 @@ class AtlasProjection:
         findings = published.get("findings_count") if published else None
         gaps = published.get("gaps_count") if published else None
         totals = (findings, gaps) if isinstance(findings, int) and isinstance(gaps, int) else None
-        return AtlasReply(
+        reply = AtlasReply(
             **deepcopy(self.data),
             module_imports=None if self.data["components"] else _module_imports(db),
+            overview_imports=None,
             total_violations=totals[0] if totals else None,
             total_gaps=totals[1] if totals else None,
             total_window_violations=self.windows if totals else None,
         )
+        imports = reply["module_imports"]
+        if imports is not None and all(m["parent"] == "system" for m in reply["modules"]):
+            reply["overview_imports"] = _overview_imports(db, reply["modules"], imports)
+        return reply
 
 
 def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:

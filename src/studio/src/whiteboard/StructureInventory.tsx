@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { StudioItem } from "../model/studio-model.js";
 import type { WhiteboardProps } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
-import { classifierLabel, fileLabel, folderPath, itemName } from "./card-details.js";
+import { classifierLabel, fileLabel, folderPath, itemName, languageName } from "./card-details.js";
 import { ItemCard, NodeActions } from "./nodes.js";
 import "./structure.css";
-import { LanguageMarks, languageName, publishedLanguages } from "./LanguageMarks.js";
+import { LanguageMarks, publishedLanguages } from "./LanguageMarks.js";
 
 type Props = Pick<WhiteboardProps, "response" | "selectedId" | "onOpen" | "onSelect" | "onSelectBundle">;
 
@@ -169,7 +169,8 @@ function fileGroups(items: readonly StudioItem[], filter: string) {
   return groups;
 }
 
-export function UndrawnEvidence({ empty, label, records, onSelectEdge, children }: Pick<WhiteboardProps, "onSelectEdge"> & {
+export function UndrawnEvidence({ empty, label, records, entries, onSelectEdge, children }: Pick<WhiteboardProps, "onSelectEdge"> & {
+  entries: ReadonlyMap<string, StudioItem>;
   empty: boolean; label: string; records: Props["response"]["edges"]; children: ReactNode;
 }) {
   const [count, setCount] = useState(25);
@@ -182,8 +183,10 @@ export function UndrawnEvidence({ empty, label, records, onSelectEdge, children 
         <ul>{records.slice(0, count).map(record =>
           <li key={record.id}><button type="button" className="ak-inventory-item" data-relation-id={record.id}
             onClick={() => onSelectEdge(record)}>
-            <span>{record.source_display_name ?? record.source_name ?? record.source} → {record.target_display_name ?? record.target_name ?? record.target ?? "Unresolved"}</span>
-            <small>{record.scope_class} · {record.reason ?? record.resolution}</small>
+            <span>{record.source === record.target && entries.get(record.source)?.collapsed
+              ? `Within ${entries.get(record.source)?.path ?? entries.get(record.source)?.name}`
+              : <>{record.source_display_name ?? record.source_name ?? record.source} → {record.target_display_name ?? record.target_name ?? record.target ?? "Unresolved"}</>}</span>
+            <small>{record.scope_class} · {record.reason ?? record.resolution} · {record.count ?? 1} underlying</small>
           </button></li>)}</ul>
         {records.length > count && <button type="button" onClick={() => setCount(count + 25)}>
           Show more ({records.length - count} remaining)</button>}
@@ -192,18 +195,20 @@ export function UndrawnEvidence({ empty, label, records, onSelectEdge, children 
   </details>;
 }
 
-export function DiscoveryOverview({ response, onFocus, children, summary }: Pick<Props, "response"> & {
-  onFocus(id: string): void; children: ReactNode; summary: string;
+export function DiscoveryOverview({ response, onFocus, children, levels }: Pick<Props, "response"> & {
+  onFocus(id: string): void; children: ReactNode; levels: Extract<WhiteboardProps["levels"], { kind: "discovery" }>;
 }) {
   const [query, setQuery] = useState("");
   const filter = query.trim().toLowerCase();
-  const matches = filter ? response.items.filter(item => matchesItem(item, filter)) : [];
+  const matches = filter ? levels.inventory?.items.filter(item => matchesItem(item, filter)) : [];
   const coverage = response.coverage;
   const incomplete = !response.scope_complete || response.scope_truncated || coverage?.truncated || !!coverage?.gaps?.length ||
     coverage?.complete === false || (response.total != null && response.items.length < response.total);
   return <section className="ak-discovery" aria-label="System overview">
     <header>
-      <b>{summary} · Open a module for details</b>
+      <b>{response.module_total == null ? "Module count unknown" : `${response.module_total.toLocaleString()} indexed modules`}</b>
+      {levels.focus && <span role="status">Loading module connections…</span>}
+      {levels.error && <span role="alert">{levels.error} <button type="button" onClick={levels.load}>Retry</button></span>}
       {coverage?.call_coverage_partial && <strong>Partial call coverage</strong>}
       {incomplete ? <strong>Incomplete scope</strong> :
         (coverage?.complete !== true || coverage.truncated !== false) && <strong>Coverage unknown</strong>}
@@ -218,15 +223,18 @@ export function DiscoveryOverview({ response, onFocus, children, summary }: Pick
       }}>
         <summary>Scan coverage</summary>
         <ul>{coverage.parts.map(({ part, language, files_indexed }, index) => <li key={index}>
-          {part ?? "Part unpublished"} · {language ? languageName(language) : "Language unknown"} ·
+          {part && `${part} · `}{language ? languageName(language) : "Language unknown"} ·
           {" "}Indexed module paths: {files_indexed?.toLocaleString() ?? "unknown"}
         </li>)}</ul>
       </details>}
       <input type="search" aria-label="Find file" placeholder="File, folder or language" value={query}
-        onChange={event => setQuery(event.currentTarget.value)} />
-      {filter && <ul aria-label="Matching files">
-        {!matches.length && <li role="status">No matching files in the loaded modules.</li>}
-        {matches.map(item => <li key={item.id}>
+        onChange={event => {
+          setQuery(event.currentTarget.value);
+          if (event.currentTarget.value.trim()) levels.load();
+        }} />
+      {filter && !levels.error && <ul aria-label="Matching files">
+        {!matches?.length && <li role="status">{matches ? "No matching files in the indexed modules." : "Loading modules…"}</li>}
+        {matches?.map(item => <li key={item.id}>
           <button type="button" className="ak-inventory-item" onClick={() => onFocus(item.id)}>
             <span>{item.part && `${item.part} · `}{item.path ?? itemName(item)}</span>
             <LanguageMarks item={item} />

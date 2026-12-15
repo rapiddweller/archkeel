@@ -1,16 +1,9 @@
 import type { StudioItem } from "../model/studio-model.js";
 
-const languages = new Map([
-  ["python", ["Py", "Python"]], ["typescript", ["TS", "TypeScript"]],
-  ["rust", ["Rust", "Rust"]], ["dart", ["Da", "Dart"]],
-]);
+import { languages } from "./card-details.js";
 
 export function publishedLanguages(item: StudioItem) {
   return [...(item.languages ?? []), ...(item.language ? [item.language] : [])];
-}
-
-export function languageName(language: string) {
-  return languages.get(language.toLowerCase())?.[1] ?? language;
 }
 
 export function LanguageMarks({ item }: { item: StudioItem }) {

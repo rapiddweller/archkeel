@@ -9,6 +9,7 @@ import json
 import sqlite3
 from collections.abc import Callable, Sequence
 from enum import Enum
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, Thread
@@ -97,6 +98,9 @@ class _ExplorerState(SnapshotSession):
             route: ((root_assets / file).read_bytes(), content)
             for route, (file, content) in _ROUTES.items()
         }
+        page, mime = self.assets["/"]
+        project = escape(root.name or str(root)).encode()
+        self.assets["/"] = page.replace(b"{{project}}", project), mime
 
     def map_current(self) -> tuple[Path, MapScopePages]:
         with self._snapshot_lock:

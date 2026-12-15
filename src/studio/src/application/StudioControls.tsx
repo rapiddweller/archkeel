@@ -189,6 +189,7 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
 
 // Ship from docs/assets/archkeel-hero.svg, with the current theme's ink and keel.
 export function StudioBrand() {
+  const project = document.getElementById("studio-app")?.dataset.project;
   return <strong className="studio-brand">
     <svg aria-hidden="true" viewBox="82 294 410 120" width="70" height="22">
       <g stroke="var(--accent)" strokeWidth="4" strokeLinecap="round"><path d="M114 346H186M88 369H162"/></g>
@@ -199,5 +200,6 @@ export function StudioBrand() {
       <path d="M116 399Q270 407 428 405L449 387H410V396H380V387H330V396H300V387H246V396H216V387H186V397Q150 399 116 399Z" fill="var(--accent)"/>
     </svg>
     ArchKeel<span>.</span> <b>Studio</b>
+    {project && <strong className="studio-project" title={project}>{project}</strong>}
   </strong>;
 }

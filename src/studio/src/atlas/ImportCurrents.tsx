@@ -1,5 +1,5 @@
 import type { AtlasData, AtlasModule } from "../api/studio-api.js";
-import { pick, type Group } from "./chart.js";
+import { pick, type Group, type Route } from "./chart.js";
 
 type Link = { file: AtlasModule; count: number };
 type Flow = { file: AtlasModule; incoming: Link[]; outgoing: Link[] };
@@ -17,14 +17,17 @@ export function moduleFlows(data: AtlasData) {
     from.outgoing.push({ file: to.file, count });
     to.incoming.push({ file: from.file, count });
   }
-  const connected = [...nodes.values()].filter(({ file, incoming, outgoing }) =>
-    incoming.length || outgoing.length || internal.has(file.id));
+  const isConnected = (file: AtlasModule) => {
+    const node = nodes.get(file.id);
+    return node && (node.incoming.length || node.outgoing.length || internal.has(file.id));
+  };
+  const connected = [...nodes.values()].filter(node => isConnected(node.file));
   for (const { incoming, outgoing } of connected) {
     incoming.sort((a, b) => b.count - a.count);
     outgoing.sort((a, b) => b.count - a.count);
   }
   connected.sort((a, b) => a.file.path.localeCompare(b.file.path));
-  return { nodes, connected, internal };
+  return { nodes, connected, internal, isConnected };
 }
 
 export function ModuleCurrents({ node, within, compact, select }: {
@@ -61,7 +64,7 @@ export function ModuleCurrents({ node, within, compact, select }: {
     </g>;
   }
   return <section className="atlas-stage atlas-flows">
-    <h2>Import Currents · {node.file.part ?? "Modules"}</h2>
+    <h2>Import Currents · {node.file.overview?.label ?? node.file.part ?? "Modules"}</h2>
     <svg viewBox={compact ? "0 0 340 610" : "0 0 1020 610"} aria-label="Local module imports">
       {side(node.incoming, true)}
       {side(node.outgoing, false)}
@@ -77,7 +80,7 @@ export function ModuleCurrents({ node, within, compact, select }: {
 }
 
 export function ImportCurrents({ hubs, routes, focus, isolate, select }: {
-  hubs: Group[]; routes: AtlasData["currents"]; focus: Group; isolate: boolean; select(group: Group): void;
+  hubs: Group[]; routes: Route[]; focus: Group; isolate: boolean; select(group: Group): void;
 }) {
   const nodes = hubs.map((group, i) => {
     const angle = 2 * Math.PI * i / hubs.length;
@@ -115,8 +118,8 @@ export function ImportCurrents({ hubs, routes, focus, isolate, select }: {
       const side = x >= 0 ? 1 : -1;
       return <g key={group.id} {...pick(group.label, () => select(group))}>
         <title>{group.label} · {group.volume} imports</title>
-        <circle cx={x} cy={y} r={r} fill={selected ? "var(--accent)" : "var(--pass)"}
-          stroke="var(--studio-bg)" strokeWidth={2 * scale} />
+        <circle cx={x} cy={y} r={r} fill={selected ? "var(--accent)" : group.volume ? "var(--pass)" : "var(--studio-panel)"}
+          stroke={group.volume ? "var(--studio-bg)" : "var(--ink-muted)"} strokeWidth={2 * scale} />
         {labels.includes(points.get(group.id)) && <text x={x + side * (r + 6)} y={y + 5 + (Math.abs(x) < 110 ? Math.sign(y) * 32 : 0)} textAnchor={side > 0 ? "start" : "end"}>
           {group.label}
         </text>}

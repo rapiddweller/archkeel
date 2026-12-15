@@ -12,6 +12,12 @@ const reviewColors = {
   critical: "var(--accent)", unknown: "var(--line-strong)",
 };
 
+export type Route = AtlasData["currents"][number] | NonNullable<AtlasData["overview_imports"]>[number];
+
+export function groupRoutes(data: AtlasData): Route[] {
+  return data.components.length ? data.currents : data.overview_imports ?? [];
+}
+
 export interface Group {
   id: string;
   component: boolean;
@@ -19,10 +25,9 @@ export interface Group {
   part: string | null;
   files: AtlasModule[];
   interfaces?: AtlasMetric;
-  inbound: AtlasData["currents"];
-  outbound: AtlasData["currents"];
-  // Imports between modules of one component are neither inbound nor outbound.
-  internal: AtlasData["currents"];
+  inbound: Route[];
+  outbound: Route[];
+  internal: Route[];
   volume: number;
 }
 
@@ -43,26 +48,27 @@ export function towerScale(modules: AtlasModule[]) {
 export type TowerScale = ReturnType<typeof towerScale>;
 
 export function groupsFor(data: AtlasData, scale = towerScale(data.modules)) {
-  const components = new Map<string, Group>();
-  const parts = new Map<string | null, Group>();
+  const groups = new Map<string, Group>();
   function group(id: string, label: string, part: string | null, component: boolean): Group {
     return { id, label, part, component, files: [], inbound: [], outbound: [], internal: [], volume: 0 };
   }
   for (const c of data.components) {
-    components.set(c.id, { ...group(c.id, c.label, c.part, true), interfaces: c.declared_interfaces });
+    groups.set(c.id, { ...group(c.id, c.label, c.part, true), interfaces: c.declared_interfaces });
   }
   for (const file of data.modules) {
-    let item = components.get(file.parent) ?? parts.get(file.part);
-    if (!item) {
-      item = group(file.part === null ? "unassigned" : `part:${file.part}`,
-        file.part ? `Part · ${file.part}` : "Part unavailable", file.part, false);
-      parts.set(file.part, item);
+    let item = groups.get(file.parent);
+    if (!item?.component) {
+      const { id, label } = file.overview ?? (file.part
+        ? { id: `part:${file.part}`, label: `Part · ${file.part}` }
+        : { id: file.id, label: file.path });
+      item = groups.get(id) ?? group(id, label, file.part, false);
+      groups.set(id, item);
     }
     item.files.push(file);
   }
-  for (const route of data.currents) {
-    const source = components.get(route.source);
-    const target = components.get(route.target);
+  for (const route of groupRoutes(data)) {
+    const source = groups.get(route.source);
+    const target = groups.get(route.target);
     if (!source || !target) throw new Error("Missing Atlas endpoint");
     source.volume += route.count;
     if (source === target) {
@@ -73,8 +79,6 @@ export function groupsFor(data: AtlasData, scale = towerScale(data.modules)) {
     target.inbound.push(route);
     target.volume += route.count;
   }
-  const groups = new Map(components);
-  for (const part of parts.values()) groups.set(part.id, part);
   for (const item of groups.values()) {
     item.files.sort((a, b) => (scale.value(b) ?? -1) - (scale.value(a) ?? -1));
     item.inbound.sort((a, b) => b.count - a.count);

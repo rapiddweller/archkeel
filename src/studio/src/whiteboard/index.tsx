@@ -18,7 +18,9 @@ const views: { id: View; text: string }[] = [
 ];
 
 export function Whiteboard(props: WhiteboardProps) {
-  const { response, artifact, levels } = props;
+  const { response, artifact } = props;
+  const levels = props.levels?.kind === "component" ? props.levels : null;
+  const discovery = props.levels?.kind === "discovery" ? props.levels : null;
   const structure = props.facet === "structure";
   const owner = response.scope_chain.find(item => item.id === response.parent);
   const [view, setView] = useState<View>("map");
@@ -31,9 +33,13 @@ export function Whiteboard(props: WhiteboardProps) {
   const symbols = structure && response.items.length > 0 && response.items.every(item => !!item.module);
   const inventory = response.items.length > 0 && response.items.every(item =>
     item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
-  const switchable = response.items.length > 0 && !response.items.every(item => item.kind === "file_group");
+  const switchable = response.items.length > 0 && (!!discovery || !response.items.every(item => item.kind === "file_group"));
   const contentsList = choice?.facet === props.facet ? choice.list : inventory && !switchable;
-  const setContentsList = (list: boolean) => setChoice({ facet: props.facet, list });
+  function setContentsList(list: boolean) {
+    if (list) discovery?.load();
+    setChoice({ facet: props.facet, list });
+  }
+  const listPage = discovery ? discovery.inventory : response;
   const diagram = !contentsList && !symbols;
   const empty = structure && !response.items.length && !response.groups.length;
   const back = response.scope_chain.at(-2);
@@ -122,7 +128,10 @@ export function Whiteboard(props: WhiteboardProps) {
         {diagram && <MapDiagram {...props} inventory={inventory} onOpen={item => item.module ? props.onSelect(item) :
           item.id === response.parent && levels ? showFiles(true) : props.onOpen(item)} observed={observed}
           hasScan={artifact !== "target"} />}
-        {(contentsList || symbols) && <StructureInventory key={contentsList ? "list" : "symbols"} {...props} response={response} observed={observed} cards={inventory || (symbols && !contentsList)} />}
+        {(contentsList || symbols) && (listPage
+          ? <StructureInventory key={contentsList ? "list" : "symbols"} {...props} response={listPage} observed={observed} cards={inventory || (symbols && !contentsList)} />
+          : discovery?.error ? <p role="alert">{discovery.error} <button type="button" onClick={discovery.load}>Retry</button></p>
+          : <p role="status">Loading modules…</p>)}
       </>}
     </> : <DeclaredUmlDiagram key={`${response.snapshot}:${active}`} uml={uml} view={active}
       page={`declared:${response.snapshot}:${active}`} positions={props.positions} onMove={props.onMove}

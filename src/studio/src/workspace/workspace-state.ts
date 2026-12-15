@@ -46,9 +46,10 @@ export function canOpenScope(item: StudioItem): boolean {
     : ["system", "part", "component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
 }
 
-export function mapScope(item: StudioItem, tree = false): "components" | "hierarchy" | "contents" {
+export function mapScope(item: StudioItem, discovery = false): "components" | "hierarchy" | "contents" {
+  if (discovery && (item.id === system.id || item.kind === "file_group")) return "hierarchy";
   if (item.id === system.id || item.kind === "part") return "components";
-  return tree ? "hierarchy" : "contents";
+  return "contents";
 }
 
 interface ScopeState {

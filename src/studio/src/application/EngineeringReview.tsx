@@ -102,14 +102,22 @@ function Guide(props: GuideProps) {
 
 function SurfacePicker({ workspace, onSurface, close }: Pick<GuideProps, "workspace" | "onSurface" | "close">) {
   const [surfaceId, setSurface] = useState("");
-  const surfaces = (workspace.response?.items ?? []).filter(i => i.kind === "component" || i.kind === "module");
+  const discovery = workspace.levels?.kind === "discovery" ? workspace.levels : null;
+  useEffect(() => {
+    if (discovery && !discovery.error) discovery.load();
+  }, [discovery]);
+  if (discovery && !discovery.inventory) return discovery.error
+    ? <button onClick={discovery.load}>{discovery.error} Retry</button>
+    : <p role="status">Loading modules…</p>;
+  const surfaces = (discovery?.inventory?.items ?? workspace.response?.items ?? [])
+    .filter(i => i.kind === "component" || i.kind === "module");
   const surface = surfaces.find(i => i.id === surfaceId) ?? surfaces[0];
   if (!surface) return <p>Open a scope with modules in Architecture to inspect source declarations.</p>;
   return <div className="review-surface">
     <label>In this scope <select aria-label="Observed surface" value={surface.id} onChange={e => setSurface(e.currentTarget.value)}>
       {surfaces.map(item => <option key={item.id} value={item.id}>{item.path ?? item.display_name ?? item.name}</option>)}
     </select></label>
-    <button type="button" onClick={() => { close(); onSurface(surface); }}>Inspect observed surface →</button>
+    <button type="button" onClick={() => { close(); discovery?.focusFile(surface.id); onSurface(surface); }}>Inspect observed surface →</button>
     <small>Use Load surface in the inspector. Public visibility alone does not establish a supported API.</small>
   </div>;
 }

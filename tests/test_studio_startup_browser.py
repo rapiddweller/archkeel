@@ -102,6 +102,11 @@ def test_studio_shows_the_first_scan_before_publication(
                 page.send("Page.navigate", url=url + "/")
                 step = "document.querySelector('[aria-current=step]')?.innerText"
                 page.wait(f"{step}?.includes('Scanning the project')", 10)
+                assert page.evaluate("document.title") == f"{root.name} · ArchKeel Studio"
+                assert (
+                    page.evaluate("document.querySelector('.studio-project').textContent")
+                    == root.name
+                )
                 assert page.evaluate("document.querySelectorAll('.studio-start li').length") == 3
                 assert not page.evaluate("document.querySelector('#flow') !== null")
                 api = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
@@ -120,6 +125,7 @@ def test_studio_shows_the_first_scan_before_publication(
                 page.wait(f"{step}?.includes('Building the snapshot')", 10)
                 publish.set()
                 page.wait(READY, 15)
+                assert page.evaluate("document.querySelector('.studio-project').title") == root.name
                 assert server.state.can_rescan()
                 assert server.snapshot == server.state.runs[0].path
         finally:

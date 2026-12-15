@@ -16,9 +16,7 @@ READABLE_PX = 10
 
 
 @pytest.mark.parametrize("with_gap", [False, True])
-def test_flat_discovery_opens_at_system_and_finds_a_language(
-    tmp_path: Path, with_gap: bool
-) -> None:
+def test_discovery_opens_at_system_and_finds_a_language(tmp_path: Path, with_gap: bool) -> None:
     snapshot = publish(
         tmp_path,
         {
@@ -48,14 +46,18 @@ def test_flat_discovery_opens_at_system_and_finds_a_language(
         open_studio(page, url)
         overview = """document.querySelector('[aria-label="System overview"]')"""
         page.wait(f"{overview} !== null")
-        page.wait(f"{overview}.querySelectorAll('.ak-discovery-part').length === 2")
+        page.wait(f"{overview}.querySelectorAll('[data-kind=directory]').length === 2")
         text = page.evaluate(f"{overview}.innerText")
-        assert "service" in text and "Python" in text and "of 8 loaded modules" in text
-        assert "client" in text and "TypeScript" in text
+        assert "src" in text and "8 modules" in text
+        assert "web" in text and "1 module" in text
+        assert "service · Python" in text and "client · TypeScript" in text
+        assert "9 indexed modules" in text
         assert not page.evaluate(f"{overview}.querySelector('.react-flow__edge') !== null")
         scan = f"""{overview}.querySelector('[aria-label="Scan coverage"]')"""
         page.evaluate(f"{scan}.querySelector('summary').click()")
-        assert "Indexed module paths: 8" in page.evaluate(f"{scan}.innerText")
+        coverage = page.evaluate(f"{scan}.innerText")
+        assert "service · Python" in coverage and "Indexed module paths: 8" in coverage
+        assert "client · TypeScript" in coverage
         page.evaluate(f"{scan}.querySelector('summary').click()")
         if with_gap:
             assert "Incomplete scope" in text
@@ -76,8 +78,8 @@ def test_flat_discovery_opens_at_system_and_finds_a_language(
         page.wait(f"{overview} !== null")
 
 
-def test_discovery_samples_real_links_in_each_part(tmp_path: Path) -> None:
-    parts = ["api", "web", "backend", "mobile"]
+def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path: Path) -> None:
+    part = "service"
     snapshot = publish(
         tmp_path,
         {
@@ -85,7 +87,7 @@ def test_discovery_samples_real_links_in_each_part(tmp_path: Path) -> None:
             "observed_only": True,
             "complete": True,
             "truncated": False,
-            "coverage": [{"part": part, "states": {"source_calls": "partial"}} for part in parts],
+            "coverage": [{"part": part, "states": {"source_calls": "partial"}}],
             "components": [],
             "modules": [],
             "edges": [],
@@ -94,9 +96,10 @@ def test_discovery_samples_real_links_in_each_part(tmp_path: Path) -> None:
                     "part": part,
                     "language": "python",
                     "files": [
-                        {"module": f"{part}.m{i}", "path": f"{part}/{part}{i}.py"}
-                        for i in range(32)
-                    ],
+                        {"module": f"{part}.m{i}", "path": f"{'api' if i < 8 else 'db'}/m{i}.py"}
+                        for i in range(204)
+                    ]
+                    + [{"module": "entry", "path": "main.py"}],
                     "imports": [
                         {
                             "id": f"{part}-import-{i}",
@@ -106,7 +109,7 @@ def test_discovery_samples_real_links_in_each_part(tmp_path: Path) -> None:
                             "evidence_class": "FACT",
                             "evidence_ids": [],
                         }
-                        for i in range(5)
+                        for i in range(5, 9)
                     ],
                     "symbols": [
                         {
@@ -132,7 +135,6 @@ def test_discovery_samples_real_links_in_each_part(tmp_path: Path) -> None:
                         }
                     ],
                 }
-                for part in parts
             ],
         },
         verified=False,
@@ -141,45 +143,165 @@ def test_discovery_samples_real_links_in_each_part(tmp_path: Path) -> None:
         open_studio(page, url)
         overview = "document.querySelector('.ak-discovery')"
         edges = f"{overview}?.querySelectorAll('.react-flow__edge')"
-        page.wait(f"{edges}?.length === 8")
+        page.wait(f"{edges}?.length === 1")
+        requests = """performance.getEntriesByType('resource').map(e => new URL(e.name))
+            .filter(u => ['/api/v1/map', '/api/v1/children'].includes(u.pathname))
+            .map(u => u.searchParams.get('view'))"""
+        assert page.evaluate(requests) == ["hierarchy"]
+        assert "205 indexed modules" in page.evaluate(f"{overview}.innerText")
+        assert "main.py" in page.evaluate(f"{overview}.innerText")
         assert "Partial call coverage" in page.evaluate(f"{overview}.innerText")
         view = page.evaluate(PROBE)
         assert view["fitsWhole"] and view["startsInside"] and view["smallest"] >= READABLE_PX, view
-        assert view["cards"] == 12 and view["frames"] == 4 and not view["overlaps"], view
+        assert view["cards"] == 3 and view["frames"] == 0, view
         endpoints = """[...document.querySelectorAll('.react-flow__edge path[data-source]')]
             .map(p => [p.dataset.source, p.dataset.target])"""
         imports = page.evaluate(endpoints)
-        for part in parts:
-            target = f'module@["{part}","{part}.m9"]'
-            sources = {source for source, dest in imports if dest == target}
-            assert len(sources) == 2
-            assert sources <= {f'module@["{part}","{part}.m{i}"]' for i in range(5)}
+        assert imports == [['["directory","system","api"]', '["directory","system","db"]']]
+        evidence = "document.querySelector('.ak-evidence-list')"
+        assert page.evaluate(f"{evidence}.querySelectorAll('[data-relation-id]').length") == 1
         page.evaluate(f"{edges}[0].dispatchEvent(new MouseEvent('click', {{bubbles:true}}))")
-        page.wait("document.querySelector('.ak-link-preview')?.innerText.includes('import')")
+        page.wait("document.querySelector('.ak-link-preview')?.innerText.includes('3 underlying')")
         page.evaluate("document.querySelector('.ak-link-preview [data-relation-id]').click()")
-        page.wait("document.querySelector('.ak-focus-card') !== null")
-        assert (
-            page.evaluate("document.querySelector('[aria-label=\"Focus file\"]').value")
-            == (imports[0][0])
-        )
-        page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
-        page.wait(f"{edges}?.length === 8")
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('import')")
+        assert page.evaluate(f"{edges}.length") == 1
         page.facet("calls")
-        page.wait(f"{edges}?.length === 4")
-        assert sorted(page.evaluate(endpoints)) == sorted(
-            [f'module@["{part}","{part}.m6"]', f'module@["{part}","{part}.m7"]'] for part in parts
-        )
-        page.evaluate(f"{overview}.querySelector('.ak-wb-card-button').click()")
-        page.wait("document.querySelector('.ak-focus-card') !== null")
-        page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
-        page.wait(f"{edges}?.length === 4")
+        page.wait(f"{evidence}?.innerText.includes('Calls')")
+        assert page.evaluate(endpoints) == []
+        page.evaluate(f"{evidence}.querySelector('summary').click()")
+        assert "Within api" in page.evaluate(f"{evidence}.innerText")
+        page.evaluate(f"{evidence}.querySelector('[data-relation-id]').click()")
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('call')")
         page.evaluate(f"{overview}.querySelector('input').focus()")
-        page.send("Input.insertText", text="backend31.py")
+        page.send("Input.insertText", text="m99.py")
         page.wait(f"{overview}.querySelectorAll('li button').length === 1")
+        assert page.evaluate(requests) == ["hierarchy", "components", "components"]
         page.evaluate(f"{overview}.querySelector('li button').click()")
-        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('backend31.py')")
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m99.py')")
+        page.evaluate("""document.querySelector('[title="api/m6.py"]').click()""")
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
+        assert page.evaluate(endpoints) == [
+            ['module@["service","service.m6"]', 'module@["service","service.m7"]']
+        ]
+        page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
+        page.wait(f"{overview} !== null")
         page.show_module_cards()
         assert page.evaluate(f"{overview} === null")
+        assert page.evaluate("document.querySelectorAll('.ak-card-stack li').length") == 205
+        page.evaluate("document.querySelector('.ak-scope-views button').click()")
+        folder = f"{overview}?.querySelector('[data-kind=directory] button')"
+        page.wait(f"!!{folder}")
+        page.evaluate(f"{folder}.focus()")
+        page.press("Enter")
+        page.wait("document.querySelector('#scope-breadcrumbs button') !== null")
+        page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
+        page.wait(f"{overview}?.innerText.includes('205 indexed modules')")
+        page.evaluate("""[...document.querySelectorAll('button')]
+            .find(b => b.textContent === 'Atlas').click()""")
+        hub = """document.querySelector('svg[aria-label="Import Currents"] [aria-label=api]')"""
+        page.wait(f"!!{hub}")
+        page.evaluate(f"{hub}.dispatchEvent(new MouseEvent('click', {{bubbles:true}}))")
+        page.evaluate("""[...document.querySelectorAll('.atlas button')]
+            .find(b => b.textContent.includes('api/m6.py')).click()""")
+        page.evaluate("""[...document.querySelectorAll('.atlas button')]
+            .find(b => b.textContent.includes('Inspect in Explore')).click()""")
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('service.m6')")
+
+
+def test_six_import_columns_fit_at_readable_zoom(tmp_path: Path) -> None:
+    folders = ["interfaces", "authoring", "engine", "domains", "randomness", "errors"]
+    snapshot = publish(
+        tmp_path,
+        {
+            "version": 1,
+            "observed_only": True,
+            "complete": True,
+            "components": [],
+            "modules": [],
+            "edges": [],
+            "explorer": [
+                {
+                    "language": "python",
+                    "files": [{"module": name, "path": f"src/{name}/main.py"} for name in folders]
+                    + [
+                        {"module": "native", "path": "src/native.py"},
+                        {"module": "src", "path": "src/__init__.py"},
+                    ],
+                    "imports": [
+                        {
+                            "id": f"link-{i}",
+                            "source_module": source,
+                            "target_module": target,
+                            "resolution": "local",
+                            "evidence_ids": [],
+                        }
+                        for i, (source, target) in enumerate(
+                            [
+                                ("interfaces", "authoring"),
+                                ("authoring", "engine"),
+                                ("engine", "domains"),
+                                ("domains", "randomness"),
+                                ("randomness", "native"),
+                                ("engine", "errors"),
+                                ("interfaces", "native"),
+                            ]
+                        )
+                    ],
+                }
+            ],
+        },
+        verified=False,
+    )
+    with studio(tmp_path, snapshot, width=1440, height=900) as (page, url):
+        open_studio(page, url)
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 7")
+        page.wait(
+            "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))"
+        )
+        view = page.evaluate(PROBE)
+        assert view["cards"] == 8 and view["startsInside"] and view["fitsWhole"], view
+        assert view["smallest"] >= 13, view
+
+
+@pytest.mark.parametrize("count", [12, 72])
+def test_flat_discovery_offers_every_module_or_range(tmp_path: Path, count: int) -> None:
+    snapshot = publish(
+        tmp_path,
+        {
+            "version": 1,
+            "observed_only": True,
+            "complete": True,
+            "components": [],
+            "modules": [],
+            "edges": [],
+            "explorer": [
+                {
+                    "language": "python",
+                    "files": [{"module": f"m{i:02}", "path": f"m{i:02}.py"} for i in range(count)],
+                }
+            ],
+        },
+        verified=False,
+    )
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        overview = "document.querySelector('.ak-discovery')"
+        page.wait(f"{overview}?.querySelector('.ak-wb-card-button') != null")
+        assert "Part unpublished" not in page.evaluate(f"{overview}.innerText")
+        if count == 12:
+            assert page.evaluate(f"{overview}.querySelectorAll('[data-kind=module]').length") == 12
+        else:
+            ranges = f"{overview}.querySelectorAll('[data-kind=file_group] button')"
+            assert page.evaluate(f"{ranges}.length") == 2
+            assert page.evaluate(f"[...{ranges}].every(b => b.innerText.includes('36 modules'))")
+            page.evaluate(f"{ranges}[1].click()")
+            page.wait("document.querySelectorAll('.ak-file-nav button').length === 36")
+            assert page.evaluate("""!!document.querySelector('[title="m71.py"]')""")
+            page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
+            page.wait(f"{overview} !== null")
+        page.show_module_cards()
+        assert page.evaluate("document.querySelectorAll('.ak-card-stack li').length") == count
 
 
 PROBE = """(() => {

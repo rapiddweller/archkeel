@@ -3,7 +3,6 @@ import type { EdgeBundle, NeighborFocus } from "../workspace/contracts.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
 import { bundleId } from "./relations.js";
-import { languageName, publishedLanguages } from "./LanguageMarks.js";
 
 type MapPage = Pick<MapResponse, "parent" | "groups" | "items" | "stubs">;
 
@@ -113,55 +112,8 @@ export function folderSection<T extends MapPage>(page: T, anchor: string, size: 
   return restrictPage(page, new Set(siblings.slice(start, start + size).map(item => item.id)));
 }
 
-// These frames belong only to the layout. They have no model identity or navigation target.
-export function discoveryLayout(page: MapPage, lines: readonly EdgeBundle[], narrow: boolean) {
-  const parts = new Map<string, { items: StudioItem[]; links: EdgeBundle[] }>();
-  const loaded = new Set<string>();
-  for (const item of page.items) {
-    const key = item.part ?? "";
-    const part = parts.get(key) ?? { items: [], links: [] };
-    part.items.push(item);
-    parts.set(key, part);
-    loaded.add(item.id);
-  }
-  for (const line of lines) {
-    const { source, target } = line;
-    if (source.part === target.part && loaded.has(source.id) && loaded.has(target.id)) {
-      parts.get(source.part ?? "")?.links.push(line);
-    }
-  }
-  const frames = new Map<string, { title: string; counts: string }>();
-  const shown: EdgeBundle[] = [];
-  const children = [...parts].sort(([a], [b]) => a.localeCompare(b)).map(([part, { items, links }]) => {
-    const id = JSON.stringify(["part-frame", part]);
-    const pairs = links.filter(line => line.source.id !== line.target.id);
-    const hub = connectionAnchors(pairs, [])[0]?.item;
-    const incoming = pairs.filter(line => line.target.id === hub?.id);
-    const outgoing = pairs.filter(line => line.source.id === hub?.id);
-    // Keep one direction so the sample fits in two columns at readable zoom.
-    const sample = pairs.length ? (incoming.length > outgoing.length ? incoming : outgoing).slice(0, narrow ? 1 : 2) : links.slice(0, 1);
-    const ids = new Set(sample.flatMap(line => [line.source.id, line.target.id]));
-    const cards = sample.length ? items.filter(item => ids.has(item.id)) : items.slice(0, narrow ? 1 : 2);
-    shown.push(...sample);
-    const languages = new Set(items.flatMap(publishedLanguages).map(languageName));
-    if (items.some(item => item.language_unknown || (!item.language && !item.languages?.length))) languages.add("Language unknown");
-    frames.set(id, {
-      title: `${part ? `Part · ${part}` : "Part unpublished"} · ${[...languages].join(", ")}`,
-      counts: `${cards.length} of ${items.length} loaded modules` +
-        (lines.length ? ` · ${sample.length} of ${links.length} local lines` : ""),
-    });
-    const { graph } = buildLayoutGraph({ parent: id, items: cards, groups: [], stubs: [] }, sample, new Set(), narrow);
-    return { ...graph, layoutOptions: { ...graph.layoutOptions, "elk.direction": narrow ? "DOWN" : "RIGHT",
-      "elk.padding": "[top=66,left=16,bottom=16,right=16]",
-      "elk.spacing.nodeNode": "18", "elk.layered.spacing.nodeNodeBetweenLayers": "72" } };
-  });
-  const graph: ElkNode = { id: page.parent, children,
-    layoutOptions: { "elk.algorithm": "box", "elk.aspectRatio": narrow ? "0.1" : "2.2" } };
-  return { graph, frames, lines: shown, vertical: narrow };
-}
-
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
-  collapsed: ReadonlySet<string> = new Set(), narrow = false): { graph: ElkNode; vertical: boolean } {
+  collapsed: ReadonlySet<string> = new Set(), narrow = false, overview = false): { graph: ElkNode; vertical: boolean } {
   const groups = new Set(page.groups.map((group) => group.id));
   const byParent = new Map<string, StudioItem[]>();
   const entries = pageItems(page);
@@ -251,8 +203,9 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       const wide = isOperation(item) || item.annotation !== undefined;
       if (item.module && !outside.has(item.id)) return { id: item.id, width: narrow ? 190 : 234,
         height: item.kind === "class" ? 138 : wide || detail ? 90 : 68, layoutOptions: partition };
-      if (item.kind === "module" || item.kind === "directory") {
+      if (item.kind === "module" || item.kind === "directory" || item.kind === "file_group") {
         const measured = !outside.has(item.id) && (item.physical_lines || item.import_targets);
+        if (overview) return { id: item.id, width: 176, height: measured ? 94 : 72 };
         return { id: item.id, width: narrow ? (measured ? 202 : 162) : 242,
           height: (groups.has(parent) ? 70 : 82) + (measured ? 20 : 0), layoutOptions: partition };
       }
@@ -277,9 +230,13 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
     } : relations.length ? {
       ...orthogonal,
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-      "elk.layered.spacing.nodeNodeBetweenLayers": String(interfaceGap),
+      "elk.layered.spacing.nodeNodeBetweenLayers": overview ? "64" : String(interfaceGap),
       ...dense,
-    } : unlinked,
+      ...(overview ? {
+        "elk.spacing.nodeNode": "24", "elk.spacing.edgeNode": "22", "elk.spacing.edgeEdge": "16",
+        "elk.layered.spacing.edgeNodeBetweenLayers": "20",
+      } : {}),
+    } : overview ? { "elk.algorithm": "box", "elk.aspectRatio": narrow ? "0.6" : "2.3" } : unlinked,
     children: branch(page.parent),
     edges: relations.map(bundle => ({ id: bundleId(bundle), sources: [bundle.source.id], targets: [bundle.target.id] })),
   };

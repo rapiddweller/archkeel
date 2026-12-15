@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from explorer_support import chrome
+from studio_dataset import publish, topology
 from test_explorer_atlas import atlas_snapshot
 from test_studio_token_contrast import TEXT_COLORS, _ratio
 
@@ -255,6 +256,76 @@ groups => groups.every((group, i) => {
                     return icon.right < more.left && more.right <= innerWidth &&
                         icon.top < more.bottom && more.top < icon.bottom;
                 }""")
+                browser.close()
+        finally:
+            server.shutdown()
+            running.result(timeout=5)
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "python",
+            "files": [
+                {"module": "reader", "path": "io/read.py"},
+                {"module": "writer", "path": "io/write.py"},
+                {"module": "main", "path": "main.py"},
+                {"module": "alone", "path": "alone.py"},
+            ],
+            "imports": [
+                {
+                    "id": f"i{i}",
+                    "source_module": source,
+                    "target_module": target,
+                    "resolution": "local",
+                    "evidence_ids": [],
+                }
+                for i, (source, target) in enumerate(
+                    [("reader", "writer"), ("reader", "writer"), ("writer", "main")]
+                )
+            ],
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    overview = query(snapshot, tmp_path, "map", {"view": "hierarchy"})
+    ids = {card["path"]: card["id"] for card in overview["items"]}
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with playwright.sync_playwright() as driver:
+                browser = driver.chromium.launch(executable_path=chrome())
+                page = browser.new_page()
+                page.set_default_timeout(5000)
+                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.get_by_role("button", name="Atlas", exact=True).click()
+                panel = page.get_by_label("Atlas inspector", exact=True)
+                wheel = page.locator('svg[aria-label="Import Currents"]')
+                wheel.get_by_label("alone.py", exact=True).click()
+                assert "No recorded routes" in panel.inner_text()
+                wheel.get_by_label("io", exact=True).click()
+                toggle = page.get_by_role("button", name="Wheel", exact=True)
+                assert toggle.get_attribute("aria-pressed") == "true"
+                assert "Internal · 2 imports" in panel.inner_text()
+                assert "Access records" not in panel.inner_text()
+                assert "Part unavailable" not in page.locator(".atlas").inner_text()
+                panel.get_by_role("button", name="io/write.py").click()
+                links = page.locator('svg[aria-label="Local module imports"]')
+                links.get_by_label("io/read.py · 2 import sites").wait_for()
+                assert panel.locator("code").inner_text() == "io/write.py"
+                toggle.click()
+                assert panel.get_by_label("Module group").input_value() == ids["io"]
+                for mode in ("Fingerprint", "Skyline", "Strata"):
+                    page.get_by_role("button", name=mode, exact=True).click()
+                    assert panel.get_by_label("Module group").input_value() == ids["io"]
+                    assert panel.locator("code").inner_text() == "io/write.py"
+                page.get_by_role("button", name="Currents", exact=True).click()
+                page.get_by_role("button", name="Module focus", exact=True).click()
+                links.get_by_label("main.py · 1 import sites").click()
+                toggle.click()
+                assert panel.get_by_label("Module group").input_value() == ids["main.py"]
                 browser.close()
         finally:
             server.shutdown()

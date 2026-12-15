@@ -222,7 +222,8 @@ def test_module_currents_keep_internal_sites_out_of_neighbours(tmp_path: Path) -
         button = "[...document.querySelectorAll('button')].find(b => b.innerText==="
         page.evaluate(f"{button}'Atlas').click()")
         page.wait(f"!!{button}'Currents')")
-        page.evaluate(f"{button}'Currents').click()")
+        page.wait(f"!!{button}'Module focus')")
+        page.evaluate(f"{button}'Module focus').click()")
         page.wait(
             "document.querySelector('.atlas aside')?.innerText.includes('within this module: 1')"
         )

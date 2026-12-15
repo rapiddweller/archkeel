@@ -57,18 +57,21 @@ export function useWorkspace({
     const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
   });
+  const handledArtifactVersionRef = useRef(artifactVersion);
   const { tree, treeError, treeCurrent, treeFailed, retryTree } =
-    useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null);
+    useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null,
+      kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined);
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
   const positionsRef = useRef<CardPositions>(positions);
   positionsRef.current = positions;
   const [reconciliationNotice, setReconciliationNotice] = useState<string | null>(null);
-  const handledArtifactVersionRef = useRef(artifactVersion);
   const refreshMapOnRescanRef = useRef(false);
   const {
-    request, lookup, target, view, scope, response, status, error, selection, interfaceId, edge, bundle,
+    request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
     relationshipContext, entity, reveal, back, revealError,
   } = state;
+  const { contents, levels } = useMapContents(state.response, selection, kind);
+  const response = levels?.kind === "discovery" ? contents : state.response;
   const loading = status === "loading";
   const snapshotId = response?.snapshot ?? null;
   const observedOnly = response?.coverage?.observed_only === true;
@@ -125,7 +128,7 @@ export function useWorkspace({
           }
           return;
         }
-        let page = await loadMapScope(target, () => current);
+        let page = await loadMapScope(target, () => current, kind === "discovery");
         let owner = target;
         if (page && mode === "design" && target.id === system.id) {
           owner = publishedRoot(page.items);
@@ -213,13 +216,12 @@ export function useWorkspace({
     verificationSummary, contractIssues, interfaceProvider,
     contractFailed: contractFailed || checkedRevision === null || (!verification.head && !!verification.error),
   });
-  const { contents, levels } = useMapContents(response, selection);
   const relationships = useMemo(() => contents ? relationshipOptions(contents, kind) : [], [contents, kind]);
-  const files = levels?.files ?? false;
+  const files = levels?.kind === "component" && levels.files;
   const chosenFacet = choice && choice.parent === response?.parent && choice.files === files ? choice.facet : undefined;
   const automatic = contents?.items.some(item => item.kind === "component")
     ? relationships.find(entry => entry.count && (entry.id === "declared" || entry.id === "imports"))?.id
-    : contents?.items.some(item => item.kind === "module" || item.kind === "directory")
+    : contents?.items.some(item => item.kind === "module" || item.kind === "directory" || item.kind === "file_group")
       ? relationships.find(entry => entry.count && (entry.id === "imports" || entry.id === "calls"))?.id : undefined;
   const activeFacet = chosenFacet === "structure" || (chosenFacet && relationships.some(entry => entry.id === chosenFacet))
     ? chosenFacet : automatic ?? "structure";
@@ -466,7 +468,7 @@ export function useWorkspace({
     selectEdge(edge) {
       setState(state => {
         if (!edge) return choose(state, null);
-        const items = knownItemsMap(activeTree, state.response);
+        const items = knownItemsMap(activeTree, response);
         const context = relationshipContextFromEdge(edge, items, design.scope?.contracts, state.target.id);
         return choose(state, null, { edge, relationshipContext: context });
       });
@@ -474,14 +476,14 @@ export function useWorkspace({
     selectBundle(bundle) {
       setState(state => {
         if (!bundle) return choose(state, null);
-        const items = knownItemsMap(activeTree, state.response);
+        const items = knownItemsMap(activeTree, response);
         const context = relationshipContextFromBundle(bundle, items, design.scope?.contracts, state.target.id);
         return choose(state, null, { bundle, relationshipContext: context });
       });
     },
     selectRelationship(input) {
       setState(state => {
-        const items = knownItemsMap(activeTree, state.response);
+        const items = knownItemsMap(activeTree, response);
         const relationshipContext = relationshipContextFromPair(input, items, design.scope?.contracts, state.target.id);
         return choose(state, null, { relationshipContext });
       });

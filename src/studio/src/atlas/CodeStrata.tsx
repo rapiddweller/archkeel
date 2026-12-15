@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { AtlasData, AtlasModule } from "../api/studio-api.js";
-import type { Group, TowerScale } from "./chart.js";
+import { groupRoutes, type Group, type TowerScale } from "./chart.js";
 
 interface Props {
   data: AtlasData;
   owners: Group[];
+  focus: Group;
   scale: TowerScale;
   selected?: AtlasModule;
   select(file: AtlasModule): void;
@@ -19,7 +20,7 @@ interface Hit { file: AtlasModule; path: Path2D }
 
 function layout(owners: Group[], data: AtlasData) {
   const components = new Map(data.components.map(c => [c.id, c]));
-  const buckets = new Map<string, Group[]>();
+  const buckets = new Map<string, { name: string; groups: Group[] }>();
   const batch = Math.ceil(owners.length / 3);
   let structural = false;
   owners.forEach((owner, i) => {
@@ -27,13 +28,14 @@ function layout(owners: Group[], data: AtlasData) {
     if (component && !component.layer && !component.part) structural = true;
     const name = !component ? owner.label : component.layer ? `Layer · ${component.part ? component.part + " / " : ""}${component.layer}` :
       component?.part ? `Part · ${component.part}` : `Structural tier ${1 + Math.floor(i / batch)}`;
-    const group = buckets.get(name) ?? [];
-    group.push(owner);
-    buckets.set(name, group);
+    const key = component ? `component:${name}` : `group:${owner.id}`;
+    const bucket = buckets.get(key) ?? { name, groups: [] };
+    bucket.groups.push(owner);
+    buckets.set(key, bucket);
   });
   const ports = new Map<string, Site>();
   const halfWidth = Math.max(400, buckets.size * 90);
-  const decks = Array.from(buckets, ([name, groups], deck) => {
+  const decks = Array.from(buckets.values(), ({ name, groups }, deck) => {
     const columns = Math.min(groups.length, Math.ceil(Math.sqrt(groups.length * 4)));
     const rows = Math.ceil(groups.length / columns);
     const width = (halfWidth - 24) * 2 / columns;
@@ -55,7 +57,7 @@ function layout(owners: Group[], data: AtlasData) {
     });
     return { name, groups, towers };
   });
-  const routes = data.currents.flatMap(route => {
+  const routes = groupRoutes(data).flatMap(route => {
     const from = ports.get(route.source);
     const to = ports.get(route.target);
     return from && to && from.deck !== to.deck ? [{ from, to, route }] : [];
@@ -74,7 +76,7 @@ const initial = { angle: .31, tilt: .31, zoom: 1, x: 0, y: 0 };
 const labelWidth = (w: number, labels: boolean) => labels && w > 580 ? Math.min(174, w * .2) : 0;
 
 function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, view: typeof initial,
-  { labels, attention, selected, data, scale: heights }: Props) {
+  { labels, attention, selected, focus, data, scale: heights }: Props) {
   const { canvas } = ctx;
   const style = getComputedStyle(canvas);
   const token = (name: string) => style.getPropertyValue(`--${name}`).trim();
@@ -124,8 +126,8 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
     path.lineTo(a.x, mid);
     path.lineTo(b.x, mid);
     path.lineTo(b.x, b.y);
-    const active = selected?.parent === route.source || selected?.parent === route.target;
-    const undecided = data.total_violations !== null && route.undecided > 0;
+    const active = focus.id === route.source || focus.id === route.target;
+    const undecided = data.total_violations !== null && "undecided" in route && route.undecided > 0;
     const color = undecided ? gap : teal;
     const opacity = attention && !undecided ? .08 : active || undecided ? .95 : .52;
     stroke(path, color, 5, opacity * .12);

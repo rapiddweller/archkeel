@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fetchAtlas, type AtlasData, type AtlasModule } from "../api/studio-api.js";
-import { groupsFor, layers, metricText, towerScale, type Group, type Layer } from "./chart.js";
+import { groupRoutes, groupsFor, layers, metricText, towerScale, type Group, type Layer } from "./chart.js";
 import { CodeFingerprint } from "./CodeFingerprint.js";
 import { CodeSkyline } from "./CodeSkyline.js";
 import { CodeStrata } from "./CodeStrata.js";
@@ -40,13 +40,13 @@ export function Atlas({ snapshot, close, ...navigation }: Navigation & { snapsho
   const result = useAtlas(snapshot);
   const [choice, setMode] = useState<Mode>();
   const data = typeof result === "object" ? result : undefined;
-  const mode = choice ?? (data?.currents.length ? "Currents" : "Fingerprint");
-  const moduleRoutes = !data?.currents.length && !!data?.module_imports?.length;
+  const hasRoutes = data && (groupRoutes(data).length || data.module_imports?.length);
+  const mode = choice ?? (hasRoutes ? "Currents" : "Fingerprint");
   return <section className="atlas" aria-label="Atlas">
     <nav className="studio-seg" aria-label="Atlas views">
       <button onClick={close}>← Back to Explore</button>
       <strong>Atlas</strong>
-      {data && modes.filter(name => name === "Currents" ? data.currents.length || moduleRoutes : data.modules.length)
+      {data && modes.filter(name => name === "Currents" ? hasRoutes : data.modules.length)
         .map(name => <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)}>{name}</button>)}
       <small title={snapshot}>Repository snapshot · {snapshot.slice(0, 8)}</small>
     </nav>
@@ -58,18 +58,22 @@ export function Atlas({ snapshot, close, ...navigation }: Navigation & { snapsho
 function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasData; mode: Mode }) {
   const scale = useMemo(() => towerScale(data.modules), [data.modules]);
   const groups = useMemo(() => groupsFor(data, scale), [data, scale]);
-  const hubs = useMemo(() => [...groups.values()].filter(g => g.volume)
-    .sort((a, b) => b.volume - a.volume), [groups]);
+  const hubs = useMemo(() => [...groups.values()].filter(g => g.volume || !data.components.length)
+    .sort((a, b) => b.volume - a.volume), [groups, data.components]);
   const owners = useMemo(() => [...groups.values()].filter(g => g.files.length)
     .sort((a, b) => b.files.length - a.files.length), [groups]);
   const verified = data.total_violations !== null;
-  const hasParts = owners.some(g => !g.component);
+  const unowned = owners.some(g => !g.component);
+  const routes = groupRoutes(data);
+  const flows = useMemo(() => data.module_imports?.length ? moduleFlows(data) : undefined, [data]);
+  const [moduleFocus, setModuleFocus] = useState(!routes.length);
   const coupling = data.modules.some(m => m.import_targets);
   const surface = owners.some(g => g.interfaces);
   const [selection, select] = useState<Group | AtlasModule | undefined>(() => {
     const current = data.modules.find(m => m.id === selectedId);
     if (current) return current;
-    if (verified || data.currents.length) return;
+    if (flows) return hubs[0] ?? flows.connected[0]?.file;
+    if (verified || routes.length) return;
     if (!coupling) return owners.find(g => g.interfaces);
     return data.modules.reduce((top, file) =>
       (file.import_targets?.count ?? -1) > (top.import_targets?.count ?? -1) ? file : top);
@@ -82,34 +86,40 @@ function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasDa
   const review = !currents && !strata && (layer === "Coupling" || layer === "API surface");
   const [attention, setAttention] = useState(false);
   const [reset, setReset] = useState(0);
-  const choices = currents && hubs.length ? hubs : owners;
   const chosen = useMemo(() => selection && "parent" in selection
     ? owners.find(group => group.files.includes(selection)) : selection, [owners, selection]);
+  const choices = currents && hubs.length ? hubs : owners;
   const focus = chosen && choices.includes(chosen) ? chosen : choices[0];
   const targetHeights = (strata || mode === "Skyline") && scale.targets;
   const showTargets = targetHeights || (review && layer === "Coupling");
   const files = useMemo(() => showTargets && !scale.targets
     ? [...(focus?.files ?? [])].sort((a, b) => (b.import_targets?.count ?? -1) - (a.import_targets?.count ?? -1))
     : focus?.files ?? [], [showTargets, scale, focus]);
-  const file = selection && "parent" in selection ? selection : files[0];
+  const file = selection && "parent" in selection ? selection :
+    (flows && focus?.files.find(flows.isConnected)) ?? files[0];
   const inspector = useRef<HTMLElement>(null);
   useEffect(() => { inspector.current?.scrollTo(0, 0); }, [mode, selection]);
   const action = file && explore(file.id);
-  if (currents && !data.currents.length && data.module_imports?.length) {
-    return <ModuleScene data={data} selected={file} select={select}>{action}</ModuleScene>;
+  const toggle = currents && flows && routes.length > 0 && <nav className="studio-seg" aria-label="Currents view">
+    <button aria-pressed={!moduleFocus} onClick={() => setModuleFocus(false)}>Wheel</button>
+    <button aria-pressed={moduleFocus} onClick={() => setModuleFocus(true)}>Module focus</button>
+  </nav>;
+  if (currents && flows && moduleFocus) {
+    return <>{toggle}<ModuleScene data={data} flows={flows} selected={file} select={select}>{action}</ModuleScene></>;
   }
   const missing = data.modules.filter(m => m.physical_lines === null).length;
-  const noRoutes = !data.currents.length && !data.module_imports?.length;
+  const noRoutes = !routes.length && !flows;
   const heightLegend = targetHeights && !coupling ? "Flat outlines · import target counts unavailable" :
     <>Tower height = {scale.unit}{targetHeights && " (square-root scale)"}
       {targetHeights && <span>Dashed roof = ≥ lower bound · Hollow = unavailable · Solid flat = 0</span>}</>;
   const located = data.modules.reduce((n, m) => n + m.window_violations + m.gap_count, 0);
   const unlocated = (data.total_window_violations ?? 0) + (data.total_gaps ?? 0) - located;
   return <>
+    {toggle}
     <div className="atlas-summary" role="status">
       {data.components.length > 0 && <span>{count(data.components.length, "component")}</span>}
       {data.modules.length > 0 && <span>{count(data.modules.length, "module")}</span>}
-      {hasParts && <span>{data.components.length ? "Unassigned modules grouped by part" : "Grouped by part · no component owners"}</span>}
+      {unowned && <span>{data.components.length ? "Includes unassigned modules" : "Module groups · no component owners"}</span>}
       {verified ? <>
         <span className={data.total_violations ? "atlas-fail" : ""}>{count(data.total_violations, "violation")} · {count(data.total_window_violations, "window")}</span>
         <span>{count(data.total_gaps, "gap")}</span>
@@ -144,8 +154,8 @@ function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasDa
           </>}
         </header>}
         {!focus ? <p>No modules in this snapshot. Return to Explore and scan the source files.</p> :
-          currents ? <ImportCurrents hubs={hubs} routes={data.currents} focus={focus} isolate={isolate} select={select} /> :
-          strata ? <CodeStrata key={reset} data={data} owners={owners} scale={scale} selected={file} select={select}
+          currents ? <ImportCurrents hubs={choices} routes={routes} focus={focus} isolate={isolate} select={select} /> :
+          strata ? <CodeStrata key={reset} data={data} owners={owners} focus={focus} scale={scale} selected={file} select={select}
             labels={labels} attention={attention && verified} /> :
           mode === "Skyline" ? <CodeSkyline groups={owners} scale={scale} selected={file} layer={layer} select={select} /> :
           <CodeFingerprint groups={owners} focus={focus} labels={labels} layer={layer} select={select} />}
@@ -153,15 +163,16 @@ function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasDa
           Node size and line width show import counts
           <span className="atlas-pass">● Inbound</span><span className="atlas-accent">● Outbound</span>
           <span>↻ Internal</span>
+          {hubs.some(g => !g.volume) && <span>○ No recorded routes</span>}
         </> : strata ? <>
           {heightLegend}
-          <span>{!data.components.length && "Decks show observed parts · "}Deck order is for display</span>
-          {hubs.length > 0 && <span className="atlas-pass">┃ Cross-deck imports</span>}
+          <span>{!data.components.length && "Decks show module groups · "}Deck order is for display</span>
+          {routes.some(r => r.source !== r.target) && <span className="atlas-pass">┃ Cross-deck imports</span>}
           <span className="atlas-accent">● Selected</span>
-          {verified && <><span className="atlas-fail">● Windows</span><span className="atlas-gap">● Gaps · ┃ Undecided access</span></>}
+          {verified && <><span className="atlas-fail">● Windows</span><span className="atlas-gap">● Gaps{data.currents.length > 0 && " · ┃ Undecided access"}</span></>}
           {!targetHeights && missing > 0 && <span>○ Unmeasured</span>}
         </> : <>
-          {mode === "Fingerprint" ? hasParts ? "One dot per module · part does not imply ownership" : "One dot per module · grouped by owner" :
+          {mode === "Fingerprint" ? unowned ? "One dot per module · grouping does not imply ownership" : "One dot per module · grouped by owner" :
             heightLegend}
           {review ? <>
             <span>Review hints · {layer === "Coupling" ? "distinct import targets per file" : "declared interfaces per owner"}</span>
@@ -177,19 +188,20 @@ function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasDa
       </section>
       {focus && <aside ref={inspector} aria-label="Atlas inspector">
         <h3>Inspector</h3>
-        <select aria-label={!currents && hasParts ? "Module group" : "Component"} value={focus.id}
+        <select aria-label={unowned && (!currents || !focus.component) ? "Module group" : "Component"} value={focus.id}
           onChange={event => select(groups.get(event.target.value))}>
           {choices.map(g => <option key={g.id} value={g.id}>{g.label} · {currents ? g.volume : g.files.length}</option>)}
         </select>
+        {!focus.component && focus.part && <p>Part · {focus.part}</p>}
         {currents ? <>
           <h2>{focus.label}</h2>
-          <p>{count(focus.volume, "import")} {focus.volume === hubs[0].volume && <b className="atlas-accent">· Top hub</b>}</p>
+          <p>{focus.volume ? count(focus.volume, "import") : "No recorded routes"} {focus.volume === hubs[0].volume && <b className="atlas-accent">· Top hub</b>}</p>
           {(["inbound", "outbound"] as const).map(direction => {
             const routes = focus[direction];
             const inbound = direction === "inbound";
             return <section key={direction}>
               <h3>{inbound ? "Inbound" : "Outbound"} · {count(routes.reduce((n, r) => n + r.count, 0), "import")}</h3>
-              {verified && <p>Access records<br />
+              {verified && focus.component && routes.every((r): r is AtlasData["currents"][number] => "covered" in r) && <p>Access records<br />
                 <span className="atlas-pass">{routes.reduce((n, r) => n + r.covered, 0)} covered</span>
                 {" · "}<span className="atlas-gap">{routes.reduce((n, r) => n + r.undecided, 0)} undecided</span></p>}
               <h4>{inbound ? "Top sources" : "Top destinations"}</h4>
@@ -202,7 +214,12 @@ function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasDa
           })}
           {focus.internal.length > 0 && <section>
             <h3>Internal · {count(focus.internal.reduce((n, r) => n + r.count, 0), "import")}</h3>
-            <p>Imports between modules of {focus.label}. They are not inbound or outbound.</p>
+            <p>Imports within {focus.label}. They are not inbound or outbound.</p>
+          </section>}
+          {flows && <section>
+            <h3>Module focus · {count(focus.files.length, "module")}</h3>
+            {focus.files.map(m => <button key={m.id} aria-label={m.path} aria-pressed={file === m}
+              onClick={() => { select(m); setModuleFocus(true); }}>{pathText(m.path)}</button>)}
           </section>}
         </> : <>
           <h2>{focus.label}</h2>
@@ -235,10 +252,11 @@ function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasDa
   </>;
 }
 
-function ModuleScene({ data, selected, select, children }: {
-  data: AtlasData; selected?: AtlasModule; select(file: AtlasModule): void; children: ReactNode;
+function ModuleScene({ data, flows, selected, select, children }: {
+  data: AtlasData; flows: ReturnType<typeof moduleFlows>; selected?: AtlasModule;
+  select(file: AtlasModule): void; children: ReactNode;
 }) {
-  const { nodes, connected, internal } = useMemo(() => moduleFlows(data), [data]);
+  const { nodes, connected, internal } = flows;
   const node = selected ? nodes.get(selected.id) : connected[0];
   const [query, search] = useState("");
   const [compact, setCompact] = useState(() => matchMedia("(max-width: 760px)").matches);
