@@ -619,8 +619,8 @@
     },
     {
       "name": "MAX_FILE_BYTES",
-      "binding": "native.archkeel_snapshot:MAX_FILE_BYTES",
-      "type": "text"
+      "binding": "native.archkeel_snapshot.snapshot:MAX_FILE_BYTES",
+      "type": "integer"
     }
   ]
 }

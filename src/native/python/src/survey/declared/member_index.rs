@@ -7,17 +7,23 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::module::builtin_roles::{self, Role};
-use crate::survey::class_writes::ClassWrites;
+use crate::module::Module;
+use crate::survey::{binders::Binders, class_writes::ClassWrites};
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
 
-use super::super::found::Found;
-use super::super::Project;
-use crate::module::Module;
-use crate::survey::binders::Binders;
+use super::super::{found::Found, Project};
+
+const MAPPING_OWNERS: [&str; 5] = [
+    "Mapping",
+    "collections.abc",
+    "_collections_abc",
+    "abc",
+    "ABCMeta",
+];
 
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
@@ -370,21 +376,23 @@ impl Context<'_> {
                 }),
                 _ => None,
             };
-            let intact = |name| !self.writes.mutates(name);
             let kind = match head {
                 TypeRef::Builtin("dict") => return mapping("builtins.dict".to_owned()),
                 TypeRef::Builtin(kind @ ("tuple" | "list" | "set" | "frozenset")) => kind,
-                TypeRef::External(name) => match name.as_str() {
-                    "typing.Mapping" | "collections.abc.Mapping" if intact("Mapping") => {
-                        return mapping(name)
+                TypeRef::External(name) => match name.rsplit_once('.')? {
+                    (
+                        module @ ("typing" | "collections.abc"),
+                        class @ ("Mapping" | "MutableMapping"),
+                    ) => {
+                        MAPPING_OWNERS
+                            .into_iter()
+                            .chain([module, class])
+                            .all(|dep| self.writes.intact(dep))
+                            .then_some(())?;
+                        return mapping(name);
                     }
-                    "typing.MutableMapping" | "collections.abc.MutableMapping"
-                        if intact("Mapping") && intact("MutableMapping") =>
-                    {
-                        return mapping(name)
-                    }
-                    "typing.Sequence" | "collections.abc.Sequence" => "Sequence",
-                    "typing.Iterable" | "collections.abc.Iterable" => "Iterable",
+                    ("typing" | "collections.abc", "Sequence") => "Sequence",
+                    ("typing" | "collections.abc", "Iterable") => "Iterable",
                     _ => return None,
                 },
                 _ => return None,

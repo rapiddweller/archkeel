@@ -34,7 +34,7 @@ pub(in crate::survey) fn annotations(
     let mut seed = kind::Project::default();
     if !complete || !(10..=13).contains(&minor.number()) {
         return (
-            kind::project(modules, binders, bounds, seed, |_, _| true),
+            kind::project(modules, binders, bounds, seed, writes, |_, _| true),
             Proof::default(),
         );
     }
@@ -176,18 +176,9 @@ fn compose(
             proof: &proof,
             writes,
         };
-        for stmt in &scope.module.tree.body {
-            let Stmt::ClassDef(node) = stmt else { continue };
-            if scope.bound.sole(node.name.as_str(), stmt.start())
-                && !writes.mutates(node.name.as_str())
-                && dataclass::proven(node, scope.deferred, &reader)
-            {
-                seed.plain_classes
-                    .insert(format!("{}.{}", scope.module.name, node.name));
-            }
-        }
+        scope.standard_owners(&reader, &mut seed);
     }
-    let project = kind::project(modules, binders, bounds, seed, |_, m| {
+    let project = kind::project(modules, binders, bounds, seed, writes, |_, m| {
         ready.contains(m.name.as_str())
     });
     for scope in &scopes {
@@ -220,6 +211,31 @@ fn compose(
 }
 
 impl Scope<'_> {
+    fn standard_owners(&self, reader: &Reader<'_>, seed: &mut kind::Project) {
+        for stmt in &self.module.tree.body {
+            let Stmt::ClassDef(node) = stmt else { continue };
+            let name = node.name.as_str();
+            if !self.bound.sole(name, stmt.start()) || reader.writes.mutates(name) {
+                continue;
+            }
+            if matches!(node.keywords(), [keyword]
+                if keyword.arg.as_ref().is_some_and(|arg| arg.as_str() == "metaclass")
+                    && reader.form(&keyword.value) == Some(Form::AbcMeta))
+            {
+                seed.abc_meta
+                    .insert((self.module.name.clone(), stmt.start()));
+            }
+            if dataclass::proven(node, self.deferred, reader) {
+                seed.plain_classes
+                    .insert(format!("{}.{name}", self.module.name));
+            }
+            if matches!(node.bases(), [base] if matches!(reader.form(base), Some(Form::Enum(_)))) {
+                seed.enum_owners
+                    .insert(format!("{}.{name}", self.module.name));
+            }
+        }
+    }
+
     fn guarded(
         &self,
         reader: &Reader<'_>,

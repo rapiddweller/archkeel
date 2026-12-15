@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Receivers {
+    pub(super) library_values: HashSet<String>,
     pub(super) escaped: Inputs,
     pub(super) returned: Inputs,
     sources: HashMap<String, Inputs>,
@@ -65,6 +66,12 @@ impl<'a> Visitor<'a> for Roots<'_> {
     }
 }
 
+pub(super) fn builtin_type(expr: &Expr, binders: &Binders) -> bool {
+    matches!(expr, Expr::Name(n)
+        if builtin_roles::has(n.id.as_str(), Role::WRITTEN_TYPE)
+            && binders.builtin_visible(n.id.as_str()))
+}
+
 impl Receivers {
     // All imports, including sources outside the selected package, contribute possible
     // origins. Only the import resolver can establish a binding.
@@ -79,9 +86,21 @@ impl Receivers {
         self.link(binding, data.target_module.as_str());
     }
 
-    pub(super) fn expression(&mut self, expr: &Expr, binders: &Binders) {
+    pub(super) fn expression(&mut self, expr: &Expr, binders: &Binders, in_annotation: bool) {
         match expr {
-            Expr::Call(call) => self.escaped.visit_arguments(&call.arguments),
+            Expr::Call(call) => {
+                if let Some((subject, _)) = super::library_integrity::type_check(call, binders) {
+                    // Pass the value, not the constructor that returned it.
+                    self.returned.visit_expr(subject);
+                } else {
+                    self.escaped.visit_arguments(&call.arguments);
+                }
+            }
+            // The annotation reader resolves type arguments. Runtime subscription
+            // passes the key to user code, including a locally declared class.
+            Expr::Subscript(sub) if !in_annotation && !builtin_type(&sub.value, binders) => {
+                self.subscription_key(&sub.slice, binders);
+            }
             Expr::BinOp(op) => self.operands(&op.left, &op.right, binders),
             Expr::Yield(_) | Expr::YieldFrom(_) => self.returned.visit_expr(expr),
             Expr::Named(node) => self.assignment(&node.target, &node.value),
@@ -89,22 +108,33 @@ impl Receivers {
         }
     }
 
+    fn subscription_key(&mut self, expr: &Expr, binders: &Binders) {
+        match expr {
+            Expr::Tuple(t) => t
+                .elts
+                .iter()
+                .for_each(|item| self.subscription_key(item, binders)),
+            Expr::List(l) => l
+                .elts
+                .iter()
+                .for_each(|item| self.subscription_key(item, binders)),
+            Expr::Subscript(_) => {}
+            _ if builtin_type(expr, binders) => {}
+            _ => self.escaped.visit_expr(expr),
+        }
+    }
+
     // Both forward and reflected dispatch can give an operand to user code.
     // A literal or visible builtin type cannot retain its peer.
     fn operands(&mut self, left: &Expr, right: &Expr, binders: &Binders) {
-        let inert = |expr: &Expr| {
-            expr.is_literal_expr()
-                || matches!(expr, Expr::Name(n)
-                if builtin_roles::has(n.id.as_str(), Role::WRITTEN_TYPE)
-                    && binders.builtin_visible(n.id.as_str()))
-        };
+        let inert = |expr: &Expr| expr.is_literal_expr() || builtin_type(expr, binders);
         if !inert(left) && !inert(right) {
             self.escaped.visit_expr(left);
             self.escaped.visit_expr(right);
         }
     }
 
-    pub(super) fn aliases(&mut self, stmt: &Stmt, binders: &Binders) {
+    pub(super) fn aliases(&mut self, stmt: &Stmt, binders: &Binders, function: Option<&str>) {
         if let Some((targets, Some(value))) = assignment_parts(stmt) {
             for target in targets {
                 self.assignment(target, value);
@@ -125,8 +155,12 @@ impl Receivers {
             // The caller can obtain a result by implicit dispatch. No written
             // function name is required at that site.
             Stmt::Return(node) => {
-                if let Some(value) = &node.value {
-                    self.returned.visit_expr(value);
+                let Some(value) = &node.value else { return };
+                self.returned.visit_expr(value);
+                // Follow factory inputs only when a caller exposes the result.
+                if let Some(name) = function {
+                    Roots(&mut self.sources.entry(name.to_owned()).or_default().callees)
+                        .visit_expr(value);
                 }
             }
             _ => {}
@@ -185,6 +219,7 @@ impl Receivers {
         // and re-exports as an ordinary receiver. Expand each origin set once.
         expand(&self.sources, &mut self.escaped.names);
         expand(&self.sources, &mut self.runner_owners);
+        expand(&self.sources, &mut self.library_values);
         self.escaped.names.extend(self.returned.names.drain());
         self.sources.clear();
     }

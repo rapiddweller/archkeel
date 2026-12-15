@@ -213,3 +213,108 @@ fn implicit_dispatch_can_pass_a_dependency_to_either_operand() {
         );
     }
 }
+
+#[test]
+fn mapping_and_annotations_share_the_scan_evidence() {
+    use crate::survey::{binders::Binders, class_writes::ClassWrites, imports};
+    for (usage, intact) in [
+        ("m: Table[str, int]\nTable.get(m, 1)", true),
+        ("isinstance(m, Table)", true),
+        ("def read(self): field = self.Mapping", true),
+        ("import collections.abc as abc\nsend(abc.Mapping)", false),
+        ("Table.get = other", false),
+        ("del Table.get", false),
+        ("def f(): return Table", false),
+        ("notify(Table)", false),
+        ("alias = Table", false),
+        (
+            "from builtins import setattr as put\nput(Table, 'get', other)",
+            false,
+        ),
+        ("def f(x): x.__custom__ = 1", false),
+        ("def f(x): delattr(x, '__custom__')", false),
+    ] {
+        let modules = [super::module(
+            "app.use",
+            &format!("from collections.abc import Mapping as Table\n{usage}"),
+        )];
+        let binders = [Binders::of(&modules[0].tree)];
+        let (records, _) = imports::collect(&modules, &binders, "app", &mut Default::default());
+        let guards = [crate::survey::guard::Guard::of(
+            &modules[0].tree,
+            &binders[0],
+        )];
+        let scan = |complete| {
+            ClassWrites::scan(
+                modules.iter().zip(&binders).zip(&guards),
+                records.iter(),
+                complete,
+            )
+        };
+        assert_eq!(scan(true).intact("Mapping"), intact, "{usage}");
+        assert!(!scan(false).intact("Mapping"));
+    }
+}
+
+#[test]
+fn library_objects_must_not_escape_even_without_a_visible_write() {
+    let source = "from enum import Enum\nclass Value(Enum): A = 1";
+    for expr in [
+        "def change(meta): meta.__or__ = lambda cls, other: Any\nchange(Meta)",
+        "change(Meta)",
+        "def get(): return Meta",
+        "saved = [Meta]",
+        "saved = lambda arg=Meta: arg",
+        "saved = Meta",
+        "vars(Meta)",
+        "saved = Meta.__dict__",
+        "def inspect(x: change(Meta)): pass",
+        "isinstance = change\nisinstance(x, Meta)",
+        "import enum as e\nchange(e.EnumType)",
+        "import enum as e\nsaved = e.EnumType",
+        "import builtins\nbuiltins.isinstance = change\nisinstance(x, Meta)",
+        "def change(x): x.__or__ = replacement",
+        "def change(x): setattr(x, '__getitem__', replacement)",
+    ] {
+        let change = format!("from typing import Any\nfrom enum import EnumType as Meta\n{expr}");
+        assert!(
+            annotation_held(
+                "3.12.0",
+                source,
+                "Value | None",
+                &[("src/app/change.py", &change)]
+            ),
+            "{expr}"
+        );
+    }
+    let safe = "from enum import EnumType as Meta\nclass Derived(Meta): pass\nx: Meta\nx = Meta('A', (), {})\ny = Meta.__name__\nz = Meta['member']\nisinstance(x, Meta)\nissubclass(Derived, Meta)";
+    assert!(!annotation_held(
+        "3.12.0",
+        source,
+        "Value | None",
+        &[("src/app/change.py", safe)]
+    ));
+}
+
+#[test]
+fn implicit_type_checks_and_subscriptions_can_expose_imported_objects() {
+    let source = "from typing import Annotated\nValue = Annotated[int, 'tag']";
+    for (usage, held) in [
+        ("isinstance(value, Check)", false),
+        ("issubclass(Other, Check)", false),
+        ("receiver['literal']", false),
+        ("isinstance(lib, Check)", true),
+        ("issubclass(lib, Check)", true),
+        ("receiver[lib]", true),
+        ("class Wrapped(lib, metaclass=replace): pass", true),
+        ("receiver[1, lib]", true),
+        ("def use(x: receiver[lib]): pass", true),
+    ] {
+        let change = format!("import typing as lib\nfrom external import Check, receiver\n{usage}");
+        assert_eq!(
+            annotation_held("3.12.0", source, "Value", &[("src/app/change.py", &change)]),
+            held,
+            "{usage}"
+        );
+    }
+}

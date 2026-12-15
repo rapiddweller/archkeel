@@ -4,12 +4,8 @@
 
 //! The kind of a class that Python binds when the class statement runs (AD-518, rule 6).
 //!
-//! A class has a kind only when each base is proven: a builtin that no statement of the module
-//! rebinds, a name of `typing` or `enum` or `abc.ABC` that its one plain import binds, a class of the same
-//! module that has a record, or a class of another admitted module of the scan that its one plain
-//! import (and the plain imports of the modules that re-export it) binds (#2129). A keyword
-//! (`metaclass=`), a type parameter list or any other base can change what the statement gives,
-//! so the class has no kind and no record.
+//! Each base must resolve to a builtin, a supported library name or a scanned class (#2129).
+//! Only a verified `metaclass=abc.ABCMeta` can preserve the kind across a class keyword.
 
 use std::collections::{HashMap, HashSet};
 
@@ -53,12 +49,11 @@ const ENUM_BASES: [&str; 5] = ["Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"];
 pub(super) struct Local {
     pub kind: Kind,
     pub kind_known: bool,
-    /// The class, or a local base of it, has a base of another module (#2129): the members are withheld.
+    /// A base in the chain belongs to another module (#2129).
     pub foreign: bool,
 }
 
-/// One base of a class: its expression, the qualified name that it resolves to, and whether that
-/// is a protocol class of the module (then a class that is no protocol realizes it).
+/// A resolved base and its protocol relationship.
 pub(super) struct BaseSite<'a> {
     pub expr: &'a Expr,
     pub target: String,
@@ -67,22 +62,20 @@ pub(super) struct BaseSite<'a> {
 
 /// The proven kind and bases of a class.
 pub(super) struct Class<'a> {
-    /// A base is a class of another module: a hook of that class (`__init_subclass__`) can change this class
-    /// after its statement, so the members of this class are withheld (#2129).
+    /// A foreign base can change the class through `__init_subclass__`.
     pub foreign: bool,
     pub kind: Kind,
     pub bases: Vec<BaseSite<'a>>,
 }
 
-/// The classes with a proven kind of the admitted modules of the scan, and the plain imports that
-/// bind a name to a name of another admitted module (#2129). A class that a module decorates, binds
-/// twice or builds with a keyword is not in it, and neither is a module that a hazard or an escape
-/// withholds. A module that is no admitted module of the scan has no entry: its name gives no kind.
+/// Resolved class kinds, import routes and verified owners of admitted modules (#2129).
 #[derive(Default)]
 pub(crate) struct Project {
     classes: HashMap<(String, String), Kind>,
     pub(super) routes: HashMap<(String, String), (String, String)>,
     pub(super) plain_classes: HashSet<String>,
+    pub(super) abc_meta: HashSet<(String, ruff_text_size::TextSize)>,
+    pub(super) enum_owners: HashSet<String>,
 }
 
 /// The hops that one name follows through re-exports.
@@ -113,14 +106,13 @@ impl Project {
     }
 }
 
-/// The classes of other modules that a base can name (#2129): the plain imports of the admitted
-/// modules, then the kind of each class of the module body to a fixpoint. Each class uses the
-/// same reading as `of`, with the classes of this table for a base of another module.
+/// Resolve imports, then grow the class table to a fixpoint (#2129).
 pub(crate) fn project(
     modules: &[Module],
     binders: &[Binders],
     bounds: &[Bound],
     mut table: Project,
+    writes: &ClassWrites,
     admitted: impl Fn(usize, &Module) -> bool,
 ) -> Project {
     let names: HashSet<&str> = modules
@@ -143,7 +135,7 @@ pub(crate) fn project(
         for ((module, binders), bound) in
             each.filter(|((module, _), _)| names.contains(module.name.as_str()))
         {
-            grew |= add_classes(&mut table, (module, binders), bound);
+            grew |= add_classes(&mut table, (module, binders), bound, writes);
         }
         if !grew {
             break;
@@ -183,7 +175,12 @@ fn plain_imports(
 }
 
 /// The classes of one module body with a kind, given the table so far. True when one is new.
-fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), bound: &Bound) -> bool {
+fn add_classes(
+    table: &mut Project,
+    (module, binders): (&Module, &Binders),
+    bound: &Bound,
+    writes: &ClassWrites,
+) -> bool {
     let body = &module.tree.body;
     let mut local: HashMap<String, Local> = HashMap::new();
     let mut grew = false;
@@ -212,7 +209,7 @@ fn add_classes(table: &mut Project, (module, binders): (&Module, &Binders), boun
             .classes
             .insert((module.name.clone(), name.to_owned()), kind)
             .is_none();
-        if new && plain_annotation(node, &class, binders, table) {
+        if new && !writes.mutates(name) && plain_annotation(node, &class, binders, table) {
             table
                 .plain_classes
                 .insert(format!("{}.{name}", module.name));
@@ -353,13 +350,17 @@ pub(super) fn of<'a>(node: &'a StmtClassDef, reading: &Reading<'_>) -> Option<Cl
     if node.type_params.is_some() {
         return None;
     }
-    let arguments = node.arguments.as_deref();
-    if arguments.is_some_and(|arguments| !arguments.keywords.is_empty()) {
+    if !node.keywords().is_empty()
+        && !reading
+            .project
+            .abc_meta
+            .contains(&(reading.module.to_owned(), node.start()))
+    {
         return None;
     }
     let (mut protocol, mut enumeration, mut foreign) = (false, false, false);
     let mut bases = Vec::new();
-    for base in arguments.map_or(&[][..], |arguments| &arguments.args) {
+    for base in node.bases() {
         let found = classify(base, reading)?;
         match found.is {
             Is::Plain => {}

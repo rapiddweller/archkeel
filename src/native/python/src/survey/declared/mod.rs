@@ -229,14 +229,10 @@ impl<'m> Writer<'m, '_> {
         reading: &Reading<'_>,
         owner: Option<&Frame<'_>>,
     ) -> Result<Option<(Frame<'m>, Local)>, Unwritable> {
-        if node
-            .arguments
-            .as_ref()
-            .is_some_and(|arguments| !arguments.keywords.is_empty())
-        {
+        let known = kind::of(node, reading);
+        if !node.keywords().is_empty() && known.is_none() {
             return Ok(None);
         }
-        let known = kind::of(node, reading);
         let kind_known = known.is_some();
         let found = known.unwrap_or(kind::Class {
             foreign: true,
@@ -263,9 +259,10 @@ impl<'m> Writer<'m, '_> {
                     || self.project.plain_class(&qualname, stores))
         });
         let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner)?;
-        let closed = self
-            .stores
-            .is_some_and(|stores| stores.closed_inventory(name))
+        let closed = (stable_owner || self.project.enum_owners.contains(&qualname))
+            && self
+                .stores
+                .is_some_and(|stores| stores.closed_inventory(name))
             && members::closed(node, &attributes, methods.len(), self.postponed);
         if !attributes.annotations.is_empty() {
             self.fields.push(found::ClassFields {
