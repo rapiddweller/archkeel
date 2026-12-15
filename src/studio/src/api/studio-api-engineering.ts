@@ -1,16 +1,23 @@
 import { type AtlasMetric, isAtlasMetric, isCount, isRecord, isStringList } from "./studio-api-records.js";
 import { isLineNumber } from "./studio-api-source.js";
+import { isReviewLocation } from "./studio-api-review.js";
+import type { ReviewLocation } from "../model/review-model.js";
 
 type ContractLink = {
   premise_kind?: string | null; subject?: string; window_rule?: string;
   kind: string; rule?: string | null; declaration?: string | null; component?: string | null;
   premise?: string | null; reason?: string | null; status?: string; window?: string;
   open?: boolean; gap?: string | null; path?: string; line?: number | null;
+  gap_reason?: string; locations?: ReviewLocation[]; source_references?: (string | null)[];
   accepted?: number; expected?: number; declared_in?: string;
 };
 
 function isContractLink(row: unknown): row is ContractLink {
   return isRecord(row) && typeof row.kind === "string" &&
+    (row.gap_reason === undefined || typeof row.gap_reason === "string") &&
+    (row.locations === undefined || (Array.isArray(row.locations) && row.locations.every(isReviewLocation))) &&
+    (row.source_references === undefined || (Array.isArray(row.source_references) && Array.isArray(row.locations) &&
+      row.source_references.length === row.locations.length && row.source_references.every(v => v === null || typeof v === "string"))) &&
     [row.rule, row.declaration, row.component, row.premise, row.reason, row.gap, row.premise_kind].every(
       v => v == null || typeof v === "string") &&
     [row.status, row.window, row.path, row.declared_in, row.subject, row.window_rule].every(v => v === undefined || typeof v === "string") &&

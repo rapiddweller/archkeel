@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_filters import number_arg, require_component, text_arg
+from .explorer_finding import with_source_references
 from .explorer_map_relations import collect_grants
 from .explorer_ownership import element_owners, owned_elements
 from .explorer_pages import bounded, cursor_scope, fit_page, parse_cursor
@@ -94,14 +95,23 @@ def _links(
                 "accepted": accepted["count"],
                 "expected": pattern["expected"],
             }
+    published = list(_records(verification.get("gaps")))
+    unique: dict[str, Row | None] = {}
+    for item in published:
+        key = text_arg(item, "id")
+        unique[key] = None if key in unique else item
     for rule, holds in record_object(frame.get("rule_holds") or {}).items():
         for hold in _records(holds):
             gaps = strings(hold, "gap_ids") if hold.get("gap_ids") is not None else []
             if not gaps:
                 yield {"kind": "hold", "rule": rule, "reason": hold.get("reason")}
             for gap in gaps:
-                yield {"kind": "hold", "rule": rule, "gap": gap, "reason": hold.get("reason")}
-    for item in _records(verification.get("gaps")):
+                link: Row = {"kind": "hold", "rule": rule, "gap": gap, "reason": hold.get("reason")}
+                if (detail := unique.get(gap)) is not None:
+                    link["gap_reason"] = detail["reason"]
+                    link["locations"] = detail.get("locations", [])
+                yield link
+    for item in published:
         yield {"kind": "gap", "rule": item.get("rule"), "gap": item["id"], "reason": item["reason"]}
     failures = record_object(frame.get("fail_from_declared_reach") or {})
     for rule in failures:
@@ -222,6 +232,7 @@ def contract_basis(
     ]
     token = cursor_scope(snapshot, "contract", identity, bool(docs), rule, declaration, component)
     start = parse_cursor(text_arg(args, "cursor", ""), token, len(items), "contract")
+    page = [with_source_references(db, item) for item in items[start : start + limit]]
 
     def render(size: int) -> Row:
         end = start + size
@@ -229,7 +240,7 @@ def contract_basis(
             "view": "contract",
             "untrusted": True,
             "documents_available": bool(docs),
-            "items": items[start:end],
+            "items": page[:size],
             "total": len(items),
             "truncated": end < len(items),
             "next_cursor": f"{token}:{end}" if end < len(items) else None,

@@ -33,8 +33,15 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
             ]
         },
         "rule_windows": {"R": {"ids": ["W", "unlocated"], "count": 3}},
-        "rule_holds": {"S": [{"kind": "other", "reason": "missing", "gap_ids": ["G"]}]},
+        "rule_holds": {
+            "S": [{"kind": "other", "reason": "missing", "gap_ids": ["G", "absent", "ambiguous"]}]
+        },
         "verification": {
+            "gaps": [
+                {"id": "G", "reason": "dynamic loader", "locations": [{"path": "m.py", "line": 2}]},
+                {"id": "ambiguous", "reason": "one"},
+                {"id": "ambiguous", "reason": "two"},
+            ],
             "rules": [{"id": "R", "status": "CONDITIONAL_PASS"}, {"id": "S", "status": "FAIL"}],
             "windows": [
                 {
@@ -74,7 +81,13 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
     assert any(item["kind"] == "premise" and item["premise"] == "P" for item in basis)
     assert {"kind": "window", "window": "unlocated", "rule": "R"} in basis
     assert any(item.get("window") == "W" and item["path"] == "m.py" for item in basis)
-    assert any(item.get("gap") == "G" for item in read(rule="S")["items"])
+    holds = {i["gap"]: i for i in read(rule="S")["items"] if i["kind"] == "hold"}
+    assert set(holds) == {"G", "absent", "ambiguous"}
+    assert holds["G"]["reason"] == "missing"
+    assert holds["G"]["gap_reason"] == "dynamic loader"
+    assert holds["G"]["locations"] == [{"path": "m.py", "line": 2}]
+    assert "gap_reason" not in holds["absent"]
+    assert "gap_reason" not in holds["ambiguous"]
     assert any(item.get("window") == "O" for item in read(component="flat-0")["items"])
     scope = read(component="flat-0", limit=25)["items"]
     assert any(item.get("subject") == "m.read" for item in scope)

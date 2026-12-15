@@ -1,4 +1,5 @@
-import { CopyMcp } from "./CopyMcp.js";
+import { CopyMcp, sourceAction } from "./CopyMcp.js";
+import { Source } from "../inspector/index.js";
 import { Hotspots } from "./Hotspots.js";
 import { fetchBasis, fetchReviewQuestions, type ReviewQuestion } from "../api/studio-api.js";
 import { useRulePages } from "./studio-hooks.js";
@@ -77,9 +78,9 @@ export function EngineeringReview(props: ReviewProps) {
   </>;
 }
 
-function ContractBasis({ snapshot }: { snapshot: string }) {
+function ContractBasis({ snapshot, rule }: { snapshot: string; rule?: string }) {
   type Filter = { rule?: string; component?: string; declaration?: string; cursor?: string };
-  const [history, setHistory] = useState<Filter[]>([{}]);
+  const [history, setHistory] = useState<Filter[]>([{ rule }]);
   const filter = history[history.length - 1];
   const [page, setPage] = useState<Awaited<ReturnType<typeof fetchBasis>> | string>();
   useEffect(() => {
@@ -122,6 +123,10 @@ function ContractBasis({ snapshot }: { snapshot: string }) {
         {row.gap && <> · gap <code>{row.gap}</code></>}
         {row.path && <> · <code>{row.path}{row.line && `:${row.line}`}</code></>}
         {row.reason && <p>{row.reason}</p>}
+        {row.kind === "hold" && row.gap && <p>{row.gap_reason ?? "Gap details unavailable in this snapshot."}</p>}
+        {row.locations?.map((site, index) => <Source key={index} pageAction={sourceAction}
+          snapshot={snapshot} reference={row.source_references?.[index]} path={site.path} line={site.line}
+          label={`${site.path}:${site.line}`} />)}
       </li>)}</ol>
       {page.next && <button onClick={() => follow({ ...filter, cursor: page.next ?? undefined })}>Next page</button>}
     </>}
@@ -249,9 +254,10 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
           {loadingRules ? <p role="status">Loading checks · {rows.rules.length} of {expectedRules}</p>
             : !rules.length && <p>No related check in the loaded rows.</p>}
           {active && <p><strong>{active.rationale ? "Rule intent" : "Rule kind"}</strong> · {active.rationale ?? active.kind}</p>}
-          {active?.status === "UNKNOWN" && <p className="review-unknown">
-            Insufficient evidence to decide this rule. Check the gaps in Verification details.
-          </p>}
+          {active?.status === "UNKNOWN" && <div className="review-unknown">
+            Insufficient evidence to decide this rule.
+            <ContractBasis key={active.id} snapshot={snapshot} rule={active.id} />
+          </div>}
           {!loadingRules && !error && nextCursor && <button type="button" onClick={loadMore}>Load more verification rows</button>}
           {active?.status === "FAIL" && <>
             <label>Findings for <select value={component} aria-label="Findings component" onChange={e => setComponent(e.currentTarget.value)}>

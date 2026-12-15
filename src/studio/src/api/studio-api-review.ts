@@ -20,7 +20,7 @@ function isCondition(value: unknown): value is ReviewCondition {
   return typeof value === "string" && CONDITIONS.has(value as ReviewCondition);
 }
 
-function isReviewLocation(value: unknown): value is ReviewLocation {
+export function isReviewLocation(value: unknown): value is ReviewLocation {
   // Line 0 is whole-file evidence, such as the module that an unused required grant cites.
   return isRecord(value) && typeof value.path === "string" && (value.line === 0 || isLineNumber(value.line)) &&
     (value.reference === undefined || isNullableString(value.reference));
