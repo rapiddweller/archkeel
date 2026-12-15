@@ -8,7 +8,6 @@ import sqlite3
 from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 from typing import NotRequired, TypedDict
 
 from .explorer_elements import LINE_LIMIT
@@ -18,7 +17,6 @@ from .explorer_map_nodes import Metric, StructuralKind
 from .explorer_records import ImportResolution, partial_scope, record_key
 from .explorer_relation_publish import RelationKind
 from .explorer_source import Row
-from .source_paths import discovery_test_path
 
 
 class _Component(TypedDict):
@@ -183,7 +181,7 @@ class AtlasProjection:
     windows: int
 
     def reply(
-        self, db: sqlite3.Connection, published: Row | None, *, hide_tests: bool = False
+        self, db: sqlite3.Connection, published: Row | None, *, hidden_test_paths: int
     ) -> AtlasReply:
         """Return detached data with totals from the frame, including a verified zero."""
         # The gap table also contains undecided rule rows.
@@ -193,7 +191,7 @@ class AtlasProjection:
         reply = AtlasReply(
             **deepcopy(self.data),
             line_limit=LINE_LIMIT,
-            hidden_test_paths=0,
+            hidden_test_paths=hidden_test_paths,
             module_imports=None if self.data["components"] else _module_imports(db),
             overview_imports=None,
             grants=[
@@ -211,18 +209,6 @@ class AtlasProjection:
             total_window_violations=self.windows if totals else None,
         )
         imports = reply["module_imports"]
-        if hide_tests:
-            if imports is None or published is not None:
-                raise ValueError("Test path filtering requires a Discovery module graph")
-            hidden = {
-                m["id"] for m in reply["modules"] if discovery_test_path(PurePosixPath(m["path"]))
-            }
-            reply["hidden_test_paths"] = len(hidden)
-            reply["modules"] = [m for m in reply["modules"] if m["id"] not in hidden]
-            imports = [
-                r for r in imports if r["source"] not in hidden and r["target"] not in hidden
-            ]
-            reply["module_imports"] = imports
         if imports is not None and all(
             m["parent"] == StructuralKind.SYSTEM for m in reply["modules"]
         ):

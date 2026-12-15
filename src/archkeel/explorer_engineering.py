@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from threading import Lock
 from typing import NamedTuple, NotRequired, TypedDict, TypeGuard
 
@@ -20,14 +20,20 @@ from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_atlas import AtlasProjection, AtlasReply, read_atlas
 from .explorer_catalog import question_ids, question_kinds, read_catalog
 from .explorer_contract_basis import contract_basis
-from .explorer_filters import bool_arg, number_arg, require_component, require_rule, text_arg
+from .explorer_filters import (
+    bool_arg,
+    hide_test_paths,
+    number_arg,
+    require_component,
+    require_rule,
+    text_arg,
+)
 from .explorer_finding import dict_list
 from .explorer_map_nodes import Metric
 from .explorer_pages import bounded, cursor_scope, fit_page, parse_cursor
 from .explorer_records import ArtifactKind, has_table
 from .explorer_source import Row, indexed_location_reference
 from .explorer_verdict import finding_where, snapshot_freshness
-from .source_paths import discovery_test_path
 
 
 class EngineeringView(StrEnum):
@@ -143,8 +149,6 @@ def _measurements(
     missing = 0
     if view is EngineeringView.COUPLING:
         for module in atlas.data["modules"]:
-            if selection.hide_tests and discovery_test_path(PurePosixPath(module["path"])):
-                continue
             owner = names.get(module["parent"])
             if component and component != owner:
                 continue
@@ -248,14 +252,16 @@ class EngineeringPages:
 
     def __init__(self) -> None:
         self._lock = Lock()
-        self._atlas: AtlasProjection | None = None
+        self._atlas: dict[bool, AtlasProjection] = {}
         self._rankings: OrderedDict[_Selection, _Ranking] = OrderedDict()
 
-    def _projection(self, db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
+    def _projection(
+        self, db: sqlite3.Connection, coverage: Row, hide_tests: bool
+    ) -> AtlasProjection:
         # Called under the session's projection lock. No database connection is retained.
-        if self._atlas is None:
-            self._atlas = read_atlas(db, coverage)
-        return self._atlas
+        if hide_tests not in self._atlas:
+            self._atlas[hide_tests] = read_atlas(db, coverage)
+        return self._atlas[hide_tests]
 
     def atlas(
         self,
@@ -266,15 +272,18 @@ class EngineeringPages:
         hide_tests: bool = False,
     ) -> AtlasReply:
         """Serve the Atlas operation from the same measurements used for review."""
+        hidden = hide_test_paths(db) if hide_tests else 0
         with self._lock:
-            atlas = self._projection(db, coverage)
-        return atlas.reply(db, published, hide_tests=hide_tests)
+            atlas = self._projection(db, coverage, hide_tests)
+        return atlas.reply(db, published, hidden_test_paths=hidden)
 
     def _ranking(
         self, db: sqlite3.Connection, coverage: Row, selection: _Selection, verified: bool
     ) -> tuple[AtlasProjection, _Ranking | str]:
         with self._lock:
-            atlas = self._projection(db, coverage)
+            if selection.hide_tests and selection.hide_tests not in self._atlas:
+                hide_test_paths(db)
+            atlas = self._projection(db, coverage, selection.hide_tests)
             if selection in self._rankings:
                 self._rankings.move_to_end(selection)
                 return atlas, self._rankings[selection]

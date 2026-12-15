@@ -14,7 +14,7 @@ from pathlib import PurePosixPath
 from .source_paths import discovery_test_path
 
 
-def hide_test_paths(db: sqlite3.Connection) -> None:
+def hide_test_paths(db: sqlite3.Connection) -> int:
     """Scope one read connection before grouping, counting or paging its evidence."""
     hidden = [
         key
@@ -24,7 +24,7 @@ def hide_test_paths(db: sqlite3.Connection) -> None:
         if path and discovery_test_path(PurePosixPath(path))
     ]
     if not hidden:
-        return
+        return 0
     db.execute("CREATE TEMP TABLE hidden(id TEXT PRIMARY KEY) WITHOUT ROWID")
     db.execute(
         """WITH RECURSIVE tree(id) AS (
@@ -38,6 +38,7 @@ def hide_test_paths(db: sqlite3.Connection) -> None:
         """CREATE TEMP VIEW relation AS SELECT * FROM main.relation
            WHERE source NOT IN hidden AND (target IS NULL OR target NOT IN hidden)"""
     )
+    return len(hidden)
 
 
 class FindingFilter(StrEnum):

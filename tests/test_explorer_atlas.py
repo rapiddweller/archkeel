@@ -12,6 +12,7 @@ from studio_dataset import publish, topology
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_finding import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import populate, query
 
 
@@ -164,9 +165,9 @@ def test_hidden_test_paths_leave_no_routes_and_do_not_change_the_snapshot(tmp_pa
         {
             "language": "python",
             "files": [
-                {"module": "a", "path": "app/contest.py"},
-                {"module": "b", "path": "lib/b.py"},
-                {"module": "c", "path": "app/tests/helper.py"},
+                {"module": "a", "path": "src/contest.py"},
+                {"module": "b", "path": "src/b.py"},
+                {"module": "c", "path": "tests/helper.py"},
                 {"module": "d", "path": "test_entry.py"},
             ],
             "imports": [
@@ -182,15 +183,32 @@ def test_hidden_test_paths_leave_no_routes_and_do_not_change_the_snapshot(tmp_pa
         }
     ]
     snapshot = publish(tmp_path, data, verified=False)
-    visible = query(snapshot, tmp_path, "atlas", {"hide_tests": "1"})
+    cache = ProjectionCache()
+    args = {"view": "coupling", "limit": 1}
+    page = query(snapshot, tmp_path, "engineering_review", args, verification_cache=cache)
+    assert page["total"] == 4 and page["next_cursor"]
+    with pytest.raises(ValueError, match="cursor"):
+        query(
+            snapshot,
+            tmp_path,
+            "engineering_review",
+            {**args, "hide_tests": True, "cursor": page["next_cursor"]},
+            verification_cache=cache,
+        )
+    visible = query(snapshot, tmp_path, "atlas", {"hide_tests": "1"}, verification_cache=cache)
     assert visible["hidden_test_paths"] == 2
-    assert {m["path"] for m in visible["modules"]} == {"app/contest.py", "lib/b.py"}
+    assert {m["path"] for m in visible["modules"]} == {"src/contest.py", "src/b.py"}
     assert [r["count"] for r in visible["module_imports"]] == [1]
     assert [r["count"] for r in visible["overview_imports"]] == [1]
-    assert len(query(snapshot, tmp_path, "atlas", {})["module_imports"]) == 3
+    assert (
+        len(query(snapshot, tmp_path, "atlas", {}, verification_cache=cache)["module_imports"]) == 3
+    )
     filtered = {"hide_tests": True, "view": "hierarchy"}
     overview = query(snapshot, tmp_path, "map", filtered)
     assert overview["module_total"] == 2
+    assert {m["overview"]["id"] for m in visible["modules"]} == {
+        card["id"] for card in overview["items"]
+    }
     assert len(overview["edges"]) == 1
     edge = overview["edges"][0]
     evidence = query(snapshot, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})

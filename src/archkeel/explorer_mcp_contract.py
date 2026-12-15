@@ -1,13 +1,13 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Register contract reads and edits for the active MCP session."""
+"""Bind contract operations to the active session and its edit policy."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 from .cli.core_edit_schema import EditInput, contract_edit_schema
 from .cli.core_help import contract_operations
@@ -20,17 +20,14 @@ from .explorer_mcp_session import (
 )
 from .explorer_queries import Row
 
-if TYPE_CHECKING:
-    from fastmcp import FastMCP
 
-
-def _contract_tools(
-    server: FastMCP,
+def contract_handlers(
     root: Path,
     *,
     mode: _Mode,
     on_applied: Callable[[str, str, Row], None] | None = None,
-) -> None:
+) -> Iterator[Callable[..., Row]]:
+    """Expose edits only for sessions that can write the live contract."""
     from .cli.core_contract import APPLIED, AUTHORIZATION, INITIAL_REVISION, OUTCOME_TABLE
 
     def contract_revision() -> Row:
@@ -41,8 +38,8 @@ def _contract_tools(
         """Read the marker-6 contract tree and its current revision through the Core reader."""
         return _contract_read_call(root, component, include_documents)
 
-    server.tool(contract_revision)
-    server.tool(contract_read)
+    yield contract_revision
+    yield contract_read
     if mode == _Mode.PINNED_SNAPSHOT:
         return
     hint = _freshness_reason(mode)[1]
@@ -66,5 +63,5 @@ def _contract_tools(
         + f"\n{hint}\n({AUTHORIZATION}.) {OUTCOME_TABLE}.\n\n"
         + contract_operations(INITIAL_REVISION)
     )
-    server.tool(contract_edit_schema)
-    server.tool(contract_edit)
+    yield contract_edit_schema
+    yield contract_edit

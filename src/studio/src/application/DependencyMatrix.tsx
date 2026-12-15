@@ -1,9 +1,7 @@
 import { CopyMcp } from "./CopyMcp.js";
 import { useContext, useMemo, useState } from "react";
 import type { AtlasComponent, AtlasData, AtlasModule } from "../api/studio-api.js";
-import { groupRoutes, type Route } from "../atlas/chart.js";
-import { records } from "../atlas/ImportCurrents.js";
-import { useAtlas } from "../atlas/Atlas.js";
+import { groupRoutes, records, type Route, useAtlas } from "../atlas/Atlas.js";
 import type { VerificationFinding } from "../model/verification-model.js";
 import type { Workspace } from "../workspace/contracts.js";
 import { ViolationContext } from "../workspace/violation-context.js";
@@ -43,7 +41,7 @@ export function DependencyMatrix(props: MatrixProps) {
 }
 
 function SnapshotMatrix({ snapshot, ...props }: MatrixProps & { snapshot: string }) {
-  const data = useAtlas(snapshot, props.workspace.hideTests && props.workspace.response?.coverage?.observed_only === true);
+  const data = useAtlas(snapshot, props.workspace.hideTests);
   if (typeof data !== "object") return <p className="dependency-matrix" role="status">
     {data ?? "Loading component imports…"}
   </p>;
@@ -169,6 +167,7 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
       {current && <span><span className="matrix-flag">!</span>Linked finding</span>}
       {verified && !current && <span>Current finding overlay unavailable</span>}
       {data.partial_scope && <b>Partial scope</b>}
+      {!observed && data.hidden_test_paths > 0 && <b>Component import totals include test paths.</b>}
       {data.capped_evidence && <b>Evidence capped</b>}
     </div>
     <div className="matrix-detail">{hint?.label ?? (observed ? "Select a cell to inspect module pairs. One statement can produce many import records." : "Select a pair to inspect grants, access sites and evidence. A grant alone does not prove use.")}</div>

@@ -129,7 +129,6 @@ def test_matrix_filters_consumers_and_opens_the_directed_pair_without_verificati
 @pytest.mark.usefixtures("studio_assets")
 def test_discovery_matrix_opens_visible_module_pairs(tmp_path: Path) -> None:
     data = topology([], 0, part=False)
-    data["observed_only"] = True
     data["explorer"] = [
         {
             "language": "python",

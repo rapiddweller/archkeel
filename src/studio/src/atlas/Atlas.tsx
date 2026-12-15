@@ -7,6 +7,9 @@ import { CodeStrata } from "./CodeStrata.js";
 import { ImportCurrents, ModuleCurrents, moduleFlows, records } from "./ImportCurrents.js";
 import "./atlas.css";
 
+export { groupRoutes, records };
+export type { Route } from "./chart.js";
+
 const modes = ["Currents", "Skyline", "Fingerprint", "Strata"] as const;
 type Mode = typeof modes[number];
 const titles = {

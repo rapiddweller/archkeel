@@ -6,6 +6,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::member_annotations::{
+    container_element_expr, external_type, qualified_name, TypeRef, MAPPING_OWNERS,
+};
 use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
 use crate::survey::{binders::Binders, class_writes::ClassWrites};
@@ -13,7 +16,7 @@ use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
-use ruff_python_ast::Stmt;
+use ruff_python_ast::{Expr, Stmt};
 
 use super::super::{
     found::{top_level, Found},
@@ -62,23 +65,6 @@ fn follow_reexport_chain(snapshot: &Imports, start: &str) -> String {
         current = next.clone();
     }
     current
-}
-
-/// Resolved Python receiver or variable type for deterministic member lookups.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum TypeRef {
-    Named(String),
-    Builtin(&'static str),
-    External(String),
-    Mapping {
-        owner: String,
-        value: Option<Box<TypeRef>>,
-    },
-    Container {
-        kind: &'static str,
-        elem: Option<Box<TypeRef>>,
-    },
-    ExternalResult(String),
 }
 
 /// How an `import` / `from ... import ...` binds a module or external symbol in one module.
@@ -315,6 +301,93 @@ impl<'a> Context<'a> {
 }
 
 impl Context<'_> {
+    pub(super) fn annotation(
+        &self,
+        expr: &Expr,
+        module: &str,
+        hidden: &HashSet<String>,
+    ) -> Result<TypeRef, &'static str> {
+        if let Expr::Subscript(sub) = expr {
+            let head = self.annotation(&sub.value, module, hidden)?;
+            let mapping = |owner| match sub.slice.as_tuple_expr().map(|t| t.elts.as_slice()) {
+                Some([_, value]) => Ok(TypeRef::Mapping {
+                    owner,
+                    value: self.annotation(value, module, hidden).ok().map(Box::new),
+                }),
+                _ => Err("mapping annotation lacks a key and value pair"),
+            };
+            let kind = match head {
+                TypeRef::Builtin("dict") => return mapping("builtins.dict".to_owned()),
+                TypeRef::Builtin(kind @ ("tuple" | "list" | "set" | "frozenset")) => kind,
+                TypeRef::External(name) => match name.rsplit_once('.') {
+                    Some((
+                        module @ ("typing" | "collections.abc"),
+                        class @ ("Mapping" | "MutableMapping"),
+                    )) => {
+                        MAPPING_OWNERS
+                            .into_iter()
+                            .chain([module, class])
+                            .all(|dep| self.writes.intact(dep))
+                            .then_some(())
+                            .ok_or("mapping library integrity is not proven")?;
+                        return mapping(name);
+                    }
+                    Some(("typing" | "collections.abc", "Sequence")) => "Sequence",
+                    Some(("typing" | "collections.abc", "Iterable")) => "Iterable",
+                    _ => return Err("unsupported external container annotation"),
+                },
+                _ => return Err("unsupported container annotation"),
+            };
+            // `list[Any]` still identifies list operations, but not operations on an item.
+            let element =
+                container_element_expr(kind, &sub.slice).ok_or("no uniform element type")?;
+            return Ok(TypeRef::Container {
+                kind,
+                elem: self.annotation(element, module, hidden).ok().map(Box::new),
+            });
+        }
+        self.named_annotation(expr, module, hidden)
+            .ok_or("annotation has no unique concrete type binding")
+    }
+
+    fn named_annotation(
+        &self,
+        expr: &Expr,
+        module: &str,
+        hidden: &HashSet<String>,
+    ) -> Option<TypeRef> {
+        // A quoted forward reference is text, not a proven binding.
+        let name = qualified_name(expr)?;
+        let (head, tail) = name
+            .split_once('.')
+            .map_or((name.as_str(), None), |(h, t)| (h, Some(t)));
+        if hidden.contains(head) {
+            return None;
+        }
+        if let Some(tail) = tail {
+            return match self.module_bindings.get(module)?.get(head)? {
+                ModuleBinding::LocalModule(owner) => {
+                    let full = format!("{owner}.{tail}");
+                    let (owner, key) = full.rsplit_once('.')?;
+                    let (target, sym) = self.resolve(key, owner, &HashSet::new())?;
+                    sym.class.then_some(TypeRef::Named(target))
+                }
+                ModuleBinding::ExternalModule(owner) => external_type(format!("{owner}.{tail}")),
+                ModuleBinding::ExternalSymbol(_) => None,
+            };
+        }
+        if let Some((target, sym)) = self.resolve(head, module, hidden) {
+            return sym.class.then_some(TypeRef::Named(target));
+        }
+        if let Some(kind) = self.builtin(module, head) {
+            return Some(TypeRef::Builtin(kind));
+        }
+        match self.module_bindings.get(module)?.get(head)? {
+            ModuleBinding::ExternalSymbol(ext) => external_type(ext.clone()),
+            _ => None,
+        }
+    }
+
     // Use the original expression in its declaring scope. Never reparse a rendered signature.
     fn index_annotations(&mut self, module: &Module, found: &Found<'_>) {
         for source in &found.sources {

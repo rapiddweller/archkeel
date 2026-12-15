@@ -22,7 +22,7 @@ from .explorer.snapshot.store import open_snapshot
 from .explorer_activity import Connection
 from .explorer_code_tools import open_code_tools
 from .explorer_engineering import EngineeringView
-from .explorer_mcp_contract import _contract_tools
+from .explorer_mcp_contract import contract_handlers
 from .explorer_mcp_diagnostics import session_diagnostics
 from .explorer_mcp_session import (
     _freshness_reason,
@@ -290,6 +290,17 @@ def _verdict_tools(
     if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.has_rescan_recipe():
         server.tool(active.comparison)
     server.tool(rule_catalog)
+
+
+def _contract_tools(
+    server: FastMCP,
+    root: Path,
+    *,
+    mode: _Mode,
+    on_applied: Callable[[str, str, Row], None] | None = None,
+) -> None:
+    for operation in contract_handlers(root, mode=mode, on_applied=on_applied):
+        server.tool(operation)
 
 
 def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:

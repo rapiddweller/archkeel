@@ -37,6 +37,8 @@ that the module has no dependencies.
 Discovery hides test paths by default. Select **Show tests** to include them
 in the map, search, module inventory, coupling ranking, Atlas and matrix.
 The filter uses directory and file names. Inline tests can remain.
+Component totals from the scan can include test paths. The filter only
+changes counts that Explorer can compute from individual module records.
 The snapshot, per-file measurements and verification results stay unchanged.
 
 **Review → Matrix** shows observed module groups when there is no contract.

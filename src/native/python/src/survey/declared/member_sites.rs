@@ -13,7 +13,8 @@ use std::collections::HashSet;
 use ruff_python_ast::{Expr, ExprAttribute, ExprCall};
 use ruff_text_size::{Ranged, TextSize};
 
-use super::member_index::{Context, ModuleBinding, TypeRef};
+use super::member_annotations::TypeRef;
+use super::member_index::{Context, ModuleBinding};
 use super::member_scope::{AttributeUses, LocalBindings, ScopedBinding};
 
 type Inference = Result<TypeRef, &'static str>;
