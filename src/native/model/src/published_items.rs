@@ -131,8 +131,9 @@ pub(crate) fn declared(facts: &Facts) -> std::collections::HashSet<(String, Stri
 }
 
 fn item(record: &Record<SymbolFact>, linked: bool) -> Option<PublicItem> {
-    let kind = kind_of(record.payload())?;
-    let (module, name, top, visibility, basis) = fields(record.payload());
+    let symbol = record.payload();
+    let kind = kind_of(symbol)?;
+    let (module, name, top, visibility, basis) = fields(symbol);
     let named = basis != "macro_call";
     (top && visibility == "public").then(|| PublicItem {
         fact_id: record.fact_id().as_str().to_owned(),
@@ -140,7 +141,7 @@ fn item(record: &Record<SymbolFact>, linked: bool) -> Option<PublicItem> {
         module: module.to_owned(),
         name: name.to_owned(),
         kind,
-        console_scripts: match record.payload() {
+        console_scripts: match symbol {
             SymbolFact::Function(data) if linked => data.console_scripts.clone(),
             _ => Vec::new(),
         },
