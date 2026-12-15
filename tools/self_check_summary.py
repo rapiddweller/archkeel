@@ -186,17 +186,25 @@ def summary(dir_: Path, status: int, log: str) -> list[str]:
         result: dict[str, Any] | None = read(dir_ / RESULT / "result.json")
     except (OSError, ValueError):
         result = None
-    frames = {"system": result} if result and not result.get("refusal") else {}
+    footer = f"self-check gate exit {status}; full output: {log}"
+    if not result or result.get("refusal") or not result.get("rules"):
+        return [
+            "self-check: " + verdict(result if result and result.get("refusal") else None),
+            "  measurements unavailable",
+            "  next: inspect the gate log and restore the system result.",
+            footer,
+        ]
+    frames = {"system": result}
     violation_lines, found = violations(frames)
     lines = ["self-check: " + verdict(result)]
     lines += violation_lines
     lines.append("  next: fix each violation." if found else "  next: none.")
     lines += unknown_causes(frames)
     lines += written_sites(frames)
-    lines += sizes(result.get("file_sizes", {}) if result else {})
+    lines += sizes(result.get("file_sizes", {}))
     lines += hotspots(frames)
     lines += cycles(frames)
-    lines.append(f"self-check gate exit {status}; full output: {log}")
+    lines.append(footer)
     return lines
 
 
