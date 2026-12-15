@@ -127,6 +127,13 @@ pub(super) fn compile<'a>(
     let scope = &request.scope;
     let mut installed = BTreeSet::new();
     let line = configure(request, &input, gaps, &mut installed)?;
+    // Charge just the configured roots before parsing. The compiler host will
+    // read the same captured bytes. Imports remain demand-driven.
+    for file in line.file_names() {
+        if input.bytes(relative(file)).is_none() {
+            input.validate()?;
+        }
+    }
     let host = new_compiler_host(
         ROOT,
         Arc::new(bundled::wrap_fs(input.clone())),
