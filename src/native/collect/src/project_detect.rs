@@ -10,11 +10,12 @@
 use crate::config_scope::DeclaredScan;
 use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
 use crate::repository::{self, Root};
+use archkeel_facts::language::Language;
 
 mod layouts;
 use layouts::{
     detect_dart, detect_python, detect_rust, detect_typescript, join_rel, DetectedProject,
-    ProjectFiles, Purpose, IGNORED_DIRS,
+    ProjectFiles, IGNORED_DIRS,
 };
 
 fn entry_type(root: &Root, path: &str) -> Result<Option<std::fs::FileType>, Refusal> {
@@ -154,44 +155,46 @@ fn one_project(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refu
     }
 }
 
-type Probe = fn(&dyn ProjectFiles, &str, &str, Purpose) -> Result<Option<DetectedProject>, Refusal>;
+enum Purpose<'a> {
+    Standalone,
+    Discovery(&'a mut Vec<ProjectFailure>),
+}
 
 struct Detector {
     manifests: &'static [&'static str],
-    probe: Probe,
+    language: Language,
 }
 
 const DETECTORS: &[Detector] = &[
     Detector {
         manifests: &["Cargo.toml"],
-        probe: detect_rust,
+        language: Language::Rust,
     },
     Detector {
         manifests: &["tsconfig.json"],
-        probe: detect_typescript,
+        language: Language::TypeScript,
     },
     Detector {
         manifests: &["pubspec.yaml"],
-        probe: detect_dart,
+        language: Language::Dart,
     },
     Detector {
         manifests: &["pyproject.toml", "setup.py"],
-        probe: detect_python,
+        language: Language::Python,
     },
 ];
 
 fn detect_candidates(
-    fs: &dyn ProjectFiles,
+    fs: &impl ProjectFiles,
     base_dir: &str,
 ) -> Result<Vec<DetectedProject>, Refusal> {
-    probe_directory(fs, base_dir, Purpose::Standalone, |_, error| Err(error))
+    probe_directory(fs, base_dir, Purpose::Standalone)
 }
 
 fn probe_directory(
-    fs: &dyn ProjectFiles,
+    fs: &impl ProjectFiles,
     base_dir: &str,
-    purpose: Purpose,
-    mut on_failure: impl FnMut(String, Refusal) -> Result<(), Refusal>,
+    mut purpose: Purpose<'_>,
 ) -> Result<Vec<DetectedProject>, Refusal> {
     let dir = if base_dir == "." { "" } else { base_dir };
     let mut found = Vec::new();
@@ -201,10 +204,25 @@ fn probe_directory(
             if !fs.is_file(&path)? {
                 continue;
             }
-            match (detector.probe)(fs, dir, &path, purpose) {
+            let result = match detector.language {
+                Language::Rust => detect_rust(fs, dir, &path),
+                Language::TypeScript => detect_typescript(fs, dir, &path),
+                Language::Dart => detect_dart(fs, dir, &path),
+                Language::Python => {
+                    detect_python(fs, dir, &path, matches!(purpose, Purpose::Discovery(_)))
+                }
+            };
+            match result {
                 Ok(Some(project)) => found.push(project),
                 Ok(None) => {}
-                Err(error) if error.kind == RefusalKind::Project => on_failure(path, error)?,
+                Err(error) if error.kind == RefusalKind::Project => match &mut purpose {
+                    Purpose::Standalone => return Err(error),
+                    Purpose::Discovery(failures) => failures.push(ProjectFailure {
+                        id: path.clone(),
+                        manifest: path,
+                        reason: error.reason,
+                    }),
+                },
                 Err(error) => return Err(error),
             }
             break;
@@ -261,14 +279,7 @@ pub(super) fn discovery_projects(
     }
     let mut projects = Vec::new();
     for dir in dirs {
-        for project in probe_directory(root, dir, Purpose::Discovery, |manifest, error| {
-            failures.push(ProjectFailure {
-                id: manifest.clone(),
-                manifest,
-                reason: error.reason,
-            });
-            Ok(())
-        })? {
+        for project in probe_directory(root, dir, Purpose::Discovery(failures))? {
             projects.push((dir.to_owned(), project.manifest, project.scan));
         }
     }

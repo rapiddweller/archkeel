@@ -21,6 +21,7 @@ from .explorer_comparison import compare_verification
 from .explorer_map import MapScopePages
 from .explorer_projections import ProjectionCache
 from .explorer_queries import Row, query
+from .explorer_records import ArtifactKind
 from .explorer_startup import SnapshotSession
 
 
@@ -168,6 +169,15 @@ def _session_of(source: Path | _Session) -> _Session:
     )
 
 
+def _snapshot_metadata(path: Path, root: Path) -> tuple[ArtifactKind, Row]:
+    overview = query(path, root, "overview", {"limit": 1})
+    artifact, identity = overview.get("artifact"), overview.get("identity")
+    kind = artifact.get("kind") if isinstance(artifact, dict) else None
+    if not isinstance(kind, ArtifactKind) or not isinstance(identity, dict):
+        raise ValueError("The snapshot has no valid artifact kind or identity.")
+    return kind, identity
+
+
 def _rescan_summary(
     previous: Path,
     current_path: Path,
@@ -208,11 +218,7 @@ def _rescan_summary(
             "kind": ver_answer.get("kind"),
             "authorized": False,
         }
-    overview_row = query(current_path, root, "overview", {"limit": 1})
-    raw_ident = overview_row.get("identity")
-    ident: dict[str, object] = raw_ident if isinstance(raw_ident, dict) else {}
-    raw_artifact = overview_row.get("artifact")
-    artifact: dict[str, object] = raw_artifact if isinstance(raw_artifact, dict) else {}
+    kind, ident = _snapshot_metadata(current_path, root)
     return {
         "outcome": "completed",
         "snapshot": current_path.stem,
@@ -228,7 +234,7 @@ def _rescan_summary(
         "findings_count": None,
         "gaps_count": None,
         "freshness": ver_answer.get("freshness"),
-        "kind": artifact.get("kind") or ver_answer.get("kind"),
+        "kind": kind,
         "authorized": False,
     }
 

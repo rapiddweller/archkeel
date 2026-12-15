@@ -34,8 +34,10 @@ from .explorer_mcp_session import (
     _Mode,
     _Session,
     _session_of,
+    _snapshot_metadata,
 )
 from .explorer_queries import Row, query
+from .explorer_records import ArtifactKind
 
 
 def _tax(code: str, summary: str, symptoms: str, detection: str, recovery: str) -> dict[str, str]:
@@ -359,18 +361,14 @@ def session_diagnostics(
             }
         )
     snapshot_path, _, _ = active.current()
-    overview_row = query(snapshot_path, resolved_root, "overview", {"limit": 1})
-    raw_artifact, raw_ident = overview_row.get("artifact"), overview_row.get("identity")
-    artifact: Row = dict(raw_artifact) if isinstance(raw_artifact, dict) else {}
-    identity: Row = dict(raw_ident) if isinstance(raw_ident, dict) else {}
-
-    snapshot_kind = artifact.get("kind")
+    snapshot_kind, identity = _snapshot_metadata(snapshot_path, resolved_root)
     session_mode = active.mode
     rescan = active.has_rescan_recipe()
     fresh_supported, fresh_reason = _freshness_reason(session_mode, rescan)
     verdict_freshness: object = None
-    verdict_kind: object = "target" if snapshot_kind == "target" else None
-    if snapshot_kind != "target":
+    if snapshot_kind is ArtifactKind.TARGET:
+        verdict_kind: object = snapshot_kind
+    else:
         current, digests = unpack_fingerprint(fingerprint)
         v_row = query(snapshot_path, resolved_root, "verdict", {}, current=current, digests=digests)
         verdict_freshness, verdict_kind = v_row.get("freshness"), v_row.get("kind")
@@ -403,7 +401,7 @@ def session_diagnostics(
             "contract_edit_authorizes": False,
             "target_projection_rescan": session_mode == _Mode.TARGET and rescan,
             "fresh_verification_rescan": fresh_supported,
-            "verification_queries": snapshot_kind == "verification",
+            "verification_queries": snapshot_kind is ArtifactKind.VERIFICATION,
             "system_scope": session_mode == _Mode.LIVE_SYSTEM,
             "story_playback": "story_read" in registered_tools,
             "story_save": "story_save" in registered_tools,

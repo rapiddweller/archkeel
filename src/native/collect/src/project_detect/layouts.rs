@@ -15,12 +15,6 @@ pub(super) trait ProjectFiles {
     fn child_names(&self, dir: &str) -> Result<Vec<String>, Refusal>;
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Purpose {
-    Standalone,
-    Discovery,
-}
-
 pub(super) struct DetectedProject {
     pub(super) manifest: String,
     pub(super) scan: DeclaredScan,
@@ -74,10 +68,9 @@ fn sanitize_identifier(raw: &str) -> String {
 }
 
 pub(super) fn detect_rust(
-    fs: &dyn ProjectFiles,
+    fs: &impl ProjectFiles,
     base_dir: &str,
     manifest: &str,
-    _purpose: Purpose,
 ) -> Result<Option<DetectedProject>, Refusal> {
     let Some(bytes) = fs.read_file(manifest)? else {
         return Ok(None);
@@ -115,10 +108,9 @@ pub(super) fn detect_rust(
 }
 
 pub(super) fn detect_typescript(
-    fs: &dyn ProjectFiles,
+    fs: &impl ProjectFiles,
     base_dir: &str,
     tsconfig: &str,
-    _purpose: Purpose,
 ) -> Result<Option<DetectedProject>, Refusal> {
     let package_name = fs
         .read_file(&join_rel(base_dir, "package.json"))?
@@ -146,10 +138,9 @@ pub(super) fn detect_typescript(
 }
 
 pub(super) fn detect_dart(
-    fs: &dyn ProjectFiles,
+    fs: &impl ProjectFiles,
     base_dir: &str,
     pubspec: &str,
-    _purpose: Purpose,
 ) -> Result<Option<DetectedProject>, Refusal> {
     let Some(bytes) = fs.read_file(pubspec)? else {
         return Ok(None);
@@ -180,10 +171,10 @@ pub(super) fn detect_dart(
 }
 
 pub(super) fn detect_python(
-    fs: &dyn ProjectFiles,
+    fs: &impl ProjectFiles,
     base_dir: &str,
     manifest: &str,
-    purpose: Purpose,
+    discovery: bool,
 ) -> Result<Option<DetectedProject>, Refusal> {
     let declared = if manifest.ends_with("setup.py") {
         None
@@ -216,7 +207,7 @@ pub(super) fn detect_python(
         )
     };
     if packages.is_empty() {
-        if declared.is_some() && purpose == Purpose::Discovery {
+        if declared.is_some() && discovery {
             return Err(Refusal::project(format!(
                 "no importable packages in declared python-source {scan_root}"
             )));
@@ -232,7 +223,6 @@ pub(super) fn detect_python(
         .collect();
     // A dedicated import root can contain independent modules beside the package.
     // Flat projects must not treat every repository directory as part of one package.
-    let discovery = purpose == Purpose::Discovery;
     let namespace = if packages.len() == 1 && (!discovery || scan_root == dir_or_dot(base_dir)) {
         packages[0].clone()
     } else {
@@ -267,7 +257,7 @@ pub(super) const IGNORED_DIRS: [&str; 10] = [
     "__tests__",
 ];
 
-fn regular_python_packages(fs: &dyn ProjectFiles, dir: &str) -> Result<Vec<String>, Refusal> {
+fn regular_python_packages(fs: &impl ProjectFiles, dir: &str) -> Result<Vec<String>, Refusal> {
     let mut pkgs = Vec::new();
     for name in fs.child_names(dir)? {
         if !name.is_empty()

@@ -15,7 +15,23 @@ from mcp_support import make_repo
 from archkeel import explorer_mcp, explorer_mcp_session
 from archkeel.cli import core_binary, core_explorer
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import populate
+
+
+def test_missing_artifact_cannot_inherit_a_verification_kind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def incomplete(path, root, operation, args, **kwargs):
+        if operation == "overview":
+            return {"identity": {}}
+        return {"kind": "verification", "verification": None}
+
+    monkeypatch.setattr(explorer_mcp_session, "query", incomplete)
+    with pytest.raises(ValueError, match="artifact kind"):
+        explorer_mcp_session._rescan_summary(
+            tmp_path / "old", tmp_path / "new", tmp_path, None, ProjectionCache()
+        )
 
 
 @pytest.mark.parametrize("fail", [False, True])
