@@ -5,7 +5,7 @@
 //! The state that the collection fills: gaps, evidence, file facts and the edges. Each part of the
 //! collector (`edges`, `declared`, `module_edges`) adds to it; this module imports none of them.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use archkeel_facts::data::{GapData, GapEffect};
 use archkeel_facts::envelope::Target;
@@ -13,7 +13,7 @@ use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::CallOperation;
-use archkeel_facts::vocab::{Area, EvidenceClass, ResolutionDimension};
+use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
 
 use crate::crates::Problem;
@@ -106,7 +106,7 @@ pub(crate) struct Builder {
     pub(crate) gaps: BTreeMap<String, Record<GapFact>>,
     strings: StringPool,
     pair_gaps: Vec<CompactPairGap>,
-    pair_gap_index: HashMap<(u32, u32, u32), u32>,
+    pair_gap_index: HashSet<(u32, u32, u32)>,
     pub(crate) evidence: BTreeMap<String, Evidence>,
     pub(crate) files: Vec<FileFact>,
     pub(crate) calls: Vec<Record<archkeel_facts::CallFact>>,
@@ -125,17 +125,11 @@ pub(crate) struct Builder {
     pub(crate) macro_uses: BTreeMap<(String, usize), Vec<(Edge, Reference)>>,
     /// The reasons why the scan cannot read the body of each `macro_rules!`, by the same key.
     pub(crate) macro_unknowns: BTreeMap<(String, usize), Vec<String>>,
-    /// The modules where a macro call may write an impl that is not anchored there, with the file
-    /// and the site of the first such call: each module that may reach one gets a pair gap
-    /// (#1371, AD-516).
-    /// The pairs that have a pair gap: one gap is enough for each pair.
-    pub(crate) gapped: HashMap<(u32, u32), u32>,
     /// The outcomes that the edges ended, for the invariant of the extraction
     /// (`edges_extracted.rs`): a running total, and the references and macro calls by file.
     pub(crate) ended: usize,
     pub(crate) ended_references: BTreeMap<String, usize>,
     pub(crate) ended_calls: BTreeMap<String, usize>,
-    /// Modules with a path to code whose value transfers the scan does not read.
     /// The compiler's written records for each configuration.
     pub(crate) type_reach: Vec<crate::type_reach_facts::Facts>,
     /// Why the scan has no compiler facts, when it has none (AD-2260 rule 14).
@@ -151,8 +145,7 @@ impl Builder {
     }
 
     pub(crate) fn take_gaps(&mut self) -> Vec<Record<GapFact>> {
-        self.pair_gap_index = HashMap::new();
-        self.gapped = HashMap::new();
+        self.pair_gap_index = HashSet::new();
         let gaps = std::mem::take(&mut self.gaps);
         let pair_gaps = std::mem::take(&mut self.pair_gaps);
         let mut strings = std::mem::take(&mut self.strings);
@@ -194,41 +187,24 @@ impl Builder {
         self.edges_gap((&reason, module), &[module], Some(evidence));
     }
 
-    /// The gap of one pair: the scan cannot tell whether `source` uses `target` (#953). The host
-    /// drops it when the contract lets the component of `source` use the component of `target`.
-    pub(crate) fn pair_gap(
-        &mut self,
-        reason: &str,
-        evidence: &str,
-        pair: (&str, &str),
-        dispatch: Option<ResolutionDimension>,
-        no_name_route: bool,
-    ) -> u32 {
-        let (source, target) = pair;
+    /// The source identifies the record. The target can be unknown (#953).
+    pub(crate) fn pair_gap(&mut self, reason: &str, evidence: &str, source: &str, target: &str) {
         let reason_id = self.strings.intern(reason);
         let evidence_id = self.strings.intern(evidence);
         let source_id = self.strings.intern(source);
-        if let Some(&slot) = self
+        if !self
             .pair_gap_index
-            .get(&(reason_id, evidence_id, source_id))
+            .insert((reason_id, evidence_id, source_id))
         {
-            return slot;
+            return;
         }
         let target_id = self.strings.intern(target);
-        let slot = u32::try_from(Vec::len(&self.pair_gaps)).unwrap_or(u32::MAX);
         self.pair_gaps.push(CompactPairGap {
             source: source_id,
             target: target_id,
             reason: reason_id,
             evidence: evidence_id,
-            other_calls: BTreeSet::new(),
-            dispatch: dispatch.is_some(),
-            runtime_effects: dispatch == Some(ResolutionDimension::RuntimeEffects),
-            no_name_route,
         });
-        self.pair_gap_index
-            .insert((reason_id, evidence_id, source_id), slot);
-        slot
     }
 
     pub(crate) fn cite(&mut self, rel: &str, site: &Site) -> String {

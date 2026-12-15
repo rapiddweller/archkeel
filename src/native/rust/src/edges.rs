@@ -72,7 +72,7 @@ impl Builder {
                     .chain(scope.iter().map(String::as_str))
                     .collect::<Vec<_>>()
                     .join(".");
-                self.pair_gap(&concern.reason, &evidence, (&source, ""), None, false);
+                self.pair_gap(&concern.reason, &evidence, &source, "");
             } else {
                 self.gap(&concern.reason, Some(&evidence), &module.module);
             }
@@ -249,7 +249,7 @@ impl Builder {
                     let reason = format!(
                         "The dependency {package} has a registry or git entry, and a crate of the workspace has its name: a redirect that the scan does not read can make it that crate"
                     );
-                    self.pair_gap(&reason, &evidence, (from.module, &local), None, false);
+                    self.pair_gap(&reason, &evidence, from.module, &local);
                 }
                 (
                     Target::External {
