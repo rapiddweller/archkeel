@@ -57,8 +57,7 @@ def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
     page = partial(read_session_page, _session_of(session), root, None)
 
     def overview(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
-        """Read coverage.parts and gaps first. files_indexed counts distinct module paths,
-        not all physical files. Discovery has no verdict. Page items with next_cursor."""
+        """Read coverage.parts and gaps. files_indexed counts module paths, not all files."""
         return page("overview", parent=parent, cursor=cursor, limit=limit)
 
     def map(
@@ -80,11 +79,7 @@ def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
         return page("children", parent=parent, cursor=cursor, limit=limit)
 
     def search(text: str, cursor: str = "", limit: int = 50, parent: str = "") -> Row:
-        """Match part of a name or module path, or a full module language, ignoring case.
-
-        Set parent to search modules in one branch. Check item.language for a language-only
-        selection. Follow next_cursor until null before you report all matches.
-        """
+        """Match name or path fragments, or a full language. Check item.language and next_cursor."""
         return page("search", text=text, cursor=cursor, limit=limit, parent=parent)
 
     def relations(
@@ -147,9 +142,8 @@ def _verdict_tools(
         limit: int = 8,
     ) -> Row:
         """Find prompts and tools via view=catalog with principle=SPOT or question=Q11.
-        In Discovery start with view=coupling for module import targets. Use children
-        on a module for observed declarations. Surface and dependencies need components.
-        Filter view=findings by question or rule.
+        In Discovery use view=coupling for imports and children for observed declarations.
+        Surface and dependencies need components. Filter view=findings by question or rule.
         verified identifies the scan type. Read check_status_counts even for zero files.
         Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25."""
         return page(
