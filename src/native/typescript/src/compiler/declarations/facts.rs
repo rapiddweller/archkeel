@@ -2,99 +2,51 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The document of the TypeScript provider and its admission as Facts symbol records (AD-3420).
+//! Build FACTS records from the compiler declarations and their checked locations.
 
 use std::collections::HashMap;
 
+use super::model::{
+    Access, Binding, Citation, Declaration, Field, Members, Operation, Record as Kind, Shape,
+};
+use crate::records::Place;
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
 use archkeel_facts::envelope::FileFact;
-use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::identity::{Part, stable_id};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
-use archkeel_facts::type_shape::TypeShape;
+use archkeel_facts::type_shape::{Binding as FactBinding, TypeShape, Unproven};
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, SymbolCategory,
 };
 use archkeel_facts::{Record, SymbolFact};
-use serde::Deserialize;
-use serde_json::{json, Value};
 
-#[derive(Deserialize)]
-pub(crate) struct Document {
-    pub(crate) provider: Option<Provider>,
-    pub(crate) calls: Option<Vec<Call>>,
-    #[serde(default)]
-    pub(crate) symbols: Vec<Declaration>,
-    #[serde(default)]
-    pub(crate) gaps: Vec<ProviderGap>,
-}
+impl Citation {
+    pub(super) fn span(&self) -> Option<&Place> {
+        match self {
+            Self::Span(place) => Some(place),
+            Self::Line { .. } => None,
+        }
+    }
 
-#[derive(Deserialize)]
-pub(crate) struct Provider {
-    pub(crate) typescript: String,
-    pub(crate) tsconfig_sha256: String,
-    pub(crate) diagnostics: Option<std::collections::BTreeMap<String, u64>>,
-}
+    pub(super) fn file(&self) -> &str {
+        match self {
+            Self::Span(place) => &place.file,
+            Self::Line { file, .. } => file,
+        }
+    }
 
-#[derive(Deserialize)]
-pub(crate) struct Call {
-    pub(crate) caller: Place,
-    pub(crate) import_site: Option<Place>,
-    pub(crate) target: Option<Place>,
-    pub(crate) site: Place,
-    pub(crate) expression: String,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Hash)]
-pub(crate) struct Place {
-    pub(crate) file: String,
-    pub(crate) line: i64,
-    pub(crate) column: Option<i64>,
-    pub(crate) end_line: Option<i64>,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct ProviderGap {
-    pub(crate) cause: String,
-    pub(crate) reason: String,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct Param {
-    pub(crate) name: String,
-    pub(crate) written: Option<String>,
-    pub(crate) shape: Option<Value>,
-    #[serde(default)]
-    pub(crate) rest: bool,
-    pub(crate) default: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct Returns {
-    pub(crate) written: Option<String>,
-    pub(crate) shape: Option<Value>,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct Field {
-    pub(crate) visibility: Option<Access>,
-    pub(crate) is_static: Option<bool>,
-    pub(crate) name: String,
-    pub(crate) written: Option<String>,
-    pub(crate) declaration: Place,
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Access {
-    Public,
-    Private,
-    Protected,
+    pub(super) fn line(&self) -> i64 {
+        match self {
+            Self::Span(place) => place.line,
+            Self::Line { line, .. } => *line,
+        }
+    }
 }
 
 impl Access {
-    pub(crate) fn detail(self) -> VisibilityDetail {
+    pub(super) fn detail(self) -> VisibilityDetail {
         let kind = match self {
             Self::Public => "public",
             Self::Private => "private",
@@ -108,63 +60,41 @@ impl Access {
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct Declaration {
-    pub(crate) visibility: Option<Access>,
-    pub(crate) signature_complete: Option<bool>,
-    pub(crate) fields_complete: Option<bool>,
-    pub(crate) methods_complete: Option<bool>,
-    pub(crate) module: String,
-    pub(crate) parent: Option<Place>,
-    pub(crate) exported: Option<bool>,
-    pub(crate) is_test: Option<bool>,
-    pub(crate) is_static: Option<bool>,
-    pub(crate) kind: String,
-    pub(crate) name: String,
-    pub(crate) declared_name: String,
-    pub(crate) declaration: Place,
-    #[serde(default)]
-    pub(crate) alias: bool,
-    pub(crate) alias_site: Option<Place>,
-    #[serde(rename = "async", default)]
-    pub(crate) is_async: bool,
-    #[serde(default)]
-    pub(crate) parameters: Vec<Param>,
-    pub(crate) returns: Option<Returns>,
-    pub(crate) fields: Option<Vec<Field>>,
-    pub(crate) written: Option<String>,
-}
-
 impl Declaration {
-    pub(crate) fn stated(&self) -> &Place {
+    pub(super) fn stated(&self) -> &Citation {
         self.alias_site.as_ref().unwrap_or(&self.declaration)
     }
 
     // A re-export names the definition. Its fields belong only to the defining module.
-    pub(crate) fn local_fields(&self) -> &[Field] {
+    pub(super) fn local_fields(&self) -> &[Field] {
         if self.alias {
             &[]
         } else {
-            self.fields.as_deref().unwrap_or_default()
+            match &self.record {
+                Kind::Class(m) | Kind::Enum(m) | Kind::Interface { members: m, .. } => {
+                    m.fields.as_deref().unwrap_or_default()
+                }
+                _ => &[],
+            }
         }
     }
 }
 
 /// The id of a declaration: its module, its qualified name and the place of its declaration.
-pub(crate) fn identity(module: &str, qualified: &str, place: &Place) -> FactId {
+pub(super) fn identity(module: &str, qualified: &str, place: &Citation) -> FactId {
     FactId::new(stable_id(
         "TSDEF",
         &[
             Part::Text(module),
             Part::Text(qualified),
-            Part::Number(place.line),
-            Part::Number(place.column.unwrap_or(0)),
+            Part::Number(place.line()),
+            Part::Number(place.span().map_or(0, |p| p.column)),
         ],
     ))
 }
 
 /// The id of an interface field: a symbol of its own that the member inventory of the interface lists.
-pub(crate) fn field_identity(module: &str, qualified: &str, field: &Field) -> FactId {
+fn field_identity(module: &str, qualified: &str, field: &Field) -> FactId {
     identity(
         module,
         &format!("{qualified}.{}", field.name),
@@ -174,98 +104,123 @@ pub(crate) fn field_identity(module: &str, qualified: &str, field: &Field) -> Fa
 
 /// A type shape of the provider with its definition places replaced by the ids of this scan. A
 /// place that no declaration of the scan holds stays unproven.
-pub(crate) fn linked(shape: &Value, ids: &HashMap<(String, i64, String), FactId>) -> Value {
-    match shape {
-        Value::Object(map) => {
-            if let (Some(Value::String(binding)), Some(definition)) =
-                (map.get("binding"), map.get("definition"))
-            {
-                if binding == "defined" {
-                    let place = (
-                        definition["file"].as_str().unwrap_or_default().to_owned(),
-                        definition["line"].as_i64().unwrap_or(0),
-                        map.get("target")
-                            .and_then(Value::as_str)
-                            .and_then(|target| target.rsplit('#').next())
-                            .unwrap_or_default()
-                            .to_owned(),
-                    );
-                    return match ids.get(&place) {
-                        Some(id) => json!({
-                            "binding": "defined",
-                            "target": map["target"],
-                            "definition_id": id.as_str(),
-                        }),
-                        None => json!({"binding": "unproven", "cause": "missing_definition"}),
-                    };
-                }
+pub(super) type Shapes = HashMap<(String, i64, String), Option<FactId>>;
+
+fn linked(binding: &Binding, ids: &Shapes) -> FactBinding {
+    match binding {
+        Binding::Defined { target, definition } => {
+            let key = (
+                definition.file().to_owned(),
+                definition.line(),
+                target.rsplit('#').next().unwrap_or(target).to_owned(),
+            );
+            match ids.get(&key) {
+                Some(Some(id)) => FactBinding::Defined {
+                    target: target.clone(),
+                    definition_id: Some(id.clone()),
+                },
+                _ => FactBinding::Unproven {
+                    cause: Unproven::MissingDefinition,
+                },
             }
-            Value::Object(
-                map.iter()
-                    .map(|(key, value)| (key.clone(), linked(value, ids)))
-                    .collect(),
-            )
         }
-        Value::Array(rows) => Value::Array(rows.iter().map(|row| linked(row, ids)).collect()),
-        other => other.clone(),
+        Binding::Builtin { target } => FactBinding::Builtin {
+            target: (*target).to_owned(),
+        },
+        Binding::Imported { target } => FactBinding::Imported {
+            target: target.clone(),
+        },
+        Binding::Unproven { cause } => FactBinding::Unproven { cause: *cause },
     }
 }
 
-/// The shape tree of a written type. A tree that the Facts type does not accept is counted in
-/// `unread`, never dropped without a trace.
-pub(crate) fn shape_of(
-    value: &Option<Value>,
-    ids: &HashMap<(String, i64, String), FactId>,
-    unread: &mut usize,
-) -> Option<TypeShape> {
-    let shape = value.as_ref()?;
-    serde_json::from_value(linked(shape, ids))
-        .map_err(|_| *unread += 1)
-        .ok()
+fn shape_of(shape: &Shape, ids: &Shapes) -> TypeShape {
+    let child = |s| shape_of(s, ids);
+    match shape {
+        Shape::Nothing => TypeShape::Nothing {},
+        Shape::Primitive { text, name } => TypeShape::Primitive {
+            text: text.clone(),
+            name: (*name).to_owned(),
+        },
+        Shape::Dynamic { text, name } => TypeShape::Dynamic {
+            text: text.clone(),
+            name: (*name).to_owned(),
+        },
+        Shape::Literal { text, plain } => TypeShape::Literal {
+            text: text.clone(),
+            plain: *plain,
+        },
+        Shape::Union { text, arms } => TypeShape::Union {
+            text: text.clone(),
+            arms: arms.iter().map(child).collect(),
+        },
+        Shape::Collection {
+            text,
+            family,
+            name,
+            args,
+            open_end,
+        } => TypeShape::Collection {
+            text: text.clone(),
+            family: *family,
+            name: (*name).to_owned(),
+            args: args.iter().map(child).collect(),
+            open_end: *open_end,
+        },
+        Shape::Named { text, binding } => TypeShape::Named {
+            text: text.clone(),
+            binding: linked(binding, ids),
+        },
+        Shape::Applied { text, head, args } => TypeShape::Applied {
+            text: text.clone(),
+            head: Box::new(child(head)),
+            args: args.iter().map(child).collect(),
+        },
+    }
 }
 
-pub(crate) fn fact(
+pub(super) fn fact(
     declaration: &Declaration,
     header: Declared,
     evidence: &archkeel_facts::ids::EvidenceId,
     methods: &[FactId],
-    ids: &HashMap<(String, i64, String), FactId>,
-    unread: &mut usize,
-) -> Option<SymbolFact> {
+    ids: &Shapes,
+) -> SymbolFact {
     if declaration.alias {
         let mut value = ValueData::declared(header, None, None);
         value.alias = Some(format!(
             "{}#{}",
-            declaration.declaration.file, declaration.declared_name
+            declaration.declaration.file(),
+            declaration.declared_name
         ));
-        return Some(SymbolFact::Alias(value));
+        return SymbolFact::Alias(value);
     }
-    match declaration.kind.as_str() {
-        "function" | "method" => Some(callable(declaration, header, ids, unread)),
-        "interface" | "class" | "enum" => Some(class_like(declaration, header, evidence, methods)),
-        "type_alias" => {
+    match &declaration.record {
+        Kind::Function(op) | Kind::Method(op) => callable(declaration, op, header, ids),
+        Kind::Interface { members, .. } => {
+            class_like(members, ClassKind::Protocol, header, evidence, methods)
+        }
+        Kind::Class(members) => class_like(members, ClassKind::Class, header, evidence, methods),
+        Kind::Enum(members) => class_like(members, ClassKind::Enum, header, evidence, methods),
+        Kind::TypeAlias { written, .. } => {
             let mut value = ValueData::declared(header, Some(SymbolCategory::TypeAlias), None);
-            value.alias = declaration.written.clone();
-            Some(SymbolFact::TypeAlias(value))
+            value.alias = Some(written.clone());
+            SymbolFact::TypeAlias(value)
         }
-        "const" => {
+        Kind::Const { written } => {
             let mut value = ValueData::declared(header, Some(SymbolCategory::Constant), None);
-            value.annotation = declaration
-                .written
-                .clone()
-                .map_or(Nullable::Null, Nullable::Value);
-            Some(SymbolFact::Constant(value))
+            value.annotation = written.clone().map_or(Nullable::Null, Nullable::Value);
+            SymbolFact::Constant(value)
         }
-        _ => None,
     }
 }
 
 /// The fact of an exported function: written parameter and return types as shapes.
 fn callable(
     declaration: &Declaration,
+    operation: &Operation,
     header: Declared,
-    ids: &HashMap<(String, i64, String), FactId>,
-    unread: &mut usize,
+    ids: &Shapes,
 ) -> SymbolFact {
     use archkeel_facts::vocab::MethodKind;
     let method = declaration.is_static.map(|yes| {
@@ -282,11 +237,10 @@ fn callable(
         call.receiver_parameter = Nullable::Value("this".to_owned());
     }
     call.is_test = declaration.is_test;
-    call.body_end_line = declaration.declaration.end_line;
-    call.is_async = declaration.is_async.then_some(true);
-    let returns = declaration.returns.as_ref();
-    call.signature_complete = declaration.signature_complete;
-    call.parameters = declaration
+    call.body_end_line = declaration.declaration.span().map(|p| p.end_line);
+    call.is_async = operation.is_async.then_some(true);
+    call.signature_complete = Some(operation.signature_complete);
+    call.parameters = operation
         .parameters
         .iter()
         .map(|parameter| Parameter {
@@ -302,11 +256,11 @@ fn callable(
             position_evidence_id: None,
             default: parameter.default.clone(),
             default_known: true,
-            shape: shape_of(&parameter.shape, ids, unread),
+            shape: parameter.shape.as_ref().map(|s| shape_of(s, ids)),
         })
         .collect();
-    call.returns = returns.and_then(|found| found.written.clone());
-    call.returns_shape = returns.and_then(|found| shape_of(&found.shape, ids, unread));
+    call.returns = operation.returns.written.clone();
+    call.returns_shape = operation.returns.shape.as_ref().map(|s| shape_of(s, ids));
     if method.is_some() {
         SymbolFact::Method(call)
     } else {
@@ -316,16 +270,12 @@ fn callable(
 
 /// The fact of an interface, class or enum, with its fields and the partial member receipts.
 fn class_like(
-    declaration: &Declaration,
+    declaration: &Members,
+    kind: ClassKind,
     header: Declared,
     evidence: &archkeel_facts::ids::EvidenceId,
     methods: &[FactId],
 ) -> SymbolFact {
-    let kind = match declaration.kind.as_str() {
-        "interface" => ClassKind::Protocol,
-        "enum" => ClassKind::Enum,
-        _ => ClassKind::Class,
-    };
     let visibility = header.visibility.clone();
     let module = header.module.as_str().to_owned();
     let qualified = header.qualified_name.clone();
@@ -393,7 +343,7 @@ fn class_like(
 }
 
 /// The attribute record of one interface field.
-pub(crate) fn field_record(
+pub(super) fn field_record(
     (file, qualified, owner): (&FileFact, &str, &FactId),
     field: &Field,
     evidence_id: EvidenceId,
@@ -435,3 +385,7 @@ pub(crate) fn field_record(
         data: SymbolFact::Attribute(value),
     }
 }
+
+#[cfg(test)]
+#[path = "facts_tests.rs"]
+mod tests;

@@ -19,7 +19,6 @@ mod records;
 mod runtime;
 mod test_sources;
 
-use std::collections::HashMap;
 use std::io::Write;
 
 use archkeel_facts::Section;
@@ -27,7 +26,6 @@ use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Provenance, Reply, test_features};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::TypeScriptRequest;
-use serde::de::{DeserializeOwned, IgnoredAny};
 
 /// Test features read planted faults, so the core refuses a build with one (AD-406).
 pub const TEST_FEATURES: &[&str] = test_features(false);
@@ -52,7 +50,7 @@ pub fn reply(
     version: Version,
     out: impl Write,
 ) -> Result<(), String> {
-    let collected = collect::gather::<IgnoredAny>(request, provenance, Mode::Verification, None)
+    let collected = collect::gather(request, provenance, Mode::Verification, None)
         .map_err(|why| why.to_string())?;
     archkeel_wire::stream::encode_stream(version, collected.head, out, |sink| {
         collected.plan.write(sink)
@@ -60,13 +58,12 @@ pub fn reply(
 }
 
 /// Admit declarations and imports from the same run and the same measured source bytes.
-pub fn typed_reply<D: DeserializeOwned>(
+pub fn typed_reply(
     request: &TypeScriptRequest,
     provenance: Provenance,
     version: Version,
     mode: Mode,
     inventory: Option<&str>,
-    admit: impl FnOnce(&mut Reply, D, HashMap<String, Vec<String>>) -> Result<(), String>,
 ) -> Result<Reply, CollectorFailure> {
     if request.resolver.test_sources.is_some() != inventory.is_some()
         || (mode == Mode::CodeIndex) != inventory.is_some()
@@ -83,7 +80,9 @@ pub fn typed_reply<D: DeserializeOwned>(
         interface_boundary: LimitSupport::Supported,
         publication_surface: LimitSupport::Supported,
     });
-    admit(&mut reply, collected.declarations, collected.sources)?;
+    collected
+        .declarations
+        .admit(&mut reply, collected.sources, mode == Mode::CodeIndex)?;
     collected.pages.record(&mut reply);
     let facts = &mut reply.facts;
     if let Some(symbols) = facts.sections.iter().find_map(|section| match section {

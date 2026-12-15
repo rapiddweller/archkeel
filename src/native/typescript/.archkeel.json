@@ -64,12 +64,22 @@
               {
                 "name": "version",
                 "type": "native-facts.Version"
+              },
+              {
+                "name": "mode",
+                "type": "Mode"
+              },
+              {
+                "name": "inventory",
+                "type": {
+                  "optional": "text"
+                }
               }
             ],
             "returns": {
               "result": [
                 "native-facts.Reply",
-                "text"
+                "native-facts.CollectorFailure"
               ]
             }
           }
@@ -95,6 +105,19 @@
             "returns": "bool"
           }
         }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Mode",
+      "binding": "native.archkeel_typescript_collector:Mode",
+      "values": [
+        "Discovery",
+        "CodeIndex",
+        "Verification",
+        "Exports"
       ]
     }
   ],

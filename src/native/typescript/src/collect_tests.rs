@@ -45,13 +45,12 @@ pub(crate) fn provenance() -> Provenance {
 pub(crate) fn reply(
     request: &TypeScriptRequest,
 ) -> Result<archkeel_facts::envelope::Reply, String> {
-    crate::typed_reply::<serde::de::IgnoredAny>(
+    crate::typed_reply(
         request,
         provenance(),
         Version::V9,
         crate::Mode::Verification,
         None,
-        |_, _, _| Ok(()),
     )
     .map_err(|why| why.to_string())
 }

@@ -205,9 +205,6 @@ impl Ready {
                         }
                     },
                     inventory,
-                    |reply, document, sources| {
-                        crate::typescript_index::admit(reply, &document, sources, index)
-                    },
                 )?;
                 Ok((reply, Some(CollectionState::Complete), navigation))
             }

@@ -17,7 +17,6 @@ use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::Snapshot;
 use archkeel_snapshot::paths::{join, within};
 use archkeel_wire::stream::Head;
-use serde::de::DeserializeOwned;
 
 use crate::page_loads::{self, Pages};
 use crate::records::{self, Plan};
@@ -25,14 +24,14 @@ use crate::runtime::Runtime;
 use crate::{compiler, runtime, test_sources};
 use compiler::{Input as Measured, Problem, ProblemKind as Kind, Scan};
 
-pub(crate) struct Collected<D> {
+pub(crate) struct Collected {
     pub head: Head,
     pub plan: Plan,
     pub excluded: Vec<ExcludedSource>,
     pub bundler: bool,
     pub pages: Pages,
     pub runtime: Vec<(String, Runtime)>,
-    pub declarations: D,
+    pub declarations: compiler::Document,
     pub sources: HashMap<String, Vec<String>>,
 }
 
@@ -222,7 +221,7 @@ fn positioned(
     Ok(())
 }
 
-fn observe<D: DeserializeOwned>(
+fn observe(
     request: &TypeScriptRequest,
     snapshot: &mut Snapshot,
     paths: &Inventory,
@@ -230,7 +229,7 @@ fn observe<D: DeserializeOwned>(
     roots: &[String],
     mode: compiler::Mode,
     inventory: Option<&str>,
-) -> Result<(Scan, D), CollectorFailure> {
+) -> Result<(Scan, compiler::Document), CollectorFailure> {
     let page_inputs =
         page_loads::page_inputs(snapshot, &paths.pages, request.resolver.assembly.as_ref());
     let scope = compiler::Scope {
@@ -247,18 +246,15 @@ fn observe<D: DeserializeOwned>(
         declarations,
     } = compiler::run(request, scope, mode, inventory)?;
     verify(snapshot, sources, inputs)?;
-    let declarations =
-        serde_json::from_value(serde_json::to_value(declarations).map_err(|e| e.to_string())?)
-            .map_err(|e| format!("invalid compiler output: {e}"))?;
     Ok((scan, declarations))
 }
 
-pub(crate) fn gather<D: DeserializeOwned>(
+pub(crate) fn gather(
     request: &TypeScriptRequest,
     provenance: Provenance,
     mode: compiler::Mode,
     inventory: Option<&str>,
-) -> Result<Collected<D>, CollectorFailure> {
+) -> Result<Collected, CollectorFailure> {
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let roots: Vec<_> = request
         .scope

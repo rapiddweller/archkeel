@@ -58,8 +58,6 @@ mod rustc_facts_preparation;
 mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod scanned;
-mod typescript_declarations_facts;
-mod typescript_index;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
