@@ -110,9 +110,12 @@ pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<C
         .filter(|site| match site.permission {
             // Access decisions are deduplicated with their complete grant provenance.
             Permission::Granted(..) | Permission::MissingMember => true,
-            Permission::Checked(verdict) => {
-                checked.insert((site.import.id(), verdict, site.written_cause))
-            }
+            Permission::Checked(_) | Permission::UnprovenRoute => checked.insert((
+                site.import.id(),
+                site.permission.verdict(),
+                site.written_cause,
+                matches!(site.permission, Permission::UnprovenRoute),
+            )),
             Permission::DeniedMember(provider, ty, member) => {
                 denied.insert((site.import.id(), provider.label().as_text(), ty, member))
             }
@@ -348,10 +351,13 @@ fn operation<'a>(
     if facade.is_some() || at_module.verdict() == Some(true) {
         return at_module;
     }
-    if at_module.verdict().is_none()
-        || Permission::first(bindings.iter().map(allowed)).verdict() != Some(false)
-    {
+    if at_module.verdict().is_none() {
         return Permission::Checked(None);
+    }
+    match Permission::first(bindings.iter().map(allowed)).verdict() {
+        Some(true) => return Permission::UnprovenRoute,
+        None => return Permission::Checked(None),
+        Some(false) => {}
     }
     if bindings.is_empty() && !publishes_nothing(provider) && has_grants(caller) {
         Permission::Checked(None)

@@ -85,6 +85,14 @@ def test_a_parent_import_cannot_supply_a_childs_route(
     frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
     assert frame["rules"]["REQUIRES"][1] == expected, frame["details"]
     if expected == "UNKNOWN":
+        decisions = frame["verification"]["access_conformance"]["items"]
+        reason = "a grant matches another type path, but the written route is unproven"
+        assert any(
+            row["verdict"] == "undecided"
+            and row["reason"] == reason
+            and any(frame["locations"][key]["line"] == 5 for key in row["evidence"])
+            for row in decisions
+        ), decisions
         assert any(
             frame["locations"][key]["line"] == 5
             for page in frame["explain"]["audit"]["pages"]

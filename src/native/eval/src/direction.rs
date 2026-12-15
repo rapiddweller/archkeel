@@ -281,6 +281,8 @@ fn crossing_decisions(
                 None => {
                     let msg = if matches!(c.permission, Permission::MissingMember) {
                         crate::requires_written::MISSING_MEMBER
+                    } else if matches!(c.permission, Permission::UnprovenRoute) {
+                        "a grant matches another type path, but the written route is unproven"
                     } else if c.written_cause.is_some() {
                         "written site does not resolve cross-component port"
                     } else if c.import.written_binding() == Some(false) {
