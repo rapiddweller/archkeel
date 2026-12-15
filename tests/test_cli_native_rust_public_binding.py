@@ -10,6 +10,39 @@ from rust_repository import component, repository, rule, validate
 
 
 @pytest.mark.parametrize(
+    ("variants", "expected", "mismatch"),
+    [
+        ("Idle, Ready {}, Done()", "PASS", None),
+        ("Idle, Ready { count: u8 }, Done()", "FAIL", "Ready"),
+        ("Idle, Ready {}, Done(())", "FAIL", "Done"),
+        ("Idle, Ready { #[cfg(unix)] count: u8 }, Done()", "UNKNOWN", None),
+    ],
+)
+def test_plain_variants_require_zero_measured_fields(
+    core_binary: Path, tmp_path: Path, variants: str, expected: str, mismatch: str | None
+) -> None:
+    base = component("base", "base_crate")
+    base["types"] = [
+        {
+            "name": "State",
+            "kind": "enumeration",
+            "binding": "native.base_crate:State",
+            "values": ["Idle", "Ready", "Done"],
+        }
+    ]
+    files = {"crates/base/src/lib.rs": f"pub enum State {{ {variants} }}\npub fn make() {{}}\n"}
+    parts = (base, component("app", "app", ("base",)))
+    repository(tmp_path, core_binary, files, parts, (rule("SIG", "signature_conformity"),))
+    frame = validate(tmp_path)["frame"]
+    assert frame["rules"]["SIG"][1] == expected, frame["details"]
+    if mismatch:
+        (finding,) = frame["details"]["SIG"]
+        assert finding["target"].startswith(f"variant {mismatch}:")
+    if expected == "UNKNOWN":
+        assert "partial" in frame["rule_holds"]["SIG"][0]["reason"]
+
+
+@pytest.mark.parametrize(
     ("route", "expected"),
     [
         ("pub use inner::Item as Published;", "PASS"),
