@@ -147,11 +147,13 @@ impl DiscoveryPlan {
                 }
                 Err(error) => return Err(error),
             };
-            let selected = &scanned.reply.facts().coverage.selected_files;
-            if let Some((path, first)) = selected
-                .iter()
-                .find_map(|path| owners.get(path).map(|first| (path, first)))
-            {
+            // Selection also contains sources the collector could not map. Only a
+            // published file establishes ownership for the Explorer inventory.
+            let observed = &scanned.reply.facts().files;
+            if let Some((path, first)) = observed.iter().find_map(|file| {
+                let path = &file.rel_path;
+                owners.get(path).map(|first| (path, first))
+            }) {
                 failures.push(ProjectFailure {
                     reason: format!("overlapping projects {first} and {id} select {path}"),
                     id,
@@ -159,7 +161,11 @@ impl DiscoveryPlan {
                 });
                 continue;
             }
-            owners.extend(selected.iter().map(|path| (path.clone(), id.clone())));
+            owners.extend(
+                observed
+                    .iter()
+                    .map(|file| (file.rel_path.clone(), id.clone())),
+            );
             scans.push((id, scanned));
         }
         if scans.is_empty() {

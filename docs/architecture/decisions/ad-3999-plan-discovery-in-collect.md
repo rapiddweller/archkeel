@@ -13,8 +13,9 @@ Discovery may choose a supported Python target inside the declared range.
 Standalone resolution and verification retain their stricter rules.
 
 Collect binds projects to one repository snapshot and considers parent
-directories before descendants. A manifest already selected by a workspace
-is covered. A second project claiming a selected file is withheld as a
+directories before descendants. A manifest already observed by a workspace
+is covered. Selected paths without a file observation remain eligible for
+an independent child (#2780). A second claimant of an observed file is withheld as a
 whole, including any unique files. Its gap cites the owners and witness.
 A malformed manifest or failed producer leaves a project gap alongside
 healthy siblings. If none succeed, the scan fails. Snapshot, scope and

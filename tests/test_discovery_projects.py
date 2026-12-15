@@ -93,3 +93,23 @@ def test_unusable_siblings_have_separate_manifest_diagnostics(
     assert [part["language"] for part in frame["explorer"]] == ["rust"]
     paths = {g["subjects"][0] for g in frame["collection_gaps"] if g["kind"] == "project_gap"}
     assert paths == {"web/tsconfig.json", "api/pyproject.toml", "legacy/pyproject.toml"}
+
+
+def test_unmapped_rust_source_can_be_observed_by_its_own_project(
+    tmp_path: Path, release_core: Path
+) -> None:
+    _write(
+        tmp_path,
+        {
+            "Cargo.toml": '[package]\nname="engine"\nversion="0.1.0"\n'
+            '[workspace]\nexclude=["sample"]\n',
+            "src/lib.rs": "pub fn compute() {}",
+            "sample/Cargo.toml": '[package]\nname="sample"\nversion="0.1.0"\n',
+            "sample/src/main.rs": "fn main() {}",
+        },
+    )
+    frame = discover(tmp_path, release_core)
+    path = "sample/src/main.rs"
+    assert path in frame["coverage"][0]["selected_files"]
+    owners = [p["part"] for p in frame["explorer"] if any(f["path"] == path for f in p["files"])]
+    assert owners == ["sample"]
