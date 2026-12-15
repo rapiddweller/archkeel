@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::envelope::{Evidence, Facts, FileFact, OwnedFile, Target};
 use archkeel_facts::fields::Named;
+use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::vocab::{ResolutionDimension, Status};
 use archkeel_facts::{FactData, GapFact, Record, Section};
@@ -17,7 +18,6 @@ use archkeel_facts::{FactData, GapFact, Record, Section};
 use crate::stored::{visit, Visitor};
 use crate::validate::unique;
 use crate::view::View;
-use archkeel_facts::identity::sha256_hex;
 
 /// `in_scope` of `ir/facts.py`: a qualified name inside a dotted prefix.
 fn in_scope(name: &str, scope: &str) -> bool {
@@ -231,12 +231,16 @@ impl<'a> Modules<'a> {
         else {
             return false;
         };
-        let at = format!("{module}\u{1f}{}\u{1f}{}", location.line, location.column);
+        let at = [
+            Part::Text(module),
+            Part::Number(location.line),
+            Part::Number(location.column),
+        ];
         typescript
             && gap.fact_ids.len() == 1
             && gap.evidence_ids.len() == 1
             && effect.id == stable_id("TS_RUNTIME_EFFECT", &at)
-            && gap.id == stable_id("UNKNOWN_RUNTIME_EFFECT", effect.id)
+            && gap.id == stable_id("UNKNOWN_RUNTIME_EFFECT", &[Part::Text(effect.id)])
             && effect.kind == "script_namespace_effect"
             && effect.evidence_class == archkeel_facts::vocab::EvidenceClass::Fact
             && effect.subjects == [module]
@@ -341,10 +345,4 @@ impl<'a> Modules<'a> {
         }
         Ok(())
     }
-}
-
-/// `stable_id(prefix, part)` of the runtime effect ids that a collector writes, for one part.
-fn stable_id(prefix: &str, part: &str) -> String {
-    let hex = sha256_hex(part.as_bytes());
-    format!("{prefix}-{}", &hex[..16])
 }

@@ -222,13 +222,13 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "Store checks reply shapes, record identities, input digests, source ownership, evidence ranges and coverage gaps before admission. It normalizes archive claims and reads pinned standard-library names.",
+      "rationale": "Store checks reply shapes, record identities, input digests, source ownership, evidence ranges and coverage gaps before admission. It checks script effect IDs with the FACTS text and number parts (AD-4059). It normalizes archive claims and reads pinned standard-library names.",
       "decided_by": "architect",
       "through": [
         "public.inside",
         "public.library_family",
         "public.owner_table_rows",
-        "public.sha256_hex",
+        "public.stable_id",
         "public.versioned_owner",
         "standard-library.pinned_names"
       ],
@@ -405,6 +405,13 @@
         {
           "type": "Parameter",
           "members": []
+        },
+        {
+          "type": "Part",
+          "members": [
+            "Number",
+            "Text"
+          ]
         },
         {
           "type": "ProtocolVersion",
