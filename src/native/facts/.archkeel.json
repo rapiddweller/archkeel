@@ -1122,6 +1122,12 @@
           "type": {
             "optional": "WrittenCallTarget"
           }
+        },
+        {
+          "name": "compiler_target",
+          "type": {
+            "optional": "FactId"
+          }
         }
       ]
     },
@@ -1474,6 +1480,18 @@
         {
           "name": "visibility_detail",
           "type": "VisibilityDetail"
+        },
+        {
+          "name": "is_test",
+          "type": {
+            "optional": "bool"
+          }
+        },
+        {
+          "name": "body_end_line",
+          "type": {
+            "optional": "integer"
+          }
         }
       ]
     },

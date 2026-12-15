@@ -141,7 +141,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features. The architect approved access to HttpGet to publish connector evidence in 5.0 (AD-2415). Read identifier text for script and module identities. Attach the installed witness to each source resolution gap (AD-4057).",
+      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features. The architect approved access to HttpGet to publish connector evidence in 5.0 (AD-2415). Read identifier text for script and module identities. Attach the installed witness to each source resolution gap (AD-4057). Build TypeScript declarations and calls from measured files, imports and evidence (AD-4069).",
       "decided_by": "architect",
       "through": [
         "public.inside",
@@ -159,11 +159,24 @@
         },
         {
           "type": "CallableData",
-          "members": []
+          "members": [
+            "body_end_line",
+            "is_async",
+            "is_test",
+            "parameters",
+            "receiver_parameter",
+            "returns",
+            "returns_shape",
+            "signature_complete"
+          ]
         },
         {
           "type": "ClassData",
-          "members": []
+          "members": [
+            "attribute_declarations",
+            "enum_members",
+            "member_inventories"
+          ]
         },
         {
           "type": "ClassKind",
@@ -175,7 +188,11 @@
         },
         {
           "type": "Declared",
-          "members": []
+          "members": [
+            "module",
+            "qualified_name",
+            "visibility"
+          ]
         },
         {
           "type": "EvidenceId",
@@ -189,7 +206,13 @@
         },
         {
           "type": "Facts",
-          "members": []
+          "members": [
+            "capabilities",
+            "evidence",
+            "files",
+            "scope_premise",
+            "sections"
+          ]
         },
         {
           "type": "Fields",
@@ -213,7 +236,9 @@
         },
         {
           "type": "ImportData",
-          "members": []
+          "members": [
+            "binding"
+          ]
         },
         {
           "type": "ImportFact",
@@ -279,12 +304,15 @@
           "type": "Record",
           "members": [
             "fact_id",
-            "payload"
+            "payload",
+            "evidence_ids"
           ]
         },
         {
           "type": "Reply",
-          "members": []
+          "members": [
+            "collection_mut"
+          ]
         },
         {
           "type": "RuntimeSiteKind",
@@ -316,7 +344,10 @@
         },
         {
           "type": "ValueData",
-          "members": []
+          "members": [
+            "alias",
+            "annotation"
+          ]
         },
         {
           "type": "Version",
@@ -329,6 +360,42 @@
         {
           "type": "HttpGet",
           "members": []
+        },
+        {
+          "type": "CallData",
+          "members": [
+            "compiler_target",
+            "reason",
+            "source_definition_id"
+          ]
+        },
+        {
+          "type": "Capabilities",
+          "members": [
+            "sections"
+          ]
+        },
+        {
+          "type": "Evidence",
+          "members": [
+            "file",
+            "id",
+            "line"
+          ]
+        },
+        {
+          "type": "FactId",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
+          "type": "FileFact",
+          "members": [
+            "module",
+            "package",
+            "rel_path"
+          ]
         }
       ]
     },
