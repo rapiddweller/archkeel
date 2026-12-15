@@ -171,7 +171,7 @@ fn planned_names<'a>(
                 .into_iter()
                 .collect()
         }
-        DeclaredType::Optional(inner) | DeclaredType::List(inner) => {
+        DeclaredType::Optional(inner) | DeclaredType::List(inner) | DeclaredType::Set(inner) => {
             planned_names(component, inner, planned)
         }
         DeclaredType::Map(first, second) | DeclaredType::Result(first, second) => {

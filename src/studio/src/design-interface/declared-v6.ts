@@ -20,11 +20,12 @@ function isDataType(value: unknown): value is DataType {
   return validateDataType(value) === true;
 }
 
-// The text of a type expression. This is display only: `list<T>`, `map<K, V>`, `result<T, E>`, `optional<T>`, `(A, B)`.
+// Display only. Eval compares the declared and measured types.
 export function typeText(type: TypeExpr): string {
   if (typeof type === "string") return type;
   if ("optional" in type) return `optional<${typeText(type.optional)}>`;
   if ("list" in type) return `list<${typeText(type.list)}>`;
+  if ("set" in type) return `set<${typeText(type.set)}>`;
   if ("map" in type) return `map<${type.map.map(typeText).join(", ")}>`;
   if ("result" in type) return `result<${type.result.map(typeText).join(", ")}>`;
   return `(${type.tuple.map(typeText).join(", ")})`;
@@ -35,6 +36,7 @@ function typeNames(type: TypeExpr): string[] {
   if (typeof type === "string") return [type];
   if ("optional" in type) return typeNames(type.optional);
   if ("list" in type) return typeNames(type.list);
+  if ("set" in type) return typeNames(type.set);
   if ("map" in type) return type.map.flatMap(typeNames);
   if ("result" in type) return type.result.flatMap(typeNames);
   return type.tuple.flatMap(typeNames);

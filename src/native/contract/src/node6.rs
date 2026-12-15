@@ -22,6 +22,7 @@ pub(crate) enum TypeExpr {
     Name(TypeName),
     Optional(Optional),
     List(List),
+    Set(SetOf),
     Map(Map_),
     Result(ResultOf),
     Tuple(Tuple),
@@ -35,6 +36,11 @@ pub(crate) struct Optional {
 #[serde(deny_unknown_fields)]
 pub(crate) struct List {
     pub(crate) list: Box<TypeExpr>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SetOf {
+    pub(crate) set: Box<TypeExpr>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

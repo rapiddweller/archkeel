@@ -106,6 +106,7 @@
       "RootPath",
       "SafePath",
       "Scan",
+      "SetOf",
       "Signature",
       "Slug",
       "Text",
@@ -252,6 +253,9 @@
           "$ref": "#/$defs/List"
         },
         {
+          "$ref": "#/$defs/SetOf"
+        },
+        {
           "$ref": "#/$defs/Map_"
         },
         {
@@ -288,6 +292,18 @@
       "additionalProperties": false,
       "required": [
         "list"
+      ]
+    },
+    "SetOf": {
+      "type": "object",
+      "properties": {
+        "set": {
+          "$ref": "#/$defs/TypeExpr"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "set"
       ]
     },
     "Map_": {

@@ -389,6 +389,30 @@ mod tests {
         ok(DeclaredType::Optional(Box::new(n("text"))), "Option<&str>");
         ok(DeclaredType::List(Box::new(n("integer"))), "Vec<u32>");
         ok(DeclaredType::List(Box::new(n("text"))), "&[String]");
+        let set = DeclaredType::Set(Box::new(n("text")));
+        ok(set.clone(), "std::collections::HashSet<String>");
+        ok(
+            DeclaredType::Map(Box::new(n("text")), Box::new(set.clone())),
+            "BTreeMap<String, BTreeSet<String>>",
+        );
+        assert_eq!(compare_for(Rust, &set, "Vec<String>"), C::Differ);
+        assert_eq!(compare_for(Rust, &set, "BTreeSet<u32>"), C::Differ);
+        assert_eq!(
+            compare_for(
+                Rust,
+                &DeclaredType::List(Box::new(n("text"))),
+                "BTreeSet<String>"
+            ),
+            C::Differ
+        );
+        for other in [
+            "other::BTreeSet<String>",
+            "std::other::HashSet<String>",
+            "HashSet<String, Custom>",
+            "BTreeSet<T>",
+        ] {
+            assert_eq!(compare_for(Rust, &set, other), C::Unmapped, "{other}");
+        }
         ok(
             DeclaredType::Tuple(vec![n("bool"), n("text")]),
             "(bool, &str)",

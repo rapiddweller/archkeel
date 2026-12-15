@@ -14,6 +14,8 @@ pub enum DeclaredType {
     Optional(Box<DeclaredType>),
     /// A list.
     List(Box<DeclaredType>),
+    /// Distinct values without a required order.
+    Set(Box<DeclaredType>),
     /// A map: key, value.
     Map(Box<DeclaredType>, Box<DeclaredType>),
     /// A result: value, error.

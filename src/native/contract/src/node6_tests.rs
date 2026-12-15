@@ -15,7 +15,7 @@ use crate::node6_schema::node6_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.
 const FROZEN_GRAMMAR_DIGEST: &str =
-    "50d33c65892fbae12ff3b84b0c4975d47d631eeed136954f3906bf3e2c65c040";
+    "00a9b7f5fe622d4eebc8a10a0441025b7d1b80086e9cc0676d8d018add1498a0";
 
 fn rule() -> Value {
     json!({"id": "REQ", "kind": "complete_requires", "rationale": "Use only where granted.", "provenance": ["README.md"], "decided_by": "architect"})
@@ -138,7 +138,11 @@ fn a_type_is_a_closed_form_and_a_signature_has_both_keys() {
     });
     refused_child(|v| {
         v["provides"][0]["operations"][0]["signature"]["parameters"][0]["type"] =
-            json!({"set": "text"})
+            json!({"bag": "text"})
+    });
+    refused_child(|v| {
+        v["provides"][0]["operations"][0]["signature"]["parameters"][0]["type"] =
+            json!({"set": "text", "list": "text"})
     });
     refused_child(|v| {
         v["provides"][0]["operations"][0]["signature"]
@@ -304,7 +308,7 @@ fn canonical(value: &Value) -> String {
 /// (AD-3423/AD-3426 removals, AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and
 /// OD-4 `ChildScan` on `ChildNode`) and explicit ownership (AD-3927) and class reviews (AD-2695).
 const FROZEN_FILE: &str = include_str!("../../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "c92aa22acf0df8e940151d0104bc60b859939282ad6e410cffd588b637abbf94";
+const FROZEN_FILE_SHA256: &str = "14e76f11e57ea557fa617e21814550bfc6abe36c1d2c5c823277aacc45f898d9";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {

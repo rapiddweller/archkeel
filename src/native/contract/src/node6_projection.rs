@@ -92,6 +92,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("Parameter.type", SIGNATURE),
     ("Optional.optional", SIGNATURE),
     ("List.list", SIGNATURE),
+    ("SetOf.set", SIGNATURE),
     ("Map_.map", SIGNATURE),
     ("ResultOf.result", SIGNATURE),
     ("Tuple.tuple", SIGNATURE),
@@ -245,6 +246,7 @@ fn declared_type(expr: &TypeExpr) -> DeclaredType {
         TypeExpr::Name(name) => DeclaredType::Name(name.as_str().to_owned()),
         TypeExpr::Optional(inner) => DeclaredType::Optional(boxed(&inner.optional)),
         TypeExpr::List(inner) => DeclaredType::List(boxed(&inner.list)),
+        TypeExpr::Set(inner) => DeclaredType::Set(boxed(&inner.set)),
         TypeExpr::Map(pair) => DeclaredType::Map(boxed(&pair.map.0), boxed(&pair.map.1)),
         TypeExpr::Result(pair) => {
             DeclaredType::Result(boxed(&pair.result.0), boxed(&pair.result.1))

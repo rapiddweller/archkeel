@@ -153,6 +153,22 @@ def baseline_cases(
         ("real map reply", "map", reply),
         ("real map reply with a valid edge", "map", with_edge),
         ("real interface", "interface", interface),
+        (
+            "map of sets",
+            "interface",
+            _mutate(
+                interface,
+                ["operations", 0, "signature", "returns"],
+                {"map": ["text", {"set": "text"}]},
+            ),
+        ),
+        (
+            "set with two element types",
+            "interface",
+            _mutate(
+                interface, ["operations", 0, "signature", "returns"], {"set": ["text", "bool"]}
+            ),
+        ),
         ("real record", "data_type", record),
         ("real enumeration", "data_type", enumeration),
         ("real grant", "grant", grant),
@@ -234,6 +250,7 @@ def baseline_cases(
         "real map reply",
         "real map reply with a valid edge",
         "real interface",
+        "map of sets",
         "real record",
         "real enumeration",
         "real grant",

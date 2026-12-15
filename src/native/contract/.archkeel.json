@@ -790,6 +790,15 @@
           ]
         },
         {
+          "name": "Set",
+          "fields": [
+            {
+              "name": "value",
+              "type": "DeclaredType"
+            }
+          ]
+        },
+        {
           "name": "Map",
           "fields": [
             {

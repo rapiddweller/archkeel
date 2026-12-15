@@ -397,10 +397,13 @@ fn sm6_a_type_name_is_a_builtin_or_a_declared_type_and_an_unresolved_name_is_nam
         "{text}"
     );
     assert!(text.contains("verdicts.decide"), "{text}");
+    eval["provides"][0]["operations"][0]["signature"]["parameters"][0]["type"] =
+        json!({"map": ["text", {"set": "Missing"}]});
+    assert!(refusal(consumer(&["verdicts.decide"]), &[("eval", eval.clone())]).contains("SM6"));
     // The same name declared by the component resolves; nested forms resolve as well.
     eval["types"] = json!([{"kind": "opaque", "name": "Missing"}]);
     eval["provides"][0]["operations"][0]["signature"]["parameters"][0]["type"] =
-        json!({"list": {"optional": "Missing"}});
+        json!({"list": {"optional": {"set": "Missing"}}});
     assert!(
         assemble_directory_tree(&repo(consumer(&["verdicts.decide"]), &[("eval", eval)])).is_ok()
     );

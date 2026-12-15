@@ -472,19 +472,30 @@
         {
           "name": "dirs",
           "type": {
-            "list": "text"
+            "set": "text"
           }
         },
         {
           "name": "names",
           "type": {
-            "list": "text"
+            "set": "text"
           }
         },
         {
           "name": "held",
           "type": {
-            "list": "text"
+            "set": "text"
+          }
+        },
+        {
+          "name": "test_targets",
+          "type": {
+            "map": [
+              "text",
+              {
+                "set": "text"
+              }
+            ]
           }
         }
       ]
