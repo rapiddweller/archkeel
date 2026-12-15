@@ -4,14 +4,9 @@
 ArchKeel checks source code against your architecture contract. It shows which line crosses a boundary
 and where the evidence stops. It never claims more than it can prove.
 
-<img src="docs/assets/studio-architecture.png" alt="The ArchKeel Vessel groups 844 modules on four decks: Studio and shell, collectors, evaluation, and facts and storage. White outlines mark declared doors, amber lights mark runtime windows, and crimson arcs show dependency violations." width="100%">
+<a href="https://archkeel.com/studio/"><img src="docs/assets/archkeel-vessel.webp" alt="A cutaway of a container ship shows orange dependency paths connecting containers on deck to software modules inside the hull." width="100%"></a>
 
-*The ArchKeel Vessel is a concept illustration based on a SQLite snapshot of ArchKeel itself:
-844 modules, 34 components and 5,112 import links. The decks group modules by role.
-Doors show dependencies the contract allows. Amber lights mark runtime windows.
-Crimson arcs highlight dependencies that break the contract.*
-
-[Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
+**[Open the live Studio demo](https://archkeel.com/studio/)** · [Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
 
 ## Quick start
 
@@ -114,6 +109,10 @@ Exit code 2 means the command could not complete or deliver its result.
 Use `archkeel validate --json` to distinguish the two verdicts that exit with 0.
 
 ## ArchKeel Studio
+
+<a href="https://archkeel.com/studio/"><img src="docs/assets/atlas-saleor-strata.png" alt="ArchKeel Atlas shows imports across Saleor’s API, Platform, Integrations and Commerce layers." width="100%"></a>
+
+[Explore Saleor in Studio](https://archkeel.com/studio/) · Rotate the four layers in **Strata** or [inspect imports in **Currents**](https://archkeel.com/studio/#currents). The demo uses a read-only snapshot with partial coverage.
 
 Studio reads a local SQLite snapshot for source evidence and verification results.
 **Design** reads the live contract so you can review changes before the next scan.
