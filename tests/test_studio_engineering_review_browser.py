@@ -83,3 +83,32 @@ def test_cycle_question_keeps_the_finding_through_to_the_inspector(broken: Scan)
         page.wait(f"{focus} !== null", 8)
         shown = page.evaluate(f"{focus}.innerText")
         assert "COMPONENT-NO-CYCLES" in shown and identity in shown
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_review_finds_checks_beyond_the_first_verification_page(broken: Scan) -> None:
+    with studio(broken.root, broken.snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""{
+              const request = window.fetch;
+              window.fetch = (input, ...args) => {
+                if (String(input).includes('/verification?')) {
+                  const link = new URL(input, location.href);
+                  link.searchParams.set('limit', '1');
+                  return request(link, ...args);
+                }
+                return request(input, ...args);
+              };
+            }""",
+        )
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate(
+            "[...document.querySelectorAll('.review-index button')]"
+            ".find(b => b.textContent.startsWith('Q16')).click()"
+        )
+        page.wait(
+            "document.querySelector('.review-rules')?.innerText.includes('COMPONENT-NO-CYCLES')",
+            8,
+        )

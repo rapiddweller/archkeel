@@ -17,7 +17,7 @@ from typing import Any, cast
 
 from .cli.core_topology import TargetHolds
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_filters import require_component, require_window_cursor
+from .explorer_filters import FindingFilter, FindingGroup, require_component, require_window_cursor
 from .explorer_finding import cursor_scope, located_finding, parse_cursor, with_source_references
 from .explorer_records import _records, record_object
 from .explorer_source import Row, _number, _text
@@ -383,8 +383,8 @@ def grouped_findings(
     """Group canonical findings by `(consumer, provider, cause)` with bounded sample IDs."""
     if stored_verdict(db) is None:
         raise ValueError(NO_VERDICT)
-    group_by = _text(args, "group_by", "")
-    if group_by != "pair_cause":
+    group_by = _text(args, FindingFilter.GROUP_BY, "")
+    if group_by != FindingGroup.PAIR_CAUSE:
         raise ValueError("invalid group_by: expected '' or 'pair_cause'")
     condition, params = finding_where(args)
     limit, cursor = _number(args, "limit", 25, 100), _text(args, "cursor", "")
@@ -447,7 +447,7 @@ def grouped_findings(
         return {
             "snapshot": snap,
             **freshness,
-            "group_by": "pair_cause",
+            "group_by": FindingGroup.PAIR_CAUSE,
             "items": items,
             "rationales": {rule: untrusted_text(text[rule]) for rule in rules if rule in text},
             "total": total_groups,

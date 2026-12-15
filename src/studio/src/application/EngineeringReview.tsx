@@ -1,3 +1,4 @@
+import { useRulePages } from "./studio-hooks.js";
 import { ReviewEvidence } from "./ReviewEvidence.js";
 import { DependencyMatrix } from "./DependencyMatrix.js";
 import { SourceCompare } from "./SourceCompare.js";
@@ -68,6 +69,7 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
   const question = options.find(row => row.id === selected) ?? options[0];
   const { rows, nextCursor, loadMore, error, retry, head } = workspace.verification;
   const summary = workspace.verificationSummary;
+  const { expectedRules, loadingRules } = useRulePages(!!question?.kinds, workspace.verification);
   const measured = summary?.snapshot === snapshot && head?.snapshot === snapshot;
   const rules = question && measured ? relatedRules(question, rows.rules) : [];
   const active = rules.find(r => r.id === ruleId) ?? rules.find(r => r.status === "FAIL") ?? rules[0];
@@ -136,9 +138,10 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
           <div className="review-rules">{rules.map(rule => <button type="button" key={rule.id}
             aria-pressed={rule === active} onClick={() => setRule(rule.id)}>
             <b data-verdict={rule.status}>{rule.status.replace("_", " ")}</b> {rule.id}</button>)}</div>
-          {!rules.length && <p>No related check in the loaded rows.</p>}
+          {loadingRules ? <p role="status">Loading checks · {rows.rules.length} of {expectedRules}</p>
+            : !rules.length && <p>No related check in the loaded rows.</p>}
           {active && <p>{active.rationale ?? active.kind}</p>}
-          {!error && nextCursor && <button type="button" onClick={loadMore}>Load more verification rows</button>}
+          {!loadingRules && !error && nextCursor && <button type="button" onClick={loadMore}>Load more verification rows</button>}
           {active?.status === "FAIL" && <>
             <label>Findings for <select value={component} aria-label="Findings component" onChange={e => setComponent(e.currentTarget.value)}>
               <option value="">All components</option>{components.map(c => <option key={c}>{c}</option>)}

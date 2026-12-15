@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from typing import Literal, TypedDict
 
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_filters import require_component, require_rule
+from .explorer_filters import FindingFilter, FindingGroup, require_component, require_rule
 from .explorer_finding import Basis as Basis
 from .explorer_finding import Finding as Finding
 from .explorer_finding import Unknown as Unknown
@@ -388,8 +388,11 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
         )
         params = (*params, component)
     # A missing endpoint in one exact group is SQL NULL. In a search it is a wildcard.
-    exact = "match" in args
-    if exact and (_text(args, "match") != "pair_cause" or "group_by" in args):
+    exact = FindingFilter.MATCH in args
+    if exact and (
+        FindingFilter.GROUP_BY in args
+        or _text(args, FindingFilter.MATCH) != FindingGroup.PAIR_CAUSE
+    ):
         raise ValueError("invalid match: expected pair_cause on individual findings")
     for key, field in (("consumer", "source_component"), ("provider", "target_component")):
         column = f"json_extract(violation.body,'$.{field}')"

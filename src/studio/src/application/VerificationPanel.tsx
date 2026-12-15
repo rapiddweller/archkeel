@@ -1,3 +1,4 @@
+import { useRulePages } from "./studio-hooks.js";
 import { FindingPath } from "./DependencyMatrix.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchComparison, fetchSearch } from "../api/studio-api.js";
@@ -149,20 +150,7 @@ export function VerificationPanel({
   }
 
   const verification = head?.verification ?? null;
-  const expectedRules = verification
-    ? verification.evaluated_rules_count
-      ?? (verification.counts.PASS + verification.counts.CONDITIONAL_PASS + verification.counts.UNKNOWN + verification.counts.FAIL)
-    : 0;
-  const [requestedCursor, setRequestedCursor] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open || !nextCursor || error || rows.rules.length >= expectedRules) {
-      if (requestedCursor !== null) setRequestedCursor(null);
-      return;
-    }
-    if (requestedCursor === nextCursor) return;
-    setRequestedCursor(nextCursor);
-    loadMore();
-  }, [open, nextCursor, error, rows.rules.length, expectedRules, requestedCursor, loadMore]);
+  useRulePages(open, state);
 
   const evaluated = verification?.revision.contract_revision ?? null;
   const unknownIdentity = head !== null && head.kind !== "discovery" && (!head.identity_known || !evaluated);

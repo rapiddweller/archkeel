@@ -7,6 +7,20 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from enum import StrEnum
+
+
+class FindingFilter(StrEnum):
+    """Query keys that distinguish a group request from an exact detail request."""
+
+    MATCH = "match"
+    GROUP_BY = "group_by"
+
+
+class FindingGroup(StrEnum):
+    """Grouping shared by the summary and its exact detail filter."""
+
+    PAIR_CAUSE = "pair_cause"
 
 
 def require_component(db: sqlite3.Connection, component: str) -> None:

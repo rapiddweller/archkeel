@@ -111,3 +111,24 @@ export function useVerificationDrawerFocus(input: {
 
   return { gapRequest, viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen };
 }
+
+// Both review surfaces read the same interleaved verification pages until the rule list is complete.
+export function useRulePages(open: boolean, state: Workspace["verification"]) {
+  const { head, rows, nextCursor, error, loadMore } = state;
+  const verification = head?.verification;
+  const expectedRules = verification
+    ? verification.evaluated_rules_count
+      ?? (verification.counts.PASS + verification.counts.CONDITIONAL_PASS + verification.counts.UNKNOWN + verification.counts.FAIL)
+    : 0;
+  const [requestedCursor, setRequestedCursor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !nextCursor || error || rows.rules.length >= expectedRules) {
+      if (requestedCursor !== null) setRequestedCursor(null);
+      return;
+    }
+    if (requestedCursor === nextCursor) return;
+    setRequestedCursor(nextCursor);
+    loadMore();
+  }, [open, nextCursor, error, rows.rules.length, expectedRules, requestedCursor, loadMore]);
+  return { expectedRules, loadingRules: !!nextCursor && !error && rows.rules.length < expectedRules };
+}
