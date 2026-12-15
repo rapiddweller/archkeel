@@ -166,3 +166,22 @@ def test_review_handoffs_refuse_an_obsolete_snapshot(tmp_path: Path) -> None:
                 assert answer.is_error and "snapshot changed" in str(answer.content)
 
     asyncio.run(drive())
+
+
+def test_unowned_discovery_cannot_measure_component_interfaces(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["modules"] = [{"name": "m", "path": "src/m.py", "component": None}]
+    path = publish(tmp_path, data, verified=False)
+    server = fastmcp.FastMCP("review")
+    _verdict_tools(server, path, tmp_path)
+
+    async def drive() -> None:
+        async with fastmcp.Client(server) as client:
+            for view in ("surface", "dependencies"):
+                args = {"view": view}
+                result = (await client.call_tool("engineering_review", args)).structured_content
+                assert result == query(path, tmp_path, "engineering_review", args)
+                assert result["status"] == "not_available"
+                assert result["reason"] == "no component ownership"
+
+    asyncio.run(drive())

@@ -241,7 +241,10 @@ def read_engineering_review(
     else:
         if rule or question:
             raise ValueError("rule and question filters require the findings view")
-        if view is EngineeringView.DEPENDENCIES and not atlas["components"]:
+        if (
+            view in {EngineeringView.DEPENDENCIES, EngineeringView.SURFACE}
+            and not atlas["components"]
+        ):
             return unavailable | {"reason": "no component ownership"}
         measures, missing = _measurements(atlas, view, component, verified)
         # Atlas returns ordered IDs, which keep ties stable between pages.
