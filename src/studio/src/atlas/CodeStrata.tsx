@@ -9,6 +9,7 @@ interface Props {
   scale: TowerScale;
   selected?: AtlasModule;
   select(file: AtlasModule): void;
+  focusImports?(file: AtlasModule): void;
   labels: boolean;
   attention: boolean;
   neighborhood?: Flow;
@@ -32,7 +33,7 @@ function layout(owners: Group[], data: AtlasData, neighborhood?: Flow, district?
       structural: false, halfWidth: 400, routes: [],
       decks: [
         { name: "Consumers", files: incoming.map(link => link.file) },
-        { name: "Selected", files: [file] },
+        { name: "Center", files: [file] },
         { name: "Dependencies", files: outgoing.map(link => link.file) },
       ].map(({ name, files }, deck) => {
         const across = Math.max(1, Math.ceil(Math.sqrt(files.length * 3)));
@@ -230,7 +231,7 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
         stroke(path, color, 2, 1);
         if (incoming && outgoing) stroke(polygon(roof.slice(0, 3)), copper, 2, 1);
       } else stroke(path, value == null ? line : ink, .8, alpha * .65);
-      if (!dim && file === selected) stroke(outline, props.districtLinks ? ink : copper, 3, 1);
+      if (!dim && file === selected) stroke(outline, ink, 3, 1);
       if (lower) ctx.setLineDash([]);
       if (!dim) hits.push({ path: outline, file });
     }
@@ -266,7 +267,7 @@ export function CodeStrata(props: Props) {
     if (!canvas || !ctx) return;
     const camera = view.current;
     let hits: Hit[] = [];
-    function at(event: PointerEvent) {
+    function at(event: MouseEvent) {
       return hits.find(({ path }) => ctx?.isPointInPath(path,
         event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio))?.file;
     }
@@ -314,7 +315,7 @@ export function CodeStrata(props: Props) {
         camera.y = drag.view.y + dy;
       } else {
         camera.angle = drag.view.angle + dx * .008;
-        camera.tilt = Math.min(1.35, Math.max(.08, drag.view.tilt + dy * .006));
+        camera.tilt = Math.min(1.35, Math.max(.17, drag.view.tilt + dy * .006));
       }
       schedule();
     };
@@ -327,6 +328,11 @@ export function CodeStrata(props: Props) {
       drag = undefined;
     };
     canvas.onlostpointercapture = () => { drag = undefined; };
+    const focus = (event: MouseEvent) => {
+      const file = at(event);
+      if (file) props.focusImports?.(file);
+    };
+    canvas.addEventListener("dblclick", focus);
     canvas.onwheel = event => {
       event.preventDefault();
       const zoom = Math.max(.45, Math.min(8, camera.zoom * Math.exp(-event.deltaY * .0015)));
@@ -341,13 +347,15 @@ export function CodeStrata(props: Props) {
       preview();
       resize.disconnect();
       theme.disconnect();
+      canvas.removeEventListener("dblclick", focus);
       cancelAnimationFrame(frame);
       canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onlostpointercapture = canvas.onwheel = null;
     };
   }, [model, props, select]);
   return <>
     <small>{model.structural && "Structural tiers by owner size · "}
-      Drag to orbit · Scroll to zoom · Shift + drag to pan · Click to inspect</small>
+      Drag to orbit · Scroll to zoom · Shift + drag to pan · Click to inspect
+      {props.focusImports && " · Double-click to center direct imports"}</small>
     <canvas ref={ref} onPointerLeave={() => { if (hover.current) hover.current.textContent = ""; }}
       aria-label="Module buildings by deck. Select modules in the Atlas inspector." />
     <output className="atlas-hover" ref={hover} />

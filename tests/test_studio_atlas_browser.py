@@ -355,6 +355,16 @@ def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> Non
                     page.get_by_role("button", name=mode, exact=True).click()
                     assert panel.get_by_label("Module group").input_value() == ids["io"]
                     assert panel.locator("code").inner_text() == "io/write.py"
+                inbound = panel.locator("section").filter(has_text="Inbound · 2")
+                inbound.get_by_role("button", name="io/read.py").click()
+                assert panel.locator("code").inner_text() == "io/read.py"
+                assert inbound.is_visible()
+                panel.get_by_text("Center on selected module").click()
+                assert panel.get_by_text("Inbound · 0").is_visible()
+                panel.locator("section").filter(has_text="Outbound · 1").get_by_role(
+                    "button", name="io/write.py"
+                ).click()
+                panel.get_by_text("Center on selected module").click()
                 page.get_by_role("button", name="Currents", exact=True).click()
                 page.get_by_role("button", name="Module focus", exact=True).click()
                 links.get_by_label("main.py · 1 import record").last.click()

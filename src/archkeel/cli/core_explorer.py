@@ -40,6 +40,8 @@ from .core_frame import CoreError, CoreFrame
 from .core_json import as_object, as_text
 from .core_target import enrich_topology_from_contract, publish_target, read_contract
 
+_INPUTS_CHANGED = "The project or the ArchKeel build changed during the scan. Retry."
+
 
 def _project_gaps(rows: object) -> list[str] | None:
     """Bound the shared coverage summary. The snapshot retains every diagnostic."""
@@ -100,7 +102,7 @@ def _publish(
                 not code_index
                 and fingerprint(project, binary, discovery=True, system=system)[0] != snapshot
             ):
-                raise CoreError("the project changed during Discovery")
+                raise CoreError(_INPUTS_CHANGED)
 
         publish_snapshot(
             path,
@@ -168,7 +170,7 @@ def _publish(
         connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
         if fingerprint(project, binary, system=system)[0] != snapshot:
-            raise CoreError("the project changed during the Explorer scan; run explore again")
+            raise CoreError(_INPUTS_CHANGED)
 
     publish_snapshot(
         path,

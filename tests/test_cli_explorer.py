@@ -114,7 +114,12 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
         document = {
             "scope": "complete",
             "collection_gaps": [],
-            "verification": {"findings": [], "unknown": []},
+            "verification": {
+                "findings": [],
+                "unknown": [],
+                "counts": {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 0, "UNKNOWN": 0},
+                "gaps_count": 0,
+            },
             "self_test": {"collect": {"contract_files": {".archkeel.json": {}}}},
             "topology": {
                 "version": 1,

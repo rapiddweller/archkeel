@@ -75,7 +75,7 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
   const [moduleFocus, setModuleFocus] = useState(!routes.length);
   const coupling = data.modules.some(m => m.import_targets);
   const surface = owners.some(g => g.interfaces);
-  const [selection, select] = useState<Group | AtlasModule | undefined>(() => {
+  const [selection, setSelection] = useState<Group | AtlasModule | undefined>(() => {
     const current = data.modules.find(m => m.id === selectedId);
     if (current) return current;
     if (flows) return hubs[0] ?? flows.connected[0]?.file;
@@ -116,10 +116,22 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
     const sources = new Set(node?.incoming.map(link => link.file));
     return node?.outgoing.filter(link => sources.has(link.file)) ?? [];
   }, [node]);
-  const neighborhood = strata && neighbors ? node : undefined;
-  const spatialLink = node && !strata && <button onClick={() => {
-    select(node.file); setNeighbors(true); openStrata();
-  }}>Explore dependencies in 3D</button>;
+  const [center, setCenter] = useState<Flow>();
+  const neighborhood = strata && neighbors ? center ?? node : undefined;
+  function select(next?: AtlasModule | Group) {
+    setCenter(undefined);
+    setSelection(next);
+  }
+  function inspect(next: AtlasModule) {
+    setCenter(neighborhood);
+    setSelection(next);
+  }
+  function focusImports(next: AtlasModule) {
+    select(next);
+    setNeighbors(true);
+    openStrata();
+  }
+  const spatialLink = node && !strata && <button onClick={() => focusImports(node.file)}>Explore dependencies in 3D</button>;
   const toggle = currents && flows && routes.length > 0 && <nav className="studio-seg" aria-label="Currents view">
     <button aria-pressed={!moduleFocus} onClick={() => setModuleFocus(false)}>Wheel</button>
     <button aria-pressed={moduleFocus} onClick={() => setModuleFocus(true)}>Module focus</button>
@@ -165,7 +177,7 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
             <button aria-pressed={isolate} onClick={() => setIsolate(true)}>Isolate</button>
           </> : strata ? <>
             {node && <>
-              <button aria-pressed={!neighbors} onClick={() => setNeighbors(false)}>All decks</button>
+              <button aria-pressed={!neighbors} onClick={() => { setCenter(undefined); setNeighbors(false); }}>All decks</button>
               <button aria-pressed={neighbors} onClick={() => setNeighbors(true)}>Direct imports</button>
             </>}
             {verified && <button aria-pressed={attention} onClick={() => setAttention(!attention)}>Only what needs attention</button>}
@@ -193,7 +205,8 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
         </header>}
         {!focus ? <p>No modules in this snapshot. Return to Explore and scan the source files.</p> :
           currents ? <ImportCurrents hubs={choices} routes={routes} focus={focus} isolate={isolate} select={select} /> :
-          spatial ? <CodeStrata key={`${reset}:${district}:${!!neighborhood}`} data={data} owners={owners} focus={focus} scale={scale} selected={file} select={select}
+          spatial ? <CodeStrata key={`${reset}:${district}:${!!neighborhood}`} data={data} owners={owners} focus={focus} scale={scale} selected={file} select={inspect}
+            focusImports={flows ? focusImports : undefined}
             neighborhood={neighborhood} district={district} districtLinks={district ? node : undefined}
             labels={labels} attention={strata && attention && verified} /> :
           mode === "Skyline" ? <CodeSkyline groups={owners} scale={scale} selected={file} layer={layer} select={select} /> :
@@ -205,7 +218,7 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
           {hubs.some(g => !g.volume) && <span>○ No recorded routes</span>}
         </> : spatial ? <>
           {heightLegend}
-          {neighborhood ? <span>Top: consumers → middle: selection → bottom: dependencies · local modules only</span> :
+          {neighborhood ? <span>Teal: local consumers → center → orange: local dependencies</span> :
             district ? <span>One district · {focus.label}{node && " · Roof: consumers in teal, dependencies in orange, both split"}</span> : <>
               <span>{!data.components.length && "Decks show module groups · "}Deck order is for display</span>
               {routes.some(r => r.source !== r.target) && <span className="atlas-pass">┃ Cross-deck imports</span>}
@@ -274,6 +287,11 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
           {file && <section>
             <h3>Selected module</h3>
             <code>{pathText(file.path)}</code>
+            {neighborhood && neighborhood.file !== file && <>
+              <p>Center: {pathText(neighborhood.file.path)}</p>
+              <button onClick={() => focusImports(file)}>Center on selected module</button>
+              <button onClick={() => select(neighborhood.file)}>Return to center</button>
+            </>}
             {action}
             {spatialLink}
             {node && <p>Recorded local modules: {node.incoming.length} in · {node.outgoing.length} out</p>}
@@ -288,11 +306,12 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
           </section>}
           {spatial && mutual.length > 0 && <section>
             <h3>Imports both ways · {mutual.length}</h3>
-            {mutual.map(link => <button key={link.file.id} onClick={() => select(link.file)}>
+            {mutual.map(link => <button key={link.file.id} onClick={() =>
+              neighborhood && neighborhood !== node ? select(link.file) : inspect(link.file)}>
               <span>↔ {pathText(link.file.path)}</span>
             </button>)}
           </section>}
-          {neighborhood && <ModuleLinks node={neighborhood} select={select} />}
+          {neighborhood && <ModuleLinks node={neighborhood} select={inspect} />}
           {review && !district && <ReviewHints owners={owners} layer={layer} select={select} />}
           <h3>{showTargets ? "Import targets by file" : `${height} by file`}</h3>
           {files.map(m => <button key={m.id} aria-pressed={file === m} onClick={() => select(m)}>

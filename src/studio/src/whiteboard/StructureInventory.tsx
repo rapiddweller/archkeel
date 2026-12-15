@@ -215,7 +215,7 @@ export function DiscoveryOverview({ response, onFocus, children, levels }: Pick<
       {!!coverage?.gaps?.length && <details name="discovery-coverage" aria-label="Coverage gaps" onToggle={event => {
         if (event.currentTarget.open) setQuery("");
       }}>
-        <summary>Coverage gaps ({coverage.gaps.length})</summary>
+        <summary>Coverage gaps · summary</summary>
         <ul>{coverage.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
       </details>}
       {!!coverage?.parts?.length && <details name="discovery-coverage" aria-label="Scan coverage" onToggle={event => {
