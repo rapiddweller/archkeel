@@ -31,23 +31,37 @@ export interface Group {
   volume: number;
 }
 
-export function towerScale(modules: AtlasModule[]) {
-  const targets = !modules.some(file => file.physical_lines !== null);
-  const value = (file: AtlasModule) => targets ? file.import_targets?.count : file.physical_lines;
+type Link = { file: AtlasModule; count: number };
+export type Flow = { file: AtlasModule; incoming: Link[]; outgoing: Link[] };
+
+export type Height = "Physical lines" | "Import targets" | "Local consumers" | "Local dependencies";
+
+export function towerScale(modules: AtlasModule[], metric: Height, nodes?: ReadonlyMap<string, Flow>) {
+  const targets = metric === "Import targets";
+  const scaled = metric !== "Physical lines";
+  function value(file: AtlasModule) {
+    switch (metric) {
+      case "Physical lines": return file.physical_lines;
+      case "Import targets": return file.import_targets?.count;
+      case "Local consumers": return nodes?.get(file.id)?.incoming.length;
+      case "Local dependencies": return nodes?.get(file.id)?.outgoing.length;
+    }
+  }
   const peak = modules.reduce((max, file) => Math.max(max, value(file) ?? 0), 1);
   return {
-    targets, value,
+    targets, scaled, value, metric,
     height: (file: AtlasModule) => {
       const ratio = (value(file) ?? 0) / peak;
-      return targets ? Math.sqrt(ratio) : ratio;
+      return scaled ? Math.sqrt(ratio) : ratio;
     },
-    unit: targets ? "distinct import targets per file" : "physical lines",
+    unit: targets ? "distinct import targets per file" : metric === "Physical lines" ? "physical lines" :
+      metric === "Local consumers" ? "other local modules importing this file" : "other local modules this file imports",
     lowerBound: (file: AtlasModule) => targets && file.import_targets?.lower_bound,
   };
 }
 export type TowerScale = ReturnType<typeof towerScale>;
 
-export function groupsFor(data: AtlasData, scale = towerScale(data.modules)) {
+export function groupsFor(data: AtlasData, scale: TowerScale) {
   const groups = new Map<string, Group>();
   function group(id: string, label: string, part: string | null, component: boolean): Group {
     return { id, label, part, component, files: [], inbound: [], outbound: [], internal: [], volume: 0 };

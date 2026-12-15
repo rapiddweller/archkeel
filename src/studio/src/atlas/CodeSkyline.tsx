@@ -4,7 +4,7 @@ import { mark, metricText, pick, type Group, type Layer, type TowerScale } from 
 export function CodeSkyline({ groups, selected, layer, select, scale }: {
   groups: Group[]; selected?: AtlasModule; layer: Layer; select(file: AtlasModule): void; scale: TowerScale;
 }) {
-  const height = Math.min(scale.targets ? 12 : 5, Math.sqrt(groups[0].files.length));
+  const height = Math.min(scale.scaled ? 12 : 5, Math.sqrt(groups[0].files.length));
   const plots = groups.map(group => {
     const side = Math.ceil(Math.sqrt(group.files.length));
     const roof = height * scale.height(group.files[0]);

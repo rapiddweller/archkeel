@@ -284,7 +284,12 @@ def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> Non
                     "evidence_ids": [],
                 }
                 for i, (source, target) in enumerate(
-                    [("reader", "writer"), ("reader", "writer"), ("writer", "main")]
+                    [
+                        ("reader", "writer"),
+                        ("reader", "writer"),
+                        ("writer", "main"),
+                        ("main", "writer"),
+                    ]
                 )
             ],
         }
@@ -308,13 +313,32 @@ def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> Non
                 wheel.get_by_label("io", exact=True).click()
                 toggle = page.get_by_role("button", name="Wheel", exact=True)
                 assert toggle.get_attribute("aria-pressed") == "true"
-                assert "Internal · 2 imports" in panel.inner_text()
+                assert "Internal · 2 import records" in panel.inner_text()
                 assert "Access records" not in panel.inner_text()
                 assert "Part unavailable" not in page.locator(".atlas").inner_text()
                 panel.get_by_role("button", name="io/write.py").click()
                 links = page.locator('svg[aria-label="Local module imports"]')
-                links.get_by_label("io/read.py · 2 import sites").wait_for()
+                links.get_by_label("io/read.py · 2 import records").wait_for()
                 assert panel.locator("code").inner_text() == "io/write.py"
+                panel.get_by_text("Explore dependencies in 3D").click()
+                assert "Recorded local modules: 2 in · 1 out" in panel.inner_text()
+                assert "Imports both ways · 1" in panel.inner_text()
+                panel.get_by_role("button", name="↔ main.py").click()
+                assert panel.locator("code").inner_text() == "main.py"
+                panel.get_by_role("button", name="↔ io/write.py").click()
+                height = page.get_by_label("Height", exact=True)
+                assert height.locator("option", has_text="Physical lines").is_disabled()
+                height.select_option(label="Local consumers")
+                page.get_by_role("button", name="Skyline", exact=True).click()
+                page.get_by_text("3D district", exact=True).click()
+                assert page.locator(".atlas canvas").is_visible()
+                assert height.input_value() == "Local consumers"
+                reader = panel.get_by_role("button", name="io/read.py", exact=False)
+                assert reader.locator("b").inner_text() == "0"
+                height.select_option(label="Local dependencies")
+                assert reader.locator("b").inner_text() == "1"
+                assert panel.locator("code").inner_text() == "io/write.py"
+                page.get_by_role("button", name="Currents", exact=True).click()
                 toggle.click()
                 assert panel.get_by_label("Module group").input_value() == ids["io"]
                 for mode in ("Fingerprint", "Skyline", "Strata"):
@@ -323,7 +347,7 @@ def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> Non
                     assert panel.locator("code").inner_text() == "io/write.py"
                 page.get_by_role("button", name="Currents", exact=True).click()
                 page.get_by_role("button", name="Module focus", exact=True).click()
-                links.get_by_label("main.py · 1 import sites").click()
+                links.get_by_label("main.py · 1 import record").last.click()
                 toggle.click()
                 assert panel.get_by_label("Module group").input_value() == ids["main.py"]
                 browser.close()

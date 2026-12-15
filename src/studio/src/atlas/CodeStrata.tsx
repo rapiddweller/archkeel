@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { AtlasData, AtlasModule } from "../api/studio-api.js";
-import { groupRoutes, type Group, type TowerScale } from "./chart.js";
+import { groupRoutes, type Flow, type Group, type TowerScale } from "./chart.js";
 
 interface Props {
   data: AtlasData;
@@ -11,6 +11,9 @@ interface Props {
   select(file: AtlasModule): void;
   labels: boolean;
   attention: boolean;
+  neighborhood?: Flow;
+  district?: boolean;
+  districtLinks?: Flow;
 }
 
 interface Point { x: number; y: number }
@@ -18,12 +21,33 @@ interface Site extends Point { deck: number }
 interface Tower extends Site { file: AtlasModule; radius: number }
 interface Hit { file: AtlasModule; path: Path2D }
 
-function layout(owners: Group[], data: AtlasData) {
+function layout(owners: Group[], data: AtlasData, neighborhood?: Flow, district?: Group) {
   const components = new Map(data.components.map(c => [c.id, c]));
   const buckets = new Map<string, { name: string; groups: Group[] }>();
   const batch = Math.ceil(owners.length / 3);
   let structural = false;
-  owners.forEach((owner, i) => {
+  if (neighborhood) {
+    const { file, incoming, outgoing } = neighborhood;
+    return {
+      structural: false, halfWidth: 400, routes: [],
+      decks: [
+        { name: "Consumers", files: incoming.map(link => link.file) },
+        { name: "Selected", files: [file] },
+        { name: "Dependencies", files: outgoing.map(link => link.file) },
+      ].map(({ name, files }, deck) => {
+        const across = Math.max(1, Math.ceil(Math.sqrt(files.length * 3)));
+        const rows = Math.max(1, Math.ceil(files.length / across));
+        const width = Math.min(125, 740 / across), depth = Math.min(110, 180 / rows);
+        const towers = files.map((item, i) => ({
+          file: item, deck, radius: Math.min(width, depth) * .32,
+          x: (i % across - (Math.min(across, files.length - Math.floor(i / across) * across) - 1) / 2) * width,
+          y: (Math.floor(i / across) - (rows - 1) / 2) * depth,
+        }));
+        return { name, groups: [], towers };
+      }),
+    };
+  }
+  (district ? [district] : owners).forEach((owner, i) => {
     const component = components.get(owner.id);
     if (component && !component.layer && !component.part) structural = true;
     const name = !component ? owner.label : component.layer ? `Layer · ${component.part ? component.part + " / " : ""}${component.layer}` :
@@ -34,7 +58,7 @@ function layout(owners: Group[], data: AtlasData) {
     buckets.set(key, bucket);
   });
   const ports = new Map<string, Site>();
-  const halfWidth = Math.max(400, buckets.size * 90);
+  const halfWidth = district ? 190 : Math.max(400, buckets.size * 90);
   const decks = Array.from(buckets.values(), ({ name, groups }, deck) => {
     const columns = Math.min(groups.length, Math.ceil(Math.sqrt(groups.length * 4)));
     const rows = Math.ceil(groups.length / columns);
@@ -49,7 +73,9 @@ function layout(owners: Group[], data: AtlasData) {
       const across = Math.min(count, Math.ceil(Math.sqrt(count * width / depth)));
       const down = Math.ceil(count / across);
       const radius = Math.min(width / across, depth / down) * .34;
-      group.files.forEach((file, j) => towers.push({
+      // Keep the same address when the user compares two heights.
+      const files = [...group.files].sort((a, b) => a.path.localeCompare(b.path));
+      files.forEach((file, j) => towers.push({
         file, deck, radius,
         x: left + (j % across + .5) * width / across,
         y: back + (Math.floor(j / across) + .5) * depth / down,
@@ -75,8 +101,8 @@ function polygon(points: Point[]) {
 const initial = { angle: .31, tilt: .31, zoom: 1, x: 0, y: 0 };
 const labelWidth = (w: number, labels: boolean) => labels && w > 580 ? Math.min(174, w * .2) : 0;
 
-function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, view: typeof initial,
-  { labels, attention, selected, focus, data, scale: heights }: Props) {
+function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, view: typeof initial, props: Props) {
+  const { labels, attention, selected, focus, data, scale: heights } = props;
   const { canvas } = ctx;
   const style = getComputedStyle(canvas);
   const token = (name: string) => style.getPropertyValue(`--${name}`).trim();
@@ -85,7 +111,10 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   const fail = token("fail"), gap = token("unknown");
   const { clientWidth: w, clientHeight: h } = canvas;
   const { decks, routes, halfWidth } = model;
-  const rail = labelWidth(w, labels);
+  const local = props.neighborhood;
+  const consumers = new Set(props.districtLinks?.incoming.map(link => link.file));
+  const dependencies = new Set(props.districtLinks?.outgoing.map(link => link.file));
+  const rail = labelWidth(w, labels && !props.district);
   const spacing = halfWidth > 400 ? 186 : 224;
   const span = (decks.length - 1) * spacing;
   const cos = Math.cos(view.angle), sin = Math.sin(view.angle);
@@ -118,6 +147,18 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   }
   ctx.clearRect(0, 0, w, h);
   ctx.lineJoin = "round";
+  if (local) {
+    const center = project(decks[1].towers[0]);
+    for (const deck of [0, 2]) {
+      for (const tower of decks[deck].towers) {
+        const end = project(tower);
+        const path = new Path2D();
+        path.moveTo(center.x, center.y);
+        path.lineTo(end.x, end.y);
+        stroke(path, deck === 0 ? teal : copper, 1.5, .52);
+      }
+    }
+  }
   for (const { from, to, route } of routes) {
     const a = project(from), b = project(to);
     const path = new Path2D();
@@ -128,8 +169,8 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
     path.lineTo(b.x, b.y);
     const active = focus.id === route.source || focus.id === route.target;
     const undecided = data.total_violations !== null && "undecided" in route && route.undecided > 0;
-    const color = undecided ? gap : teal;
-    const opacity = attention && !undecided ? .08 : active || undecided ? .95 : .52;
+    const color = undecided ? gap : focus.id === route.source ? copper : teal;
+    const opacity = attention && !undecided ? .08 : active || undecided ? .95 : .14;
     stroke(path, color, 5, opacity * .12);
     stroke(path, color, Math.min(3, 1 + Math.log10(route.count)), opacity);
   }
@@ -160,7 +201,10 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
       const roof = corners(tower, radius, radius, top);
       const hasWindow = data.total_violations !== null && file.window_violations > 0;
       const hasGap = data.total_gaps !== null && file.gap_count > 0;
-      const color = hasWindow ? fail : hasGap ? gap : teal;
+      const incoming = consumers.has(file), outgoing = dependencies.has(file);
+      const districtColor = incoming ? teal : outgoing ? copper : muted;
+      const color = hasWindow ? fail : hasGap ? gap : props.districtLinks ? districtColor :
+        local && deck === 2 ? copper : teal;
       const dim = attention && !hasWindow && !hasGap;
       const alpha = dim ? .09 : 1;
       const path = polygon(roof);
@@ -177,12 +221,16 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
       if (value != null) {
         fill(path, surface, alpha);
         fill(path, hasGap ? gap : color, alpha * (hasWindow || hasGap ? 1 : .82));
+        if (incoming && outgoing) fill(polygon(roof.slice(0, 3)), copper, 1);
       } else if (hasWindow && hasGap) fill(path, gap, .48);
       const lower = heights.lowerBound(file);
       if (lower) ctx.setLineDash([3, 2]);
       if (hasWindow || hasGap) stroke(path, color, 1.5, 1);
-      else stroke(path, value == null ? line : ink, .8, alpha * .65);
-      if (!dim && file === selected) stroke(outline, copper, 2.5, 1);
+      else if (value == null && (incoming || outgoing)) {
+        stroke(path, color, 2, 1);
+        if (incoming && outgoing) stroke(polygon(roof.slice(0, 3)), copper, 2, 1);
+      } else stroke(path, value == null ? line : ink, .8, alpha * .65);
+      if (!dim && file === selected) stroke(outline, props.districtLinks ? ink : copper, 3, 1);
       if (lower) ctx.setLineDash([]);
       if (!dim) hits.push({ path: outline, file });
     }
@@ -198,22 +246,35 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
     ctx.font = `12px ${token("font-mono")}`;
     ctx.fillStyle = muted;
     const unit = groups.every(group => group.component) ? "owner" : "group";
-    ctx.fillText(`${groups.length} ${unit}${groups.length === 1 ? "" : "s"} · ${towers.length} module${towers.length === 1 ? "" : "s"}`, 12, y + 20, rail - 20);
+    const prefix = groups.length > 1 ? `${groups.length} ${unit}s · ` : "";
+    ctx.fillText(`${prefix}${towers.length} module${towers.length === 1 ? "" : "s"}`, 12, y + 20, rail - 20);
   }
   return hits;
 }
 
 export function CodeStrata(props: Props) {
-  const { owners, data, select } = props;
-  const model = useMemo(() => layout(owners, data), [owners, data]);
+  const { owners, data, select, neighborhood } = props;
+  const district = props.district ? props.focus : undefined;
+  const model = useMemo(() => layout(owners, data, neighborhood, district), [owners, data, neighborhood, district]);
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useRef(model.halfWidth > 400 ? { ...initial, angle: .14, tilt: .17 } : { ...initial });
+  const view = useRef(district ? { ...initial, angle: .62, tilt: .72 } :
+    model.halfWidth > 400 ? { ...initial, angle: .14, tilt: .17 } : { ...initial });
+  const hover = useRef<HTMLOutputElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const camera = view.current;
     let hits: Hit[] = [];
+    function at(event: PointerEvent) {
+      return hits.find(({ path }) => ctx?.isPointInPath(path,
+        event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio))?.file;
+    }
+    function preview(file?: AtlasModule) {
+      if (!hover.current) return;
+      const value = file && props.scale.value(file);
+      hover.current.textContent = file ? `${file.path} · ${props.scale.lowerBound(file) ? "≥" : ""}${value ?? "—"} ${props.scale.metric}` : "";
+    }
     let frame = 0;
     const paint = () => {
       const ratio = devicePixelRatio;
@@ -242,7 +303,9 @@ export function CodeStrata(props: Props) {
       drag = { start: { x: event.clientX, y: event.clientY }, view: { ...camera }, pan: event.shiftKey, moved: false };
     };
     canvas.onpointermove = event => {
-      if (!drag || !event.isPrimary) return;
+      if (!event.isPrimary) return;
+      if (!drag) { preview(at(event)); return; }
+      preview();
       const dx = event.clientX - drag.start.x, dy = event.clientY - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
       drag.moved = true;
@@ -258,9 +321,8 @@ export function CodeStrata(props: Props) {
     canvas.onpointerup = event => {
       if (!drag || !event.isPrimary) return;
       if (!drag.moved) {
-        const hit = hits.find(({ path }) => ctx.isPointInPath(path,
-          event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio));
-        if (hit) select(hit.file);
+        const file = at(event);
+        if (file) select(file);
       }
       drag = undefined;
     };
@@ -269,13 +331,14 @@ export function CodeStrata(props: Props) {
       event.preventDefault();
       const zoom = Math.max(.45, Math.min(8, camera.zoom * Math.exp(-event.deltaY * .0015)));
       const factor = zoom / camera.zoom;
-      const center = (canvas.clientWidth + labelWidth(canvas.clientWidth, props.labels)) / 2;
+      const center = (canvas.clientWidth + labelWidth(canvas.clientWidth, props.labels && !props.district)) / 2;
       camera.x += (event.offsetX - center - camera.x) * (1 - factor);
       camera.y += (event.offsetY - canvas.clientHeight / 2 - camera.y) * (1 - factor);
       camera.zoom = zoom;
       schedule();
     };
     return () => {
+      preview();
       resize.disconnect();
       theme.disconnect();
       cancelAnimationFrame(frame);
@@ -285,6 +348,8 @@ export function CodeStrata(props: Props) {
   return <>
     <small>{model.structural && "Structural tiers by owner size · "}
       Drag to orbit · Scroll to zoom · Shift + drag to pan · Click to inspect</small>
-    <canvas ref={ref} aria-label="Module buildings by deck. Select modules in the Atlas inspector." />
+    <canvas ref={ref} onPointerLeave={() => { if (hover.current) hover.current.textContent = ""; }}
+      aria-label="Module buildings by deck. Select modules in the Atlas inspector." />
+    <output className="atlas-hover" ref={hover} />
   </>;
 }
