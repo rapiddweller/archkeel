@@ -42,7 +42,7 @@ impl RequiresCause {
         }
     }
 
-    /// The contract edit that removes this cause for the grant `source` -> `target`.
+    /// What to check before changing the grant from `source` to `target`.
     pub fn fix(&self, source: &str, target: &str) -> String {
         match self {
             Self::Undeclared => format!(
@@ -55,7 +55,8 @@ impl RequiresCause {
                 "The grant `requires.{target}` of the component `{source}` is required, but no use was observed. Use it, or drop `obligation`."
             ),
             Self::DeniedMember { type_name, member } => format!(
-                "Add the member `{member}` of the type `{type_name}` to `uses` in the grant `requires.{target}` of the component `{source}`."
+                "Check whether `{source}` needs `{type_name}.{member}`. Prefer an existing public operation. \
+                 If the owner approves direct access, add `{member}` to `uses` for `{type_name}` in `requires.{target}`."
             ),
         }
     }

@@ -318,12 +318,15 @@ def grouped_findings(
     current: SnapshotIdentity | None,
     digests: Mapping[str, str] | None = None,
 ) -> Row:
-    """Group canonical findings by `(consumer, provider, cause)` with bounded sample IDs."""
+    """Group canonical findings by pair and cause, optionally split by observed binding."""
     if stored_verdict(db) is None:
         raise ValueError(NO_VERDICT)
-    group_by = text_arg(args, FindingFilter.GROUP_BY, "")
-    if group_by != FindingGroup.PAIR_CAUSE:
-        raise ValueError("invalid group_by: expected '' or 'pair_cause'")
+    try:
+        group_by = FindingGroup(text_arg(args, FindingFilter.GROUP_BY))
+    except ValueError:
+        raise ValueError("invalid group_by: expected pair_cause or pair_binding") from None
+    by_binding = group_by is FindingGroup.PAIR_BINDING
+    binding = "json_extract(body,'$.observed_binding')" if by_binding else "NULL"
     condition, params = finding_where(args)
     limit, cursor = number_arg(args, "limit", 25, 100), text_arg(args, "cursor", "")
     scope = cursor_scope(
@@ -336,12 +339,17 @@ def grouped_findings(
         group_by,
     )
     groups = db.execute(
-        "SELECT json_extract(body,'$.source_component') AS consumer,"
+        "WITH sites AS (SELECT id,json_extract(body,'$.id') AS finding,"
+        "json_extract(body,'$.source_component') AS consumer,"
         "json_extract(body,'$.target_component') AS provider,"
         "coalesce(json_extract(body,'$.cause'),'') AS cause,"
-        "count(*) AS cnt,json_group_array(DISTINCT rule) AS rules_json "
-        f"FROM violation WHERE {condition} GROUP BY consumer,provider,cause "
-        "ORDER BY cnt DESC,coalesce(consumer,''),coalesce(provider,''),cause",
+        f"{binding} AS observed,rule FROM violation WHERE {condition}),"
+        "ranked AS (SELECT *,row_number() OVER (PARTITION BY consumer,provider,cause,observed "
+        "ORDER BY id) AS position FROM sites) "
+        "SELECT consumer,provider,cause,count(*) AS cnt,json_group_array(DISTINCT rule),"
+        "observed,json_group_array(finding) FILTER (WHERE position<=5) "
+        "FROM ranked GROUP BY consumer,provider,cause,observed "
+        "ORDER BY cnt DESC,consumer,provider,cause,observed",
         params,
     ).fetchall()
     total_groups = len(groups)
@@ -349,26 +357,18 @@ def grouped_findings(
     total_findings = sum(int(row[3]) for row in groups)
     freshness = snapshot_freshness(db, root, current, digests)
     page_groups: list[Row] = []
-    for cons, prov, cause_val, cnt, rules_json in groups[offset : offset + limit]:
-        samples = db.execute(
-            f"SELECT json_extract(body,'$.id') FROM violation WHERE {condition} "
-            "AND json_extract(body,'$.source_component') IS ? "
-            "AND json_extract(body,'$.target_component') IS ? "
-            "AND coalesce(json_extract(body,'$.cause'),'')=? ORDER BY id LIMIT 5",
-            (*params, cons, prov, cause_val),
-        ).fetchall()
+    for cons, prov, cause_val, cnt, rules_json, observed, samples in groups[
+        offset : offset + limit
+    ]:
         page_groups.append(
             {
                 "consumer": cons if isinstance(cons, str) else None,
                 "provider": prov if isinstance(prov, str) else None,
-                "cause": str(cause_val),
-                "count": int(str(cnt)),
-                "sample_finding_ids": [
-                    str(r[0]) for r in samples if isinstance(r[0], str) and r[0]
-                ],
-                "rule_ids": sorted(
-                    str(r) for r in json.loads(str(rules_json)) if isinstance(r, str)
-                ),
+                "cause": cause_val,
+                "count": cnt,
+                **({"observed_binding": observed} if by_binding else {}),
+                "sample_finding_ids": [key for key in json.loads(samples) if key],
+                "rule_ids": sorted(json.loads(rules_json)),
             }
         )
 
@@ -385,7 +385,7 @@ def grouped_findings(
         return {
             "snapshot": snap,
             **freshness,
-            "group_by": FindingGroup.PAIR_CAUSE,
+            "group_by": group_by,
             "items": items,
             "rationales": {rule: untrusted_text(text[rule]) for rule in rules if rule in text},
             "total": total_groups,

@@ -26,6 +26,21 @@ window.fetch = async path => {
     return new Response('No relationship evidence', {status: 404});
   }
   const groups = params.has('group_by');
+  if (params.get('group_by') === 'pair_binding') {
+    return Response.json({snapshot:'saved', freshness:'fresh', rationales:{}, items:[
+      {consumer:'shop', provider:'B', cause:'denied', observed_binding:'B.read',
+       rule_ids:['R'], count:1, sample_finding_ids:['F27']}],
+      group_by:'pair_binding', total_findings:1, total:1, truncated:false, next_cursor:null});
+  }
+  if (params.get('match') === 'pair_binding' && params.get('observed_binding') === 'B.read'
+      && params.get('consumer') === 'shop' && params.get('provider') === 'B'
+      && params.get('cause') === 'denied' && !params.has('cursor')) {
+    return Response.json({snapshot:'saved', freshness:'fresh', rationales:{}, items:[
+      {id:'F27', source:'cart', rule:'R', source_component:'shop', target_component:'B',
+       cause:'denied', observed_binding:'B.read', contract_declaration:'shop#requires.B',
+       guidance:'Check the public operation.', target:null, locations:[], evidence:[]}],
+      total:1, truncated:false, next_cursor:null});
+  }
   const more = params.get('cursor') === (groups ? 'groups' : 'details');
   const stale = more && !groups && changed;
   if (stale) changed = false;
@@ -121,3 +136,15 @@ createRoot(document.body).render(createElement(Findings));
         page.wait("window.reviews.length === 1", timeout=5)
         assert page.evaluate("window.reviews[0].consumer") == "shop"
         assert page.evaluate("window.reviews[0].provider") == "B"
+        page.evaluate("document.querySelector('input[type=checkbox]').click()")
+        page.wait("document.body.innerText.includes('B.read')", timeout=5)
+        assert page.evaluate("document.querySelectorAll('.verification-grouped-row').length") == 1
+        page.evaluate("document.querySelector('[aria-expanded=false]').click()")
+        page.wait("document.body.innerText.includes('shop#requires.B')", timeout=5)
+        assert page.evaluate("document.body.innerText.includes('Check the public operation.')")
+        copied = page.evaluate(
+            "JSON.parse(document.querySelector('.verification-grouped-row .mcp-copy button').title)"
+        )
+        assert copied["arguments"]["observed_binding"] == "B.read"
+        assert copied["arguments"]["match"] == "pair_binding"
+        assert copied["arguments"]["snapshot"] == "saved"

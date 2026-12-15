@@ -190,9 +190,12 @@ def _verdict_tools(
         limit: int = 25,
         match: str | None = None,
         snapshot: str | None = None,
+        observed_binding: str | None = None,
     ) -> Row:
-        """Use group_by=pair_cause for groups. For exact details set match=pair_cause, copy cause
-        and both endpoints. Omit null endpoints to match only null. Limit 1..100, default 25."""
+        """Group by pair and cause with group_by=pair_cause. Use group_by=pair_binding to
+        rank repeated accesses by observed binding. For details set match to the grouping,
+        copy cause, endpoints and observed_binding if present. Omit null values to match
+        only null. Keep the same snapshot and rule filters. Limit 1..100, default 25."""
         return page(
             "findings",
             expected=snapshot,
@@ -205,6 +208,7 @@ def _verdict_tools(
             provider=provider,
             group_by=group_by or None,
             match=match,
+            observed_binding=observed_binding,
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:

@@ -177,7 +177,7 @@ fn finding_distinguishes_a_denied_member_from_a_missing_port() {
     );
     assert_eq!(
         finding["guidance"],
-        "Add the member `total` of the type `Invoice` to `uses` in the grant `requires.billing` of the component `checkout`."
+        "Check whether `checkout` needs `Invoice.total`. Prefer an existing public operation. If the owner approves direct access, add `total` to `uses` for `Invoice` in `requires.billing`."
     );
     assert_eq!(
         finding["observed_binding"],

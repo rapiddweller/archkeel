@@ -46,12 +46,14 @@ class FindingFilter(StrEnum):
 
     MATCH = "match"
     GROUP_BY = "group_by"
+    BINDING = "observed_binding"
 
 
 class FindingGroup(StrEnum):
     """Grouping shared by the summary and its exact detail filter."""
 
     PAIR_CAUSE = "pair_cause"
+    PAIR_BINDING = "pair_binding"
 
 
 def text_arg(args: Mapping[str, object], name: str, default: str | None = None) -> str:

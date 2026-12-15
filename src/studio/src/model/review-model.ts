@@ -212,6 +212,7 @@ export interface ReviewResponse {
 }
 
 export interface GroupedFindingRow {
+  readonly observed_binding?: string | null;
   readonly consumer: string | null;
   readonly provider: string | null;
   readonly cause: string;
@@ -229,7 +230,7 @@ export type RationaleValue = string | {
 export interface GroupedFindingsPage {
   readonly snapshot: string;
   readonly freshness: ReviewFreshness;
-  readonly group_by: "pair_cause";
+  readonly group_by: "pair_cause" | "pair_binding";
   readonly items: readonly GroupedFindingRow[];
   readonly rationales: Readonly<Record<string, RationaleValue>>;
   readonly total: number;

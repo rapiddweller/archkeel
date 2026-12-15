@@ -115,6 +115,15 @@ the snapshot even when the file list is narrowed by component.
 Use `rules` to read individual verdicts. For a selected group, `findings`
 with `match="pair_cause"` matches omitted endpoints as null.
 
+Select **Split by observed binding** to see repeated uses of a method or field.
+For MCP, call `findings` with `group_by="pair_binding"`. The groups keep
+the consumer, provider and cause. They count findings, not distinct lines.
+Use **Show findings** and **Copy MCP call** for the exact selection.
+For a manual call, set `match="pair_binding"` and copy the endpoints,
+cause, `observed_binding`, snapshot and filters. Omit null fields. Keep
+empty strings. Follow `next_cursor` for more sites. Check the contract
+and source before deciding whether the dependency belongs there.
+
 Open **Questions** to filter by principle, primary view or question ID.
 A question suggests what to investigate. Related checks show the verdict of
 each individual Eval rule. Load more rows when the current snapshot is partial.

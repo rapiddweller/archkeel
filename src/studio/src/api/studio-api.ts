@@ -372,11 +372,13 @@ export interface FindingsFilterArgs {
   readonly limit?: number;
 }
 
-export async function fetchGroupedFindings(args: FindingsFilterArgs = {}): Promise<GroupedFindingsPage> {
-  return decodeGroupedFindingsPage(await request("findings", { ...args, group_by: "pair_cause" }));
+export async function fetchGroupedFindings(args: FindingsFilterArgs & { group_by: GroupedFindingsPage["group_by"] }): Promise<GroupedFindingsPage> {
+  return decodeGroupedFindingsPage(await request("findings", { ...args }), args.group_by);
 }
 
-export async function fetchCanonicalFindings(args: FindingsFilterArgs & { match?: "pair_cause" } = {}): Promise<CanonicalFindingsPage> {
+export async function fetchCanonicalFindings(args: FindingsFilterArgs & {
+  match?: GroupedFindingsPage["group_by"]; observed_binding?: string;
+} = {}): Promise<CanonicalFindingsPage> {
   return decodeCanonicalFindingsPage(await request("findings", { ...args }));
 }
 

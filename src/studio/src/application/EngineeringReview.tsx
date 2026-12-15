@@ -60,7 +60,6 @@ export function EngineeringReview(props: ReviewProps) {
         {detail && <section className="review-rule-detail">
           <button type="button" onClick={() => setDetail(undefined)}>← Back to hotspots</button>
           <h2>{detail}</h2>
-          <CopyMcp name="findings" args={{ snapshot, rule: detail, group_by: "pair_cause", limit: 25 }} />
           <GroupedFindings open available snapshot={snapshot} rule={detail} component=""
             onActivateFinding={input => { close(); onInspect(input); }} />
         </section>}
@@ -258,7 +257,6 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
             <label>Findings for <select value={component} aria-label="Findings component" onChange={e => setComponent(e.currentTarget.value)}>
               <option value="">All components</option>{components.map(c => <option key={c}>{c}</option>)}
             </select></label>
-            <CopyMcp name="findings" args={{snapshot, rule: active.id, component, group_by: "pair_cause", limit: 25}} />
             {nextCursor && <small>Component choices come from loaded rows.</small>}
             <GroupedFindings open available snapshot={snapshot} rule={active.id} component={component} onActivateFinding={onInspect} />
           </>}

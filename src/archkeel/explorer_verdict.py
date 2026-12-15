@@ -385,11 +385,20 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
         params = (*params, component)
     # A missing endpoint in one exact group is SQL NULL. In a search it is a wildcard.
     exact = FindingFilter.MATCH in args
-    if exact and (
-        FindingFilter.GROUP_BY in args
-        or text_arg(args, FindingFilter.MATCH) != FindingGroup.PAIR_CAUSE
-    ):
-        raise ValueError("invalid match: expected pair_cause on individual findings")
+    match = text_arg(args, FindingFilter.MATCH, "")
+    if exact and (FindingFilter.GROUP_BY in args or match not in tuple(FindingGroup)):
+        raise ValueError(
+            "invalid match: expected pair_cause or pair_binding on individual findings"
+        )
+    if match == FindingGroup.PAIR_BINDING:
+        condition += " AND json_extract(violation.body,'$.observed_binding') IS "
+        if FindingFilter.BINDING in args:
+            condition += "?"
+            params = (*params, text_arg(args, FindingFilter.BINDING))
+        else:
+            condition += "NULL"
+    elif FindingFilter.BINDING in args:
+        raise ValueError("observed_binding requires match=pair_binding")
     for key, field in (("consumer", "source_component"), ("provider", "target_component")):
         column = f"json_extract(violation.body,'$.{field}')"
         if exact and key not in args:

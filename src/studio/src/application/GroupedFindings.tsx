@@ -59,20 +59,25 @@ function usePages<P extends Page>(snapshot: string, fetchPage: (cursor?: string)
 export function GroupedFindings({
   open, available, snapshot, ...scope
 }: Omit<Scope, "snapshot"> & { open: boolean; available: boolean; snapshot: string | null }) {
-  return open && available && snapshot ? <Groups {...scope} snapshot={snapshot}
-    key={JSON.stringify([snapshot, scope.rule, scope.component])} /> : null;
+  const [byBinding, setByBinding] = useState(false);
+  return open && available && snapshot ? <>
+    <label><input type="checkbox" checked={byBinding} onChange={event => setByBinding(event.target.checked)} />
+      Split by observed binding</label>
+    <Groups {...scope} snapshot={snapshot} grouping={byBinding ? "pair_binding" : "pair_cause"}
+      key={JSON.stringify([snapshot, scope.rule, scope.component, byBinding])} />
+  </> : null;
 }
 
-function Groups(scope: Scope) {
+function Groups({ grouping, ...scope }: Scope & { grouping: GroupedFindingsPage["group_by"] }) {
   const { snapshot, rule, component } = scope;
-  const { page, controls } = usePages(snapshot, cursor => fetchGroupedFindings({
-    rule: rule || undefined, component: component || undefined, cursor, limit: 25,
-  }));
+  const args = { rule: rule || undefined, component: component || undefined, group_by: grouping, limit: 25 };
+  const { page, controls } = usePages(snapshot, cursor => fetchGroupedFindings({ ...args, cursor }));
   return <section aria-label="Grouped findings by pair and cause" className="verification-grouped">
-    <h3>Grouped findings (pair · cause){page && ` — ${page.total_findings.toLocaleString()} total`}</h3>
+    <h3>Grouped findings (pair · cause{grouping === "pair_binding" && " · binding"}){page && ` — ${page.total_findings.toLocaleString()} total`}</h3>
+    <CopyMcp name="findings" args={{ snapshot, ...args }} />
     {page?.total === 0 && !page.truncated && <p>No grouped findings for this filter.</p>}
     <ul id="verification-grouped-findings">
-      {page?.items.map(row => <Group key={JSON.stringify([row.consumer, row.provider, row.cause])}
+      {page?.items.map(row => <Group key={JSON.stringify([row.consumer, row.provider, row.cause, row.observed_binding])}
         row={row} {...scope} />)}
     </ul>
     {controls}
@@ -83,12 +88,14 @@ function Group({ row, ...scope }: Scope & { row: GroupedFindingRow }) {
   const [expanded, setExpanded] = useState(false);
   const { consumer, provider, cause } = row;
   const pair = `${consumer || "(unresolved)"} → ${provider || "(unresolved)"}`;
-  const caption = <><strong>{pair}</strong> · {cause} ({row.count.toLocaleString()})</>;
+  const caption = <><strong>{pair}</strong> · {cause} ({row.count.toLocaleString()})
+    {row.observed_binding !== undefined && <><br /><code>{row.observed_binding === null
+      ? "No binding recorded" : row.observed_binding || "Empty binding"}</code></>}</>;
   return <li className="verification-grouped-row" data-consumer={consumer ?? ""}
     data-provider={provider ?? ""} data-cause={cause}>
     <div className="verification-grouped-head">
       {consumer && provider ? <button type="button" className="verification-pair-btn"
-        aria-label={`Inspect ${pair}: ${cause} (${row.count} findings)`}
+        aria-label={`Inspect ${pair}: ${cause}${row.observed_binding ? ` · ${row.observed_binding}` : ""} (${row.count} findings)`}
         onClick={() => scope.onActivateFinding({ consumer, provider })}>
         {caption}
       </button> : <span>{caption}</span>}
@@ -103,7 +110,8 @@ function Group({ row, ...scope }: Scope & { row: GroupedFindingRow }) {
 
 function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & { row: GroupedFindingRow }) {
   const args = {
-    match: "pair_cause", rule: rule || undefined, component: component || undefined,
+    match: row.observed_binding === undefined ? "pair_cause" : "pair_binding",
+    observed_binding: row.observed_binding ?? undefined, rule: rule || undefined, component: component || undefined,
     consumer: row.consumer ?? undefined, provider: row.provider ?? undefined, cause: row.cause, limit: 25,
   } as const;
   const { page, controls } = usePages(snapshot, cursor => fetchCanonicalFindings({ ...args, cursor }), row.count);
@@ -117,6 +125,8 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
             onClick={() => onActivateFinding({ snapshot: page.snapshot, finding })}>
             <code>{finding.id ?? finding.rule}</code> · {finding.observed_binding ?? finding.source}
           </button>
+          {finding.contract_declaration && <div>Contract: <code>{finding.contract_declaration}</code></div>}
+          {finding.guidance && <div>Suggested action: {finding.guidance}</div>}
           {finding.locations.map((loc, locIdx) => (
             <Source pageAction={sourceAction} snapshot={snapshot} key={`${loc.path}:${loc.line}:${locIdx}`}
               reference={finding.source_references?.[locIdx]} path={loc.path} line={loc.line}
