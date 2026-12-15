@@ -67,11 +67,9 @@ def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
         limit: int = 50,
         focus: str = "",
     ) -> Row:
-        """Page the hierarchy, endpoints and relations of one scope.
-
-        Map items can include physical_lines, import_targets and declared_interfaces.
-        A lower_bound is a minimum. An absent measurement is unknown. Levels are
-        review hints and never change a contract verdict."""
+        """Use view='hierarchy' for the Studio overview. Follow next_cursor and aggregate links.
+        physical_lines, import_targets and declared_interfaces are optional. Missing means unknown.
+        A lower_bound is a minimum. Levels are review hints, not verdicts."""
         return page("map", parent=parent, view=view, cursor=cursor, limit=limit, focus=focus)
 
     def children(parent: str = "system", cursor: str = "", limit: int = 50) -> Row:
@@ -427,8 +425,10 @@ def main() -> None:
             except (CoreError, OSError, ValueError) as error:
                 parser.exit(2, json.dumps({"error": str(error)}) + "\n")
         if active is not None and (session.target or session.snapshot is not None):
-            lease.enter_context(open_snapshot(active.current()[0]))
-            query(active.current()[0], root, "overview", {"limit": 1})
+            path = active.current()[0]
+            if session.snapshot is not None:
+                lease.enter_context(open_snapshot(path))
+            query(path, root, "overview", {"limit": 1})
         from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
         server = FastMCP("ArchKeel Explorer", version=installed_version())

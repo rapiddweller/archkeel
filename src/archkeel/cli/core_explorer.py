@@ -13,7 +13,7 @@ import sys
 import uuid
 import webbrowser
 from collections.abc import Callable, Mapping
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from pathlib import Path
 
 from archkeel.explorer.snapshot.runs import attach_rescan
@@ -292,7 +292,7 @@ def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, bina
             mode,
             project,
             binary,
-            snapshot,
+            (snapshot, lease),
             path,
             lambda later, _: prepare_target(project.path, later, binary),
         )
@@ -322,8 +322,12 @@ def launch(
         )
 
     with ExitStack() as lease:
-        path, snapshot = prepare(lease, None) if mode == OutputMode.JSON else (None, None)
-        return _launch_snapshot(options, mode, project, binary, snapshot, path, prepare)
+        if mode == OutputMode.JSON:
+            path, snapshot = prepare(lease, None)
+            return _launch_snapshot(
+                options, mode, project, binary, (snapshot, lease), path, prepare
+            )
+        return _launch_snapshot(options, mode, project, binary, None, None, prepare)
 
 
 def _launch_snapshot(
@@ -331,7 +335,7 @@ def _launch_snapshot(
     mode: OutputMode,
     project: ProjectRoot,
     binary: Path,
-    snapshot: SnapshotIdentity | None,
+    prepared: tuple[SnapshotIdentity, ExitStack] | None,
     path: Path | None,
     prepare: Callable[[ExitStack, SnapshotSession | None], tuple[Path, SnapshotIdentity]],
 ) -> int:
@@ -339,11 +343,15 @@ def _launch_snapshot(
     shape = _shape(options, project)
     # An explicit `--port` Studio is never reused, so it must not own or replace the record.
     token = None if options.port_given else new_token()
+    snapshot = prepared[0] if prepared else None
 
-    def rescan_tracked(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
+    def published(current: Path, identity: SnapshotIdentity) -> None:
         nonlocal snapshot
-        current, snapshot = prepare(stack, None)
-        return current, snapshot
+        snapshot = identity
+        if mode != OutputMode.JSON:
+            # A launcher can close its pipe after reading the URL.
+            with suppress(BrokenPipeError):
+                print(f"Snapshot: {current}", flush=True)
 
     def fingerprint_current() -> tuple[SnapshotIdentity, dict[str, str]] | None:
         return snapshot_identity(server.snapshot, project.path, binary)
@@ -369,24 +377,22 @@ def _launch_snapshot(
             token,
         ) as server,
     ):
-        if path is None:
-
-            def initialize(initial: ExitStack) -> None:
-                nonlocal snapshot
-                current, snapshot = prepare(initial, server.state)
-                with open_snapshot(current, snapshot):
-                    server.state.snapshot = current
-                    attach_rescan(server, rescan_tracked, initial)
-
-            server.state.start(later, initialize, lambda message: print(message, file=sys.stderr))
-        else:
-            later.enter_context(open_snapshot(path, snapshot))
-            attach_rescan(server, rescan_tracked, later)
-        # Startup already bracketed the scan with pre-scan + post-scan fingerprints in `_publish`;
-        # `confirm_snapshot` remains wired on the HTTP server for mutation gates (story-chat).
+        if path is not None and prepared is not None:
+            with open_snapshot(path, snapshot):
+                attach_rescan(server, lambda stack: prepare(stack, None), prepared[1], published)
         url = f"http://127.0.0.1:{server.server_port}/"
         marker = None if token is None else record(project.path, shape, server.server_port, token)
         _announce(options, mode, project, url, path, code, reused=False)
+        if path is None:
+
+            def initialize(initial: ExitStack) -> None:
+                current, identity = prepare(initial, server.state)
+                with open_snapshot(current, identity):
+                    server.state.snapshot = current
+                    attach_rescan(server, lambda stack: prepare(stack, None), initial, published)
+                published(current, identity)
+
+            server.state.start(later, initialize, lambda message: print(message, file=sys.stderr))
         try:
             server.serve_forever()
         except KeyboardInterrupt:

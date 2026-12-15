@@ -9,7 +9,8 @@ import os
 import re
 import sqlite3
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,6 +82,55 @@ def snapshot_lease(path: Path) -> Iterator[None]:
         yield
 
 
+@dataclass(frozen=True)
+class _Replacement:
+    previous: Path
+    lease: ExitStack
+    publication: ExitStack
+
+
+_replacement: ContextVar[_Replacement | None] = ContextVar("replacement", default=None)
+
+
+@contextmanager
+def _replacing(previous: Path, lease: ExitStack) -> Iterator[None]:
+    """Keep the replacement reversible until the rescan accepts the new run."""
+    with ExitStack() as publication:
+        token = _replacement.set(_Replacement(previous, lease, publication))
+        try:
+            yield
+        finally:
+            _replacement.reset(token)
+
+
+@contextmanager
+def _rotate(old: _Replacement, path: Path, temp: Path) -> Iterator[None]:
+    # The publisher lock protects the handoff. Independent readers still veto eviction.
+    old.lease.close()
+    try:
+        with ExitStack() as guard:
+            try:
+                guard.enter_context(_lock(_lease(old.previous), exclusive=True))
+            except sqlite3.OperationalError as error:
+                if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                    raise
+                raise ValueError("Explorer snapshot cache budget exhausted") from error
+            temp.replace(path)
+            try:
+                # The private build slot now holds the rollback copy, at no extra disk cost.
+                old.previous.replace(temp)
+                yield
+                temp.unlink()
+            except BaseException:
+                if temp.exists():
+                    temp.replace(old.previous)
+                path.unlink(missing_ok=True)
+                raise
+    except BaseException:
+        old.lease.enter_context(snapshot_lease(old.previous))
+        raise
+
+
 @contextmanager
 def open_snapshot(
     path: Path, identity: SnapshotIdentity | None = None
@@ -145,12 +195,16 @@ def _usage(root: Path) -> int:
     )
 
 
+def _managed(item: Path) -> bool:
+    return (
+        item.suffix == ".sqlite3"
+        and _KEY.fullmatch(item.parent.name) is not None
+        and _SNAPSHOT.fullmatch(item.stem) is not None
+    )
+
+
 def _evict(root: Path, keep: Path, needed: int) -> int:
-    candidates = [
-        item
-        for item in root.glob("*/*.sqlite3")
-        if item != keep and _KEY.fullmatch(item.parent.name) and _SNAPSHOT.fullmatch(item.stem)
-    ]
+    candidates = [item for item in root.glob("*/*.sqlite3") if item != keep and _managed(item)]
     ordered = sorted((item.stat().st_mtime_ns, item) for item in candidates)
     # Keep this repository usable if a larger replacement still exceeds the budget.
     latest = max((stamp for stamp, item in ordered if item.parent == keep.parent), default=None)
@@ -240,7 +294,8 @@ def publish_snapshot(
     path.parent.mkdir(mode=0o700, exist_ok=True)
     # Different repositories can index concurrently. Each keeps at most one
     # private build. A crashed writer leaves a known file for the next writer.
-    with _lock(path.parent / ".builder", exclusive=True, timeout=30):
+    with ExitStack() as locks:
+        locks.enter_context(_lock(path.parent / ".builder", exclusive=True, timeout=30))
         temp = path.parent / ".building.sqlite3"
         temp.unlink(missing_ok=True)
         try:
@@ -253,14 +308,28 @@ def publish_snapshot(
                 system_edges,
                 (config, discovery, system),
             )
-            with _lock(root / ".publisher", exclusive=True, timeout=30):
-                needed = _usage(root) + temp.stat().st_size - max_bytes
-                if needed > 0 and _evict(root, path, needed) < needed:
+            locks.enter_context(_lock(root / ".publisher", exclusive=True, timeout=30))
+            needed = _usage(root) + temp.stat().st_size - max_bytes
+            if needed > 0:
+                needed -= _evict(root, path, needed)
+            if needed > 0:
+                old = _replacement.get()
+                if (
+                    old is None
+                    or old.previous.parent != path.parent
+                    or not _managed(old.previous)
+                    or path.exists()
+                    or old.previous.stat().st_size < needed
+                ):
                     raise ValueError("Explorer snapshot cache budget exhausted")
-                if path.exists():
-                    with _lock(_lease(path), exclusive=True, timeout=30):
-                        temp.replace(path)
-                else:
+                old.publication.enter_context(locks.pop_all())
+                old.publication.enter_context(_rotate(old, path, temp))
+                return
+            if path.exists():
+                with _lock(_lease(path), exclusive=True, timeout=30):
                     temp.replace(path)
-        finally:
+            else:
+                temp.replace(path)
+        except BaseException:
             temp.unlink(missing_ok=True)
+            raise

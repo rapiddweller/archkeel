@@ -400,9 +400,10 @@ def _target_session(root: Path, lease: ExitStack) -> _Session:
     from .cli.core_explorer import prepare_target
 
     binary = locate_core()
-    path, _ = prepare_target(root, lease, binary)
+    initial = lease.enter_context(ExitStack())
+    path, _ = prepare_target(root, initial, binary)
     active = _ActiveSession(path, mode=_Mode.TARGET, binary=binary)
-    attach_rescan(active, lambda later: prepare_target(root, later, binary), lease)
+    attach_rescan(active, lambda later: prepare_target(root, later, binary), initial)
     return active
 
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from http.client import HTTPConnection
 from pathlib import Path
 
@@ -215,7 +215,7 @@ def test_an_explicit_port_studio_leaves_the_default_record_intact(
             core_explorer.OutputMode.JSON,
             project(root),
             tmp_path / "core",
-            snapshot,
+            (snapshot, ExitStack()),
             tmp_path / "snapshot.sqlite3",
             lambda _lease, _startup: (tmp_path / "snapshot.sqlite3", snapshot),
         )
