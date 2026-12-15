@@ -149,6 +149,12 @@ pub(super) struct WindowRow {
     open: bool,
 }
 
+impl WindowRow {
+    pub(super) fn site(&self) -> ((&str, &str), &[Located]) {
+        ((&self.rule, &self.id), &self.locations)
+    }
+}
+
 #[derive(Serialize, ::schemars::JsonSchema)]
 struct Approval {
     premise_id: String,

@@ -132,7 +132,14 @@
               }
             ],
             "returns": {
-              "optional": "Measures"
+              "optional": {
+                "tuple": [
+                  "Measures",
+                  {
+                    "list": "native-facts.FileMeasures"
+                  }
+                ]
+              }
             }
           }
         },

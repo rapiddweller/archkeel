@@ -142,6 +142,7 @@ export interface Workspace {
   bundle: EdgeBundle | null;
   /** Directional published relationship identity preserved across view and mode switches. */
   relationshipContext: RelationshipContext | null;
+  matchesBundle: ((bundle: EdgeBundle) => boolean) | null;
   neighborFocus: NeighborFocus;
   neighborAnchor: StudioItem | null;
   neighborRefusal: string | null;
@@ -195,7 +196,7 @@ export interface WhiteboardProps {
   /** The selected relation. The Whiteboard marks its line and holds no copy of it. */
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
-  relationshipContext?: RelationshipContext | null;
+  matchesBundle?: Workspace["matchesBundle"];
   neighborFocus?: NeighborFocus;
   neighborAnchor?: StudioItem | null;
   entity: DeclaredEntity | null;

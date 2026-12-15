@@ -14,7 +14,7 @@ import { buildLayoutGraph, connectionAnchors, denseRelationLimit, focusMap, fold
 import type { Placement } from "../uml/placement.js";
 import { usePlacement } from "../uml/use-placement.js";
 import { mapNodeTypes, NodeActions, type MapNode } from "./nodes.js";
-import { bundleId, bundleMatchesContext, bundleRelations, emptyFacetInfo, selectRelations } from "./relations.js";
+import { bundleId, bundleRelations, emptyFacetInfo, selectRelations } from "./relations.js";
 
 type PageProps = Omit<WhiteboardProps, "artifact"> & { observed: boolean; hasScan: boolean };
 type Layout = Placement;
@@ -85,7 +85,7 @@ function InitialView({
 
 function Diagram({
   layout, response, facet, relations, internal, layers, selectedId, onOpen, onSelect, onSelectEdge, onSelectBundle, observed, vertical,
-  positions, onMove, edge, bundle, relationshipContext, neighborFocus = "all", onFitGroup, getViewport, viewportRestoreKey, onViewportChange, focusId,
+  positions, onMove, edge, bundle, matchesBundle, neighborFocus = "all", onFitGroup, getViewport, viewportRestoreKey, onViewportChange, focusId,
 }: PageProps & {
   layout: Layout; relations: readonly EdgeBundle[];
   internal: ReadonlyMap<string, readonly EdgeBundle[]>;
@@ -145,20 +145,21 @@ function Diagram({
   const selectedEdge = preview ? bundleId(preview) : bundle ? bundleId(bundle) : edge?.id ?? null;
   const [fitView, setFitView] = useState<ReactFlowInstance<MapNode>["fitView"]>();
   const actions = useMemo(() => ({ onOpen, onSelect, onSelectBundle }), [onOpen, onSelect, onSelectBundle]);
+  const matching = useMemo(() => matchesBundle ? new Set(relations.filter(matchesBundle)) : null, [matchesBundle, relations]);
   const highlighted = useMemo(() => {
     const active = selectedId ?? hovered;
-    if (!relations.length || (!active && !selectedEdge && !relationshipContext)) return null;
+    if (!relations.length || (!active && !selectedEdge && !matching)) return null;
     const groups = new Set(response.groups.map(group => group.id));
     const visible = new Set(active ? [active] : []);
     for (const line of relations) {
       if ((active && (isWithin(items, groups, line.source.id, active) || isWithin(items, groups, line.target.id, active)))
-        || bundleId(line) === selectedEdge || (relationshipContext && bundleMatchesContext(line, relationshipContext, items))) {
+        || bundleId(line) === selectedEdge || matching?.has(line)) {
         visible.add(line.source.id);
         visible.add(line.target.id);
       }
     }
     return visible;
-  }, [hovered, items, relations, relationshipContext, response.groups, selectedEdge, selectedId]);
+  }, [hovered, items, relations, matching, response.groups, selectedEdge, selectedId]);
   const shownNodes = useMemo<MapNode[]>(() => nodes.map(node => ({
     ...node, selected: node.id === selectedId,
     className: reading && node.id === focusId ? "ak-focus-card" : highlighted && node.type !== "scopeGroup" && !highlighted.has(node.id) ? "ak-wb-context-card" : undefined,
@@ -200,7 +201,7 @@ function Diagram({
     return relations.map(bundle => {
       const { source, target } = bundle;
       const id = bundleId(bundle);
-      const matchesContext = Boolean(relationshipContext && bundleMatchesContext(bundle, relationshipContext, items));
+      const matchesContext = Boolean(matching?.has(bundle));
       const focused = id === selectedEdge || matchesContext || source.id === active || target.id === active;
       let route = layout.routes.get(id);
       if (moved.has(source.id) || moved.has(target.id)) route = undefined;
@@ -210,7 +211,7 @@ function Diagram({
         violations.has(`${source.id}\u0000${target.id}`), directionFor(bundle),
       );
     });
-  }, [byId, directionFor, highlighted, hovered, inspect, items, layers, layout, relationshipContext, selectedEdge, selectedId, violations, relations]);
+  }, [byId, directionFor, highlighted, hovered, inspect, layers, layout, matching, selectedEdge, selectedId, violations, relations]);
   const selected = selectedId === null ? undefined : byId.get(selectedId);
   const focusSelected = () => {
     if (!selected || !fitView) return;

@@ -233,12 +233,18 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     } else {
         Vec::new()
     };
+    let (mut measures, files) = engine
+        .reply()
+        .filter(|_| explorer_enabled || run.others.is_empty())
+        .and_then(|reply| archkeel_model::measure_facts(reply.facts()))
+        .unzip();
     let mut explorer = archkeel_report::explorer_parts(
         engine
             .reply()
             .map(archkeel_store::Ingested::facts_with_origin),
         explorer_enabled,
         run.entry_points,
+        files,
     );
     for row in &mut explorer {
         if let Some(id) = &tag {
@@ -250,7 +256,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     let file_sizes = settings.file_sizes().clone();
     let mut locations =
         collection_frame::locations(engine.reply(), &input.path, &input.bytes, &settings);
-    let (mut collection_gaps, mut measures) = frame_parts::collection_metadata(engine.reply());
+    let mut collection_gaps = frame_parts::collection_gaps(engine.reply());
     for gap in &mut collection_gaps {
         gap.part = tag.clone();
     }

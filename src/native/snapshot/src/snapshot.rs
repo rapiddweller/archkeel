@@ -12,7 +12,9 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use archkeel_facts::envelope::FileFact;
 use archkeel_facts::identity::sha256_hex;
+use archkeel_pytext::line_count;
 
 use crate::paths::{is_outside, join, normpath};
 
@@ -39,12 +41,28 @@ pub enum Hidden {
     Special(String),
 }
 
+struct ReadInput {
+    digest: String,
+    selected: bool,
+    lines: Option<u64>,
+}
+
+impl ReadInput {
+    fn new(digest: String, selected: bool, raw: &[u8]) -> Self {
+        Self {
+            digest,
+            selected,
+            lines: std::str::from_utf8(raw).ok().map(line_count),
+        }
+    }
+}
+
 /// A read-only view of one source tree that every collector reads through, so that all collectors see the same files.
 pub struct Snapshot {
     root: PathBuf,
     // The directories above the root, which the format lookup must also cover.
     depth: usize,
-    inputs: BTreeMap<String, (String, bool)>,
+    inputs: BTreeMap<String, ReadInput>,
     captured: HashMap<String, Vec<u8>>,
     // The snapshot does not change during one collection, so each real path is looked up once.
     reals: HashMap<String, Option<String>>,
@@ -181,10 +199,10 @@ impl Snapshot {
         let conflict = self
             .inputs
             .get(rel)
-            .is_some_and(|(recorded, _)| recorded != &current)
+            .is_some_and(|recorded| recorded.digest != current)
             || real.as_ref().is_some_and(|real| {
-                self.inputs.iter().any(|(path, (recorded, _))| {
-                    recorded != &current
+                self.inputs.iter().any(|(path, recorded)| {
+                    recorded.digest != current
                         && self.reals.get(path).and_then(Option::as_ref) == Some(real)
                 })
             });
@@ -194,7 +212,7 @@ impl Snapshot {
         }
         self.inputs
             .entry(rel.to_owned())
-            .or_insert((current, false));
+            .or_insert_with(|| ReadInput::new(current, false, &raw));
         Some(raw)
     }
 
@@ -225,8 +243,8 @@ impl Snapshot {
 
     /// Mark a read file as a selected source file.
     pub fn select(&mut self, rel: &str) {
-        if let Some((_, selected)) = self.inputs.get_mut(rel) {
-            *selected = true;
+        if let Some(input) = self.inputs.get_mut(rel) {
+            input.selected = true;
         }
     }
 
@@ -309,13 +327,23 @@ impl Snapshot {
     pub fn inputs<T>(&self, mut record: impl FnMut(&str, &str, bool) -> T) -> Vec<T> {
         self.inputs
             .iter()
-            .map(|(path, (digest, selected))| record(path, digest, *selected))
+            .map(|(path, input)| record(path, &input.digest, input.selected))
             .collect()
     }
 
     /// The digest captured by the last successful read of this path.
     pub fn input_digest(&self, path: &str) -> Option<&str> {
-        self.inputs.get(path).map(|(digest, _)| digest.as_str())
+        self.inputs.get(path).map(|input| input.digest.as_str())
+    }
+
+    /// Attach physical line counts from the exact bytes that supplied each digest.
+    pub fn measure_files(&self, files: &mut [FileFact]) {
+        for file in files {
+            file.physical_lines = self
+                .inputs
+                .get(&file.rel_path)
+                .and_then(|input| input.lines);
+        }
     }
 }
 

@@ -18,7 +18,7 @@
 use std::fs::{self, File, Metadata};
 use std::io::{Error, ErrorKind, Read};
 
-use super::{digest, Snapshot, MAX_FILE_BYTES};
+use super::{digest, ReadInput, Snapshot, MAX_FILE_BYTES};
 use crate::paths::{dirname, is_outside, join};
 
 const MAX_LISTING_ENTRIES: usize = 1_000_000;
@@ -206,7 +206,8 @@ impl Snapshot {
         if !crate::work::permits(&self.root, rel, &raw) {
             return None;
         }
-        self.inputs.insert(rel.to_owned(), (digest(&raw), true));
+        self.inputs
+            .insert(rel.to_owned(), ReadInput::new(digest(&raw), true, &raw));
         Some(raw)
     }
 

@@ -17,7 +17,7 @@ import { useDesignData } from "./design-data.js";
 import { loadMapScope, useMapContents, useNeighborFocus } from "./map-scope.js";
 import {
   designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
-  relationshipContextFromBundle, relationshipContextFromEdge, relationshipContextFromPair,
+  matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge, relationshipContextFromPair,
 } from "./relationship-context.js";
 import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
@@ -292,9 +292,12 @@ export function useWorkspace({
     designTree, edge, interfaceId, kind, mode, persisted, scope, selection, status, target, view,
   ]);
 
+  const items = useMemo(() => knownItemsMap(activeTree, response), [activeTree, response]);
+  const matchesBundle = useMemo<Workspace["matchesBundle"]>(() => relationshipContext
+    ? line => line.relations.some(edge => matchesRelationship(edge, relationshipContext, items, design.scope?.contracts))
+    : null, [relationshipContext, items, design.scope?.contracts]);
   useEffect(() => {
     if (!relationshipContext || status === "loading") return;
-    const items = knownItemsMap(activeTree, response);
     if (mode === "design" && design.scope && !design.loading) {
       const dep = findMatchingDependency(design.scope.dependencies, relationshipContext, items, design.scope.contracts);
       if (dep && edge?.id !== dep.edge.id) {
@@ -307,7 +310,7 @@ export function useWorkspace({
         setState(previous => ({ ...previous, edge: matched }));
       }
     }
-  }, [activeFacet, activeTree, bundle, design.loading, design.scope, edge, mode, relationshipContext, response, status]);
+  }, [activeFacet, items, bundle, design.loading, design.scope, edge, mode, relationshipContext, response, status]);
 
   // Persist working context to sessionStorage once initial restoration has completed.
   useEffect(() => {
@@ -322,7 +325,7 @@ export function useWorkspace({
 
   return {
     artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,
-    selection, interfaceId, edge, bundle, relationshipContext, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
+    selection, interfaceId, edge, bundle, relationshipContext, matchesBundle, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     reconciliationNotice,
@@ -459,7 +462,6 @@ export function useWorkspace({
     selectEdge(edge) {
       setState(state => {
         if (!edge) return choose(state, null);
-        const items = knownItemsMap(activeTree, response);
         const context = relationshipContextFromEdge(edge, items, design.scope?.contracts, state.target.id);
         return choose(state, null, { edge, relationshipContext: context });
       });
@@ -467,14 +469,12 @@ export function useWorkspace({
     selectBundle(bundle) {
       setState(state => {
         if (!bundle) return choose(state, null);
-        const items = knownItemsMap(activeTree, response);
         const context = relationshipContextFromBundle(bundle, items, design.scope?.contracts, state.target.id);
         return choose(state, null, { bundle, relationshipContext: context });
       });
     },
     selectRelationship(input) {
       setState(state => {
-        const items = knownItemsMap(activeTree, response);
         const relationshipContext = relationshipContextFromPair(input, items, design.scope?.contracts, state.target.id);
         return choose(state, null, { relationshipContext });
       });

@@ -534,8 +534,8 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "python reads the scanned snapshot only through the snapshot reader: is_cache_tag, join.",
-      "decided_by": "agent",
+      "rationale": "Read the snapshot and attach its physical line counts to Python files (AD-1870).",
+      "decided_by": "architect",
       "through": [
         "public.is_cache_tag",
         "public.join"
@@ -544,6 +544,7 @@
         {
           "type": "Snapshot",
           "members": [
+            "measure_files",
             "is_dir",
             "is_file",
             "is_link",

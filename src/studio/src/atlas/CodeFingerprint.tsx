@@ -1,6 +1,6 @@
 import type { AtlasModule } from "../api/studio-api.js";
 import { useMemo } from "react";
-import { mark, metricText, pick, type Group, type Layer } from "./chart.js";
+import { mark, metricText, pick, type Group, type Layer, type TowerScale } from "./chart.js";
 
 // One unit is the distance between neighbours on a hexagonal grid.
 function mosaic(group: Group, font: number) {
@@ -19,7 +19,8 @@ function mosaic(group: Group, font: number) {
   }
   const dots = cells.sort((a, b) => a.distance - b.distance).slice(0, count);
   const r = dots[count - 1].distance + .9;
-  return { group, dots, pill, r, x: 0, y: 0 };
+  const files = [...group.files].sort((a, b) => a.path.localeCompare(b.path));
+  return { group, files, dots, pill, r, x: 0, y: 0 };
 }
 
 function pack(groups: Group[]) {
@@ -94,14 +95,15 @@ function pack(groups: Group[]) {
   return { clusters, font, viewBox: `${left} ${top} ${right - left} ${bottom - top}` };
 }
 
-export function CodeFingerprint({ groups, focus, layer, labels, select }: {
+export function CodeFingerprint({ groups, focus, layer, labels, select, selectedFile, scale }: {
+  selectedFile?: AtlasModule; scale: TowerScale;
   groups: Group[]; focus: Group; layer: Layer; labels: boolean; select(item: Group | AtlasModule): void;
 }) {
   const { clusters, font, viewBox } = useMemo(() => pack(groups), [groups]);
   const colors = ["var(--pass)", "var(--lang-python)", "var(--lang-typescript)"];
   const parts = new Map<string | null, string>();
   return <svg className="fingerprint" viewBox={viewBox} aria-label="Code Fingerprint">
-    {clusters.map(({ group, dots, pill, r, x, y }) => {
+    {clusters.map(({ group, files, dots, pill, r, x, y }) => {
       const part = group.part;
       const color = parts.get(part) ?? colors[parts.size % colors.length];
       parts.set(part, color);
@@ -111,15 +113,18 @@ export function CodeFingerprint({ groups, focus, layer, labels, select }: {
         <title>{`${group.label} · ${dots.length} modules`}</title>
         <circle r={r - .1} fill={`color-mix(in srgb, ${color} ${selected ? 15 : 8}%, var(--surface-1))`}
           stroke={border} strokeWidth={selected ? 2 : 1} vectorEffect="non-scaling-stroke" />
-        {group.files.map((file, i) => {
+        {files.map((file, i) => {
           const { x, y } = dots[i];
           const strength = 42 + Math.min(58, (file.physical_lines ?? 0) / 8);
-          const fill = mark(file, layer, group, `color-mix(in srgb, ${color} ${strength}%, var(--surface-2))`);
-          return <circle key={file.id} cx={x} cy={y} r={.46} fill={fill}
+          const fill = layer ? mark(file, layer, group, `color-mix(in srgb, ${color} ${strength}%, var(--surface-2))`)
+            : scale.value(file) == null ? "none" : `color-mix(in srgb, var(--accent) ${scale.height(file) * 100}%, var(--pass))`;
+          const current = file === selectedFile;
+          return <circle key={file.id} cx={x} cy={y} r={.46} fill={fill} pointerEvents="all"
+            aria-label={file.path} aria-current={current || undefined}
             onClick={event => { event.stopPropagation(); select(file); }}
-            stroke="var(--ink)" strokeOpacity={.3} strokeWidth={.6} vectorEffect="non-scaling-stroke">
+            stroke="var(--ink)" strokeOpacity={current ? 1 : .3} strokeWidth={current ? 3 : .6} vectorEffect="non-scaling-stroke">
             <title>{`${group.label} · ${file.path} · ${layer === "Coupling"
-              ? `${metricText(file.import_targets)} import targets` : file.physical_lines ?? "Size unmeasured"}`}</title>
+              ? `${metricText(file.import_targets)} import targets` : `${scale.lowerBound(file) ? "≥" : ""}${scale.value(file) ?? "Unavailable"} ${scale.unit}`}`}</title>
           </circle>;
         })}
         {labels && pill > 0 && <>

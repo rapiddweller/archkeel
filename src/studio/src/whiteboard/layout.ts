@@ -142,6 +142,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
     byParent.set(owner, siblings);
   }
   const rootItems = byParent.get(page.parent) ?? [];
+  const aspectRatio = narrow ? "0.6" : "2.3";
   const ranked = rootItems.filter(item => groups.has(item.id) && item.kind === "layer" && item.layer_rank != null);
   const vertical = ranked.length > 0;
   const partitions = new Map(ranked.map((item, index) => [item.id, index]));
@@ -229,14 +230,15 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       ...dense,
     } : relations.length ? {
       ...orthogonal,
-      "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+      // Compound routing prevents ELK from packing isolated cards into rows.
+      ...(overview && !groups.size ? { "elk.aspectRatio": aspectRatio } : { "elk.hierarchyHandling": "INCLUDE_CHILDREN" }),
       "elk.layered.spacing.nodeNodeBetweenLayers": overview ? "64" : String(interfaceGap),
       ...dense,
       ...(overview ? {
         "elk.spacing.nodeNode": "24", "elk.spacing.edgeNode": "22", "elk.spacing.edgeEdge": "16",
         "elk.layered.spacing.edgeNodeBetweenLayers": "20",
       } : {}),
-    } : overview ? { "elk.algorithm": "box", "elk.aspectRatio": narrow ? "0.6" : "2.3" } : unlinked,
+    } : overview ? { "elk.algorithm": "box", "elk.aspectRatio": aspectRatio } : unlinked,
     children: branch(page.parent),
     edges: relations.map(bundle => ({ id: bundleId(bundle), sources: [bundle.source.id], targets: [bundle.target.id] })),
   };

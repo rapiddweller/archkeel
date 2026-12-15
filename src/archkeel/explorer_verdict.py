@@ -36,7 +36,7 @@ from .explorer_finding import (
     unknown_row_body,
 )
 from .explorer_pages import ANSWER_BYTES, OVERSIZED, bounded
-from .explorer_records import frame_revision, has_table
+from .explorer_records import frame_summary, has_table
 from .explorer_rule_causes import with_causes
 from .explorer_source import Row, _source_path
 
@@ -261,7 +261,7 @@ def read_verdict(
     db: _Db, root: Path, _args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
     """Read the verdict and its freshness."""
-    contract_revision, git_head = frame_revision(db)
+    contract_revision, git_head, gaps = frame_summary(db)
     row = stored_verdict(db)
     if row is None:
         return {
@@ -288,7 +288,7 @@ def read_verdict(
             "violations": _count(db, "violation"),
             "rules_violated": rules_violated,
             "unknown": unknown,
-            "gaps": _count(db, "gap"),
+            "gaps": gaps,
             "contract_digest": digest,
             "contract_revision": contract_revision,
             "git_head": git_head,

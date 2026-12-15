@@ -10,11 +10,28 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "snapshot uses the single SHA-256 hex helper owned by facts::identity (1a37bd8a5).",
+      "rationale": "Use the shared digest and attach the measured line count to the matching file (AD-1870).",
       "through": [
         "public.sha256_hex"
       ],
-      "decided_by": "agent"
+      "decided_by": "architect",
+      "uses": [
+        {
+          "type": "FileFact",
+          "members": [
+            "rel_path",
+            "physical_lines"
+          ]
+        }
+      ]
+    },
+    {
+      "component": "native-pytext",
+      "rationale": "Use the same line endings as contract file sizes (AD-1870).",
+      "through": [
+        "public.line_count"
+      ],
+      "decided_by": "architect"
     }
   ],
   "decided_by": "architect",
@@ -541,6 +558,24 @@
             "returns": {
               "list": "Hidden"
             }
+          }
+        },
+        {
+          "name": "measure_files",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Snapshot"
+              },
+              {
+                "name": "files",
+                "type": {
+                  "list": "native-facts.FileFact"
+                }
+              }
+            ],
+            "returns": "unit"
           }
         },
         {

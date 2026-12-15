@@ -147,13 +147,6 @@ pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
         .collect()
 }
 
-pub(super) fn collection_metadata(
-    reply: Option<&Ingested>,
-) -> (Vec<CollectionGap>, Option<archkeel_model::Measures>) {
-    let measures = reply.and_then(|reply| archkeel_model::measure_facts(reply.facts()));
-    (collection_gaps(reply), measures)
-}
-
 #[derive(Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Location {
     pub(super) path: String,

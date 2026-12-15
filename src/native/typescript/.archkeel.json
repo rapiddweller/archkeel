@@ -328,6 +328,7 @@
         {
           "type": "Snapshot",
           "members": [
+            "measure_files",
             "capture",
             "entries",
             "hidden_entries",

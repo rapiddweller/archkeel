@@ -3305,6 +3305,12 @@
           "type": "bool"
         },
         {
+          "name": "physical_lines",
+          "type": {
+            "optional": "integer"
+          }
+        },
+        {
           "name": "class_inventory_empty",
           "type": {
             "optional": "bool"

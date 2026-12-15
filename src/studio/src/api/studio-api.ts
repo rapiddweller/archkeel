@@ -65,6 +65,7 @@ export interface AtlasComponent {
 export interface AtlasModule {
   overview?: { id: string; label: string };
   import_targets?: AtlasMetric;
+  calls_total?: number; typing_positions?: number; untyped_private_accesses?: number;
   id: string; path: string; parent: string; part: string | null;
   physical_lines: number | null; window_violations: number; gap_count: number; window_lines: number[];
 }
@@ -93,6 +94,9 @@ function isAtlas(data: unknown, snapshot: string): data is AtlasData {
       typeof m.id === "string" && typeof m.path === "string" && typeof m.parent === "string" &&
       (m.part === null || typeof m.part === "string") && (m.physical_lines === null || isCount(m.physical_lines)) &&
       (m.import_targets === undefined || isAtlasMetric(m.import_targets)) &&
+      (m.calls_total === undefined || isCount(m.calls_total)) &&
+      (m.typing_positions === undefined || isCount(m.typing_positions)) &&
+      (m.untyped_private_accesses === undefined || isCount(m.untyped_private_accesses)) &&
       isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
       m.window_lines.every(isCount) && m.window_lines.length === m.window_violations) &&
     [data.module_imports, data.overview_imports].every(rows => rows == null || (Array.isArray(rows) &&

@@ -26,7 +26,13 @@ M7.4 splits the last oversized file (owner decision D4). [PR #2340](https://gith
 lists the 21 files. Until then, the existing self-check reports file size as a measurement.
 At adoption, the three selectors preserve the `tools/file_size.py` scope, including its two
 report asset exclusions. The self-check summary then reads the counts from the core frame.
-The core collects counts only for contracts that declare `file_size`.
+Only contracts that declare `file_size` request the independent rule inventory.
+
+**Owner amendment (2026-12-15).** Discovery also reports physical lines as an observation.
+Snapshot counts the UTF-8 bytes that supply the digest with the same `line_count` function.
+Collectors attach this optional value to each file fact. Report preserves it for Studio and MCP.
+An empty file has zero lines. An unavailable or conflicting count stays unknown.
+This observation never establishes rule coverage. Only Eval decides the rule.
 
 [AD-4](ad-04-module-length-alone-does-not-justify-a-split.md) still governs the fix. Split source
 only at a real responsibility seam. Never split by line number or publish an internal helper to

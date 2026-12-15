@@ -43,12 +43,20 @@ def metric_hint(
 def _line_counts(topology: Row) -> dict[str, int]:
     counts: dict[str, int] = {}
     unavailable: set[str] = set()
+
+    def observe(path: str, count: object) -> None:
+        if type(count) is not int or count < 0 or counts.setdefault(path, count) != count:
+            unavailable.add(path)
+
+    for part in _records(topology.get("explorer")):
+        for file in _records(part.get("files")):
+            if "physical_lines" in file:
+                observe(text_arg(file, "path"), file["physical_lines"])
     for selection in record_object(topology.get("file_sizes") or {}).values():
         inventory = record_object(selection)
         unavailable.update(strings(inventory, "unreadable"))
         for path, count in record_object(inventory["lines"]).items():
-            if type(count) is not int or count < 0 or counts.setdefault(path, count) != count:
-                unavailable.add(path)
+            observe(path, count)
     for path in unavailable:
         counts.pop(path, None)
     return counts
@@ -134,8 +142,23 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
         )
     lines = _line_counts(topology)
 
-    def file_fields(path: str) -> Row:
+    measures = {
+        (
+            record_key("module", text_arg(row, "module"), part.get("part")),
+            text_arg(row, "file"),
+        ): row
+        for part in _records(topology.get("explorer"))
+        for row in _records(part.get("measures"))
+    }
+
+    def file_fields(key: str, path: str) -> Row:
         fields: Row = {"source": reference(path, 1)}
+        if measured := measures.get((key, path)):
+            for name in ("calls_total", "typing_positions", "untyped_private_accesses"):
+                value = measured[name]
+                if type(value) is not int or value < 0:
+                    raise ValueError(f"invalid {name} for {path}")
+                fields[name] = value
         if path in lines:
             fields["physical_lines"] = metric_hint(
                 lines[path], warning=301, high=501, critical=1001
@@ -151,7 +174,7 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
             text_arg(row, "name"),
             "module",
             owner or "system",
-            dict(row, component=owner, **file_fields(text_arg(row, "path"))),
+            dict(row, component=owner, **file_fields(key, text_arg(row, "path"))),
         )
         module_keys.add(key)
     for part in _records(topology.get("explorer")):
@@ -173,7 +196,7 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
                     "system",
                     {
                         "path": file["path"],
-                        **file_fields(text_arg(file, "path")),
+                        **file_fields(key, text_arg(file, "path")),
                         "language": part.get("language"),
                         "ownership": "unknown",
                         "part": scope,

@@ -261,7 +261,7 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "Rust reads paths through the snapshot reader. The architect added only input_digest to the existing agent grant. Rust uses it after a successful read to verify compiler receipts and call evidence.",
+      "rationale": "Read the snapshot, verify compiler receipts and attach the physical line counts (AD-1870).",
       "through": [
         "public.basename",
         "public.dirname",
@@ -275,6 +275,7 @@
         {
           "type": "Snapshot",
           "members": [
+            "measure_files",
             "entries",
             "input_digest",
             "is_dir",

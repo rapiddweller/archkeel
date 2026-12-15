@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import OrderedDict
+from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
@@ -40,8 +42,16 @@ class SnapshotProjections:
     """Keep the large verification document cold until a consumer asks for it."""
 
     engineering: EngineeringPages = field(default_factory=EngineeringPages)
+    _identity: Row | None = None
     _verification: _Projection | None = None
     _lock: Lock = field(default_factory=Lock)
+
+    def identity(self, load: Callable[[], Row]) -> Row:
+        """Keep only the small identity projection, never the source frame."""
+        with self._lock:
+            if self._identity is None:
+                self._identity = load()
+            return deepcopy(self._identity)
 
     def verification(self, db: sqlite3.Connection) -> _Projection:
         """Read the stored verification once for this generation."""

@@ -209,8 +209,11 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         page.wait("document.querySelector('#selection-details')?.innerText.includes('service.m6')")
 
 
-def test_six_import_columns_fit_at_readable_zoom(tmp_path: Path) -> None:
+@pytest.mark.parametrize("sparse", [False, True])
+def test_import_columns_fit_at_readable_zoom(tmp_path: Path, sparse: bool) -> None:
     folders = ["interfaces", "authoring", "engine", "domains", "randomness", "errors"]
+    if sparse:
+        folders.extend(f"isolated{i}" for i in range(9))
     snapshot = publish(
         tmp_path,
         {
@@ -247,6 +250,7 @@ def test_six_import_columns_fit_at_readable_zoom(tmp_path: Path) -> None:
                                 ("interfaces", "native"),
                             ]
                         )
+                        if not sparse or i == 0
                     ],
                 }
             ],
@@ -255,12 +259,13 @@ def test_six_import_columns_fit_at_readable_zoom(tmp_path: Path) -> None:
     )
     with studio(tmp_path, snapshot, width=1440, height=900) as (page, url):
         open_studio(page, url)
-        page.wait("document.querySelectorAll('.react-flow__edge').length === 7")
+        page.wait(f"document.querySelectorAll('.react-flow__edge').length === {1 if sparse else 7}")
         page.wait(
             "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))"
         )
         view = page.evaluate(PROBE)
-        assert view["cards"] == 8 and view["startsInside"] and view["fitsWhole"], view
+        assert view["cards"] == len(folders) + 2 and not view["overlaps"], view
+        assert view["startsInside"] and view["fitsWhole"], view
         assert view["smallest"] >= 13, view
 
 

@@ -102,6 +102,14 @@
                 "type": {
                   "optional": "native-facts.EntryPoints"
                 }
+              },
+              {
+                "name": "measures",
+                "type": {
+                  "optional": {
+                    "list": "native-facts.FileMeasures"
+                  }
+                }
               }
             ],
             "returns": {
@@ -773,7 +781,9 @@
         },
         {
           "type": "FileFact",
-          "members": []
+          "members": [
+            "physical_lines"
+          ]
         },
         {
           "type": "FileMeasures",

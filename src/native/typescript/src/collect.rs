@@ -325,6 +325,7 @@ pub(crate) fn gather<D: DeserializeOwned>(
     for reason in &snapshot.problems {
         plan.problem(reason);
     }
+    snapshot.measure_files(&mut files);
     files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     plan.selected_files = files.iter().map(|f| f.rel_path.clone()).collect();
     let mut features = records::NATIVE_IMPORTS.to_vec();

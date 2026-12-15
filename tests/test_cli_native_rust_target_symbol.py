@@ -370,3 +370,8 @@ def test_an_indirect_call_beside_no_door_holds_the_rule(core_binary: Path, tmp_p
     status, frame = _decide(core_binary, tmp_path, BASE, app, VOCAB)
     assert status == "UNKNOWN"
     assert len(frame["windows"]["WINDOWS-ACCEPTED"]) == 1
+    verification = frame["verification"]
+    [window] = [row for row in verification["windows"] if row["rule"] == "WINDOWS-ACCEPTED"]
+    [finding] = [row for row in verification["findings"] if row["rule"] == "WINDOWS-ACCEPTED"]
+    assert window["locations"] and window["locations"][0]["line"] == 1
+    assert finding["locations"] == window["locations"]

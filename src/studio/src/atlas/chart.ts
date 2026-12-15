@@ -34,19 +34,28 @@ export interface Group {
 type Link = { file: AtlasModule; count: number };
 export type Flow = { file: AtlasModule; incoming: Link[]; outgoing: Link[] };
 
-export type Height = "Physical lines" | "Import targets" | "Local consumers" | "Local dependencies";
+export const metrics = ["Physical lines", "Import targets", "Local consumers", "Local dependencies",
+  "Calls", "Typing positions", "Untyped private accesses"] as const;
+export type Height = typeof metrics[number];
 
-export function towerScale(modules: AtlasModule[], metric: Height, nodes?: ReadonlyMap<string, Flow>) {
-  const targets = metric === "Import targets";
-  const scaled = metric !== "Physical lines";
-  function value(file: AtlasModule) {
+export function measurement(metric: Height, nodes?: ReadonlyMap<string, Flow>) {
+  return (file: AtlasModule) => {
     switch (metric) {
       case "Physical lines": return file.physical_lines;
       case "Import targets": return file.import_targets?.count;
       case "Local consumers": return nodes?.get(file.id)?.incoming.length;
       case "Local dependencies": return nodes?.get(file.id)?.outgoing.length;
+      case "Calls": return file.calls_total;
+      case "Typing positions": return file.typing_positions;
+      case "Untyped private accesses": return file.untyped_private_accesses;
     }
-  }
+  };
+}
+
+export function towerScale(modules: AtlasModule[], metric: Height, nodes?: ReadonlyMap<string, Flow>) {
+  const targets = metric === "Import targets";
+  const scaled = metric !== "Physical lines";
+  const value = measurement(metric, nodes);
   const peak = modules.reduce((max, file) => Math.max(max, value(file) ?? 0), 1);
   return {
     targets, scaled, value, metric,
@@ -55,7 +64,8 @@ export function towerScale(modules: AtlasModule[], metric: Height, nodes?: Reado
       return scaled ? Math.sqrt(ratio) : ratio;
     },
     unit: targets ? "distinct import targets per file" : metric === "Physical lines" ? "physical lines" :
-      metric === "Local consumers" ? "other local modules importing this file" : "other local modules this file imports",
+      metric === "Local consumers" ? "other local modules importing this file" :
+      metric === "Local dependencies" ? "other local modules this file imports" : metric.toLowerCase(),
     lowerBound: (file: AtlasModule) => targets && file.import_targets?.lower_bound,
   };
 }

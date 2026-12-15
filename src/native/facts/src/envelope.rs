@@ -305,6 +305,9 @@ pub struct FileFact {
     pub stable_bindings: Vec<String>,
     /// True when the file has no code.
     pub blank: bool,
+    /// Physical lines in the captured UTF-8 input, independent of any file size rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physical_lines: Option<u64>,
     /// The class inventory flag from an older observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class_inventory_empty: Option<bool>,

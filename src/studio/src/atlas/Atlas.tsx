@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fetchAtlas, type AtlasData, type AtlasModule } from "../api/studio-api.js";
-import { groupRoutes, groupsFor, layers, metricText, towerScale, type Flow, type Group, type Height, type Layer } from "./chart.js";
+import { groupRoutes, groupsFor, layers, measurement, metrics, metricText, towerScale, type Flow, type Group, type Height, type Layer } from "./chart.js";
 import { CodeFingerprint } from "./CodeFingerprint.js";
 import { CodeSkyline } from "./CodeSkyline.js";
 import { CodeStrata } from "./CodeStrata.js";
@@ -60,6 +60,10 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
   const [height, setHeight] = useState<Height>(() => data.modules.some(m => m.physical_lines !== null)
     ? "Physical lines" : "Import targets");
   const scale = useMemo(() => towerScale(data.modules, height, flows?.nodes), [data, height, flows]);
+  const available = useMemo(() => new Set(metrics.filter(metric => {
+    const value = measurement(metric, flows?.nodes);
+    return data.modules.some(file => value(file) != null);
+  })), [data, flows]);
   const groups = useMemo(() => groupsFor(data, scale), [data, scale]);
   const hubs = useMemo(() => [...groups.values()].filter(g => g.volume || !data.components.length)
     .sort((a, b) => b.volume - a.volume), [groups, data.components]);
@@ -85,11 +89,12 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
   const [isolate, setIsolate] = useState(false);
   const currents = mode === "Currents";
   const strata = mode === "Strata";
+  const metricLabel = mode === "Fingerprint" ? "Color by" : "Height";
   const [neighbors, setNeighbors] = useState(!!flows);
-  const [city, setCity] = useState(false);
+  const [city, setCity] = useState(true);
   const district = mode === "Skyline" && city;
   const spatial = strata || district;
-  const review = !currents && !strata && (layer === "Coupling" || layer === "API surface");
+  const review = !currents && !spatial && (layer === "Coupling" || layer === "API surface");
   const [attention, setAttention] = useState(false);
   const [reset, setReset] = useState(0);
   const chosen = useMemo(() => selection && "parent" in selection
@@ -97,14 +102,14 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
   const choices = currents && hubs.length ? hubs : owners;
   const focus = chosen && choices.includes(chosen) ? chosen : choices[0];
   const targetHeights = (strata || mode === "Skyline") && scale.targets;
-  const showTargets = targetHeights || (mode === "Fingerprint" && layer === "Coupling");
+  const showTargets = targetHeights || (mode === "Fingerprint" && (layer === "Coupling" || scale.targets));
   const files = useMemo(() => showTargets && !scale.targets
     ? [...(focus?.files ?? [])].sort((a, b) => (b.import_targets?.count ?? -1) - (a.import_targets?.count ?? -1))
     : focus?.files ?? [], [showTargets, scale, focus]);
   const file = selection && "parent" in selection ? selection :
     (flows && focus?.files.find(flows.isConnected)) ?? files[0];
   const inspector = useRef<HTMLElement>(null);
-  useEffect(() => { inspector.current?.scrollTo(0, 0); }, [mode, selection]);
+  useEffect(() => { inspector.current?.scrollTo(0, 0); }, [mode, focus?.id]);
   const action = file && explore(file.id);
   const node = file && flows?.nodes.get(file.id);
   const mutual = useMemo(() => {
@@ -169,13 +174,16 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
             <button aria-pressed={!city} onClick={() => setCity(false)}>Overview</button>
             <button aria-pressed={city} onClick={() => setCity(true)}>3D district</button>
           </>}
-          {(strata || mode === "Skyline") && <label>Height <select aria-label="Height" value={height} onChange={event => {
+          {!currents && <label>{metricLabel} <select aria-label={metricLabel} value={mode === "Fingerprint" && layer ? layer : height} onChange={event => {
             const next = metrics.find(metric => metric === event.currentTarget.value);
             if (file) select(file);
-            if (next) setHeight(next);
+            if (next) {
+              setHeight(next);
+              if (mode === "Fingerprint") setLayer(null);
+            }
           }}>
-            {metrics.map(metric => <option key={metric} disabled={metric === "Physical lines" ? missing === data.modules.length :
-              metric === "Import targets" ? !coupling : !flows}>{metric}</option>)}
+            {mode === "Fingerprint" && layer && <option disabled>{layer}</option>}
+            {metrics.map(metric => <option key={metric} disabled={!available.has(metric)}>{metric}</option>)}
           </select></label>}
           {spatial ? <button onClick={() => setReset(reset + 1)}>Reset view</button> : !currents && <>
             {mode === "Fingerprint" && <button aria-pressed={labels} onClick={() => setLabels(!labels)}>Labels</button>}
@@ -189,7 +197,7 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
             neighborhood={neighborhood} district={district} districtLinks={district ? node : undefined}
             labels={labels} attention={strata && attention && verified} /> :
           mode === "Skyline" ? <CodeSkyline groups={owners} scale={scale} selected={file} layer={layer} select={select} /> :
-          <CodeFingerprint groups={owners} focus={focus} labels={labels} layer={layer} select={select} />}
+          <CodeFingerprint groups={owners} focus={focus} labels={labels} layer={layer} select={select} selectedFile={file} scale={scale} />}
         {focus && <footer>{currents ? <>
           Size and width show import records · one statement can produce many records
           <span className="atlas-pass">● Inbound</span><span className="atlas-accent">● Outbound</span>
@@ -208,7 +216,9 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
         </> : <>
           {mode === "Fingerprint" ? unowned ? "One dot per module · grouping does not imply ownership" : "One dot per module · grouped by owner" :
             heightLegend}
-          {review ? <>
+          {mode === "Fingerprint" && !layer ? <>
+            <span>Color: {scale.unit} · teal to orange = low to high · hollow = unavailable · ring = selected</span>
+          </> : review ? <>
             <span>Review hints · {layer === "Coupling" ? "distinct import targets per file" : "declared interfaces per owner"}</span>
             <span className="atlas-gap">● Warning</span>
             <span className="atlas-accent">● High or critical</span>
@@ -293,8 +303,6 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
     </div>
   </>;
 }
-
-const metrics: Height[] = ["Physical lines", "Import targets", "Local consumers", "Local dependencies"];
 
 function ModuleScene({ data, flows, selected, select, children }: {
   data: AtlasData; flows: ReturnType<typeof moduleFlows>; selected?: AtlasModule;

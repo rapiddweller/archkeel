@@ -41,6 +41,9 @@ class _Module(TypedDict):
     parent: str
     part: str | None
     physical_lines: int | None
+    calls_total: NotRequired[int]
+    typing_positions: NotRequired[int]
+    untyped_private_accesses: NotRequired[int]
     window_violations: int
     gap_count: int
     window_lines: list[int]
@@ -202,7 +205,9 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
             components[key]["declared_interfaces"] = json.loads(interfaces)
     files = db.execute(
         """SELECT id,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),
-                  json_extract(body,'$.physical_lines.count'),json_extract(body,'$.import_targets')
+                  json_extract(body,'$.physical_lines.count'),json_extract(body,'$.import_targets'),
+                  json_extract(body,'$.calls_total'),json_extract(body,'$.typing_positions'),
+                  json_extract(body,'$.untyped_private_accesses')
            FROM element WHERE kind='module' ORDER BY id"""
     ).fetchall()
     # A path shared by parts does not identify a module by itself.
@@ -227,7 +232,7 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
             gaps[path] += 1
     modules: list[_Module] = []
     unique: dict[str, str] = {}
-    for key, parent, path, part, lines, targets in files:
+    for key, parent, path, part, lines, targets, calls, positions, private in files:
         if paths[path] == 1:
             unique[path] = key
         if owner := components.get(parent):
@@ -249,6 +254,10 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
         )
         if targets is not None:
             module["import_targets"] = json.loads(targets)
+        if calls is not None:
+            module["calls_total"] = calls
+            module["typing_positions"] = positions
+            module["untyped_private_accesses"] = private
         modules.append(module)
     currents, capped = _currents(db)
     data = _AtlasData(

@@ -77,7 +77,7 @@ def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
         return page("children", parent=parent, cursor=cursor, limit=limit)
 
     def search(text: str, cursor: str = "", limit: int = 50, parent: str = "") -> Row:
-        """Match name or path fragments, or a full language. Check item.language and next_cursor."""
+        """Match names, paths or languages. Missing call and typing counts are unknown."""
         return page("search", text=text, cursor=cursor, limit=limit, parent=parent)
 
     def relations(
@@ -213,13 +213,13 @@ def _verdict_tools(
             draft_own_state=draft_own_state,
         )
 
-    def verification(cursor: str = "", limit: int = 25) -> Row:
+    def verification(cursor: str = "", limit: int = 25, snapshot: str | None = None) -> Row:
         """Read rule verdicts, stream coverage, undecided accesses and premises (limit 1..200).
 
-        A window and a collection gap with the same ID describe one observation.
+        Pass snapshot on later pages. A window and a gap with the same ID are one observation.
         Follow access_causes for cited examples and access_conformance.items for all rows.
         """
-        return page("verification", cursor=cursor, limit=limit)
+        return page("verification", expected=snapshot, cursor=cursor, limit=limit)
 
     def rules(cursor: str = "", limit: int = 25, snapshot: str | None = None) -> Row:
         """List rule verdicts, premise IDs and open window counts (limit 1..100, default 25)."""

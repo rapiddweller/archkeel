@@ -44,7 +44,13 @@ pub(super) fn join_parts(
             settings_of(other.trust.settings, input, other.roots).with_door_rules(door_rules);
         let enabled = explorer && other.trust.gap.is_none();
         let facts = other.reply.facts_with_origin();
-        for mut row in archkeel_report::explorer_parts(Some(facts), enabled, other.entry_points) {
+        let measures = enabled
+            .then(|| archkeel_model::measure_facts(facts.0))
+            .flatten()
+            .map(|(_, rows)| rows);
+        for mut row in
+            archkeel_report::explorer_parts(Some(facts), enabled, other.entry_points, measures)
+        {
             row.set_part(other.id.clone());
             rows.explorer.push(row);
         }
@@ -59,7 +65,7 @@ pub(super) fn join_parts(
                 Some(_) => return Err(format!("system: the evidence {id} names two places")),
             }
         }
-        let (mut gaps, _) = frame_parts::collection_metadata(Some(&other.reply));
+        let mut gaps = frame_parts::collection_gaps(Some(&other.reply));
         for row in &mut gaps {
             row.part = Some(other.id.clone());
         }

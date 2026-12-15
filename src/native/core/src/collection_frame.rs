@@ -335,7 +335,8 @@ pub(crate) fn discovered(
         frame
             .coverage
             .push(ScopedCoverage::of(reply, &scanned.request.snapshot, part));
-        let mut inventory = explorer_parts(Some(reply.facts_with_origin()), true, entry);
+        let measures = archkeel_model::measure_facts(reply.facts()).map(|(_, rows)| rows);
+        let mut inventory = explorer_parts(Some(reply.facts_with_origin()), true, entry, measures);
         let mut gaps = collection_gaps(Some(reply));
         if system {
             for item in &mut inventory {

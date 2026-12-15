@@ -151,6 +151,7 @@ fn file(module: &str, package: &str, path: &str) -> FileFact {
         compatibility_logic_free: false,
         stable_bindings: Vec::new(),
         blank: false,
+        physical_lines: None,
         class_inventory_empty: None,
         class_inventory_site: None,
         evidence_id: EvidenceId::new(format!("EVD-{path}")),

@@ -13,6 +13,31 @@ from archkeel import explorer_mcp
 from archkeel.explorer_queries import query
 
 
+def test_discovery_uses_observed_lines_without_a_size_rule(tmp_path: Path) -> None:
+    data = _inventory(100, 1, 0)
+    data.update(components=[], documents={}, modules=[], file_sizes={}, observed_only=True)
+    data["explorer"][0]["files"][0]["physical_lines"] = 17
+    data["explorer"][0]["measures"] = [
+        {
+            "module": "reader",
+            "file": "reader.py",
+            "calls_total": 7,
+            "typing_positions": 3,
+            "untyped_private_accesses": 0,
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    file = query(snapshot, tmp_path, "atlas", {})["modules"][0]
+    assert file["physical_lines"] == 17
+    assert file["calls_total"] == 7
+    assert file["typing_positions"] == 3
+    assert file["untyped_private_accesses"] == 0
+    module = query(snapshot, tmp_path, "search", {"text": "reader"})["items"][0]
+    assert module["physical_lines"]["count"] == 17
+    assert module["calls_total"] == file["calls_total"]
+    assert module["untyped_private_accesses"] == file["untyped_private_accesses"]
+
+
 def _inventory(lines: int, targets: int, interfaces: int) -> dict[str, object]:
     return {
         "version": 1,
@@ -190,12 +215,12 @@ def test_discovery_atlas_groups_by_part_without_claiming_ownership(tmp_path: Pat
         text = page.evaluate("document.querySelector('.atlas aside').innerText")
         assert "owned module" not in text and "Size unmeasured" in text
         assert "30 import targets" in text
-        for mode, selector in (("Skyline", "svg"), ("Strata", "canvas")):
+        for mode in ("Skyline", "Strata"):
             page.evaluate(
                 "[...document.querySelectorAll('.atlas button')]"
                 f".find(b => b.innerText==='{mode}').click()"
             )
-            page.wait(f"document.querySelector('.atlas-stage {selector}') !== null")
+            page.wait("document.querySelector('.atlas-stage canvas') !== null")
             legend = page.evaluate("document.querySelector('.atlas footer').innerText")
             assert "distinct import targets" in legend and "lower bound" in legend
             assert "physical lines" not in legend

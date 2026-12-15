@@ -127,8 +127,12 @@ def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
             ["archkeel-mcp", "--snapshot", str(large.snapshot), "--root", str(large.root)],
         )
         explorer_mcp.main()
+    with pytest.raises(ValueError, match="snapshot changed"):
+        registered["verification"](cursor="1", snapshot="other-generation")
     tool_rows, tool_biggest = _read_all(
-        lambda cursor, limit: registered["verification"](cursor=cursor, limit=limit)
+        lambda cursor, limit: registered["verification"](
+            cursor=cursor, limit=limit, snapshot=large.snapshot.stem
+        )
     )
     assert http_biggest <= ANSWER_BYTES and tool_biggest <= ANSWER_BYTES
     _same(http_rows, published)

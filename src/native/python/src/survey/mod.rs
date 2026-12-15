@@ -230,7 +230,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let mut opaque_surface = unread_all.clone();
     #[cfg(test)]
     opaque_surface.extend(written.iter().cloned());
-    let files: Vec<FileFact> = modules
+    let mut files: Vec<FileFact> = modules
         .iter()
         .zip(&binders)
         .zip(&aliases)
@@ -239,6 +239,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             stable::file_fact(module, binders, stable, &mut evidence)
         })
         .collect();
+    snapshot.measure_files(&mut files);
     let mut unknowns = parsed.gaps;
     if exclude {
         let excluded = Excluded::find(&mut snapshot, roots, namespace, minor, excluded_paths);

@@ -92,6 +92,9 @@ def test_studio_atlas(tmp_path: Path) -> None:
                     assert snapshot_id.get_attribute("title") == snapshot.stem
                     for mode in ("Currents", "Skyline", "Fingerprint"):
                         page.get_by_role("button", name=mode, exact=True).click()
+                        if mode == "Skyline" and theme == "dark":
+                            page.locator(".atlas canvas").wait_for()
+                            page.locator(".atlas-stage").get_by_text("Overview", exact=True).click()
                         chart = page.locator(".atlas svg")
                         chart.wait_for()
                         if folder := os.getenv("ATLAS_SCREENSHOTS"):
@@ -116,6 +119,13 @@ def test_studio_atlas(tmp_path: Path) -> None:
                                 clusters = chart.get_by_role("button")
                                 assert chart.locator("text").count() > 0
                                 assert chart.locator("circle > title").count() == 144
+                                chart.locator("circle:has(title)").first.click()
+                                selected = chart.locator('circle[aria-current="true"]')
+                                path = panel.locator("code").inner_text()
+                                assert selected.get_attribute("aria-label") == path
+                                color = page.get_by_label("Color by", exact=True)
+                                color.select_option(label="Physical lines")
+                                assert selected.get_attribute("aria-label") == path
                                 assert clusters.evaluate_all("""
 groups => groups.every((group, i) => {
     const circle = group.querySelector('circle');

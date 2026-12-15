@@ -163,7 +163,8 @@ def test_unknowns_name_the_dynamic_import_with_its_place(dynamic: Scan) -> None:
         "untrusted": True,
         "truncated": False,
     }
-    assert dynamic.ask("verdict")["gaps"] == dynamic.ask("unknowns", limit=100)["total"]
+    published = dynamic.ask("verification")["verification"]
+    assert dynamic.ask("verdict")["gaps"] == published["gaps_count"]
 
 
 def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:

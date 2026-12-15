@@ -242,7 +242,12 @@ def query(
             op = _Operation(operation)
         except ValueError:
             raise ValueError("unknown operation") from None
-        if op in (_Operation.ENGINEERING_REVIEW, _Operation.ATLAS, _Operation.VERIFICATION):
+        if op in (
+            _Operation.ENGINEERING_REVIEW,
+            _Operation.ATLAS,
+            _Operation.VERIFICATION,
+            _Operation.OVERVIEW,
+        ):
             projections = (
                 verification_cache.for_snapshot(path)
                 if verification_cache
@@ -299,7 +304,7 @@ def query(
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
         if op is _Operation.OVERVIEW:
             result["artifact"] = artifact
-            result["identity"] = snapshot_identity(db, artifact)
+            result["identity"] = projections.identity(lambda: snapshot_identity(db, artifact))
             if is_target:
                 target_overview(db, args, result)
         if op is _Operation.CONTAINING_MODULE:

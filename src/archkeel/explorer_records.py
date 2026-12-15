@@ -157,22 +157,22 @@ def _extract_frame_revision(document: Mapping[str, object]) -> tuple[str | None,
     return None, git_head
 
 
-def frame_revision(connection: sqlite3.Connection) -> tuple[str | None, str | None]:
-    """Read `(contract_revision, git_head)` from the stored frame table, or `(None, None)`."""
+def frame_summary(connection: sqlite3.Connection) -> tuple[str | None, str | None, int | None]:
+    """Read the revision, Git head and published gap count without loading the findings."""
     if not has_table(connection, "frame"):
-        return None, None
+        return None, None, None
     # Keep the verification object even without a revision: only Discovery can use coverage.
     stored = connection.execute(
         """SELECT CASE WHEN json_type(document,'$.verification')='object'
                THEN json_object('verification',json_object(
                    'revision',json_extract(document,'$.verification.revision')))
                ELSE json_object('coverage',json_extract(document,'$.coverage'))
-           END FROM frame"""
+           END, json_extract(document,'$.verification.gaps_count') FROM frame"""
     ).fetchone()
     if stored is None:
-        return None, None
+        return None, None, None
     document = json.loads(stored[0])
-    return _extract_frame_revision(document) if isinstance(document, dict) else (None, None)
+    return (*_extract_frame_revision(document), stored[1])
 
 
 def snapshot_identity(connection: sqlite3.Connection, artifact: _Artifact) -> Row:

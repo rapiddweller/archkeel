@@ -9,6 +9,24 @@ use super::*;
 use crate::test_tree::Tree;
 
 #[test]
+fn physical_lines_use_the_captured_utf8_input_only() {
+    let tree = Tree::new(&[("a", "one\r\ntwo\u{2028}three"), ("empty", "")]);
+    fs::write(tree.root.join("binary"), [0xff]).unwrap();
+    let mut snapshot = Snapshot::new(&tree.path());
+    for path in ["a", "empty", "binary"] {
+        snapshot.read(path).unwrap();
+    }
+    fs::write(tree.root.join("a"), "changed").unwrap();
+    let mut files = ["a", "empty", "binary", "missing"]
+        .map(|path| FileFact::of((path, path), false, "evidence".to_owned()));
+    snapshot.measure_files(&mut files);
+    assert_eq!(
+        files.map(|file| file.physical_lines),
+        [Some(3), Some(0), None, None]
+    );
+}
+
+#[test]
 fn captured_input_keeps_bytes_and_digest_after_a_change() {
     let tree = Tree::new(&[("src/a.js", "before")]);
     let mut snapshot = Snapshot::new(&tree.path());
