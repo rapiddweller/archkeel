@@ -213,3 +213,18 @@ def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near() -> No
     )
     assert partial[0] == "size (measured, partial, limit 500): 0 files over it"
     assert partial[-1] == "  next: restore each missing source input."
+
+
+def test_unavailable_measurements_are_distinct_from_a_clean_scan(tmp_path: Path) -> None:
+    path = tmp_path / tool.RESULT / "result.json"
+    path.parent.mkdir()
+    for payload in (None, "{", "{}", '{"refusal":{"kind":"core_error"}}'):
+        if payload is not None:
+            path.write_text(payload)
+        lines = tool.summary(tmp_path, 1, "failed.log")
+        assert "measurements unavailable" in " ".join(lines)
+        assert "violations: 0" not in lines
+        assert not any("no gap in the scan" in line for line in lines)
+        assert lines[-1] == "self-check gate exit 1; full output: failed.log"
+    write(tmp_path, "system", frame(status="PASS"))
+    assert "violations: 0" in tool.summary(tmp_path, 0, "ok.log")
