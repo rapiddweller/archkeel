@@ -239,6 +239,7 @@ impl WrittenTarget<'_> {
     pub(super) fn target(
         &self,
         project: &Project<'_>,
+        resolver: &DefaultResolver<'_>,
         resolved: Option<P<ResolvedModule>>,
         gaps: &mut Vec<Gap>,
     ) -> Result<(Target, Option<&'static str>)> {
@@ -268,13 +269,8 @@ impl WrittenTarget<'_> {
             if in_project(crate::compiler::inputs::ROOT, file) {
                 return Ok((self.local(project, literal, resolved, gaps)?, None));
             }
-        } else if self.asset(project, specifier) {
-            return Ok((
-                Target::External {
-                    package: "bundler:asset".to_owned(),
-                },
-                None,
-            ));
+        } else if let Some(package) = self.asset(project, resolver, specifier) {
+            return Ok((Target::External { package }, None));
         }
         Ok((self.unresolved_module(specifier, gaps), None))
     }
@@ -430,18 +426,33 @@ impl WrittenTarget<'_> {
         Ok(paths_only.resolved_file_name == resolved.resolved_file_name)
     }
 
-    fn asset(&self, project: &Project<'_>, specifier: &str) -> bool {
+    fn asset(
+        &self,
+        project: &Project<'_>,
+        resolver: &DefaultResolver<'_>,
+        specifier: &str,
+    ) -> Option<String> {
         if self.type_only
-            || !written_relative(specifier)
             || !extension_is(
                 specifier,
                 &["css", "scss", "svg", "png", "jpg", "gif", "woff", "woff2"],
             )
         {
-            return false;
+            return None;
         }
-        let path = self.path(specifier);
-        in_project(crate::compiler::inputs::ROOT, &path) && project.inputs.file_exists(&path)
+        if written_relative(specifier) {
+            let path = self.path(specifier);
+            return (in_project(ROOT, &path) && project.inputs.file_exists(&path))
+                .then(|| "bundler:asset".to_owned());
+        }
+        if !project.bundler
+            || self.reference.form != Form::Import
+            || !self.reference.bindings.is_empty()
+            || self.reference.attributes().is_some()
+        {
+            return None;
+        }
+        super::assets::package(project, resolver, self.source.file_name(), specifier)
     }
 
     fn path(&self, specifier: &str) -> String {

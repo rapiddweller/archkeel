@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import "@xyflow/react/dist/style.css";
 import "./whiteboard.css";
 import type { WhiteboardProps } from "../workspace/contracts.js";
 import { classifierLabel, itemName } from "./card-details.js";

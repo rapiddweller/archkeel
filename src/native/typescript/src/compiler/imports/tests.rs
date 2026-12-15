@@ -11,10 +11,109 @@ use crate::imports::Resolution as Target;
 
 fn scan(files: &[(&str, &str)]) -> Scan {
     let project = Tree::new(files);
+    inspect_project(&project, false).scan
+}
+
+fn inspect_project(project: &Tree, bundler: bool) -> Output {
     let mut request = Request::new(project.path());
     request.mode = Mode::Verification;
-    let Output { scan, .. } = work::bounded(|| inspect(request)).unwrap().unwrap();
-    scan
+    request.scope.bundler = bundler;
+    work::bounded(|| inspect(request)).unwrap().unwrap()
+}
+
+#[test]
+fn bundled_assets_need_the_exact_installed_export_and_file() {
+    let project = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"module":"esnext","moduleResolution":"bundler"}}"#,
+        ),
+        (
+            "app.ts",
+            "import '@scope/ui/style.css';\nimport '@scope/ui/private.css';\nimport '@scope/ui/missing.css';\nimport '@scope/ui/script.css';",
+        ),
+        (
+            "node_modules/@scope/ui/package.json",
+            r#"{"name":"@scope/ui","exports":{"./style.css":"./style.css","./missing.css":"./missing.css","./script.css":"./run.js"}}"#,
+        ),
+        ("node_modules/@scope/ui/style.css", "body {}"),
+        ("node_modules/@scope/ui/private.css", "body {}"),
+        ("node_modules/@scope/ui/script.css", "body {}"),
+        ("node_modules/@scope/ui/run.js", "require(variable)"),
+    ]);
+    let standard = inspect_project(&project, false);
+    assert!(
+        standard
+            .scan
+            .gaps
+            .iter()
+            .any(|gap| gap.reason.contains("@scope/ui/style.css"))
+    );
+    let Output { scan, inputs, .. } = inspect_project(&project, true);
+    let imports = &scan
+        .files
+        .iter()
+        .find(|file| file.path == "app.ts")
+        .unwrap()
+        .imports;
+    assert_eq!(imports.len(), 4);
+    let target = |name| {
+        &imports
+            .iter()
+            .find(|row| row.specifier.as_deref() == Some(name))
+            .unwrap()
+            .target
+    };
+    assert!(
+        matches!(target("@scope/ui/style.css"), Target::External { package } if package == "@scope/ui")
+    );
+    for path in [
+        "node_modules/@scope/ui/style.css",
+        "node_modules/@scope/ui/package.json",
+    ] {
+        assert!(inputs.iter().any(|input| input.path == path), "{path}");
+    }
+    for specifier in ["@scope/ui/private.css", "@scope/ui/missing.css"] {
+        assert!(matches!(target(specifier), Target::Unresolved { .. }));
+    }
+    assert!(scan.gaps.iter().any(|gap| {
+        gap.at.as_ref().is_some_and(|at| at.line == 4) && gap.reason.contains("run.js")
+    }));
+}
+
+#[test]
+fn an_installed_asset_cannot_prove_a_self_reference_or_browser_redirect() {
+    for (owner, extra) in [
+        (
+            r#"{"name":"ui","exports":{"./style.css":{"browser":"./run.js"}}}"#,
+            "",
+        ),
+        (r#"{"browser":{"ui/style.css":"./run.js"}}"#, ""),
+        ("{}", r#","browser":{"./style.css":"./run.js"}"#),
+    ] {
+        let manifest =
+            format!(r#"{{"name":"ui","exports":{{"./style.css":"./style.css"}}{extra}}}"#);
+        let project = Tree::new(&[
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"module":"esnext","moduleResolution":"bundler"}}"#,
+            ),
+            ("app.ts", "import 'ui/style.css';"),
+            ("package.json", owner),
+            ("run.js", "require(variable)"),
+            ("node_modules/ui/package.json", &manifest),
+            ("node_modules/ui/run.js", "require(variable)"),
+            ("node_modules/ui/style.css", "body {}"),
+        ]);
+        let Output { scan, .. } = inspect_project(&project, true);
+        assert!(
+            scan.gaps.iter().any(|gap| gap
+                .at
+                .as_ref()
+                .is_some_and(|at| at.file == "app.ts" && at.line == 1)),
+            "{owner} {extra}"
+        );
+    }
 }
 
 #[test]

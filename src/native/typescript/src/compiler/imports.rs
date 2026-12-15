@@ -4,6 +4,7 @@
 
 //! Collect native TypeScript dependency facts in the compiler reply protocol.
 
+mod assets;
 mod installed;
 mod loader;
 mod resolution;
@@ -82,7 +83,8 @@ impl Rows<'_, '_> {
         };
         let resolved =
             resolution::resolve(self.project.program, resolver, source, &reference, false)?;
-        let (target, installed) = target_evidence.target(self.project, resolved, self.gaps)?;
+        let (target, installed) =
+            target_evidence.target(self.project, resolver, resolved, self.gaps)?;
         if let Some(file) = installed {
             let runtime =
                 RuntimeEntry::from_reference(file, source, &reference, target_evidence.type_only);
