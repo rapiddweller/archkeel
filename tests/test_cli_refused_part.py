@@ -8,6 +8,7 @@ Rust sources, so a new part cannot reach the user without a word and a fix. `Cor
 exit codes of the core in one module. The typed refusal `parse_work_limit` has its own kind.
 """
 
+import errno
 import json
 import subprocess
 import sys
@@ -193,6 +194,11 @@ def test_a_repository_without_a_commit_has_a_fix_that_says_what_to_do() -> None:
     ("message", "start"),
     [
         ("config: cannot read archkeel.toml", "create archkeel.toml"),
+        (
+            "config: cannot read archkeel.toml: no deterministic single-language project found",
+            "select",
+        ),
+        ("config: ambiguous project layout (rust, python)", "select"),
         ("config: scan TypeScript config is not a file: tsconfig.json", "create that file"),
         ("config: scan contract is not a file: c.json", "create that file"),
         ("config: scan root is not a directory or file: lib", "create that folder"),
@@ -209,3 +215,14 @@ def test_a_config_refusal_names_the_fix_of_its_cause(message: str, start: str) -
     archkeel.toml."""
     fix = fix_for("collection_refused", message)
     assert fix is not None and fix.startswith(start), fix
+
+
+def test_studio_port_conflict_names_the_port_option(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def occupied(*_: object) -> None:
+        raise OSError(errno.EADDRINUSE, "busy")
+
+    monkeypatch.setattr(core_only, "_explore", occupied)
+    assert core_only.run(["studio", "--port", "39885", "--text"]) == 2
+    assert "--port" in capsys.readouterr().out

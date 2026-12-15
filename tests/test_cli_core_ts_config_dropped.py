@@ -20,6 +20,7 @@ from core_support import HONEST, case_root, run
 from archkeel.cli import core_only
 
 REASON = "Source file under the scan roots is not selected by the TSConfig: "
+INSTALLED = "Installed TypeScript input under the scan roots is outside project modules: "
 IMPORT = "import { a } from '../a/a';\nexport const hidden = a;\n"
 DECLARATION = "import type { a } from '../a/a';\nexport declare const h: typeof a;\n"
 REQUIRE = "require('../a/a');\n"
@@ -93,7 +94,12 @@ class _project:
 
 def _gaps(envelope: dict[str, Any]) -> list[str]:
     gaps = envelope["frame"].get("collection_gaps", [])
-    return sorted(g["reason"][len(REASON) :] for g in gaps if g["reason"].startswith(REASON))
+    return sorted(
+        g["reason"].removeprefix(prefix)
+        for g in gaps
+        for prefix in (REASON, INSTALLED)
+        if g["reason"].startswith(prefix)
+    )
 
 
 def _passes(envelope: dict[str, Any]) -> list[str]:
@@ -416,6 +422,9 @@ def test_each_review_finding_is_a_named_gap_and_no_rule_passes(finding: str) -> 
     files, dropped = REVIEW[finding]
     code, envelope = _validate(files)
     assert _gaps(envelope) == dropped
+    if finding in {"B3-selected-by-include", "B3-unimported"}:
+        prefix = INSTALLED if finding == "B3-selected-by-include" else REASON
+        assert any(g["reason"] == prefix + dropped[0] for g in envelope["frame"]["collection_gaps"])
     assert _passes(envelope) == []
     assert (code, envelope["status"]) == (3, "UNKNOWN")
 

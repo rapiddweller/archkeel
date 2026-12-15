@@ -1,16 +1,11 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The command shell: the Rust core decides each run and the shell prints its frame (AD-432).
-
-The shell sends the scan identity and maps the result to the exit code. It holds no
-rule, fact or contract logic. `init` drafts the files of a new project (`init_draft`, AD-626) and
-starts no core. A command that the core does not serve stays registered and gives a typed refusal
-with exit 2. Each exit code comes from `exit_for` (AD-731).
-"""
+"""Send scan identities to the Rust core (AD-432) and map outcomes with exit_for (AD-731)."""
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import sys
@@ -81,7 +76,11 @@ def run(argv: Sequence[str]) -> int:
         message = _message(error, output=output)
         kind = _refusal_kind(error)
         fix = error.fix if isinstance(error, NotOnThisLine) else None
-        return _refused(_command_or_none(argv), kind, message, mode, fix=fix)
+        refused_command = _command_or_none(argv)
+        if refused_command in {Command.STUDIO, Command.EXPLORE} and isinstance(error, OSError):
+            if error.errno == errno.EADDRINUSE:
+                fix = "omit `--port` or choose a free port with `--port`."
+        return _refused(refused_command, kind, message, mode, fix=fix)
     except Exception as error:
         traceback.print_exc()
         return _refused(
@@ -322,26 +321,17 @@ def _explore(options: Options, mode: OutputMode) -> int:
     configured = (project.path / project.config).is_file()
     if not configured and options.config_given:
         raise ValueError("choose an existing Explorer configuration with --config")
-    if not configured and not options.discovery and not options.system:
-        # Without `archkeel.toml` or an explicit mode, root `scan` runs Verification;
-        # a contract root without root `scan` (such as a multi-part root) opens Target mode.
-        target_project = ProjectRoot.top(options.root)
-        if (target_project.path / CONTRACT_FILE).is_file():
-            if target_project.root_contract_scan() is not None:
-                project = target_project
-            else:
-                target_options = replace(options, target=True)
-                print(
-                    f"No {project.config} or root scan found; "
-                    f"starting Studio in Target mode from {CONTRACT_FILE}.",
-                    file=sys.stderr,
-                )
-                return _launch_target_mode(target_options, mode, target_project)
-        else:
-            raise ValueError(
-                f"No {CONTRACT_FILE} or {project.config} found; run `archkeel explore --discovery` "
-                "to inspect without a contract, or `archkeel init` to draft one."
+    if not options.discovery and not options.system:
+        contract = project.path / CONTRACT_FILE
+        if not contract.exists() and not contract.is_symlink():
+            options = replace(options, discovery=True)
+        elif not configured and contract.is_file() and project.root_contract_scan() is None:
+            print(
+                f"No {project.config} or root scan found; "
+                f"starting Studio in Target mode from {CONTRACT_FILE}.",
+                file=sys.stderr,
             )
+            return _launch_target_mode(replace(options, target=True), mode, project)
     binary = locate_core()
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:

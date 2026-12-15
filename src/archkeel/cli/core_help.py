@@ -36,7 +36,7 @@ _COMMON: Final = """\
   --no-color      Disable ANSI color in text output.
   --verbose       Also print the core binary, its engine and its code digest.
   --no-init       Accepted for compatibility. Verification never drafts files.
-                  With an existing scan configuration, use archkeel studio --discovery
+                  Use archkeel studio --discovery
                   (or archkeel explore --discovery) to inspect observed structure.
                   Delete the retired 4.x key `contract` from [scan] first.
   --timings FILE  Write the seconds of the core phases (prepare, collect, validate, evaluate,
@@ -105,7 +105,8 @@ Open ArchKeel Studio. One command opens Explore, Design, Scenarios and Atlas in 
 Run `archkeel studio` and nothing else: never start a second Studio for Explore and Design.
 A second run for the same repository reuses the running Studio and prints its URL.
 `explore` is a compatibility alias. PATH and --root select the repository; use only one.
-Discovery requires a scan configuration and shows observed source and layout groups.
+Without a contract, Studio opens Discovery. It uses archkeel.toml when present.
+Otherwise the core detects a single project from its manifests. Discovery gives no verdict.
 The Explorer binds to 127.0.0.1 and reads a snapshot of the repository.
 Press Ctrl-C to stop the server.
 
@@ -145,7 +146,7 @@ intent through the Core's one writer (`init_contract`, then `add_component` for 
 package directory; every responsibility is a TODO). The writer authorizes nothing: the review of
 the revision does. It replaces no file and starts no scan. TypeScript, Dart, and single-crate Rust
 layouts are refused by name for now. It prints text; --json prints JSON.
-If you already have a scan configuration, use `archkeel studio --discovery` to inspect
+Use `archkeel studio --discovery` to inspect
 the observed structure without a contract. A 4.x archkeel.toml must first lose its
 `contract` key: every 5.0 command, also discovery, refuses it as a retired format.
 

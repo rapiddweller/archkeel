@@ -5,8 +5,32 @@ a verdict. You need the native-core development build installed (`archkeel --ver
 
 ## 0. Inspect before drafting (optional)
 
-Discovery requires an existing [scan configuration](reference.md#configuration).
-It does not require a Contract. If you have no scan configuration, go to step 1.
+Run `archkeel studio` at the project root. With no contract, Studio opens Discovery.
+The core reads the project manifests. For example, a TypeScript project can start with
+`tsconfig.json` alone. Studio writes neither an ArchKeel configuration nor a contract.
+
+If the core cannot identify a single project, select a project root or supply a
+[scan configuration](reference.md#configuration). An existing `archkeel.toml` takes
+precedence over detection. An explicit missing or invalid configuration stops the scan.
+
+To restrict a TypeScript scan to production code, you can add `archkeel.toml`.
+This optional example assumes that
+`tsconfig.json` is at the root and production code is under `src`. Adjust the paths and namespace
+to match your project.
+
+```toml
+[scan]
+language = "typescript"
+roots = ["src"]
+namespace = "plugin"
+tsconfig = "tsconfig.json"
+```
+
+Run `archkeel studio --discovery` from that root. For verification, write and review a
+contract separately. See the [TypeScript example](../fixtures/H-typescript/.archkeel.json).
+The draft command cannot create a TypeScript contract yet.
+
+For a configuration in another directory, use its path.
 
 ```bash
 archkeel studio --discovery --config path/to/archkeel.toml
@@ -26,7 +50,7 @@ archkeel init
 
 `init` lists the files it drafts. It does not replace existing files or run Verification.
 Use `--json` for JSON output.
-`validate` and `report` require existing scan configuration and a Contract.
+`validate` and `report` require a Contract and a scan scope that the core can resolve.
 If a required input is missing, they refuse without a verdict and do not draft files.
 
 The draft reads the folder layout and manifests, not the code:

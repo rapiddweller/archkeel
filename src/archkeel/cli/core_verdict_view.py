@@ -199,6 +199,7 @@ class _Writer:
         decl = row.get("contract_declaration")
         rationale = row.get("rationale") if include_rationale else None
         steps = [s for s in _items(row.get("path")) if isinstance(s, Mapping)]
+        site = next((s["locations"] for s in steps or [row] if s.get("locations")), None)
         source_line = (
             _text(f"{row.get('source')} -> {row.get('target')}")
             if row.get("target")
@@ -206,7 +207,7 @@ class _Writer:
         )
         return self.bullet(
             self.tag("FAIL"),
-            f"{row.get('rule')}  {_ends(row)}  {_place(row.get('locations'))}",
+            f"{row.get('rule')}  {_ends(row)}  {_place(site)}",
             source_line,
             f"reason: {_text(row.get('cause'))}",
             observed,
