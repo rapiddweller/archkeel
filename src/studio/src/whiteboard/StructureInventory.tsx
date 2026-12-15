@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { StudioItem } from "../model/studio-model.js";
 import type { WhiteboardProps } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
@@ -155,67 +155,86 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
   </NodeActions.Provider>;
 }
 
-function fileGroups(items: readonly StudioItem[], filter: string, byPart = false) {
+function fileGroups(items: readonly StudioItem[], filter: string) {
   const folders = new Map<string, StudioItem[]>();
   for (const item of items) {
     if (!matchesItem(item, filter)) continue;
     const folder = folderPath(item) ?? "Path unpublished";
-    const key = !byPart ? folder : item.part ? `Part · ${item.part}` : `Folder · ${folder}`;
-    const files = folders.get(key) ?? [];
+    const files = folders.get(folder) ?? [];
     files.push(item);
-    folders.set(key, files);
+    folders.set(folder, files);
   }
   const groups = [...folders].sort(([a], [b]) => a.localeCompare(b));
   for (const [, files] of groups) files.sort((a, b) => fileLabel(a).localeCompare(fileLabel(b)));
   return groups;
 }
 
-export function DiscoveryOverview({ response, onFocus }: Pick<Props, "response"> & { onFocus(id: string): void }) {
+export function UndrawnEvidence({ empty, label, records, onSelectEdge, children }: Pick<WhiteboardProps, "onSelectEdge"> & {
+  empty: boolean; label: string; records: Props["response"]["edges"]; children: ReactNode;
+}) {
+  const [count, setCount] = useState(25);
+  return <details className="ak-evidence-list" open={empty}>
+    <summary>{label} · {records.length} records without a drawable connection</summary>
+    <section className="ak-inventory" aria-label="Relationship evidence">
+      <section className="ak-inventory-section">
+        <h3>{label} · {records.length} records</h3>
+        <div className="ak-wb-page-count">{children}</div>
+        <ul>{records.slice(0, count).map(record =>
+          <li key={record.id}><button type="button" className="ak-inventory-item" data-relation-id={record.id}
+            onClick={() => onSelectEdge(record)}>
+            <span>{record.source_display_name ?? record.source_name ?? record.source} → {record.target_display_name ?? record.target_name ?? record.target ?? "Unresolved"}</span>
+            <small>{record.scope_class} · {record.reason ?? record.resolution}</small>
+          </button></li>)}</ul>
+        {records.length > count && <button type="button" onClick={() => setCount(count + 25)}>
+          Show more ({records.length - count} remaining)</button>}
+      </section>
+    </section>
+  </details>;
+}
+
+export function DiscoveryOverview({ response, onFocus, children, summary }: Pick<Props, "response"> & {
+  onFocus(id: string): void; children: ReactNode; summary: string;
+}) {
   const [query, setQuery] = useState("");
   const filter = query.trim().toLowerCase();
-  const groups = fileGroups(response.items, filter, true);
+  const matches = filter ? response.items.filter(item => matchesItem(item, filter)) : [];
   const coverage = response.coverage;
   const incomplete = !response.scope_complete || response.scope_truncated || coverage?.truncated || !!coverage?.gaps?.length ||
     coverage?.complete === false || (response.total != null && response.items.length < response.total);
-  return <section className="ak-inventory ak-discovery" aria-label="System overview">
+  return <section className="ak-discovery" aria-label="System overview">
     <header>
-      <h2>Observed parts and languages</h2>
+      <b>{summary} · Open a module for details</b>
+      {coverage?.call_coverage_partial && <strong>Partial call coverage</strong>}
       {incomplete ? <strong>Incomplete scope</strong> :
         (coverage?.complete !== true || coverage.truncated !== false) && <strong>Coverage unknown</strong>}
+      {!!coverage?.gaps?.length && <details name="discovery-coverage" aria-label="Coverage gaps" onToggle={event => {
+        if (event.currentTarget.open) setQuery("");
+      }}>
+        <summary>Coverage gaps ({coverage.gaps.length})</summary>
+        <ul>{coverage.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
+      </details>}
+      {!!coverage?.parts?.length && <details name="discovery-coverage" aria-label="Scan coverage" onToggle={event => {
+        if (event.currentTarget.open) setQuery("");
+      }}>
+        <summary>Scan coverage</summary>
+        <ul>{coverage.parts.map(({ part, language, files_indexed }, index) => <li key={index}>
+          {part ?? "Part unpublished"} · {language ? languageName(language) : "Language unknown"} ·
+          {" "}Indexed module paths: {files_indexed?.toLocaleString() ?? "unknown"}
+        </li>)}</ul>
+      </details>}
       <input type="search" aria-label="Find file" placeholder="File, folder or language" value={query}
         onChange={event => setQuery(event.currentTarget.value)} />
+      {filter && <ul aria-label="Matching files">
+        {!matches.length && <li role="status">No matching files in the loaded modules.</li>}
+        {matches.map(item => <li key={item.id}>
+          <button type="button" className="ak-inventory-item" onClick={() => onFocus(item.id)}>
+            <span>{item.part && `${item.part} · `}{item.path ?? itemName(item)}</span>
+            <LanguageMarks item={item} />
+          </button>
+        </li>)}
+      </ul>}
     </header>
-    {!!coverage?.gaps?.length && <section aria-label="Coverage gaps">
-      <details className="ak-package-boundary">
-        <summary className="ak-group-heading">Coverage gaps ({coverage.gaps.length})</summary>
-        <ul>{coverage.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
-      </details>
-    </section>}
-    {!!coverage?.parts?.length && <section aria-label="Scan coverage" className="ak-scan-parts">
-      {coverage.parts.map(({ part, language, files_indexed }, index) => <div key={index}>
-        <strong>{part ?? "Part unpublished"}</strong>
-        <span>{language ? languageName(language) : "Language unknown"}</span>
-        <small>Indexed module paths: {files_indexed?.toLocaleString() ?? "unknown"}</small>
-      </div>)}
-    </section>}
-    <section aria-label="Observed modules">
-      <h3>Choose a file to see its diagram</h3>
-      {!groups.length && <p role="status">No matching files in the loaded modules.</p>}
-      {groups.map(([name, files]) => {
-        const languages = new Set(files.flatMap(publishedLanguages).map(languageName));
-        if (files.some(item => item.language_unknown || (!item.language && !item.languages?.length))) languages.add("Language unknown");
-        return <details className="ak-package-boundary" key={name} open={!!filter || groups.length === 1}>
-          <summary className="ak-group-heading"><strong>{name}</strong>
-            {Array.from(languages).join(", ")}</summary>
-          <ul>{files.map(item => <li key={item.id}>
-            <button type="button" className="ak-inventory-item" onClick={() => onFocus(item.id)}>
-              <ItemIcon folder={false} /><span className="ak-inventory-name">{item.path ?? itemName(item)}</span>
-              <LanguageMarks item={item} />
-            </button>
-          </li>)}</ul>
-        </details>;
-      })}
-    </section>
+    {children}
   </section>;
 }
 

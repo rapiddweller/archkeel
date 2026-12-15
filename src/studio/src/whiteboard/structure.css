@@ -100,15 +100,21 @@ li > .ak-inventory-open span { margin-left: 4px; }
 .ak-inventory > header input { flex: 1; min-width: 0; max-width: 420px; padding: 9px 12px; }
 .ak-inventory-section h3 { font-size: 15px; letter-spacing: -.015em; }
 .ak-inventory-section h3 span { font-size: 12px; }
-.ak-discovery h2 { margin: 0; font-size: 18px; }
+.ak-discovery { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.ak-discovery > header { position: relative; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 6px 16px; }
 .ak-discovery > header strong { color: var(--wb-warn); }
-.ak-discovery > header input { flex-basis: 16rem; }
-.ak-discovery [aria-label="Coverage gaps"] li { padding: 8px 12px; overflow-wrap: anywhere; }
-.ak-scan-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 12px; }
-.ak-scan-parts > div { display: grid; gap: 5px; padding: 14px; border: 1px solid var(--wb-divider); border-radius: 9px; background: var(--wb-card); overflow-wrap: anywhere; }
-.ak-scan-parts small { color: var(--wb-muted); }
-.ak-discovery summary.ak-group-heading { display: list-item; box-sizing: border-box; cursor: pointer; overflow-wrap: anywhere; }
-.ak-discovery summary strong { margin-right: 1em; }
+.ak-discovery > header input { margin-left: auto; width: 14rem; min-width: 0; padding: 7px 10px; }
+.ak-discovery > header button { width: 100%; padding: 8px; }
+.ak-discovery > header:has(> ul) details ul { display: none; }
+.ak-discovery > header ul {
+  position: absolute; z-index: 4; top: 100%; right: 12px; margin: 0; list-style: none;
+  width: min(520px, 94%); max-height: 42vh; overflow: auto; padding: 8px; box-sizing: border-box;
+  background: var(--wb-card); border: 1px solid var(--wb-divider); border-radius: 8px;
+}
+.ak-discovery > header li { padding: 6px; overflow-wrap: anywhere; }
+.ak-discovery-part .ak-wb-group-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.ak-discovery-part strong { font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ak-discovery-part span { color: var(--wb-muted); }
 .ak-package-boundary > section { margin: 12px; }
 .ak-group-heading { width: 100%; padding: 12px; border: 0; background: var(--wb-group-head); }
 .ak-group-heading svg { width: 20px; height: 20px; color: var(--wb-focus); }

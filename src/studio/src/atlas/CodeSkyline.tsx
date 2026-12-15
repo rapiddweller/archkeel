@@ -1,14 +1,13 @@
 import type { AtlasModule } from "../api/studio-api.js";
-import { mark, pick, type Group, type Layer } from "./chart.js";
+import { mark, metricText, pick, type Group, type Layer, type TowerScale } from "./chart.js";
 
-export function CodeSkyline({ groups, selected, layer, select }: {
-  groups: Group[]; selected?: AtlasModule; layer: Layer; select(file: AtlasModule): void;
+export function CodeSkyline({ groups, selected, layer, select, scale }: {
+  groups: Group[]; selected?: AtlasModule; layer: Layer; select(file: AtlasModule): void; scale: TowerScale;
 }) {
-  const peak = groups.reduce((n, g) => Math.max(n, g.files[0].physical_lines ?? 0), 1);
-  const height = Math.min(5, Math.sqrt(groups[0].files.length));
+  const height = Math.min(scale.targets ? 12 : 5, Math.sqrt(groups[0].files.length));
   const plots = groups.map(group => {
     const side = Math.ceil(Math.sqrt(group.files.length));
-    const roof = height * (group.files[0].physical_lines ?? 0) / peak;
+    const roof = height * scale.height(group.files[0]);
     return { group, side, roof, width: 2 * side + 1, depth: side + roof + 1 };
   });
   const limit = Math.sqrt(plots.reduce((sum, p) => sum + p.width * p.depth, 0) * 1.65);
@@ -32,14 +31,18 @@ export function CodeSkyline({ groups, selected, layer, select }: {
           fill="var(--studio-sub)" stroke="var(--line-strong)" strokeWidth=".04" />
         {group.files.map((file, i) => {
           const { u, v } = slots[i];
-          const h = (file.physical_lines ?? 0) * height / peak;
+          const value = scale.value(file);
+          const h = scale.height(file) * height;
+          const unknown = value == null;
           return <g key={file.id} transform={`translate(${u - v} ${(u + v) / 2})`} fill={mark(file, layer, group)}
-            stroke={file === selected ? "var(--ink)" : "var(--studio-bg)"} strokeWidth={file === selected ? .11 : .04}
+            stroke={file === selected ? "var(--ink)" : unknown ? "var(--ink-muted)" : "var(--studio-bg)"}
+            strokeWidth={file === selected ? .11 : .04} strokeDasharray={scale.lowerBound(file) ? ".15 .08" : undefined}
             {...pick(file.path, () => select(file))}>
-            <title>{group.label} · {file.path} · {file.physical_lines ?? "Unmeasured"}</title>
+            <title>{`${group.label} · ${file.path} · ${scale.targets ? metricText(file.import_targets) : value ?? "Unmeasured"} ${scale.unit}`}</title>
             <path d={`M-.84,0 V${-h} l.84,.42 v${h} Z`} />
             <path d={`M.84,0 V${-h} l-.84,.42 v${h} Z`} style={{ filter: "brightness(.68)" }} />
-            <path d="M0,-.42 L.84,0 0,.42 -.84,0 Z" transform={`translate(0 ${-h})`} style={{ filter: "brightness(1.2)" }} />
+            <path d="M0,-.42 L.84,0 0,.42 -.84,0 Z" fill={unknown ? "transparent" : undefined}
+              transform={`translate(0 ${-h})`} style={{ filter: "brightness(1.2)" }} />
           </g>;
         })}
       </g>;

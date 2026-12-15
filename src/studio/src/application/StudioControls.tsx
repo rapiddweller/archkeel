@@ -2,7 +2,31 @@ import { EngineeringReview } from "./EngineeringReview.js";
 import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
-import type { ScanProgress } from "../api/studio-api.js";
+import { fetchSearch, type ScanProgress } from "../api/studio-api.js";
+
+export function InspectModule({ id, workspace, onInspect }: {
+  id: string; workspace: Workspace; onInspect(): void;
+}) {
+  const [lookup, setLookup] = useState<"idle" | "loading" | "failed">("idle");
+  const button = useRef<HTMLButtonElement>(null);
+  async function inspect() {
+    const item = workspace.response?.items.find(entry => entry.id === id);
+    if (item) workspace.select(item);
+    else {
+      setLookup("loading");
+      const page = await fetchSearch({ id, limit: 1 }, workspace.response?.snapshot).catch(() => null);
+      if (!button.current) return;
+      const module = page?.items.find(entry => entry.id === id && !entry.stub);
+      if (!module) return setLookup("failed");
+      workspace.showResult(module);
+    }
+    onInspect();
+  }
+  return <>
+    <button className="atlas-accent" ref={button} disabled={lookup === "loading"} onClick={inspect}>Inspect in Explore →</button>
+    {lookup === "failed" && <p role="alert">Cannot locate this module in the snapshot.</p>}
+  </>;
+}
 
 export function StudioStart({ theme, progress, error, retry }: {
   theme: "dark" | "light"; progress: ScanProgress | null; error: string | null; retry(): void;

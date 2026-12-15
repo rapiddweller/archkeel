@@ -12,7 +12,7 @@ from typing import NotRequired, TypedDict
 
 from .explorer_finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
 from .explorer_map_nodes import Metric
-from .explorer_records import partial_scope, record_key
+from .explorer_records import ImportResolution, partial_scope, record_key
 from .explorer_relation_publish import RelationKind
 from .explorer_source import Row
 
@@ -40,10 +40,13 @@ class _Module(TypedDict):
     import_targets: NotRequired[Metric]
 
 
-class _Current(TypedDict):
+class _ModuleImport(TypedDict):
     source: str
     target: str
     count: int
+
+
+class _Current(_ModuleImport):
     covered: int
     undecided: int
 
@@ -62,6 +65,22 @@ class AtlasReply(_AtlasData):
     total_violations: int | None
     total_gaps: int | None
     total_window_violations: int | None
+    module_imports: list[_ModuleImport] | None
+
+
+def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
+    """Count written import sites with two observed module endpoints."""
+    return [
+        _ModuleImport(source=source, target=target, count=count)
+        for source, target, count in db.execute(
+            """SELECT r.source,r.target,count(*) FROM relation r
+               JOIN element s ON s.id=r.source AND s.kind='module'
+               JOIN element t ON t.id=r.target AND t.kind='module'
+               WHERE r.kind=? AND json_extract(r.body,'$.resolution')=?
+               GROUP BY r.source,r.target ORDER BY r.source,r.target""",
+            (RelationKind.IMPORT_SITE, ImportResolution.LOCAL.value),
+        )
+    ]
 
 
 def _currents(db: sqlite3.Connection) -> tuple[list[_Current], bool]:
@@ -111,7 +130,7 @@ class AtlasProjection:
     unique_modules: dict[str, str]
     windows: int
 
-    def reply(self, published: Row | None) -> AtlasReply:
+    def reply(self, db: sqlite3.Connection, published: Row | None) -> AtlasReply:
         """Return detached data with totals from the frame, including a verified zero."""
         # The gap table also contains undecided rule rows.
         findings = published.get("findings_count") if published else None
@@ -119,6 +138,7 @@ class AtlasProjection:
         totals = (findings, gaps) if isinstance(findings, int) and isinstance(gaps, int) else None
         return AtlasReply(
             **deepcopy(self.data),
+            module_imports=None if self.data["components"] else _module_imports(db),
             total_violations=totals[0] if totals else None,
             total_gaps=totals[1] if totals else None,
             total_window_violations=self.windows if totals else None,

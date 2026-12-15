@@ -123,6 +123,40 @@ def test_empty_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert result["total_gaps"] is None and result["total_violations"] is None
 
 
+def test_module_imports_keep_direction_and_part_without_ownership(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "part": part,
+            "language": "python",
+            "files": [{"module": m, "path": f"{part}/{m}.py"} for m in ("a", "b")],
+            "imports": [
+                {
+                    "id": f"i{index}",
+                    "source_module": "a",
+                    "target_module": "b",
+                    "resolution": status,
+                    "inferred_receiver": index == 2,
+                    "evidence_ids": [],
+                }
+                for index, status in enumerate(
+                    ["local", "local", "local", "unresolved", "external", "unknown", "other"]
+                )
+            ],
+        }
+        for part in ("client", "service")
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    atlas = query(snapshot, tmp_path, "atlas", {})
+    assert not atlas["components"] and not atlas["currents"]
+    ids = {file["path"]: file["id"] for file in atlas["modules"]}
+    assert atlas["module_imports"] == [
+        {"source": ids[f"{part}/a.py"], "target": ids[f"{part}/b.py"], "count": 2}
+        for part in ("client", "service")
+    ]
+
+
 def test_atlas_keeps_orphan_without_assigning_its_lines(tmp_path: Path) -> None:
     data = topology([], 1, part=False)
     data.update(

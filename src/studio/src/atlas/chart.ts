@@ -26,7 +26,23 @@ export interface Group {
   volume: number;
 }
 
-export function groupsFor(data: AtlasData) {
+export function towerScale(modules: AtlasModule[]) {
+  const targets = !modules.some(file => file.physical_lines !== null);
+  const value = (file: AtlasModule) => targets ? file.import_targets?.count : file.physical_lines;
+  const peak = modules.reduce((max, file) => Math.max(max, value(file) ?? 0), 1);
+  return {
+    targets, value,
+    height: (file: AtlasModule) => {
+      const ratio = (value(file) ?? 0) / peak;
+      return targets ? Math.sqrt(ratio) : ratio;
+    },
+    unit: targets ? "distinct import targets per file" : "physical lines",
+    lowerBound: (file: AtlasModule) => targets && file.import_targets?.lower_bound,
+  };
+}
+export type TowerScale = ReturnType<typeof towerScale>;
+
+export function groupsFor(data: AtlasData, scale = towerScale(data.modules)) {
   const components = new Map<string, Group>();
   const parts = new Map<string | null, Group>();
   function group(id: string, label: string, part: string | null, component: boolean): Group {
@@ -60,7 +76,7 @@ export function groupsFor(data: AtlasData) {
   const groups = new Map(components);
   for (const part of parts.values()) groups.set(part.id, part);
   for (const item of groups.values()) {
-    item.files.sort((a, b) => (b.physical_lines ?? -1) - (a.physical_lines ?? -1));
+    item.files.sort((a, b) => (scale.value(b) ?? -1) - (scale.value(a) ?? -1));
     item.inbound.sort((a, b) => b.count - a.count);
     item.outbound.sort((a, b) => b.count - a.count);
   }

@@ -8,7 +8,7 @@ import { relationStyle } from "./edges.js";
 import { bundleId } from "./relations.js";
 
 type CardNode = Node<{ item: StudioItem; observed: boolean; vertical: boolean; outside: boolean; label?: string; internal?: readonly EdgeBundle[] }, "card">;
-type GroupNode = Node<{
+type GroupNode = Node<{ item?: never; title: string; counts: string } | {
   item: StudioItem; observed: boolean; vertical: boolean; count: number; countLabel: string;
   layer?: { publicCount: number };
   internal?: readonly EdgeBundle[];
@@ -139,7 +139,15 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
   </div>;
 }
 
-function GroupCard({ data: { item, observed, vertical, count, countLabel, layer, internal }, selected }: NodeProps<GroupNode>) {
+function GroupCard({ data, selected }: NodeProps<GroupNode>) {
+  if (!data.item) return <div className="ak-wb-group ak-discovery-part">
+    <div className="ak-wb-group-head"><strong title={data.title}>{data.title}</strong><span>{data.counts}</span></div>
+  </div>;
+  return <ScopeGroup {...data} selected={selected} />;
+}
+
+function ScopeGroup({ item, observed, vertical, count, countLabel, layer, internal, selected }:
+  Extract<GroupNode["data"], { item: StudioItem }> & { selected: boolean }) {
   const { onKeyDown, title, open } = useItemActions(item);
   const name = itemName(item);
   return <div className={`ak-wb-group${layer ? " ak-wb-layer" : ""}`}>

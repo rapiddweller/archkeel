@@ -3,6 +3,7 @@ import type { EdgeBundle, NeighborFocus } from "../workspace/contracts.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { cardDetails, isOperation } from "./card-details.js";
 import { bundleId } from "./relations.js";
+import { languageName, publishedLanguages } from "./LanguageMarks.js";
 
 type MapPage = Pick<MapResponse, "parent" | "groups" | "items" | "stubs">;
 
@@ -110,6 +111,54 @@ export function folderSection<T extends MapPage>(page: T, anchor: string, size: 
   const index = siblings.findIndex(item => item.id === anchor);
   const start = Math.floor(index / size) * size;
   return restrictPage(page, new Set(siblings.slice(start, start + size).map(item => item.id)));
+}
+
+// These frames belong only to the layout. They have no model identity or navigation target.
+export function discoveryLayout(page: MapPage, lines: readonly EdgeBundle[], narrow: boolean) {
+  const parts = new Map<string, { items: StudioItem[]; links: EdgeBundle[] }>();
+  const loaded = new Set<string>();
+  for (const item of page.items) {
+    const key = item.part ?? "";
+    const part = parts.get(key) ?? { items: [], links: [] };
+    part.items.push(item);
+    parts.set(key, part);
+    loaded.add(item.id);
+  }
+  for (const line of lines) {
+    const { source, target } = line;
+    if (source.part === target.part && loaded.has(source.id) && loaded.has(target.id)) {
+      parts.get(source.part ?? "")?.links.push(line);
+    }
+  }
+  const frames = new Map<string, { title: string; counts: string }>();
+  const shown: EdgeBundle[] = [];
+  const children = [...parts].sort(([a], [b]) => a.localeCompare(b)).map(([part, { items, links }]) => {
+    const id = JSON.stringify(["part-frame", part]);
+    const pairs = links.filter(line => line.source.id !== line.target.id);
+    const hub = connectionAnchors(pairs, [])[0]?.item;
+    const incoming = pairs.filter(line => line.target.id === hub?.id);
+    const outgoing = pairs.filter(line => line.source.id === hub?.id);
+    // Keep one direction so the sample fits in two columns at readable zoom.
+    const sample = pairs.length ? (incoming.length > outgoing.length ? incoming : outgoing).slice(0, narrow ? 1 : 2) : links.slice(0, 1);
+    const ids = new Set(sample.flatMap(line => [line.source.id, line.target.id]));
+    const cards = sample.length ? items.filter(item => ids.has(item.id)) : items.slice(0, narrow ? 1 : 2);
+    shown.push(...sample);
+    const languages = new Set(items.flatMap(publishedLanguages).map(languageName));
+    if (items.some(item => item.language_unknown || (!item.language && !item.languages?.length))) languages.add("Language unknown");
+    frames.set(id, {
+      title: `${part ? `Part · ${part}` : "Part unpublished"} · ${[...languages].join(", ")}`,
+      counts: `${cards.length} of ${items.length} loaded modules` +
+        (lines.length ? ` · ${sample.length} of ${links.length} local lines` : ""),
+    });
+    const { graph } = buildLayoutGraph({ parent: id, items: cards, groups: [], stubs: [] }, sample, new Set(), narrow);
+    graph.layoutOptions = { ...graph.layoutOptions, "elk.direction": narrow ? "DOWN" : "RIGHT",
+      "elk.padding": "[top=66,left=16,bottom=16,right=16]",
+      "elk.spacing.nodeNode": "18", "elk.layered.spacing.nodeNodeBetweenLayers": "72" };
+    return graph;
+  });
+  const graph: ElkNode = { id: page.parent, children,
+    layoutOptions: { "elk.algorithm": "box", "elk.aspectRatio": narrow ? "0.1" : "2.2" } };
+  return { graph, frames, lines: shown, vertical: narrow };
 }
 
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],

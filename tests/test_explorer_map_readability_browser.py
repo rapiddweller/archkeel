@@ -48,14 +48,15 @@ def test_flat_discovery_opens_at_system_and_finds_a_language(
         open_studio(page, url)
         overview = """document.querySelector('[aria-label="System overview"]')"""
         page.wait(f"{overview} !== null")
+        page.wait(f"{overview}.querySelectorAll('.ak-discovery-part').length === 2")
         text = page.evaluate(f"{overview}.innerText")
-        assert "service" in text and "Python" in text and "Indexed module paths: 8" in text
+        assert "service" in text and "Python" in text and "of 8 loaded modules" in text
         assert "client" in text and "TypeScript" in text
-        groups = f"{overview}.querySelectorAll('summary strong')"
-        assert page.evaluate(f"Array.from({groups}, node => node.textContent)") == [
-            "Part · client",
-            "Part · service",
-        ]
+        assert not page.evaluate(f"{overview}.querySelector('.react-flow__edge') !== null")
+        scan = f"""{overview}.querySelector('[aria-label="Scan coverage"]')"""
+        page.evaluate(f"{scan}.querySelector('summary').click()")
+        assert "Indexed module paths: 8" in page.evaluate(f"{scan}.innerText")
+        page.evaluate(f"{scan}.querySelector('summary').click()")
         if with_gap:
             assert "Incomplete scope" in text
             gaps = f"""{overview}.querySelector('[aria-label="Coverage gaps"]')"""
@@ -73,6 +74,112 @@ def test_flat_discovery_opens_at_system_and_finds_a_language(
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('main.ts')")
         page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
         page.wait(f"{overview} !== null")
+
+
+def test_discovery_samples_real_links_in_each_part(tmp_path: Path) -> None:
+    parts = ["api", "web", "backend", "mobile"]
+    snapshot = publish(
+        tmp_path,
+        {
+            "version": 1,
+            "observed_only": True,
+            "complete": True,
+            "truncated": False,
+            "coverage": [{"part": part, "states": {"source_calls": "partial"}} for part in parts],
+            "components": [],
+            "modules": [],
+            "edges": [],
+            "explorer": [
+                {
+                    "part": part,
+                    "language": "python",
+                    "files": [
+                        {"module": f"{part}.m{i}", "path": f"{part}/{part}{i}.py"}
+                        for i in range(32)
+                    ],
+                    "imports": [
+                        {
+                            "id": f"{part}-import-{i}",
+                            "source_module": f"{part}.m{i}",
+                            "target_module": f"{part}.m9",
+                            "resolution": "local",
+                            "evidence_class": "FACT",
+                            "evidence_ids": [],
+                        }
+                        for i in range(5)
+                    ],
+                    "symbols": [
+                        {
+                            "id": f"{part}-fn-{i}",
+                            "kind": "function",
+                            "module": f"{part}.m{i}",
+                            "qualified_name": f"{part}.m{i}.run",
+                            "evidence_ids": [],
+                        }
+                        for i in (6, 7)
+                    ],
+                    "calls": [
+                        {
+                            "id": f"{part}-call",
+                            "source_definition_id": f"{part}-fn-6",
+                            "source_module": f"{part}.m6",
+                            "target_definition_id": f"{part}-fn-7",
+                            "expression": "run()",
+                            "targets": [f"{part}.m7.run"],
+                            "status": "resolved",
+                            "candidates_truncated": False,
+                            "evidence_ids": [],
+                        }
+                    ],
+                }
+                for part in parts
+            ],
+        },
+        verified=False,
+    )
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        overview = "document.querySelector('.ak-discovery')"
+        edges = f"{overview}?.querySelectorAll('.react-flow__edge')"
+        page.wait(f"{edges}?.length === 8")
+        assert "Partial call coverage" in page.evaluate(f"{overview}.innerText")
+        view = page.evaluate(PROBE)
+        assert view["fitsWhole"] and view["startsInside"] and view["smallest"] >= READABLE_PX, view
+        assert view["cards"] == 12 and view["frames"] == 4 and not view["overlaps"], view
+        endpoints = """[...document.querySelectorAll('.react-flow__edge path[data-source]')]
+            .map(p => [p.dataset.source, p.dataset.target])"""
+        imports = page.evaluate(endpoints)
+        for part in parts:
+            target = f'module@["{part}","{part}.m9"]'
+            sources = {source for source, dest in imports if dest == target}
+            assert len(sources) == 2
+            assert sources <= {f'module@["{part}","{part}.m{i}"]' for i in range(5)}
+        page.evaluate(f"{edges}[0].dispatchEvent(new MouseEvent('click', {{bubbles:true}}))")
+        page.wait("document.querySelector('.ak-link-preview')?.innerText.includes('import')")
+        page.evaluate("document.querySelector('.ak-link-preview [data-relation-id]').click()")
+        page.wait("document.querySelector('.ak-focus-card') !== null")
+        assert (
+            page.evaluate("document.querySelector('[aria-label=\"Focus file\"]').value")
+            == (imports[0][0])
+        )
+        page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
+        page.wait(f"{edges}?.length === 8")
+        page.facet("calls")
+        page.wait(f"{edges}?.length === 4")
+        assert sorted(page.evaluate(endpoints)) == sorted(
+            [f'module@["{part}","{part}.m6"]', f'module@["{part}","{part}.m7"]'] for part in parts
+        )
+        page.evaluate(f"{overview}.querySelector('.ak-wb-card-button').click()")
+        page.wait("document.querySelector('.ak-focus-card') !== null")
+        page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
+        page.wait(f"{edges}?.length === 4")
+        page.evaluate(f"{overview}.querySelector('input').focus()")
+        page.send("Input.insertText", text="backend31.py")
+        page.wait(f"{overview}.querySelectorAll('li button').length === 1")
+        page.evaluate(f"{overview}.querySelector('li button').click()")
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('backend31.py')")
+        page.show_module_cards()
+        assert page.evaluate(f"{overview} === null")
 
 
 PROBE = """(() => {

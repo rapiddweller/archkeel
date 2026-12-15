@@ -29,6 +29,24 @@ Local links appear before links outside the scope. Choose **None** to see
 a section of the selected folder without links. **Cards** lists all files
 on the loaded page, including files with no connections.
 
+In a large Discovery system, **Diagram** samples linked modules in each observed
+part. The counters show how much of the loaded graph you see. Open a card for
+its neighbourhood. A part is not a component. An isolated card does not prove
+that the module has no dependencies.
+
+Without component owners, **Atlas → Currents** shows recorded local import
+sites. Follow a card from importer to imported module. The inspector lists
+all recorded neighbours, including any import within the same module.
+**Skyline** and **Strata** use distinct import targets on a square-root scale
+when no physical line counts exist. Targets can include external dependencies.
+They do not count import sites. Check the unit and the lower-bound mark `≥`.
+
+For the same Discovery snapshot, page MCP `map(parent="system", view="components")`
+until `next_cursor` is null. Compare `import_targets` on modules. For Currents,
+use `import_site` edges with `resolution="local"` and two module endpoints.
+Use `relations(aggregate=...)`, `evidence(relation=...)` and `source(reference=...)`
+to check the recorded location. A same-module pair has no line between cards.
+
 A layer frame follows the contract. A directory frame follows the recorded path.
 Language marks summarize the recorded modules, including those in child components.
 

@@ -253,7 +253,7 @@ class EngineeringPages:
         """Serve the Atlas operation from the same measurements used for review."""
         with self._lock:
             atlas = self._projection(db, coverage)
-        return atlas.reply(published)
+        return atlas.reply(db, published)
 
     def _ranking(
         self, db: sqlite3.Connection, coverage: Row, selection: _Selection, verified: bool

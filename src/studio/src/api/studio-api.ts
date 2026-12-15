@@ -70,6 +70,7 @@ export interface AtlasModule {
 export interface AtlasData {
   components: AtlasComponent[];
   modules: AtlasModule[];
+  module_imports?: { source: string; target: string; count: number }[] | null;
   currents: { source: string; target: string; count: number; covered: number; undecided: number }[];
   partial_scope: boolean; capped_evidence: boolean;
   total_violations: number | null; total_gaps: number | null; total_window_violations: number | null;
@@ -91,6 +92,9 @@ function isAtlas(data: unknown, snapshot: string): data is AtlasData {
       (m.import_targets === undefined || isAtlasMetric(m.import_targets)) &&
       isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
       m.window_lines.every(isCount) && m.window_lines.length === m.window_violations) &&
+    (data.module_imports == null || (Array.isArray(data.module_imports) &&
+      data.module_imports.every(r => isRecord(r) && typeof r.source === "string" &&
+        typeof r.target === "string" && isCount(r.count) && r.count > 0))) &&
     Array.isArray(data.currents) && data.currents.every(r => isRecord(r) &&
       typeof r.source === "string" && typeof r.target === "string" && isCount(r.count) &&
       isCount(r.covered) && isCount(r.undecided));
@@ -102,6 +106,13 @@ export async function fetchAtlas(snapshot: string): Promise<AtlasData> {
   const ids = new Set(data.components.map(c => c.id));
   if (data.currents.some(r => !ids.has(r.source) || !ids.has(r.target) || !r.count)) {
     throw new Error("Invalid Atlas route.");
+  }
+  if (data.module_imports) {
+    const modules = new Set(data.modules.map(m => m.id));
+    if (modules.size !== data.modules.length ||
+        data.module_imports.some(r => !modules.has(r.source) || !modules.has(r.target))) {
+      throw new Error("Invalid module import endpoint.");
+    }
   }
   return data;
 }

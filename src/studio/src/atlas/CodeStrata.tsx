@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { AtlasData, AtlasModule } from "../api/studio-api.js";
-import type { Group } from "./chart.js";
+import type { Group, TowerScale } from "./chart.js";
 
 interface Props {
   data: AtlasData;
   owners: Group[];
+  scale: TowerScale;
   selected?: AtlasModule;
   select(file: AtlasModule): void;
   labels: boolean;
@@ -59,8 +60,7 @@ function layout(owners: Group[], data: AtlasData) {
     const to = ports.get(route.target);
     return from && to && from.deck !== to.deck ? [{ from, to, route }] : [];
   });
-  const peak = data.modules.reduce((max, file) => Math.max(max, file.physical_lines ?? 0), 1);
-  return { decks, routes, peak, structural, halfWidth };
+  return { decks, routes, structural, halfWidth };
 }
 
 function polygon(points: Point[]) {
@@ -74,7 +74,7 @@ const initial = { angle: .31, tilt: .31, zoom: 1, x: 0, y: 0 };
 const labelWidth = (w: number, labels: boolean) => labels && w > 580 ? Math.min(174, w * .2) : 0;
 
 function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, view: typeof initial,
-  { labels, attention, selected, data }: Props) {
+  { labels, attention, selected, data, scale: heights }: Props) {
   const { canvas } = ctx;
   const style = getComputedStyle(canvas);
   const token = (name: string) => style.getPropertyValue(`--${name}`).trim();
@@ -82,7 +82,7 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   const teal = token("pass"), copper = token("accent"), line = token("line-strong");
   const fail = token("fail"), gap = token("unknown");
   const { clientWidth: w, clientHeight: h } = canvas;
-  const { decks, peak, routes, halfWidth } = model;
+  const { decks, routes, halfWidth } = model;
   const rail = labelWidth(w, labels);
   const spacing = halfWidth > 400 ? 186 : 224;
   const span = (decks.length - 1) * spacing;
@@ -152,7 +152,8 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
     const order = (p: Point) => p.x * Math.sign(sin) + p.y * Math.sign(cos);
     for (const tower of [...towers].sort((a, b) => order(a) - order(b))) {
       const { file, radius } = tower;
-      const top = 72 * (file.physical_lines ?? 0) / peak;
+      const value = heights.value(file);
+      const top = 72 * heights.height(file);
       const base = corners(tower, radius, radius);
       const roof = corners(tower, radius, radius, top);
       const hasWindow = data.total_violations !== null && file.window_violations > 0;
@@ -171,13 +172,16 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
         fill(side, color, alpha * (i % 2 ? .29 : .56));
         stroke(side, color, .8, alpha * .84);
       }
-      if (file.physical_lines !== null) {
+      if (value != null) {
         fill(path, surface, alpha);
         fill(path, hasGap ? gap : color, alpha * (hasWindow || hasGap ? 1 : .82));
       } else if (hasWindow && hasGap) fill(path, gap, .48);
+      const lower = heights.lowerBound(file);
+      if (lower) ctx.setLineDash([3, 2]);
       if (hasWindow || hasGap) stroke(path, color, 1.5, 1);
-      else stroke(path, file.physical_lines === null ? line : ink, .8, alpha * .65);
+      else stroke(path, value == null ? line : ink, .8, alpha * .65);
       if (!dim && file === selected) stroke(outline, copper, 2.5, 1);
+      if (lower) ctx.setLineDash([]);
       if (!dim) hits.push({ path: outline, file });
     }
     const anchor = rim.reduce((a, b) => a.x < b.x ? a : b);

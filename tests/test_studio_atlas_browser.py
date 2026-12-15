@@ -216,7 +216,9 @@ groups => groups.every((group, i) => {
                     assert canvas.screenshot() == original
                 assert not errors
                 assert sum("/api/v1/atlas" in url for url in requests) == 1
-                page.get_by_text("← Back to Explore").click()
+                page.get_by_text("Inspect in Explore →").click()
+                page.locator("#selection-details").get_by_text("m1", exact=True).first.wait_for()
+                assert any("/api/v1/search?" in url and "id=" in url for url in requests)
                 reply = query(snapshot, tmp_path, "atlas", {})
                 name = "interfaces-python-extension"
                 reply["components"][0]["label"] = name
@@ -229,7 +231,11 @@ groups => groups.every((group, i) => {
                     return box.left >= svg.left && box.right <= svg.right;
                 }""")
                 page.get_by_text("← Back to Explore").click()
-                for invalid in ({"snapshot": "other"}, {"modules": [{"id": "broken"}]}):
+                for invalid in (
+                    {"snapshot": "other"},
+                    {"modules": [{"id": "broken"}]},
+                    {"module_imports": [{"source": "missing", "target": "other", "count": 1}]},
+                ):
                     page.route(
                         "**/api/v1/atlas*",
                         lambda route, *, body=reply | invalid: route.fulfill(json=body),

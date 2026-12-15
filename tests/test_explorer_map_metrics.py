@@ -190,10 +190,52 @@ def test_discovery_atlas_groups_by_part_without_claiming_ownership(tmp_path: Pat
         text = page.evaluate("document.querySelector('.atlas aside').innerText")
         assert "owned module" not in text and "Size unmeasured" in text
         assert "30 import targets" in text
-        assert page.evaluate(
-            "[...document.querySelectorAll('.atlas button')]"
-            ".find(b => b.innerText==='Skyline').disabled"
+        for mode, selector in (("Skyline", "svg"), ("Strata", "canvas")):
+            page.evaluate(
+                "[...document.querySelectorAll('.atlas button')]"
+                f".find(b => b.innerText==='{mode}').click()"
+            )
+            page.wait(f"document.querySelector('.atlas-stage {selector}') !== null")
+            legend = page.evaluate("document.querySelector('.atlas footer').innerText")
+            assert "distinct import targets" in legend and "lower bound" in legend
+            assert "physical lines" not in legend
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_module_currents_keep_internal_sites_out_of_neighbours(tmp_path: Path) -> None:
+    data = _inventory(0, 0, 0)
+    data.update(components=[], documents={}, modules=[], file_sizes={}, observed_only=True)
+    part = data["explorer"][0]
+    part["files"].append({"module": "writer", "path": "writer.py", "id": "W"})
+    part["imports"] = [
+        {
+            "id": f"site{i}",
+            "source_module": "reader",
+            "target_module": target,
+            "resolution": "local",
+            "evidence_ids": [],
+        }
+        for i, target in enumerate(("reader", "writer", "writer"))
+    ]
+    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+        open_studio(page, url)
+        button = "[...document.querySelectorAll('button')].find(b => b.innerText==="
+        page.evaluate(f"{button}'Atlas').click()")
+        page.wait(f"!!{button}'Currents')")
+        page.evaluate(f"{button}'Currents').click()")
+        page.wait(
+            "document.querySelector('.atlas aside')?.innerText.includes('within this module: 1')"
         )
+        links = """document.querySelectorAll('.atlas svg g[role="button"]')"""
+        assert page.evaluate(f"{links}.length") == 1
+        assert (
+            page.evaluate(f"{links}[0].getAttribute('aria-label')") == "writer.py · 2 import sites"
+        )
+        page.evaluate(f"{links}[0].dispatchEvent(new MouseEvent('click', {{bubbles:true}}))")
+        page.wait("document.querySelector('.atlas aside code')?.innerText === 'writer.py'")
+        page.evaluate(f"{button}'Fingerprint').click()")
+        page.wait("document.querySelector('.fingerprint') !== null")
+        assert page.evaluate("document.querySelector('.atlas aside code').innerText") == "writer.py"
 
 
 def test_atlas_layers_keep_module_and_component_units(tmp_path: Path) -> None:

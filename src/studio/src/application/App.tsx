@@ -19,7 +19,7 @@ import { useStory } from "../story/use-story.js";
 import type { InterfaceAccessScope, StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { ExploreControls, ExportButton, LiveRefreshButton, StudioBrand, StudioStart, ThemeButton } from "./StudioControls.js";
+import { ExploreControls, ExportButton, InspectModule, LiveRefreshButton, StudioBrand, StudioStart, ThemeButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
@@ -368,7 +368,9 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     </header>
     <RevisionNotice draft={contractDraft} reload={onReloadContract} />
     <main className="studio-main" hidden={storyActive}>
-      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} close={() => setAtlas(false)} /> : <>
+      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} close={() => setAtlas(false)}
+        selectedId={selection?.id} explore={id => <InspectModule key={id} id={id} workspace={workspace}
+          onInspect={() => { setAtlas(false); setDetail(null); onTab("inspector"); setShowInspector(true); }} />} /> : <>
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
         onSelectVerification={openVerification} measurementsOpen={measurementsOpen}
