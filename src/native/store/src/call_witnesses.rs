@@ -17,8 +17,8 @@ use crate::validate::Envelope;
 type Index<'a, D> = HashMap<&'a FactId, &'a D>;
 
 pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
-    legacy_calls(facts)?;
-    compiler_calls(facts)?;
+    let legacy = legacy_calls(facts)?;
+    compiler_calls(facts, &legacy)?;
     let mut written = facts
         .sections
         .iter()
@@ -35,12 +35,6 @@ pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String
     if written.peek().is_none() {
         return Ok(());
     }
-    let legacy: HashSet<_> = facts
-        .direct_calls
-        .iter()
-        .flatten()
-        .map(|link| &link.0)
-        .collect();
     let symbols: HashSet<_> = facts
         .sections
         .iter()
@@ -48,11 +42,10 @@ pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String
         .flatten()
         .map(|row| row.fact_id())
         .collect();
-    let modules: HashSet<_> = facts.files.iter().map(|file| &file.module).collect();
     for (row, target) in written {
         if legacy.contains(row.fact_id())
             || !symbols.contains(&target.definition_id)
-            || !modules.contains(&target.source_root)
+            || !envelope.files.contains_key(target.source_root.as_str())
             || !envelope
                 .evidence
                 .contains_key(target.expression_evidence_id.as_str())
@@ -64,7 +57,7 @@ pub(crate) fn check(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String
     Ok(())
 }
 
-fn compiler_calls(facts: &Facts) -> Result<(), String> {
+fn compiler_calls(facts: &Facts, legacy: &HashSet<&FactId>) -> Result<(), String> {
     let mut links = facts
         .sections
         .iter()
@@ -90,12 +83,6 @@ fn compiler_calls(facts: &Facts) -> Result<(), String> {
             SymbolFact::Function(data) | SymbolFact::Method(data) => Some((row.fact_id(), data)),
             _ => None,
         })
-        .collect();
-    let legacy: HashSet<_> = facts
-        .direct_calls
-        .iter()
-        .flatten()
-        .map(|link| &link.0)
         .collect();
     for (row, target) in links {
         let CallFact::Calls(call) = row.payload() else {
@@ -124,13 +111,15 @@ fn compiler_calls(facts: &Facts) -> Result<(), String> {
     Ok(())
 }
 
-fn legacy_calls(facts: &Facts) -> Result<(), String> {
-    let Some(witnesses) = &facts.direct_calls else {
-        return Ok(());
+fn legacy_calls(facts: &Facts) -> Result<HashSet<&FactId>, String> {
+    let mut seen = HashSet::new();
+    let Some(witnesses) = facts
+        .direct_calls
+        .as_ref()
+        .filter(|links| !links.is_empty())
+    else {
+        return Ok(seen);
     };
-    if Vec::is_empty(witnesses) {
-        return Ok(());
-    }
     let (mut calls, mut functions, mut imports) = (HashMap::new(), HashMap::new(), HashMap::new());
     for section in &facts.sections {
         match section {
@@ -146,7 +135,6 @@ fn legacy_calls(facts: &Facts) -> Result<(), String> {
             _ => {}
         }
     }
-    let mut seen = HashSet::new();
     let local: HashMap<_, _> = facts
         .imports
         .iter()
@@ -160,7 +148,7 @@ fn legacy_calls(facts: &Facts) -> Result<(), String> {
     if witnesses.iter().all(|link| {
         seen.insert(&link.0) && call_link(link, (&calls, &functions, &imports, &local)).is_some()
     }) {
-        Ok(())
+        Ok(seen)
     } else {
         Err("invalid direct-call witness".to_owned())
     }

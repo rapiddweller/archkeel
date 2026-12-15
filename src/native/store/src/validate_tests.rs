@@ -119,7 +119,16 @@ fn replay_and_typed_ingestion_refuse_conflicting_selector_capabilities_in_either
 #[test]
 fn a_changed_reply_fails_with_the_message_of_the_python_check() {
     type Change = fn(&mut Value);
-    let cases: [(&str, Change); 11] = [
+    let cases: [(&str, Change); 13] = [
+        ("duplicate module identity", |v| {
+            let files = &mut v["facts"]["files"];
+            files[1]["module"] = files[0]["module"].clone();
+        }),
+        ("duplicate module path", |v| {
+            let files = &mut v["facts"]["files"];
+            files[1]["rel_path"] = files[0]["rel_path"].clone();
+            files[1]["evidence_id"] = files[0]["evidence_id"].clone();
+        }),
         ("duplicate evidence id", |v| {
             v["facts"]["evidence"][0]["id"] = json!("");
             v["facts"]["evidence"][1]["id"] = json!("");
@@ -353,6 +362,14 @@ fn an_owned_file_needs_a_selected_input_even_when_coverage_lists_it() {
         role: Role::Selected,
     });
     assert!(crate::ingest_typed(typed.clone()).is_ok());
+
+    let mut conflicting = typed.clone();
+    let files = &mut conflicting.facts.owned_files;
+    files.push(files[0].clone());
+    assert_eq!(
+        crate::ingest_typed(conflicting).err().as_deref(),
+        Some("the owned file src/data/part.ts has no unique owner")
+    );
 
     typed.facts.inputs.last_mut().expect("part").role = Role::Resolution;
     let expected = "an owned file needs a selected input";
