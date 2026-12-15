@@ -24,6 +24,7 @@ use parse_files::parse_unshadowed;
 use std::collections::{HashMap, HashSet};
 #[path = "hazards_annotation_forms.rs"]
 mod annotation_forms;
+mod attribute_writer;
 pub(crate) mod binders;
 pub(crate) mod bound;
 pub(crate) mod bound_kind;

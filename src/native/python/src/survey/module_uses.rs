@@ -311,7 +311,7 @@ fn overload_write(expr: &Expr) -> Option<&str> {
         {
             plain_name(&attr.value)
         }
-        Expr::Call(call) if super::class_writes::writer(&call.func) => {
+        Expr::Call(call) if super::attribute_writer::writer(&call.func) => {
             let [receiver, name, ..] = call.arguments.args.as_ref() else {
                 return None;
             };

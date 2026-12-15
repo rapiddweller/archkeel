@@ -5,8 +5,9 @@
 //! Possible receiver identities only veto a proof. A shared spelling never grants one.
 
 use super::aliases::Receivers;
-use super::{aliases, ClassWrites, Expr, HashMap, ImportFact, Record, Stmt, RUNNERS, WRITERS};
+use super::{aliases, ClassWrites, Expr, HashMap, ImportFact, Record, Stmt, RUNNERS};
 use crate::module::Module;
+use crate::survey::attribute_writer::WRITERS;
 use crate::survey::{binders::Binders, guard::Guard};
 
 use ruff_python_ast::visitor::{self, Visitor};

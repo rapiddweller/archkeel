@@ -1,5 +1,9 @@
 # AD-4011 Separate written Python access from owner stability
 
+The syntax of an attribute writer belongs to the Python survey. Module
+uses and class writes both read it. Module uses must not depend on class
+analysis, which itself reads namespace aliases from import statements.
+
 The Python member index used the stability of a method as the only evidence
 for a written access (#2786). Storing `Session.internal_reset` on another
 class hid the original read. Passing an `Order` instance to `save` hid

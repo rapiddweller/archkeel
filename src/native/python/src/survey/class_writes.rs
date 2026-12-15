@@ -13,6 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::attribute_writer::writer;
 use super::binders::Binders;
 use super::namespace::{namespace, read_of_namespace};
 use crate::module::Module;
@@ -26,9 +27,6 @@ use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
 use ruff_text_size::Ranged;
-
-/// The functions that write an attribute by a name in an argument.
-pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
 
 /// The attribute names that the files store, or every name.
 #[derive(Default)]
@@ -444,15 +442,6 @@ impl Walk<'_> {
             }
             None => self.writes.any = true,
         }
-    }
-}
-
-/// True for `setattr`, `delattr` or an attribute `__setattr__` or `__delattr__`.
-pub(super) fn writer(expr: &Expr) -> bool {
-    match expr {
-        Expr::Name(name) => WRITERS[..2].contains(&Name::as_str(&name.id)),
-        Expr::Attribute(node) => WRITERS.contains(&Identifier::as_str(&node.attr)),
-        _ => false,
     }
 }
 

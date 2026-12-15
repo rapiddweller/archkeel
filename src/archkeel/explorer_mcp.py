@@ -8,12 +8,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import sys
 from collections.abc import Callable
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, TypeVar
+from typing import TYPE_CHECKING, Annotated, Protocol, TypeVar
 
 from .cli.core_binary import installed_version, locate_core
 from .cli.core_binding import ProjectRoot
@@ -46,8 +45,12 @@ from .explorer_stories import story_template as template
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
-    from fastmcp.tools import ToolResult
-    from mcp_types import CallToolRequestParams as Request
+
+    class _NamedTool(Protocol):
+        @property
+        def name(self) -> str: ...
+
+    Request = TypeVar("Request", bound=_NamedTool)
 
 
 def _query_tools(server: FastMCP, session: Path | _Session, root: Path) -> None:
@@ -403,8 +406,7 @@ def main() -> None:
             try:
                 active = _target_session(root, lease)
             except TargetRefused as error:
-                print(json.dumps({"issues": error.issues}), file=sys.stderr)
-                raise SystemExit(2) from error
+                parser.exit(2, json.dumps({"issues": error.issues}) + "\n")
             fingerprint = None
         elif session.snapshot is not None:
             path = session.snapshot.resolve(strict=True)
@@ -422,8 +424,7 @@ def main() -> None:
                     background=True,
                 )
             except (CoreError, OSError, ValueError) as error:
-                print(json.dumps({"error": str(error)}), file=sys.stderr)
-                raise SystemExit(2) from error
+                parser.exit(2, json.dumps({"error": str(error)}) + "\n")
         if active is not None and (session.target or session.snapshot is not None):
             lease.enter_context(open_snapshot(active.current()[0]))
             query(active.current()[0], root, "overview", {"limit": 1})
@@ -467,8 +468,8 @@ def main() -> None:
                 return await call_next(context)
 
             async def on_call_tool(
-                self, context: MiddlewareContext[Request], call_next: CallNext[Request, ToolResult]
-            ) -> ToolResult:
+                self, context: MiddlewareContext[Request], call_next: CallNext[Request, Result]
+            ) -> Result:
                 if active is not None and context.message.name != session_info.__name__:
                     if reason := active.unavailable():
                         from fastmcp.exceptions import ToolError

@@ -8,6 +8,8 @@ live scan in one session worker. Use the same Explorer preparation and
 lease rules for startup and rescan (AD-1020, AD-3436, AD-3999).
 
 `session_info` reports `scan_state`: `pending`, `failed` or `ready`.
+The middleware reads only the tool name. FastMCP owns the concrete request
+type. The shell does not depend on its transport package.
 Only `ready` exposes a snapshot. The first overview must succeed and the
 rescan recipe must be attached before publication. A tool registration
 does not prove readiness. Do not serve an older snapshot, an empty page

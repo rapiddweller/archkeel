@@ -321,7 +321,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
             Expr::Call(call) => {
                 let aliased = matches!(&*call.func, Expr::Name(n)
                     if self.writer_aliases.is_some_and(|aliases| aliases.contains(n.id.as_str())));
-                if aliased || crate::survey::class_writes::writer(&call.func) {
+                if aliased || crate::survey::attribute_writer::writer(&call.func) {
                     self.record_writer_call(call);
                 }
                 if matches!(&*call.func, Expr::Attribute(_)) {
