@@ -244,7 +244,8 @@ def _verdict_tools(
 
     def proposals() -> Row:
         """Read `archkeel init` suggestions as in GET /api/v1/proposals.
-        A snapshot match proves neither authorization nor authentic measurement."""
+        An identity match only means the proposal belongs to this snapshot.
+        It proves neither authorization nor authentic measurement."""
         return page("proposals")
 
     def relationship_review(
