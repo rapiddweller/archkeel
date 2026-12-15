@@ -17,7 +17,7 @@ from .explorer_compare import store_definition_digests
 from .explorer_elements import store_elements, store_symbols
 from .explorer_engineering import read_engineering_review
 from .explorer_files import store_files
-from .explorer_filters import number_arg, text_arg
+from .explorer_filters import bool_arg, number_arg, text_arg
 from .explorer_finding import dict_list, is_sha256_text
 from .explorer_hierarchy import ElementStatus, read_element_status
 from .explorer_map import (
@@ -276,7 +276,7 @@ def query(
                     projections.verification(db)[0]
                     if artifact["kind"] is ArtifactKind.VERIFICATION
                     else None,
-                    hide_tests="hide_tests" in args and number_arg(args, "hide_tests", 1, 1) == 1,
+                    hide_tests=bool_arg(args, "hide_tests"),
                 ),
             }
         if op is _Operation.RELATIONSHIP_REVIEW:

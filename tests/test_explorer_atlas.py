@@ -205,7 +205,7 @@ def test_atlas_preserves_a_dart_package_named_test(tmp_path: Path) -> None:
         }
     ]
     snapshot = publish(tmp_path, data, verified=False)
-    visible = query(snapshot, tmp_path, "atlas", {"hide_tests": 1})
+    visible = query(snapshot, tmp_path, "atlas", {"hide_tests": True})
     assert [m["path"] for m in visible["modules"]] == ["packages/test/lib/a.dart"]
 
 

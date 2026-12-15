@@ -289,7 +289,6 @@ export function CodeStrata(props: Props) {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    const camera = view.current;
     let hits: Hit[] = [];
     function at(event: MouseEvent) {
       return hits.find(({ path }) => ctx?.isPointInPath(path,
@@ -310,15 +309,16 @@ export function CodeStrata(props: Props) {
         canvas.height = height;
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const camera = view.current;
       const scene = draw(ctx, model, camera, props);
       const center = scene.center;
       const changed = previous.current !== props.selected;
       previous.current = props.selected;
       if (changed && center && (center.x < 12 || center.y < 12 ||
           center.x > canvas.clientWidth - 12 || center.y > canvas.clientHeight - 12)) {
-        camera.x += canvas.clientWidth / 2 - center.x;
-        camera.y += canvas.clientHeight / 2 - center.y;
-        hits = draw(ctx, model, camera, props).hits.reverse();
+        view.current = { ...camera, x: camera.x + canvas.clientWidth / 2 - center.x,
+          y: camera.y + canvas.clientHeight / 2 - center.y };
+        hits = draw(ctx, model, view.current, props).hits.reverse();
       } else hits = scene.hits.reverse();
     };
     const schedule = () => {
@@ -334,7 +334,7 @@ export function CodeStrata(props: Props) {
     canvas.onpointerdown = event => {
       if (!event.isPrimary || event.button !== 0) return;
       canvas.setPointerCapture(event.pointerId);
-      drag = { start: { x: event.clientX, y: event.clientY }, view: { ...camera }, pan: event.shiftKey, moved: false };
+      drag = { start: { x: event.clientX, y: event.clientY }, view: view.current, pan: event.shiftKey, moved: false };
     };
     canvas.onpointermove = event => {
       if (!event.isPrimary) return;
@@ -343,13 +343,9 @@ export function CodeStrata(props: Props) {
       const dx = event.clientX - drag.start.x, dy = event.clientY - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
       drag.moved = true;
-      if (drag.pan) {
-        camera.x = drag.view.x + dx;
-        camera.y = drag.view.y + dy;
-      } else {
-        camera.angle = drag.view.angle + dx * .008;
-        camera.tilt = Math.min(1.35, Math.max(.17, drag.view.tilt + dy * .006));
-      }
+      view.current = drag.pan ? { ...drag.view, x: drag.view.x + dx, y: drag.view.y + dy } :
+        { ...drag.view, angle: drag.view.angle + dx * .008,
+          tilt: Math.min(1.35, Math.max(.17, drag.view.tilt + dy * .006)) };
       schedule();
     };
     canvas.onpointerup = event => {
@@ -368,12 +364,13 @@ export function CodeStrata(props: Props) {
     canvas.addEventListener("dblclick", focus);
     canvas.onwheel = event => {
       event.preventDefault();
+      const camera = view.current;
       const zoom = Math.max(.45, Math.min(8, camera.zoom * Math.exp(-event.deltaY * .0015)));
       const factor = zoom / camera.zoom;
       const center = (canvas.clientWidth + labelWidth(canvas.clientWidth, props.labels && !props.district)) / 2;
-      camera.x += (event.offsetX - center - camera.x) * (1 - factor);
-      camera.y += (event.offsetY - canvas.clientHeight / 2 - camera.y) * (1 - factor);
-      camera.zoom = zoom;
+      view.current = { ...camera, zoom,
+        x: camera.x + (event.offsetX - center - camera.x) * (1 - factor),
+        y: camera.y + (event.offsetY - canvas.clientHeight / 2 - camera.y) * (1 - factor) };
       schedule();
     };
     return () => {

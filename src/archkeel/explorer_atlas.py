@@ -18,7 +18,7 @@ from .explorer_map_nodes import Metric, StructuralKind
 from .explorer_records import ImportResolution, partial_scope, record_key
 from .explorer_relation_publish import RelationKind
 from .explorer_source import Row
-from .source_paths import matches_test_path
+from .source_paths import discovery_test_path
 
 
 class _Component(TypedDict):
@@ -190,19 +190,9 @@ class AtlasProjection:
         if hide_tests:
             if imports is None or published is not None:
                 raise ValueError("Test path filtering requires a Discovery module graph")
-            hidden = set()
-            for module in reply["modules"]:
-                path = PurePosixPath(module["path"])
-                # A Dart package can itself be named test. Only inspect its library subtree.
-                if path.suffix == ".dart" and "lib" in path.parts:
-                    path = PurePosixPath(*path.parts[path.parts.index("lib") :])
-                if (
-                    matches_test_path(path)
-                    or path.name.endswith(("_test.dart", "_test.rs", "_tests.rs"))
-                    or path.name in {"conftest.py", "tests.rs"}
-                    or path.stem.endswith((".test", ".spec"))
-                ):
-                    hidden.add(module["id"])
+            hidden = {
+                m["id"] for m in reply["modules"] if discovery_test_path(PurePosixPath(m["path"]))
+            }
             reply["hidden_test_paths"] = len(hidden)
             reply["modules"] = [m for m in reply["modules"] if m["id"] not in hidden]
             imports = [

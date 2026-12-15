@@ -5,9 +5,12 @@
 
 from fnmatch import fnmatchcase
 from functools import cache
-from pathlib import PurePath
+from pathlib import PurePath, PurePosixPath
 
 from .cli.core_schema import schema_file
+
+_DART_LIBRARY = "lib"
+_TEST_NAMES = frozenset({"conftest.py", "tests.rs"})
 
 
 @cache
@@ -24,4 +27,17 @@ def matches_test_path(relative: PurePath) -> bool:
     folders, patterns = _test_patterns()
     return not folders.isdisjoint(relative.parts[:-1]) or any(
         fnmatchcase(relative.name, pattern) for pattern in patterns
+    )
+
+
+def discovery_test_path(path: PurePosixPath) -> bool:
+    """Apply display conventions without changing a language's scan scope."""
+    # A Dart package can itself be named test. Only inspect its library subtree.
+    if path.match("*.dart") and _DART_LIBRARY in path.parts:
+        path = PurePosixPath(*path.parts[path.parts.index(_DART_LIBRARY) :])
+    return (
+        matches_test_path(path)
+        or path.name.endswith(("_test.dart", "_test.rs", "_tests.rs"))
+        or path.name in _TEST_NAMES
+        or path.stem.endswith((".test", ".spec"))
     )

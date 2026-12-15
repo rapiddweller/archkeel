@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import explorer_map_relations as map_rel
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_filters import number_arg, text_arg
+from .explorer_filters import bool_arg, number_arg, text_arg
 from .explorer_finding import present_finding, str_list
 from .explorer_ownership import component_catalog
 from .explorer_pages import cursor_scope, parse_cursor
@@ -366,17 +366,6 @@ def _review_scope_data(
     return base, classified, comp_ids_by_name
 
 
-def _bool_arg(args: Row, name: str) -> bool:
-    raw = args.get(name, False)
-    if isinstance(raw, bool):
-        return raw
-    if isinstance(raw, str) and raw.strip().lower() in {"true", "1", "yes"}:
-        return True
-    if isinstance(raw, str) and raw.strip().lower() in {"", "false", "0", "no"}:
-        return False
-    raise ValueError(f"invalid {name}: expected boolean")
-
-
 def _selector(args: Row, role: str) -> str:
     value = text_arg(args, role, "")
     prefix = "component:"
@@ -402,7 +391,7 @@ def _relationship_review(
         direction = _Direction(raw_direction) if raw_direction else None
     except ValueError:
         raise ValueError("invalid direction: expected '', 'both', 'in', or 'out'") from None
-    scope_only, cursor = _bool_arg(args, "scope_only"), text_arg(args, "cursor", "")
+    scope_only, cursor = bool_arg(args, "scope_only"), text_arg(args, "cursor", "")
     interface_operation = text_arg(args, "interface_operation", "")
     if interface_operation and (
         not provider
@@ -410,8 +399,8 @@ def _relationship_review(
     ):
         raise ValueError("interface_operation requires provider and interface.operation")
     limit = number_arg(args, "limit", 50, 200)
-    compact = _bool_arg(args, "compact")
-    imports_only = _bool_arg(args, "imports_only")
+    compact = bool_arg(args, "compact")
+    imports_only = bool_arg(args, "imports_only")
     selection = _ReviewScope(
         consumer,
         provider,

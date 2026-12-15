@@ -230,18 +230,8 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
             {!spatial && layer && <option disabled>{layer}</option>}
             {metrics.map(metric => <option key={metric} disabled={!available.has(metric)}>{metric}</option>)}
           </select></label>}
-          {!currents && (spatial || !layer) && <label title="Display only. Leave empty to reset.">
-            Color limit <input type="number" min="1" step="1" key={`${height}:${scale.threshold}`}
-              defaultValue={scale.threshold} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
-              onBlur={e => {
-                const input = e.currentTarget;
-                const value = input.valueAsNumber;
-                if (!input.value || (Number.isSafeInteger(value) && value > 0 && value !== scale.threshold)) {
-                  change({ ...view, limits: { ...view.limits, [height]: input.value ? value : undefined } });
-                }
-                input.value = String(scale.threshold);
-              }} />
-          </label>}
+          {!currents && (spatial || !layer) && <ColorLimit key={`${height}:${scale.threshold}`}
+            threshold={scale.threshold} apply={value => change({ ...view, limits: { ...view.limits, [height]: value } })} />}
           {spatial ? <button onClick={() => setReset(reset + 1)}>Reset view</button> : !currents && <>
             {mode === "Fingerprint" && <button aria-pressed={labels} onClick={() => setLabels(!labels)}>Labels</button>}
             {layers.filter(name => name === "Coupling" ? coupling : name === "API surface" ? surface : verified)
@@ -378,6 +368,20 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
       </aside>}
     </div>
   </>;
+}
+
+function ColorLimit({ threshold, apply }: { threshold: number; apply(value?: number): void }) {
+  const [draft, setDraft] = useState(String(threshold));
+  return <label title="Display only. Leave empty to reset.">
+    Color limit <input type="number" min="1" step="1" value={draft} onChange={e => setDraft(e.currentTarget.value)}
+      onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      onBlur={e => {
+        const value = e.currentTarget.valueAsNumber;
+        if (!draft) apply();
+        else if (Number.isSafeInteger(value) && value > 0 && value !== threshold) apply(value);
+        setDraft(String(threshold));
+      }} />
+  </label>;
 }
 
 function ModuleScene({ data, flows, selected, select, children }: {

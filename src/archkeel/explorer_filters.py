@@ -32,6 +32,18 @@ def text_arg(args: Mapping[str, object], name: str, default: str | None = None) 
     return value
 
 
+def bool_arg(args: Mapping[str, object], name: str) -> bool:
+    """Read an optional switch from MCP or its text form from HTTP."""
+    raw = args.get(name, False)
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw.strip().lower() in {"true", "1", "yes"}:
+        return True
+    if isinstance(raw, str) and raw.strip().lower() in {"", "false", "0", "no"}:
+        return False
+    raise ValueError(f"invalid {name}: expected boolean")
+
+
 def number_arg(args: Mapping[str, object], name: str, default: int, maximum: int) -> int:
     """Read an integer from MCP or its ASCII decimal form from HTTP."""
     value = args.get(name, default)
