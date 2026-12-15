@@ -245,7 +245,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const activeViewportKey = designScope
     ? `${mode}:${designScope.owner.id}:${designScope.view}`
     : response ? exploreViewportKey : null;
-  const { viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen } =
+  const { viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen, gapRequest } =
     useVerificationDrawerFocus({
       verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace,
     });
@@ -450,7 +450,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
                 setDetail({ ...detail, access: { provider: provider.replace(/^component:/, ""),
                   consumer: consumer?.replace(/^component:/, "") ?? null, snapshot: response.snapshot, revision: evaluatedRevision } }) : undefined}
               operationEvidence={operations?.detail} />}
-            {target && (workspace.relationshipContext || edge) ? <RelationshipReview review={workspace.review} mode="pair" /> : null}
+            {target && (workspace.relationshipContext || edge) ? <RelationshipReview review={workspace.review} mode="pair"
+              focus={workspace.relationshipContext?.focus} snapshot={response?.snapshot} /> : null}
           </> : null : response ? <Inspector item={selection} edge={edge} bundle={bundle}
               relationshipContext={workspace.relationshipContext} review={workspace.review}
               entity={workspace.entity} artifact={artifact.kind}
@@ -462,29 +463,16 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           changes={<ChangesView draft={contractDraft} snapshot={workspace.verificationSummary?.snapshot} show={target ? showChange : undefined} />} pending={contractDraft.draft.length} />
       </div>
       </>}
-      <VerificationPanel available={verified} verification={workspace.verification}
+      <VerificationPanel gapRequest={gapRequest} available={verified} verification={workspace.verification}
         summary={workspace.verificationSummary} rescanning={rescanning}
         open={verificationOpen} onOpenChange={changeVerificationOpen}
         verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
         onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} onOpen={open}
-        onActivateRelationship={({ consumer, provider, sourceElement, targetElement }) => {
-          workspace.selectRelationship({
-            sourceId: sourceElement ?? (consumer ? `component:${consumer}` : ""),
-            targetId: targetElement ?? (provider ? `component:${provider}` : null),
-            sourceComponentId: sourceElement ?? (consumer ? `component:${consumer}` : null),
-            targetComponentId: targetElement ?? (provider ? `component:${provider}` : null),
-            consumer: consumer ?? "",
-            provider: provider ?? "",
-            scopeId: workspace.scope.at(-1)?.id ?? null,
-          });
+        onActivateRelationship={input => {
+          setDetail(null);
+          workspace.selectRelationship(input);
+          onTab("inspector");
           setShowInspector(true);
-        }}
-        onDependency={(from, to) => {
-          const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
-          if (!found) return false;
-          workspace.selectEdge(found);
-          setShowInspector(true);
-          return true;
         }} />
       <footer className="studio-footer">
         <span className="studio-status-kind">● {kind}</span>

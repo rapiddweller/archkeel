@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchComparison, fetchSearch } from "../api/studio-api.js";
-import type { ReviewLocation } from "../model/review-model.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { selectFindings, shownStatus, type Verification, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
-import type { VerificationState, VerificationSummary } from "../workspace/contracts.js";
+import type { VerificationState, VerificationSummary, Workspace } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { Source } from "../inspector/index.js";
 import { GroupedFindings } from "./GroupedFindings.js";
@@ -83,22 +82,15 @@ export function VerificationPanel({
   onVerdictChange,
   onSelect,
   onOpen,
-  onDependency,
-  onActivateRelationship,
+  onActivateRelationship, gapRequest,
 }: {
   summary: VerificationSummary | null; rescanning: boolean;
   available: boolean; verification: VerificationState;
   open: boolean; onOpenChange(open: boolean): void;
   verdict: VerdictWord | ""; onVerdictChange(verdict: VerdictWord | ""): void;
   onSelect(item: StudioItem): void; onOpen(item: StudioItem): void;
-  onDependency(source: string, target: string): boolean;
-  onActivateRelationship?(input: {
-    consumer: string | null;
-    provider: string | null;
-    sourceElement?: string | null;
-    targetElement?: string | null;
-    location?: ReviewLocation | null;
-  }): void;
+  onActivateRelationship: Workspace["selectRelationship"];
+  gapRequest?: number;
 }) {
   const { head, rows, nextCursor, previous, error, loadMore, retry } = state;
   const [rule, setRule] = useState("");
@@ -108,6 +100,17 @@ export function VerificationPanel({
   const [sourceFinding, setSourceFinding] = useState<VerificationFinding | null>(null);
   const [openGap, setOpenGap] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const gapsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!gapRequest) return;
+    setRule("");
+    setComponent("");
+    const frame = requestAnimationFrame(() => {
+      gapsRef.current?.focus({ preventScroll: true });
+      gapsRef.current?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [gapRequest]);
   const resizeStart = useRef<{ pointerId: number; y: number; height: number } | null>(null);
 
   const shown = (section: keyof typeof SECTIONS) => verdict === "" || (SECTIONS[section] as readonly string[]).includes(verdict);
@@ -313,10 +316,10 @@ export function VerificationPanel({
         </div>
         {lookup ? <p role="alert">{lookup}</p> : null}
         {shown("findings") && verification.findings_count > 0 ? (
-          <GroupedFindings key={JSON.stringify([head?.snapshot, rule, component])} open={open} available={available}
+          <GroupedFindings open={open} available={available}
             snapshot={head?.snapshot ?? null}
             rule={rule} component={component}
-            onActivateFinding={input => onActivateRelationship?.(input)} />
+            onActivateFinding={onActivateRelationship} />
         ) : null}
         <section aria-label="Rules">
           <h3>Rules and their verdicts</h3>
@@ -339,20 +342,9 @@ export function VerificationPanel({
         <section aria-label="Findings" hidden={!shown("findings")}>
           <h3>Proven violations</h3>
           {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map((row, rowIndex) => {
-            const activate = () => {
-              if (onActivateRelationship) {
-                onActivateRelationship({
-                  consumer: row.source_component,
-                  provider: row.target_component,
-                  sourceElement: row.source_element,
-                  targetElement: row.target_element,
-                  location: row.locations[0] ?? null,
-                });
-              } else if (row.source_element && row.target_element) {
-                setLookup(onDependency(row.source_element, row.target_element)
-                  ? null : "This dependency is not drawn in the scope that is open.");
-              }
-            };
+            const activate = () => onActivateRelationship({
+              consumer: row.source_component, provider: row.target_component, finding: row,
+            });
             const findingKey = `${row.id ?? "finding"}:${rowIndex}`;
             return <li key={findingKey} data-rule={row.rule}>
               <details onToggle={event => {
@@ -398,7 +390,7 @@ export function VerificationPanel({
             </li>;
           })}</ul>}
         </section>
-        <section aria-label="Gaps" hidden={!shown("gaps")}>
+        <section ref={gapsRef} tabIndex={-1} aria-label="Gaps" hidden={!shown("gaps")}>
           <h3>Gaps: unmeasured, never a dependency</h3>
           {head?.target_holds && !rule && !component && <details>
             <summary>Unknown import targets · {rows.targetHolds?.length ?? 0} of {head.target_holds.total}</summary>

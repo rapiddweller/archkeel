@@ -387,14 +387,19 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
             " AND EXISTS (SELECT 1 FROM json_each(violation.body,'$.components') WHERE value=?)"
         )
         params = (*params, component)
-    if consumer := _text(args, "consumer", ""):
-        condition += " AND json_extract(violation.body,'$.source_component')=?"
-        params = (*params, consumer)
-    if provider := _text(args, "provider", ""):
-        condition += " AND json_extract(violation.body,'$.target_component')=?"
-        params = (*params, provider)
-    if cause := _text(args, "cause", ""):
-        condition += " AND json_extract(violation.body,'$.cause')=?"
+    # A missing endpoint in one exact group is SQL NULL. In a search it is a wildcard.
+    exact = "match" in args
+    if exact and (_text(args, "match") != "pair_cause" or "group_by" in args):
+        raise ValueError("invalid match: expected pair_cause on individual findings")
+    for key, field in (("consumer", "source_component"), ("provider", "target_component")):
+        column = f"json_extract(violation.body,'$.{field}')"
+        if exact and key not in args:
+            condition += f" AND {column} IS NULL"
+        elif (value := _text(args, key, "")) or exact:
+            condition += f" AND {column}=?"
+            params = (*params, value)
+    if (cause := _text(args, "cause", None if exact else "")) or exact:
+        condition += " AND coalesce(json_extract(violation.body,'$.cause'),'')=?"
         params = (*params, cause)
     return condition, params
 

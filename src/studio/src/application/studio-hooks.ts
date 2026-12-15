@@ -57,18 +57,20 @@ export function useVerificationDrawerFocus(input: {
 }) {
   const { verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace } = input;
   const [viewportRestoreKey, setViewportRestoreKey] = useState(0);
+  const [gapRequest, setGapRequest] = useState(0);
   const [measurementsOpen, setMeasurementsOpen] = useState(false);
   const previousFocusRef = useRef<{ element: HTMLElement; fromMeasurements: boolean } | null>(null);
   const preOpenViewportRef = useRef<{ key: string; vp: { x: number; y: number; zoom: number } } | null>(null);
   const wasOpenRef = useRef(verificationOpen);
 
   const openVerification = useCallback((
-    verdict: VerdictWord | "", trigger: HTMLButtonElement, fromMeasurements = false,
+    verdict: VerdictWord | "", trigger: HTMLButtonElement, fromMeasurements = false, section?: "gaps",
   ) => {
     if (!verificationOpen) {
       previousFocusRef.current = { element: trigger, fromMeasurements };
     }
     if (fromMeasurements) setMeasurementsOpen(false);
+    if (section === "gaps") setGapRequest(n => n + 1);
     setVerificationVerdict(verdict);
     setVerificationOpen(true);
   }, [verificationOpen, setVerificationOpen, setVerificationVerdict]);
@@ -107,5 +109,5 @@ export function useVerificationDrawerFocus(input: {
     }
   }, [verificationOpen, activeViewportKey, workspace]);
 
-  return { viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen };
+  return { gapRequest, viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen };
 }

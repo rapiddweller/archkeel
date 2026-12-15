@@ -11,12 +11,13 @@ import {
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
 export { loadTheme, saveTheme } from "./context-persistence.js";
+export { componentKeyOf } from "./relationship-context.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useMapContents, useNeighborFocus } from "./map-scope.js";
 import {
   designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
-  relationshipContextFromBundle, relationshipContextFromEdge,
+  relationshipContextFromBundle, relationshipContextFromEdge, relationshipContextFromPair,
 } from "./relationship-context.js";
 import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
@@ -297,7 +298,6 @@ export function useWorkspace({
     designTree, edge, interfaceId, kind, mode, persisted, scope, selection, status, target, view,
   ]);
 
-  // Keep selected edge synchronized with the active `relationshipContext` across facet and mode switches (A1).
   useEffect(() => {
     if (!relationshipContext || status === "loading") return;
     const items = knownItemsMap(activeTree, response);
@@ -322,7 +322,7 @@ export function useWorkspace({
       mode, view, facet: chosenFacet, neighborFocus, targetId: target.id,
       selectionId: selection?.id ?? null, interfaceId,
       edgeRef: edge ? { id: edge.id, source: edge.source, target: edge.target, kind: edge.kind } : null,
-      relationshipContext,
+      relationshipContext: relationshipContext && { ...relationshipContext, focus: undefined },
     });
   }, [chosenFacet, edge, interfaceId, mode, neighborFocus, projectKey, relationshipContext, selection, status, target.id, view]);
 
@@ -479,19 +479,18 @@ export function useWorkspace({
         return choose(state, null, { bundle, relationshipContext: context });
       });
     },
-    selectRelationship(context) {
+    selectRelationship({ consumer, provider, finding }) {
+      const snapshot = verification.head?.snapshot;
       setState(state => {
-        if (!context) return choose(state, null);
+        if (finding && (!snapshot || snapshot !== state.response?.snapshot)) return state;
         const items = knownItemsMap(activeTree, state.response);
-        const matched = state.response
-          ? findMatchingMapEdge(state.response.edges, context, items, design.scope?.contracts)
-          : null;
-        return choose(state, null, { edge: matched, relationshipContext: context });
+        const context = relationshipContextFromPair(consumer ?? "", provider ?? "", items, design.scope?.contracts,
+          finding?.source_element, finding?.target_element, state.target.id);
+        const focus = finding && snapshot ? { snapshot, finding } : undefined;
+        return choose(state, null, { relationshipContext: { ...context, focus } });
       });
     },
-    selectEntity(entity) {
-      setState(state => choose(state, null, { entity }));
-    },
+    selectEntity(entity) { setState(state => choose(state, null, { entity })); },
     retry() {
       setState(state => beginScope(state, state.target));
     },

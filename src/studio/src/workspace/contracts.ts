@@ -1,6 +1,6 @@
 import type { fetchVerification } from "../api/studio-api.js";
 import type { DesignScope, UmlView } from "../design-model/contracts.js";
-import type { ReviewResponse } from "../model/review-model.js";
+import type { ReviewFinding, ReviewResponse } from "../model/review-model.js";
 import type {
   ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationKind, RelationOrigin, StudioItem,
 } from "../model/studio-model.js";
@@ -34,6 +34,7 @@ export type NeighborFocus = "all" | "both" | "in" | "out";
 
 // Addressable directional relationship identity preserved across Explore facets, Design, and Verification.
 export interface RelationshipContext {
+  readonly focus?: { snapshot: string; finding: ReviewFinding };
   readonly sourceId: string;
   readonly targetId: string | null;
   readonly sourceComponentId: string | null;
@@ -172,7 +173,11 @@ export interface Workspace {
   selectInterface(id: string | null): void;
   selectEdge(edge: MapEdge | null): void;
   selectBundle(bundle: EdgeBundle | null): void;
-  selectRelationship(context: RelationshipContext | null): void;
+  selectRelationship(input: {
+    consumer: string | null;
+    provider: string | null;
+    finding?: ReviewFinding;
+  }): void;
   selectEntity(entity: DeclaredEntity | null): void;
   retry(): void;
   retryTree(): void;

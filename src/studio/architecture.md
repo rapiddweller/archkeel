@@ -167,7 +167,7 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 | `rules` | `cursor?` | `RulePage` | `explorer_verdict` |
 | `verification` | `cursor?`, `limit?` | `VerificationPage` | `explorer_verdict` |
 | `comparison` | none | Current and previous snapshot IDs, change groups and coverage change, or an unavailable reason | `explorer_comparison.compare_verification` |
-| `findings` | none (not used by Studio) | | `explorer_verdict` |
+| `findings` | `rule?`, `component?`, `group_by=pair_cause` for groups or `match=pair_cause` with `consumer?`, `provider?`, `cause` for an exact group, `cursor?`, `limit` | `GroupedFindingsPage` or `CanonicalFindingsPage` | `explorer_verification` or `explorer_verdict` |
 | `verdict` | none (not used by Studio) | | `explorer_verdict` |
 | `verify` | none (not used by Studio) | | `explorer_verdict` |
 | `unknowns` | none (not used by Studio) | | `explorer_verdict` |

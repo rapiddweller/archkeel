@@ -428,6 +428,17 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
                 timeout=10,
             )
 
+            selected = (
+                """document.querySelector('#selection-details [aria-label="Selected finding"]')"""
+            )
+            page.wait(f"{selected}?.querySelector('.marked') != null", timeout=10)
+            assert page.evaluate(f"{selected}.querySelector('strong').innerText") == page.evaluate(
+                "document.querySelector('.verification-canonical-item button code').innerText"
+            )
+            assert page.evaluate(f"{selected}.querySelector('.marked').innerText") == page.evaluate(
+                "document.querySelector('.verification-canonical-item .marked').innerText"
+            )
+
             # Close Violations panel -> restores diagram height, focus, and viewport!
             page.evaluate("document.getElementById('verification-close').click()")
             page.wait("document.getElementById('verification').open === false", timeout=10)
@@ -438,6 +449,10 @@ def test_studio_review_comparison_addressable_context_and_resizable_panel(
             assert restored_height >= pre_open_height - 2
             assert page.evaluate("document.activeElement?.dataset.verifAction") == "violations"
             assert page.evaluate(viewport) == pre_open_vp
+            page.wait(f"{measurements}.open")
+            page.evaluate("document.querySelector('[data-verif-action=gaps]').click()")
+            page.wait("document.activeElement?.getAttribute('aria-label') === 'Gaps'", timeout=10)
+            assert page.evaluate("document.getElementById('verification-verdict').value") == ""
         finally:
             server.shutdown()
             running.result(timeout=5)

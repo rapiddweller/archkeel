@@ -120,6 +120,38 @@ assert.match(render(false), /No declared requires grant matches this scope/);
 const emptyFindings = render(true, { findings: { returned: 0, total: 0 } });
 assert.match(emptyFindings, /No Eval findings in this scope/);
 """
+    _render_review(script)
+
+
+def test_focused_finding_keeps_the_selected_evidence_even_outside_the_first_page() -> None:
+    _render_review(r"""
+const assert = require('node:assert/strict');
+const { RelationshipReview } = require('./src/inspector/RelationshipReview.tsx');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+function render(id, line, snapshot = "snap") {
+  const finding = { id, rule: "REQUIRES", cause: "missing_port", source_component: "a",
+    target_component: "b", locations: [{path:"cart.ts",line}], source_references: ["ref-" + line] };
+  return renderToStaticMarkup(createElement(RelationshipReview, {
+    review: { status: "loading", data: null }, focus: { snapshot, finding }, snapshot: "snap"
+  }));
+}
+const first = render("VIO-1", 42);
+assert.match(first, /VIO-1/);
+assert.match(first, /REQUIRES/);
+assert.match(first, /Open source at cart.ts:42/);
+const second = render("VIO-2", 78);
+assert.match(second, /VIO-2/);
+assert.match(second, /Open source at cart.ts:78/);
+assert.doesNotMatch(second, /cart.ts:42|VIO-1/);
+const anonymous = render(null, 60);
+assert.match(anonymous, /ID not published/);
+assert.match(anonymous, /Open source at cart.ts:60/);
+assert.doesNotMatch(render("VIO-2", 78, "older"), /VIO-2|cart.ts:78/);
+""")
+
+
+def _render_review(script: str) -> None:
     studio = Path(__file__).resolve().parents[1] / "src/studio"
     bundle = subprocess.run(
         ["node_modules/.bin/esbuild", "--bundle", "--platform=node", "--packages=external"],

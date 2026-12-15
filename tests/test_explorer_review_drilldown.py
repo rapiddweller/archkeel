@@ -493,3 +493,28 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
     )
     assert st_new["input_freshness"] == "stale"
     assert st_new["live_contract_revision"] and st_new["live_contract_revision"] != base_rev
+
+
+def test_exact_pair_cause_keeps_unresolved_endpoints_and_empty_cause(tmp_path: Path) -> None:
+    topology = {"version": 1, "components": [], "modules": [], "edges": []}
+    findings = tuple(
+        Finding("R", "unknown", None, Basis.PROVEN, (), canonical={"id": f"U{i}", "cause": ""})
+        for i in range(26)
+    ) + (
+        _finding("R", "known", "a", "b", ""),
+        _finding("R", "empty", "", "", ""),
+        Finding("R", "other", None, Basis.PROVEN, (), canonical={"id": "other", "cause": "x"}),
+    )
+    verdict = VerdictRows("FAIL", 1, 1, 0, None, {"R": "R"}, findings, (), {})
+    snap = _pub(tmp_path, "groups.sqlite3", topology, verdict)
+    args = {"match": "pair_cause", "cause": ""}
+    first = query(snap, tmp_path, "findings", args)
+    assert first["total"] == 26 and first["truncated"]
+    second = query(snap, tmp_path, "findings", {**args, "cursor": first["next_cursor"]})
+    assert not second["truncated"]
+    assert {row["id"] for row in first["items"] + second["items"]} == {f"U{i}" for i in range(26)}
+    blank = query(snap, tmp_path, "findings", {**args, "consumer": "", "provider": ""})
+    assert [row["id"] for row in blank["items"]] == ["empty"]
+    assert query(snap, tmp_path, "findings", {"cause": ""})["total"] == 29
+    with pytest.raises(ValueError, match="match"):
+        query(snap, tmp_path, "findings", {"match": "other"})

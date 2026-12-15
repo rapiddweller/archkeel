@@ -390,7 +390,7 @@ export async function fetchGroupedFindings(args: FindingsFilterArgs = {}): Promi
   return decodeGroupedFindingsPage(await request("findings", { ...args, group_by: "pair_cause" }));
 }
 
-export async function fetchCanonicalFindings(args: FindingsFilterArgs = {}): Promise<CanonicalFindingsPage> {
+export async function fetchCanonicalFindings(args: FindingsFilterArgs & { match?: "pair_cause" } = {}): Promise<CanonicalFindingsPage> {
   return decodeCanonicalFindingsPage(await request("findings", { ...args }));
 }
 

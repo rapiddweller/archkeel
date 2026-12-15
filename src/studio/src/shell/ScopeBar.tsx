@@ -31,7 +31,7 @@ export function ScopeBar({
   designScope: DesignScope | null;
   verificationOpen?: boolean;
   verificationVerdict?: VerdictKey | "";
-  onSelectVerification?: (verdict: VerdictKey | "", trigger: HTMLButtonElement, fromMeasurements?: boolean) => void;
+  onSelectVerification?: (verdict: VerdictKey | "", trigger: HTMLButtonElement, fromMeasurements?: boolean, section?: "gaps") => void;
   measurementsOpen: boolean;
   onMeasurementsOpenChange: (open: boolean) => void;
   children?: ReactNode;
@@ -120,7 +120,7 @@ export function ScopeBar({
           Violations {verification.findingsCount}
         </button>
         <button type="button" className="studio-verif-btn" data-verif-action="gaps"
-          onClick={event => onSelectVerification?.("", event.currentTarget, true)}>
+          onClick={event => onSelectVerification?.("", event.currentTarget, true, "gaps")}>
           Gaps {verification.gapsCount}
         </button>
       </span>
