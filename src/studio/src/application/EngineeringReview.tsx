@@ -185,7 +185,10 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
             <b data-verdict={rule.status}>{rule.status.replace("_", " ")}</b> {rule.id}</button>)}</div>
           {loadingRules ? <p role="status">Loading checks · {rows.rules.length} of {expectedRules}</p>
             : !rules.length && <p>No related check in the loaded rows.</p>}
-          {active && <p>{active.rationale ?? active.kind}</p>}
+          {active && <p><strong>{active.rationale ? "Rule intent" : "Rule kind"}</strong> · {active.rationale ?? active.kind}</p>}
+          {active?.status === "UNKNOWN" && <p className="review-unknown">
+            Insufficient evidence to decide this rule. Check the gaps in Verification details.
+          </p>}
           {!loadingRules && !error && nextCursor && <button type="button" onClick={loadMore}>Load more verification rows</button>}
           {active?.status === "FAIL" && <>
             <label>Findings for <select value={component} aria-label="Findings component" onChange={e => setComponent(e.currentTarget.value)}>

@@ -48,6 +48,7 @@
 .review-rules b {font-size:11px;margin-right:5px}
 .review-rules [data-verdict=FAIL] {color:var(--fail-text)}
 .review-rules [data-verdict=PASS] {color:var(--pass-text)}
+.review-focus .review-unknown {margin-top:8px;color:var(--unknown-text);background:var(--unknown-subtle);padding:10px 12px;border-radius:6px}
 .review-focus > label {display:block;margin-top:12px}
 .review-focus > p + button {margin:10px 0}
 @media (max-width:740px) {
