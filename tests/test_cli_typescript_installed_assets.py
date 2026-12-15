@@ -63,6 +63,26 @@ def test_a_real_installed_package_is_external_whatever_the_export_condition() ->
     assert code == 0 and document["status"] == "PASS"
 
 
+def test_two_importers_share_the_loader_diagnostic_but_not_the_gap() -> None:
+    files = {
+        **BASE,
+        **_app("import 'pkg';"),
+        "src/a/other.ts": "import 'pkg';",
+        "node_modules/pkg/package.json": '{"name":"pkg","main":"index.js"}',
+        "node_modules/pkg/index.js": "void module[key];",
+    }
+    code, document = _validate(files)
+    assert code != 0 and document["status"] == "UNKNOWN"
+    gaps = [
+        gap
+        for gap in document["frame"]["verification"]["gaps"]
+        if "module[key]" in (gap.get("detail") or "")
+    ]
+    assert len(gaps) == len({g["id"] for g in gaps}) == 2
+    assert gaps[0]["detail"] == gaps[1]["detail"]
+    assert {g["locations"][0]["path"] for g in gaps} == {"src/a/app.ts", "src/a/other.ts"}
+
+
 def test_a_linked_workspace_package_keeps_its_gap_and_never_passes() -> None:
     files = {
         **BASE,

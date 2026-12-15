@@ -239,6 +239,30 @@ def test_gap_source_uses_the_index_and_order_preserves_every_row(tmp_path: Path)
     assert all("source_references" not in row for row in ordered[1:])
 
 
+def test_shared_diagnostic_keeps_each_import_path_across_pages(tmp_path: Path) -> None:
+    from test_explorer_verdict import _rows, _synthetic
+    from test_explorer_verification import _verification_payload, _with_verification_frame
+
+    scan = _synthetic(tmp_path, _rows(tmp_path))
+    gaps = [
+        {"source": "collection", "kind": kind, "detail": detail, "id": key, "reason": route}
+        for key, kind, detail, route in [
+            ("a", "resolve", "pkg:2:4", "via index"),
+            ("b", "resolve", "pkg:2:5", "via index"),
+            ("c", "resolve", "pkg:2:4", "via alias"),
+            ("d", "other", "pkg:2:4", "via index"),
+            ("e", "resolve", None, "via index"),
+            ("f", "resolve", None, "via index"),
+        ]
+    ]
+    _with_verification_frame(scan, _verification_payload(status="UNKNOWN") | {"gaps": gaps})
+    _, rows = _pages(scan, 1)
+    found = rows["gaps"]
+    assert [r["reason"] for r in found] == [r["reason"] for r in gaps]
+    assert [r.get("diagnostic_group") for r in found] == ["a", None, "a", None, None, None]
+    assert found[0]["diagnostic_total"] == found[2]["diagnostic_total"] == 2
+
+
 def test_byte_budget_probes_do_not_repeat_source_lookups(tmp_path: Path) -> None:
     import sqlite3
 

@@ -319,6 +319,28 @@ fn installed_declarations_do_not_hide_runtime_imports_or_dynamic_loaders() {
 }
 
 #[test]
+fn two_installed_entries_keep_their_own_sites_and_one_blocker() {
+    let scan = scan(&[
+        ("tsconfig.json", NODE),
+        ("entry.cjs", "require('pkg');\nrequire('pkg/other.cjs');"),
+        ("node_modules/pkg/package.json", r#"{"main":"index.cjs"}"#),
+        ("node_modules/pkg/index.cjs", "require('./witness.cjs');"),
+        ("node_modules/pkg/other.cjs", "require('./witness.cjs');"),
+        ("node_modules/pkg/witness.cjs", "void module[key];"),
+    ]);
+    assert_eq!(scan.gaps.len(), 2);
+    let first = &scan.gaps[0];
+    let second = &scan.gaps[1];
+    assert_ne!(first.reason, second.reason);
+    assert_ne!(
+        first.at.as_ref().unwrap().line,
+        second.at.as_ref().unwrap().line
+    );
+    assert_eq!(first.detail, second.detail);
+    assert!(first.detail.as_ref().unwrap().contains("witness.cjs:1:6"));
+}
+
+#[test]
 fn installed_commonjs_reports_the_first_loader_use_that_can_escape() {
     for (use_site, expected) in [
         ("void (module && module.exports);", None),

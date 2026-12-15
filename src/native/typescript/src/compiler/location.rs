@@ -91,6 +91,8 @@ pub(crate) enum Kind {
 pub(crate) struct Gap {
     pub(crate) kind: Kind,
     pub(crate) reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) detail: Option<String>,
     pub(crate) at: Option<Place>,
 }
 
@@ -98,6 +100,7 @@ impl Gap {
     pub(super) fn resolution(reason: impl Into<String>, at: Option<Place>) -> Self {
         Self {
             kind: Kind::Resolution,
+            detail: None,
             reason: reason.into(),
             at,
         }
@@ -105,6 +108,7 @@ impl Gap {
     pub(super) fn collection(reason: impl Into<String>, at: Option<Place>) -> Self {
         Self {
             kind: Kind::Collection,
+            detail: None,
             reason: reason.into(),
             at,
         }

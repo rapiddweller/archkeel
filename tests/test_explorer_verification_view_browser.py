@@ -36,6 +36,44 @@ PANEL = "document.querySelector('#verification-status')?.dataset.status"
 
 
 @pytest.mark.usefixtures("studio_assets")
+def test_diagnostic_filter_keeps_importers_on_later_pages(tmp_path: Path) -> None:
+    from studio_dataset import open_studio, studio
+    from test_explorer_verdict import _rows, _synthetic
+    from test_explorer_verification import _verification_payload, _with_verification_frame
+
+    scan = _synthetic(tmp_path, _rows(tmp_path))
+    gaps = [
+        {
+            "id": f"gap-{i}",
+            "kind": "source_resolution_gap",
+            "source": "collection",
+            "reason": f"importer-{i}",
+            "detail": "pkg/index.js:2:4" if i in (0, 50) else None,
+            "rule": None,
+            "action": None,
+        }
+        for i in range(51)
+    ]
+    payload = _verification_payload(status="UNKNOWN") | {"gaps": gaps, "gaps_count": len(gaps)}
+    _with_verification_frame(scan, payload)
+    with studio(tmp_path, scan.snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('studio-more').open = true")
+        page.evaluate("document.getElementById('verification').open = true")
+        first = "document.querySelector('[data-gap-id=\"gap-0\"]')"
+        page.wait(f"!!{first}?.querySelector('summary')", timeout=10)
+        page.evaluate(f"{first}.querySelector('summary').click()")
+        page.evaluate(f"{first}.querySelector('button').click()")
+        section = """document.querySelector('section[aria-label="Gaps"]')"""
+        page.wait(f"{section}.innerText.includes('1 of 2 gap rows loaded')", timeout=5)
+        page.evaluate(f"{section}.querySelector('p button').click()")
+        page.wait(f"{section}.innerText.includes('2 of 2 gap rows loaded')", timeout=5)
+        assert page.evaluate(
+            "Array.from(document.querySelectorAll('#verification-gaps li'), li => li.dataset.gapId)"
+        ) == ["gap-0", "gap-50"]
+
+
+@pytest.mark.usefixtures("studio_assets")
 def test_the_view_shows_a_fail_beside_an_unknown_and_goes_historical(
     release_core: Path, tmp_path: Path
 ) -> None:

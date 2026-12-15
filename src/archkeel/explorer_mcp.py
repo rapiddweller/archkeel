@@ -232,6 +232,8 @@ def _verdict_tools(
         """Read rule verdicts, stream coverage, undecided accesses and premises (limit 1..200).
 
         Pass snapshot on later pages. A window and a gap with the same ID are one observation.
+        For equal collector messages, follow diagnostic_group across pages to diagnostic_total.
+        Keep each gap ID and location. A shared diagnostic does not establish a dependency.
         Follow access_causes for cited examples and access_conformance.items for all rows.
         """
         return page("verification", expected=snapshot, cursor=cursor, limit=limit)

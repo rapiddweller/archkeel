@@ -101,6 +101,9 @@ export function VerificationPanel({
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
   const [sourceFinding, setSourceFinding] = useState<VerificationFinding | null>(null);
   const [openGap, setOpenGap] = useState<string | null>(null);
+  const [diagnostic, setDiagnostic] = useState<string>();
+  const related = diagnostic ? rows.gaps.filter(row => row.diagnostic_group === diagnostic) : [];
+  useEffect(() => { setDiagnostic(undefined); }, [head?.snapshot, rule, gapRequest]);
   const panelRef = useRef<HTMLDivElement>(null);
   const gapsRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -394,7 +397,12 @@ export function VerificationPanel({
               </li>)}</ul>
             </li>)}</ol>
           </details>}
-          <ul id="verification-gaps">{rows.gaps.filter(row => !rule || row.rule === rule || row.affected_rules?.includes(rule)).map(row =>
+          {diagnostic && <p>
+            Same diagnostic across all rules · {related.length} of {related[0]?.diagnostic_total} gap rows loaded
+            {nextCursor && related.length !== related[0]?.diagnostic_total && <button onClick={loadMore}>Load more evidence</button>}
+            <button onClick={() => setDiagnostic(undefined)}>Clear diagnostic filter</button>
+          </p>}
+          <ul id="verification-gaps">{(diagnostic ? related : rows.gaps.filter(row => !rule || row.rule === rule || row.affected_rules?.includes(rule))).map(row =>
             <li key={row.id} data-gap-id={row.id}>
               <details open={openGap === row.id} onToggle={event => {
                 if (event.currentTarget.open) {
@@ -406,6 +414,11 @@ export function VerificationPanel({
                   {row.locations.length === 1 ? ` · ${row.locations[0].path}:${row.locations[0].line}` : ` · ${row.locations.length} locations`}
                 </small>}</summary>
                 <p>{row.source} · {row.kind} · <code>{row.id}</code></p>
+                {row.detail && <p>Collector diagnostic · {row.detail}</p>}
+                {!diagnostic && row.diagnostic_group && <button onClick={() => {
+                  setDiagnostic(row.diagnostic_group);
+                  gapsRef.current?.scrollIntoView({ block: "start" });
+                }}>Show {row.diagnostic_total} gaps with this diagnostic</button>}
                 {row.affected_rules?.length ? <p>Linked rules · {row.affected_rules.join(", ")}</p> : null}
                 {row.evidence?.length ? <p>Evidence · {row.evidence.join(", ")}</p> : null}
                 {row.action && <p>Action: {row.action}</p>}

@@ -102,6 +102,10 @@ function isVerification(value: unknown): value is Verification {
         (step.imports === undefined || nonNegInt(step.imports)) && (step.locations === undefined || locatedRow(step)))) &&
       Array.isArray(row.evidence) && locatedRow(row) && nullableText(row.guidance)) &&
     rows(value.gaps, row => typeof row.id === "string" && typeof row.reason === "string" &&
+      (row.detail === undefined || nullableText(row.detail)) &&
+      ((row.diagnostic_group === undefined && row.diagnostic_total === undefined) ||
+        (typeof row.diagnostic_group === "string" && typeof row.detail === "string" &&
+          nonNegInt(row.diagnostic_total) && row.diagnostic_total > 1)) &&
       (row.affected_rules === undefined || strings(row.affected_rules)) &&
       (row.evidence === undefined || strings(row.evidence)) &&
       ((row.locations === undefined && row.source_references === undefined) || locatedRow(row)) &&

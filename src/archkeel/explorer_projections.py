@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -22,6 +22,24 @@ from .explorer_verification_projection import read_target_holds
 _Projection = tuple[Row | None, Row | None, TargetHolds | None]
 
 
+def _link_diagnostics(gaps: object) -> None:
+    """Link matching collector messages across pages without interpreting the text."""
+    if not isinstance(gaps, list):
+        return
+    groups: dict[tuple[str, str, str], list[Row]] = defaultdict(list)
+    for gap in gaps:
+        match gap:
+            case {"source": str(source), "kind": str(kind), "detail": str(detail), "id": str()} if (
+                detail
+            ):
+                groups[source, kind, detail].append(gap)
+    for members in groups.values():
+        if len(members) > 1:
+            for gap in members:
+                gap["diagnostic_group"] = members[0]["id"]
+                gap["diagnostic_total"] = len(members)
+
+
 def _load_verification_projection(db: sqlite3.Connection) -> _Projection:
     """Read the authoritative `verification` and `rule_rationales` sections of the stored frame."""
     row = db.execute("SELECT document FROM frame").fetchone()
@@ -29,6 +47,8 @@ def _load_verification_projection(db: sqlite3.Connection) -> _Projection:
     if not isinstance(document, dict):
         return None, None, None
     published = document.get("verification")
+    if isinstance(published, dict):
+        _link_diagnostics(published.get("gaps"))
     stated = document.get("rule_rationales")
     return (
         published if isinstance(published, dict) else None,

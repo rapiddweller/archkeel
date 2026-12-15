@@ -151,21 +151,24 @@ impl Installed {
         })?;
         let witnesses = closure.as_ref().map(Closure::witnesses);
         for (entry, alternate) in entries.into_iter().zip(alternates) {
-            let reason = match (&closure, &witnesses) {
+            let blocker = match (&closure, &witnesses) {
                 (Some(closure), Some(witnesses)) => {
                     closure.entry_reason(entry.file, alternate, witnesses)
                 }
-                _ => Some(format!(": more than {MAX_FILES} installed files")),
+                _ => Some((format!(": more than {MAX_FILES} installed files"), None)),
             };
-            if let Some(reason) = reason {
-                gaps.push(Gap::resolution(
-                    format!(
-                        "Installed package can reach project source: {}{reason}",
-                        relative(entry.file)
-                    ),
-                    Some(entry.at),
-                ));
-            }
+            let Some((reason, detail)) = blocker else {
+                continue;
+            };
+            let mut gap = Gap::resolution(
+                format!(
+                    "Installed package can reach project source: {}{reason}",
+                    relative(entry.file)
+                ),
+                Some(entry.at),
+            );
+            gap.detail = detail;
+            gaps.push(gap);
         }
         Ok(())
     }
@@ -227,29 +230,25 @@ impl Closure {
         entry: File,
         alternate: Implementation,
         witnesses: &HashMap<File, File>,
-    ) -> Option<String> {
-        if let Some(reason) = self.reason(entry, witnesses) {
-            return Some(reason);
-        }
-        if let Some(file) = alternate.file
-            && let Some(reason) = self.reason(file, witnesses)
-        {
-            return Some(format!(" via runtime entry {}{reason}", relative(file)));
+    ) -> Option<(String, Option<String>)> {
+        for root in [Some(entry), alternate.file].into_iter().flatten() {
+            let Some(&file) = witnesses.get(root) else {
+                continue;
+            };
+            let reason = &self.blockers[file];
+            let mut route = String::new();
+            if root != entry {
+                route.push_str(&format!(" via runtime entry {}", relative(root)));
+            }
+            if file != root {
+                route.push_str(&format!(" through {}", relative(file)));
+            }
+            let detail = format!("{}: {reason}", relative(file));
+            return Some((format!("{route}: {reason}"), Some(detail)));
         }
         alternate
             .blocker
-            .map(|reason| format!(": runtime entry: {reason}"))
-    }
-
-    fn reason(&self, entry: File, witnesses: &HashMap<File, File>) -> Option<String> {
-        let &file = witnesses.get(entry)?;
-        let reason = self.blockers.get(file)?;
-        let through = if file == entry {
-            String::new()
-        } else {
-            format!(" through {}", relative(file))
-        };
-        Some(format!("{through}: {reason}"))
+            .map(|reason| (format!(": runtime entry: {reason}"), None))
     }
 }
 

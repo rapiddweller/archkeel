@@ -209,10 +209,13 @@ fn positioned(
         .and_then(|n| lines.get(n))
         .map_or("", String::as_str);
     let row = Evidence::at(&at.file, at.line, at.end_line, at.column, excerpt.trim());
-    let fact = match problem.kind {
+    let mut fact = match problem.kind {
         Kind::Collection => GapFact::collection(&problem.reason, &module),
         Kind::Resolution => GapFact::resolution(&problem.reason, &module),
     };
+    if let GapFact::SourceResolutionGap(data) = &mut fact {
+        data.message = problem.detail;
+    }
     plan.gaps
         .push(Record::unknown_gap(&problem.reason, Some(row.id.as_str()), &module, fact).1);
     plan.evidence.push(row);

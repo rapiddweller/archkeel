@@ -54,7 +54,7 @@ def read_verification(
     *,
     projections: SnapshotProjections | None = None,
 ) -> Row:
-    """The `verification` key of the stored frame, paged by row. Nothing is counted or decided here.
+    """Page the stored verification and link matching diagnostics. Eval owns verdicts and totals.
 
     `kind` is `current` only when the inputs of the snapshot match the tree now; any other
     snapshot is `historical`. A snapshot without the key (a Discovery) says `discovery`, no verdict.

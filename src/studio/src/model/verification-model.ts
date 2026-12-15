@@ -41,6 +41,9 @@ export interface VerificationFinding {
 
 // A coverage or contract gap: never a violation, never a dependency.
 export interface VerificationGap {
+  detail?: string | null;
+  diagnostic_group?: string;
+  diagnostic_total?: number;
   affected_rules?: readonly string[];
   evidence?: readonly string[];
   locations?: readonly Located[];
