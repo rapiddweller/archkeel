@@ -1748,7 +1748,12 @@
       "fields": [
         {
           "name": "model",
-          "type": "text"
+          "type": {
+            "result": [
+              "native-model.Model",
+              "native-model.Reason"
+            ]
+          }
         },
         {
           "name": "tree_hold",
@@ -1778,6 +1783,12 @@
           "type": {
             "optional": "native-contract.FixedRuntimeLoadRule"
           }
+        },
+        {
+          "name": "window_reviews",
+          "type": {
+            "optional": "WindowReviews"
+          }
         }
       ]
     },
@@ -1792,7 +1803,12 @@
         },
         {
           "name": "model",
-          "type": "text"
+          "type": {
+            "result": [
+              "native-model.Model",
+              "native-model.Reason"
+            ]
+          }
         },
         {
           "name": "contract_gap",

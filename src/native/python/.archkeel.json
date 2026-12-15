@@ -67,6 +67,10 @@
               {
                 "name": "root",
                 "type": "text"
+              },
+              {
+                "name": "manifest",
+                "type": "text"
               }
             ],
             "returns": {

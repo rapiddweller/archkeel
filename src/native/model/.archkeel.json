@@ -598,13 +598,12 @@
           "name": "InputHold",
           "fields": [
             {
-              "name": "value",
-              "type": {
-                "tuple": [
-                  "native-facts.GapKind",
-                  "text"
-                ]
-              }
+              "name": "kind",
+              "type": "native-facts.GapKind"
+            },
+            {
+              "name": "reason",
+              "type": "text"
             }
           ]
         }
@@ -1583,6 +1582,7 @@
       "values": [
         "UnreadBinding",
         "PublicationRoute",
+        "ConstantPublicationRoute",
         "PublicationSurface",
         "TypePublication"
       ]
@@ -2124,7 +2124,8 @@
         "UnusedPublic",
         "InterfaceBoundary",
         "SignatureConformity",
-        "GrantUses"
+        "GrantUses",
+        "GrantConstants"
       ]
     },
     {
@@ -2847,6 +2848,18 @@
           "name": "evidence",
           "type": {
             "list": "text"
+          }
+        },
+        {
+          "name": "literal_type",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "member_binding_static",
+          "type": {
+            "optional": "bool"
           }
         }
       ]
@@ -3576,6 +3589,12 @@
           "name": "evidence",
           "type": {
             "list": "text"
+          }
+        },
+        {
+          "name": "fact_id",
+          "type": {
+            "optional": "text"
           }
         }
       ]

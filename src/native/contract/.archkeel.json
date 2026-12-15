@@ -835,7 +835,9 @@
       "name": "DeclaredTypeKind",
       "binding": "native.archkeel_contract:DeclaredTypeKind",
       "values": [
+        "Alias",
         "Opaque",
+        "External",
         "Record",
         "Enumeration"
       ]
@@ -878,7 +880,7 @@
         {
           "name": "methods",
           "type": {
-            "list": "DeclaredSignature"
+            "list": "text"
           }
         },
         {

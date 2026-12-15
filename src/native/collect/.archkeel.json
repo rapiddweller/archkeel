@@ -341,6 +341,7 @@
       "binding": "native.archkeel_collect:RefusalKind",
       "values": [
         "Unsupported",
+        "Project",
         "Contract",
         "ParseWork"
       ]

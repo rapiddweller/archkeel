@@ -2678,6 +2678,15 @@
           "type": {
             "list": "text"
           }
+        },
+        {
+          "name": "manifest_digests",
+          "type": {
+            "map": [
+              "text",
+              "text"
+            ]
+          }
         }
       ]
     },
@@ -5109,6 +5118,10 @@
           "type": {
             "optional": "Interpreter"
           }
+        },
+        {
+          "name": "code_index",
+          "type": "bool"
         }
       ]
     },
@@ -7414,6 +7427,14 @@
           "name": "assembly",
           "type": {
             "optional": "TypeScriptAssembly"
+          }
+        },
+        {
+          "name": "test_sources",
+          "type": {
+            "optional": {
+              "list": "text"
+            }
           }
         }
       ]

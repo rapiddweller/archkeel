@@ -341,6 +341,7 @@
                   "optional": {
                     "tuple": [
                       "text",
+                      "bool",
                       "bool"
                     ]
                   }
