@@ -44,6 +44,7 @@ fn kind(binding: Option<&str>, symbols: Option<&Symbols>) -> String {
         SignatureRelation::BindingMissing => "binding-missing",
         SignatureRelation::NoSymbolTable => "no-table",
         SignatureRelation::NoObserved { .. } => "no-observed",
+        SignatureRelation::UnprovenBinding { .. } => "unproven-binding",
         SignatureRelation::Ambiguous(_) => "ambiguous",
         SignatureRelation::ObservedIncomplete(_) => "incomplete",
         SignatureRelation::Matched(_) => "matched",

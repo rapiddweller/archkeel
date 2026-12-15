@@ -379,6 +379,20 @@
       "binding": "native.archkeel_contract:Contract",
       "methods": [
         {
+          "name": "default_conformity",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Contract"
+              }
+            ],
+            "returns": {
+              "optional": "Rule"
+            }
+          }
+        },
+        {
           "name": "components",
           "signature": {
             "parameters": [

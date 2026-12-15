@@ -2692,6 +2692,27 @@
         "BindingMissing",
         "NoSymbolTable",
         {
+          "name": "UnprovenBinding",
+          "fields": [
+            {
+              "name": "cause",
+              "type": "native-facts.Unproven"
+            },
+            {
+              "name": "builds",
+              "type": {
+                "list": "text"
+              }
+            },
+            {
+              "name": "evidence",
+              "type": {
+                "list": "text"
+              }
+            }
+          ]
+        },
+        {
           "name": "NoObserved",
           "fields": [
             {
@@ -3698,8 +3719,8 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed evidence with shared identities and the class exports of the selected library version. Read identifier text for evidence links and module ownership.",
-      "decided_by": "agent",
+      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030).",
+      "decided_by": "architect",
       "through": [
         "public.evidence_id",
         "public.sha256_hex",
@@ -3719,6 +3740,20 @@
         },
         {
           "type": "BaseDeclaration",
+          "members": []
+        },
+        {
+          "type": "Binding",
+          "members": [
+            "module",
+            "name",
+            "exposed",
+            "original_identity",
+            "reexport_definition"
+          ]
+        },
+        {
+          "type": "Unproven",
           "members": []
         },
         {

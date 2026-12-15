@@ -4,8 +4,7 @@
 
 //! Soundness controls for `complete_requires` and `interface_boundary` over `written_doors`
 //! profiles (single-profile Rust and mixed Python + Rust):
-//! - 3A-2: unscanned component outside `roots` holds both rules UNKNOWN.
-//! - 3A: `lifecycle: "planned"` component holds both rules UNKNOWN.
+//! - 3A-2 and 3A: unscanned and planned components hold both rules UNKNOWN.
 //! - 3C: component claiming a module outside namespace holds both rules UNKNOWN.
 //! - 3B-2: mixed clean Python + Rust with Rust coverage/scoped/inventory/worktree/producer gaps
 //!   holds both rules UNKNOWN.
@@ -460,6 +459,8 @@ fn eval_permits_auto_granted_type_bindings_and_rejects_ungranted_operations() {
                     let identity = format!("native.provider::{name}");
                     let cfg = &mut written.configurations[0];
                     cfg.bindings.push(Binding {
+                        original_identity: None,
+                        reexport_definition: None,
                         module: "native.provider".into(),
                         name: name.into(),
                         identity: identity.clone(),

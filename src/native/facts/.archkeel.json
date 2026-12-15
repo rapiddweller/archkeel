@@ -687,6 +687,23 @@
           "type": "text"
         },
         {
+          "name": "original_identity",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "reexport_definition",
+          "type": {
+            "optional": {
+              "result": [
+                "FactId",
+                "Unproven"
+              ]
+            }
+          }
+        },
+        {
           "name": "exposed",
           "type": "bool"
         }
@@ -7643,7 +7660,21 @@
     {
       "kind": "opaque",
       "name": "Unproven",
-      "binding": "native.archkeel_facts.type_shape:Unproven"
+      "binding": "native.archkeel_facts.type_shape:Unproven",
+      "methods": [
+        {
+          "name": "as_str",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Unproven"
+              }
+            ],
+            "returns": "text"
+          }
+        }
+      ]
     },
     {
       "kind": "opaque",

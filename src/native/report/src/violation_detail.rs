@@ -280,7 +280,7 @@ impl ViolationDetail {
     fn signature(row: &archkeel_eval::MismatchedSignature, model: &Model) -> Self {
         let owner = component_id(model, &row.component).unwrap_or_else(|| row.component.clone());
         let cause = if row.place == "definition" && row.observed == "missing" {
-            "declared operation binding has no observed definition in the scanned module"
+            "declared binding has no observed definition in the scanned module"
         } else {
             "signature text compared (errors are not compared): it differs from the declared signature"
         };

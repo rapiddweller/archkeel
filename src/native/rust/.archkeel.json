@@ -40,7 +40,10 @@
         },
         {
           "type": "Binding",
-          "members": []
+          "members": [
+            "original_identity",
+            "reexport_definition"
+          ]
         },
         {
           "type": "CallData",

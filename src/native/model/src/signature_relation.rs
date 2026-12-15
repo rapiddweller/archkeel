@@ -9,6 +9,7 @@
 //! compares nothing; Eval decides a verdict from the pairs.
 
 use archkeel_contract::{DeclaredSignature, EntityKind};
+use archkeel_facts::type_shape::Unproven;
 
 use crate::graph::Graph;
 use crate::modules::Module;
@@ -21,6 +22,15 @@ pub enum SignatureRelation<'a> {
     BindingMissing,
     /// The reply has no usable symbol table (none, or one that the reference engine refuses).
     NoSymbolTable,
+    /// Compiler configurations do not prove one declaration.
+    UnprovenBinding {
+        /// Why the compiler evidence is insufficient.
+        cause: Unproven,
+        /// Configurations that contributed to this comparison.
+        builds: Vec<String>,
+        /// Source evidence for the competing declarations or unbuilt items.
+        evidence: Vec<String>,
+    },
     /// No defined entity has the qualified name of the binding.
     /// `complete_coverage` is true only when the target module was cleanly scanned with usable
     /// symbol facts and no collection gap, unread macro, or incomplete member inventory can hide
@@ -154,7 +164,52 @@ fn relation_of<'a>(
     };
     // `module:Name` names the entity `module.Name`; a binding with no module part names it as written.
     let qualified = binding.replacen(':', ".", 1);
-    let found: Vec<&Entity> = symbols.definitions(&qualified).collect();
+    let mut found: Vec<&Entity> = symbols.definitions(&qualified).collect();
+    if let Some(doors) = evidence.and_then(Graph::written_doors) {
+        let index = &doors.publications;
+        let unbuilt = binding
+            .split_once(':')
+            .and_then(|(module, _)| index.unbuilt.get(module));
+        if let Some(result) = index.names.get(binding) {
+            let entity = match result {
+                Ok(id) => symbols.get(id.as_str()).filter(|entity| entity.defined),
+                Err(conflict) => {
+                    let mut evidence: Vec<_> = conflict
+                        .definitions
+                        .iter()
+                        .filter_map(|id| symbols.get(id.as_str()))
+                        .chain(found.iter().copied())
+                        .flat_map(|entity| entity.evidence.iter().cloned())
+                        .chain(unbuilt.into_iter().flatten().cloned())
+                        .collect();
+                    evidence.sort();
+                    evidence.dedup();
+                    return SignatureRelation::UnprovenBinding {
+                        cause: conflict.cause,
+                        builds: conflict.builds.clone(),
+                        evidence,
+                    };
+                }
+            };
+            let Some(entity) = entity else {
+                return SignatureRelation::UnprovenBinding {
+                    cause: Unproven::MissingDefinition,
+                    builds: Vec::new(),
+                    evidence: Vec::new(),
+                };
+            };
+            if !found.iter().any(|local| local.id == entity.id) {
+                found.push(entity);
+            }
+        }
+        if let Some(ids) = unbuilt {
+            return SignatureRelation::UnprovenBinding {
+                cause: Unproven::MissingCompilerEvidence,
+                builds: Vec::new(),
+                evidence: ids.clone(),
+            };
+        }
+    }
     match found.as_slice() {
         [] => {
             let (complete_coverage, ev) = evidence
@@ -181,6 +236,12 @@ fn find_module<'a>(graph: &'a Graph, name: &str) -> Option<&'a Module> {
 /// True when `module` has complete declaration coverage: usable symbol facts, no file read failure,
 /// no coverage gap, no unread macro expansion, and no wildcard re-export/import hiding names.
 fn module_declarations_complete(evidence: &Graph, symbols: &Symbols, module: &str) -> bool {
+    if evidence
+        .written_doors()
+        .is_some_and(|doors| !doors.complete())
+    {
+        return false;
+    }
     if !evidence.observed().analysis().symbol_facts || !evidence.observed().inventory_complete() {
         return false;
     }

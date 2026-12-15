@@ -141,8 +141,8 @@
     },
     {
       "component": "native-contract",
-      "rationale": "core reads and writes the architecture through the typed interface of the contract: assemble_directory_tree, declaration_forms, edit_contract, head_of, kind_of, provenance_paths, rule_components, rule_forms, tree_revision, uml_target_id.",
-      "decided_by": "agent",
+      "rationale": "Use the contract interface for architecture operations and include its default conformity rule when selecting compiler evidence (AD-3426).",
+      "decided_by": "architect",
       "through": [
         "public.assemble_directory_tree",
         "public.declaration_forms",
@@ -162,7 +162,9 @@
         },
         {
           "type": "Contract",
-          "members": []
+          "members": [
+            "default_conformity"
+          ]
         },
         {
           "type": "ContractDigest",

@@ -12,6 +12,7 @@ use archkeel_facts::door::{
     Binding, Configuration, PlatformGap, SourceTarget, UnresolvedCause, Use,
 };
 use archkeel_facts::envelope::Evidence;
+use archkeel_facts::ids::FactId;
 use archkeel_facts::type_shape::Unproven;
 use serde::Deserialize;
 use serde_json::Value;
@@ -40,6 +41,27 @@ pub(crate) struct TypeReceipt {
 }
 
 pub(crate) type TypeLocation = (String, i64, i64);
+
+pub(crate) struct Declaration {
+    pub(crate) id: FactId,
+    pub(crate) type_name: Option<String>,
+}
+
+pub(crate) type Definitions = BTreeMap<(String, TypeLocation), Option<Declaration>>;
+
+pub(crate) fn declaration<'a>(
+    definitions: &'a Definitions,
+    index: &Index<'_>,
+    owner: &str,
+    at: &TypeLocation,
+) -> Result<&'a Declaration, Unproven> {
+    index
+        .compiler_owner(owner, &at.0)
+        .and_then(|module| definitions.get(&(module, at.clone())))
+        .ok_or(Unproven::MissingDefinition)?
+        .as_ref()
+        .ok_or(Unproven::NotSole)
+}
 
 #[derive(Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
@@ -86,7 +108,17 @@ struct Gate {
 struct ModuleBindings {
     module: String,
     file: String,
-    entries: Vec<(String, String, bool)>,
+    entries: Vec<ModuleEntry>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ModuleEntry {
+    name: String,
+    identity: String,
+    exposed: bool,
+    original: String,
+    reexport: bool,
+    publication: Option<(String, TypeLocation)>,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -232,12 +264,20 @@ impl Written {
         index: &Index<'_>,
         evidence: &mut BTreeMap<String, Evidence>,
         gaps: &mut BTreeMap<String, archkeel_facts::Record<archkeel_facts::GapFact>>,
+        definitions: &Definitions,
     ) -> (Configuration, bool) {
         let mut output = Configuration {
             name: configuration.to_owned(),
             ..Configuration::default()
         };
         let mut modules = BTreeMap::new();
+        let publication = |entry: &ModuleEntry| {
+            let (owner, at) = entry
+                .publication
+                .as_ref()
+                .ok_or(Unproven::MissingDefinition)?;
+            declaration(definitions, index, owner, at).map(|item| item.id.clone())
+        };
         let mut complete = !self.unrecognized_record;
         for (key, inventory) in &self.modules {
             if !selected.contains(inventory.file.as_str()) {
@@ -247,12 +287,14 @@ impl Written {
                 complete = false;
                 continue;
             };
-            for (name, identity, exposed) in &inventory.entries {
+            for entry in &inventory.entries {
                 output.bindings.push(Binding {
                     module: module.clone(),
-                    name: name.clone(),
-                    identity: identity.clone(),
-                    exposed: *exposed,
+                    name: entry.name.clone(),
+                    identity: entry.identity.clone(),
+                    exposed: entry.exposed,
+                    original_identity: Some(entry.original.clone()),
+                    reexport_definition: entry.reexport.then(|| publication(entry)),
                 });
             }
             modules.insert(key.as_str(), module);

@@ -153,6 +153,8 @@ fn facade_reply(item: &str) -> archkeel_facts::envelope::Reply {
         .expect("written")
         .configurations[0];
     cfg.bindings = vec![Binding {
+        original_identity: None,
+        reexport_definition: None,
         module: "native.facade".to_owned(),
         name: item.to_owned(),
         identity: format!("ID-{item}"),

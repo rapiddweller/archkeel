@@ -67,6 +67,8 @@ fn kind_access(grant_pagination: bool, grant_kind: bool) -> Vec<crate::Outcome> 
     cfg.bindings.clear();
     cfg.sites.clear();
     cfg.bindings.push(Binding {
+        original_identity: None,
+        reexport_definition: None,
         identity: "ID-Kind".into(),
         module: "native.provider".into(),
         name: "ColumnKind".into(),

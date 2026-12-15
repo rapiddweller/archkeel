@@ -61,6 +61,8 @@ fn written_access(
     let mut reply = order_reply(entry_evidence, resolved);
     let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
     cfg.bindings.push(Binding {
+        original_identity: None,
+        reexport_definition: None,
         identity: "ID-Order".into(),
         module: "native.provider.Order".into(),
         name: "total".into(),
@@ -71,6 +73,8 @@ fn written_access(
     }
     if extra {
         cfg.bindings.push(Binding {
+            original_identity: None,
+            reexport_definition: None,
             identity: "ID-Cart".into(),
             module: "native.provider".into(),
             name: "Cart".into(),
@@ -173,6 +177,8 @@ fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
     }
     let sites = reply.facts.written_sites.as_mut().expect("written_sites");
     sites.configurations[0].bindings = vec![Binding {
+        original_identity: None,
+        reexport_definition: None,
         module: "native.provider".to_owned(),
         name: "Order".to_owned(),
         identity: "ID-Order".to_owned(),

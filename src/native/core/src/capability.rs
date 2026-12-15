@@ -70,6 +70,7 @@ impl Capability {
             (
                 Rust,
                 RuleKind::CompleteRequires
+                | RuleKind::SignatureConformity
                 | RuleKind::InterfaceBoundary
                 | RuleKind::ForbiddenDependency
                 | RuleKind::SiblingIsolation
@@ -110,9 +111,14 @@ impl Capability {
         };
         let mut unsupported = Vec::new();
         let mut compiler = Vec::new();
+        let defaults: Vec<_> = contracts
+            .iter()
+            .filter_map(|c| c.default_conformity())
+            .collect();
         for rule in contracts
             .iter()
             .flat_map(|contract| contract.rules())
+            .chain(&defaults)
             .filter(|rule| concerns(rule, namespace))
         {
             match Self::rule_support(profile, kind_of(rule)) {

@@ -186,10 +186,20 @@ pub(super) fn check_relation_common<'a>(
     found: &mut Found,
 ) -> Option<&'a SymbolEntity> {
     let why = match relation {
-        SignatureRelation::BindingMissing => "binding missing",
-        SignatureRelation::NoSymbolTable => {
-            "the collector states no signature evidence for this language"
+        SignatureRelation::UnprovenBinding {
+            cause,
+            builds,
+            evidence,
+        } => {
+            let cause = cause.as_str();
+            let builds = builds.join(", ");
+            let evidence = evidence.join(", ");
+            let detail = format!("{cause}: builds [{builds}], evidence [{evidence}]");
+            found.unmeasured.push(detail);
+            return None;
         }
+        SignatureRelation::BindingMissing => "binding missing",
+        SignatureRelation::NoSymbolTable => "the collector states no signature evidence",
         SignatureRelation::NoObserved {
             complete_coverage: true,
             ..

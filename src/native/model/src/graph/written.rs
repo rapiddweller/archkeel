@@ -25,6 +25,7 @@ impl super::Graph {
 /// Compiler configurations and their written sites.
 #[derive(Debug, Default)]
 pub struct DoorInventory {
+    pub(crate) publications: super::publications::Publications,
     complete: bool,
     unavailable: Option<archkeel_facts::door::Unavailability>,
     configurations: Vec<Configuration>,
@@ -220,6 +221,7 @@ impl DoorInventory {
             })
             .collect();
         Self {
+            publications: super::publications::Publications::read(facts),
             complete: facts.complete,
             unavailable: facts.unavailable,
             configurations,

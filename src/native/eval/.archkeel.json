@@ -2130,8 +2130,8 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Eval identifies records with stable_id and binds external user reviews with sha256_hex. Read identifier text for module comparisons.",
-      "decided_by": "agent",
+      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030).",
+      "decided_by": "architect",
       "through": [
         "public.stable_id",
         "public.sha256_hex"
@@ -2232,6 +2232,12 @@
           "members": []
         },
         {
+          "type": "Unproven",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "Use",
           "members": []
         }
@@ -2239,8 +2245,8 @@
     },
     {
       "component": "native-model",
-      "rationale": "eval reads ownership, topology, evidence, and UML interfaces from model.",
-      "decided_by": "agent",
+      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030).",
+      "decided_by": "architect",
       "through": [
         "ownership.claims",
         "ownership.in_scope",
@@ -2462,7 +2468,9 @@
         },
         {
           "type": "SignatureRelation",
-          "members": []
+          "members": [
+            "UnprovenBinding"
+          ]
         },
         {
           "type": "SymbolEdge",

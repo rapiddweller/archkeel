@@ -134,7 +134,9 @@ fn progression(
             SignatureRelation::NoObserved {
                 complete_coverage, ..
             } => complete_coverage && named,
-            SignatureRelation::BindingMissing | SignatureRelation::NoSymbolTable => false,
+            SignatureRelation::BindingMissing
+            | SignatureRelation::NoSymbolTable
+            | SignatureRelation::UnprovenBinding { .. } => false,
             SignatureRelation::Ambiguous(_)
             | SignatureRelation::ObservedIncomplete(_)
             | SignatureRelation::Matched(_) => {

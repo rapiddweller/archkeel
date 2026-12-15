@@ -27,6 +27,7 @@ pub(crate) mod join;
 pub(crate) mod pair_cycles;
 mod part;
 mod profiles;
+mod publications;
 mod written;
 
 pub use written::DoorInventory;

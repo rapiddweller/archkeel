@@ -14,22 +14,28 @@ pub(super) fn indexed_name(value: &Value, names: &[String]) -> Option<String> {
     names.get(usize::try_from(value.as_u64()?).ok()?).cloned()
 }
 
-pub(super) fn read_bindings(
-    value: &Value,
-    names: &[String],
-) -> Option<Vec<(String, String, bool)>> {
+pub(super) fn read_bindings(value: &Value, names: &[String]) -> Option<Vec<super::ModuleEntry>> {
     value
         .as_array()?
         .iter()
         .map(|entry| {
-            let [name, identity, exposed] = entry.as_array()?.as_slice() else {
+            let [name, identity, exposed, original, reexport, publication] =
+                entry.as_array()?.as_slice()
+            else {
                 return None;
             };
-            Some((
-                indexed_name(name, names)?,
-                indexed_name(identity, names)?,
-                exposed.as_bool()?,
-            ))
+            let reexport = reexport.as_bool()?;
+            if !reexport && !publication.is_null() {
+                return None;
+            }
+            Some(super::ModuleEntry {
+                name: indexed_name(name, names)?,
+                identity: indexed_name(identity, names)?,
+                exposed: exposed.as_bool()?,
+                original: indexed_name(original, names)?,
+                reexport,
+                publication: serde_json::from_value(publication.clone()).ok()?,
+            })
         })
         .collect()
 }

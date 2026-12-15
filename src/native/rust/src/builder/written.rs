@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 use archkeel_facts::door::{SourceTarget, Unavailability, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::envelope::Evidence;
-use archkeel_facts::ids::FactId;
 use archkeel_facts::type_shape::{Binding, TypeShape, Unproven};
 use archkeel_facts::{FactData, SymbolFact};
 
@@ -14,7 +13,9 @@ use crate::builder::{Builder, PlatformSites};
 use crate::modules::Index;
 use crate::site::Site;
 use crate::tree::Module;
-use crate::type_reach_written::{CompilerBinding, CompilerShape, TypeLocation, Written};
+use crate::type_reach_written::{
+    declaration, CompilerBinding, CompilerShape, Declaration, Definitions, TypeLocation, Written,
+};
 
 impl Builder {
     pub(crate) fn written_sites(
@@ -32,6 +33,7 @@ impl Builder {
             platform_coverage: Vec::new(),
         };
         let mut parsed = Vec::new();
+        let definitions = self.declarations();
         for facts in &mut facts {
             let checked = std::mem::take(&mut facts.written);
             let analysis = facts.analysis_written.take();
@@ -41,8 +43,14 @@ impl Builder {
             let check = (config.cfg_name(), checked);
             let release = analysis.map(|written| (config.analysis_name(), written));
             for (name, written) in std::iter::once(check).chain(release) {
-                let (mut configuration, complete) =
-                    written.resolve(&name, &selected, index, &mut self.evidence, &mut self.gaps);
+                let (mut configuration, complete) = written.resolve(
+                    &name,
+                    &selected,
+                    index,
+                    &mut self.evidence,
+                    &mut self.gaps,
+                    &definitions,
+                );
                 mark_target_uses(index, &mut configuration.sites);
                 result.complete &= complete;
                 result.configurations.push(configuration);
@@ -91,7 +99,7 @@ impl Builder {
             }
         }
         self.orphan_sites(modules, orphans, &mut result);
-        self.attach_signature_types(index, &parsed);
+        self.attach_signature_types(index, &parsed, &definitions);
         (result, sites)
     }
 
@@ -127,7 +135,12 @@ impl Builder {
         }
     }
 
-    fn attach_signature_types(&mut self, index: &Index<'_>, written: &[Written]) {
+    fn attach_signature_types(
+        &mut self,
+        index: &Index<'_>,
+        written: &[Written],
+        definitions: &Definitions,
+    ) {
         if self.facts_missing == Some(Unavailability::NotConfigured) {
             return;
         }
@@ -142,26 +155,6 @@ impl Builder {
                 .and_modify(|previous| *previous = previous.filter(|known| *known == observation))
                 .or_insert(Some(observation));
         }
-        let mut definitions = BTreeMap::new();
-        for row in &self.symbols {
-            let (SymbolFact::Class(_) | SymbolFact::TypeAlias(_)) = row.payload() else {
-                continue;
-            };
-            let fields = row.payload().fields();
-            let (Some(Some(module)), Some(target), Some(site)) = (
-                fields.module,
-                fields.qualified_name,
-                row.evidence_ids
-                    .first()
-                    .and_then(|id| self.evidence.get(id.as_str())),
-            ) else {
-                continue;
-            };
-            definitions
-                .entry((module.to_owned(), start(site)))
-                .and_modify(|value| *value = None)
-                .or_insert(Some((row.fact_id().clone(), target.to_owned())));
-        }
         for row in &mut self.symbols {
             let Some(call) = row.callable_mut() else {
                 continue;
@@ -169,7 +162,7 @@ impl Builder {
             let at = |id: &archkeel_facts::ids::EvidenceId| {
                 let site = self.evidence.get(id.as_str())?;
                 let observed = positions.get(&(call.module.as_str().to_owned(), start(site)));
-                Some(signature_shape(site, observed, index, &definitions))
+                Some(signature_shape(site, observed, index, definitions))
             };
             for parameter in &mut call.parameters {
                 parameter.shape = parameter
@@ -184,9 +177,39 @@ impl Builder {
             }
         }
     }
+    fn declarations(&self) -> Definitions {
+        let mut definitions = BTreeMap::new();
+        for row in &self.symbols {
+            let is_type = match row.payload() {
+                SymbolFact::Class(_) | SymbolFact::TypeAlias(_) => true,
+                SymbolFact::Function(_)
+                | SymbolFact::Constant(_)
+                | SymbolFact::StaticConstant(_) => false,
+                _ => continue,
+            };
+            let fields = row.payload().fields();
+            let (Some(Some(module)), Some(target), Some(site)) = (
+                fields.module,
+                fields.qualified_name,
+                row.evidence_ids
+                    .first()
+                    .and_then(|id| self.evidence.get(id.as_str())),
+            ) else {
+                continue;
+            };
+            definitions
+                .entry((module.to_owned(), start(site)))
+                .and_modify(|value| *value = None)
+                .or_insert_with(|| {
+                    Some(Declaration {
+                        id: row.fact_id().clone(),
+                        type_name: is_type.then(|| target.to_owned()),
+                    })
+                });
+        }
+        definitions
+    }
 }
-
-type Definitions = BTreeMap<(String, TypeLocation), Option<(FactId, String)>>;
 
 fn start(site: &Evidence) -> TypeLocation {
     (site.file.clone(), site.line, site.column)
@@ -234,18 +257,16 @@ fn fact_shape(shape: &CompilerShape, index: &Index<'_>, definitions: &Definition
             text: text.clone(),
             binding: match binding {
                 CompilerBinding::Source { module, at } => {
-                    let target = index
-                        .compiler_owner(module, &at.0)
-                        .and_then(|module| definitions.get(&(module, at.clone())));
-                    match target {
-                        Some(Some((id, target))) => Binding::Defined {
+                    match declaration(definitions, index, module, at) {
+                        Ok(Declaration {
+                            id,
+                            type_name: Some(target),
+                        }) => Binding::Defined {
                             target: target.clone(),
                             definition_id: Some(id.clone()),
                         },
-                        Some(None) => Binding::Unproven {
-                            cause: Unproven::NotSole,
-                        },
-                        None => Binding::Unproven {
+                        Err(cause) => Binding::Unproven { cause },
+                        Ok(_) => Binding::Unproven {
                             cause: Unproven::MissingDefinition,
                         },
                     }
