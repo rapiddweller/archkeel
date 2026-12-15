@@ -63,6 +63,56 @@ def _frame(
     return validate(repo)["frame"]
 
 
+@pytest.mark.parametrize(("binding", "expected"), [("*", "UNKNOWN"), ("Y", "PASS")])
+def test_a_parent_import_cannot_supply_a_childs_route(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, binding: str, expected: str
+) -> None:
+    files = {
+        "a": (
+            f"use crate::b::Y;\npub mod inner {{\n    use crate::c::{binding};\n"
+            "    pub fn check(x: &Y) {\n        x.read();\n    }\n}\n"
+        ),
+        "b": "pub use crate::d::Y;\n",
+        "c": "pub use crate::d::Y;\n",
+        "d": "pub struct Y;\nimpl Y { pub fn read(&self) {} }\n",
+    }
+    parts = [
+        _part("a", {"b": None, "c": None}, ()),
+        _part("b", {"d": None}, ("Y",)),
+        _part("c", {"d": None}, ("Y",)),
+        _part("d", {}, ("Y",)),
+    ]
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["details"]
+    if expected == "UNKNOWN":
+        assert any(
+            frame["locations"][key]["line"] == 5
+            for page in frame["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == "REQUIRES"
+            for key in row["evidence"]
+        )
+
+
+def test_a_binding_facade_decides_a_parameter_call_with_a_separate_impl(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = {
+        "a": "pub fn check(x: &crate::b::Shown) { x.read(); }\n",
+        "b": "pub use crate::d::Y as Shown;\n",
+        "d": "pub struct Y;\n",
+        "f": "impl crate::d::Y { pub fn read(&self) {} }\n",
+    }
+    parts = [
+        _part("a", {"b": None}, ()),
+        _part("b", {"d": None}, ("Shown",)),
+        _part("d", {}, ("Y",)),
+        _part("f", {"d": None}, ()),
+    ]
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["details"]
+
+
 def _kinds(frame: dict[str, Any]) -> set[str]:
     """The typed cause of each row: the one value of Eval, never read back from its text."""
     return {row["requires_cause"]["kind"] for row in frame["details"]["REQUIRES"]}

@@ -231,6 +231,10 @@ impl Written<'_, '_> {
             if let Some(route) = self.enum_routes.get(&(scope, name, enumeration)) {
                 return *route;
             }
+            // A child module does not inherit the parent's imports, even for the same DefId.
+            if self.tcx.def_kind(scope) == DefKind::Mod {
+                return None;
+            }
             scope = self.tcx.opt_parent(scope)?;
         }
     }
