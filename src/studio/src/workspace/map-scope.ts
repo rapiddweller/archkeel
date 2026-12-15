@@ -47,9 +47,12 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     if (!enabled || status !== "ready") return;
     const visit = restoring.current;
     if (visit) {
+      if (discovery && !discovery.error) {
+        if (focus !== visit.focus) return discovery.focusFile(visit.focus);
+        if (visit.focus && !discovery.inventory) return;
+        if (visit.list) discovery.load();
+      }
       restoring.current = null;
-      if (discovery && focus !== visit.focus) discovery.focusFile(visit.focus);
-      else if (visit.list) discovery?.load();
       return;
     }
     const current = visits.get(history.state);

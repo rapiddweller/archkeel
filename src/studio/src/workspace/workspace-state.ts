@@ -188,6 +188,7 @@ export function readyScopeState(
   response?: MapResponse,
 ): ScopeState {
   if (previous.request !== request) return previous;
+  const changed = response && previous.response && previous.response.snapshot !== response.snapshot;
   const keep = previous.preserveSelection && previous.after === null;
   const focus = previous.relationshipContext?.focus;
   const keepRelationship = keep && (!focus || focus.snapshot === (response ?? previous.response)?.snapshot);
@@ -198,7 +199,7 @@ export function readyScopeState(
     ...(response ? { response } : {}),
     view: previous.requestedView,
     status: "ready",
-    selection: previous.after ?? (previous.preserveSelection ? previous.selection : null),
+    selection: keep ? previous.selection : changed ? null : previous.after,
     interfaceId: keep ? previous.interfaceId : null,
     edge: keep ? previous.edge : null,
     bundle: keep ? previous.bundle : null,

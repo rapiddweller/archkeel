@@ -189,6 +189,7 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         assert page.evaluate(endpoints) == [
             ['module@["service","service.m6"]', 'module@["service","service.m7"]']
         ]
+        focused = page.evaluate("navigation.currentEntry.index")
         page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
         page.wait(f"{overview} !== null")
         page.show_module_cards()
@@ -205,6 +206,14 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         page.evaluate("history.back()")
         page.wait("document.querySelectorAll('.ak-card-stack li').length === 205")
         page.evaluate("history.go(2)")
+        page.wait("document.querySelector('#scope-breadcrumbs button') !== null")
+        directory = page.evaluate("navigation.currentEntry.index")
+        assert directory > focused
+        page.evaluate(f"history.go({focused - directory})")
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
+        page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
+        assert page.evaluate("navigation.currentEntry.index") == focused
+        page.evaluate(f"history.go({directory - focused})")
         page.wait("document.querySelector('#scope-breadcrumbs button') !== null")
         page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
         page.wait(f"{overview}?.innerText.includes('205 indexed modules')")

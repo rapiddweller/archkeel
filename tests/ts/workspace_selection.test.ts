@@ -147,6 +147,18 @@ test("a scope change clears the selection when the new page arrives, not before"
   assert.equal(arrived.response?.snapshot, "s2");
 });
 
+test("a history visit cannot select a file from a replaced snapshot", () => {
+  const owner = item("owner");
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const selected = item("old");
+  const restore = beginScope(ready, owner, undefined, selected, false, [system, owner]);
+  const page = { ...reply("s1"), parent: owner.id, scope_chain: [owner] };
+  assert.equal(finishScope(restore, restore.request, page).selection, selected);
+  const next = finishScope(restore, restore.request, { ...page, snapshot: "s2" });
+  assert.equal(next.response?.snapshot, "s2");
+  assert.equal(next.selection, null);
+});
+
 test("a choice during loading survives only its own scope reply", () => {
   const first = beginScope(initialScope(), system);
   const selected = choose(first, item("shell"));
