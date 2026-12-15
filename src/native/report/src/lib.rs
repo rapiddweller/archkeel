@@ -103,8 +103,7 @@ pub use verification::Verification;
 mod violation_detail;
 mod why;
 
-#[cfg(test)]
-pub(crate) use build_error::BuildError;
+pub use build_error::BuildError;
 pub use engine_frame::EngineFrame;
 #[cfg(test)]
 pub(crate) use engine_frame::FrameError;
@@ -114,8 +113,7 @@ pub(crate) use head::Status;
 pub use requested_sections::Section;
 pub use ruling::{render_ruling, Explain, Named, RuleReasons, Ruling};
 pub use sections::{answer_sections, split_sections, SectionAnswer};
-#[cfg(test)]
-pub(crate) use status::Unexplained;
+pub use status::Unexplained;
 pub use topology_projection::{project_topology, Topology};
 
 #[cfg(test)]

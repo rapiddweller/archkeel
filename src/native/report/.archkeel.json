@@ -206,7 +206,7 @@
                     }
                   ]
                 },
-                "text"
+                "BuildError"
               ]
             }
           }
@@ -247,6 +247,42 @@
     }
   ],
   "types": [
+    {
+      "kind": "enumeration",
+      "name": "BuildError",
+      "binding": "native.archkeel_report:BuildError",
+      "values": [
+        {
+          "name": "ReasonMismatch",
+          "fields": [
+            {
+              "name": "rule",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "Unexplained",
+          "fields": [
+            {
+              "name": "value",
+              "type": {
+                "list": "Unexplained"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DuplicateRule",
+          "fields": [
+            {
+              "name": "rule",
+              "type": "text"
+            }
+          ]
+        }
+      ]
+    },
     {
       "kind": "opaque",
       "name": "EngineFrame",
@@ -487,6 +523,15 @@
       "kind": "opaque",
       "name": "Topology",
       "binding": "native.archkeel_report:Topology"
+    },
+    {
+      "kind": "enumeration",
+      "name": "Unexplained",
+      "binding": "native.archkeel_report:Unexplained",
+      "values": [
+        "FailWithoutViolation",
+        "UnknownWithoutRow"
+      ]
     },
     {
       "kind": "opaque",
