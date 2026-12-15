@@ -2261,7 +2261,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061).",
+      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061). Read the measured graph and the owners of observed modules. Graph members need separate permission.",
       "decided_by": "architect",
       "through": [
         "ownership.claims",
@@ -2381,6 +2381,8 @@
           "type": "Model",
           "members": [
             "default_rules",
+            "graph",
+            "module_owners",
             "semantic_target",
             "window_component"
           ]
