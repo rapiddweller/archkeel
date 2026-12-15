@@ -81,23 +81,59 @@ def test_one_port_serves_the_studio_page_and_names_its_root(tmp_path: Path) -> N
         assert call(server.server_port, "GET", "/api/v1/studio") == 200
 
 
+def test_concurrent_start_waits_for_identity_or_refuses_a_second_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_root(tmp_path, "repo")
+    options = parse(["studio", "--target", "--no-open", "--root", str(root)])
+    shape = core_explorer._shape(options, project(root))
+    starts = []
+
+    def prepare(*args):
+        starts.append(root)
+        if len(starts) == 1:
+            with pytest.raises(CoreError, match="another Studio"):
+                start()
+            with studio(root, recorded=shape):
+                assert start() == 0
+        raise CoreError("started preparation")
+
+    def start():
+        return core_explorer.launch_target(
+            options, core_explorer.OutputMode.TEXT, project(root), root
+        )
+
+    monkeypatch.setattr(core_explorer, "prepare_target", prepare)
+    monkeypatch.setattr(core_explorer_instance, "_START_SECONDS", 0)
+    for _ in range(2):
+        with pytest.raises(CoreError, match="started preparation"):
+            start()
+    assert starts == [root, root]
+
+
 def test_a_second_start_reuses_the_live_studio_of_the_same_root(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = make_root(tmp_path, "repo")
     options = parse(["studio", "--no-open", "--json", "--root", str(root)])
     shape = core_explorer._shape(options, project(root))
-    with studio(root, recorded=shape) as server:
+    with studio(root, recorded=shape) as server, ExitStack() as owner:
         port = server.server_port
         assert (
-            core_explorer.reuse_running(options, core_explorer.OutputMode.JSON, project(root)) == 0
+            core_explorer.reuse_running(
+                options, core_explorer.OutputMode.JSON, project(root), owner
+            )
+            == 0
         )
         shown = json.loads(capsys.readouterr().out)
         assert shown["url"] == f"http://127.0.0.1:{port}/" and shown["reused"] is True
         for argv in (["--target"], ["--port", "0"], ["--config", "other.toml"]):
             other = parse(["studio", "--no-open", "--root", str(root), *argv])
             chosen = ProjectRoot.of(root, other.config if other.config_given else None)
-            assert core_explorer.reuse_running(other, core_explorer.OutputMode.JSON, chosen) is None
+            assert (
+                core_explorer.reuse_running(other, core_explorer.OutputMode.JSON, chosen, owner)
+                is None
+            )
 
 
 def test_the_scan_configuration_is_part_of_the_shape(tmp_path: Path) -> None:

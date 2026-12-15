@@ -13,6 +13,10 @@ the current step and elapsed time, then opens the workspace automatically.
 If the scan fails, correct the cause and select **Retry**. A new `--json`
 session waits for publication so scripts can use the snapshot path immediately.
 
+Concurrent starts with the same root, mode and configuration share one Studio.
+If the first process has no confirmed URL after about five seconds, retry later.
+An explicit `--port` starts a separate server.
+
 Use `uv run archkeel studio --system` in a checkout with a connected system.
 Open **Explore** and choose a component. If a scope contains both components and
 files, use **Subcomponents** or **Modules** to switch between them. The breadcrumb

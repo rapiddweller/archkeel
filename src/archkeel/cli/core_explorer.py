@@ -34,7 +34,7 @@ from .core_binding import ProjectRoot
 from .core_exit import Outcome, envelope, exit_for
 from .core_explorer_http import _open_server
 from .core_explorer_identity import fingerprint, snapshot_identity
-from .core_explorer_instance import forget, new_token, record, running_url, stop_running
+from .core_explorer_instance import claim, forget, new_token, record, stop_running
 from .core_explorer_verdict import _verdict_rows as _verdict_rows
 from .core_frame import CoreError, CoreFrame
 from .core_json import as_object, as_text
@@ -285,9 +285,9 @@ def prepare_target(
 
 def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, binary: Path) -> int:
     """Publish a target and serve it through the existing Explorer."""
-    if (reused := reuse_running(options, mode, project)) is not None:
-        return reused
-    with ExitStack() as lease:
+    with ExitStack() as owner, ExitStack() as lease:
+        if (reused := reuse_running(options, mode, project, owner)) is not None:
+            return reused
         path, snapshot = prepare_target(project.path, lease, binary)
         return _launch_snapshot(
             options,
@@ -309,8 +309,6 @@ def launch(
     verified: bool,
 ) -> int:
     """Open interactive Studio immediately. JSON callers consume the published path."""
-    if (reused := reuse_running(options, mode, project)) is not None:
-        return reused
 
     def prepare(lease: ExitStack, startup: SnapshotSession | None) -> tuple[Path, SnapshotIdentity]:
         return prepare_snapshot(
@@ -323,7 +321,9 @@ def launch(
             startup=startup,
         )
 
-    with ExitStack() as lease:
+    with ExitStack() as owner, ExitStack() as lease:
+        if (reused := reuse_running(options, mode, project, owner)) is not None:
+            return reused
         if mode == OutputMode.JSON:
             path, snapshot = prepare(lease, None)
             return _launch_snapshot(
@@ -452,7 +452,9 @@ def _announce(
             print(f"Open {url} in your browser: {error}", file=sys.stderr)
 
 
-def reuse_running(options: Options, mode: OutputMode, project: ProjectRoot) -> int | None:
+def reuse_running(
+    options: Options, mode: OutputMode, project: ProjectRoot, owner: ExitStack
+) -> int | None:
     """Return the exit code after showing a live Studio for this root, or None to start one.
 
     An explicit `--port` always starts a server. `--restart` stops the live one first."""
@@ -461,8 +463,7 @@ def reuse_running(options: Options, mode: OutputMode, project: ProjectRoot) -> i
     shape = _shape(options, project)
     if options.restart:
         stop_running(project.path, shape)
-        return None
-    url = running_url(project.path, shape)
+    url = claim(owner, project.path, shape)
     if url is None:
         return None
     code = exit_for(Outcome.COMPLETED, None)
