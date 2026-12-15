@@ -285,3 +285,25 @@ pub(crate) fn code_index_sources(
     }
     Ok(sources)
 }
+
+pub(crate) fn discovery_configs(
+    root: &Root,
+    source: TomlSource<'_>,
+) -> Result<Vec<(String, Config)>, ResolveError> {
+    if let TomlSource::Optional(path) = source {
+        repository::safe_config(path)?;
+        if root.absent(path) {
+            return project_detect::discovery_projects(root)?
+                .into_iter()
+                .map(|(dir, scan)| {
+                    let config = resolve_without_toml(root, &dir, Some(&scan), false)?;
+                    Ok((dir, config))
+                })
+                .collect();
+        }
+    }
+    Ok(vec![(
+        ".".into(),
+        resolve(root, "", source, None, false, None)?,
+    )])
+}

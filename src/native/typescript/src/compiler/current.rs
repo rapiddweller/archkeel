@@ -229,7 +229,7 @@ fn directory_imports_rebind_after_an_edit() {
 #[test]
 fn zod_3_24_2_refuses_both_removed_options_before_publication() {
     let project = Tree::new(&[
-        ("tsconfig.json", include_str!("zod/tsconfig.json")),
+        ("tsconfig.json", include_str!("zod/tsconfig.fixture.json")),
         (
             "configs/tsconfig.base.json",
             include_str!("zod/configs/tsconfig.base.json"),

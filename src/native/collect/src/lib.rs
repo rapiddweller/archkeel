@@ -288,7 +288,7 @@ impl LanguagePrepared {
         config_optional: bool,
         code_index: bool,
         clock: Option<&PhaseClock>,
-    ) -> Result<LanguagePrepared, PrepareError> {
+    ) -> Result<Vec<(String, Self)>, PrepareError> {
         let started = clock.map(PhaseClock::now);
         built(test_features())?;
         let root = repository::root_of(identity)?;
@@ -297,19 +297,20 @@ impl LanguagePrepared {
         } else {
             TomlSource::Explicit(identity.config)
         };
-        let config = config_resolve::resolve(&root, "", source, None, false, None)?;
+        let configs = config_resolve::discovery_configs(&root, source)?;
         let snapshot = repository::verify_snapshot(&root, identity)?;
-        let mut prepared = finish_prepared(
-            root,
-            snapshot,
-            config,
-            None,
-            PhaseClock::elapsed(clock, started),
-        );
-        if code_index {
-            prepared.include_tests(".")?;
+        let mut parts = Vec::with_capacity(configs.len());
+        let mut elapsed = PhaseClock::elapsed(clock, started);
+        for (dir, config) in configs {
+            let mut prepared =
+                finish_prepared(root.clone(), snapshot.clone(), config, None, elapsed);
+            elapsed = Duration::ZERO;
+            if code_index {
+                prepared.include_tests(&dir)?;
+            }
+            parts.push((dir, prepared));
         }
-        Ok(prepared)
+        Ok(parts)
     }
 
     /// Expand the prepared scope for Discovery code indexing within the part directory.

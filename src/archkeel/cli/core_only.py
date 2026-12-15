@@ -326,12 +326,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
         if not contract.exists() and not contract.is_symlink():
             options = replace(options, discovery=True)
         elif not configured and contract.is_file() and project.root_contract_scan() is None:
-            print(
-                f"No {project.config} or root scan found; "
-                f"starting Studio in Target mode from {CONTRACT_FILE}.",
-                file=sys.stderr,
-            )
-            return _launch_target_mode(replace(options, target=True), mode, project)
+            options = replace(options, discovery=True)
     binary = locate_core()
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:

@@ -280,25 +280,30 @@ def test_explore_discovery_without_toml_delegates_admission_to_core(
         assert not observed
 
 
-def test_studio_dot_opens_target_mode_for_container_root_and_verification_for_root_scan(
+def test_studio_dot_opens_discovery_for_container_root_and_verification_for_root_scan(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # 1. Container/multi-part root without root scan (scan.exclude only) opens Target mode.
+    # 1. Container/multi-part root without root scan (scan.exclude only) discovers both projects.
     container = tmp_path / "container"
     _write_multipart_repo_without_toml(container)
     monkeypatch.chdir(container)
-    code_target, doc_target, err_target, observed_target = _run_explore_once(
-        ["studio", "."],
+    code, doc, _, observed = _run_explore_once(
+        ["studio", "."], release_core, tmp_path, monkeypatch, capsys
+    )
+    assert code == 0, doc
+    overview = observed["overview"]
+    assert isinstance(overview, dict) and overview["artifact"]["kind"] == "discovery"
+    code_target, doc_target, _, observed_target = _run_explore_once(
+        ["studio", "--target", "."],
         release_core,
         tmp_path,
         monkeypatch,
         capsys,
     )
     assert code_target == 0, doc_target
-    assert "Target mode" in err_target
     overview_target = observed_target["overview"]
     assert isinstance(overview_target, dict) and overview_target["artifact"]["kind"] == "target"
 

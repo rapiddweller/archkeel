@@ -134,13 +134,18 @@ pub(crate) fn standalone_project_roots(
 /// Detect deterministic single-language project evidence in `base_dir`.
 /// Refuses when zero languages match or when more than one language matches (never guesses).
 pub(crate) fn detect_single_language(root: &Root, base_dir: &str) -> Result<DeclaredScan, Refusal> {
+    one_project(root, base_dir)?.ok_or_else(no_project)
+}
+
+fn no_project() -> Refusal {
+    refused("config", "cannot read archkeel.toml: no archkeel.toml, no contract scan, and no deterministic single-language project found")
+}
+
+fn one_project(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refusal> {
     let mut found = detect_candidates(root, base_dir)?;
     match found.len() {
-        1 => Ok(found.remove(0).scan),
-        0 => Err(refused(
-            "config",
-            "cannot read archkeel.toml: no archkeel.toml, no contract scan, and no deterministic single-language project found",
-        )),
+        0 => Ok(None),
+        1 => Ok(Some(found.remove(0).scan)),
         _ => {
             let languages: Vec<&str> = found
                 .iter()
@@ -149,7 +154,7 @@ pub(crate) fn detect_single_language(root: &Root, base_dir: &str) -> Result<Decl
             Err(refused(
                 "config",
                 format!(
-                    "ambiguous project layout ({}): declare scan in .archkeel.json or provide archkeel.toml",
+                    "ambiguous project layout ({}) in {base_dir}: declare scan in .archkeel.json or provide archkeel.toml",
                     languages.join(", ")
                 ),
             ))
@@ -422,4 +427,46 @@ fn discovery_refuses_unreadable_inputs_but_allows_absent_manifests() {
     std::os::unix::fs::symlink("missing", dir.join("Cargo.toml")).unwrap();
     assert!(root.read_file("Cargo.toml").is_err());
     assert!(root.child_names(".").is_err());
+}
+
+/// Candidate directories come from Git. The same detector owns each manifest decision.
+pub(crate) fn discovery_projects(root: &Root) -> Result<Vec<(String, DeclaredScan)>, Refusal> {
+    let manifests = [
+        "Cargo.toml",
+        "tsconfig.json",
+        "pyproject.toml",
+        "setup.py",
+        "pubspec.yaml",
+    ];
+    let paths = manifests.map(|name| format!("**/{name}"));
+    let listing = crate::git::files(root.path(), &paths, &[])
+        .map_err(|why| refused("config", format!("cannot list project manifests: {why}")))?;
+    if !listing.status.success() || !listing.stderr.is_empty() {
+        return Err(refused("config", "cannot list project manifests with Git"));
+    }
+    let names = std::str::from_utf8(&listing.stdout)
+        .map_err(|_| refused("config", "a project manifest path is not UTF-8"))?;
+    let mut dirs = std::collections::BTreeSet::from(["."]);
+    for path in names.split_terminator('\0') {
+        let Some((dir, _)) = path.rsplit_once('/') else {
+            continue;
+        };
+        if !dir
+            .split('/')
+            .any(|name| IGNORED_DIRS.contains(&name) || name == "fixtures")
+        {
+            dirs.insert(dir);
+        }
+    }
+    let mut projects = Vec::new();
+    for dir in dirs {
+        let Some(scan) = one_project(root, dir)? else {
+            continue;
+        };
+        projects.push((dir.to_owned(), scan));
+    }
+    if projects.is_empty() {
+        return Err(no_project());
+    }
+    Ok(projects)
 }

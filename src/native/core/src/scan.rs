@@ -155,10 +155,34 @@ fn discover(
     })?;
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
-    let scanned = prepared
-        .collect(clock, request.explorer || request.code_index)
-        .map_err(crate::refusal::Error::Refused)?;
-    dual_run::discovered(&[(String::new(), scanned)], false).map_err(Into::into)
+    let mut scans = Vec::with_capacity(prepared.len());
+    let mut owners = std::collections::BTreeMap::new();
+    for (dir, part) in prepared {
+        // Only a manifest actually covered by an earlier collector proves membership.
+        if part.language == archkeel_facts::language::Language::Rust
+            && owners.contains_key(&format!("{dir}/Cargo.toml"))
+        {
+            continue;
+        }
+        let scanned = part
+            .collect(clock, request.explorer || request.code_index)
+            .map_err(crate::refusal::Error::Refused)?;
+        for path in &scanned.reply.facts().coverage.selected_files {
+            if let Some(first) = owners.insert(path.clone(), dir.clone()) {
+                return Err(crate::refusal::Error::Refused(archkeel_collect::Refusal {
+                    part: "config",
+                    kind: archkeel_collect::RefusalKind::Unsupported,
+                    reason: format!("overlapping projects {first} and {dir} select {path}"),
+                }));
+            }
+        }
+        scans.push((dir, scanned));
+    }
+    dual_run::discovered(
+        &scans,
+        scans.len() > 1 || scans.first().is_some_and(|(dir, _)| dir != "."),
+    )
+    .map_err(Into::into)
 }
 
 /// The frame of the scan of one configuration.
