@@ -24,6 +24,7 @@ from .explorer_symbols import _symbol_rows
 
 _AddElement = Callable[[str, str, str, str, Row], None]
 LocationReference = Callable[[str, int], str]
+LINE_LIMIT = 500
 
 
 def metric_hint(
@@ -161,7 +162,7 @@ def store_elements(topology: Row, element: _AddElement, reference: LocationRefer
                 fields[name] = value
         if path in lines:
             fields["physical_lines"] = metric_hint(
-                lines[path], warning=301, high=501, critical=1001
+                lines[path], warning=301, high=LINE_LIMIT + 1, critical=2 * LINE_LIMIT + 1
             )
         return fields
 

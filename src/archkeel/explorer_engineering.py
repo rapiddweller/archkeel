@@ -249,11 +249,18 @@ class EngineeringPages:
             self._atlas = read_atlas(db, coverage)
         return self._atlas
 
-    def atlas(self, db: sqlite3.Connection, coverage: Row, published: Row | None) -> AtlasReply:
+    def atlas(
+        self,
+        db: sqlite3.Connection,
+        coverage: Row,
+        published: Row | None,
+        *,
+        hide_tests: bool = False,
+    ) -> AtlasReply:
         """Serve the Atlas operation from the same measurements used for review."""
         with self._lock:
             atlas = self._projection(db, coverage)
-        return atlas.reply(db, published)
+        return atlas.reply(db, published, hide_tests=hide_tests)
 
     def _ranking(
         self, db: sqlite3.Connection, coverage: Row, selection: _Selection, verified: bool

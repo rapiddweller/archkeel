@@ -34,7 +34,8 @@ export function CodeSkyline({ groups, selected, layer, select, scale }: {
           const value = scale.value(file);
           const h = scale.height(file) * height;
           const unknown = value == null;
-          return <g key={file.id} transform={`translate(${u - v} ${(u + v) / 2})`} fill={mark(file, layer, group)}
+          return <g key={file.id} aria-current={file === selected || undefined}
+            transform={`translate(${u - v} ${(u + v) / 2})`} fill={mark(file, layer, group, scale)}
             stroke={file === selected ? "var(--ink)" : unknown ? "var(--ink-muted)" : "var(--studio-bg)"}
             strokeWidth={file === selected ? .11 : .04} strokeDasharray={scale.lowerBound(file) ? ".15 .08" : undefined}
             {...pick(file.path, () => select(file))}>

@@ -8,14 +8,17 @@ import sqlite3
 from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import NotRequired, TypedDict
 
+from .explorer_elements import LINE_LIMIT
 from .explorer_finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
 from .explorer_hierarchy import module_hierarchy
 from .explorer_map_nodes import Metric, StructuralKind
 from .explorer_records import ImportResolution, partial_scope, record_key
 from .explorer_relation_publish import RelationKind
 from .explorer_source import Row
+from .source_paths import matches_test_path
 
 
 class _Component(TypedDict):
@@ -72,6 +75,8 @@ class _AtlasData(TypedDict):
 class AtlasReply(_AtlasData):
     """Measured Atlas data. Only verified snapshots have finding totals."""
 
+    line_limit: int
+    hidden_test_paths: int
     total_violations: int | None
     total_gaps: int | None
     total_window_violations: int | None
@@ -163,7 +168,9 @@ class AtlasProjection:
     unique_modules: dict[str, str]
     windows: int
 
-    def reply(self, db: sqlite3.Connection, published: Row | None) -> AtlasReply:
+    def reply(
+        self, db: sqlite3.Connection, published: Row | None, *, hide_tests: bool = False
+    ) -> AtlasReply:
         """Return detached data with totals from the frame, including a verified zero."""
         # The gap table also contains undecided rule rows.
         findings = published.get("findings_count") if published else None
@@ -171,6 +178,8 @@ class AtlasProjection:
         totals = (findings, gaps) if isinstance(findings, int) and isinstance(gaps, int) else None
         reply = AtlasReply(
             **deepcopy(self.data),
+            line_limit=LINE_LIMIT,
+            hidden_test_paths=0,
             module_imports=None if self.data["components"] else _module_imports(db),
             overview_imports=None,
             total_violations=totals[0] if totals else None,
@@ -178,6 +187,28 @@ class AtlasProjection:
             total_window_violations=self.windows if totals else None,
         )
         imports = reply["module_imports"]
+        if hide_tests:
+            if imports is None or published is not None:
+                raise ValueError("Test path filtering requires a Discovery module graph")
+            hidden = set()
+            for module in reply["modules"]:
+                path = PurePosixPath(module["path"])
+                # A Dart package can itself be named test. Only inspect its library subtree.
+                if path.suffix == ".dart" and "lib" in path.parts:
+                    path = PurePosixPath(*path.parts[path.parts.index("lib") :])
+                if (
+                    matches_test_path(path)
+                    or path.name.endswith(("_test.dart", "_test.rs", "_tests.rs"))
+                    or path.name in {"conftest.py", "tests.rs"}
+                    or path.stem.endswith((".test", ".spec"))
+                ):
+                    hidden.add(module["id"])
+            reply["hidden_test_paths"] = len(hidden)
+            reply["modules"] = [m for m in reply["modules"] if m["id"] not in hidden]
+            imports = [
+                r for r in imports if r["source"] not in hidden and r["target"] not in hidden
+            ]
+            reply["module_imports"] = imports
         if imports is not None and all(
             m["parent"] == StructuralKind.SYSTEM for m in reply["modules"]
         ):

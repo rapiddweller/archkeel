@@ -9,7 +9,7 @@ export function metricText(value?: AtlasMetric) {
 
 const reviewColors = {
   normal: "var(--atlas-module)", warning: "var(--unknown)", high: "var(--accent)",
-  critical: "var(--accent)", unknown: "var(--line-strong)",
+  critical: "var(--fail)", unknown: "var(--line-strong)",
 };
 
 export type Route = AtlasData["currents"][number] | NonNullable<AtlasData["overview_imports"]>[number];
@@ -52,21 +52,39 @@ export function measurement(metric: Height, nodes?: ReadonlyMap<string, Flow>) {
   };
 }
 
-export function towerScale(modules: AtlasModule[], metric: Height, nodes?: ReadonlyMap<string, Flow>) {
+export function towerScale(data: AtlasData, metric: Height, limit?: number, nodes?: ReadonlyMap<string, Flow>) {
   const targets = metric === "Import targets";
   const scaled = metric !== "Physical lines";
   const value = measurement(metric, nodes);
-  const peak = modules.reduce((max, file) => Math.max(max, value(file) ?? 0), 1);
+  const peak = data.modules.reduce((max, file) => Math.max(max, value(file) ?? 0), 1);
+  const threshold = limit ?? (scaled ? Math.max(1, Math.ceil(Math.sqrt(peak))) : data.line_limit);
+  const lowerBound = (file: AtlasModule) => targets && file.import_targets?.lower_bound;
+  let over = 0, uncertain = 0;
+  for (const file of data.modules) {
+    const n = value(file);
+    if (n != null && n > threshold) over++;
+    else if (n == null || lowerBound(file)) uncertain++;
+  }
+  const bands = [
+    { max: Math.floor(threshold * .3), color: "#478aa7" },
+    { max: Math.floor(threshold * .6), color: "#29b89e" },
+    { max: threshold, color: "#e5bf45" },
+    { max: threshold * 2, color: "#ff6949" },
+    { max: Infinity, color: "#cb3075" },
+  ].filter((band, i, all) => !i || band.max > all[i - 1].max);
   return {
-    targets, scaled, value, metric,
+    targets, scaled, value, metric, threshold, bands, over, uncertain, lowerBound,
+    color(file: AtlasModule) {
+      const n = value(file);
+      return n == null ? undefined : bands.find(b => n <= b.max)?.color;
+    },
     height: (file: AtlasModule) => {
-      const ratio = (value(file) ?? 0) / peak;
-      return scaled ? Math.sqrt(ratio) : ratio;
+      const ratio = (value(file) ?? 0) / threshold;
+      return ratio <= 1 ? .6 * Math.sqrt(ratio) : 1 - .4 / ratio;
     },
     unit: targets ? "distinct import targets per file" : metric === "Physical lines" ? "physical lines" :
       metric === "Local consumers" ? "other local modules importing this file" :
       metric === "Local dependencies" ? "other local modules this file imports" : metric.toLowerCase(),
-    lowerBound: (file: AtlasModule) => targets && file.import_targets?.lower_bound,
   };
 }
 export type TowerScale = ReturnType<typeof towerScale>;
@@ -111,13 +129,12 @@ export function groupsFor(data: AtlasData, scale: TowerScale) {
   return groups;
 }
 
-export function mark(file: AtlasModule, layer: Layer, group: Group, measured = "var(--atlas-module)") {
+export function mark(file: AtlasModule, layer: Layer, group: Group, scale: TowerScale) {
   if (layer === "Coupling") return reviewColors[file.import_targets?.level ?? "unknown"];
   if (layer === "API surface") return reviewColors[group.interfaces?.level ?? "unknown"];
   if (layer === "Windows" && file.window_violations) return "var(--fail)";
   if (layer === "Gaps" && file.gap_count) return "var(--unknown)";
-  if (file.physical_lines === null) return "var(--line-strong)";
-  return file.physical_lines > 500 ? "var(--accent)" : measured;
+  return scale.color(file) ?? "none";
 }
 
 export function pick(label: string, select: () => void) {

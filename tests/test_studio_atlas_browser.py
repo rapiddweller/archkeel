@@ -126,6 +126,15 @@ def test_studio_atlas(tmp_path: Path) -> None:
                                 color = page.get_by_label("Color by", exact=True)
                                 color.select_option(label="Physical lines")
                                 assert selected.get_attribute("aria-label") == path
+                                limit = page.get_by_role("spinbutton", name="Color limit")
+                                limit.fill("83")
+                                limit.press("Enter")
+                                at_limit = chart.get_by_label("src/m1.py", exact=True)
+                                above = chart.get_by_label("src/m2.py", exact=True)
+                                assert at_limit.get_attribute("fill") != above.get_attribute("fill")
+                                limit.fill("")
+                                limit.press("Enter")
+                                playwright.expect(limit).to_have_value("500")
                                 assert clusters.evaluate_all("""
 groups => groups.every((group, i) => {
     const circle = group.querySelector('circle');
@@ -385,6 +394,56 @@ def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> Non
         finally:
             server.shutdown()
             running.result(timeout=5)
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_hide_last_consumer_keeps_the_center_and_zero_count(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "python",
+            "files": [
+                {"module": "a", "path": "tests/a.py"},
+                {"module": "b", "path": "app.py"},
+                {"module": "c", "path": "aaa.py"},
+            ],
+            "imports": [
+                {
+                    "id": "i1",
+                    "source_module": "a",
+                    "target_module": "b",
+                    "resolution": "local",
+                    "evidence_ids": [],
+                }
+            ],
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
+        running = pool.submit(server.serve_forever)
+        try:
+            with playwright.sync_playwright() as driver:
+                browser = driver.chromium.launch(executable_path=chrome())
+                page = browser.new_page()
+                page.set_default_timeout(5000)
+                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.get_by_role("button", name="Atlas", exact=True).click()
+                page.get_by_role("button", name="Strata", exact=True).click()
+                panel = page.get_by_label("Atlas inspector")
+                panel.get_by_label("Module group").select_option(label="app.py · 1")
+                page.get_by_label("Height", exact=True).select_option(label="Local consumers")
+                inbound = panel.locator("section").filter(has_text="Inbound · 1")
+                inbound.get_by_role("button").click()
+                page.get_by_label("Hide tests by path").check()
+                playwright.expect(panel.locator("code")).to_have_text("app.py")
+                assert panel.locator(".atlas-files b").inner_text() == "0"
+                page.go_back()
+                playwright.expect(panel.locator("code")).to_have_text("tests/a.py")
+                browser.close()
+        finally:
+            server.shutdown()
+            running.result()
 
 
 @pytest.mark.usefixtures("studio_assets")

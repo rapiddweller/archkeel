@@ -70,6 +70,8 @@ export interface AtlasModule {
   physical_lines: number | null; window_violations: number; gap_count: number; window_lines: number[];
 }
 export interface AtlasData {
+  line_limit: number;
+  hidden_test_paths: number;
   components: AtlasComponent[];
   modules: AtlasModule[];
   module_imports?: { source: string; target: string; count: number }[] | null;
@@ -81,6 +83,7 @@ export interface AtlasData {
 
 function isAtlas(data: unknown, snapshot: string): data is AtlasData {
   return isRecord(data) && data.snapshot === snapshot &&
+    isCount(data.line_limit) && data.line_limit > 0 && isCount(data.hidden_test_paths) &&
     typeof data.partial_scope === "boolean" && typeof data.capped_evidence === "boolean" &&
     [data.total_violations, data.total_gaps, data.total_window_violations].every(n =>
       data.total_violations === null ? n === null : isCount(n)) &&
@@ -107,8 +110,8 @@ function isAtlas(data: unknown, snapshot: string): data is AtlasData {
       isCount(r.covered) && isCount(r.undecided));
 }
 
-export async function fetchAtlas(snapshot: string): Promise<AtlasData> {
-  const data = await request("atlas");
+export async function fetchAtlas(snapshot: string, hideTests = false): Promise<AtlasData> {
+  const data = await request("atlas", { hide_tests: hideTests ? 1 : undefined });
   if (!isAtlas(data, snapshot)) throw new Error("Atlas cannot read this snapshot. Refresh Studio.");
   const ids = new Set(data.components.map(c => c.id));
   if (data.currents.some(r => !ids.has(r.source) || !ids.has(r.target) || !r.count)) {

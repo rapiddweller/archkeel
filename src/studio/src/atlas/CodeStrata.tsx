@@ -14,7 +14,7 @@ interface Props {
   attention: boolean;
   neighborhood?: Flow;
   district?: boolean;
-  districtLinks?: Flow;
+  connections?: Flow;
 }
 
 interface Point { x: number; y: number }
@@ -113,8 +113,8 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   const { clientWidth: w, clientHeight: h } = canvas;
   const { decks, routes, halfWidth } = model;
   const local = props.neighborhood;
-  const consumers = new Set(props.districtLinks?.incoming.map(link => link.file));
-  const dependencies = new Set(props.districtLinks?.outgoing.map(link => link.file));
+  const links = props.connections;
+  const anchors = new Map<AtlasModule, Point>();
   const rail = labelWidth(w, labels && !props.district);
   const spacing = halfWidth > 400 ? 186 : 224;
   const span = (decks.length - 1) * spacing;
@@ -160,7 +160,7 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
       }
     }
   }
-  for (const { from, to, route } of routes) {
+  for (const { from, to, route } of links ? [] : routes) {
     const a = project(from), b = project(to);
     const path = new Path2D();
     path.moveTo(a.x, a.y);
@@ -202,10 +202,7 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
       const roof = corners(tower, radius, radius, top);
       const hasWindow = data.total_violations !== null && file.window_violations > 0;
       const hasGap = data.total_gaps !== null && file.gap_count > 0;
-      const incoming = consumers.has(file), outgoing = dependencies.has(file);
-      const districtColor = incoming ? teal : outgoing ? copper : muted;
-      const color = hasWindow ? fail : hasGap ? gap : props.districtLinks ? districtColor :
-        local && deck === 2 ? copper : teal;
+      const color = heights.color(file) ?? line;
       const dim = attention && !hasWindow && !hasGap;
       const alpha = dim ? .09 : 1;
       const path = polygon(roof);
@@ -216,41 +213,67 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
         const side = polygon([base[i], base[j], roof[j], roof[i]]);
         outline.addPath(side);
         fill(side, surface, alpha);
-        fill(side, color, alpha * (i % 2 ? .29 : .56));
+        fill(side, color, alpha * (i % 2 ? .52 : .82));
         stroke(side, color, .8, alpha * .84);
       }
       if (value != null) {
         fill(path, surface, alpha);
-        fill(path, hasGap ? gap : color, alpha * (hasWindow || hasGap ? 1 : .82));
-        if (incoming && outgoing) fill(polygon(roof.slice(0, 3)), copper, 1);
+        fill(path, hasGap ? gap : hasWindow ? fail : color, alpha);
       } else if (hasWindow && hasGap) fill(path, gap, .48);
       const lower = heights.lowerBound(file);
       if (lower) ctx.setLineDash([3, 2]);
-      if (hasWindow || hasGap) stroke(path, color, 1.5, 1);
-      else if (value == null && (incoming || outgoing)) {
-        stroke(path, color, 2, 1);
-        if (incoming && outgoing) stroke(polygon(roof.slice(0, 3)), copper, 2, 1);
-      } else stroke(path, value == null ? line : ink, .8, alpha * .65);
-      if (!dim && file === selected) stroke(outline, ink, 3, 1);
+      if (hasWindow || hasGap) stroke(path, hasWindow ? fail : gap, 1.5, 1);
+      else stroke(path, value == null ? line : ink, .8, alpha * .45);
+      if (!dim && (links || file === selected)) anchors.set(file, project(tower, top));
       if (lower) ctx.setLineDash([]);
       if (!dim) hits.push({ path: outline, file });
     }
     const anchor = rim.reduce((a, b) => a.x < b.x ? a : b);
-    const y = project(origin).y - 12;
-    if (!rail || anchor.x < rail || y < 16 || y > h - 24 || Math.abs(y - lastLabel) < 38) continue;
+    const compact = spacing * rise * scale < 40;
+    const y = project(origin).y + (compact ? 4 : -12);
+    if (!rail || anchor.x < rail || y < 16 || y > h - (compact ? 6 : 24) ||
+        Math.abs(y - lastLabel) < (compact ? 16 : 38)) continue;
     lastLabel = y;
     stroke(polygon([{ x: rail - 10, y }, anchor]), line, 1, .75);
     ctx.globalAlpha = 1;
     ctx.fillStyle = towers.some(tower => tower.file === selected) ? token("accent-text") : ink;
     ctx.font = `600 14px ${token("font-sans")}`;
-    ctx.fillText(name, 12, y, rail - 26);
+    const short = name.length > 21 ? `…${name.slice(-20)}` : name;
+    ctx.fillText(compact ? `${short} · ${towers.length}` : short, 12, y, rail - 26);
+    if (compact) continue;
     ctx.font = `12px ${token("font-mono")}`;
     ctx.fillStyle = muted;
     const unit = groups.every(group => group.component) ? "owner" : "group";
     const prefix = groups.length > 1 ? `${groups.length} ${unit}s · ` : "";
     ctx.fillText(`${prefix}${towers.length} module${towers.length === 1 ? "" : "s"}`, 12, y + 20, rail - 20);
   }
-  return hits;
+  const center = selected && anchors.get(selected);
+  if (center && links) {
+    const incoming = new Set(links.incoming.map(link => link.file));
+    for (const direction of [links.incoming, links.outgoing]) {
+      for (const { file } of direction) {
+        const end = anchors.get(file);
+        if (!end) continue;
+        const path = new Path2D();
+        path.moveTo(center.x, center.y);
+        path.lineTo(end.x, end.y);
+        if (direction === links.outgoing && incoming.has(file)) ctx.setLineDash([5, 5]);
+        stroke(path, direction === links.incoming ? teal : copper, 2, .9);
+        ctx.setLineDash([]);
+        const dot = new Path2D();
+        dot.arc(end.x, end.y, 3, 0, Math.PI * 2);
+        stroke(dot, ink, 1.5, 1);
+      }
+    }
+  }
+  if (center) {
+    const ring = new Path2D();
+    ring.arc(center.x, center.y, 8, 0, Math.PI * 2);
+    stroke(ring, surface, 6, 1);
+    stroke(ring, ink, 3, 1);
+    for (const hit of hits) if (hit.file === selected) stroke(hit.path, ink, 2, 1);
+  }
+  return { hits, center };
 }
 
 export function CodeStrata(props: Props) {
@@ -261,6 +284,7 @@ export function CodeStrata(props: Props) {
   const view = useRef(district ? { ...initial, angle: .62, tilt: .72 } :
     model.halfWidth > 400 ? { ...initial, angle: .14, tilt: .17 } : { ...initial });
   const hover = useRef<HTMLOutputElement>(null);
+  const previous = useRef(props.selected);
   useLayoutEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
@@ -286,7 +310,16 @@ export function CodeStrata(props: Props) {
         canvas.height = height;
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      hits = draw(ctx, model, camera, props).reverse();
+      const scene = draw(ctx, model, camera, props);
+      const center = scene.center;
+      const changed = previous.current !== props.selected;
+      previous.current = props.selected;
+      if (changed && center && (center.x < 12 || center.y < 12 ||
+          center.x > canvas.clientWidth - 12 || center.y > canvas.clientHeight - 12)) {
+        camera.x += canvas.clientWidth / 2 - center.x;
+        camera.y += canvas.clientHeight / 2 - center.y;
+        hits = draw(ctx, model, camera, props).hits.reverse();
+      } else hits = scene.hits.reverse();
     };
     const schedule = () => {
       cancelAnimationFrame(frame);

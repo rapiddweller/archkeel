@@ -157,6 +157,58 @@ def test_module_imports_keep_direction_and_part_without_ownership(tmp_path: Path
     ]
 
 
+def test_hidden_test_paths_leave_no_routes_and_do_not_change_the_snapshot(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "python",
+            "files": [
+                {"module": "a", "path": "app/contest.py"},
+                {"module": "b", "path": "lib/b.py"},
+                {"module": "c", "path": "app/tests/helper.py"},
+                {"module": "d", "path": "test_entry.py"},
+            ],
+            "imports": [
+                {
+                    "id": f"i{i}",
+                    "source_module": source,
+                    "target_module": target,
+                    "resolution": "local",
+                    "evidence_ids": [],
+                }
+                for i, (source, target) in enumerate([("a", "b"), ("a", "c"), ("d", "b")])
+            ],
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    visible = query(snapshot, tmp_path, "atlas", {"hide_tests": "1"})
+    assert visible["hidden_test_paths"] == 2
+    assert {m["path"] for m in visible["modules"]} == {"app/contest.py", "lib/b.py"}
+    assert [r["count"] for r in visible["module_imports"]] == [1]
+    assert [r["count"] for r in visible["overview_imports"]] == [1]
+    assert len(query(snapshot, tmp_path, "atlas", {})["module_imports"]) == 3
+
+
+def test_atlas_preserves_a_dart_package_named_test(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "dart",
+            "files": [
+                {"module": "a", "path": "packages/test/lib/a.dart"},
+                {"module": "b", "path": "packages/test/lib/a_test.dart"},
+                {"module": "c", "path": "packages/test/lib/test/helper.dart"},
+            ],
+            "imports": [],
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    visible = query(snapshot, tmp_path, "atlas", {"hide_tests": 1})
+    assert [m["path"] for m in visible["modules"]] == ["packages/test/lib/a.dart"]
+
+
 def test_discovery_overview_opens_the_only_folder_beside_loose_files(tmp_path: Path) -> None:
     data = topology([], 0, part=False)
     data["observed_only"] = True

@@ -17,17 +17,18 @@ const count = (n: number | null, noun: string) => `${n} ${noun}${n === 1 ? "" : 
 const pathText = (path: string) => path.split("/").map((part, index, parts) =>
   <Fragment key={index}>{part}{index < parts.length - 1 && <>/<wbr /></>}</Fragment>);
 
-export function useAtlas(snapshot: string) {
+export function useAtlas(snapshot: string, hideTests = false) {
   const [result, setResult] = useState<AtlasData | string>();
   useEffect(() => {
     let active = true;
-    fetchAtlas(snapshot).then(data => {
+    setResult(undefined);
+    fetchAtlas(snapshot, hideTests).then(data => {
       if (active) setResult(data);
     }, () => {
       if (active) setResult("Cannot read this snapshot. Refresh Studio.");
     });
     return () => { active = false; };
-  }, [snapshot]);
+  }, [snapshot, hideTests]);
   return result;
 }
 
@@ -40,6 +41,9 @@ export interface AtlasView {
   city?: boolean;
   height?: Height;
   layer?: Layer;
+  limits?: Partial<Record<Height, number>>;
+  hideTests?: boolean;
+  connections?: boolean;
 }
 
 interface Navigation {
@@ -50,16 +54,17 @@ interface Navigation {
 }
 
 export function Atlas({ snapshot, close, ...navigation }: Navigation & { snapshot: string; close(): void }) {
-  const result = useAtlas(snapshot);
   const { view } = navigation;
+  const result = useAtlas(snapshot, view.hideTests);
   function change(next: AtlasView) {
     if (view.mode !== next.mode || view.selected !== next.selected || view.center !== next.center ||
         view.moduleFocus !== next.moduleFocus || view.neighbors !== next.neighbors ||
-        view.city !== next.city || view.height !== next.height || view.layer !== next.layer) navigation.change(next);
+        view.city !== next.city || view.height !== next.height || view.layer !== next.layer ||
+        view.hideTests !== next.hideTests || view.limits !== next.limits || view.connections !== next.connections) navigation.change(next);
   }
   const data = typeof result === "object" ? result : undefined;
   const hasRoutes = data && (groupRoutes(data).length || data.module_imports?.length);
-  const mode = view.mode ?? (hasRoutes ? "Currents" : "Fingerprint");
+  const mode = view.mode && (view.mode !== "Currents" || hasRoutes) ? view.mode : hasRoutes ? "Currents" : "Fingerprint";
   return <section className="atlas" aria-label="Atlas">
     <nav className="studio-seg" aria-label="Atlas views">
       <button onClick={close}>← Back to Explore</button>
@@ -68,18 +73,26 @@ export function Atlas({ snapshot, close, ...navigation }: Navigation & { snapsho
         .map(name => <button key={name} aria-pressed={mode === name} onClick={() => {
           if (mode !== name) change({ ...view, mode: name });
         }}>{name}</button>)}
+      {(view.hideTests || (data?.module_imports && data.total_violations === null)) &&
+        <label title="Filter by test folders and file names. Inline tests can remain.">
+          <input type="checkbox" checked={!!view.hideTests}
+            onChange={e => change({ ...view, hideTests: e.target.checked })} /> Hide tests by path
+          {view.hideTests && data && ` · ${data.hidden_test_paths} hidden`}
+        </label>}
       <small title={snapshot}>Repository snapshot · {snapshot.slice(0, 8)}</small>
     </nav>
-    {data ? <Scene data={data} mode={mode} {...navigation} change={change} /> :
+    {data && view.hideTests && !data.modules.length ? <p role="status">No modules match. Clear Hide tests by path.</p> :
+      data ? <Scene data={data} mode={mode} {...navigation} change={change} /> :
       <p role="status">{typeof result === "string" ? result : "Loading snapshot…"}</p>}
   </section>;
 }
 
 function Scene({ data, mode, selectedId, explore, view, change }: Navigation & { data: AtlasData; mode: Mode }) {
-  const flows = useMemo(() => data.module_imports?.length ? moduleFlows(data) : undefined, [data]);
+  const flows = useMemo(() => data.module_imports ? moduleFlows(data) : undefined, [data]);
   const height = view.height ?? (data.modules.some(m => m.physical_lines !== null)
     ? "Physical lines" : "Import targets");
-  const scale = useMemo(() => towerScale(data.modules, height, flows?.nodes), [data, height, flows]);
+  const limit = view.limits?.[height];
+  const scale = useMemo(() => towerScale(data, height, limit, flows?.nodes), [data, height, limit, flows]);
   const available = useMemo(() => new Set(metrics.filter(metric => {
     const value = measurement(metric, flows?.nodes);
     return data.modules.some(file => value(file) != null);
@@ -95,17 +108,19 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
   const moduleFocus = view.moduleFocus ?? !routes.length;
   const coupling = data.modules.some(m => m.import_targets);
   const surface = owners.some(g => g.interfaces);
+  const center = view.center ? flows?.nodes.get(view.center) : undefined;
   const selection = useMemo(() => {
     const id = view.selected ?? selectedId;
     const current = id && (groups.get(id) ?? data.modules.find(m => m.id === id));
     if (current) return current;
+    if (center) return center.file;
     if (flows) return hubs[0] ?? flows.connected[0]?.file;
     if (verified || routes.length) return;
     if (!coupling) return owners.find(g => g.interfaces);
     return data.modules.reduce((top, file) =>
       (file.import_targets?.count ?? -1) > (top.import_targets?.count ?? -1) ? file : top);
-  }, [view.selected, selectedId, groups, data, flows, hubs, verified, routes.length, coupling, owners]);
-  const layer = view.layer !== undefined ? view.layer : verified ? "Windows" : coupling ? "Coupling" : surface ? "API surface" : null;
+  }, [view.selected, selectedId, center, groups, data, flows, hubs, verified, routes.length, coupling, owners]);
+  const layer = view.layer ?? null;
   const [labels, setLabels] = useState(true);
   const [isolate, setIsolate] = useState(false);
   const currents = mode === "Currents";
@@ -131,14 +146,17 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
     (flows && focus?.files.find(flows.isConnected)) ?? files[0];
   const inspector = useRef<HTMLElement>(null);
   useEffect(() => { inspector.current?.scrollTo(0, 0); }, [mode, focus?.id]);
+  useEffect(() => {
+    inspector.current?.querySelector(".atlas-files [aria-pressed=true]")?.scrollIntoView({ block: "nearest" });
+  }, [file, mode, height, layer, focus]);
   const action = file && explore(file.id);
   const node = file && flows?.nodes.get(file.id);
   const mutual = useMemo(() => {
     const sources = new Set(node?.incoming.map(link => link.file));
     return node?.outgoing.filter(link => sources.has(link.file)) ?? [];
   }, [node]);
-  const center = view.center ? flows?.nodes.get(view.center) : undefined;
   const neighborhood = strata && neighbors ? center ?? node : undefined;
+  const connections = spatial && !neighborhood && (view.connections ?? strata) ? node : undefined;
   function select(next?: AtlasModule | Group) {
     change({ ...view, center: undefined, selected: next?.id });
   }
@@ -157,9 +175,9 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
     return <>{toggle}<ModuleScene data={data} flows={flows} selected={file} select={select}>{action}{spatialLink}</ModuleScene></>;
   }
   const missing = data.modules.filter(m => m.physical_lines === null).length;
-  const noRoutes = !routes.length && !flows;
+  const noRoutes = !routes.length && !data.module_imports?.length;
   const heightLegend = targetHeights && !coupling ? "Flat outlines · import target counts unavailable" :
-    <>Tower height = {scale.unit}{scale.scaled && " (square-root scale)"}
+    <>Tower height = {scale.unit} · 60% at limit, compressed above
       {targetHeights && <span>Dashed roof = ≥ lower bound · Hollow = unavailable · Solid flat = 0</span>}</>;
   const located = data.modules.reduce((n, m) => n + m.window_violations + m.gap_count, 0);
   const unlocated = (data.total_window_violations ?? 0) + (data.total_gaps ?? 0) - located;
@@ -203,24 +221,38 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
             <button aria-pressed={!city} onClick={() => change({ ...view, city: false })}>Overview</button>
             <button aria-pressed={city} onClick={() => change({ ...view, city: true })}>3D district</button>
           </>}
-          {!currents && <label>{metricLabel} <select aria-label={metricLabel} value={mode === "Fingerprint" && layer ? layer : height} onChange={event => {
+          {spatial && !neighborhood && node &&
+            <button aria-pressed={!!connections} onClick={() => change({ ...view, connections: !connections })}>Connections</button>}
+          {!currents && <label>{metricLabel} <select aria-label={metricLabel} value={!spatial && layer ? layer : height} onChange={event => {
             const next = metrics.find(metric => metric === event.currentTarget.value);
-            if (next) change({ ...view, height: next, layer: mode === "Fingerprint" ? null : view.layer });
+            if (next) change({ ...view, height: next, layer: null });
           }}>
-            {mode === "Fingerprint" && layer && <option disabled>{layer}</option>}
+            {!spatial && layer && <option disabled>{layer}</option>}
             {metrics.map(metric => <option key={metric} disabled={!available.has(metric)}>{metric}</option>)}
           </select></label>}
+          {!currents && (spatial || !layer) && <label title="Display only. Leave empty to reset.">
+            Color limit <input type="number" min="1" step="1" key={`${height}:${scale.threshold}`}
+              defaultValue={scale.threshold} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+              onBlur={e => {
+                const input = e.currentTarget;
+                const value = input.valueAsNumber;
+                if (!input.value || (Number.isSafeInteger(value) && value > 0 && value !== scale.threshold)) {
+                  change({ ...view, limits: { ...view.limits, [height]: input.value ? value : undefined } });
+                }
+                input.value = String(scale.threshold);
+              }} />
+          </label>}
           {spatial ? <button onClick={() => setReset(reset + 1)}>Reset view</button> : !currents && <>
             {mode === "Fingerprint" && <button aria-pressed={labels} onClick={() => setLabels(!labels)}>Labels</button>}
             {layers.filter(name => name === "Coupling" ? coupling : name === "API surface" ? surface : verified)
-              .map(name => <button key={name} aria-pressed={layer === name} onClick={() => change({ ...view, layer: name })}>{name}</button>)}
+              .map(name => <button key={name} aria-pressed={layer === name} onClick={() => change({ ...view, layer: layer === name ? null : name })}>{name}</button>)}
           </>}
         </header>}
         {!focus ? <p>No modules in this snapshot. Return to Explore and scan the source files.</p> :
           currents ? <ImportCurrents hubs={choices} routes={routes} focus={focus} isolate={isolate} select={select} /> :
           spatial ? <CodeStrata key={`${reset}:${district}:${!!neighborhood}`} data={data} owners={owners} focus={focus} scale={scale} selected={file} select={inspect}
             focusImports={flows ? focusImports : undefined}
-            neighborhood={neighborhood} district={district} districtLinks={district ? node : undefined}
+            neighborhood={neighborhood} district={district} connections={connections}
             labels={labels} attention={strata && attention && verified} /> :
           mode === "Skyline" ? <CodeSkyline groups={owners} scale={scale} selected={file} layer={layer} select={select} /> :
           <CodeFingerprint groups={owners} focus={focus} labels={labels} layer={layer} select={select} selectedFile={file} scale={scale} />}
@@ -231,10 +263,11 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
           {hubs.some(g => !g.volume) && <span>○ No recorded routes</span>}
         </> : spatial ? <>
           {heightLegend}
+          {connections && <span>Visible links · teal: consumers · orange: dependencies · dashed: both</span>}
           {neighborhood ? <span>Teal: local consumers → center → orange: local dependencies</span> :
-            district ? <span>One district · {focus.label}{node && " · Roof: consumers in teal, dependencies in orange, both split"}</span> : <>
+            district ? <span>One district · {focus.label}</span> : <>
               <span>{!data.components.length && "Decks show module groups · "}Deck order is for display</span>
-              {routes.some(r => r.source !== r.target) && <span className="atlas-pass">┃ Cross-deck imports</span>}
+              {!connections && routes.some(r => r.source !== r.target) && <span className="atlas-pass">┃ Cross-deck imports</span>}
             </>}
           <span>Outline: selected module</span>
           {verified && <><span className="atlas-fail">● Windows</span><span className="atlas-gap">● Gaps{data.currents.length > 0 && " · ┃ Undecided access"}</span></>}
@@ -243,18 +276,25 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
           {mode === "Fingerprint" ? unowned ? "One dot per module · grouping does not imply ownership" : "One dot per module · grouped by owner" :
             heightLegend}
           {mode === "Fingerprint" && !layer ? <>
-            <span>Color: {scale.unit} · teal to orange = low to high · hollow = unavailable · ring = selected</span>
+            <span>Color: {scale.unit} · hollow = unavailable · crosshair = selected</span>
           </> : review ? <>
             <span>Review hints · {layer === "Coupling" ? "distinct import targets per file" : "declared interfaces per owner"}</span>
             <span className="atlas-gap">● Warning</span>
-            <span className="atlas-accent">● High or critical</span>
+            <span className="atlas-accent">● High</span><span className="atlas-fail">● Critical</span>
             {(!targetHeights || layer === "API surface") && <span>○ Unknown or unavailable · ≥ lower bound</span>}
           </> : <>
           {verified && <span className={layer === "Windows" ? "atlas-fail" : "atlas-gap"}>● {layer}</span>}
-          {missing < data.modules.length && <span className="atlas-accent">● Over 500 lines</span>}
           {!targetHeights && missing > 0 && <span>○ Unmeasured</span>}
           </>}
-        </>}</footer>}
+        </>}
+        {!currents && (spatial || !layer) && <div className="atlas-bands">
+          {scale.bands.map(({ max, color }, i) => {
+            const min = i ? scale.bands[i - 1].max + 1 : 0;
+            return <span key={max}><i style={{ background: color }} />{min}{max === Infinity ? "+" : max === min ? "" : `–${max}`}</span>;
+          })}
+          <strong>{scale.over} confirmed over {scale.threshold}{scale.uncertain > 0 && ` · ${scale.uncertain} uncertain`}</strong>
+        </div>}
+        </footer>}
       </section>
       {focus && <aside ref={inspector} aria-label="Atlas inspector">
         <h3>Inspector</h3>
@@ -310,8 +350,9 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
             {node && <p>Recorded local modules: {node.incoming.length} in · {node.outgoing.length} out</p>}
             {(review || targetHeights) && <p>{metricText(file.import_targets)} import targets · file
               {file.import_targets && <strong> · {file.import_targets.level}</strong>}</p>}
-            <p className={(file.physical_lines ?? 0) > 500 ? "atlas-accent" : ""}>
-              {file.physical_lines === null ? "Size unmeasured" : `${file.physical_lines} physical lines`}</p>
+            <p className={(file.physical_lines ?? 0) > data.line_limit ? "atlas-fail" : ""}>
+              {file.physical_lines === null ? "Size unmeasured" : `${file.physical_lines} physical lines`}
+              {(file.physical_lines ?? 0) > data.line_limit && ` · over default ${data.line_limit}`}</p>
             {verified && <>
               <span className="atlas-fail">{count(file.window_violations, "window")}</span> · <span className="atlas-gap">{count(file.gap_count, "gap")}</span>
               {!!file.window_lines.length && <p>Window lines: {file.window_lines.join(", ")}</p>}
@@ -325,11 +366,14 @@ function Scene({ data, mode, selectedId, explore, view, change }: Navigation & {
             </button>)}
           </section>}
           {neighborhood && <ModuleLinks node={neighborhood} select={inspect} />}
+          {connections && <details><summary>Connections · {connections.incoming.length} in · {connections.outgoing.length} out</summary>
+            <ModuleLinks node={connections} select={inspect} /></details>}
           {review && !district && <ReviewHints owners={owners} layer={layer} select={select} />}
           <h3>{showTargets ? "Import targets by file" : `${height} by file`}</h3>
-          {files.map(m => <button key={m.id} aria-pressed={file === m} onClick={() => select(m)}>
+          <div className="atlas-files">{files.map(m => <button key={m.id} aria-pressed={file === m} onClick={() => select(m)}>
+            {(spatial || !layer) && <i style={{ background: scale.color(m) }} />}
             <span>{pathText(m.path)}</span><b>{showTargets ? metricText(m.import_targets) : scale.value(m) ?? "—"}</b>
-          </button>)}
+          </button>)}</div>
         </>}
       </aside>}
     </div>

@@ -18,6 +18,18 @@
 .atlas h2 { font-size: 18px; margin: var(--space-2) auto var(--space-2) 0; }
 .atlas footer { justify-content: center; }
 .atlas svg { width: 100%; flex: 1; min-height: 0; }
+.fingerprint-layout { display: flex; flex: 1; min-height: 0; }
+.fingerprint-layout svg { min-width: 0; }
+.fingerprint-key { width: min(22%, 220px); overflow: auto; }
+.fingerprint-key button { display: flex; gap: 8px; width: 100%; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+.fingerprint-key b { color: var(--accent-text); flex: none; }
+.atlas header input { width: 7em; color: var(--ink); background: var(--studio-panel); padding: 5px; border: 1px solid var(--studio-line); }
+.atlas-bands { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--ink); }
+.atlas-bands i, .atlas-files i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+.atlas-files { max-height: 48vh; overflow-y: auto; }
+.atlas-files button { align-items: center; }
+.atlas-files span { flex: 1; }
+.atlas aside .atlas-files button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink); font-weight: bold; }
 .atlas canvas { width: 100%; flex: 1 1 0; min-height: 0; cursor: grab; touch-action: none; }
 .atlas canvas:active { cursor: grabbing; }
 .atlas-hover { min-height: 1.6em; text-align: center; font: 13px var(--font-mono); overflow-wrap: anywhere; }

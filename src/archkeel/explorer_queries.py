@@ -276,6 +276,7 @@ def query(
                     projections.verification(db)[0]
                     if artifact["kind"] is ArtifactKind.VERIFICATION
                     else None,
+                    hide_tests="hide_tests" in args and number_arg(args, "hide_tests", 1, 1) == 1,
                 ),
             }
         if op is _Operation.RELATIONSHIP_REVIEW:

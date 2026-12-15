@@ -21,12 +21,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Final
 
+from ..source_paths import matches_test_path as _is_test
 from .init_binding import (
     _IGNORED as _IGNORED,
 )
 from .init_binding import (
     _ExistingScanConfig,
-    _is_test,
     _python_import_roots,
     _python_import_settings,
     _python_packages,
