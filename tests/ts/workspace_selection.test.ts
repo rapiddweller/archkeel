@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fetchItem } from "../../src/studio/src/api/studio-api.js";
 import {
   applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, readyScopeState, startLookup, system,
 } from "../../src/studio/src/workspace/workspace-state.js";
@@ -9,6 +10,30 @@ import { reconcileExploreState } from "../../src/studio/src/workspace/context-pe
 import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 
 const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
+test("exact navigation requires one complete match from the requested snapshot", async () => {
+  const original = globalThis.fetch;
+  const target = item("module:a/b");
+  let reply: { snapshot: string; items: StudioItem[]; next_cursor: string | null } =
+    { snapshot: "s1", items: [target], next_cursor: null };
+  try {
+    globalThis.fetch = async input => {
+      const params = new URL(String(input), "http://localhost").searchParams;
+      assert.equal(params.get("id"), target.id);
+      assert.equal(params.has("text"), false);
+      return Response.json(reply);
+    };
+    assert.deepEqual(await fetchItem(target.id, "s1"), target);
+    await assert.rejects(fetchItem(target.id, "s2"), /Invalid item page/);
+    reply.items = [];
+    assert.equal(await fetchItem(target.id, "s1"), undefined);
+    for (const invalid of [item("other"), { ...target, stub: true }]) {
+      reply.items = [invalid];
+      await assert.rejects(fetchItem(target.id, "s1"), /Invalid/);
+    }
+    reply = { snapshot: "s1", items: [target], next_cursor: target.id };
+    await assert.rejects(fetchItem(target.id, "s1"), /Invalid/);
+  } finally { globalThis.fetch = original; }
+});
 const relation: MapEdge = {
   id: "e1", source: "a", target: "b", kind: "requires", resolution: "declared",
   scope_class: "internal", origin: "declared", drawn: true,
@@ -193,7 +218,7 @@ test("a map reply for an older request is dropped", () => {
 
 // A reply to a request to open an item applies only while that request is the pending one.
 const pending = (state = choose(finishScope(beginScope(initialScope(), system), 1, reply("s1")), item("from"))) => {
-  const reveal = { id: "target", from: item("from") };
+  const reveal = { id: "target", from: item("from"), definition: true };
   return { reveal, state: { ...state, reveal } };
 };
 
@@ -223,7 +248,7 @@ test("a reply for an older snapshot is dropped", () => {
 
 test("a newer request replaces the older one, and only the newer reply applies", () => {
   const { reveal: older, state } = pending();
-  const newer = { id: "newer", from: item("from") };
+  const newer = { id: "newer", from: item("from"), definition: false };
   const replaced = { ...state, reveal: newer };
   assert.equal(applyReveal(replaced, older, item("target"), null), replaced);
   assert.equal(applyReveal(replaced, newer, item("newer"), null).selection?.id, "newer");

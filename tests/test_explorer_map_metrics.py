@@ -202,7 +202,7 @@ def test_discovery_atlas_groups_by_part_without_claiming_ownership(tmp_path: Pat
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_module_currents_keep_internal_sites_out_of_neighbours(tmp_path: Path) -> None:
+def test_module_currents_keep_internal_records_out_of_neighbours(tmp_path: Path) -> None:
     data = _inventory(0, 0, 0)
     data.update(components=[], documents={}, modules=[], file_sizes={}, observed_only=True)
     part = data["explorer"][0]
@@ -230,7 +230,8 @@ def test_module_currents_keep_internal_sites_out_of_neighbours(tmp_path: Path) -
         links = """document.querySelectorAll('.atlas svg g[role="button"]')"""
         assert page.evaluate(f"{links}.length") == 1
         assert (
-            page.evaluate(f"{links}[0].getAttribute('aria-label')") == "writer.py · 2 import sites"
+            page.evaluate(f"{links}[0].getAttribute('aria-label')")
+            == "writer.py · 2 import records"
         )
         page.evaluate(f"{links}[0].dispatchEvent(new MouseEvent('click', {{bubbles:true}}))")
         page.wait("document.querySelector('.atlas aside code')?.innerText === 'writer.py'")

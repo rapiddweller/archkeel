@@ -99,7 +99,7 @@ def _overview_imports(
 
 
 def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
-    """Count written import sites with two observed module endpoints."""
+    """Count import records with two observed module endpoints."""
     return [
         _ModuleImport(source=source, target=target, count=count)
         for source, target, count in db.execute(

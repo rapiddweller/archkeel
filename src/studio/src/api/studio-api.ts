@@ -226,29 +226,26 @@ export async function fetchEvidence(relation: string, limit: number, cursor?: st
   };
 }
 
-export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string } |
-  { id: string; limit: number }, snapshot?: string | null): Promise<Page<StudioItem>> {
-  const value = await request("search", args);
-  if (!isRecord(value) || (snapshot != null && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isItem) ||
-      value.items.length > args.limit ||
-      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
-      (value.total !== undefined && !isCount(value.total)) ||
-      new Set(value.items.map(item => item.id)).size !== value.items.length ||
-      (value.next_cursor !== null && (value.items.length === 0 ||
-        value.next_cursor !== value.items.at(-1)?.id)) ||
-      (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
-    throw new Error("Invalid search reply.");
-  }
-  return { items: value.items, next_cursor: value.next_cursor,
-    ...(value.total !== undefined ? { total: value.total } : {}),
-    ...(value.coverage !== undefined ? { coverage: value.coverage } : {}) };
+export async function fetchItem(id: string, snapshot?: string | null): Promise<StudioItem | undefined> {
+  const page = itemPage(await request("search", { id, limit: 1 }), 1, snapshot);
+  const [item] = page.items;
+  if (page.next_cursor !== null || (page.total !== undefined && page.total !== page.items.length) ||
+      (item && (item.id !== id || item.stub))) throw new Error("Invalid exact search reply.");
+  return item;
+}
+
+export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string }, snapshot?: string | null) {
+  return itemPage(await request("search", args), args.limit, snapshot, args.cursor);
 }
 
 export async function fetchChildren(
   parent: string, limit: number, cursor?: string, snapshot?: string,
-): Promise<Page<StudioItem>> {
-  const value = await request("children", { parent, limit, cursor });
-  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) ||
+) {
+  return itemPage(await request("children", { parent, limit, cursor }), limit, snapshot, cursor);
+}
+
+function itemPage(value: unknown, limit: number, snapshot?: string | null, cursor?: string): Page<StudioItem> {
+  if (!isRecord(value) || (snapshot != null && value.snapshot !== snapshot) ||
       !Array.isArray(value.items) || !value.items.every(isItem) ||
       value.items.length > limit ||
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
@@ -260,7 +257,7 @@ export async function fetchChildren(
       (value.count !== undefined && !isCount(value.count)) ||
       (value.snapshot !== undefined && (typeof value.snapshot !== "string" || !value.snapshot)) ||
       (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
-    throw new Error("Invalid children reply.");
+    throw new Error("Invalid item page.");
   }
   return {
     items: value.items, next_cursor: value.next_cursor,

@@ -16,7 +16,6 @@ from archkeel.explorer_map import MapScopePages
 
 
 def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(http, "_ROUTES", {})
     old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
     state = http._ExplorerState(old, tmp_path)
     state.set_rescan(lambda: (new, ()), ())
@@ -61,8 +60,7 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypa
     new_db.close()
 
 
-def test_failed_rescan_releases_locks_and_keeps_snapshot(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(http, "_ROUTES", {})
+def test_failed_rescan_releases_locks_and_keeps_snapshot(tmp_path: Path) -> None:
     old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
     state = http._ExplorerState(old, tmp_path)
 

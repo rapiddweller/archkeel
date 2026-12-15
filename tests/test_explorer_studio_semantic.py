@@ -361,10 +361,11 @@ def test_browser_design_in_verification_visual_authoring_revision_sync_and_theme
                 assert page.evaluate(
                     "document.querySelector('a[aria-label=\"React Flow attribution\"]') === null"
                 )
-                assert "ak-cut" not in page.evaluate("document.body.innerText")
-                assert "my-system" in page.evaluate(
-                    "document.getElementById('architecture-tree').innerText"
+                assert (
+                    page.evaluate("document.querySelector('.studio-project').innerText") == "ak-cut"
                 )
+                tree = page.evaluate("document.getElementById('architecture-tree').innerText")
+                assert "my-system" in tree and "ak-cut" not in tree
 
                 # Light theme switches whiteboard canvas to a light background.
                 page.evaluate("document.querySelector('#studio-more summary').click()")

@@ -156,12 +156,15 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
     monkeypatch.setattr(core_explorer_http, "list_stories", lambda *args: [story])
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
     real_query = core_explorer_http.query
+    measured = "component:group0"
 
     def counted_query(path, root, operation, args, **options):
         response = real_query(path, root, operation, args, **options)
         if operation == "map" and response["items"]:
             response.update(module_overview=True, module_total=42)
-            response["items"][0].update(recorded_calls=3_456_789, unresolved_calls=1_234_567)
+            for item in response["items"]:
+                if item["id"] == measured:
+                    item.update(recorded_calls=3_456_789, unresolved_calls=1_234_567)
         return response
 
     monkeypatch.setattr(core_explorer_http, "query", counted_query)
@@ -197,7 +200,9 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
                     assert page.evaluate(
                         "document.getElementById('architecture-notice').textContent"
                     )
-                    page.select_map_card("document.querySelector('.ak-wb-card button')")
+                    page.select_map_card(
+                        f"""document.querySelector('[data-id="{measured}"] .ak-wb-card-button')"""
+                    )
                     page.wait(inspector)
                     details = page.evaluate(
                         "document.getElementById('selection-details').innerText"

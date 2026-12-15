@@ -81,11 +81,10 @@ interface ScopeState {
   preserveSelection?: boolean;
 }
 
-// `text` set: find the endpoint of a relation by name. `text` absent: open the definition with this id.
 interface Reveal {
   id: string;
   from: StudioItem;
-  text?: string;
+  definition: boolean;
 }
 
 export function initialScope(view: ScopeState["view"] = "system"): ScopeState {

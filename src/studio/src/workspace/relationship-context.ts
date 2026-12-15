@@ -17,9 +17,14 @@ export function knownItemsMap(
 
 function contractIdFromNode(contract: ContractNodeView | undefined): string | null {
   const body = contract?.node;
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
-  const record = body as { readonly id?: unknown };
-  return typeof record.id === "string" && record.id.trim() ? record.id.trim() : null;
+  return body && typeof body === "object" && "id" in body && typeof body.id === "string"
+    ? body.id.trim() || null : null;
+}
+
+function ownerKey(id: string): string | null {
+  if (id.startsWith("component:")) return id.slice("component:".length);
+  if (id.startsWith("part:")) return id.slice("part:".length);
+  return null;
 }
 
 export function componentKeyOf(
@@ -27,11 +32,7 @@ export function componentKeyOf(
   contracts?: ReadonlyMap<string, ContractNodeView>,
 ): string | null {
   if (!item) return null;
-  const fromContract = contractIdFromNode(contracts?.get(item.id));
-  if (fromContract) return fromContract;
-  if (item.id.startsWith("component:")) return item.id.slice("component:".length);
-  if (item.id.startsWith("part:")) return item.id.slice("part:".length);
-  return item.name || item.id;
+  return contractIdFromNode(contracts?.get(item.id)) ?? ownerKey(item.id) ?? (item.name || item.id);
 }
 
 // Resolve owning component element ID and published contract key without matching by display name.
@@ -50,13 +51,8 @@ export function resolveComponentOwner(
     seen.add(current.id);
     current = current.parent ? items.get(current.parent) : undefined;
   }
-  if (elementId.startsWith("component:")) {
-    return { elementId, key: elementId.slice("component:".length) };
-  }
-  if (elementId.startsWith("part:")) {
-    return { elementId, key: elementId.slice("part:".length) };
-  }
-  return { elementId: null, key: null };
+  const key = ownerKey(elementId);
+  return { elementId: key === null ? null : elementId, key };
 }
 
 function findComponentByKey(

@@ -7,7 +7,7 @@ import { groupConnections, PAGE_SIZE, sectionState } from "./view-model.js";
 type Kind = "requires" | "import" | "call" | "interface";
 export function Relations({ item, kind, direction, title, onOpenRelated, parts, complete, artifact, projected, snapshot }: {
   item: StudioItem; kind: Kind; direction: "in" | "out"; title: string;
-  onOpenRelated(id: string, name: string): void; parts: StudioCoverage["parts"]; complete: boolean; artifact: ArtifactKind;
+  onOpenRelated(id: string): void; parts: StudioCoverage["parts"]; complete: boolean; artifact: ArtifactKind;
   projected?: StudioEdge[]; snapshot: string;
 }) {
   const [edges, setEdges] = useState<StudioEdge[]>([]);
@@ -66,7 +66,7 @@ export function Relations({ item, kind, direction, title, onOpenRelated, parts, 
     const id = direction === "in" ? edge.source : edge.target;
     const name = (direction === "in" ? (edge.source_display_name ?? edge.source_name) : (edge.target_display_name ?? edge.target_name)) ?? id;
     return <>
-      {id && name && <button type="button" onClick={() => onOpenRelated(id, name)}>Select {name}</button>}
+      {id && name && <button type="button" onClick={() => onOpenRelated(id)}>Select {name}</button>}
       {kind === "call" && edge.resolution === "partially_resolved" && (
         <div className="inspector-muted">
           Known resolved target: {edge.target_display_name ?? edge.target_name ?? edge.target ?? "none"}

@@ -174,7 +174,7 @@ export interface Workspace {
   /** Select the published definition with this id. The Workspace offers `goBack` afterwards. */
   openDefinition(id: string): void;
   /** Select the endpoint of a relation of the selected item. */
-  openRelated(id: string, name: string): void;
+  openRelated(id: string): void;
   goBack(): void;
   selectInterface(id: string | null): void;
   selectEdge(edge: MapEdge | null): void;
@@ -228,6 +228,6 @@ export interface InspectorProps {
   onSelect(item: StudioItem): void;
   onSelectEntity(entity: DeclaredEntity | null): void;
   onOpenDefinition(id: string): void;
-  onOpenRelated(id: string, name: string): void;
+  onOpenRelated(id: string): void;
   onBack(): void;
 }

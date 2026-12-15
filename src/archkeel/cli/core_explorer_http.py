@@ -75,7 +75,6 @@ class _ExplorerState(SnapshotSession):
         confirm: Callable[[], None] | None = None,
         fingerprint: Callable[[], FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
-        assets_dir: Path | None = None,
         token: str | None = None,
     ) -> None:
         self.token = token  # the secret of `--restart`; None when the Studio is not recorded
@@ -92,15 +91,6 @@ class _ExplorerState(SnapshotSession):
         self.rescan_lock = Lock()
         self.write_lock = Lock()
         self.chat_lock = Lock()
-        # A running server must serve the client that matches its query protocol.
-        root_assets = assets_dir or _ASSETS
-        self.assets: dict[str, tuple[bytes, str]] = {
-            route: ((root_assets / file).read_bytes(), content)
-            for route, (file, content) in _ROUTES.items()
-        }
-        page, mime = self.assets["/"]
-        project = escape(root.name or str(root)).encode()
-        self.assets["/"] = page.replace(b"{{project}}", project), mime
 
     def map_current(self) -> tuple[Path, MapScopePages]:
         with self._snapshot_lock:
@@ -159,7 +149,16 @@ class _ExplorerServer(ThreadingHTTPServer):
         token: str | None = None,
     ) -> None:
         # Isolate mutable server state from ThreadingHTTPServer inheritance.
-        self._state = _ExplorerState(path, root, confirm, fingerprint, core, assets_dir, token)
+        self._state = _ExplorerState(path, root, confirm, fingerprint, core, token)
+        # A running server must serve the client that matches its query protocol.
+        root_assets = assets_dir or _ASSETS
+        self.assets: dict[str, tuple[bytes, str]] = {
+            route: ((root_assets / file).read_bytes(), content)
+            for route, (file, content) in _ROUTES.items()
+        }
+        page, mime = self.assets["/"]
+        project = escape(root.name or str(root)).encode()
+        self.assets["/"] = page.replace(b"{{project}}", project), mime
         super().__init__(("127.0.0.1", port), _Browse)
 
     @property
@@ -169,10 +168,6 @@ class _ExplorerServer(ThreadingHTTPServer):
     @property
     def snapshot(self) -> Path:
         return self._state.snapshot
-
-    @property
-    def assets(self) -> dict[str, tuple[bytes, str]]:
-        return self._state.assets
 
     def set_rescan(
         self, publish: Callable[[], tuple[Path, Sequence[Run]]], runs: Sequence[Run]
@@ -380,8 +375,8 @@ class _Browse(BaseHTTPRequestHandler):
             if url.netloc or url.scheme or len(self.path) > 4096:
                 raise ValueError("invalid request")
             operation = url.path.removeprefix("/api/").removeprefix("v1/")
-            if url.path in self.server.state.assets:
-                self._reply(200, *self.server.state.assets[url.path])
+            if asset := self.server.assets.get(url.path):
+                self._reply(200, *asset)
             elif url.path == IDENTITY_PATH:
                 self._json(200, identity(self.server.state.root))
             elif blocked := self.server.state.unavailable():

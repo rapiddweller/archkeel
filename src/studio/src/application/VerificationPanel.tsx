@@ -1,7 +1,7 @@
 import { useRulePages } from "./studio-hooks.js";
 import { FindingPath } from "./DependencyMatrix.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchComparison, fetchSearch } from "../api/studio-api.js";
+import { fetchComparison, fetchItem } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { selectFindings, shownStatus, type Verification, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
 import type { VerificationState, VerificationSummary, Workspace } from "../workspace/contracts.js";
@@ -141,8 +141,7 @@ export function VerificationPanel({
 
   function go(id: string, scope: boolean) {
     setLookup(null);
-    void fetchSearch({ id, limit: 1 }, head?.snapshot).then(page => {
-      const [item] = page.items;
+    void fetchItem(id, head?.snapshot).then(item => {
       if (!item) setLookup(`${id} is not in this snapshot.`);
       else if (scope && canOpenScope(item)) onOpen(item);
       else onSelect(item);

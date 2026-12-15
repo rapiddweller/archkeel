@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import type { FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
-import { fetchSearch } from "../api/studio-api.js";
+import { fetchItem } from "../api/studio-api.js";
 import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
 import {
   collectDeclaredLayoutPositions, layoutStorageKey, loadPersistedContext, loadSavedPositions, nearestValidParent,
@@ -26,7 +26,6 @@ import {
   finishScope, initialScope, readyScopeState, startLookup, system, relationshipOptions,
 } from "./workspace-state.js";
 
-const searchLimit = 50;
 const definitionFailed = "Could not open the published type definition.";
 interface WorkspaceOptions {
   artifact: StudioArtifact;
@@ -193,23 +192,16 @@ export function useWorkspace({
 
   useEffect(() => {
     if (!reveal) return;
-    const { id, from, text } = reveal;
-    async function find(): Promise<StudioItem | undefined> {
-      if (text === undefined) {
-        return (await fetchSearch({ id, limit: 1 }, snapshotId)).items.find(row => row.id === id && !row.stub);
-      }
-      const known = [...(response?.items ?? []), ...(response?.groups ?? []), ...(response?.stubs ?? []), ...(response?.scope_chain ?? [])];
-      return known.find(entry => entry.id === id) ?? (await fetchSearch({ text, limit: searchLimit }, snapshotId)).items.find(entry => entry.id === id);
-    }
-    async function run() {
-      let found: StudioItem | undefined;
-      try { found = await find(); }
-      catch { return setState(state => failReveal(state, reveal!, text === undefined ? definitionFailed : "Could not load the related item.")); }
-      if (found) setState(state => applyReveal(state, reveal!, found, text === undefined ? { from, to: id } : null));
-      else setState(state => failReveal(state, reveal!, text === undefined ? definitionFailed : "The related item is not in the search results."));
-    }
-    void run();
-  }, [reveal]);
+    const { id, from, definition } = reveal;
+    const known = !definition && response ? knownItemsMap(null, response).get(id) : undefined;
+    const select = (item: StudioItem) => setState(state => applyReveal(state, reveal, item, definition ? { from, to: id } : null));
+    const fail = (message: string) => setState(state => failReveal(state, reveal, definition ? definitionFailed : message));
+    if (known && !known.stub) return select(known);
+    void fetchItem(id, snapshotId).then(
+      item => item ? select(item) : fail("The related item is not in this snapshot."),
+      () => fail("Could not load the related item."),
+    );
+  }, [reveal, response, snapshotId]);
   const design = useDesignData({
     artifact: kind, mode, response, scope, tree: mode === "design" ? activeTree : designTree, treeError, view, revision, contractSnapshot,
     exploreOwner: relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined),
@@ -365,9 +357,8 @@ export function useWorkspace({
       const owner = item.parent;
       setState(startLookup);
       // The reply applies only while the person has chosen and opened nothing else since.
-      void fetchSearch({ id: owner, limit: 1 }, snapshotId).then(
-        page => setState(state => finishLookup(
-          state, asked, page.items.find(row => row.id === owner && !row.stub), item)),
+      void fetchItem(owner, snapshotId).then(
+        parent => setState(state => finishLookup(state, asked, parent, item)),
         () => setState(state => finishLookup(state, asked, undefined, item)),
       );
     },
@@ -454,10 +445,10 @@ export function useWorkspace({
       savePersistedContext(projectKey, { viewports: next });
     },
     openDefinition(id) {
-      if (selection) setState(state => ({ ...state, reveal: { id, from: selection }, revealError: null }));
+      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, definition: true }, revealError: null }));
     },
-    openRelated(id, name) {
-      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, text: name }, revealError: null }));
+    openRelated(id) {
+      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, definition: false }, revealError: null }));
     },
     goBack() {
       if (back) setState(state => choose(state, back.from));

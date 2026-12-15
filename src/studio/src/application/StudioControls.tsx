@@ -2,7 +2,7 @@ import { EngineeringReview } from "./EngineeringReview.js";
 import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
-import { fetchSearch, type ScanProgress } from "../api/studio-api.js";
+import { fetchItem, type ScanProgress } from "../api/studio-api.js";
 
 export function InspectModule({ id, workspace, onInspect }: {
   id: string; workspace: Workspace; onInspect(): void;
@@ -10,13 +10,12 @@ export function InspectModule({ id, workspace, onInspect }: {
   const [lookup, setLookup] = useState<"idle" | "loading" | "failed">("idle");
   const button = useRef<HTMLButtonElement>(null);
   async function inspect() {
-    const item = workspace.response?.items.find(entry => entry.id === id);
+    const item = workspace.response?.items.find(entry => entry.id === id && !entry.stub);
     if (item) workspace.select(item);
     else {
       setLookup("loading");
-      const page = await fetchSearch({ id, limit: 1 }, workspace.response?.snapshot).catch(() => null);
+      const module = await fetchItem(id, workspace.response?.snapshot).catch(() => null);
       if (!button.current) return;
-      const module = page?.items.find(entry => entry.id === id && !entry.stub);
       if (!module) return setLookup("failed");
       workspace.showResult(module);
     }
