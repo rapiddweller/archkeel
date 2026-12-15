@@ -184,13 +184,13 @@
     },
     {
       "component": "native-facts",
-      "rationale": "python builds or reads typed evidence with the shared kernel: evidence_id, gaps_are_unknowns, is_identifier, printable, reply_version, sha256_hex, stable_id, string, string_with, versioned_owner. Read an exact pinned standard-library list through pinned_names. The architect approved access to ProcessLaunch, HttpGetRoute to publish connector evidence in 5.0 (AD-2415). Python builds records, links evidence and completes the collection. Bind console script keys to exact function records (AD-4061).",
+      "rationale": "Python builds records, links evidence and completes the collection. Read pinned standard-library names and use the shared literal escapes (AD-4066). Publish process and HTTP evidence (AD-2415). Bind console script keys to exact function records (AD-4061).",
       "decided_by": "architect",
       "through": [
         "public.evidence_id",
         "public.gaps_are_unknowns",
         "public.is_identifier",
-        "public.printable",
+        "public.literal_body",
         "public.reply_version",
         "public.sha256_hex",
         "public.stable_id",

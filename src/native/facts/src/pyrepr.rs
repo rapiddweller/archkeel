@@ -85,7 +85,7 @@ fn additions(minor: PyMinor) -> &'static [(u32, u32)] {
 }
 
 /// `str.isprintable()` in the CPython minor of the request.
-pub fn printable(c: char, minor: PyMinor) -> bool {
+fn printable(c: char, minor: PyMinor) -> bool {
     let point = u32::from(c);
     if point < 0x20 || point == 0x7f {
         return false;
@@ -94,6 +94,33 @@ pub fn printable(c: char, minor: PyMinor) -> bool {
         return true;
     }
     in_ranges(point, additions(minor))
+}
+
+fn push_escaped(out: &mut String, c: char, minor: PyMinor) {
+    let point = u32::from(c);
+    match c {
+        '\\' => out.push_str("\\\\"),
+        '\t' => out.push_str("\\t"),
+        '\n' => out.push_str("\\n"),
+        '\r' => out.push_str("\\r"),
+        _ if printable(c, minor) => out.push(c),
+        _ if point <= 0xFF => out.push_str(&format!("\\x{point:02x}")),
+        _ if point <= 0xFFFF => out.push_str(&format!("\\u{point:04x}")),
+        _ => out.push_str(&format!("\\U{point:08x}")),
+    }
+}
+
+/// Escape the body before the Python unparser selects its quotes.
+pub fn literal_body(text: &str, escape_special_whitespace: bool, minor: PyMinor) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if !escape_special_whitespace && matches!(c, '\n' | '\t') {
+            out.push(c);
+        } else {
+            push_escaped(&mut out, c, minor);
+        }
+    }
+    out
 }
 
 /// `repr(text)` of CPython: the quote, the escapes and the printable test of `unicode_repr`.
@@ -110,21 +137,10 @@ pub fn string_with(text: &str, out: &mut String, minor: PyMinor) {
     };
     out.push(quote);
     for c in text.chars() {
-        let point = u32::from(c);
-        match c {
-            _ if c == quote || c == '\\' => {
-                out.push('\\');
-                out.push(c);
-            }
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            _ if point < 0x20 || point == 0x7F => out.push_str(&format!("\\x{point:02x}")),
-            _ if printable(c, minor) => out.push(c),
-            _ if point <= 0xFF => out.push_str(&format!("\\x{point:02x}")),
-            _ if point <= 0xFFFF => out.push_str(&format!("\\u{point:04x}")),
-            _ => out.push_str(&format!("\\U{point:08x}")),
+        if c == quote {
+            out.push('\\');
         }
+        push_escaped(out, c, minor);
     }
     out.push(quote);
 }
