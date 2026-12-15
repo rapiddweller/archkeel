@@ -140,6 +140,7 @@ export interface VerificationPage {
   // When the snapshot was published (seconds since the epoch).
   run_at: number | null;
   has_previous?: boolean;
+  previous_snapshot?: string;
   freshness: "fresh" | "stale" | "unknown";
   changed_inputs?: readonly string[];
   changed_inputs_cut?: boolean;

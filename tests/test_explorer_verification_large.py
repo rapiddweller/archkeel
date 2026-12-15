@@ -11,23 +11,75 @@ published ones. Not claimed: one row that alone exceeds the limit (it is refused
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 import pytest
 from mcp_recording import record_server
 from test_explorer_verdict import Scan, _scan
 
-from archkeel import explorer_mcp
+from archkeel import explorer_mcp, explorer_queries
 from archkeel.cli import core_explorer_http
+from archkeel.explorer.snapshot import store
+from archkeel.explorer.snapshot.runs import Run
 from archkeel.explorer_pages import ANSWER_BYTES
 from archkeel.explorer_queries import populate
 
 MODULES = 300
+
+
+def test_previous_read_pins_the_selected_run_before_opening(
+    large: Scan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = Run(Path(shutil.copyfile(large.snapshot, tmp_path / "old.sqlite")), 1)
+    current = Run(large.snapshot, 2)
+    new = Run(tmp_path / "new.sqlite", 3)
+    selected, proceed = Event(), Event()
+    original = explorer_queries.open_snapshot
+
+    def paused(path: Path):
+        if path == old.path:
+            selected.set()
+            assert proceed.wait(5)
+        return original(path)
+
+    monkeypatch.setattr(explorer_queries, "open_snapshot", paused)
+    with core_explorer_http._ExplorerServer(current.path, large.root, 0) as server:
+        server.set_rescan(lambda: (new.path, (current, new)), (old, current))
+        url = f"http://127.0.0.1:{server.server_port}/api/v1/verification"
+
+        def read(params: str) -> dict:
+            with urlopen(url + params, timeout=10) as response:
+                return json.load(response)
+
+        with ThreadPoolExecutor() as pool:
+            pool.submit(server.serve_forever)
+            try:
+                head = read("")
+                assert head["previous_snapshot"] == old.path.stem
+                params = "?previous=1&snapshot=" + head["previous_snapshot"]
+                pending = pool.submit(read, params)
+                assert selected.wait(5)
+                try:
+                    with pytest.raises(sqlite3.OperationalError, match="locked"):
+                        with store._lock(store._lease(old.path), exclusive=True):
+                            pytest.fail("rotation can evict the selected run")
+                finally:
+                    proceed.set()
+                assert pending.result()["snapshot"] == old.path.stem
+                assert core_explorer_http.run_rescan(server.state) == new.path.stem
+                with pytest.raises(HTTPError) as error:
+                    read(params)
+                assert error.value.code == 400 and b"snapshot changed" in error.value.read()
+            finally:
+                server.shutdown()
 
 
 @pytest.fixture(scope="module")

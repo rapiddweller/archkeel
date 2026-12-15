@@ -308,8 +308,8 @@ export async function fetchComparison(snapshot: string, previous: string) {
 }
 
 // The run before the current one, kept by the server: null when there is none.
-export async function fetchPreviousVerification(): Promise<VerificationPage | null> {
-  try { return await fetchVerification(undefined, true); }
+export async function fetchPreviousVerification(snapshot: string): Promise<VerificationPage | null> {
+  try { return await fetchVerification(undefined, true, snapshot); }
   catch (error) {
     if (error instanceof Error && error.message === "There is no previous run.") return null;
     throw error;

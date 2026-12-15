@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Callable, Sequence
+from contextlib import ExitStack
 from enum import Enum
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -393,27 +394,29 @@ class _Browse(BaseHTTPRequestHandler):
                 result = state.comparison()
             elif operation == "verification":
                 previous = arguments.pop("previous", None) is not None
-                generation = state.current()
-                runs = generation.runs
-                if previous and len(runs) < 2:
-                    self._reply(404, b"There is no previous run.")
-                    return
-                run = runs[-2] if previous else runs[-1] if runs else None
-                current, digests = unpack_fingerprint(None if previous else state.fingerprint)
-                path = run.path if run else generation.path
-                result = query(
-                    path,
-                    state.root,
-                    operation,
-                    arguments,
-                    current=current,
-                    digests=digests,
-                    verification_cache=generation.cache,
-                )
+                with ExitStack() as reader:
+                    generation = state.previous(reader) if previous else state.current()
+                    if generation is None:
+                        self._reply(404, b"There is no previous run.")
+                        return
+                    runs = generation.runs
+                    run = runs[-2] if previous else runs[-1] if runs else None
+                    current, digests = unpack_fingerprint(None if previous else state.fingerprint)
+                    result = query(
+                        run.path if run else generation.path,
+                        state.root,
+                        operation,
+                        arguments,
+                        current=current,
+                        digests=digests,
+                        verification_cache=generation.cache,
+                    )
                 result = result | {
                     "run_at": run.at if run else None,
                     "has_previous": len(runs) >= 2,
                 }
+                if not previous and len(runs) >= 2:
+                    result["previous_snapshot"] = runs[-2].path.stem
             elif operation in _FINGERPRINTED or operation == "atlas":
                 current, digests = unpack_fingerprint(
                     state.fingerprint if operation in _FINGERPRINTED else None

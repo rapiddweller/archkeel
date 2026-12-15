@@ -14,6 +14,7 @@ from time import monotonic
 
 from .cli.native_scan import cancel_on_shutdown
 from .explorer.snapshot.runs import Run
+from .explorer.snapshot.store import snapshot_lease
 from .explorer_comparison import compare_verification
 from .explorer_map import MapScopePages
 from .explorer_projections import ProjectionCache
@@ -78,6 +79,15 @@ class SnapshotSession:
             if expected is not None and expected != self._generation.path.stem:
                 raise ValueError("snapshot changed; refresh the evidence")
             return self._generation
+
+    def previous(self, reader: ExitStack) -> Generation | None:
+        """Pin the preceding file before rotation can evict it."""
+        with self.rescan_lock:
+            generation = self.current()
+            if len(generation.runs) < 2:
+                return None
+            reader.enter_context(snapshot_lease(generation.runs[-2].path))
+            return generation
 
     def comparison(self) -> Row:
         """Compare findings and coverage before and after a rescan of this session.
