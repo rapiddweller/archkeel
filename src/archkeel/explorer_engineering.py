@@ -19,6 +19,7 @@ from typing import NamedTuple, NotRequired, TypedDict, TypeGuard
 from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_atlas import AtlasProjection, AtlasReply, read_atlas
 from .explorer_catalog import question_ids, question_kinds, read_catalog
+from .explorer_contract_basis import contract_basis
 from .explorer_filters import number_arg, require_component, require_rule, text_arg
 from .explorer_finding import dict_list
 from .explorer_map_nodes import Metric
@@ -32,6 +33,7 @@ class EngineeringView(StrEnum):
     """Select one review unit. Only findings represent violations."""
 
     CATALOG = "catalog"
+    CONTRACT = "contract"
     FINDINGS = "findings"
     COUPLING = "coupling"
     SURFACE = "surface"
@@ -294,6 +296,10 @@ def read_engineering_review(
     if (expected := text_arg(args, "snapshot", "")) and expected != snapshot:
         raise ValueError("engineering review snapshot changed")
     view = EngineeringView(text_arg(args, "view", EngineeringView.FINDINGS))
+    if view is EngineeringView.CONTRACT:
+        return contract_basis(db, root, args, snapshot, current, digests, kind)
+    if text_arg(args, "declaration", ""):
+        raise ValueError("declaration requires the contract view")
     if view is EngineeringView.CATALOG:
         catalog = read_catalog(args, snapshot)
         if catalog["items"] and (selected := text_arg(args, "question", "")):

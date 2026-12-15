@@ -1,4 +1,4 @@
-import { decodeHotspots, decodeQuestions, type HotspotView } from "./studio-api-engineering.js";
+import { decodeBasis, decodeHotspots, decodeQuestions, type HotspotView } from "./studio-api-engineering.js";
 export type { HotspotPage, HotspotView, ReviewQuestion } from "./studio-api-engineering.js";
 import type {
   MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem,
@@ -54,6 +54,10 @@ async function request(
 }
 
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
+
+export async function fetchBasis(args: { snapshot: string; rule?: string; component?: string; declaration?: string; cursor?: string }) {
+  return decodeBasis(await request("engineering_review", { ...args, view: "contract" }), args.snapshot);
+}
 
 export type { AtlasMetric } from "./studio-api-records.js";
 

@@ -136,12 +136,14 @@ def _verdict_tools(
         question: str = "",
         principle: str = "",
         rule: str = "",
+        declaration: str = "",
         cursor: str = "",
         limit: int = 8,
     ) -> Row:
         """Find prompts and tools via view=catalog with principle=SPOT or question=Q11.
         In Discovery use view=coupling for imports and children for observed declarations.
         Surface and dependencies need components. Filter view=findings by question or rule.
+        Use view=contract with rule, declaration or component to follow published evidence.
         verified identifies the scan type. Read check_status_counts even for zero files.
         Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25."""
         return page(
@@ -152,6 +154,7 @@ def _verdict_tools(
             question=question,
             principle=principle,
             rule=rule,
+            declaration=declaration,
             cursor=cursor,
             limit=limit,
         )
@@ -226,11 +229,8 @@ def _verdict_tools(
         return page("rules", expected=snapshot, cursor=cursor, limit=limit)
 
     def proposals() -> Row:
-        """Read the proposals of `archkeel init` (grants, operations, gaps): read-only, the same
-        reply as GET /api/v1/proposals. Proposals are suggestions: an identity match only means the
-        proposal belongs to this snapshot. It proves no authorization and no authentic measurement.
-        A refusal has a named reason: identity_mismatch, tree_changed, tree_unknown, invalid or
-        unreadable."""
+        """Read `archkeel init` suggestions as in GET /api/v1/proposals.
+        A snapshot match proves neither authorization nor authentic measurement."""
         return page("proposals")
 
     def relationship_review(

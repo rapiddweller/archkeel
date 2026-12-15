@@ -1,6 +1,32 @@
 import { type AtlasMetric, isAtlasMetric, isCount, isRecord, isStringList } from "./studio-api-records.js";
 import { isLineNumber } from "./studio-api-source.js";
 
+type ContractLink = {
+  kind: string; rule?: string | null; declaration?: string | null; component?: string | null;
+  premise?: string | null; reason?: string | null; status?: string; window?: string;
+  open?: boolean; gap?: string | null; path?: string; line?: number | null;
+  accepted?: number; expected?: number; declared_in?: string;
+};
+
+function isContractLink(row: unknown): row is ContractLink {
+  return isRecord(row) && typeof row.kind === "string" &&
+    [row.rule, row.declaration, row.component, row.premise, row.reason, row.gap].every(
+      v => v == null || typeof v === "string") &&
+    [row.status, row.window, row.path, row.declared_in].every(v => v === undefined || typeof v === "string") &&
+    (row.line == null || isLineNumber(row.line)) && (row.open === undefined || typeof row.open === "boolean") &&
+    [row.accepted, row.expected].every(v => v === undefined || isCount(v));
+}
+
+export function decodeBasis(data: unknown, snapshot: string) {
+  if (!isRecord(data) || data.snapshot !== snapshot || data.view !== "contract" || data.untrusted !== true ||
+      typeof data.documents_available !== "boolean" || typeof data.freshness !== "string" ||
+      !Array.isArray(data.items) || !data.items.every(isContractLink) || !isCount(data.total) ||
+      !(data.next_cursor === null || typeof data.next_cursor === "string") ||
+      data.truncated !== (data.next_cursor !== null)) throw new Error("Invalid contract evidence page.");
+  return { items: data.items, total: data.total, next: data.next_cursor, documents: data.documents_available,
+    freshness: data.freshness, verified: data.verification_evidence_present === true };
+}
+
 interface FileFinding {
   count: number;
   path: string;

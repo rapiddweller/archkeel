@@ -30,6 +30,10 @@
 .review-questions {display:grid;grid-template-columns: minmax(260px,28%) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%}
 .review-filters {grid-column:1/-1;background:var(--studio-sub);border-bottom:1px solid var(--studio-line);padding:12px 24px}
 .review-filters input {flex:1;min-width:min(225px,100%)}
+.contract-basis {overflow-wrap:anywhere;padding-bottom:16px}
+.contract-basis > p,.contract-basis > button {margin:12px 24px}
+.contract-basis li {padding:8px;border-bottom:1px solid var(--studio-line)}
+.contract-basis li button {margin:3px;max-width:100%;overflow-wrap:anywhere}
 .review-index,.review-focus {overflow:auto}
 .review-index {padding:10px;border-right:1px solid var(--studio-line);background:var(--studio-bg)}
 .review-index button {display:flex;gap:12px;text-align:left;width:100%;padding:10px 12px;margin:1px 0;background:none;border-color:transparent;align-items:baseline}

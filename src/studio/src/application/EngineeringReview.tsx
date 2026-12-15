@@ -1,6 +1,6 @@
 import { CopyMcp } from "./CopyMcp.js";
 import { Hotspots } from "./Hotspots.js";
-import { fetchReviewQuestions, type ReviewQuestion } from "../api/studio-api.js";
+import { fetchBasis, fetchReviewQuestions, type ReviewQuestion } from "../api/studio-api.js";
 import { useRulePages } from "./studio-hooks.js";
 import { DependencyMatrix } from "./DependencyMatrix.js";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { reviewSelection, relatedRules } from "./review-questions.js";
 import { GroupedFindings } from "./GroupedFindings.js";
 import "./engineering-review.css";
 
-const tabs = ["Hotspots", "Questions", "Dependencies"] as const;
+const tabs = ["Hotspots", "Questions", "Dependencies", "Contract"] as const;
 type Tab = typeof tabs[number];
 
 interface ReviewProps {
@@ -64,6 +64,7 @@ export function EngineeringReview(props: ReviewProps) {
           <GroupedFindings open available snapshot={snapshot} rule={detail} component=""
             onActivateFinding={input => { close(); onInspect(input); }} />
         </section>}
+        {tab === "Contract" && <ContractBasis snapshot={snapshot} />}
         {tab === "Dependencies" && <DependencyMatrix workspace={workspace}
           onInterfaces={provider => { close(); props.onInterfaces(provider); }}
           onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />}
@@ -74,6 +75,55 @@ export function EngineeringReview(props: ReviewProps) {
       </div>}
     </dialog>
   </>;
+}
+
+function ContractBasis({ snapshot }: { snapshot: string }) {
+  type Filter = { rule?: string; component?: string; declaration?: string; cursor?: string };
+  const [history, setHistory] = useState<Filter[]>([{}]);
+  const filter = history[history.length - 1];
+  const [page, setPage] = useState<Awaited<ReturnType<typeof fetchBasis>> | string>();
+  useEffect(() => {
+    let active = true;
+    setPage(undefined);
+    void fetchBasis({ snapshot, ...filter }).then(
+      value => { if (active) setPage(value); },
+      error => { if (active) setPage(error instanceof Error ? error.message : "Contract unavailable."); },
+    );
+    return () => { active = false; };
+  }, [snapshot, filter]);
+  function follow(next: Filter) { setHistory(old => [...old, next]); }
+  return <section className="contract-basis" aria-label="Contract evidence">
+    <form className="review-filters" key={history.length} onSubmit={event => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      follow({ rule: String(fields.get("rule")).trim(), component: String(fields.get("component")).trim(),
+        declaration: String(fields.get("declaration")).trim() });
+    }}>
+      <button type="button" disabled={history.length === 1} onClick={() => setHistory(old => old.slice(0, -1))}>Back</button>
+      {(["rule", "declaration", "component"] as const).map(key =>
+        <input key={key} name={key} aria-label={`${key} ID`} placeholder={`${key} ID`} defaultValue={filter?.[key]} />)}
+      <button>Find links</button>
+      <CopyMcp name="engineering_review" args={{ snapshot, view: "contract", ...filter }} />
+    </form>
+    {!page ? <p role="status">Loading contract evidence…</p> : typeof page === "string" ? <p role="alert">{page}</p> : <>
+      <p>{page.total} published links · {page.freshness}
+        {!page.documents && " · Matching contract documents unavailable"}
+        {!page.verified && " · No verification evidence"}. Missing links do not prove independence.</p>
+      <ol>{page.items.map((row, i) => <li key={i}>
+        <strong>{row.kind}</strong> {row.status}
+        {row.rule && <button onClick={() => follow({ rule: row.rule ?? undefined })}>{row.rule}</button>}
+        {row.declaration && <button onClick={() => follow({ declaration: row.declaration ?? undefined })}>{row.declaration}</button>}
+        {row.component && <button onClick={() => follow({ component: row.component ?? undefined })}>{row.component}</button>}
+        {row.premise && <> · premise <code>{row.premise}</code></>}
+        {row.window && <> · {row.open === true ? "open" : row.open === false ? "closed" : "state unavailable"} <code>{row.window}</code></>}
+        {row.accepted !== undefined && <> · {row.accepted} accepted, {row.expected} expected</>}
+        {row.gap && <> · gap <code>{row.gap}</code></>}
+        {row.path && <> · <code>{row.path}{row.line && `:${row.line}`}</code></>}
+        {row.reason && <p>{row.reason}</p>}
+      </li>)}</ol>
+      {page.next && <button onClick={() => follow({ ...filter, cursor: page.next ?? undefined })}>Next page</button>}
+    </>}
+  </section>;
 }
 
 type GuideProps = Omit<ReviewProps, "onVerify"> & {

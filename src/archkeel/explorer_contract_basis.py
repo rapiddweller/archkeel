@@ -1,0 +1,224 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Project explicit contract links from the selected snapshot, without deciding their effect."""
+
+import json
+import sqlite3
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+
+from .explorer.snapshot.store import SnapshotIdentity
+from .explorer_filters import number_arg, require_component, text_arg
+from .explorer_map_relations import collect_grants
+from .explorer_ownership import element_owners, owned_elements
+from .explorer_pages import bounded, cursor_scope, fit_page, parse_cursor
+from .explorer_records import ArtifactKind, _records, has_table, record_object, strings
+from .explorer_review_identity import review_identity
+from .explorer_source import Row
+
+
+def _links(
+    db: sqlite3.Connection, frame: Row, docs: dict[str, Row], owners: dict[str, str]
+) -> Iterator[Row]:
+    verification = record_object(frame.get("verification") or {})
+    for verdict in _records(verification.get("rules")):
+        yield {"kind": "rule", "rule": verdict["id"], "status": verdict["status"]}
+    for component, doc in docs.items():
+        for group, entries in record_object(doc.get("declarations") or {}).items():
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+                    continue
+                site = entry.get("site")
+                if not isinstance(site, dict):
+                    site = {}
+                path = text_arg(site, "path", "")
+                yield {
+                    "kind": group,
+                    "component": owners.get(path) if path else component,
+                    "declared_in": component,
+                    "declaration": entry["id"],
+                    "premise": entry.get("premise_id"),
+                    "path": path,
+                }
+    premises_by_rule = record_object(frame.get("premises") or {})
+    subjects = {
+        text_arg(premise, "subject")
+        for entries in premises_by_rule.values()
+        for premise in _records(entries)
+        if premise.get("kind") == "exact_source"
+    }
+    exact: dict[str, str] = {}
+    if subjects:
+        definitions: dict[str, str] = dict(
+            db.execute(
+                """SELECT name,id FROM element WHERE name IN (SELECT value FROM json_each(?))
+               AND id LIKE 'definition:%' GROUP BY name HAVING count(*)=1""",
+                (json.dumps(sorted(subjects)),),
+            )
+        )
+        components = {
+            key: key.removeprefix("component:")
+            for (key,) in db.execute("SELECT id FROM element WHERE kind='component'")
+        }
+        resolved = element_owners(db, set(definitions.values()), components)
+        exact = {name: resolved[key] for name, key in definitions.items() if key in resolved}
+    for rule, premises in premises_by_rule.items():
+        for premise in _records(premises):
+            decision = record_object(premise.get("approval") or {})
+            subject = text_arg(premise, "subject")
+            yield {
+                "kind": "premise",
+                "rule": rule,
+                "premise": subject,
+                "component": exact.get(subject) if premise.get("kind") == "exact_source" else None,
+                "declaration": decision.get("pattern_id"),
+            }
+    for rule, patterns in record_object(frame.get("window_patterns") or {}).items():
+        for key, raw in record_object(patterns).items():
+            pattern = record_object(raw)
+            accepted = record_object(pattern["accepted"])
+            yield {
+                "kind": "pattern",
+                "rule": rule,
+                "declaration": key,
+                "accepted": accepted["count"],
+                "expected": pattern["expected"],
+            }
+    for rule, holds in record_object(frame.get("rule_holds") or {}).items():
+        for hold in _records(holds):
+            gaps = strings(hold, "gap_ids") if "gap_ids" in hold else []
+            if not gaps:
+                yield {"kind": "hold", "rule": rule, "reason": hold.get("reason")}
+            for gap in gaps:
+                yield {"kind": "hold", "rule": rule, "gap": gap, "reason": hold.get("reason")}
+    for item in _records(verification.get("gaps")):
+        yield {"kind": "gap", "rule": item.get("rule"), "gap": item["id"], "reason": item["reason"]}
+    failures = record_object(frame.get("fail_from_declared_reach") or {})
+    for rule in failures:
+        for key in strings(failures, rule):
+            yield {"kind": "declared reach", "rule": rule, "declaration": key}
+
+
+def _windows(frame: Row, owners: dict[str, str], selected: str) -> Iterator[Row]:
+    verification = record_object(frame.get("verification") or {})
+    reach = record_object(frame.get("rule_windows") or {}).get(selected)
+    held = set(strings(record_object(reach), "ids")) if reach else set()
+    if isinstance(reach, dict) and reach.get("count") != len(held):
+        yield {
+            "kind": "window inventory",
+            "rule": selected,
+            "reason": "The published window IDs do not establish the full inventory.",
+        }
+    for window in _records(verification.get("windows")):
+        approval = record_object(window.get("approval") or {})
+        window_id = text_arg(window, "id")
+        linked = window_id in held
+        held.discard(window_id)
+        for location in list(_records(window.get("locations"))) or [{}]:
+            path = text_arg(location, "path", "")
+            yield {
+                "kind": "window",
+                "window": window["id"],
+                "rule": selected if linked else window["rule"],
+                "open": window["open"],
+                "premise": approval.get("premise_id"),
+                "declaration": approval.get("pattern_id"),
+                "reason": window.get("cause"),
+                "component": owners.get(path),
+                "path": path,
+                "line": location.get("line"),
+            }
+    for key in sorted(held):
+        yield {"kind": "window", "window": key, "rule": selected}
+
+
+def contract_basis(
+    db: sqlite3.Connection,
+    root: Path,
+    args: Row,
+    snapshot: str,
+    current: SnapshotIdentity | None,
+    digests: Mapping[str, str] | None,
+    kind: ArtifactKind,
+) -> Row:
+    """Return one page of published links. Missing links do not establish independence."""
+    if text_arg(args, "question", "") or text_arg(args, "principle", ""):
+        raise ValueError("the contract view accepts rule, declaration and component filters")
+    rule = text_arg(args, "rule", "")
+    declaration = text_arg(args, "declaration", "")
+    component = text_arg(args, "component", "")
+    require_component(db, component)
+    limit = number_arg(args, "limit", 8, 25)
+    identity, docs = review_identity(db, root, snapshot, kind, current, digests, selected=True)
+    frame: Row = {}
+    if kind is ArtifactKind.VERIFICATION and has_table(db, "frame"):
+        row = db.execute(
+            """SELECT json_object('premises',document->'premises',
+               'window_patterns',document->'window_patterns','rule_holds',document->'rule_holds',
+               'fail_from_declared_reach',document->'fail_from_declared_reach',
+               'rule_windows',document->'rule_windows',
+               'verification',json_object('rules',document->'$.verification.rules',
+               'windows',document->'$.verification.windows','gaps',document->'$.verification.gaps'))
+               FROM frame"""
+        ).fetchone()
+        if row:
+            frame = json.loads(row[0])
+    owners = {
+        path: parent.removeprefix("component:")
+        for path, parent in db.execute(
+            """SELECT json_extract(body,'$.path') AS path,parent FROM element
+               WHERE kind='module' GROUP BY path HAVING count(DISTINCT parent)=1"""
+        )
+        if parent.startswith("component:")
+    }
+    scope = owned_elements(db, [f"component:{component}"]) if component else set()
+    links = list(_links(db, frame, docs, owners))
+    for grant in collect_grants(db, docs, "", "", "", None, False):
+        links.append(
+            {"kind": "grant", "component": grant["consumer"], "declaration": grant["declaration"]}
+        )
+    if kind is ArtifactKind.VERIFICATION:
+        for source, key, check in db.execute(
+            """SELECT DISTINCT source_component,json_extract(body,'$.contract_declaration'),
+                      json_extract(body,'$.rule') FROM access_conformance
+               WHERE json_extract(body,'$.contract_declaration') IS NOT NULL ORDER BY 1,2,3"""
+        ):
+            links.append({"kind": "access", "component": source, "declaration": key, "rule": check})
+    links.extend(_windows(frame, owners, rule))
+    patterns = {
+        r["declaration"]
+        for r in links
+        if r.get("declaration")
+        and (f"component:{r.get('component')}" in scope or r.get("declared_in") == component)
+    }
+    items = [
+        r
+        for r in links
+        if (not rule or r.get("rule") == rule)
+        and (not declaration or r.get("declaration") == declaration)
+        and (
+            not component
+            or f"component:{r.get('component')}" in scope
+            or r.get("declared_in") == component
+            or (not r.get("component") and r.get("declaration") in patterns)
+        )
+    ]
+    token = cursor_scope(snapshot, "contract", identity, bool(docs), rule, declaration, component)
+    start = parse_cursor(text_arg(args, "cursor", ""), token, len(items), "contract")
+
+    def render(size: int) -> Row:
+        end = start + size
+        return identity | {
+            "view": "contract",
+            "untrusted": True,
+            "documents_available": bool(docs),
+            "items": items[start:end],
+            "total": len(items),
+            "truncated": end < len(items),
+            "next_cursor": f"{token}:{end}" if end < len(items) else None,
+        }
+
+    return bounded(fit_page(render, min(limit, len(items) - start)))
