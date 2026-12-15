@@ -159,6 +159,47 @@ def _windows(frame: Row, owners: dict[str, str]) -> Iterator[Row]:
             yield {"kind": "window", "window": key, "rule": rule}
 
 
+def _finding_ids(db: sqlite3.Connection, rule: str, declaration: str, scope: set[str]) -> list[str]:
+    # Page the bodies separately. A finding can carry many locations.
+    components = [key for key in scope if key.startswith("component:")]
+    rows = db.execute(
+        """SELECT id FROM violation
+           WHERE json_extract(body,'$.contract_declaration') IS NOT NULL
+             AND (:rule='' OR rule=:rule)
+             AND (:key='' OR json_extract(body,'$.contract_declaration')=:key)
+             AND (:all_components OR EXISTS (
+                 SELECT 1 FROM json_each(violation.body,'$.components')
+                 WHERE 'component:' || value IN (SELECT value FROM json_each(:scope))))
+           ORDER BY id""",
+        {
+            "rule": rule,
+            "key": declaration,
+            "all_components": not scope,
+            "scope": json.dumps(components),
+        },
+    )
+    return [key for (key,) in rows]
+
+
+def _finding_links(db: sqlite3.Connection, ids: list[str]) -> Iterator[Row]:
+    for rule, body in db.execute(
+        "SELECT rule,body FROM violation WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
+        (json.dumps(ids),),
+    ):
+        finding = record_object(json.loads(body))
+        link: Row = {
+            "kind": "finding",
+            "rule": rule,
+            "declaration": finding["contract_declaration"],
+            "component": finding.get("source_component"),
+            "reason": finding.get("target") or finding.get("cause"),
+            "locations": finding.get("locations", []),
+        }
+        if finding.get("id") is not None:
+            link["subject"] = finding["id"]
+        yield link
+
+
 def contract_basis(
     db: sqlite3.Connection,
     root: Path,
@@ -231,8 +272,14 @@ def contract_basis(
         )
     ]
     token = cursor_scope(snapshot, "contract", identity, bool(docs), rule, declaration, component)
-    start = parse_cursor(text_arg(args, "cursor", ""), token, len(items), "contract")
-    page = [with_source_references(db, item) for item in items[start : start + limit]]
+    ids = _finding_ids(db, rule, declaration, scope) if kind is ArtifactKind.VERIFICATION else []
+    total = len(items) + len(ids)
+    start = parse_cursor(text_arg(args, "cursor", ""), token, total, "contract")
+    page = items[start : start + limit]
+    offset = max(0, start - len(items))
+    if ids and len(page) < limit:
+        page.extend(_finding_links(db, ids[offset : offset + limit - len(page)]))
+    page = [with_source_references(db, item) for item in page]
 
     def render(size: int) -> Row:
         end = start + size
@@ -241,9 +288,9 @@ def contract_basis(
             "untrusted": True,
             "documents_available": bool(docs),
             "items": page[:size],
-            "total": len(items),
-            "truncated": end < len(items),
-            "next_cursor": f"{token}:{end}" if end < len(items) else None,
+            "total": total,
+            "truncated": end < total,
+            "next_cursor": f"{token}:{end}" if end < total else None,
         }
 
-    return bounded(fit_page(render, min(limit, len(items) - start)))
+    return bounded(fit_page(render, len(page)))

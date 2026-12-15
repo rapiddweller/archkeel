@@ -155,6 +155,7 @@ def _verdict_tools(
         In Discovery use view=coupling for imports and children for observed declarations.
         Surface and dependencies need components. Filter view=findings by question or rule.
         Use view=contract with rule, declaration or component to follow published evidence.
+        Finding links cite the published contract reference, not proof that the declaration exists.
         verified identifies the scan type. Read check_status_counts even for zero files.
         Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25."""
         return page(

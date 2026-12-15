@@ -13,10 +13,11 @@ from test_explorer_review_drilldown import _pub
 
 from archkeel.explorer_finding import VerdictRows
 from archkeel.explorer_queries import query
+from archkeel.explorer_source import location_reference
 
 
 def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
-    data = topology([], 2, part=False)
+    data = topology([], 3, part=False)
     data["modules"] = [{"name": "m", "path": "m.py", "component": "flat-1"}]
     data["components"][1]["parent"] = "flat-0"
     decision = {"pattern_id": "D", "premise_id": "P"}
@@ -58,6 +59,25 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
 
     def store(db: sqlite3.Connection) -> None:
         db.execute(
+            "UPDATE location SET digest=? WHERE id=?", ("digest", location_reference("m.py", 1))
+        )
+        entries = [
+            ("flat-1", "types.Row"),
+            ("flat-1", "types.Row"),
+            ("flat-1", None),
+            ("flat-2", "types.Row"),
+        ]
+        for index, (source, key) in enumerate(entries):
+            body = {
+                "id": f"V{index}",
+                "source_component": source,
+                "components": [source],
+                "contract_declaration": key,
+                "target": f"field {index}",
+                "locations": [{"path": "m.py", "line": index + 1}],
+            }
+            db.execute("INSERT INTO violation VALUES (?, 'S', ?)", (str(index), json.dumps(body)))
+        db.execute(
             "INSERT INTO element VALUES ('definition:f','m.read','function','module:m','{}')"
         )
         db.execute(
@@ -73,6 +93,23 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
     def read(**args):
         return query(path, tmp_path, "engineering_review", {"view": "contract", **args})
 
+    affected = read(component="flat-0", declaration="types.Row", rule="S", limit=1)
+    assert affected["total"] == 2 and affected["truncated"]
+    assert affected["items"][0]["subject"] == "V0"
+    assert affected["items"][0]["source_references"] == [location_reference("m.py", 1)]
+    more = read(
+        component="flat-0", declaration="types.Row", rule="S", cursor=affected["next_cursor"]
+    )
+    assert not more["truncated"]
+    assert more["items"][0]["reason"] == "field 1"
+    assert more["items"][0]["locations"] == [{"path": "m.py", "line": 2}]
+    assert "source_references" not in more["items"][0]
+    assert read(rule="R", declaration="types.Row")["total"] == 0
+    assert [i["subject"] for i in read(rule="S", limit=25)["items"] if i["kind"] == "finding"] == [
+        "V0",
+        "V1",
+        "V3",
+    ]
     impact = read(declaration="D")
     assert {item["rule"] for item in impact["items"]} == {"R", "S"}
     assert any(i["rule"] == "R" and i["window_rule"] == "S" for i in impact["items"])
