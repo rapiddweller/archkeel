@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 from core_support import ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))
@@ -90,7 +91,7 @@ def test_the_text_stays_within_40_lines_for_the_largest_input(tmp_path: Path) ->
     files |= {f"src/near{i}.py": 500 for i in range(70)}
     big["file_sizes"] = {"SHELL-FILE-SIZE": {"max_lines": 500, "lines": files, "unreadable": []}}
     write(tmp_path, "system", big)
-    lines = tool.summary(tmp_path, 1, "x.log")
+    lines = tool.summary(tmp_path / tool.RESULT, 1, "x.log")
     assert len(lines) <= tool.MAX_LINES, "\n".join(lines)
     assert sum(line.startswith("  next:") for line in lines) == 5
     assert lines[0] == "self-check: system FAIL (exit 1) | core FAIL | shell FAIL"
@@ -107,7 +108,7 @@ def test_the_counts_equal_the_counts_of_the_result_files(tmp_path: Path) -> None
     inner = frame(status="UNKNOWN", causes=3, violations=2, modules=4)
     inner["explained"] = {"R-A": "w", "R-B": "w"}
     write(tmp_path, "system", inner)
-    lines = tool.summary(tmp_path, 0, "x.log")
+    lines = tool.summary(tmp_path / tool.RESULT, 0, "x.log")
     assert "violations: 2" in lines
     assert "  2 x cause 1 (first: native/a/src/lib.rs:7)" in lines
     assert "  3 x cause 0 (first: native/a/src/lib.rs:7)" in lines
@@ -134,12 +135,12 @@ def test_a_written_site_read_by_two_rules_counts_once(tmp_path: Path) -> None:
     ]
     inner["explain"] = {"audit": {"total": 7, "pages": [[*rows, {"rule": "R1", "blocker": "w"}]]}}
     write(tmp_path, "system", inner)
-    lines = tool.summary(tmp_path, 1, "x.log")
+    lines = tool.summary(tmp_path / tool.RESULT, 1, "x.log")
     assert (
         "unresolved written sites (measured, 3 distinct): no_typeck 2, x 1 (6 rule rows)" in lines
     )
     write(tmp_path, "system", frame(status="PASS"))
-    found = tool.summary(tmp_path, 0, "x")
+    found = tool.summary(tmp_path / tool.RESULT, 0, "x")
     assert "unresolved written sites (measured, 0 distinct): none (0 rule rows)" in found
 
 
@@ -183,7 +184,7 @@ def test_a_gap_without_subjects_keeps_its_cause_and_gate_result(tmp_path: Path) 
         {"kind": "collection_gap", "subjects": [], "reason": "has place", "evidence": ["EVD-1"]},
     ]
     write(tmp_path, "system", inner)
-    lines = tool.summary(tmp_path, 1, "x.log")
+    lines = tool.summary(tmp_path / tool.RESULT, 1, "x.log")
     assert "  1 x no place (first: no subject)" in lines
     assert "  1 x has place (first: native/a/src/lib.rs:7)" in lines
     assert lines[-1] == "self-check gate exit 1; full output: x.log"
@@ -215,16 +216,29 @@ def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near() -> No
     assert partial[-1] == "  next: restore each missing source input."
 
 
+def test_summary_uses_only_the_gate_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    write(tmp_path / "test-artifacts", "system", frame(status="PASS"))
+    args = ["--status", "1", "--log", "run.log", "--result", "current.json"]
+    tool.main(args)
+    assert "measurements unavailable" in capsys.readouterr().out
+    Path("current.json").write_text(json.dumps(frame(status="FAIL", violations=2)))
+    tool.main(args)
+    assert "violations: 2" in capsys.readouterr().out
+
+
 def test_unavailable_measurements_are_distinct_from_a_clean_scan(tmp_path: Path) -> None:
-    path = tmp_path / tool.RESULT / "result.json"
+    path = tmp_path / tool.RESULT
     path.parent.mkdir()
     for payload in (None, "{", "{}", '{"refusal":{"kind":"core_error"}}'):
         if payload is not None:
             path.write_text(payload)
-        lines = tool.summary(tmp_path, 1, "failed.log")
+        lines = tool.summary(path, 1, "failed.log")
         assert "measurements unavailable" in " ".join(lines)
         assert "violations: 0" not in lines
         assert not any("no gap in the scan" in line for line in lines)
         assert lines[-1] == "self-check gate exit 1; full output: failed.log"
     write(tmp_path, "system", frame(status="PASS"))
-    assert "violations: 0" in tool.summary(tmp_path, 0, "ok.log")
+    assert "violations: 0" in tool.summary(path, 0, "ok.log")
