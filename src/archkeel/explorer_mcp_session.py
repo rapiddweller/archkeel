@@ -17,11 +17,10 @@ from typing import Protocol
 
 from .cli.core_explorer_identity import FingerprintResult, snapshot_identity, unpack_fingerprint
 from .explorer.snapshot.runs import attach_rescan
-from .explorer_map import MapScopePages
 from .explorer_projections import ProjectionCache
 from .explorer_queries import Row, query
 from .explorer_records import ArtifactKind
-from .explorer_startup import SnapshotSession
+from .explorer_startup import Generation, SnapshotSession
 
 
 class _Mode(StrEnum):
@@ -60,9 +59,7 @@ class _Session(Protocol):
 
     def unavailable(self) -> dict[str, str] | None: ...
 
-    def current(
-        self, expected: str | None = None
-    ) -> tuple[Path, MapScopePages, ProjectionCache]: ...
+    def current(self, expected: str | None = None) -> Generation: ...
 
     def comparison(self) -> Row: ...
 
@@ -81,19 +78,19 @@ def read_session_page(
     **args: object,
 ) -> Row:
     """Read one page from the currently selected snapshot and its session caches."""
-    path, maps, cache = session.current(expected)
+    generation = session.current(expected)
     current, digests = unpack_fingerprint(fingerprint)
     # Omit absent parameters but preserve explicitly empty endpoint names.
     data = {key: value for key, value in args.items() if value is not None}
     return query(
-        path,
+        generation.path,
         root,
         operation,
         data,
         current=current,
         digests=digests,
-        map_pages=maps,
-        verification_cache=cache,
+        map_pages=generation.maps,
+        verification_cache=generation.cache,
     )
 
 
@@ -220,14 +217,14 @@ def _rescan_call(
 def _publish_rescan(
     active: _Session, root: Path, fingerprint: Callable[[], FingerprintResult] | None
 ) -> Row:
-    previous = active.current()[0]
+    previous = active.current().path
     try:
         from .cli.core_frame import CoreError
         from .cli.core_json import CoreRefused
         from .cli.core_target import TargetRefused
 
         new_path = active.run_rescan()
-        _, _, cache = active.current()
+        cache = active.current().cache
         try:
             return _rescan_summary(previous, new_path, root, fingerprint, cache)
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
@@ -369,7 +366,7 @@ def _pinned_session(
     active = _ActiveSession(snapshot, mode=_Mode.PINNED_SNAPSHOT, config=config)
 
     def pinned_fingerprint() -> FingerprintResult:
-        return snapshot_identity(active.current()[0], root, config=config)
+        return snapshot_identity(active.current().path, root, config=config)
 
     return active, pinned_fingerprint
 
@@ -423,6 +420,6 @@ def _live_session(
         initialize(lease)
 
     def fingerprint() -> FingerprintResult:
-        return snapshot_identity(active.current()[0], project.path, binary, config=config)
+        return snapshot_identity(active.current().path, project.path, binary, config=config)
 
     return active, project.path, fingerprint

@@ -393,13 +393,14 @@ class _Browse(BaseHTTPRequestHandler):
                 result = state.comparison()
             elif operation == "verification":
                 previous = arguments.pop("previous", None) is not None
-                runs = state.runs
+                generation = state.current()
+                runs = generation.runs
                 if previous and len(runs) < 2:
                     self._reply(404, b"There is no previous run.")
                     return
                 run = runs[-2] if previous else runs[-1] if runs else None
                 current, digests = unpack_fingerprint(None if previous else state.fingerprint)
-                path = run.path if run else state.snapshot
+                path = run.path if run else generation.path
                 result = query(
                     path,
                     state.root,
@@ -407,7 +408,7 @@ class _Browse(BaseHTTPRequestHandler):
                     arguments,
                     current=current,
                     digests=digests,
-                    verification_cache=state.verification_cache,
+                    verification_cache=generation.cache,
                 )
                 result = result | {
                     "run_at": run.at if run else None,
@@ -418,25 +419,23 @@ class _Browse(BaseHTTPRequestHandler):
                     state.fingerprint if operation in _FINGERPRINTED else None
                 )
                 query_op = "relationship_review" if operation == "review" else operation
+                generation = state.current()
                 result = query(
-                    state.snapshot,
+                    generation.path,
                     state.root,
                     query_op,
                     arguments,
                     current=current,
                     digests=digests,
-                    verification_cache=state.verification_cache,
+                    verification_cache=generation.cache,
                 )
             elif operation == "map":
-                path, map_pages, _ = state.current()
-                result = query(path, state.root, operation, arguments, map_pages=map_pages)
+                generation = state.current()
+                result = query(
+                    generation.path, state.root, operation, arguments, map_pages=generation.maps
+                )
             else:
-                path = state.snapshot
-                if operation == "source" and "snapshot" in arguments:
-                    expected_snapshot = arguments.pop("snapshot")
-                    if expected_snapshot != path.stem:
-                        raise ValueError("snapshot changed; refresh the evidence")
-                result = query(path, state.root, operation, arguments)
+                result = query(state.snapshot, state.root, operation, arguments)
         except (OSError, ValueError, sqlite3.Error) as error:
             if operation == "source":
                 reason = str(error) if isinstance(error, ValueError) else "source cannot be read"

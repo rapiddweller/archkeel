@@ -255,7 +255,7 @@ export interface RulePage extends Page<{ rule: string; label: string; reason?: s
 
 // One page of the published verification result, or the answer for a Discovery.
 export async function fetchVerification(cursor?: string, previous = false, snapshot?: string): Promise<VerificationPage> {
-  const options = { limit: 50, previous: previous ? "1" : undefined };
+  const options = { snapshot, limit: 50, previous: previous ? "1" : undefined };
   const first = await request("verification", { ...options, cursor });
   // A cursor with a colon names the next part of one big row: the parts are read until the row is whole.
   const later: unknown[] = [];
@@ -363,6 +363,7 @@ export async function fetchFindings(rule: string, cursor?: string): Promise<Find
 }
 
 export interface FindingsFilterArgs {
+  readonly snapshot?: string;
   readonly rule?: string;
   readonly component?: string;
   readonly consumer?: string;

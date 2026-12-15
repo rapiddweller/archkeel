@@ -308,8 +308,6 @@ def read_engineering_review(
     pages: EngineeringPages | None = None,
 ) -> Row:
     """Return one ordered page. Cursors bind to the scan, unit and active filters."""
-    if (expected := text_arg(args, "snapshot", "")) and expected != snapshot:
-        raise ValueError("engineering review snapshot changed")
     view = EngineeringView(text_arg(args, "view", EngineeringView.FINDINGS))
     if view is EngineeringView.CONTRACT:
         return contract_basis(db, root, args, snapshot, current, digests, kind)

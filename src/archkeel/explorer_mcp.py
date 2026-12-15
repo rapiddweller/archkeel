@@ -160,7 +160,7 @@ def _verdict_tools(
         return page(
             "engineering_review",
             view=view,
-            snapshot=snapshot,
+            expected=snapshot or None,
             component=component,
             question=question,
             principle=principle,
@@ -315,22 +315,22 @@ def _story_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
 
     def stories() -> list[Row]:
         """List saved stories checked against the active snapshot."""
-        return list_stories(root, active.current()[0])
+        return list_stories(root, active.current().path)
 
     def story_read(id: str, snapshot: str | None = None) -> Row:
         """Read a saved story and check its steps against the selected snapshot."""
-        return read_story(root, active.current(snapshot)[0], id)
+        return read_story(root, active.current(snapshot).path, id)
 
     def story_template(id: str, title: str, functions: list[str]) -> Row:
         """Start with the entry function. Use qualified names from search in path order.
         Add step notes, claim=true for interpretations, and external entries such as
         {"system":"postgresql","direction":"reads"}. Send the result to story_save(spec).
         """
-        return template(root, active.current()[0], id, title, functions)
+        return template(root, active.current().path, id, title, functions)
 
     def story_save(spec: Row) -> Row:
         """Create a new story from story_template and return its checked playback."""
-        return save_story(root, active.current()[0], spec)
+        return save_story(root, active.current().path, spec)
 
     server.tool(stories)
     server.tool(story_read)
@@ -409,7 +409,7 @@ def main() -> None:
             except (CoreError, OSError, ValueError) as error:
                 parser.exit(2, json.dumps({"error": str(error)}) + "\n")
         if active is not None and (session.target or session.snapshot is not None):
-            path = active.current()[0]
+            path = active.current().path
             if session.snapshot is not None:
                 lease.enter_context(open_snapshot(path))
             query(path, root, "overview", {"limit": 1})

@@ -70,11 +70,11 @@ export function GroupedFindings({
 
 function Groups({ grouping, ...scope }: Scope & { grouping: GroupedFindingsPage["group_by"] }) {
   const { snapshot, rule, component } = scope;
-  const args = { rule: rule || undefined, component: component || undefined, group_by: grouping, limit: 25 };
+  const args = { snapshot, rule: rule || undefined, component: component || undefined, group_by: grouping, limit: 25 };
   const { page, controls } = usePages(snapshot, cursor => fetchGroupedFindings({ ...args, cursor }));
   return <section aria-label="Grouped findings by pair and cause" className="verification-grouped">
     <h3>Grouped findings (pair · cause{grouping === "pair_binding" && " · binding"}){page && ` — ${page.total_findings.toLocaleString()} total`}</h3>
-    <CopyMcp name="findings" args={{ snapshot, ...args }} />
+    <CopyMcp name="findings" args={args} />
     {page?.total === 0 && !page.truncated && <p>No grouped findings for this filter.</p>}
     <ul id="verification-grouped-findings">
       {page?.items.map(row => <Group key={JSON.stringify([row.consumer, row.provider, row.cause, row.observed_binding])}
@@ -110,13 +110,14 @@ function Group({ row, ...scope }: Scope & { row: GroupedFindingRow }) {
 
 function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & { row: GroupedFindingRow }) {
   const args = {
+    snapshot,
     match: row.observed_binding === undefined ? "pair_cause" : "pair_binding",
     observed_binding: row.observed_binding ?? undefined, rule: rule || undefined, component: component || undefined,
     consumer: row.consumer ?? undefined, provider: row.provider ?? undefined, cause: row.cause, limit: 25,
   } as const;
   const { page, controls } = usePages(snapshot, cursor => fetchCanonicalFindings({ ...args, cursor }), row.count);
   return <>
-    <CopyMcp name="findings" args={{ ...args, snapshot }} />
+    <CopyMcp name="findings" args={args} />
     <ul className="verification-canonical-list">
       {page?.items.map((finding, idx) => (
         <li key={finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">

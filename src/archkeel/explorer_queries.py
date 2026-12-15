@@ -232,6 +232,8 @@ def query(
 
     A Target has null coverage and null measured counts because it has no source collection.
     """
+    if "snapshot" in args and text_arg(args, "snapshot") != path.stem:
+        raise ValueError("snapshot changed; refresh the evidence")
     with open_snapshot(path) as db:
         saved_root, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
         if Path(saved_root) != root.resolve():

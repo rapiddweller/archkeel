@@ -172,7 +172,7 @@ def test_studio_shows_the_first_scan_before_publication(
                 page.wait(READY, 15)
                 assert page.evaluate("document.querySelector('.studio-project').title") == root.name
                 assert server.state.can_rescan()
-                assert server.snapshot == server.state.runs[0].path
+                assert server.snapshot == server.state.current().runs[0].path
         finally:
             collect.set()
             publish.set()

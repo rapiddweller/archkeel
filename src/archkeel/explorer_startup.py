@@ -6,6 +6,7 @@
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from threading import Event, Lock
@@ -34,41 +35,49 @@ class ScanState(StrEnum):
     FAILED = "failed"
 
 
+@dataclass(frozen=True, slots=True)
+class Generation:
+    """Keep the selected run and both caches together for the lifetime of a read."""
+
+    path: Path
+    runs: tuple[Run, ...] = ()
+    maps: MapScopePages = field(default_factory=MapScopePages)
+    cache: ProjectionCache = field(default_factory=ProjectionCache)
+
+
 class SnapshotSession:
     """Publish a snapshot with its run history and caches as one generation."""
 
     def __init__(self, path: Path | None) -> None:
-        self._snapshot = path
+        self._generation = Generation(path) if path is not None else None
         self.startup: Future[str | None] | None = None
         self._retry: Callable[[], Future[str | None]] | None = None
         self._lock = Lock()
         self.rescan_lock = Lock()
         self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
-        self.runs: tuple[Run, ...] = ()
-        self.map_pages = MapScopePages()
-        self.verification_cache = ProjectionCache()
         self.phase = ScanPhase.PREPARE
         self._started = monotonic()
 
     @property
     def snapshot(self) -> Path:
         """Return the snapshot path for the current run."""
-        if self._snapshot is None:
+        if self._generation is None:
             raise ValueError("No snapshot published")
-        return self._snapshot
+        return self._generation.path
 
     @snapshot.setter
     def snapshot(self, path: Path) -> None:
-        self._snapshot = path
+        self._generation = Generation(path)
 
-    def current(self, expected: str | None = None) -> tuple[Path, MapScopePages, ProjectionCache]:
+    def current(self, expected: str | None = None) -> Generation:
         """Return one generation or refuse a stale selection."""
         if reason := self.unavailable():
             raise ValueError(reason["message"])
         with self._lock:
-            if expected is not None and expected != self.snapshot.stem:
+            assert self._generation is not None
+            if expected is not None and expected != self._generation.path.stem:
                 raise ValueError("snapshot changed; refresh the evidence")
-            return self.snapshot, self.map_pages, self.verification_cache
+            return self._generation
 
     def comparison(self) -> Row:
         """Compare findings and coverage before and after a rescan of this session.
@@ -76,9 +85,10 @@ class SnapshotSession:
         A missing finding does not prove a fix. Inspect both stored revisions and coverage.
         """
         with self.rescan_lock:
-            path, _, cache = self.current()
-            previous = self.runs[-2].path if len(self.runs) >= 2 else None
-            return compare_verification(path, previous, cache=cache)
+            generation = self.current()
+            runs = generation.runs
+            previous = runs[-2].path if len(runs) >= 2 else None
+            return compare_verification(generation.path, previous, cache=generation.cache)
 
     def set_rescan(
         self,
@@ -87,7 +97,9 @@ class SnapshotSession:
     ) -> None:
         """Install the publisher and its first run."""
         with self._lock:
-            self.runs = tuple(initial_runs)
+            if self._generation is None:
+                raise ValueError("No snapshot published")
+            self._generation = replace(self._generation, runs=tuple(initial_runs))
             self._publish = publish
 
     def can_rescan(self) -> bool:
@@ -101,10 +113,7 @@ class SnapshotSession:
             raise ValueError("rescan is not configured")
         path, kept_runs = publish()
         with self._lock:
-            self.map_pages = MapScopePages()
-            self.verification_cache = ProjectionCache()
-            self.runs = tuple(kept_runs)
-            self.snapshot = path
+            self._generation = Generation(path, tuple(kept_runs))
         return path
 
     def start(
@@ -124,7 +133,7 @@ class SnapshotSession:
             try:
                 with cancel_on_shutdown(stop), ExitStack() as attempt:
                     initialize(attempt)
-                    if self._snapshot is None:
+                    if self._generation is None:
                         raise ValueError("No snapshot published")
                     snapshots.enter_context(attempt.pop_all())
             except Exception as error:  # noqa: BLE001 - do not retain scan frames in the future
@@ -162,7 +171,7 @@ class SnapshotSession:
         if startup is not None and startup.done():
             if message := startup.result():
                 return {"scan_state": ScanState.FAILED, "message": message}
-        elif startup is not None or self._snapshot is None:
+        elif startup is not None or self._generation is None:
             return {
                 "scan_state": ScanState.PENDING,
                 "message": f"Snapshot pending. {self.phase}.",

@@ -360,7 +360,7 @@ def session_diagnostics(
                 },
             }
         )
-    snapshot_path, _, _ = active.current()
+    snapshot_path = active.current().path
     snapshot_kind, identity = _snapshot_metadata(snapshot_path, resolved_root)
     session_mode = active.mode
     rescan = active.has_rescan_recipe()

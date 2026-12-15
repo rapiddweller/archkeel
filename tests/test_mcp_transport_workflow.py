@@ -330,7 +330,7 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
         assert len(str(l_diag["evaluated_contract_revision"])) == 64
 
         pinned_active, pinned_fp = explorer_mcp._pinned_session(
-            live_active.current()[0], live_root, None
+            live_active.current().path, live_root, None
         )
         p_diag = explorer_mcp_diagnostics.session_diagnostics(
             pinned_active, live_root, fingerprint=pinned_fp

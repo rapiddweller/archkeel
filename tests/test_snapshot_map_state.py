@@ -13,7 +13,7 @@ import pytest
 
 from archkeel import explorer_startup
 from archkeel.cli import core_explorer_http as http
-from archkeel.explorer_map import MapScopePages
+from archkeel.explorer.snapshot.runs import Run
 from archkeel.explorer_mcp_session import _ActiveSession
 
 
@@ -23,15 +23,17 @@ def test_rescan_replaces_both_caches_and_refuses_a_stale_page(
 ) -> None:
     old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
     state = http._ExplorerState(old, tmp_path) if transport == "studio" else _ActiveSession(old)
-    state.set_rescan(lambda: (new, ()), ())
-    _, maps, projections = state.current(old.stem)
+    first, second = Run(old, 1), Run(new, 2)
+    state.set_rescan(lambda: (new, (first, second)), (first,))
+    before = state.current(old.stem)
     state.run_rescan()
     with pytest.raises(ValueError, match="snapshot changed"):
         state.current(old.stem)
-    path, next_maps, next_projections = state.current(new.stem)
-    assert path == new
-    assert next_maps is not maps
-    assert next_projections is not projections
+    after = state.current(new.stem)
+    assert before.path == old and before.runs == (first,)
+    assert after.path == new and after.runs == (first, second)
+    assert after.maps is not before.maps
+    assert after.cache is not before.cache
 
 
 def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypatch) -> None:
@@ -46,15 +48,17 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypa
             "INSERT INTO frame VALUES (?)",
             (json.dumps({"topology": {"layers": [{"part": "shell", "layers": layers}]}}),),
         )
-    assert state.current()[1]._layers(old_db)["part:shell"] == ["A", "B"]
+    assert state.current().maps._layers(old_db)["part:shell"] == ["A", "B"]
     constructing, proceed, reading = Event(), Event(), Event()
 
-    def delayed_cache() -> MapScopePages:
+    generation_type = explorer_startup.Generation
+
+    def delayed_generation(path, runs):
         constructing.set()
         assert proceed.wait(5)
-        return MapScopePages()
+        return generation_type(path, runs)
 
-    monkeypatch.setattr(explorer_startup, "MapScopePages", delayed_cache)
+    monkeypatch.setattr(explorer_startup, "Generation", delayed_generation)
     with ThreadPoolExecutor(max_workers=2) as pool:
         swap = pool.submit(http.run_rescan, state)
         assert constructing.wait(5)
@@ -72,9 +76,9 @@ def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypa
         finally:
             proceed.set()
         assert swap.result(timeout=5) == "new"
-        path, pages, _ = read.result(timeout=5)
-    assert path == new
-    assert pages._layers(new_db)["part:shell"] == ["B", "A"]
+        generation = read.result(timeout=5)
+    assert generation.path == new
+    assert generation.maps._layers(new_db)["part:shell"] == ["B", "A"]
     old_db.close()
     new_db.close()
 

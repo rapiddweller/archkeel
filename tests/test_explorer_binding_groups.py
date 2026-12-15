@@ -34,6 +34,8 @@ def test_binding_groups_do_not_merge_absent_and_empty_bindings(tmp_path: Path) -
     verdict = VerdictRows("FAIL", 1, 1, 0, None, {"R": "R"}, findings, (), {})
     snap = _pub(tmp_path, "groups.sqlite3", topology, verdict)
     args = {"group_by": "pair_binding", "limit": 1}
+    with pytest.raises(ValueError, match="snapshot changed"):
+        query(snap, tmp_path, "findings", {**args, "snapshot": "previous"})
     first = query(snap, tmp_path, "findings", args)
     assert first["total"] == 4 and first["total_findings"] == 5
     assert first["items"][0]["observed_binding"] == "Model.graph"
