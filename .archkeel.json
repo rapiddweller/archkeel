@@ -654,14 +654,16 @@
     },
     {
       "kind": "external_dependency_scope",
-      "id": "SHELL-ONLY-OUTPUT-MAKES-FILES",
-      "rationale": "Only the output part names a temporary file.",
+      "id": "SHELL-SECRETS-SCOPE",
+      "rationale": "Only report output and the Studio instance can import secrets. They generate temporary report names and Studio tokens.",
       "provenance": [
-        "docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"
+        "docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md",
+        "docs/architecture/decisions/ad-4062-limit-secrets-imports-to-two-modules.md"
       ],
       "decided_by": "architect",
       "dependency": "secrets",
-      "allowed_sources": [
+      "exact_sources": [
+        "archkeel.cli.core_explorer_instance",
         "archkeel.cli.core_output"
       ]
     },
