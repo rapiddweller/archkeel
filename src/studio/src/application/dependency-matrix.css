@@ -102,6 +102,7 @@
   text-overflow: ellipsis;
   text-align: start;
 }
+.matrix-grid th[scope="col"] span:has(bdi) { direction: rtl; text-align: end; }
 .matrix-grid th:first-child {
   left: 0;
   padding: 4px 11px;

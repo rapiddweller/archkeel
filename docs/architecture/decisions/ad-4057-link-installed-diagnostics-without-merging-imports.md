@@ -15,6 +15,8 @@ Explorer links equal nonempty messages within one source and gap kind.
 It uses the first gap ID as a handle within the snapshot. Studio and MCP
 show the same links across pages. The total counts matching gap rows,
 not unique files, runtime calls or dependencies. No consumer parses reasons.
+Read the four record fields as data. A mapping pattern compares literal
+keys and triggered four string comparisons in the self-check.
 
 **Limits.** The first witness does not enumerate every possible execution.
 A computed loader still blocks proof. The change cannot enable PASS.

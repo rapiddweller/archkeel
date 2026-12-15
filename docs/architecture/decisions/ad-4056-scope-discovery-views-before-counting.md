@@ -13,6 +13,8 @@ The matrix uses the same observed groups and import records as Currents.
 It links the consumer and provider to their measured modules. A group does
 not imply ownership. For contract components, keep access evidence even
 when no import count exists. Do not invent a zero count.
+Keep the end of long provider paths visible. The selected cell retains
+its full path label when the user moves to the module pair selector.
 
 Report owns premise identity and rule reach. The contract view shows both
 the reporting rule and the rules that use a window. An external review

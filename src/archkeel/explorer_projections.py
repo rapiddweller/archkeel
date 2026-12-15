@@ -28,11 +28,14 @@ def _link_diagnostics(gaps: object) -> None:
         return
     groups: dict[tuple[str, str, str], list[Row]] = defaultdict(list)
     for gap in gaps:
-        match gap:
-            case {"source": str(source), "kind": str(kind), "detail": str(detail), "id": str()} if (
-                detail
-            ):
-                groups[source, kind, detail].append(gap)
+        if not isinstance(gap, dict) or not isinstance(gap.get("id"), str):
+            continue
+        detail = gap.get("detail")
+        if not isinstance(detail, str) or not detail:
+            continue
+        source, kind = gap.get("source"), gap.get("kind")
+        if isinstance(source, str) and isinstance(kind, str):
+            groups[source, kind, detail].append(gap)
     for members in groups.values():
         if len(members) > 1:
             for gap in members:

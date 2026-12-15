@@ -83,7 +83,7 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
   type Preview = { row: string; column: string; label: string };
   const [focused, setFocused] = useState<Preview>();
   const [hovered, setHovered] = useState<Preview>();
-  const hint = hovered ?? focused;
+  const hint = hovered ?? focused ?? pair;
   const { rows, nextCursor, loadMore, error, retry, head } = workspace.verification;
   const summary = workspace.verificationSummary;
   const bound = head?.snapshot === workspace.response?.snapshot && summary?.snapshot === head?.snapshot;
@@ -179,7 +179,7 @@ function Matrix({ workspace, onPair, onInterfaces, inspectModule, data }: Matrix
             data-highlight={hint?.column === item.id}><span>{bound && declared.has(item.id)
               ? <button type="button" aria-label={`Inspect interfaces of ${componentId(item)}`}
                   onClick={() => onInterfaces(item.id)}>{componentId(item)}</button>
-              : componentId(item)}</span></th>)}
+              : <bdi dir="ltr">{componentId(item)}</bdi>}</span></th>)}
         </tr></thead>
         <tbody>{consumers.items.map(from => <tr key={from.id}>
           <th scope="row" title={componentId(from) ?? from.label} data-highlight={hint?.row === from.id}>
@@ -217,7 +217,7 @@ function ModulePairs({ data, row, column, label, inspect }: {
   const pair = pairs[index];
   if (!pair) return <p role="alert">Module endpoints unavailable.</p>;
   return <section aria-label="Module pairs">
-    <b>{label}</b> · <select aria-label="Module pair" value={index} onChange={e => setIndex(e.currentTarget.selectedIndex)}>
+    <b title={label}>Module pair {index + 1} of {pairs.length}</b> · <select aria-label="Module pair" value={index} onChange={e => setIndex(e.currentTarget.selectedIndex)}>
       {pairs.map(({from, to, count}, i) => <option key={i} value={i}>{count} · {from.path} → {to.path}</option>)}
     </select>
     <div>Consumer · {pair.from.path} {inspect(pair.from.id)}</div>
