@@ -77,7 +77,10 @@ function componentId(item: AtlasComponent) {
 
 function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) {
   const violations = useContext(ViolationContext);
-  const [hint, setHint] = useState<{ row: string; column: string; label: string }>();
+  type Preview = { row: string; column: string; label: string };
+  const [focused, setFocused] = useState<Preview>();
+  const [hovered, setHovered] = useState<Preview>();
+  const hint = hovered ?? focused;
   const { rows, nextCursor, loadMore, error, retry, head } = workspace.verification;
   const summary = workspace.verificationSummary;
   const bound = head?.snapshot === workspace.response?.snapshot && summary?.snapshot === head?.snapshot;
@@ -118,13 +121,13 @@ function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) 
       verified && route && `Access sites · ${route.covered} covered · ${route.undecided} undecided`,
       interfaces && `Provider interfaces declared: ${interfaces.lower_bound ? "≥" : ""}${interfaces.count}`,
     ].filter(Boolean).join(" · ");
-    const preview = () => setHint({ row: from.id, column: to.id, label });
+    const preview = { row: from.id, column: to.id, label };
     const intensity = !internal && route ? `${100 * route.count / peak}%` : undefined;
     return <td key={to.id}>
       <button type="button" className="matrix-cell" data-internal={internal} aria-label={label} title={label}
         style={intensity ? { backgroundColor: `color-mix(in srgb, var(--matrix-high) ${intensity}, var(--matrix-low))` } : undefined}
-        onFocus={preview} onBlur={() => setHint(undefined)}
-        onPointerEnter={preview} onPointerLeave={() => setHint(undefined)}
+        onFocus={() => setFocused(preview)} onBlur={() => setFocused(undefined)}
+        onPointerEnter={() => setHovered(preview)} onPointerLeave={() => setHovered(undefined)}
         disabled={!consumer || !provider} onClick={() => consumer && provider && onPair(consumer, provider)}>
         {route?.count ?? "—"}
         {finding && <span className="matrix-flag">!</span>}

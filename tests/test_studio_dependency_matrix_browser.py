@@ -135,3 +135,11 @@ def test_matrix_scales_imports_without_internal_counts(tmp_path: Path) -> None:
             timeout=5,
         )
         assert "49 imports" in page.evaluate("document.querySelector('.matrix-detail').innerText")
+        # Pointer exit must not discard a keyboard selection.
+        page.evaluate(
+            "document.activeElement.dispatchEvent(new PointerEvent('pointerout', {bubbles:true}))"
+        )
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        assert "49 imports" in page.evaluate("document.querySelector('.matrix-detail').innerText")
+        page.evaluate("document.activeElement.blur()")
+        page.wait("!document.querySelector('.matrix-detail').innerText.includes('49 imports')")
