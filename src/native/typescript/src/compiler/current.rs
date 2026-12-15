@@ -96,7 +96,13 @@ fn config_errors_and_missing_test_inputs_never_publish_facts() {
         ]);
         let mut request = Request::new(project.path());
         request.scope.tests = args.into_iter().map(str::to_owned).collect();
-        assert!(compile(request).err().unwrap().contains(expected));
+        assert!(
+            compile(request)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains(expected)
+        );
     }
 }
 
@@ -239,7 +245,7 @@ fn zod_3_24_2_refuses_both_removed_options_before_publication() {
     for mode in [Mode::CodeIndex, Mode::Verification, Mode::Exports] {
         let mut request = Request::new(project.path());
         request.mode = mode;
-        let errors = compile(request).err().unwrap();
+        let errors = compile(request).err().unwrap().to_string();
         for code in ["TS5102:", "TS5108:"] {
             assert!(
                 errors.lines().any(|line| line.starts_with(code)),

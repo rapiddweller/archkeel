@@ -311,6 +311,19 @@ def explorer_scan(
     return _exchange_scan(report, target, binary, [])
 
 
+def use_discovery(project: ProjectRoot, options: Options) -> bool:
+    """Choose one live scan mode for Studio and MCP. Explicit requests take priority."""
+    configured = (project.path / project.config).is_file()
+    if not configured and options.config_given:
+        raise ValueError("choose an existing Explorer configuration with --config")
+    if options.discovery or options.system:
+        return options.discovery
+    contract = project.path / CONTRACT_FILE
+    if not contract.exists() and not contract.is_symlink():
+        return True
+    return not configured and contract.is_file() and project.root_contract_scan() is None
+
+
 def _explore(options: Options, mode: OutputMode) -> int:
     from .core_explorer import launch
 
@@ -318,15 +331,7 @@ def _explore(options: Options, mode: OutputMode) -> int:
         return _launch_target_mode(options, mode, ProjectRoot.top(options.root))
 
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
-    configured = (project.path / project.config).is_file()
-    if not configured and options.config_given:
-        raise ValueError("choose an existing Explorer configuration with --config")
-    if not options.discovery and not options.system:
-        contract = project.path / CONTRACT_FILE
-        if not contract.exists() and not contract.is_symlink():
-            options = replace(options, discovery=True)
-        elif not configured and contract.is_file() and project.root_contract_scan() is None:
-            options = replace(options, discovery=True)
+    options = replace(options, discovery=use_discovery(project, options))
     binary = locate_core()
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:

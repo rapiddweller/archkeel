@@ -40,7 +40,7 @@ fn construct_hygiene_and_the_ruling_share_each_assessment() {
 
     let before = archkeel_eval::testing::construct_assessment_count();
     let scan = crate::scan_answer(request(&root).to_string().as_bytes()).unwrap();
-    let frame = Value::Object(scan.frame);
+    let frame = scan.frame.json();
     assert_eq!(
         archkeel_eval::testing::construct_assessment_count() - before,
         7, // Two declared checks. A prefix waiver cannot replace any of the five defaults.

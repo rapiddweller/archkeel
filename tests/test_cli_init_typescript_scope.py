@@ -5,11 +5,8 @@
 
 from pathlib import Path
 
-import pytest
 from discovery_support import discover
 from ts_validate import _validate
-
-from archkeel.cli.core_json import CoreRefused
 
 
 def test_an_import_outside_the_roots_is_not_silently_accepted(
@@ -119,8 +116,11 @@ def test_nested_discovery_rejects_duplicate_sources_and_respects_override(
             continue
         (root / "tsconfig.json").write_text('{"include":["**/*.ts"]}')
         if case == "overlap":
-            with pytest.raises(CoreRefused, match="overlapping projects .*app/src/index.ts"):
-                discover(root, release_core)
+            frame = discover(root, release_core)
+            assert len(frame["explorer"]) == 1
+            (gap,) = [g for g in frame["collection_gaps"] if g["kind"] == "project_gap"]
+            assert gap["part"] == "app"
+            assert "overlapping projects" in gap["reason"] and "app/src/index.ts" in gap["reason"]
             continue
         frame = discover(
             root,

@@ -91,6 +91,7 @@ fn errors(
     errors: Vec<P<Diagnostic>>,
     tests: bool,
     mut program_gaps: Option<&mut Vec<Gap>>,
+    mode: Mode,
 ) -> Result<()> {
     let mut refused = Vec::new();
     for d in errors {
@@ -99,6 +100,11 @@ fn errors(
         }
         match d.code() {
             18002 | 18003 if tests => {}
+            5023 | 5108 if mode == Mode::Discovery && program_gaps.is_some() => {
+                if let Some(gaps) = &mut program_gaps {
+                    gaps.push(Gap::collection(diagnostic(d), None));
+                }
+            }
             2688 | 6053 | 6059 => match &mut program_gaps {
                 Some(gaps) => gaps.push(Gap::collection(diagnostic(d), None)),
                 None => refused.push(diagnostic(d)),
@@ -107,7 +113,7 @@ fn errors(
         }
     }
     if !refused.is_empty() {
-        return Err(refused.join("\n").into());
+        return Err(super::CollectorFailure::Project(refused.join("\n")).into());
     }
     Ok(())
 }
@@ -136,7 +142,7 @@ pub(super) fn compile<'a>(
     let diagnostics = program.get_options_diagnostics();
     input.validate()?;
     let first = gaps.len();
-    errors(diagnostics, false, Some(gaps))?;
+    errors(diagnostics, false, Some(gaps), request.mode)?;
     let input_errors = gaps[first..].iter().map(|g| g.reason.clone()).collect();
     for file in program.command_line().file_names() {
         if program.get_source_file(file).is_none() {
@@ -206,7 +212,7 @@ fn configure(
         return Err("unavailable tsconfig".into());
     }
     let (line, failures) = get_parsed_command_line_of_config_file(&config, None, None, input, None);
-    errors(failures, false, None)?;
+    errors(failures, false, None, request.mode)?;
     input.validate()?;
     let line = line.ok_or("cannot parse tsconfig")?;
     let extensions = get_supported_extensions(line.compiler_options().as_deref(), &[]);
@@ -240,13 +246,21 @@ fn configure(
         tests = true;
     }
     roots.extend(added);
-    errors(line.get_config_file_parsing_diagnostics(), tests, None)?;
+    errors(
+        line.get_config_file_parsing_diagnostics(),
+        tests,
+        (request.mode == Mode::Discovery).then_some(gaps),
+        request.mode,
+    )?;
     if roots.is_empty() {
-        return Err(if scope.excluded.is_empty() {
-            "No TypeScript inputs under the scan roots"
-        } else {
-            "No production source files in scope after the test exclusion"
-        }
+        return Err(super::CollectorFailure::Project(
+            if scope.excluded.is_empty() {
+                "No TypeScript inputs under the scan roots"
+            } else {
+                "No production source files in scope after the test exclusion"
+            }
+            .to_owned(),
+        )
         .into());
     }
     if !line.project_references().is_empty() {

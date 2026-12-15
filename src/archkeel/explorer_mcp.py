@@ -80,7 +80,7 @@ def _query_tools(server: FastMCP, source: Path | _Session, root: Path) -> None:
         return query(path, root, "children", {"parent": parent, "cursor": cursor, "limit": limit})
 
     def search(text: str, cursor: str = "", limit: int = 50, parent: str = "") -> Row:
-        """Find elements by name, or find modules within a map branch."""
+        """Find elements by name or modules by file path, optionally within a map branch."""
         path, _, _ = active.current()
         return query(
             path, root, "search", {"text": text, "cursor": cursor, "limit": limit, "parent": parent}
@@ -388,7 +388,7 @@ def main() -> None:
     if session.target and (session.config is not None or session.system):
         parser.error("--target reads the contract tree; omit --config and --system")
     if session.discovery and session.system:
-        parser.error("--discovery collects one part; omit --system")
+        parser.error("--discovery and --system select different modes")
     if session.snapshot is not None and session.system:
         parser.error("--snapshot reads a pinned file; omit --system")
     try:

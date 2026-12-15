@@ -10,6 +10,7 @@
 mod assembly;
 mod collect;
 mod compiler;
+pub use compiler::Mode;
 mod http_get;
 mod imports;
 mod outside_page;
@@ -22,6 +23,7 @@ use std::collections::HashMap;
 use std::io::Write;
 
 use archkeel_facts::Section;
+use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Provenance, Reply, test_features};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::TypeScriptRequest;
@@ -50,7 +52,8 @@ pub fn reply(
     version: Version,
     out: impl Write,
 ) -> Result<(), String> {
-    let collected = collect::gather::<IgnoredAny>(request, provenance, false, None)?;
+    let collected = collect::gather::<IgnoredAny>(request, provenance, Mode::Verification, None)
+        .map_err(|why| why.to_string())?;
     archkeel_wire::stream::encode_stream(version, collected.head, out, |sink| {
         collected.plan.write(sink)
     })
@@ -61,14 +64,16 @@ pub fn typed_reply<D: DeserializeOwned>(
     request: &TypeScriptRequest,
     provenance: Provenance,
     version: Version,
-    exports: bool,
+    mode: Mode,
     inventory: Option<&str>,
     admit: impl FnOnce(&mut Reply, D, HashMap<String, Vec<String>>) -> Result<(), String>,
-) -> Result<Reply, String> {
-    if request.resolver.test_sources.is_some() != inventory.is_some() {
-        return Err("missing TypeScript compiler inventory".to_owned());
+) -> Result<Reply, CollectorFailure> {
+    if request.resolver.test_sources.is_some() != inventory.is_some()
+        || (mode == Mode::CodeIndex) != inventory.is_some()
+    {
+        return Err("missing TypeScript compiler inventory".to_owned().into());
     }
-    let collected = collect::gather(request, provenance, exports, inventory)?;
+    let collected = collect::gather(request, provenance, mode, inventory)?;
     let mut reply =
         archkeel_wire::typed::assemble(version, collected.head, |sink| collected.plan.write(sink))?;
     reply.facts.excluded_sources = collected.excluded;

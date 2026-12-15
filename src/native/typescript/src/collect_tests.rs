@@ -49,10 +49,11 @@ pub(crate) fn reply(
         request,
         provenance(),
         Version::V9,
-        false,
+        crate::Mode::Verification,
         None,
         |_, _, _| Ok(()),
     )
+    .map_err(|why| why.to_string())
 }
 
 #[test]

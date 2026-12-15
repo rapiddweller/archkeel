@@ -30,9 +30,15 @@ pub(super) fn installed(file: &str) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Mode {
+/// Compiler evidence requested by the caller.
+pub enum Mode {
+    /// Record unsupported legacy option diagnostics alongside the measured inventory.
+    Discovery,
+    /// Include test and source navigation evidence.
     CodeIndex,
+    /// Strict project diagnostics.
     Verification,
+    /// Strict export evidence.
     Exports,
 }
 
@@ -153,6 +159,13 @@ impl Inputs {
         let mut snapshot = self.lock();
         let reason = snapshot.size_gap(path)?;
         snapshot.problems.remove(&reason).then_some(reason)
+    }
+
+    pub(super) fn bind_target(&self, path: &str) -> Result<()> {
+        if self.lock().input_digest(path).is_none() && self.bytes(path).is_none() {
+            return Err(format!("unavailable local import target: {path}").into());
+        }
+        Ok(())
     }
 
     pub(in crate::compiler) fn bytes(&self, path: &str) -> Option<Vec<u8>> {

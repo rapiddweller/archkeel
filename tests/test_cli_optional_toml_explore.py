@@ -259,13 +259,14 @@ def test_explore_discovery_without_toml_delegates_admission_to_core(
     limit = 1 << 20
     cargo = b'[package]\nname = "app"\nversion = "0.1.0"\n#'
     for size, reason in [
-        (limit, "ambiguous project layout"),
+        (limit, None),
         (limit + 1, "Cargo.toml is too large"),
     ]:
         ambig = tmp_path / str(size)
         (ambig / "src" / "app").mkdir(parents=True)
         (ambig / "pyproject.toml").write_text('[project]\nname = "app"\n', encoding="utf-8")
         (ambig / "Cargo.toml").write_bytes(cargo.ljust(size))
+        (ambig / "src/lib.rs").write_text("pub fn hello() {}")
         (ambig / "src" / "app" / "__init__.py").touch()
         _commit(ambig)
         code, doc, _, observed = _run_explore_once(
@@ -275,6 +276,9 @@ def test_explore_discovery_without_toml_delegates_admission_to_core(
             monkeypatch,
             capsys,
         )
+        if reason is None:
+            assert code == 0 and observed["overview"], doc
+            continue
         assert code == 2, doc
         assert reason in str(doc["refusal"])
         assert not observed

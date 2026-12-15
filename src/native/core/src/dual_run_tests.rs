@@ -36,8 +36,7 @@ fn request_with(contract: &Nodes, reply: Option<&[u8]>, sections: &[&str]) -> Va
 }
 
 fn frame(value: &Value) -> Value {
-    answer(value.to_string().as_bytes())
-        .map_or(Value::Null, |answered| Value::Object(answered.frame))
+    answer(value.to_string().as_bytes()).map_or(Value::Null, |answered| answered.frame.json())
 }
 
 fn names_a_gap(value: &Value) -> bool {
@@ -396,7 +395,7 @@ fn paired_held_failure_empty_and_named_sections_once() {
             None,
         )
         .unwrap();
-        let got = Value::Object(answered.frame);
+        let got = answered.frame.json();
         let rules = got["self_test"]["contract"]["rules"].as_object().unwrap();
         assert_eq!(
             archkeel_eval::testing::rule_execution_count() - before,

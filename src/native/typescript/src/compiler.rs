@@ -18,10 +18,12 @@ mod runtime;
 #[cfg(test)]
 mod tests;
 
+use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_snapshot::work;
+pub use inputs::Mode;
 pub(super) use inputs::Scope;
-use inputs::{Measured, Mode, Request, Result, relative};
+use inputs::{Measured, Request, Result, relative};
 use location::{Gap, diagnostic, site_range};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -113,6 +115,23 @@ fn inspect(mut request: Request) -> Result<Output> {
     imports::finish(&project, &mut installed, &mut gaps)?;
     let facts = declarations::collect(&project, &mut gaps)?;
     let pages = pages::collect(&project, &request.scope, &mut gaps)?;
+    // A resolver can establish a path from file existence alone. Bind those local
+    // targets to the same snapshot before the store checks the import witnesses.
+    for import in files.iter().flat_map(|file| &file.imports) {
+        if let crate::imports::Resolution::Local {
+            file,
+            runtime_file,
+            declaration_file,
+        } = &import.target
+        {
+            for path in [Some(file), runtime_file.as_ref(), declaration_file.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                project.inputs.bind_target(path)?;
+            }
+        }
+    }
     let inputs = project.inputs.checked()?;
     if context.is_canceled() {
         return Err("compiler timeout".into());
@@ -144,26 +163,20 @@ fn inspect(mut request: Request) -> Result<Output> {
 pub(super) fn run(
     request: &TypeScriptRequest,
     scope: Scope,
-    exports: bool,
+    mode: Mode,
     inventory: Option<&str>,
-) -> std::result::Result<Output, String> {
+) -> std::result::Result<Output, CollectorFailure> {
     let request = Request {
         root: request.snapshot.root.clone(),
         config: request.resolver.tsconfig.clone(),
         scope,
         inventory: inventory.map(|paths| paths.split_terminator('\0').map(str::to_owned).collect()),
-        mode: if inventory.is_some() {
-            Mode::CodeIndex
-        } else if exports {
-            Mode::Exports
-        } else {
-            Mode::Verification
-        },
+        mode,
     };
     compile(request)
 }
 
-fn compile(request: Request) -> std::result::Result<Output, String> {
+fn compile(request: Request) -> std::result::Result<Output, CollectorFailure> {
     // Keep the host's thread-local scan budget and typed refusals. Standalone callers
     // have no collector thread and need a bounded stack of their own.
     if work::depth_limit().is_some() {
@@ -177,14 +190,19 @@ fn compile(request: Request) -> std::result::Result<Output, String> {
         .map_err(|_| "TypeScript compiler stopped".to_owned())?
 }
 
-fn encode(request: Request) -> std::result::Result<Output, String> {
-    let output = inspect(request).map_err(|e| e.to_string())?;
+fn encode(request: Request) -> std::result::Result<Output, CollectorFailure> {
+    let output = inspect(request).map_err(|error| match error.downcast::<CollectorFailure>() {
+        Ok(failure) => *failure,
+        Err(other) => CollectorFailure::Invalid(other.to_string()),
+    })?;
     let mut size = OutputSize(0);
     if let Err(error) = serde_json::to_writer(&mut size, &output) {
         if size.0 > 64 << 20 {
-            return Err("provider_output_limit: excessive TypeScript output".to_owned());
+            return Err(CollectorFailure::Project(
+                "provider_output_limit: excessive TypeScript output".to_owned(),
+            ));
         }
-        return Err(error.to_string());
+        return Err(error.to_string().into());
     }
     Ok(output)
 }

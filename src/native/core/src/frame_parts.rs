@@ -104,6 +104,29 @@ pub(super) struct CollectionGap {
     detail: Option<String>,
 }
 
+impl CollectionGap {
+    pub(super) fn project(failure: archkeel_collect::ProjectFailure) -> Self {
+        use archkeel_facts::identity::{stable_id, Part};
+        let key = stable_id(
+            "COVERAGE",
+            &[
+                Part::Text(&failure.id),
+                Part::Text(&failure.manifest),
+                Part::Text(&failure.reason),
+            ],
+        );
+        Self {
+            id: archkeel_facts::ids::FactId::new(key),
+            part: Some(failure.id),
+            kind: "project_gap".into(),
+            reason: format!("{}: {}", failure.manifest, failure.reason),
+            subjects: vec![failure.manifest],
+            evidence: Vec::new(),
+            detail: None,
+        }
+    }
+}
+
 /// Copy collector coverage gaps for display, without deciding which rules they affect.
 pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
     reply
@@ -229,9 +252,24 @@ pub(super) fn report_check(
     }
 }
 
+/// Keep the large Discovery projection typed until the response is written.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum Frame {
+    Document(Map<String, Value>),
+    Discovery(Box<super::collection_frame::Discovered>),
+}
+
+#[cfg(test)]
+impl Frame {
+    pub(crate) fn json(&self) -> Value {
+        serde_json::to_value(self).expect("serializable frame")
+    }
+}
+
 /// The frame document and whether it names an unsupported or refused part.
 pub(crate) struct Answered {
-    pub(crate) frame: Map<String, Value>,
+    pub(crate) frame: Frame,
     /// HTML belongs to the scan response only.
     pub(crate) names_a_gap: bool,
     /// The seconds of the phases (#659). `None` when a scan was refused, in whole or in a part of a
@@ -275,7 +313,9 @@ impl From<archkeel_collect::RefusalKind> for StopKind {
         use archkeel_collect::RefusalKind;
         match kind {
             RefusalKind::ParseWork => Self::ParseWorkLimit,
-            RefusalKind::Unsupported | RefusalKind::Contract => Self::Unsupported,
+            RefusalKind::Project | RefusalKind::Unsupported | RefusalKind::Contract => {
+                Self::Unsupported
+            }
         }
     }
 }
@@ -304,7 +344,7 @@ impl Answered {
             return Err("the stopped scan did not produce a frame object".to_owned());
         };
         Ok(Self {
-            frame,
+            frame: Frame::Document(frame),
             names_a_gap: true,
             timings: None,
             timings_asked: false,

@@ -13,7 +13,10 @@ import pytest
 from archkeel.cli.native_scan import prepare_disposable_git
 
 
-def test_real_stdio_discovery_rescan_without_contract(tmp_path: Path, release_core: Path) -> None:
+@pytest.mark.parametrize("configured", [True, False])
+def test_real_stdio_discovery_rescan_without_contract(
+    tmp_path: Path, release_core: Path, configured: bool
+) -> None:
     del release_core
     fastmcp = pytest.importorskip("fastmcp")
     from fastmcp.client.transports import StdioTransport
@@ -21,16 +24,27 @@ def test_real_stdio_discovery_rescan_without_contract(tmp_path: Path, release_co
     root = tmp_path / "repo"
     (root / "src" / "app").mkdir(parents=True)
     (root / "src" / "app" / "__init__.py").write_text("VALUE = 1\n", encoding="utf-8")
-    (root / "archkeel.toml").write_text(
-        '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n', encoding="utf-8"
-    )
-
+    if configured:
+        (root / "archkeel.toml").write_text(
+            '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n', encoding="utf-8"
+        )
+    else:
+        (root / "pyproject.toml").write_text('[project]\nname="app"\n')
+        (root / "engine/src").mkdir(parents=True)
+        (root / "engine/Cargo.toml").write_text('[package]\nname="engine"\nversion="0.1.0"\n')
+        (root / "engine/src/lib.rs").write_text("pub fn compute_example() {}")
     prepare_disposable_git(root)
 
     async def drive() -> None:
         transport = StdioTransport(
             sys.executable,
-            ["-m", "archkeel.explorer_mcp", "--root", str(root), "--discovery"],
+            [
+                "-m",
+                "archkeel.explorer_mcp",
+                "--root",
+                str(root),
+                *(["--discovery"] if configured else []),
+            ],
             cwd=str(root),
             env={
                 **os.environ,
@@ -45,6 +59,15 @@ def test_real_stdio_discovery_rescan_without_contract(tmp_path: Path, release_co
             assert info["capabilities"]["verification_queries"] is False
             verification = (await client.call_tool("verification", {})).structured_content
             assert verification["kind"] == "discovery" and verification["verification"] is None
+            if not configured:
+                rust = (
+                    await client.call_tool("search", {"text": "compute_example"})
+                ).structured_content
+                assert rust["items"]
+                file = (
+                    await client.call_tool("search", {"text": "engine/src/lib.rs"})
+                ).structured_content
+                assert any(item["kind"] == "module" for item in file["items"])
             before = (
                 await client.call_tool("search", {"text": "fresh_example"})
             ).structured_content

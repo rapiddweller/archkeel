@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
@@ -381,12 +382,14 @@ def _live_session(
     from .cli.core_binding import ProjectRoot
     from .cli.core_explorer import prepare_snapshot
     from .cli.core_frame import CoreFrame
-    from .cli.core_only import explorer_scan
+    from .cli.core_only import explorer_scan, use_discovery
 
     project = ProjectRoot.of(root, config)
     binary = locate_core()
 
     options = Options(config_given=config is not None, system=system, discovery=discovery)
+    discovery = use_discovery(project, options)
+    options = dataclasses.replace(options, discovery=discovery)
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
         return explorer_scan(options, target, binary)

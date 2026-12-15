@@ -632,3 +632,15 @@ It cannot grant an architecture permission. See the
 [measured forms and limits](architecture/decisions/ad-2415-measure-system-connectors-in-the-core.md).
 TypeScript test paths support a subset of direct calls in ES modules.
 Dynamic calls and unsupported test registrations can leave paths open.
+
+### First open without configuration
+
+Open a Git checkout with `archkeel studio` or `archkeel-mcp --root .`.
+With no contract or ArchKeel configuration, both start in Discovery.
+Search accepts module file paths such as `src/lib.rs`. Check the incomplete
+snapshot details or MCP overview for project diagnostics. A missing project
+can mean that another scope already claimed one of its sources.
+
+Each SQLite snapshot is limited to 1 GiB. Published generations share a
+2 GiB cache. Concurrent builds can use one additional temporary generation
+per repository. Close unused sessions to release their snapshots.

@@ -14,7 +14,7 @@ from typing import NamedTuple, TypeGuard
 
 from .cli.core_words import readable
 from .explorer_elements import add_signature_links
-from .explorer_hierarchy import scoped_module_filter
+from .explorer_hierarchy import NAME_OR_PATH, scoped_module_filter
 from .explorer_layers import layer_orders
 from .explorer_map_layout import focus_projection, map_layout
 from .explorer_map_nodes import (
@@ -120,7 +120,7 @@ def map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, lis
     """Find map elements within the selected scope."""
     if parent:
         return scoped_module_filter(db, parent, text)
-    return "instr(lower(name),lower(?))>0", [text]
+    return NAME_OR_PATH, [text, text]
 
 
 _TWIN_CTES = (

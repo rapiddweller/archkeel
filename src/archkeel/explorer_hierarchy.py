@@ -395,6 +395,12 @@ def module_hierarchy(
     }, aliases
 
 
+NAME_OR_PATH = (
+    "(instr(lower(name),lower(?))>0 OR "
+    "(kind='module' AND instr(lower(json_extract(body,'$.path')),lower(?))>0))"
+)
+
+
 def scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tuple[str, list[str]]:
     """Search every scoped module, including the ones outside a flat overview."""
     params: tuple[str, ...]
@@ -416,10 +422,7 @@ def scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tupl
     else:
         kind, owner, name = scope_id(db, parent)
         base, params = _scope_query(kind, owner, name)
-    where = (
-        f"id IN (SELECT id FROM ({base}) WHERE kind='module') AND "
-        "(instr(lower(name),lower(?))>0 OR instr(lower(json_extract(body,'$.path')),lower(?))>0)"
-    )
+    where = f"id IN (SELECT id FROM ({base}) WHERE kind='module') AND {NAME_OR_PATH}"
     return where, [*params, text, text]
 
 

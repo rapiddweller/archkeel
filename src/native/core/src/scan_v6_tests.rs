@@ -82,7 +82,7 @@ fn run_with_language(name: &str, language: &str, nodes: &[(&str, Value)]) -> Val
     }
     let answered =
         crate::scan_answer(request(root).to_string().as_bytes()).expect("the scan answers");
-    Value::Object(answered.frame)
+    answered.frame.json()
 }
 
 fn run(name: &str, nodes: &[(&str, Value)]) -> Value {
@@ -231,7 +231,7 @@ fn an_item_grant_that_needs_symbol_facts_is_refused_not_passed() {
 /// The text of a refused scan: a frame with a reason, or an error.
 fn refusal_text(root: &Path) -> String {
     match crate::scan_answer(request(root).to_string().as_bytes()) {
-        Ok(answered) => Value::Object(answered.frame).to_string(),
+        Ok(answered) => answered.frame.json().to_string(),
         Err(error) => format!("{error:?}"),
     }
 }
@@ -343,7 +343,7 @@ fn run_part(name: &str, rules: Value) -> Value {
     let mut asked = request(root);
     asked["config"] = json!("shop/archkeel.toml");
     let answered = crate::scan_answer(asked.to_string().as_bytes()).expect("the scan answers");
-    Value::Object(answered.frame)
+    answered.frame.json()
 }
 
 fn rule_of(id: &str, kind: &str, fields: Value) -> Value {
@@ -422,11 +422,10 @@ fn typescript_signature_conformity_covers_pass_fail_unknown_and_retires_s8_holds
         ] {
             fs::write(r.join(p), v.to_string()).unwrap();
         }
-        Value::Object(
-            crate::scan_answer(request(r).to_string().as_bytes())
-                .expect("ts scan")
-                .frame,
-        )
+        crate::scan_answer(request(r).to_string().as_bytes())
+            .expect("ts scan")
+            .frame
+            .json()
     };
 
     let pass = run_ts(
