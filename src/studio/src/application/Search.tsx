@@ -56,7 +56,7 @@ export function Search({ parent, snapshot, onOpen, onSelect, id = "search" }: {
       <option value="scope">This scope</option><option value="snapshot">Entire snapshot</option>
     </select></label>}
     <form id={id + "-form"} onSubmit={submit}>
-      <input id={id} name="search" aria-label="Search structure" placeholder="Search structure"
+      <input id={id} name="search" aria-label="Search structure" placeholder="Name, path or language"
         type="search" required maxLength={180} onChange={event => {
           if (!event.currentTarget.value) search(null);
         }} />
@@ -72,7 +72,8 @@ export function Search({ parent, snapshot, onOpen, onSelect, id = "search" }: {
           const name = item.display_name ?? item.name;
           return <li key={item.id} data-result-id={item.id}>
             <button type="button" onClick={() => choose(onSelect, item)}>{name}</button>
-            <small>{item.class_kind ?? item.kind}{item.part && ` · part ${item.part}`}{item.path && ` · ${item.path}`}{name !== item.name && ` · ${item.name}`}</small>
+            <small>{item.class_kind ?? item.kind}{item.kind === "module" && item.language && ` · ${item.language}`}
+              {item.part && ` · part ${item.part}`}{item.path && ` · ${item.path}`}{name !== item.name && ` · ${item.name}`}</small>
             {onOpen && canOpenScope(item) ? <button type="button" aria-label={`Open ${name}`}
               onClick={() => choose(onOpen, item)}>Open</button> : null}
           </li>;

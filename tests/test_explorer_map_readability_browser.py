@@ -14,6 +14,67 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
 # times the zoom of the view.
 READABLE_PX = 10
 
+
+@pytest.mark.parametrize("with_gap", [False, True])
+def test_flat_discovery_opens_at_system_and_finds_a_language(
+    tmp_path: Path, with_gap: bool
+) -> None:
+    snapshot = publish(
+        tmp_path,
+        {
+            "version": 1,
+            "observed_only": True,
+            "complete": not with_gap,
+            "gaps": ["Missing web project: web/tsconfig.json"] if with_gap else [],
+            "components": [],
+            "modules": [],
+            "edges": [],
+            "explorer": [
+                {
+                    "part": "service",
+                    "language": "python",
+                    "files": [{"module": f"m{i}", "path": f"src/f{i}.py"} for i in range(8)],
+                },
+                {
+                    "part": "client",
+                    "language": "typescript",
+                    "files": [{"module": "entry", "path": "web/main.ts"}],
+                },
+            ],
+        },
+        verified=False,
+    )
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        overview = """document.querySelector('[aria-label="System overview"]')"""
+        page.wait(f"{overview} !== null")
+        text = page.evaluate(f"{overview}.innerText")
+        assert "service" in text and "Python" in text and "Indexed module paths: 8" in text
+        assert "client" in text and "TypeScript" in text
+        groups = f"{overview}.querySelectorAll('summary strong')"
+        assert page.evaluate(f"Array.from({groups}, node => node.textContent)") == [
+            "Part · client",
+            "Part · service",
+        ]
+        if with_gap:
+            assert "Incomplete scope" in text
+            gaps = f"""{overview}.querySelector('[aria-label="Coverage gaps"]')"""
+            page.evaluate(f"{gaps}.querySelector('summary').click()")
+            page.wait(f"{gaps}.innerText.includes('Missing web project: web/tsconfig.json')")
+        else:
+            assert "Coverage unknown" in text
+        assert page.evaluate("document.querySelector('.ak-focus-card') === null")
+        page.evaluate(f"{overview}.querySelector('input').focus()")
+        page.send("Input.insertText", text="tYpE")
+        page.wait(f"{overview}.querySelector('[role=status]') !== null")
+        page.send("Input.insertText", text="Script")
+        page.wait(f"{overview}.querySelectorAll('li button').length === 1")
+        page.evaluate(f"{overview}.querySelector('li button').click()")
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('main.ts')")
+        page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
+        page.wait(f"{overview} !== null")
+
+
 PROBE = """(() => {
   const scale = new DOMMatrix(getComputedStyle(
     document.querySelector('.studio-whiteboard .react-flow__viewport')).transform).a;

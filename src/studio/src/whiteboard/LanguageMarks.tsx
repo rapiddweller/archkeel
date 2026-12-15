@@ -5,8 +5,16 @@ const languages = new Map([
   ["rust", ["Rust", "Rust"]], ["dart", ["Da", "Dart"]],
 ]);
 
+export function publishedLanguages(item: StudioItem) {
+  return [...(item.languages ?? []), ...(item.language ? [item.language] : [])];
+}
+
+export function languageName(language: string) {
+  return languages.get(language.toLowerCase())?.[1] ?? language;
+}
+
 export function LanguageMarks({ item }: { item: StudioItem }) {
-  const values = new Set([...(item.languages ?? []), ...(item.language ? [item.language] : [])]);
+  const values = new Set(publishedLanguages(item));
   return <span className="ak-language-marks" aria-label="Published languages">
     {Array.from(values, lang => {
       const known = languages.get(lang.toLowerCase());

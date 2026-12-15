@@ -5,9 +5,14 @@ import { canOpenScope } from "../workspace/workspace-state.js";
 import { classifierLabel, fileLabel, folderPath, itemName } from "./card-details.js";
 import { ItemCard, NodeActions } from "./nodes.js";
 import "./structure.css";
-import { LanguageMarks } from "./LanguageMarks.js";
+import { LanguageMarks, languageName, publishedLanguages } from "./LanguageMarks.js";
 
 type Props = Pick<WhiteboardProps, "response" | "selectedId" | "onOpen" | "onSelect" | "onSelectBundle">;
+
+function matchesItem(item: StudioItem, filter: string) {
+  return !filter || [item.name, item.display_name, item.path].some(value => value?.toLowerCase().includes(filter)) ||
+    publishedLanguages(item).some(value => value.toLowerCase() === filter);
+}
 
 function ItemIcon({ folder }: { folder: boolean }) {
   return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
@@ -36,8 +41,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
   const matches = response.items.filter(item => {
     const kind = classifierLabel(item);
     if (cards && item.module) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
-    return (!selectedKind || kind === selectedKind) && (!filter ||
-      [itemName(item), item.path, kind, item.name].some(value => value?.toLowerCase().includes(filter)));
+    return (!selectedKind || kind === selectedKind) && (matchesItem(item, filter) || kind.toLowerCase().includes(filter));
   });
   for (const item of [...response.groups, ...matches]) {
     const parent = item.layer_group ?? item.parent;
@@ -141,7 +145,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
             aria-pressed={kind === selectedKind} onClick={() => setKind(kind)}>
             {headings.get(kind) ?? kind} ({count})</button>)}
         </nav>}
-        <input type="search" aria-label="Filter this scope" placeholder="Filter by name, kind or path"
+        <input type="search" aria-label="Filter this scope" placeholder="Name, kind, path or language"
           value={query} onChange={event => setQuery(event.currentTarget.value)} />
         <span aria-live="polite">{matches.length} of {response.items.length}</span>
       </header>}
@@ -149,6 +153,70 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
         : branch(response.parent)}
     </section>
   </NodeActions.Provider>;
+}
+
+function fileGroups(items: readonly StudioItem[], filter: string, byPart = false) {
+  const folders = new Map<string, StudioItem[]>();
+  for (const item of items) {
+    if (!matchesItem(item, filter)) continue;
+    const folder = folderPath(item) ?? "Path unpublished";
+    const key = !byPart ? folder : item.part ? `Part · ${item.part}` : `Folder · ${folder}`;
+    const files = folders.get(key) ?? [];
+    files.push(item);
+    folders.set(key, files);
+  }
+  const groups = [...folders].sort(([a], [b]) => a.localeCompare(b));
+  for (const [, files] of groups) files.sort((a, b) => fileLabel(a).localeCompare(fileLabel(b)));
+  return groups;
+}
+
+export function DiscoveryOverview({ response, onFocus }: Pick<Props, "response"> & { onFocus(id: string): void }) {
+  const [query, setQuery] = useState("");
+  const filter = query.trim().toLowerCase();
+  const groups = fileGroups(response.items, filter, true);
+  const coverage = response.coverage;
+  const incomplete = !response.scope_complete || response.scope_truncated || coverage?.truncated || !!coverage?.gaps?.length ||
+    coverage?.complete === false || (response.total != null && response.items.length < response.total);
+  return <section className="ak-inventory ak-discovery" aria-label="System overview">
+    <header>
+      <h2>Observed parts and languages</h2>
+      {incomplete ? <strong>Incomplete scope</strong> :
+        (coverage?.complete !== true || coverage.truncated !== false) && <strong>Coverage unknown</strong>}
+      <input type="search" aria-label="Find file" placeholder="File, folder or language" value={query}
+        onChange={event => setQuery(event.currentTarget.value)} />
+    </header>
+    {!!coverage?.gaps?.length && <section aria-label="Coverage gaps">
+      <details className="ak-package-boundary">
+        <summary className="ak-group-heading">Coverage gaps ({coverage.gaps.length})</summary>
+        <ul>{coverage.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
+      </details>
+    </section>}
+    {!!coverage?.parts?.length && <section aria-label="Scan coverage" className="ak-scan-parts">
+      {coverage.parts.map(({ part, language, files_indexed }, index) => <div key={index}>
+        <strong>{part ?? "Part unpublished"}</strong>
+        <span>{language ? languageName(language) : "Language unknown"}</span>
+        <small>Indexed module paths: {files_indexed?.toLocaleString() ?? "unknown"}</small>
+      </div>)}
+    </section>}
+    <section aria-label="Observed modules">
+      <h3>Choose a file to see its diagram</h3>
+      {!groups.length && <p role="status">No matching files in the loaded modules.</p>}
+      {groups.map(([name, files]) => {
+        const languages = new Set(files.flatMap(publishedLanguages).map(languageName));
+        if (files.some(item => item.language_unknown || (!item.language && !item.languages?.length))) languages.add("Language unknown");
+        return <details className="ak-package-boundary" key={name} open={!!filter || groups.length === 1}>
+          <summary className="ak-group-heading"><strong>{name}</strong>
+            {Array.from(languages).join(", ")}</summary>
+          <ul>{files.map(item => <li key={item.id}>
+            <button type="button" className="ak-inventory-item" onClick={() => onFocus(item.id)}>
+              <ItemIcon folder={false} /><span className="ak-inventory-name">{item.path ?? itemName(item)}</span>
+              <LanguageMarks item={item} />
+            </button>
+          </li>)}</ul>
+        </details>;
+      })}
+    </section>
+  </section>;
 }
 
 export function ModuleNavigator({ items, anchor, onFocus }: {
@@ -160,18 +228,9 @@ export function ModuleNavigator({ items, anchor, onFocus }: {
   useEffect(() => {
     activeFile.current?.scrollIntoView({ block: "nearest" });
   }, [anchor, filter]);
-  const folders = new Map<string, StudioItem[]>();
-  for (const item of items) {
-    if (filter && ![item.name, item.path, item.display_name].some(value => value?.toLowerCase().includes(filter))) continue;
-    const folder = folderPath(item) ?? "Path unpublished";
-    const list = folders.get(folder) ?? [];
-    list.push(item);
-    folders.set(folder, list);
-  }
-  const groups = [...folders].sort(([a], [b]) => a.localeCompare(b));
-  for (const [, files] of groups) files.sort((a, b) => fileLabel(a).localeCompare(fileLabel(b)));
+  const groups = fileGroups(items, filter);
   return <nav className="ak-file-nav" aria-label="Diagram files">
-    <input type="search" aria-label="Find file" placeholder="Find file or folder" value={query}
+    <input type="search" aria-label="Find file" placeholder="File, folder or language" value={query}
       onChange={event => setQuery(event.currentTarget.value)} />
     {!groups.length && <span>No matching files</span>}
     <div>{groups.map(([folder, files]) => {

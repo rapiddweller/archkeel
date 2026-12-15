@@ -177,6 +177,25 @@ def test_atlas_reuses_map_metrics_and_distinguishes_no_measurement(tmp_path: Pat
     assert "import_targets" not in empty["modules"][0]
 
 
+def test_discovery_atlas_groups_by_part_without_claiming_ownership(tmp_path: Path) -> None:
+    data = _inventory(501, 30, 5)
+    data.update(components=[], documents={}, modules=[], file_sizes={}, observed_only=True)
+    data["explorer"][0]["part"] = "service"
+    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+        open_studio(page, url)
+        page.evaluate(
+            "[...document.querySelectorAll('button')].find(b => b.innerText==='Atlas').click()"
+        )
+        page.wait("document.querySelector('.atlas aside')?.innerText.includes('Part · service')")
+        text = page.evaluate("document.querySelector('.atlas aside').innerText")
+        assert "owned module" not in text and "Size unmeasured" in text
+        assert "30 import targets" in text
+        assert page.evaluate(
+            "[...document.querySelectorAll('.atlas button')]"
+            ".find(b => b.innerText==='Skyline').disabled"
+        )
+
+
 def test_atlas_layers_keep_module_and_component_units(tmp_path: Path) -> None:
     data = _inventory(501, 30, 5)
     data["coverage"] = []

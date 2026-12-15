@@ -32,6 +32,12 @@ on the loaded page, including files with no connections.
 A layer frame follows the contract. A directory frame follows the recorded path.
 Language marks summarize the recorded modules, including those in child components.
 
+Use **Search** or MCP `search(text="Python", parent="system")` to find modules.
+Search matches a full language name or part of a name or path, ignoring case.
+For a language inventory, check `item.language` and follow every `next_cursor`.
+For a quick summary, read `overview().coverage.parts` and `coverage.gaps` first.
+`files_indexed` counts distinct module paths. A library can include several physical files.
+
 ### Review an engineering principle
 
 Open **Explore → Review → Hotspots**. Start with one measure.

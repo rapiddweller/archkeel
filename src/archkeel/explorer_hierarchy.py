@@ -236,7 +236,7 @@ def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tupl
         params = (owner,)
     return (
         "WITH RECURSIVE scope(id) AS (" + seed + " UNION SELECT element.id FROM element "
-        "JOIN scope ON element.parent=scope.id WHERE element.kind='component') "
+        "JOIN scope ON element.parent=scope.id WHERE element.kind IN ('part','component')) "
         "SELECT id,kind,body FROM element WHERE kind IN ('module','component') AND id!=? "
         "AND (id IN (SELECT id FROM scope) OR parent IN (SELECT id FROM scope))",
         (*params, owner),
@@ -395,14 +395,8 @@ def module_hierarchy(
     }, aliases
 
 
-NAME_OR_PATH = (
-    "(instr(lower(name),lower(?))>0 OR "
-    "(kind='module' AND instr(lower(json_extract(body,'$.path')),lower(?))>0))"
-)
-
-
-def scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tuple[str, list[str]]:
-    """Search every scoped module, including the ones outside a flat overview."""
+def scoped_module_filter(db: sqlite3.Connection, parent: str) -> tuple[str, list[str]]:
+    """Select every scoped module, including the ones outside a flat overview."""
     params: tuple[str, ...]
     if range_scope(parent) is not None:
         layout, aliases = module_hierarchy(db, parent)
@@ -422,8 +416,7 @@ def scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tupl
     else:
         kind, owner, name = scope_id(db, parent)
         base, params = _scope_query(kind, owner, name)
-    where = f"id IN (SELECT id FROM ({base}) WHERE kind='module') AND {NAME_OR_PATH}"
-    return where, [*params, text, text]
+    return f"id IN (SELECT id FROM ({base}) WHERE kind='module')", list(params)
 
 
 class ElementStatus(Enum):

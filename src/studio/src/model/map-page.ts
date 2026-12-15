@@ -82,6 +82,7 @@ export interface MapItem {
   open_target?: "map" | "source";
   has_children?: boolean;
   system_part?: boolean;
+  part?: string | null;
   language?: string | null;
   languages?: string[];
   language_unknown?: boolean;

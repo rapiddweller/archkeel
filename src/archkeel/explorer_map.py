@@ -14,7 +14,7 @@ from typing import NamedTuple, TypeGuard
 
 from .cli.core_words import readable
 from .explorer_elements import add_signature_links
-from .explorer_hierarchy import NAME_OR_PATH, scoped_module_filter
+from .explorer_hierarchy import scoped_module_filter
 from .explorer_layers import layer_orders
 from .explorer_map_layout import focus_projection, map_layout
 from .explorer_map_nodes import (
@@ -118,9 +118,16 @@ def _map_edge(body: str) -> _MapEdge:
 
 def map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, list[str]]:
     """Find map elements within the selected scope."""
-    if parent:
-        return scoped_module_filter(db, parent, text)
-    return NAME_OR_PATH, [text, text]
+    match = (
+        "(instr(lower(name),lower(?))>0 OR (kind='module' AND "
+        "(instr(lower(json_extract(body,'$.path')),lower(?))>0 OR "
+        "lower(json_extract(body,'$.language'))=lower(?))))"
+    )
+    params = [text, text, text]
+    if not parent:
+        return match, params
+    scope, args = scoped_module_filter(db, parent)
+    return f"{scope} AND {match}", [*args, *params]
 
 
 _TWIN_CTES = (
@@ -237,7 +244,7 @@ def call_scope(db: sqlite3.Connection, element: str) -> tuple[str, list[str]]:
     if db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone():
         seed, args = "SELECT ?", [element]
     else:
-        where, args = scoped_module_filter(db, element, "")
+        where, args = scoped_module_filter(db, element)
         seed = "SELECT id FROM element WHERE " + where
     return (
         "source IN (WITH RECURSIVE "

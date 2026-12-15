@@ -23,8 +23,8 @@ function layout(owners: Group[], data: AtlasData) {
   let structural = false;
   owners.forEach((owner, i) => {
     const component = components.get(owner.id);
-    if (!component?.layer && !component?.part) structural = true;
-    const name = component?.layer ? `Layer · ${component.part ? component.part + " / " : ""}${component.layer}` :
+    if (component && !component.layer && !component.part) structural = true;
+    const name = !component ? owner.label : component.layer ? `Layer · ${component.part ? component.part + " / " : ""}${component.layer}` :
       component?.part ? `Part · ${component.part}` : `Structural tier ${1 + Math.floor(i / batch)}`;
     const group = buckets.get(name) ?? [];
     group.push(owner);
@@ -186,12 +186,13 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
     lastLabel = y;
     stroke(polygon([{ x: rail - 10, y }, anchor]), line, 1, .75);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = groups.some(group => group.id === selected?.parent) ? token("accent-text") : ink;
+    ctx.fillStyle = towers.some(tower => tower.file === selected) ? token("accent-text") : ink;
     ctx.font = `600 14px ${token("font-sans")}`;
     ctx.fillText(name, 12, y, rail - 26);
     ctx.font = `12px ${token("font-mono")}`;
     ctx.fillStyle = muted;
-    ctx.fillText(`${groups.length} owner${groups.length === 1 ? "" : "s"} · ${towers.length} module${towers.length === 1 ? "" : "s"}`, 12, y + 20, rail - 20);
+    const unit = groups.every(group => group.component) ? "owner" : "group";
+    ctx.fillText(`${groups.length} ${unit}${groups.length === 1 ? "" : "s"} · ${towers.length} module${towers.length === 1 ? "" : "s"}`, 12, y + 20, rail - 20);
   }
   return hits;
 }

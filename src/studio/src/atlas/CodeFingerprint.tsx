@@ -1,6 +1,6 @@
 import type { AtlasModule } from "../api/studio-api.js";
 import { useMemo } from "react";
-import { mark, pick, type Group, type Layer } from "./chart.js";
+import { mark, metricText, pick, type Group, type Layer } from "./chart.js";
 
 // One unit is the distance between neighbours on a hexagonal grid.
 function mosaic(group: Group, font: number) {
@@ -108,7 +108,7 @@ export function CodeFingerprint({ groups, focus, layer, labels, select }: {
       const selected = focus === group;
       const border = selected ? "var(--accent)" : `color-mix(in srgb, ${color} 50%, var(--line))`;
       return <g key={group.id} transform={`translate(${x} ${y})`} {...pick(group.label, () => select(group))}>
-        <title>{group.label} · {dots.length} modules</title>
+        <title>{`${group.label} · ${dots.length} modules`}</title>
         <circle r={r - .1} fill={`color-mix(in srgb, ${color} ${selected ? 15 : 8}%, var(--surface-1))`}
           stroke={border} strokeWidth={selected ? 2 : 1} vectorEffect="non-scaling-stroke" />
         {group.files.map((file, i) => {
@@ -118,7 +118,8 @@ export function CodeFingerprint({ groups, focus, layer, labels, select }: {
           return <circle key={file.id} cx={x} cy={y} r={.46} fill={fill}
             onClick={event => { event.stopPropagation(); select(file); }}
             stroke="var(--ink)" strokeOpacity={.3} strokeWidth={.6} vectorEffect="non-scaling-stroke">
-            <title>{group.label} · {file.path} · {file.physical_lines ?? "Unmeasured"}</title>
+            <title>{`${group.label} · ${file.path} · ${layer === "Coupling"
+              ? `${metricText(file.import_targets)} import targets` : file.physical_lines ?? "Size unmeasured"}`}</title>
           </circle>;
         })}
         {labels && pill > 0 && <>

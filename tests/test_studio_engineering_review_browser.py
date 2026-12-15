@@ -58,12 +58,34 @@ def test_review_story_transitions(tmp_path: Path, monkeypatch) -> None:
 
 
 @pytest.mark.usefixtures("studio_assets")
+def test_discovery_surface_opens_the_selected_unowned_module(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["modules"] = [
+        {"name": name, "path": f"src/{name}.py", "component": None} for name in ("alpha", "beta")
+    ]
+    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-hotspot-view=surface]').click()")
+        page.wait("document.querySelector('.hotspot-message .review-surface') !== null", 6)
+        page.select_control("select[aria-label='Observed surface']", "module:beta")
+        page.evaluate("document.querySelector('.hotspot-message .review-surface button').click()")
+        page.wait(
+            "document.querySelector('#selection-details [aria-label=\"Observed public surface\"]')"
+            " && document.querySelector('#selection-details').innerText.includes('beta')",
+            5,
+        )
+
+
+@pytest.mark.usefixtures("studio_assets")
 def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> None:
     data = topology([], 2, part=False)
     snapshot = publish(tmp_path, data, verified=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-hotspot-view=surface]').click()")
+        page.wait("document.querySelector('.hotspot-list .review-surface') !== null", 6)
         page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
         page.wait("document.querySelector('.review-index button') !== null", 6)
         assert page.evaluate("document.querySelectorAll('.review-index button').length") == 24
@@ -77,7 +99,7 @@ def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> N
             page.evaluate("document.querySelector('.review-focus h2').innerText")
             == "Excessive public API"
         )
-        page.evaluate("document.querySelector('.review-surface button').click()")
+        page.evaluate("document.querySelector('.review-focus .review-surface button').click()")
         page.wait(
             "document.querySelector('#selection-details "
             '[aria-label="Observed public surface"]\') !== null',

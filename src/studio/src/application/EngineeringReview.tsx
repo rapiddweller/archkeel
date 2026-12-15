@@ -55,6 +55,7 @@ export function EngineeringReview(props: ReviewProps) {
       {open && snapshot && <div className="review-body" key={snapshot}>
         <div className="review-hotspot-host" hidden={tab !== "Hotspots" || !!detail}>
           <Hotspots snapshot={snapshot} observedOnly={props.observedOnly || workspace.artifact === "discovery"}
+            surface={<SurfacePicker workspace={workspace} onSurface={props.onSurface} close={close} />}
             onRule={setDetail} onSource={id => { setModuleId(id); setTab("Compare"); }}
             onAtlas={() => { close(); props.onAtlas(); }}
             onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />
@@ -99,6 +100,20 @@ function Guide(props: GuideProps) {
   return catalog ? <Questions {...props} reviewQuestions={catalog} /> : <p role="status">Loading guide…</p>;
 }
 
+function SurfacePicker({ workspace, onSurface, close }: Pick<GuideProps, "workspace" | "onSurface" | "close">) {
+  const [surfaceId, setSurface] = useState("");
+  const surfaces = (workspace.response?.items ?? []).filter(i => i.kind === "component" || i.kind === "module");
+  const surface = surfaces.find(i => i.id === surfaceId) ?? surfaces[0];
+  if (!surface) return <p>Open a scope with modules in Architecture to inspect source declarations.</p>;
+  return <div className="review-surface">
+    <label>In this scope <select aria-label="Observed surface" value={surface.id} onChange={e => setSurface(e.currentTarget.value)}>
+      {surfaces.map(item => <option key={item.id} value={item.id}>{item.path ?? item.display_name ?? item.name}</option>)}
+    </select></label>
+    <button type="button" onClick={() => { close(); onSurface(surface); }}>Inspect observed surface →</button>
+    <small>Use Load surface in the inspector. Public visibility alone does not establish a supported API.</small>
+  </div>;
+}
+
 function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVerify, onInspect, onSurface,
   close, snapshot, chooseTab, visible, reviewQuestions }: GuideProps & { reviewQuestions: ReviewQuestion[] }) {
   const principles = [...new Set(reviewQuestions.flatMap(q => q.principles))].sort();
@@ -117,12 +132,9 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
   const measured = summary?.snapshot === snapshot && head?.snapshot === snapshot;
   const rules = question && measured ? relatedRules(question, rows.rules) : [];
   const active = rules.find(r => r.id === ruleId) ?? rules.find(r => r.status === "FAIL") ?? rules[0];
-  const [surfaceId, setSurface] = useState("");
   const [providerId, setProvider] = useState("");
   const providers = workspace.design.providers;
   const provider = providers.find(p => p.item.id === providerId) ?? providers[0];
-  const surfaces = (workspace.response?.items ?? []).filter(i => i.kind === "component" || i.kind === "module");
-  const surface = surfaces.find(i => i.id === surfaceId) ?? surfaces[0];
   const links: Record<string, (() => void) | null> = {
     Architecture: onMap, Atlas: onAtlas, Scenarios: onScenarios,
     Interfaces: provider && measured ? () => onInterfaces(provider.item.id) : null,
@@ -156,13 +168,7 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
       <p><strong>{question.method}</strong> · Evidence needed: {question.evidence}</p>
       <details className="review-probe"><summary>Try a counterexample</summary><p>{question.probe}</p></details>
       {question.view === "Interfaces" && <>
-        {surface && <div className="review-surface">
-          <label>In this scope <select aria-label="Observed surface" value={surface.id} onChange={e => setSurface(e.currentTarget.value)}>
-            {surfaces.map(item => <option key={item.id} value={item.id}>{item.path ?? item.display_name ?? item.name}</option>)}
-          </select></label>
-          <button type="button" onClick={() => { close(); onSurface(surface); }}>Inspect observed surface →</button>
-          <small>Use Load surface in the inspector. Public visibility alone does not establish a supported API.</small>
-        </div>}
+        <SurfacePicker workspace={workspace} onSurface={onSurface} close={close} />
         {measured && provider && <label>Declared provider <select value={provider.item.id} onChange={e => setProvider(e.currentTarget.value)}>
           {providers.map(p => <option key={p.item.id} value={p.item.id}>{p.item.display_name ?? p.item.name}</option>)}
         </select></label>}

@@ -7,6 +7,7 @@ import "./hotspots.css";
 interface Props {
   snapshot: string;
   observedOnly: boolean;
+  surface: React.ReactNode;
   onRule(rule: string): void;
   onPair(consumer: string, provider: string): void;
   onSource(module: string): void;
@@ -35,14 +36,14 @@ export function Hotspots(props: Props) {
     </nav>
     {props.observedOnly && view === "findings"
       ? <p className="hotspot-message">Discovery has no rule findings. Choose Coupling or open a verified snapshot.</p>
-      : <Ranking key={props.snapshot + view} {...props} view={view} />}
+      : <Ranking key={props.snapshot + view} {...props} view={view} onCoupling={() => setView("coupling")} />}
   </section>;
 }
 
 // Keep the first page's bar scale and row offsets even when a byte limit cuts pages short.
 type Position = { cursor?: string; start: number; maximum?: number };
 
-function Ranking(props: Props & { view: HotspotView }) {
+function Ranking(props: Props & { view: HotspotView; onCoupling(): void }) {
   const { snapshot, view } = props;
   const [history, setHistory] = useState<Position[]>([{ start: 0 }]);
   const position = history[history.length - 1];
@@ -73,11 +74,14 @@ function Ranking(props: Props & { view: HotspotView }) {
     {history.length > 1 && previous}
   </div>;
 
-  if ("reason" in page) return <p className="hotspot-message" role="status">
-    {page.reason === "no component ownership"
-      ? "This snapshot has no component ownership. Open Coupling to inspect imports by module."
-      : page.reason}
-  </p>;
+  if ("reason" in page) return <section className="hotspot-message">
+    <p role="status">{measures[view].title} unavailable: {page.reason}.</p>
+    {view === "surface" && props.surface}
+    {(view === "surface" || view === "dependencies") && <div className="hotspot-actions">
+      <button type="button" onClick={props.onCoupling}>Inspect module coupling</button>
+      <CopyMcp name="engineering_review" args={{ view: "coupling", snapshot, limit }} label="Copy coupling call" />
+    </div>}
+  </section>;
 
   const measure = measures[view];
   const { items, total, next_cursor: next, truncated, partial_scope, capped_evidence } = page;
@@ -125,6 +129,7 @@ function Ranking(props: Props & { view: HotspotView }) {
             <strong>{"lower_bound" in item && item.lower_bound && "≥"}{item.count}</strong>
           </button>)}
           {!items.length && <p className="hotspot-message">No ranked rows available for this scope.</p>}
+          {view === "surface" && !!page.unavailable && props.surface}
         </div>
         <div className="hotspot-pages">
           <span>{items.length ? `${position.start + 1}–${end} of ${total}` : `0 of ${total}`}</span>

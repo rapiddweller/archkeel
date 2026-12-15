@@ -320,6 +320,12 @@
         "system_part": {
           "type": "boolean"
         },
+        "part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "language": {
           "type": [
             "string",

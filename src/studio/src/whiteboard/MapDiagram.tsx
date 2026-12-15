@@ -4,9 +4,9 @@ import {
   useNodesState, useReactFlow, useStore, type ReactFlowInstance,
 } from "@xyflow/react";
 import type { EdgeBundle, WhiteboardProps } from "../workspace/contracts.js";
-import { facets } from "../workspace/workspace-state.js";
+import { facets, system } from "../workspace/workspace-state.js";
 import { ViolationContext } from "../workspace/violation-context.js";
-import { ModuleNavigator } from "./StructureInventory.js";
+import { DiscoveryOverview, ModuleNavigator } from "./StructureInventory.js";
 import { fileLabel, itemName, moduleLabels } from "./card-details.js";
 import { mapEdge, mapEdgeTypes } from "./edges.js";
 import { layerOverview, layerPage } from "./layers.js";
@@ -322,6 +322,10 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
   const focusMode = facet === "structure" ? "all" : props.neighborFocus ?? "all";
   const focusId = props.neighborAnchor?.id ?? null;
   const activeFocusId = focusMode === "all" ? null : focusId;
+  const fileFocus = props.inventory && (page.items.length + stubs.length > (narrow ? 3 : lines.length ? 6 : 4) || lines.length > 8);
+  const [chosenAnchor, setChosenAnchor] = useState<string | null>(null);
+  const discovery = fileFocus && props.observed && !props.levels && scope.parent === system.id && page.items.every(item => item.kind === "module");
+  const overview = discovery && !activeFocusId && !props.selectedId && !chosenAnchor && !props.edge && !props.bundle && !props.relationshipContext;
   const stage = useRef<HTMLDivElement>(null);
   const [capacity, setCapacity] = useState(4);
   useEffect(() => {
@@ -333,11 +337,9 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
     });
     observer.observe(stage.current);
     return () => observer.disconnect();
-  }, [props.inventory]);
-  const fileFocus = props.inventory && (page.items.length + stubs.length > (narrow ? 3 : lines.length ? 6 : 4) || lines.length > 8);
+  }, [props.inventory, overview]);
   const dense = fileFocus || (lines.length > denseRelationLimit && !layers && internal.size === 0);
   const [wholeMap, setWholeMap] = useState(false);
-  const [chosenAnchor, setChosenAnchor] = useState<string | null>(null);
   const anchors = useMemo(() => {
     if (!dense) return [];
     const candidates = connectionAnchors(lines, page.items);
@@ -349,9 +351,9 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
     ?? anchors.find(({ item }) => !item.stub)?.item.id ?? anchors[0]?.item.id ?? null;
   const anchorItem = anchor ? entries.get(anchor) : undefined;
   const reading = dense && (fileFocus || !wholeMap) && !!anchor;
-  function chooseAnchor(id: string) {
+  function chooseAnchor(id: string | null) {
     setChosenAnchor(id);
-    setChunk({ anchor: id, offset: 0 });
+    setChunk({ anchor: id ?? "", offset: 0 });
     props.onSelect(null);
   }
   const mode = reading && focusMode === "all" ? "both" : focusMode;
@@ -370,7 +372,7 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
   const { graph: input, vertical } = useMemo(() => buildLayoutGraph(focused.page, focused.lines, collapsed, narrow), [collapsed, focused, narrow]);
   const empty = !input.children?.length;
   const evidenceOnly = facet !== "structure" && !drawn.length;
-  const layout = usePlacement(empty ? null : input);
+  const layout = usePlacement(empty || overview ? null : input);
   const [fitGroup, setFitGroup] = useState<((id: string) => void) | null>(null);
   const grouped = layers !== null || lines.length !== drawn.length;
   const showFitGroup = !fileFocus && page.groups.length > 1 && (facet === "structure" || layers || lines.length > denseRelationLimit);
@@ -417,9 +419,11 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
       </section>
     </section></details>;
   }
+  if (overview) return <>{evidence}<DiscoveryOverview response={scope} onFocus={chooseAnchor} /></>;
   return <>
     {evidence}
     {dense && <div className="ak-connection-toolbar" role="group" aria-label="Connection view">
+      {discovery && <button type="button" onClick={() => chooseAnchor(null)}>Back to System overview</button>}
       {reading && <>
         {fileFocus ? <strong>{anchorItem ? fileLabel(anchorItem) : null}</strong>
           : <label>Focus <select aria-label="Connection anchor" value={anchor ?? ""} onChange={event => {
@@ -438,7 +442,7 @@ export function MapDiagram(props: PageProps & { inventory: boolean }) {
       {facet !== "structure" && <details className="ak-relation-counts">
         <summary>{focused.lines.length} {focusMode === "all" && !reading ? "lines" : `of ${lines.length} lines`}
           {truncatedScope ? " · incomplete scope" : ""}</summary><span>
-        {facetLabel} facet ({response.parent === "system" ? "system scope" : "component scope"}): {zeroHint ?? <>
+        {facetLabel} facet ({response.parent === system.id ? "system scope" : "component scope"}): {zeroHint ?? <>
           {focusMode !== "all" ? `${lines.length.toLocaleString()} lines on the full page`
             : facet === "imports"
             ? `${lines.length.toLocaleString()} ${reading ? "scope relationships" : "drawn relationships"} (${drawn.length.toLocaleString()} published import records)`

@@ -2,7 +2,7 @@ import type { KeyboardEvent } from "react";
 import type { AtlasData, AtlasMetric, AtlasModule } from "../api/studio-api.js";
 
 export const layers = ["Windows", "Gaps", "Coupling", "API surface"] as const;
-export type Layer = typeof layers[number];
+export type Layer = typeof layers[number] | null;
 export function metricText(value?: AtlasMetric) {
   return value ? `${value.lower_bound ? "≥" : ""}${value.count}` : "Unavailable";
 }
@@ -14,6 +14,7 @@ const reviewColors = {
 
 export interface Group {
   id: string;
+  component: boolean;
   label: string;
   part: string | null;
   files: AtlasModule[];
@@ -26,20 +27,26 @@ export interface Group {
 }
 
 export function groupsFor(data: AtlasData) {
-  const groups = new Map<string, Group>();
-  function group(id: string, label: string, part: string | null) {
-    let item = groups.get(id);
-    if (!item) {
-      item = { id, label, part, files: [], inbound: [], outbound: [], internal: [], volume: 0 };
-      groups.set(id, item);
-    }
-    return item;
+  const components = new Map<string, Group>();
+  const parts = new Map<string | null, Group>();
+  function group(id: string, label: string, part: string | null, component: boolean): Group {
+    return { id, label, part, component, files: [], inbound: [], outbound: [], internal: [], volume: 0 };
   }
-  for (const c of data.components) group(c.id, c.label, c.part).interfaces = c.declared_interfaces;
-  for (const file of data.modules) group(file.parent, "Owner unavailable", null).files.push(file);
+  for (const c of data.components) {
+    components.set(c.id, { ...group(c.id, c.label, c.part, true), interfaces: c.declared_interfaces });
+  }
+  for (const file of data.modules) {
+    let item = components.get(file.parent) ?? parts.get(file.part);
+    if (!item) {
+      item = group(file.part === null ? "unassigned" : `part:${file.part}`,
+        file.part ? `Part · ${file.part}` : "Part unavailable", file.part, false);
+      parts.set(file.part, item);
+    }
+    item.files.push(file);
+  }
   for (const route of data.currents) {
-    const source = groups.get(route.source);
-    const target = groups.get(route.target);
+    const source = components.get(route.source);
+    const target = components.get(route.target);
     if (!source || !target) throw new Error("Missing Atlas endpoint");
     source.volume += route.count;
     if (source === target) {
@@ -50,6 +57,8 @@ export function groupsFor(data: AtlasData) {
     target.inbound.push(route);
     target.volume += route.count;
   }
+  const groups = new Map(components);
+  for (const part of parts.values()) groups.set(part.id, part);
   for (const item of groups.values()) {
     item.files.sort((a, b) => (b.physical_lines ?? -1) - (a.physical_lines ?? -1));
     item.inbound.sort((a, b) => b.count - a.count);
