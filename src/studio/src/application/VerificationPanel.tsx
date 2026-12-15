@@ -291,7 +291,9 @@ export function VerificationPanel({
           {verification.shared_window_gap_ids !== undefined &&
             <p>{verification.shared_window_gap_ids} IDs occur in both windows and collection gaps. Count each shared observation once.</p>}
           {rows.access_causes?.map(({ count, example, locations, source_references }, index) =>
-            <details key={index}>
+            <details key={index} onToggle={event => {
+              if (event.currentTarget.open) expandForEvidence();
+            }}>
               <summary>{example.rule} · {example.reason ?? "No reason published"} · {count} undecided rows</summary>
               <p>Example · {example.source_component || "Unknown consumer"} → {example.target_component || "Unknown provider"} · {example.evidence.join(", ") || "No evidence ID published"}</p>
               {locations.length ? locations.map((place, at) => <Source key={at} snapshot={head.snapshot}

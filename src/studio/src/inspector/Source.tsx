@@ -59,10 +59,10 @@ function BoundSource({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpen, reference]);
   useEffect(() => {
-    if (autoOpen && (excerpt || error)) {
+    if (excerpt || error) {
       (section.current?.querySelector(".marked") ?? section.current)?.scrollIntoView({ block: "nearest" });
     }
-  }, [autoOpen, excerpt, error]);
+  }, [excerpt, error]);
   if (!reference) return <p className="inspector-muted">{label ? `${label}: ` : ""}Source reference is not published.</p>;
   const ariaLabel = label
     ? `Open source at ${label}`
