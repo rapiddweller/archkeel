@@ -14,6 +14,7 @@ use archkeel_model::{in_scope, owner_of, Import, InterfaceGap, Model, SignatureR
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Permission<'a> {
     Granted(&'a Component, &'a str, &'a Requirement),
+    GrantedMember(&'a Component, &'a str, &'a str, &'a str),
     Checked(Option<bool>),
     UnprovenRoute,
     MissingMember,
@@ -23,7 +24,7 @@ pub(crate) enum Permission<'a> {
 impl<'a> Permission<'a> {
     pub(crate) fn verdict(self) -> Option<bool> {
         match self {
-            Self::Granted(..) => Some(true),
+            Self::Granted(..) | Self::GrantedMember(..) => Some(true),
             Self::Checked(verdict) => verdict,
             Self::MissingMember | Self::UnprovenRoute => None,
             Self::DeniedMember(..) => Some(false),

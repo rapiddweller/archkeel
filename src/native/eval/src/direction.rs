@@ -272,10 +272,16 @@ fn crossing_decisions(
     crossings
         .iter()
         .filter_map(|c| {
-            let obs = Some(c.import.symbol().map_or_else(
-                || c.import.target_module().to_owned(),
-                |sym| format!("{}:{sym}", c.import.target_module()),
-            ));
+            let module = c.import.target_module();
+            let obs = Some(match c.permission {
+                Permission::GrantedMember(_, _, ty, member) => {
+                    format!("{module}:uses:{ty}.{member}")
+                }
+                _ => c
+                    .import
+                    .symbol()
+                    .map_or_else(|| module.to_owned(), |sym| format!("{module}:{sym}")),
+            });
             let (verdict, decl, op, reason, uses_constrained) = match c.permission.verdict() {
                 Some(false) => return None,
                 None => {
@@ -333,6 +339,9 @@ fn crossing_grant<'m>(
     crossing: &Crossing<'m>,
 ) -> Option<(&'m archkeel_contract::Component, Option<String>, bool)> {
     let import = crossing.import;
+    if let Permission::GrantedMember(provider, port, ..) = crossing.permission {
+        return Some((provider, Some(port.to_owned()), true));
+    }
     if let Permission::Granted(provider, operation, grant) = crossing.permission {
         return Some((
             provider,

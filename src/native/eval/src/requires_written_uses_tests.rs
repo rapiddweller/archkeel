@@ -274,14 +274,17 @@ fn denied_member_never_covers_the_access_or_invalidates_the_import() {
 fn compiler_selected_member_is_covered() {
     let out = written_access("EVD-entry", true, Some("total"), false, ("Order", "total"));
     assert_eq!(verdict(&out, "REQ").0, "PASS");
-    let decisions = out
+    let rule = out.iter().find(|r| r.rule() == "REQ").unwrap();
+    let access = rule
+        .access_decisions()
         .iter()
-        .find(|r| r.rule() == "REQ")
-        .unwrap()
-        .access_decisions();
-    assert!(decisions
-        .iter()
-        .any(|d| d.evidence == ["EVD-field"] && d.verdict == crate::AccessVerdict::Covered));
+        .find(|d| d.evidence == ["EVD-field"])
+        .unwrap();
+    assert_eq!(access.verdict, crate::AccessVerdict::Covered);
+    assert_eq!(
+        access.observed_binding.as_deref(),
+        Some("native.provider:uses:Order.total")
+    );
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -405,6 +408,12 @@ fn field_requires_one_public_same_provider_binding_and_exact_member() {
                 .access_decisions();
             assert_eq!(decisions.len(), 1);
             let decision = &decisions[0];
+            if matches!(proof, Proof::Field) {
+                assert_eq!(
+                    decision.observed_binding.as_deref(),
+                    Some("native.provider.source:uses:Order.total")
+                );
+            }
             assert_eq!(
                 decision.granted_operation.as_deref(),
                 Some(if matches!(proof, Proof::GrantedMethod) {

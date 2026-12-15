@@ -84,7 +84,7 @@ fn member_permission<'m>(
         .find(|u| u.type_binding.as_ref() == Some(binding))
     {
         return if used.members.iter().any(|m| m == member) {
-            permission
+            Permission::GrantedMember(provider, port, &used.type_name, member)
         } else {
             Permission::DeniedMember(provider, &used.type_name, member)
         };
@@ -109,7 +109,9 @@ pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<C
         .filter_map(|site| crossing(model, &site))
         .filter(|site| match site.permission {
             // Access decisions are deduplicated with their complete grant provenance.
-            Permission::Granted(..) | Permission::MissingMember => true,
+            Permission::Granted(..) | Permission::GrantedMember(..) | Permission::MissingMember => {
+                true
+            }
             Permission::Checked(_) | Permission::UnprovenRoute => checked.insert((
                 site.import.id(),
                 site.permission.verdict(),
@@ -272,7 +274,7 @@ fn field_permission<'m>(
             })
             .and_then(|u| u.type_binding.as_deref())
         {
-            return Permission::Granted(provider, port, grant);
+            return Permission::GrantedMember(provider, port, &ty.name, member);
         }
     }
     Permission::DeniedMember(provider, &ty.name, member)
