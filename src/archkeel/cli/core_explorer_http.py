@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Callable, Sequence
+from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, Thread
@@ -25,13 +26,7 @@ from archkeel.explorer_stories import list_stories, read_story
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
 from .core_explorer_identity import FingerprintResult, unpack_fingerprint
-from .core_explorer_instance import (
-    IDENTITY_PATH,
-    SHUTDOWN_PATH,
-    TOKEN_HEADER,
-    identity,
-    token_ok,
-)
+from .core_explorer_instance import IDENTITY_PATH, SHUTDOWN_PATH, TOKEN_HEADER, identity, token_ok
 from .core_frame import CoreError
 
 _COMPARISON = "comparison"
@@ -59,6 +54,14 @@ _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+
+
+class _Post(Enum):
+    STOP = SHUTDOWN_PATH
+    RETRY = "/api/v1/startup/retry"
+    EDIT = "/api/v1/contract/edit"
+    RESCAN = "/api/v1/contract/rescan"
+    CHAT = "/api/v1/story-chat"
 
 
 class _ExplorerState(SnapshotSession):
@@ -234,8 +237,7 @@ class _Browse(BaseHTTPRequestHandler):
         self._reply(status, json.dumps(value).encode(), "application/json; charset=utf-8")
 
     def _contract_edit(self) -> None:
-        """One typed edit with its base revision, sent to the Contract Writer. The answer is the
-        typed answer of the Writer, never a guess: `outcome`, `cause`, `revision`, `message`."""
+        """Return the Contract Writer's answer for this edit and base revision."""
         try:
             lengths = self.headers.get_all("Content-Length") or []
             if self.headers.get_content_type() != "application/json" or len(lengths) != 1:
@@ -279,8 +281,7 @@ class _Browse(BaseHTTPRequestHandler):
             self._json(200, shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None})
 
     def _contract_rescan(self) -> None:
-        """Scan the Contract on disk again. The answer is the new snapshot id; the old view stays
-        historical until then. One scan at a time."""
+        """Keep the old view until the new snapshot is ready."""
         state = self.server.state
         if not state.can_rescan():
             self._json(409, {"error": "This Studio cannot scan again."})
@@ -296,32 +297,32 @@ class _Browse(BaseHTTPRequestHandler):
                 self._json(200, {"snapshot": snapshot})
 
     def do_POST(self) -> None:
-        if self.path == SHUTDOWN_PATH:
+        try:
+            route = _Post(self.path)
+        except ValueError:
+            self._reply(405, b"Method not allowed.")
+            return
+        if route is _Post.STOP:
             held = token_ok(self.server.state.token, self.headers.get(TOKEN_HEADER, ""))
             stopping = held and self._local(write=True)
             self._json(200 if stopping else 403, {"stopping": stopping})
             if stopping:
                 Thread(target=self.server.shutdown, daemon=True).start()
-            return
-        if not self._local(write=True):
+        elif not self._local(write=True):
             self._json(403, {"error": "Open Studio from its local page."})
-            return
-        if self.path == "/api/v1/startup/retry":
+        elif route is _Post.RETRY:
             self.server.state.retry_failed()
             self._json(200, {})
-            return
-        if blocked := self.server.state.unavailable():
+        elif blocked := self.server.state.unavailable():
             self._json(503, blocked)
-            return
-        if self.path == "/api/v1/contract/edit":
+        elif route is _Post.EDIT:
             self._contract_edit()
-            return
-        if self.path == "/api/v1/contract/rescan":
+        elif route is _Post.RESCAN:
             self._contract_rescan()
-            return
-        if self.path != "/api/v1/story-chat":
-            self._reply(405, b"Method not allowed.")
-            return
+        elif route is _Post.CHAT:
+            self._story_chat()
+
+    def _story_chat(self) -> None:
         if self.headers.get_content_type() != "application/json":
             self._json(415, {"error": "Send a JSON chat request."})
             return

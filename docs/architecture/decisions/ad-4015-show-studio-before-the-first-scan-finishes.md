@@ -19,6 +19,8 @@ A failed scan returns an error. Neither state represents an empty project.
 The instance identity and authorized shutdown remain available.
 Only a local `POST /api/v1/startup/retry` can repeat a failed startup.
 The request does not start another scan when one is active or ready.
+Studio rejects POST on read-only routes with 405 before it checks the
+origin or scan state. Each supported write still requires a local origin.
 Shutdown signals the startup worker before joining it. The native exchange
 stops its own Core process group. A snapshot write already in progress
 finishes before the session releases its leases. Studio reports a failed

@@ -108,7 +108,6 @@ class _ActiveSession(SnapshotSession):
         config: str | None = None,
         binary: Path | None = None,
     ) -> None:
-        self._lock = Lock()
         self.rescan_lock = Lock()
         super().__init__(path)
         self.mode = mode
