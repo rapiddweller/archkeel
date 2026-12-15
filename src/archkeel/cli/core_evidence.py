@@ -385,6 +385,8 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
 
 
 _MEANING = (
+    "A resolved name counts here even without a definition link. "
+    "Studio needs that link for a resolved call edge. Studio lists source candidates separately. "
     "An unresolved call has no proven target and is no edge. A call rule with insufficient "
     "evidence stays UNKNOWN. A proven violation yields FAIL. Import rules use import evidence."
 )

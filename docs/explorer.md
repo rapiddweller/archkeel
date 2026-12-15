@@ -307,6 +307,12 @@ Follow `next_cursor` with `--data-urlencode "cursor=CURSOR"` until it is null.
 Repeat for each target to explore a path. These calls do not find a complete path for you.
 A candidate is not a resolved call. Missing or unresolved calls are not proof of no runtime call.
 
+The CLI can count a resolved name without a link to its definition. In Studio and MCP,
+inspect `kind=call`. When `status=resolved` but `target` is null, `resolution` is
+`unresolved`: the collector resolved the name, but the graph has no target definition.
+Use `kind=source_call` for separate Python source candidates. Do not add them to the
+resolved count. Explorer does not read SCIP indexes (AD-2373).
+
 Copy the example to `.archkeel/stories/<id>.story.json` and replace its example names.
 Use the view spec `1.2.0`. Keep the example snapshot placeholders when you do not know the digests.
 Studio rebinds saved stories by node name when the digests differ. It does not rewrite the file.

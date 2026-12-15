@@ -63,6 +63,8 @@ def test_the_call_summary_shows_the_percentage_and_the_meaning() -> None:
     }
     first, meaning = call_lines(counts)
     assert first.startswith("Calls: 370 of 6399 resolved (5.8%)")
+    assert "resolved name" in meaning and "definition link" in meaning
+    assert "Studio lists source candidates separately" in meaning
     assert "stays UNKNOWN" in meaning
     assert call_lines(None) == [] and call_lines({**counts, "calls_total": 0})[0].count("n/a")
 
