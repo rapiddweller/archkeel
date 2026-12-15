@@ -38,19 +38,18 @@ use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply};
 pub use crate::standard::{
     sdk_libraries, standard_library, standard_library_at, standard_library_everywhere,
 };
-use crate::stored::Store;
 
 /// A reply that the store decoded and validated once, for a library of the core (WP6, AD-363).
 /// The records stay in their typed form; nothing outside the store can make one.
 pub struct Ingested<F = Facts> {
-    store: Store<F>,
+    reply: Reply<F>,
     linked: bool,
 }
 
 impl<F> Ingested<F> {
     /// The typed reply: the model reads its records through the types of `archkeel-facts`.
     pub fn reply(&self) -> &Reply<F> {
-        self.store.reply()
+        &self.reply
     }
 
     /// Borrow the facts that passed admission, without exposing the wire envelope.
@@ -138,8 +137,5 @@ pub fn ingest_typed<F: StoreFacts>(reply: Reply<F>) -> Result<Ingested<F>, Strin
 /// sets, the records and their bindings. Both front doors (`ingest_reply`, `ingest_typed`) end here.
 fn validated<F: StoreFacts>(reply: Reply<F>, linked: bool) -> Result<Ingested<F>, String> {
     reply.observations().admit()?;
-    Ok(Ingested {
-        store: Store::new(reply),
-        linked,
-    })
+    Ok(Ingested { reply, linked })
 }
