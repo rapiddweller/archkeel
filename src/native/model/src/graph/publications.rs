@@ -6,9 +6,26 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::door::{Binding, UnresolvedCause, Use, WrittenSites};
+use archkeel_facts::door::{Binding, UnresolvedCause, Use};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::type_shape::Unproven;
+
+use crate::imports::Import;
+
+#[derive(Debug)]
+pub(super) struct Configuration {
+    pub(super) name: String,
+    pub(super) bindings: Vec<Binding>,
+    pub(super) sites: Vec<(Use, Vec<Import>)>,
+}
+
+impl Configuration {
+    pub(super) fn sites(&self) -> impl Iterator<Item = (&Use, &[Import])> {
+        self.sites
+            .iter()
+            .map(|(used, imports)| (used, imports.as_slice()))
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct Conflict {
@@ -24,20 +41,22 @@ pub(crate) struct Publications {
 }
 
 impl Publications {
-    pub(super) fn read(facts: &WrittenSites) -> Self {
+    pub(super) fn read(configurations: &[Configuration], complete: bool) -> Self {
         let mut index = Self::default();
         let mut groups = BTreeMap::new();
-        for site in facts.configurations.iter().flat_map(|config| &config.sites) {
-            if site.used == Use::Unresolved(UnresolvedCause::OutsideConfiguration) {
-                index
-                    .unbuilt
-                    .entry(site.source.clone())
-                    .or_default()
-                    .push(site.evidence.clone());
-            }
+        let unbuilt = configurations
+            .iter()
+            .flat_map(Configuration::sites)
+            .filter(|(used, _)| **used == Use::Unresolved(UnresolvedCause::OutsideConfiguration))
+            .flat_map(|(_, imports)| imports);
+        for site in unbuilt {
+            index
+                .unbuilt
+                .entry(site.source_module().to_owned())
+                .or_default()
+                .extend_from_slice(site.evidence());
         }
-        let rows = facts
-            .configurations
+        let rows = configurations
             .iter()
             .enumerate()
             .flat_map(|(build, config)| config.bindings.iter().map(move |row| (build, row)));
@@ -55,10 +74,9 @@ impl Publications {
             }
         }
         for ((module, name), rows) in groups {
-            let result = resolve(facts, &rows).map_err(|cause| Conflict {
+            let result = resolve(complete, configurations.len(), &rows).map_err(|cause| Conflict {
                 cause,
-                builds: facts
-                    .configurations
+                builds: configurations
                     .iter()
                     .map(|config| config.name.clone())
                     .collect(),
@@ -73,8 +91,12 @@ impl Publications {
     }
 }
 
-fn resolve(facts: &WrittenSites, rows: &[(usize, &Binding)]) -> Result<FactId, Unproven> {
-    if !facts.complete || facts.unavailable.is_some() {
+fn resolve(
+    complete: bool,
+    expected: usize,
+    rows: &[(usize, &Binding)],
+) -> Result<FactId, Unproven> {
+    if !complete {
         return Err(Unproven::MissingCompilerEvidence);
     }
     let mut previous = None;
@@ -105,7 +127,7 @@ fn resolve(facts: &WrittenSites, rows: &[(usize, &Binding)]) -> Result<FactId, U
         definition = Some(id);
     }
     definition
-        .filter(|_| builds == facts.configurations.len())
+        .filter(|_| builds == expected)
         .cloned()
         .ok_or(Unproven::MissingCompilerEvidence)
 }

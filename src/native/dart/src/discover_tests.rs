@@ -153,12 +153,13 @@ fn a_pubspec_without_a_valid_name_stops_the_collection() {
 fn a_source_over_the_size_limit_is_a_problem_and_not_a_source() {
     let large = "a".repeat(archkeel_snapshot::MAX_FILE_BYTES as usize + 1);
     let tree = Tree::new(&[("pubspec.yaml", PUBSPEC), ("lib/big.dart", &large)]);
-    let found = run(&tree, &["lib"]).unwrap();
+    let mut snapshot = Snapshot::new(&tree.path());
+    let found = discover(&mut snapshot, "shop", &["lib".to_owned()], false).unwrap();
     assert!(found.sources.is_empty());
     assert_eq!(problems(&found), [("lib/big.dart", "SnapshotError")]);
     assert_eq!(
-        found.problems[0].message,
-        "source file is over the size limit of 4194304 bytes"
+        Some(&found.problems[0].message),
+        snapshot.size_gap("lib/big.dart").as_ref()
     );
 }
 

@@ -4,14 +4,17 @@
 
 //! Possible receiver identities only veto a proof. A shared spelling never grants one.
 
-use super::aliases::Receivers;
-use super::{aliases, ClassWrites, Expr, HashMap, ImportFact, Record, Stmt, RUNNERS};
+use std::collections::HashMap;
+
+use super::aliases::{self, Receivers};
+use super::{ClassWrites, RUNNERS};
 use crate::module::Module;
 use crate::survey::attribute_writer::WRITERS;
 use crate::survey::{binders::Binders, guard::Guard};
 
+use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Decorator, ExprContext, Operator};
+use ruff_python_ast::{Decorator, Expr, ExprContext, Operator, Stmt};
 
 impl ClassWrites {
     pub(in crate::survey) fn scan<'a>(

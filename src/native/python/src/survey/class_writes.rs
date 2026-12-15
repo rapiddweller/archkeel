@@ -17,7 +17,6 @@ use super::attribute_writer::writer;
 use super::binders::Binders;
 use super::namespace::{namespace, read_of_namespace};
 use crate::module::Module;
-use archkeel_facts::{ImportFact, Record};
 #[path = "class_write_aliases.rs"]
 mod aliases;
 #[path = "library_integrity.rs"]

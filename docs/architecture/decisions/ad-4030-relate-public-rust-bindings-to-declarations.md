@@ -1,5 +1,9 @@
 # AD-4030 Relate public Rust bindings to declarations
 
+Model reads compiler configurations at the inventory boundary. The
+publication index uses the same bindings and site evidence as the other
+door queries. Preserve the build name for conflicting declarations.
+
 A contract can name a public `pub use` binding. The declaring module
 can have a different name. A local name search alone reported a missing
 definition for `native.archkeel_model:AbsentSymbol` (#2800).
