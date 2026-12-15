@@ -29,7 +29,7 @@ def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> N
         page.evaluate("document.querySelector('.review-surface button').click()")
         page.wait(
             "document.querySelector('#selection-details "
-            "[aria-label=\"Observed public surface\"]') !== null",
+            '[aria-label="Observed public surface"]\') !== null',
             5,
         )
         assert page.evaluate("!document.querySelector('dialog.engineering-review').open")
@@ -58,3 +58,28 @@ def test_first_verification_error_can_be_retried(broken: Scan) -> None:
         page.evaluate(f"{retry}.click()")
         page.wait("document.querySelector('.review-rules') !== null", 5)
         assert page.evaluate(f"{retry} === null")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_cycle_question_keeps_the_finding_through_to_the_inspector(broken: Scan) -> None:
+    with studio(broken.root, broken.snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate(
+            "[...document.querySelectorAll('.review-index button')]"
+            ".find(b => b.textContent.startsWith('Q16')).click()"
+        )
+        rule = "document.querySelector('.review-rules [data-verdict=FAIL]')"
+        page.wait(f"{rule} !== null", 8)
+        assert "COMPONENT-NO-CYCLES" in page.evaluate(f"{rule}.parentElement.innerText")
+        group = "document.querySelector('.review-focus .verification-grouped-head [aria-expanded]')"
+        page.wait(f"{group} !== null", 8)
+        page.evaluate(f"{group}.click()")
+        detail = "document.querySelector('.review-focus .verification-canonical-item button')"
+        page.wait(f"{detail} !== null", 8)
+        identity = page.evaluate(f"{detail}.querySelector('code').textContent")
+        page.evaluate(f"{detail}.click()")
+        focus = """document.querySelector('[aria-label="Selected finding"]')"""
+        page.wait(f"{focus} !== null", 8)
+        shown = page.evaluate(f"{focus}.innerText")
+        assert "COMPONENT-NO-CYCLES" in shown and identity in shown
