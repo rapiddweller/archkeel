@@ -2261,7 +2261,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030).",
+      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054).",
       "decided_by": "architect",
       "through": [
         "ownership.claims",
@@ -2490,7 +2490,9 @@
         },
         {
           "type": "SymbolEdge",
-          "members": []
+          "members": [
+            "reason"
+          ]
         },
         {
           "type": "SymbolEntity",

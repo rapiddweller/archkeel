@@ -76,7 +76,11 @@ def test_any_hides_the_value_but_not_the_container(
         for row in frame["verification"]["access_conformance"]["items"]
         if row["verdict"] == "undecided"
     ]
-    assert held["reason"] == "unresolved member reference cannot verify grant.uses"
+    detail = "container element" if annotation == "list[Any]" else "mapping value"
+    assert (
+        held["reason"]
+        == f"unresolved member reference cannot verify grant.uses: {detail} type is not proven"
+    )
     assert frame["locations"][held["evidence"][0]]["line"] == 5
 
 
@@ -105,7 +109,8 @@ def test_unproven_property_keeps_the_site(release_core: Path, tmp_path: Path, so
         for row in frame["verification"]["access_conformance"]["items"]
         if row["verdict"] == "undecided" and row["fact_id"].startswith("SITE-")
     ]
-    assert held["reason"].endswith("cannot verify grant.uses")
+    category, detail = held["reason"].split(": ", 1)
+    assert category.endswith("cannot verify grant.uses") and detail
     assert frame["locations"][held["evidence"][0]]["line"] == len(source.splitlines()) + 1
 
 

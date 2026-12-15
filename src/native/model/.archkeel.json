@@ -3568,6 +3568,12 @@
       "binding": "native.archkeel_model:SymbolEdge",
       "fields": [
         {
+          "name": "reason",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
           "name": "kind",
           "type": "native-contract.RelationshipKind"
         },
@@ -3738,7 +3744,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030).",
+      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054).",
       "decided_by": "architect",
       "through": [
         "public.evidence_id",
@@ -3777,7 +3783,9 @@
         },
         {
           "type": "CallData",
-          "members": []
+          "members": [
+            "reason"
+          ]
         },
         {
           "type": "CallFact",
@@ -3931,7 +3939,9 @@
         },
         {
           "type": "ReferenceData",
-          "members": []
+          "members": [
+            "reason"
+          ]
         },
         {
           "type": "ReferenceFact",

@@ -10,8 +10,32 @@ from test_cli_native_python_imports import covered_bindings, rows, session_proje
 from test_cli_python_property_access import property_project
 
 
+def test_mapping_escape_explains_only_its_own_access(release_core: Path, tmp_path: Path) -> None:
+    source = """from collections.abc import Mapping
+field("profile", (str, Mapping))
+def read(items: Mapping[str, Session], other):
+    return items["key"].create_tables, other.internal_reset"""
+    result = verdict(release_core, property_project(tmp_path, source))
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    verification = result["frame"]["verification"]
+    category = "unresolved member reference cannot verify grant.uses"
+    sites = [
+        row for row in verification["access_conformance"]["items"] if row["verdict"] == "undecided"
+    ]
+    assert {row["reason"] for row in sites} == {
+        f"{category}: mapping library integrity is not proven",
+        f"{category}: receiver has no stable annotation or sole local binding",
+    }
+    [group] = verification["access_causes"]
+    assert group["example"]["reason"] == category
+    assert group["count"] == len({row["fact_id"] for row in sites}) == 2
+
+
+@pytest.mark.parametrize("condition", ["if", "elif", "while"])
 @pytest.mark.parametrize("escape", ["", "other(value)", "other(value.__dict__)"])
-def test_mapping_field_in_a_loop_condition(release_core: Path, tmp_path: Path, escape: str) -> None:
+def test_mapping_field_in_a_loop_condition(
+    release_core: Path, tmp_path: Path, escape: str, condition: str
+) -> None:
     source = f"""from typing import Mapping
 def check(items: Mapping[str, Session], keys: list[str], other):
     for key in keys:
@@ -20,7 +44,7 @@ def check(items: Mapping[str, Session], keys: list[str], other):
         rows = value.create_tables if key else None
         if rows != value.create_tables:
             other(f"limit: {{value.create_tables}}")
-        if value.internal_reset:
+        {condition} value.internal_reset:
             return rows"""
     result = verdict(release_core, property_project(tmp_path, source))
     frame = result["frame"]
@@ -162,7 +186,8 @@ def test_replaced_value_method_keeps_the_site(
     [held] = [
         row
         for row in frame["verification"]["access_conformance"]["items"]
-        if row["reason"] == "unresolved member reference cannot verify grant.uses"
+        if row["verdict"] == "undecided"
+        and row["reason"].startswith("unresolved member reference cannot verify grant.uses: ")
     ]
     assert frame["locations"][held["evidence"][0]]["line"] == 5
 
@@ -250,7 +275,7 @@ def test_unproven_mapping_value_keeps_the_site(
         row
         for row in frame["verification"]["access_conformance"]["items"]
         if row["verdict"] == "undecided"
-        and row["reason"] == "unresolved member reference cannot verify grant.uses"
+        and row["reason"].startswith("unresolved member reference cannot verify grant.uses: ")
     ]
     assert frame["locations"][held["evidence"][0]]["line"] == len(client.splitlines()) + 1
 
@@ -276,3 +301,11 @@ def test_mapping_owner_write_invalidates_the_value(
     result = verdict(release_core, property_project(tmp_path, source))
     assert rows(result)["REQUIRES"] == "UNKNOWN"
     assert "app.io.session:Session.create_tables" not in covered_bindings(result)
+    held = result["frame"]["verification"]["access_conformance"]["items"]
+    assert any(
+        row["verdict"] == "undecided"
+        and row["reason"]
+        == "unresolved member reference cannot verify grant.uses: "
+        "mapping library integrity is not proven"
+        for row in held
+    )

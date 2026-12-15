@@ -65,6 +65,7 @@ impl UsesAudit {
         target: Option<&Component>,
         (ev, fact_id): (&[String], Option<&str>),
         reason: &'static str,
+        diagnosis: Option<&str>,
     ) {
         if ev.is_empty() {
             self.hold_comp(source, reason);
@@ -80,7 +81,10 @@ impl UsesAudit {
             observed_binding: None,
             contract_declaration: None,
             granted_operation: None,
-            reason: Some(reason.to_owned()),
+            reason: Some(match diagnosis {
+                Some(detail) => format!("{reason}: {detail}"),
+                None => reason.to_owned(),
+            }),
             uses_constrained: false,
         });
     }

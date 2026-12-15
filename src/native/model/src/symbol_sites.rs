@@ -22,6 +22,7 @@ use crate::symbols::{evidence, parse, Edge, Entity, Symbols};
 
 /// The parts of one site record that `_site_relationship` reads.
 struct Site<'r> {
+    reason: Option<String>,
     fact_id: Option<String>,
     kind: RelationshipKind,
     source: String,
@@ -65,6 +66,7 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
         };
         resolved &= base.status == Status::Resolved;
         let site = Site {
+            reason: None,
             fact_id: None,
             kind,
             source: record.fact_id().as_str().to_owned(),
@@ -98,6 +100,7 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
         return;
     };
     let site = Site {
+        reason: data.reason.clone(),
         fact_id: Some(record.fact_id().as_str().to_owned()),
         kind: RelationshipKind::Calls,
         source: source.clone(),
@@ -149,6 +152,7 @@ fn reference(table: &mut Symbols, record: &Record<ReferenceFact>) {
         }
     }
     let site = Site {
+        reason: definition.and_then(|data| data.reason.clone()),
         fact_id: Some(record.fact_id().as_str().to_owned()),
         kind: RelationshipKind::References,
         source,
@@ -268,6 +272,7 @@ fn edge(table: &mut Symbols, site: Site<'_>) {
     }
     let resolved = status == ResolutionKind::Resolved && targets.len() == 1;
     table.edges.push(Edge {
+        reason: site.reason,
         fact_id: site.fact_id,
         kind: site.kind,
         source: site.source,
@@ -298,6 +303,7 @@ mod tests {
         edge(
             &mut table,
             Site {
+                reason: None,
                 fact_id: None,
                 kind: RelationshipKind::Calls,
                 source: "run".to_owned(),
@@ -321,6 +327,7 @@ mod tests {
         edge(
             &mut table,
             Site {
+                reason: None,
                 fact_id: None,
                 kind: RelationshipKind::Calls,
                 source: "run".to_owned(),
@@ -345,6 +352,7 @@ mod tests {
         edge(
             &mut table,
             Site {
+                reason: None,
                 fact_id: None,
                 kind: RelationshipKind::Calls,
                 source: "run".to_owned(),

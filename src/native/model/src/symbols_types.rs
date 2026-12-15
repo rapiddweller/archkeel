@@ -97,6 +97,8 @@ pub struct Entity {
 /// One observed site: a directed edge between two entities.
 #[derive(Clone, Debug)]
 pub struct Edge {
+    /// Producer diagnosis, independent of the model's target resolution.
+    pub reason: Option<String>,
     /// The site fact, when this edge comes from a site record.
     pub fact_id: Option<String>,
     /// The relationship that the site names.
