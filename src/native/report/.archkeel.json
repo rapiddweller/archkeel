@@ -154,7 +154,7 @@
                   "map": [
                     "text",
                     {
-                      "list": "text"
+                      "set": "text"
                     }
                   ]
                 }
@@ -200,7 +200,7 @@
                       "map": [
                         "text",
                         {
-                          "list": "text"
+                          "set": "text"
                         }
                       ]
                     }

@@ -4214,13 +4214,13 @@
         {
           "name": "kinds",
           "type": {
-            "list": "IndirectKind"
+            "set": "IndirectKind"
           }
         },
         {
           "name": "operations",
           "type": {
-            "list": "CompilerOperation"
+            "set": "CompilerOperation"
           }
         },
         {

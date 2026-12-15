@@ -390,20 +390,15 @@ fn eval_with_signature(parameters: Value, returns: Value) -> Value {
 
 #[test]
 fn sm6_a_type_name_is_a_builtin_or_a_declared_type_and_an_unresolved_name_is_named() {
-    let mut eval = eval_with_signature(json!([{"name": "x", "type": "Missing"}]), json!("bool"));
+    let nested = json!({"map": ["text", {"set": {"list": {"optional": "Missing"}}}]});
+    let mut eval = eval_with_signature(json!([{"name": "x", "type": nested}]), json!("bool"));
     let text = refusal(consumer(&["verdicts.decide"]), &[("eval", eval.clone())]);
     assert!(
         text.contains("SM6") && text.contains("\"Missing\""),
         "{text}"
     );
     assert!(text.contains("verdicts.decide"), "{text}");
-    eval["provides"][0]["operations"][0]["signature"]["parameters"][0]["type"] =
-        json!({"map": ["text", {"set": "Missing"}]});
-    assert!(refusal(consumer(&["verdicts.decide"]), &[("eval", eval.clone())]).contains("SM6"));
-    // The same name declared by the component resolves; nested forms resolve as well.
     eval["types"] = json!([{"kind": "opaque", "name": "Missing"}]);
-    eval["provides"][0]["operations"][0]["signature"]["parameters"][0]["type"] =
-        json!({"list": {"optional": {"set": "Missing"}}});
     assert!(
         assemble_directory_tree(&repo(consumer(&["verdicts.decide"]), &[("eval", eval)])).is_ok()
     );

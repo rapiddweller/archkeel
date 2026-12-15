@@ -260,7 +260,7 @@
         {
           "name": "problems",
           "type": {
-            "list": "text"
+            "set": "text"
           }
         }
       ],
