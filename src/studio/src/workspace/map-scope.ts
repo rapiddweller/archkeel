@@ -1,8 +1,72 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { FacetId, NeighborFocus, Workspace } from "./contracts.js";
 import { fetchMapPage } from "../api/studio-api.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import { facets, mapScope, system } from "./workspace-state.js";
+
+interface Visit<T> {
+  scope: Workspace["scope"];
+  selection: Workspace["selection"];
+  facet: FacetId;
+  focus: string | null;
+  list: boolean;
+  atlas: T | null;
+}
+
+/** Keep measured items in the current snapshot. Browser entries only identify a visit. */
+export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
+  const { response, status, levels, scope, selection, facet } = workspace;
+  const snapshot = response?.snapshot;
+  const parent = response?.parent;
+  const visits = useMemo(() => new Map<string, Visit<T>>(), [snapshot]);
+  const [scene, setScene] = useState<{ snapshot?: string; atlas: T | null }>();
+  const [cards, setCards] = useState<{ snapshot?: string; parent?: string; facet: FacetId; list: boolean }>();
+  const atlas = scene?.snapshot === snapshot ? scene?.atlas ?? null : null;
+  const list = cards?.snapshot === snapshot && cards?.parent === parent && cards?.facet === facet && cards.list;
+  const discovery = levels?.kind === "discovery" ? levels : null;
+  const focus = discovery?.focus ?? null;
+  const restoring = useRef<Visit<T> | null>(null);
+  const enabled = active && workspace.artifact === "discovery" && workspace.mode === "explore" && !!snapshot;
+  useEffect(() => {
+    restoring.current = null;
+  }, [visits]);
+  const restore = useEffectEvent((event: PopStateEvent) => {
+    const visit = typeof event.state === "string" && visits.get(event.state);
+    if (!visit) return;
+    restoring.current = visit;
+    setScene({ snapshot, atlas: visit.atlas });
+    setCards({ snapshot, parent: visit.scope.at(-1)?.id, facet: visit.facet, list: visit.list });
+    workspace.restoreExplore(visit.scope, visit.selection, visit.facet);
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [enabled]);
+  useEffect(() => {
+    if (!enabled || status !== "ready") return;
+    const visit = restoring.current;
+    if (visit) {
+      restoring.current = null;
+      if (discovery && focus !== visit.focus) discovery.focusFile(visit.focus);
+      else if (visit.list) discovery?.load();
+      return;
+    }
+    const current = visits.get(history.state);
+    if (current && current.scope.at(-1)?.id === parent && current.facet === facet &&
+        current.selection?.id === selection?.id && current.focus === focus && current.list === list &&
+        current.atlas === atlas) return;
+    const key = crypto.randomUUID();
+    if (current) history.pushState(key, "");
+    else history.replaceState(key, "");
+    visits.set(key, { scope, selection, facet, focus, list, atlas });
+  }, [enabled, status, visits, scope, parent, facet, selection, discovery, focus, list, atlas]);
+  return {
+    atlas,
+    setAtlas(next: T | null) { setScene({ snapshot, atlas: next }); },
+    presentation: enabled ? { list, change(value: boolean) { setCards({ snapshot, parent, facet, list: value }); } } : undefined,
+  };
+}
 
 export async function loadMapScope(current: StudioItem, active: () => boolean, discovery = false): Promise<MapResponse | null> {
   const view = mapScope(current, discovery);

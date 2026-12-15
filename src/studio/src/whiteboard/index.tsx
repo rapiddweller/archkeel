@@ -34,10 +34,12 @@ export function Whiteboard(props: WhiteboardProps) {
   const inventory = response.items.length > 0 && response.items.every(item =>
     item.kind === "module" || item.kind === "directory" || item.kind === "file_group");
   const switchable = response.items.length > 0 && (!!discovery || !response.items.every(item => item.kind === "file_group"));
-  const contentsList = choice?.facet === props.facet ? choice.list : inventory && !switchable;
+  const contentsList = switchable && props.presentation ? props.presentation.list :
+    choice?.facet === props.facet ? choice.list : inventory && !switchable;
   function setContentsList(list: boolean) {
     if (list) discovery?.load();
-    setChoice({ facet: props.facet, list });
+    if (props.presentation) props.presentation.change(list);
+    else setChoice({ facet: props.facet, list });
   }
   const listPage = discovery ? discovery.inventory : response;
   const diagram = !contentsList && !symbols;

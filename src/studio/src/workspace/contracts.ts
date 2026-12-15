@@ -134,6 +134,7 @@ export interface Workspace {
     | { kind: "discovery"; files: boolean; inventory: MapResponse | null; error: string | null;
         load(): void; focus: string | null; focusFile(id: string | null): void } | null;
   facet: FacetId;
+  restoreExplore(scope: readonly StudioItem[], selection: StudioItem | null, facet: FacetId): void;
   relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;
   /** The selected interface, apart from `selection`. Only the Design mode sets it. */
@@ -188,6 +189,7 @@ export interface Workspace {
 
 // The Whiteboard draws one published map page. It never fetches and never decides a verdict.
 export interface WhiteboardProps {
+  presentation?: { list: boolean; change(list: boolean): void };
   levels: Workspace["levels"];
   response: MapResponse;
   artifact: ArtifactKind;

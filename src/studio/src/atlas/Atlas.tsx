@@ -31,33 +31,53 @@ export function useAtlas(snapshot: string) {
   return result;
 }
 
+export interface AtlasView {
+  mode?: Mode;
+  selected?: string;
+  center?: string;
+  moduleFocus?: boolean;
+  neighbors?: boolean;
+  city?: boolean;
+  height?: Height;
+  layer?: Layer;
+}
+
 interface Navigation {
+  view: AtlasView;
+  change(view: AtlasView): void;
   selectedId?: string;
   explore(id: string): ReactNode;
 }
 
 export function Atlas({ snapshot, close, ...navigation }: Navigation & { snapshot: string; close(): void }) {
   const result = useAtlas(snapshot);
-  const [choice, setMode] = useState<Mode>();
+  const { view } = navigation;
+  function change(next: AtlasView) {
+    if (view.mode !== next.mode || view.selected !== next.selected || view.center !== next.center ||
+        view.moduleFocus !== next.moduleFocus || view.neighbors !== next.neighbors ||
+        view.city !== next.city || view.height !== next.height || view.layer !== next.layer) navigation.change(next);
+  }
   const data = typeof result === "object" ? result : undefined;
   const hasRoutes = data && (groupRoutes(data).length || data.module_imports?.length);
-  const mode = choice ?? (hasRoutes ? "Currents" : "Fingerprint");
+  const mode = view.mode ?? (hasRoutes ? "Currents" : "Fingerprint");
   return <section className="atlas" aria-label="Atlas">
     <nav className="studio-seg" aria-label="Atlas views">
       <button onClick={close}>← Back to Explore</button>
       <strong>Atlas</strong>
       {data && modes.filter(name => name === "Currents" ? hasRoutes : data.modules.length)
-        .map(name => <button key={name} aria-pressed={mode === name} onClick={() => setMode(name)}>{name}</button>)}
+        .map(name => <button key={name} aria-pressed={mode === name} onClick={() => {
+          if (mode !== name) change({ ...view, mode: name });
+        }}>{name}</button>)}
       <small title={snapshot}>Repository snapshot · {snapshot.slice(0, 8)}</small>
     </nav>
-    {data ? <Scene data={data} mode={mode} openStrata={() => setMode("Strata")} {...navigation} /> :
+    {data ? <Scene data={data} mode={mode} {...navigation} change={change} /> :
       <p role="status">{typeof result === "string" ? result : "Loading snapshot…"}</p>}
   </section>;
 }
 
-function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { data: AtlasData; mode: Mode; openStrata(): void }) {
+function Scene({ data, mode, selectedId, explore, view, change }: Navigation & { data: AtlasData; mode: Mode }) {
   const flows = useMemo(() => data.module_imports?.length ? moduleFlows(data) : undefined, [data]);
-  const [height, setHeight] = useState<Height>(() => data.modules.some(m => m.physical_lines !== null)
+  const height = view.height ?? (data.modules.some(m => m.physical_lines !== null)
     ? "Physical lines" : "Import targets");
   const scale = useMemo(() => towerScale(data.modules, height, flows?.nodes), [data, height, flows]);
   const available = useMemo(() => new Set(metrics.filter(metric => {
@@ -72,26 +92,27 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
   const verified = data.total_violations !== null;
   const unowned = owners.some(g => !g.component);
   const routes = groupRoutes(data);
-  const [moduleFocus, setModuleFocus] = useState(!routes.length);
+  const moduleFocus = view.moduleFocus ?? !routes.length;
   const coupling = data.modules.some(m => m.import_targets);
   const surface = owners.some(g => g.interfaces);
-  const [selection, setSelection] = useState<Group | AtlasModule | undefined>(() => {
-    const current = data.modules.find(m => m.id === selectedId);
+  const selection = useMemo(() => {
+    const id = view.selected ?? selectedId;
+    const current = id && (groups.get(id) ?? data.modules.find(m => m.id === id));
     if (current) return current;
     if (flows) return hubs[0] ?? flows.connected[0]?.file;
     if (verified || routes.length) return;
     if (!coupling) return owners.find(g => g.interfaces);
     return data.modules.reduce((top, file) =>
       (file.import_targets?.count ?? -1) > (top.import_targets?.count ?? -1) ? file : top);
-  });
-  const [layer, setLayer] = useState<Layer>(verified ? "Windows" : coupling ? "Coupling" : surface ? "API surface" : null);
+  }, [view.selected, selectedId, groups, data, flows, hubs, verified, routes.length, coupling, owners]);
+  const layer = view.layer !== undefined ? view.layer : verified ? "Windows" : coupling ? "Coupling" : surface ? "API surface" : null;
   const [labels, setLabels] = useState(true);
   const [isolate, setIsolate] = useState(false);
   const currents = mode === "Currents";
   const strata = mode === "Strata";
   const metricLabel = mode === "Fingerprint" ? "Color by" : "Height";
-  const [neighbors, setNeighbors] = useState(!!flows);
-  const [city, setCity] = useState(true);
+  const neighbors = view.neighbors ?? !!flows;
+  const city = view.city ?? true;
   const district = mode === "Skyline" && city;
   const spatial = strata || district;
   const review = !currents && !spatial && (layer === "Coupling" || layer === "API surface");
@@ -116,25 +137,21 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
     const sources = new Set(node?.incoming.map(link => link.file));
     return node?.outgoing.filter(link => sources.has(link.file)) ?? [];
   }, [node]);
-  const [center, setCenter] = useState<Flow>();
+  const center = view.center ? flows?.nodes.get(view.center) : undefined;
   const neighborhood = strata && neighbors ? center ?? node : undefined;
   function select(next?: AtlasModule | Group) {
-    setCenter(undefined);
-    setSelection(next);
+    change({ ...view, center: undefined, selected: next?.id });
   }
   function inspect(next: AtlasModule) {
-    setCenter(neighborhood);
-    setSelection(next);
+    change({ ...view, center: neighborhood?.file.id, selected: next.id });
   }
   function focusImports(next: AtlasModule) {
-    select(next);
-    setNeighbors(true);
-    openStrata();
+    change({ ...view, center: undefined, selected: next.id, neighbors: true, mode: "Strata" });
   }
   const spatialLink = node && !strata && <button onClick={() => focusImports(node.file)}>Explore dependencies in 3D</button>;
   const toggle = currents && flows && routes.length > 0 && <nav className="studio-seg" aria-label="Currents view">
-    <button aria-pressed={!moduleFocus} onClick={() => setModuleFocus(false)}>Wheel</button>
-    <button aria-pressed={moduleFocus} onClick={() => setModuleFocus(true)}>Module focus</button>
+    <button aria-pressed={!moduleFocus} onClick={() => change({ ...view, moduleFocus: false })}>Wheel</button>
+    <button aria-pressed={moduleFocus} onClick={() => change({ ...view, moduleFocus: true })}>Module focus</button>
   </nav>;
   if (currents && flows && moduleFocus) {
     return <>{toggle}<ModuleScene data={data} flows={flows} selected={file} select={select}>{action}{spatialLink}</ModuleScene></>;
@@ -177,22 +194,18 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
             <button aria-pressed={isolate} onClick={() => setIsolate(true)}>Isolate</button>
           </> : strata ? <>
             {node && <>
-              <button aria-pressed={!neighbors} onClick={() => { setCenter(undefined); setNeighbors(false); }}>All decks</button>
-              <button aria-pressed={neighbors} onClick={() => setNeighbors(true)}>Direct imports</button>
+              <button aria-pressed={!neighbors} onClick={() => change({ ...view, center: undefined, neighbors: false })}>All decks</button>
+              <button aria-pressed={neighbors} onClick={() => change({ ...view, neighbors: true })}>Direct imports</button>
             </>}
             {verified && <button aria-pressed={attention} onClick={() => setAttention(!attention)}>Only what needs attention</button>}
             <button aria-pressed={labels} onClick={() => setLabels(!labels)}>Labels</button>
           </> : mode === "Skyline" && <>
-            <button aria-pressed={!city} onClick={() => setCity(false)}>Overview</button>
-            <button aria-pressed={city} onClick={() => setCity(true)}>3D district</button>
+            <button aria-pressed={!city} onClick={() => change({ ...view, city: false })}>Overview</button>
+            <button aria-pressed={city} onClick={() => change({ ...view, city: true })}>3D district</button>
           </>}
           {!currents && <label>{metricLabel} <select aria-label={metricLabel} value={mode === "Fingerprint" && layer ? layer : height} onChange={event => {
             const next = metrics.find(metric => metric === event.currentTarget.value);
-            if (file) select(file);
-            if (next) {
-              setHeight(next);
-              if (mode === "Fingerprint") setLayer(null);
-            }
+            if (next) change({ ...view, height: next, layer: mode === "Fingerprint" ? null : view.layer });
           }}>
             {mode === "Fingerprint" && layer && <option disabled>{layer}</option>}
             {metrics.map(metric => <option key={metric} disabled={!available.has(metric)}>{metric}</option>)}
@@ -200,7 +213,7 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
           {spatial ? <button onClick={() => setReset(reset + 1)}>Reset view</button> : !currents && <>
             {mode === "Fingerprint" && <button aria-pressed={labels} onClick={() => setLabels(!labels)}>Labels</button>}
             {layers.filter(name => name === "Coupling" ? coupling : name === "API surface" ? surface : verified)
-              .map(name => <button key={name} aria-pressed={layer === name} onClick={() => setLayer(name)}>{name}</button>)}
+              .map(name => <button key={name} aria-pressed={layer === name} onClick={() => change({ ...view, layer: name })}>{name}</button>)}
           </>}
         </header>}
         {!focus ? <p>No modules in this snapshot. Return to Explore and scan the source files.</p> :
@@ -276,7 +289,7 @@ function Scene({ data, mode, selectedId, explore, openStrata }: Navigation & { d
           {flows && <section>
             <h3>Module focus · {count(focus.files.length, "module")}</h3>
             {focus.files.map(m => <button key={m.id} aria-label={m.path} aria-pressed={file === m}
-              onClick={() => { select(m); setModuleFocus(true); }}>{pathText(m.path)}</button>)}
+              onClick={() => change({ ...view, selected: m.id, center: undefined, moduleFocus: true })}>{pathText(m.path)}</button>)}
           </section>}
         </> : <>
           <h2>{focus.label}</h2>

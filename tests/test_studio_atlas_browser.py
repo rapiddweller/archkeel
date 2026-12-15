@@ -361,6 +361,17 @@ def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> Non
                 assert inbound.is_visible()
                 panel.get_by_text("Center on selected module").click()
                 assert panel.get_by_text("Inbound · 0").is_visible()
+                page.go_back()
+                inbound.wait_for()
+                assert panel.locator("code").inner_text() == "io/read.py"
+                page.go_back()
+                playwright.expect(panel.locator("code")).to_have_text("io/write.py")
+                page.go_back()
+                page.get_by_text("3D district", exact=True).wait_for()
+                assert height.input_value() == "Local dependencies"
+                page.evaluate("history.go(3)")
+                panel.get_by_text("Inbound · 0").wait_for()
+                assert panel.locator("code").inner_text() == "io/read.py"
                 panel.locator("section").filter(has_text="Outbound · 1").get_by_role(
                     "button", name="io/write.py"
                 ).click()

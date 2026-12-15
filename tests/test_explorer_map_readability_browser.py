@@ -180,6 +180,11 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m99.py')")
         page.evaluate("""document.querySelector('[title="api/m6.py"]').click()""")
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
+        page.evaluate("history.back()")
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m99.py')")
+        page.evaluate("history.forward()")
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
+        assert page.evaluate(requests) == ["hierarchy", "components", "components"]
         page.wait("document.querySelectorAll('.react-flow__edge').length === 1")
         assert page.evaluate(endpoints) == [
             ['module@["service","service.m6"]', 'module@["service","service.m7"]']
@@ -194,6 +199,12 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         page.wait(f"!!{folder}")
         page.evaluate(f"{folder}.focus()")
         page.press("Enter")
+        page.wait("document.querySelector('#scope-breadcrumbs button') !== null")
+        page.evaluate("history.back()")
+        page.wait(f"!!{folder}")
+        page.evaluate("history.back()")
+        page.wait("document.querySelectorAll('.ak-card-stack li').length === 205")
+        page.evaluate("history.go(2)")
         page.wait("document.querySelector('#scope-breadcrumbs button') !== null")
         page.evaluate("document.querySelector('#scope-breadcrumbs button').click()")
         page.wait(f"{overview}?.innerText.includes('205 indexed modules')")

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector, InterfaceAccesses, useOperationEvidence, RelationshipReview, sourceForLeaf } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
-import { Atlas } from "../atlas/Atlas.js";
+import { Atlas, type AtlasView } from "../atlas/Atlas.js";
 import { fetchArtifact, rescanViews, type ScanProgress } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
@@ -26,7 +26,7 @@ import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import {
-  collectDeclaredLayoutPositions, loadPersistedContext, loadTheme, projectStorageKey, savePersistedContext, saveTheme, useWorkspace,
+  collectDeclaredLayoutPositions, loadPersistedContext, loadTheme, projectStorageKey, savePersistedContext, saveTheme, useExploreHistory, useWorkspace,
 } from "../workspace/workspace.js";
 type ArtifactRequest =
   | { status: "loading"; retry?: boolean }
@@ -147,7 +147,6 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const [showTree, setShowTree] = useState(() => !compact && !!initialPrefs.showTree);
   const [showInspector, setShowInspector] = useState(() => !compact && !!initialPrefs.showInspector);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [atlas, setAtlas] = useState(false);
   const [detail, setDetail] = useState<{
     provider: string; component?: string; definition?: string; access?: InterfaceAccessScope;
   } | null>(null);
@@ -200,6 +199,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     [verification, workspace.verification.rows],
   );
   const { mode, response, scope, status, error, facet, selection, edge, bundle, design } = workspace;
+  const { atlas, setAtlas, presentation } = useExploreHistory<AtlasView>(workspace, !storyActive && !rescanning);
   const target = mode === "design";
   const kind = kindLabel[artifact.kind];
   const coverage = response?.coverage;
@@ -227,7 +227,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   function showChanges() { onTab("changes"); setShowInspector(true); setShowTree(false); }
   function inspectModule(id: string, close?: () => void) {
     return <InspectModule key={id} id={id} workspace={workspace} onInspect={() => {
-      close?.(); setAtlas(false); showDetail(null);
+      close?.(); setAtlas(null); showDetail(null);
     }} />;
   }
   function showChange(id: string) {
@@ -371,7 +371,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     </header>
     <RevisionNotice draft={contractDraft} reload={onReloadContract} />
     <main className="studio-main" hidden={storyActive}>
-      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} close={() => setAtlas(false)}
+      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} view={atlas} change={setAtlas} close={() => setAtlas(null)}
         selectedId={selection?.id} explore={inspectModule} /> : <>
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
@@ -380,7 +380,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         {target ? null : <>
           <ExploreControls inspectModule={inspectModule} onSurface={item => { workspace.select(item); showDetail(null); }}
             onInspect={inspect} onVerify={trigger => openVerification("", trigger)}
-            onScenarios={() => story.openLibrary(selection?.id ?? null)} workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas(true)}
+            onScenarios={() => story.openLibrary(selection?.id ?? null)} workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas({})}
             onMap={() => { setDetail(null); setShowInspector(Boolean(selection)); }}
             onInterfaces={provider => { setDetail({ provider }); onTab("inspector"); setShowInspector(!compact); }} />
           {response && <Search snapshot={response.snapshot} key={`${response.snapshot}:${response.parent}`} parent={response.scope_truncated ? response.parent : undefined}
@@ -434,7 +434,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onAutoArrange: resetLayout, onResetLayout: resetLayout,
             }} />
             : response ? ((facet === "structure" ? sourceForLeaf(response, dependency && (() => workspace.setFacet(dependency.id))) : null) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
-              artifact={artifact.kind} levels={workspace.levels} facet={facet} selectedId={selection?.id ?? null}
+              artifact={artifact.kind} presentation={presentation} levels={workspace.levels} facet={facet} selectedId={selection?.id ?? null}
               edge={edge} bundle={bundle} matchesBundle={workspace.matchesBundle}
               neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={selectEntity}
               onSelect={item => { setDetail(null); workspace.select(item); onTab("inspector"); setShowInspector(Boolean(item)); }}

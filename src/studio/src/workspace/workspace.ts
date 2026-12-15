@@ -11,6 +11,7 @@ import {
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
 export { loadTheme, saveTheme } from "./context-persistence.js";
+export { useExploreHistory } from "./map-scope.js";
 export { componentKeyOf } from "./relationship-context.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
@@ -331,6 +332,14 @@ export function useWorkspace({
     reconciliationNotice,
     dismissReconciliationNotice() { setReconciliationNotice(null); },
     facet: activeFacet, relationships, levels,
+    restoreExplore(chain, item, facet) {
+      const owner = chain.at(-1);
+      if (!owner || mode !== "explore") return;
+      setChoice({ parent: owner.id, facet, files: false });
+      setState(previous => previous.status === "ready" && previous.target.id === owner.id
+        ? choose(previous, item)
+        : beginScope(previous, owner, undefined, item, false, chain));
+    },
     open(item) {
       if (mode === "design" && activeTree) {
         if (item.id === activeTree.root.id) setState(state => beginScope(state, item, "system"));
