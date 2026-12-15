@@ -2261,7 +2261,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054).",
+      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061).",
       "decided_by": "architect",
       "through": [
         "ownership.claims",
@@ -2448,7 +2448,9 @@
         },
         {
           "type": "PublicItem",
-          "members": []
+          "members": [
+            "console_scripts"
+          ]
         },
         {
           "type": "ReachEvidence",

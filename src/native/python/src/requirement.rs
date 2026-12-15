@@ -220,14 +220,20 @@ pub struct Script {
 /// `pyproject.toml` declares none. A file or a script value that cannot be read is an error:
 /// the list is then unknown, not empty.
 pub fn scripts(root: &str, manifest: &str) -> Result<Vec<Script>, String> {
-    let mut snapshot = Snapshot::new(root);
+    snapshot_scripts(&mut Snapshot::new(root), manifest)
+}
+
+pub(crate) fn snapshot_scripts(
+    snapshot: &mut Snapshot,
+    manifest: &str,
+) -> Result<Vec<Script>, String> {
     if manifest.ends_with("setup.py") {
         return Err("dynamic setup.py entry points are not evaluated".into());
     }
     if !snapshot.is_file(manifest) {
         return Ok(Vec::new());
     }
-    let table = pyproject(&mut snapshot, manifest).ok_or("cannot be read")?;
+    let table = pyproject(snapshot, manifest).ok_or("cannot be read")?;
     let project = match table.get("project") {
         None => return Ok(Vec::new()),
         Some(value) => value.as_table().ok_or("project is not a table")?,

@@ -135,6 +135,8 @@ facts_data! {
         [wire never] is_test: Option<bool>,
         /// The last line of the complete callable, when it differs from its declaration evidence.
         [wire never] body_end_line: Option<i64>,
+        /// Console commands bound to this definition in the live collection (AD-4061).
+        [live never] console_scripts: Vec<crate::data::entry_points::EntryEvidence>,
         /// The kind of the method.
         [read skip] method_kind: Option<MethodKind>,
         /// The modifiers as written.
@@ -362,6 +364,7 @@ impl CallableData {
             lexical_parent_id: header.lexical_parent_id,
             is_test: None,
             body_end_line: None,
+            console_scripts: Vec::new(),
             method_kind,
             modifiers: None,
             module: header.module,

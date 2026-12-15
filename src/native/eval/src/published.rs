@@ -120,6 +120,9 @@ pub(crate) fn judge<'m>(
         .collect();
     let mut result = PublicUse::default();
     for item in items.iter().filter(|item| selects(model, rule, item)) {
+        if !item.console_scripts.is_empty() {
+            continue;
+        }
         // Scope profile-specific signature and written-site uncertainty to the item's own profile
         // so Rust written-site gaps or signature-type requirements do not hold Python items.
         let signatures = model

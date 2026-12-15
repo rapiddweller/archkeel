@@ -31,6 +31,7 @@ pub(crate) mod bound_kind;
 mod call_count;
 mod call_navigation;
 mod class_writes;
+mod console;
 mod constructs;
 mod declared;
 mod effects;
@@ -226,19 +227,16 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(String::as_str)
         .collect();
     let unread_all = binders::unread_all(modules, &binders);
-    #[cfg(test)]
-    let mut opaque_surface = unread_all.clone();
-    #[cfg(test)]
-    opaque_surface.extend(written.iter().cloned());
-    let mut files: Vec<FileFact> = modules
-        .iter()
-        .zip(&binders)
-        .zip(&aliases)
-        .map(|((module, binders), aliases)| {
-            let stable = stable::bindings(module, binders, aliases, minor);
-            stable::file_fact(module, binders, stable, &mut evidence)
-        })
-        .collect();
+    let manifest = (read && !uncertain).then_some(prepared.manifest.as_str());
+    let mut scripts = console::Bindings::read(&mut snapshot, manifest);
+    let mut files = Vec::with_capacity(modules.len());
+    for ((module, names), imports) in modules.iter().zip(&binders).zip(&aliases) {
+        let stable = stable::bindings(module, names, imports, minor);
+        if !written.contains(&module.name) {
+            scripts.bind(module, &stable);
+        }
+        files.push(stable::file_fact(module, names, stable, &mut evidence));
+    }
     snapshot.measure_files(&mut files);
     let mut unknowns = parsed.gaps;
     if exclude {
@@ -258,7 +256,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let files_read = (input, &written);
     let targets = &resolved.targets;
     let (plain, proof) = annotations(minor, targets, coverage, &imports, sets, files_read);
-    let symbols = declarations(
+    let mut symbols = declarations(
         input,
         plain,
         &imports,
@@ -267,6 +265,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (&writes, lazy_314, request.resolver.code_index),
         &mut evidence,
     );
+    scripts.attach(&mut symbols.records);
     let mut sites = resolved.gaps;
     let mut covered = HashMap::<_, Vec<_>>::new();
     let mut hashes = statement::Hashes::default();
@@ -418,7 +417,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         coverage,
         evidence: evidence.into_values().collect(),
         #[cfg(test)]
-        opaque_surface,
+        opaque_surface: unread_all.union(&written).cloned().collect(),
         unread_all,
         sole_binders,
         ambiguous,
@@ -432,6 +431,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
             .filter(|input| {
                 selected.contains(input.path.as_str())
                     || inspected_outside.contains(input.path.as_str())
+                    || input.path == prepared.manifest
             })
             .collect(),
         symbols: symbols.records,
