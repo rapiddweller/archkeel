@@ -65,7 +65,7 @@ Open **Explore → Review → Hotspots**. Start with one measure.
 | Findings | Files by published findings. Each finding counts once per affected file. Counts across files can overlap. | `findings` |
 | Coupling | Modules by distinct import targets. ≥ marks a lower bound. | `coupling` |
 | API surface | Components by declared interface count. Check callers before narrowing the API. | `surface` |
-| Dependencies | Directed pairs by cross-component imports. The Matrix shows internal imports in grey. | `dependencies` |
+| Dependencies | Directed pairs by cross-component imports. The Matrix shows internal imports in grey. G marks a declared grant even without an import count. | `dependencies` |
 
 The last three measures guide inspection. Only Eval decides violations. Discovery
 starts with Coupling. Missing measurements and findings without a location

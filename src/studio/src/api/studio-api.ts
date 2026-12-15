@@ -72,6 +72,7 @@ export interface AtlasModule {
 export interface AtlasData {
   line_limit: number;
   hidden_test_paths: number;
+  grants?: [string, string][];
   components: AtlasComponent[];
   modules: AtlasModule[];
   module_imports?: { source: string; target: string; count: number }[] | null;
@@ -105,6 +106,7 @@ function isAtlas(data: unknown, snapshot: string): data is AtlasData {
     [data.module_imports, data.overview_imports].every(rows => rows == null || (Array.isArray(rows) &&
       rows.every(r => isRecord(r) && typeof r.source === "string" &&
         typeof r.target === "string" && isCount(r.count) && r.count > 0))) &&
+    (data.grants === undefined || (Array.isArray(data.grants) && data.grants.every(g => isStringList(g) && g.length === 2))) &&
     Array.isArray(data.currents) && data.currents.every(r => isRecord(r) &&
       typeof r.source === "string" && typeof r.target === "string" && isCount(r.count) &&
       isCount(r.covered) && isCount(r.undecided));
@@ -114,7 +116,7 @@ export async function fetchAtlas(snapshot: string, hideTests = false): Promise<A
   const data = await request("atlas", { hide_tests: hideTests ? 1 : undefined });
   if (!isAtlas(data, snapshot)) throw new Error("Atlas cannot read this snapshot. Refresh Studio.");
   const ids = new Set(data.components.map(c => c.id));
-  if (data.currents.some(r => !ids.has(r.source) || !ids.has(r.target) || !r.count)) {
+  if (data.grants?.some(g => g.some(id => !ids.has(id))) || data.currents.some(r => !ids.has(r.source) || !ids.has(r.target) || !r.count)) {
     throw new Error("Invalid Atlas route.");
   }
   if (data.overview_imports) {

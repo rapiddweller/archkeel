@@ -65,6 +65,7 @@ export function EngineeringReview(props: ReviewProps) {
             onActivateFinding={input => { close(); onInspect(input); }} />
         </section>}
         {tab === "Dependencies" && <DependencyMatrix workspace={workspace}
+          onInterfaces={provider => { close(); props.onInterfaces(provider); }}
           onPair={(consumer, provider) => { close(); onInspect({ consumer, provider }); }} />}
         <div className="review-question-host" hidden={tab !== "Questions"}><Guide visible={tab === "Questions"} {...props} snapshot={snapshot}
           onInspect={input => { close(); onInspect(input); }}

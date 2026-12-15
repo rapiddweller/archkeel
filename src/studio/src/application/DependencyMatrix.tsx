@@ -27,6 +27,7 @@ export function FindingPath({ finding }: { finding: VerificationFinding }) {
 type MatrixProps = {
   workspace: Workspace;
   onPair(consumer: string, provider: string): void;
+  onInterfaces(provider: string): void;
 };
 
 export function DependencyMatrix(props: MatrixProps) {
@@ -75,7 +76,7 @@ function componentId(item: AtlasComponent) {
   return componentKeyOf({ id: item.id, name: item.label, kind: "component" });
 }
 
-function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) {
+function Matrix({ workspace, onPair, onInterfaces, data }: MatrixProps & { data: AtlasData }) {
   const violations = useContext(ViolationContext);
   type Preview = { row: string; column: string; label: string };
   const [focused, setFocused] = useState<Preview>();
@@ -87,7 +88,8 @@ function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) 
   const verified = data.total_violations !== null;
   const current = bound && summary?.kind === "current";
   // Keep the scale fixed when a filter or page hides the largest cross-component import.
-  const { routes, order, peak } = useMemo(() => {
+  const { routes, grants, order, peak } = useMemo(() => {
+    const grants = new Set(data.grants?.map(([from, to]) => `${from}\0${to}`));
     let peak = 0;
     const routes = new Map<string, Route>();
     const volume = new Map<string, number>();
@@ -99,17 +101,19 @@ function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) 
       }
     }
     const order = [...data.components].sort((a, b) => (volume.get(b.id) ?? 0) - (volume.get(a.id) ?? 0));
-    return { routes, order, peak };
+    return { routes, grants, order, peak };
   }, [data]);
   const consumers = useAxis(order, "Consumers");
   const providers = useAxis(order, "Providers");
+  const declared = new Set(workspace.design.providers.map(provider => provider.item.id));
   const paths = bound ? rows.findings.filter(row => row.path?.length) : [];
 
   function cell(from: AtlasComponent, to: AtlasComponent) {
     const key = `${from.id}\0${to.id}`;
     const route = routes.get(key);
     const finding = current && violations.has(key);
-    if (!route && !finding) return <td key={to.id} aria-label="No import count published" />;
+    const grant = grants.has(key);
+    if (!route && !finding && !grant) return <td key={to.id} aria-label="No import count published" />;
     const consumer = componentId(from);
     const provider = componentId(to);
     const internal = from.id === to.id;
@@ -117,7 +121,7 @@ function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) 
     const interfaces = to.declared_interfaces;
     const label = [
       `${consumer} → ${provider}`, route ? importCount(route.count) : "Import count unavailable",
-      internal && "internal", finding && "reported violation",
+      internal && "internal", grant && "declared grant", finding && "reported violation",
       verified && route && `Access sites · ${route.covered} covered · ${route.undecided} undecided`,
       interfaces && `Provider interfaces declared: ${interfaces.lower_bound ? "≥" : ""}${interfaces.count}`,
     ].filter(Boolean).join(" · ");
@@ -130,6 +134,7 @@ function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) 
         onPointerEnter={() => setHovered(preview)} onPointerLeave={() => setHovered(undefined)}
         disabled={!consumer || !provider} onClick={() => consumer && provider && onPair(consumer, provider)}>
         {route?.count ?? "—"}
+        {grant && <span className="matrix-flag grant">G</span>}
         {finding && <span className="matrix-flag">!</span>}
         {uncertain && <span className="matrix-flag pending">?</span>}
       </button>
@@ -148,18 +153,22 @@ function Matrix({ workspace, onPair, data }: MatrixProps & { data: AtlasData }) 
           : "No cross-component counts published"}
       </span>
       <span className="matrix-internal">Internal</span>
+      <span>G · Declared grant</span>
       {verified ? <span><span className="matrix-flag pending">?</span>Undecided access</span> : <span>Access decisions unavailable</span>}
       {current && <span><span className="matrix-flag">!</span>Linked finding</span>}
       {verified && !current && <span>Current finding overlay unavailable</span>}
       {data.partial_scope && <b>Partial scope</b>}
       {data.capped_evidence && <b>Evidence capped</b>}
     </div>
-    <div className="matrix-detail">{hint?.label ?? "Select an import count to inspect the pair’s grants, access sites and evidence."}</div>
+    <div className="matrix-detail">{hint?.label ?? "Select a pair to inspect grants, access sites and evidence. A grant alone does not prove use."}</div>
     {consumers.items.length && providers.items.length ? <div className="matrix-grid">
       <table aria-label="Imports from row consumer to column provider">
         <thead><tr><th>Consumer ↓<br />Provider →</th>
           {providers.items.map(item => <th key={item.id} scope="col" title={componentId(item) ?? item.label}
-            data-highlight={hint?.column === item.id}><span>{componentId(item)}</span></th>)}
+            data-highlight={hint?.column === item.id}><span>{bound && declared.has(item.id)
+              ? <button type="button" aria-label={`Inspect interfaces of ${componentId(item)}`}
+                  onClick={() => onInterfaces(item.id)}>{componentId(item)}</button>
+              : componentId(item)}</span></th>)}
         </tr></thead>
         <tbody>{consumers.items.map(from => <tr key={from.id}>
           <th scope="row" title={componentId(from) ?? from.label} data-highlight={hint?.row === from.id}>

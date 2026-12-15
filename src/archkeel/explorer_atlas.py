@@ -82,6 +82,7 @@ class AtlasReply(_AtlasData):
     total_window_violations: int | None
     module_imports: list[_ModuleImport] | None
     overview_imports: list[_ModuleImport] | None
+    grants: list[tuple[str, str]]
 
 
 def _overview_imports(
@@ -182,6 +183,16 @@ class AtlasProjection:
             hidden_test_paths=0,
             module_imports=None if self.data["components"] else _module_imports(db),
             overview_imports=None,
+            grants=[
+                (src, dst)
+                for src, dst in db.execute(
+                    """SELECT DISTINCT r.source,r.target FROM relation r
+                   JOIN element s ON s.id=r.source JOIN element t ON t.id=r.target
+                   WHERE r.kind=? AND s.kind='component' AND t.kind='component'
+                   ORDER BY r.source,r.target""",
+                    (RelationKind.REQUIRES,),
+                )
+            ],
             total_violations=totals[0] if totals else None,
             total_gaps=totals[1] if totals else None,
             total_window_violations=self.windows if totals else None,

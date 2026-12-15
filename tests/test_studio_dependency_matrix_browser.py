@@ -13,6 +13,27 @@ from test_explorer_verdict import broken as broken
 
 
 @pytest.mark.usefixtures("studio_assets")
+def test_matrix_opens_a_declared_pair_without_an_import_count(tmp_path: Path) -> None:
+    data = topology(["Client", "Service"], 1, part=False)
+    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
+        cell = "document.querySelector('.matrix-cell')"
+        page.wait(f"{cell} !== null", timeout=5)
+        label = page.evaluate(f"{cell}.getAttribute('aria-label')")
+        assert "service-0 → client-0" in label
+        assert "declared grant" in label and "Import count unavailable" in label
+        assert "covered" not in label
+        page.evaluate(f"{cell}.click()")
+        page.wait(
+            "!!document.querySelector('.inspector-review-endpoints"
+            "[data-consumer=service-0][data-provider=client-0]')",
+            timeout=10,
+        )
+
+
+@pytest.mark.usefixtures("studio_assets")
 def test_matrix_keeps_direction_units_and_incomplete_scope(tmp_path: Path) -> None:
     with studio(tmp_path, atlas_snapshot(tmp_path)) as (page, url):
         open_studio(page, url)

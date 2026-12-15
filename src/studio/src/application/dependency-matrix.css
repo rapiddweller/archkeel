@@ -53,6 +53,7 @@
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--fail);
 }
+.matrix-flag.grant {color:var(--studio-text);background:var(--studio-sub);box-shadow:none}
 .matrix-flag.pending {
   color: var(--unknown-text);
   background: var(--unknown-subtle);
@@ -89,6 +90,7 @@
   color: var(--studio-text);
 }
 .matrix-grid thead th { top: 0; vertical-align: bottom; padding: 7px 0; }
+.matrix-grid th button {writing-mode:inherit;font:inherit;color:var(--studio-accent);padding:3px}
 .matrix-grid th[scope="col"] span {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
