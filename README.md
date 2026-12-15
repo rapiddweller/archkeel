@@ -4,12 +4,7 @@
 ArchKeel checks source code against your architecture contract. It shows which line crosses a boundary
 and where the evidence stops. It never claims more than it can prove.
 
-<img src="docs/assets/studio-architecture.png" alt="The ArchKeel Vessel groups 844 modules on four decks: Studio and shell, collectors, evaluation, and facts and storage. White outlines mark declared doors, amber lights mark runtime windows, and crimson arcs show dependency violations." width="100%">
-
-*The ArchKeel Vessel is a concept illustration based on a SQLite snapshot of ArchKeel itself:
-844 modules, 34 components and 5,112 import links. The decks group modules by role.
-Doors show dependencies the contract allows. Amber lights mark runtime windows.
-Crimson arcs highlight dependencies that break the contract.*
+<img src="docs/assets/archkeel-vessel.webp" alt="A cutaway of a container ship shows orange dependency paths connecting containers on deck to software modules inside the hull." width="100%">
 
 [Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
 
