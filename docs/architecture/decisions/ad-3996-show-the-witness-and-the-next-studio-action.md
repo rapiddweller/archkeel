@@ -6,7 +6,7 @@ location only for findings without a path. A path without sites has no location.
 change the data for other clients.
 
 A TypeScript or Dart project can use discovery before it has a contract.
-Explain the manual scan configuration when draft creation stops. Do not
+Offer Discovery when draft creation stops. A configuration can narrow its scope. Do not
 infer a contract from imports. If the requested Studio address is in use,
 use the OS error number to suggest another port. Do not parse localized
 messages or change the requested port.

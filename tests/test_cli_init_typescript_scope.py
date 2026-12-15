@@ -47,3 +47,28 @@ def test_discovery_uses_compiler_roots_inherited_from_a_package(
         "shared/api.ts",
         "src/api.ts",
     }
+
+
+def test_oversized_runtime_keeps_the_import_gap_and_a_proven_violation(
+    tmp_path: Path, release_core: Path
+) -> None:
+    for name, local, expected in [
+        ("external", "", "UNKNOWN"),
+        ("both", 'import "../b/b.js";', "FAIL"),
+    ]:
+        result = _validate(
+            tmp_path / name,
+            release_core,
+            {
+                "tsconfig.json": '{"compilerOptions":{"module":"Node16"},"include":["src"]}',
+                "src/a/a.ts": f'import {{ x }} from "pkg"; export const y = x; {local}',
+                "node_modules/pkg/package.json": '{"types":"index.d.ts","main":"index.js"}',
+                "node_modules/pkg/index.d.ts": "export declare const x: number;",
+                "node_modules/pkg/index.js": " " * (4 * 1024 * 1024 + 1),
+            },
+        )
+        frame = result["frame"]
+        assert frame["rules"]["REQUIRES"][1] == expected, frame["rules"]
+        gap = next(g for g in frame["collection_gaps"] if "size limit" in g["reason"])
+        assert "node_modules/pkg/index.js" in gap["reason"]
+        assert frame["locations"][gap["evidence"][0]]["path"] == "src/a/a.ts"

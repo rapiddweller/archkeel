@@ -320,8 +320,7 @@ pub(crate) fn gather<D: DeserializeOwned>(
     for gap in scan.gaps {
         positioned(gap, namespace, &sources, &mut plan)?;
     }
-    paths.code.extend(scan.installed_sources);
-    unselected(paths.code, &mut plan);
+    unselected(&paths.code, &scan.installed_sources, &mut plan);
     for reason in &snapshot.problems {
         plan.problem(reason);
     }
@@ -381,8 +380,14 @@ pub(crate) fn gather<D: DeserializeOwned>(
     })
 }
 
-fn unselected(code: BTreeSet<String>, plan: &mut Plan) {
-    for path in code {
+fn unselected(code: &BTreeSet<String>, installed: &BTreeSet<String>, plan: &mut Plan) {
+    for path in code.union(installed) {
+        if installed.contains(path) {
+            plan.problem(&format!(
+                "Installed TypeScript input under the scan roots is outside project modules: {path}"
+            ));
+            continue;
+        }
         let kind = match path.rsplit_once('.').map(|(_, suffix)| suffix) {
             Some("vue") => Some("Vue single-file components"),
             Some("svelte") => Some("Svelte components"),

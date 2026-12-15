@@ -166,7 +166,7 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
     if layout.language not in {"rust", "python"}:
         raise NothingToDraft(
             f"init cannot draft this {layout.language} layout. "
-            "For TypeScript or Dart, write archkeel.toml and run `archkeel studio --discovery`. "
+            "For TypeScript or Dart, run `archkeel studio --discovery` without drafting. "
             f"Guide: {DOCUMENT}"
         )
     if layout.language == "rust" and (

@@ -65,3 +65,39 @@ fn aggregate_input_refused_before_parsing() {
         .unwrap();
     assert!(error.to_string().contains("scan input exceeds"), "{error}");
 }
+
+#[test]
+fn oversized_installed_runtime_retains_the_import_and_its_gap() {
+    let tree = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"module":"Node16"},"include":["src"]}"#,
+        ),
+        (
+            "src/app.ts",
+            "import { x } from 'pkg'; export const value = x;",
+        ),
+        (
+            "node_modules/pkg/package.json",
+            r#"{"types":"index.d.ts","main":"index.js"}"#,
+        ),
+        (
+            "node_modules/pkg/index.d.ts",
+            "export declare const x: number;",
+        ),
+        ("node_modules/pkg/index.js", ""),
+    ]);
+    std::fs::File::create(tree.root.join("node_modules/pkg/index.js"))
+        .unwrap()
+        .set_len(archkeel_snapshot::MAX_FILE_BYTES + 1)
+        .unwrap();
+    let mut request = Request::new(tree.path());
+    request.mode = Mode::Verification;
+    let scan = work::bounded(|| inspect(request)).unwrap().unwrap().scan;
+    assert_eq!(scan.files[0].path, "src/app.ts");
+    assert!(!scan.files[0].imports.is_empty());
+    assert!(
+        scan.gaps.iter().any(|gap| gap.reason.contains("size limit")
+            && gap.reason.contains("node_modules/pkg/index.js"))
+    );
+}

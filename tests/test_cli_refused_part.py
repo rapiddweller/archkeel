@@ -194,6 +194,11 @@ def test_a_repository_without_a_commit_has_a_fix_that_says_what_to_do() -> None:
     ("message", "start"),
     [
         ("config: cannot read archkeel.toml", "create archkeel.toml"),
+        (
+            "config: cannot read archkeel.toml: no deterministic single-language project found",
+            "select",
+        ),
+        ("config: ambiguous project layout (rust, python)", "select"),
         ("config: scan TypeScript config is not a file: tsconfig.json", "create that file"),
         ("config: scan contract is not a file: c.json", "create that file"),
         ("config: scan root is not a directory or file: lib", "create that folder"),
