@@ -151,10 +151,9 @@ export function discoveryLayout(page: MapPage, lines: readonly EdgeBundle[], nar
         (lines.length ? ` · ${sample.length} of ${links.length} local lines` : ""),
     });
     const { graph } = buildLayoutGraph({ parent: id, items: cards, groups: [], stubs: [] }, sample, new Set(), narrow);
-    graph.layoutOptions = { ...graph.layoutOptions, "elk.direction": narrow ? "DOWN" : "RIGHT",
+    return { ...graph, layoutOptions: { ...graph.layoutOptions, "elk.direction": narrow ? "DOWN" : "RIGHT",
       "elk.padding": "[top=66,left=16,bottom=16,right=16]",
-      "elk.spacing.nodeNode": "18", "elk.layered.spacing.nodeNodeBetweenLayers": "72" };
-    return graph;
+      "elk.spacing.nodeNode": "18", "elk.layered.spacing.nodeNodeBetweenLayers": "72" } };
   });
   const graph: ElkNode = { id: page.parent, children,
     layoutOptions: { "elk.algorithm": "box", "elk.aspectRatio": narrow ? "0.1" : "2.2" } };

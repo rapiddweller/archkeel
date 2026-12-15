@@ -45,6 +45,6 @@
   .atlas { overflow: auto; }
   .atlas-body { flex-direction: column; flex: none; }
   .atlas-stage { min-height: 65vh; }
-  .atlas-stage:has(svg[aria-label="Local module imports"]) { min-height: 42rem; }
+  .atlas-flows { min-height: 42rem; }
   .atlas aside { width: 100%; border-left: none; }
 }

@@ -1,50 +1,37 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AtlasData, AtlasModule } from "../api/studio-api.js";
 import { pick, type Group } from "./chart.js";
 
 type Link = { file: AtlasModule; count: number };
+type Flow = { file: AtlasModule; incoming: Link[]; outgoing: Link[] };
 
-function moduleFlows(data: AtlasData) {
-  const nodes = new Map(data.modules.map(file => [file.id, {
-    file, incoming: new Array<Link>(), outgoing: new Array<Link>(), sites: 0, internal: 0,
-  }]));
+export function moduleFlows(data: AtlasData) {
+  const nodes = new Map<string, Flow>(data.modules.map(file => [file.id, { file, incoming: [], outgoing: [] }]));
+  const internal = new Map<string, number>();
   for (const { source, target, count } of data.module_imports ?? []) {
     const from = nodes.get(source), to = nodes.get(target);
     if (!from || !to) throw new Error("Missing module import endpoint");
-    from.sites += count;
     if (from === to) {
-      from.internal += count;
+      internal.set(source, count);
       continue;
     }
     from.outgoing.push({ file: to.file, count });
     to.incoming.push({ file: from.file, count });
-    to.sites += count;
   }
-  const ranked = [...nodes.values()].filter(node => node.sites).sort((a, b) => b.sites - a.sites);
-  for (const node of ranked) {
-    node.incoming.sort((a, b) => b.count - a.count);
-    node.outgoing.sort((a, b) => b.count - a.count);
+  const connected = [...nodes.values()].filter(({ file, incoming, outgoing }) =>
+    incoming.length || outgoing.length || internal.has(file.id));
+  for (const { incoming, outgoing } of connected) {
+    incoming.sort((a, b) => b.count - a.count);
+    outgoing.sort((a, b) => b.count - a.count);
   }
-  const internal = ranked.filter(node => node.internal).length;
-  return { nodes, ranked, internal };
+  connected.sort((a, b) => a.file.path.localeCompare(b.file.path));
+  return { nodes, connected, internal };
 }
 
-export function ModuleCurrents({ data, selected, select, children }: {
-  data: AtlasData; selected?: AtlasModule; select(file: AtlasModule): void; children: ReactNode;
+export function ModuleCurrents({ node, within, compact, select }: {
+  node: Flow; within: number; compact: boolean; select(file: AtlasModule): void;
 }) {
-  const { nodes, ranked, internal } = useMemo(() => moduleFlows(data), [data]);
-  const node = selected ? nodes.get(selected.id) : ranked[0];
-  const [query, search] = useState("");
-  const [compact, setCompact] = useState(() => matchMedia("(max-width: 760px)").matches);
-  useEffect(() => {
-    const media = matchMedia("(max-width: 760px)");
-    const resize = () => setCompact(media.matches);
-    media.addEventListener("change", resize);
-    return () => media.removeEventListener("change", resize);
-  }, []);
-  if (!node) return <p role="alert">Cannot locate the selected module.</p>;
-  const term = query.trim().toLowerCase();
-  const matches = term ? ranked.filter(n => n.file.path.toLowerCase().includes(term)) : ranked;
+  const total = (links: Link[]) => links.reduce((sum, link) => sum + link.count, 0);
+  const sites = total(node.incoming) + total(node.outgoing) + within;
   const peak = Math.max(node.incoming[0]?.count ?? 0, node.outgoing[0]?.count ?? 0, 1);
   const label = (path: string, width: number) => {
     const name = path.split("/").slice(-2).join("/");
@@ -73,54 +60,20 @@ export function ModuleCurrents({ data, selected, select, children }: {
       })}
     </g>;
   }
-  return <>
-    <div className="atlas-summary" role="status">
-      <span>{ranked.length} modules with local imports · {data.module_imports?.length} directed pairs</span>
-      {internal > 0 && <span>Includes {internal} within the same module</span>}
-      {data.partial_scope && <strong>Partial scope · results may be missing</strong>}
-      {data.capped_evidence && <strong>Evidence capped</strong>}
-    </div>
-    <div className="atlas-body">
-      <section className="atlas-stage">
-        <h2>Import Currents · {node.file.part ?? "Modules"}</h2>
-        <svg viewBox={compact ? "0 0 340 610" : "0 0 1020 610"} aria-label="Local module imports">
-          {side(node.incoming, true)}
-          {side(node.outgoing, false)}
-          <g transform={compact ? "translate(-340 0)" : undefined}>
-          <rect x={386} y={245} width={248} height={114} rx={12} fill="var(--studio-sub)" stroke="var(--accent)" />
-          <text x={510} y={282} textAnchor="middle">Selected module</text>
-          <text x={510} y={312} textAnchor="middle">{label(node.file.path, 25)}</text>
-          <text x={510} y={338} textAnchor="middle">{node.sites ? `${node.sites} import sites` : "No local links recorded"}</text>
-          </g>
-        </svg>
-        <footer>Read {compact ? "top to bottom" : "left to right"} · strongest links by import site count · select a neighbour to follow its imports</footer>
-      </section>
-      <aside key={node.file.id} aria-label="Atlas inspector">
-        <h3>Selected module</h3><code>{node.file.path}</code>
-        {children}
-        {node.internal > 0 && <p>Import sites within this module: {node.internal}</p>}
-        <section>
-          <label>Find a connected module <input type="search" value={query} onChange={event => search(event.currentTarget.value)} /></label>
-          <select aria-label="Connected module" value={matches.includes(node) ? node.file.id : ""}
-            onChange={event => {
-              const next = nodes.get(event.currentTarget.value);
-              if (next) select(next.file);
-            }}>
-            <option value="" disabled>{matches.length ? "Choose a module" : "No matching modules"}</option>
-            {matches.map(({ file }) => <option key={file.id} value={file.id}>
-              {file.part && !file.path.startsWith(file.part + "/") && `${file.part} · `}{file.path}
-            </option>)}
-          </select>
-        </section>
-        {[node.incoming, node.outgoing].map(links => <section key={links === node.incoming ? "in" : "out"}>
-          <h3>{links === node.incoming ? "Inbound" : "Outbound"} · {links.length}</h3>
-          {links.map(({ file, count }) => <button key={file.id} onClick={() => select(file)}>
-            <span>{file.path}</span><b>{count}</b>
-          </button>)}
-        </section>)}
-      </aside>
-    </div>
-  </>;
+  return <section className="atlas-stage atlas-flows">
+    <h2>Import Currents · {node.file.part ?? "Modules"}</h2>
+    <svg viewBox={compact ? "0 0 340 610" : "0 0 1020 610"} aria-label="Local module imports">
+      {side(node.incoming, true)}
+      {side(node.outgoing, false)}
+      <g transform={compact ? "translate(-340 0)" : undefined}>
+        <rect x={386} y={245} width={248} height={114} rx={12} fill="var(--studio-sub)" stroke="var(--accent)" />
+        <text x={510} y={282} textAnchor="middle">Selected module</text>
+        <text x={510} y={312} textAnchor="middle">{label(node.file.path, 25)}</text>
+        <text x={510} y={338} textAnchor="middle">{sites ? `${sites} import sites` : "No local links recorded"}</text>
+      </g>
+    </svg>
+    <footer>Read {compact ? "top to bottom" : "left to right"} · strongest links by import site count · select a neighbour to follow its imports</footer>
+  </section>;
 }
 
 export function ImportCurrents({ hubs, routes, focus, isolate, select }: {

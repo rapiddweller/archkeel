@@ -4,7 +4,7 @@ import { groupsFor, layers, metricText, towerScale, type Group, type Layer } fro
 import { CodeFingerprint } from "./CodeFingerprint.js";
 import { CodeSkyline } from "./CodeSkyline.js";
 import { CodeStrata } from "./CodeStrata.js";
-import { ImportCurrents, ModuleCurrents } from "./ImportCurrents.js";
+import { ImportCurrents, ModuleCurrents, moduleFlows } from "./ImportCurrents.js";
 import "./atlas.css";
 
 const modes = ["Currents", "Skyline", "Fingerprint", "Strata"] as const;
@@ -96,7 +96,7 @@ function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasDa
   useEffect(() => { inspector.current?.scrollTo(0, 0); }, [mode, selection]);
   const action = file && explore(file.id);
   if (currents && !data.currents.length && data.module_imports?.length) {
-    return <ModuleCurrents data={data} selected={file} select={select}>{action}</ModuleCurrents>;
+    return <ModuleScene data={data} selected={file} select={select}>{action}</ModuleScene>;
   }
   const missing = data.modules.filter(m => m.physical_lines === null).length;
   const noRoutes = !data.currents.length && !data.module_imports?.length;
@@ -231,6 +231,60 @@ function Scene({ data, mode, selectedId, explore }: Navigation & { data: AtlasDa
           </button>)}
         </>}
       </aside>}
+    </div>
+  </>;
+}
+
+function ModuleScene({ data, selected, select, children }: {
+  data: AtlasData; selected?: AtlasModule; select(file: AtlasModule): void; children: ReactNode;
+}) {
+  const { nodes, connected, internal } = useMemo(() => moduleFlows(data), [data]);
+  const node = selected ? nodes.get(selected.id) : connected[0];
+  const [query, search] = useState("");
+  const [compact, setCompact] = useState(() => matchMedia("(max-width: 760px)").matches);
+  useEffect(() => {
+    const media = matchMedia("(max-width: 760px)");
+    const resize = () => setCompact(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
+  if (!node) return <p role="alert">Cannot locate the selected module.</p>;
+  const term = query.trim().toLowerCase();
+  const matches = term ? connected.filter(n => n.file.path.toLowerCase().includes(term)) : connected;
+  const within = internal.get(node.file.id) ?? 0;
+  return <>
+    <div className="atlas-summary" role="status">
+      <span>{connected.length} modules with local imports · {data.module_imports?.length} directed pairs</span>
+      {internal.size > 0 && <span>Includes {internal.size} within the same module</span>}
+      {data.partial_scope && <strong>Partial scope · results may be missing</strong>}
+      {data.capped_evidence && <strong>Evidence capped</strong>}
+    </div>
+    <div className="atlas-body">
+      <ModuleCurrents node={node} within={within} compact={compact} select={select} />
+      <aside key={node.file.id} aria-label="Atlas inspector">
+        <h3>Selected module</h3><code>{pathText(node.file.path)}</code>
+        {children}
+        {within > 0 && <p>Import sites within this module: {within}</p>}
+        <section>
+          <label>Find a connected module <input type="search" value={query} onChange={event => search(event.currentTarget.value)} /></label>
+          <select aria-label="Connected module" value={matches.includes(node) ? node.file.id : ""}
+            onChange={event => {
+              const next = nodes.get(event.currentTarget.value);
+              if (next) select(next.file);
+            }}>
+            <option value="" disabled>{matches.length ? "Choose a module" : "No matching modules"}</option>
+            {matches.map(({ file }) => <option key={file.id} value={file.id}>
+              {file.part && !file.path.startsWith(file.part + "/") && `${file.part} · `}{file.path}
+            </option>)}
+          </select>
+        </section>
+        {[node.incoming, node.outgoing].map(links => <section key={links === node.incoming ? "in" : "out"}>
+          <h3>{links === node.incoming ? "Inbound" : "Outbound"} · {links.length}</h3>
+          {links.map(({ file, count }) => <button key={file.id} onClick={() => select(file)}>
+            <span>{pathText(file.path)}</span><b>{count}</b>
+          </button>)}
+        </section>)}
+      </aside>
     </div>
   </>;
 }
