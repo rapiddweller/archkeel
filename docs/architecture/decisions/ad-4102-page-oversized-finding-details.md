@@ -30,4 +30,4 @@ The user can open the complete JSON when needed.
 
 ## Checks
 
-`tests/test_finding_pages.py` checks list order, counts, detail reconstruction, cursor scope and HTTP/MCP parity.
+`tests/test_explorer_finding_pages.py` checks list order, counts, detail reconstruction, cursor scope and HTTP/MCP parity.

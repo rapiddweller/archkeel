@@ -20,6 +20,7 @@ fn row(source: &str, target: &str, imports: usize) -> Require {
         through: Vec::new(),
         granted_operations: Vec::new(),
         type_bindings: Vec::new(),
+        effective_uses: Vec::new(),
     }
 }
 
@@ -52,6 +53,7 @@ fn declared_require_serializes_granted_operations_and_type_bindings_only_when_pr
             through: vec!["app.core:op1".to_owned()],
             granted_operations: vec!["public.op1".to_owned()],
             type_bindings: vec!["app.core:ResultType".to_owned()],
+            uses: Vec::new(),
             contract_digest: "abc".to_owned(),
         },
     )]);

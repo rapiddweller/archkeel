@@ -151,6 +151,7 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
                 "target": "cart",
                 "rationale": "Use cart",
                 "through": [],
+                "effective_uses": [],
                 "decided_by": "architect",
             }
         ],
@@ -204,6 +205,7 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
         "target": "cart",
         "rationale": "Use cart",
         "through": (),
+        "effective_uses": [],
         "decided_by": "architect",
     }
     assert contract.layers[0] == {"rule": "layers", "layers": ("api", "domain")}

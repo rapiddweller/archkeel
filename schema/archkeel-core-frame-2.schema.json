@@ -5204,6 +5204,13 @@
             "type": "string"
           },
           "description": "The auto-granted provider type and constant bindings."
+        },
+        "effective_uses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemberUse"
+          },
+          "description": "Effective member permissions, including those from selected interfaces."
         }
       },
       "required": [
@@ -5212,9 +5219,39 @@
         "contract_digest",
         "imports",
         "rationale",
-        "through"
+        "through",
+        "effective_uses"
       ],
       "description": "One `requires` entry: the two components by id, and the observed imports that use it.",
+      "additionalProperties": false
+    },
+    "MemberUse": {
+      "type": "object",
+      "properties": {
+        "type_name": {
+          "type": "string",
+          "description": "The declared provider type name (`Use.type`)."
+        },
+        "type_binding": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The provider type's explicit `module:Name` binding, when declared."
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The provider type members (fields, variants, or methods) that the consumer may use."
+        }
+      },
+      "required": [
+        "type_name",
+        "members"
+      ],
+      "description": "One `grant.uses` entry projected onto a `Requirement`: the provider type and allowed members.",
       "additionalProperties": false
     },
     "LayerOrder": {

@@ -107,6 +107,17 @@ def test_only_one_production_schema_validator_module_exists() -> None:
             [[], ["a", "a"], ["a", "b", "c"], [1]],
         ),
         (
+            {
+                "if": {"properties": {"operations": {"maxItems": 0}}},
+                "then": {
+                    "required": ["uses"],
+                    "properties": {"uses": {"contains": {"minItems": 1}}},
+                },
+            },
+            [{"operations": ["read"]}, {"operations": [], "uses": [[], ["id"]]}],
+            [{"operations": []}, {"operations": [], "uses": []}, {"uses": [[], []]}],
+        ),
+        (
             {"type": "array", "uniqueItems": True},
             [[1, True], [{"a": 1}, {"a": True}]],
             [[1, 1.0], [{"a": 1, "b": 2}, {"b": 2, "a": 1}]],

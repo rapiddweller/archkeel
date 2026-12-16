@@ -1,5 +1,11 @@
 # AD-4105: Publish member grants in a provider interface
 
+Both the contract result and the verification topology publish `effective_uses`
+from the projected requirement. An empty list means no effective members.
+Relationship review uses that list even if a live document states something else.
+The shell checks `if`, `then` and `contains` in the generated grammar with the
+existing validator. The test oracle checks the conditional list constraint.
+
 **Status.** Owner decision. Extends [AD-4103](ad-4103-grant-a-named-provider-interface.md) and amends
 [AD-3405](ad-3405-contract-v6-grammar-reader-and-freeze.md).
 

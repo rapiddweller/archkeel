@@ -63,7 +63,8 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
     args = {"consumer": "consumer", "provider": "provider"}
     verdict = query(snap, root, "verdict", {})
     baseline = query(snap, root, "relationship_review", args)
-    assert baseline["contract_grants"][0]["uses"] == [{"type": "Item", "members": ["ok"]}]
+    # The snapshot has no member grant. A document cannot replace its effective permissions.
+    assert baseline["contract_grants"][0]["uses"] == []
     assert baseline["contract_grants"][0]["types"] == ["Token"]
     assert any(p["operation"] == "future" for p in baseline["planned_declarations"])
     for changes in (

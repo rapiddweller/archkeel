@@ -153,6 +153,17 @@
             "$ref": "#/$defs/Component"
           }
         },
+        "contract_mode": {
+          "description": "The mode selected at the root of the contract tree.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContractMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "rules": {
           "description": "The rules of the contract.",
           "type": "array",
@@ -481,6 +492,16 @@
         "roots",
         "namespace",
         "tsconfig"
+      ]
+    },
+    "ContractMode": {
+      "description": "An explicit root policy. Omission keeps all automatic checks binding.",
+      "oneOf": [
+        {
+          "description": "Publish automatic Python constructs as engineering observations.",
+          "type": "string",
+          "const": "structural"
+        }
       ]
     },
     "Rule": {
@@ -3189,6 +3210,12 @@
             "type": "string"
           }
         },
+        "effective_uses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemberUse"
+          }
+        },
         "decided_by": {
           "type": [
             "string",
@@ -3202,6 +3229,7 @@
         "target",
         "rationale",
         "through",
+        "effective_uses",
         "decided_by"
       ]
     },

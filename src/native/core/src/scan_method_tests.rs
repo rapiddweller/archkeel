@@ -445,6 +445,21 @@ fn returning_a_type_does_not_activate_a_planned_method() {
     ]}]);
     let root = python_repo("planned-method", rules, lib, "");
     fs::write(root.join("src/app/lib/impl.py"),"class Page:\n    def read(self): pass\n    def now(self): pass\ndef decide() -> Page: return Page()\n").unwrap();
+    fs::write(
+        root.join("src/app/cli/main.py"),
+        "from app.lib.impl import decide\npage = decide()\npage.now()\n",
+    )
+    .unwrap();
+    let transport = frame(&request(&root)).0;
+    check_rule(&transport, "REQ", "FAIL");
+    assert!(transport["details"]["REQ"].to_string().contains("Page.now"));
+
+    let mut cli = node("cli");
+    cli["requires"] = json!([{
+        "component":"lib", "rationale":"Use the active method.", "through":["api.decide"],
+        "uses":[{"type":"Page","members":["now"]}]
+    }]);
+    put(&root, "src/app/cli/.archkeel.json", &cli);
     for (body, expected) in [
         ("def run(p: Page): return p.now()", "PASS"),
         ("def run(p: Page): return p.read()", "FAIL"),

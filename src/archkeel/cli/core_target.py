@@ -110,6 +110,7 @@ class Require(TypedDict):
     decided_by: str | None
     granted_operations: NotRequired[tuple[str, ...]]
     type_bindings: NotRequired[tuple[str, ...]]
+    effective_uses: NotRequired[list[Row]]
 
 
 class LayerOrder(TypedDict):
@@ -236,6 +237,8 @@ def _require(row: Row) -> Require:
         )
     if row.get("type_bindings") is not None:
         item["type_bindings"] = as_text_list(row["type_bindings"], "requires.type_bindings")
+    if "effective_uses" in row:
+        item["effective_uses"] = list(_rows(row["effective_uses"], "requires.effective_uses"))
     return item
 
 

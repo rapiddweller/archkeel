@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::{head_of, Rule};
+use archkeel_contract::{head_of, MemberUse, Rule};
 use archkeel_model::Model;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -20,6 +20,7 @@ pub(crate) struct Declared {
     pub(crate) through: Vec<String>,
     pub(crate) granted_operations: Vec<String>,
     pub(crate) type_bindings: Vec<String>,
+    pub(crate) uses: Vec<MemberUse>,
     pub(crate) contract_digest: String,
 }
 
@@ -41,6 +42,8 @@ pub(crate) struct Require {
     /// The auto-granted provider type and constant bindings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) type_bindings: Vec<String>,
+    /// Effective member permissions, including those from selected interfaces.
+    pub(crate) effective_uses: Vec<MemberUse>,
 }
 
 /// The layers of one `layer_order` rule, from the inner layer to the outer layer.
@@ -74,6 +77,7 @@ pub(crate) fn pairs(model: &Model) -> BTreeMap<(String, String), Declared> {
                     .collect(),
                 granted_operations: entry.granted_operations().clone(),
                 type_bindings: entry.type_bindings().clone(),
+                uses: entry.uses().clone(),
             };
             let key = (
                 component.id().as_text().to_owned(),
@@ -104,6 +108,7 @@ pub(crate) fn requires(
             through: declared.through,
             granted_operations: declared.granted_operations,
             type_bindings: declared.type_bindings,
+            effective_uses: declared.uses,
         })
         .collect()
 }

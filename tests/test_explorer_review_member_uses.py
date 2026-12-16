@@ -19,14 +19,19 @@ def core_bin() -> Path:
     return resolve_core_bin()
 
 
+@pytest.mark.parametrize(
+    "through", [[], ["api.Item"], ["access"]], ids=["direct", "operation", "interface"]
+)
 def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
-    tmp_path: Path, core_bin: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, core_bin: Path, monkeypatch: pytest.MonkeyPatch, through: list[str]
 ) -> None:
     root = tmp_path / "uses_neg"
+    uses = [{"type": "Item", "members": ["ok"]}]
     prov = node(
         "provider",
         provides=[
-            {"id": "api", "operations": [{"name": "Item", "binding": "app.provider.api:Item"}]}
+            {"id": "api", "operations": [{"name": "Item", "binding": "app.provider.api:Item"}]},
+            {"id": "access", "operations": [], "uses": uses},
         ],
         types=[
             {
@@ -37,7 +42,7 @@ def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
             }
         ],
     )
-    cons = req(["api.Item"], uses=[{"type": "Item", "members": ["ok"]}])
+    cons = req(through) if through == ["access"] else req(through, uses=uses)
     make_repo(
         root,
         "from app.provider.api import Item\n"

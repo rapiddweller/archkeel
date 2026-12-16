@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Oversized findings retain their identity and complete paged detail."""
+"""Explorer preserves the identity and complete detail of oversized findings."""
 
 import json
 import sqlite3

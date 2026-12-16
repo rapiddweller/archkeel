@@ -41,10 +41,10 @@ LIVE_SCHEMAS: Final = (
 _NOTES: Final = frozenset("$schema title description format $defs x-tag".split())
 _CHECKS: Final = frozenset(
     "$ref type properties required additionalProperties items prefixItems minItems maxItems "
-    "uniqueItems minimum maximum enum const pattern anyOf oneOf".split()
+    "uniqueItems minimum maximum enum const pattern anyOf oneOf if then contains".split()
 )
 _OBJ_KEYS: Final = frozenset(("properties", "required", "additionalProperties"))
-_ARR_KEYS: Final = frozenset(("minItems", "maxItems", "uniqueItems", "prefixItems", "items"))
+_ARR_KEYS: Final = frozenset("minItems maxItems uniqueItems prefixItems items contains".split())
 
 _Problem = tuple[str, str]
 _Check = Callable[[object], _Problem | None]
@@ -406,8 +406,11 @@ def _compile_array(
     )
     raw_rest = schema.get("items", True)
     rest_fn = None if raw_rest is True else _compile(raw_rest, ctx, frozenset(), f"{where}[]")
-    if low == 0 and high is None and not unique and not prefix and rest_fn is None:
-        return _TYPE_CHECKS["array"] if require_list else None
+    contains = (
+        _compile(schema["contains"], ctx, frozenset(), f"{where}.contains")
+        if "contains" in schema
+        else None
+    )
     prefix_len = len(prefix)
 
     def check_array(value: object) -> _Problem | None:
@@ -423,6 +426,8 @@ def _compile_array(
             )
             if len(seen) != size:
                 return ("", "repeats an item")
+        if contains and not any(contains(item) is None for item in value):
+            return ("", "has no matching item")
         if prefix_len == 0:
             if rest_fn is not None:
                 for index, item in enumerate(value):
@@ -453,6 +458,10 @@ def _compile(schema: object, ctx: _Context, unguarded: frozenset[str], where: st
     if "$ref" in schema:
         checks.append(_compile_ref(schema["$ref"], ctx, unguarded, where))
     _compile_scalars(schema, checks, where)
+    if "if" in schema or "then" in schema:
+        condition = _compile(schema.get("if", False), ctx, unguarded, f"{where}.if")
+        consequent = _compile(schema.get("then", True), ctx, unguarded, f"{where}.then")
+        checks.append(lambda value: consequent(value) if condition(value) is None else None)
     for key in ("anyOf", "oneOf"):
         if key in schema:
             checks.append(_compile_choice(key, schema[key], ctx, unguarded, where))

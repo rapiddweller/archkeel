@@ -118,6 +118,7 @@ pub(crate) struct Require {
     pub(crate) granted_operations: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) type_bindings: Vec<String>,
+    pub(crate) effective_uses: Vec<archkeel_contract::MemberUse>,
     #[schemars(with = "Option<String>")]
     pub(crate) decided_by: Option<DecidedBy>,
 }
