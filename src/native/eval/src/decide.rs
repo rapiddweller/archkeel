@@ -10,7 +10,7 @@
 use archkeel_contract::{head_of, kind_of, Rule, RuleKind};
 #[cfg(test)]
 use archkeel_model::Part;
-use archkeel_model::{Cause, Doubt, Model, PremiseKind, Reason, Scoped, UsedPremise};
+use archkeel_model::{Cause, Model, PremiseKind, Reason, UsedPremise};
 
 #[cfg(test)]
 use crate::verdict::Decision;
@@ -361,11 +361,6 @@ pub(crate) fn decide(
     let mut result = result
         .with_declared(missing)
         .linked(approvals, evidence.windows);
-    if crate::structural(model.contract()) && !result.windows.is_empty() {
-        if let Some(scope) = Scoped::of(result.windows.clone(), vec![Doubt::RuntimeEffect]) {
-            result.add_holds([Cause::ScopedGaps(scope).into()]);
-        }
-    }
     if result.can_pass() && !users.is_empty() {
         result.conformity = result.conformity.under_premise();
         result.premises.extend(users);

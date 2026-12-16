@@ -145,7 +145,7 @@ pub(crate) fn rules(model: &Model) -> impl Iterator<Item = &Rule> {
         let Rule::ForbiddenConstruct(default) = rule else {
             return true;
         };
-        !crate::structural(model.contract())
+        !crate::selection::structural(model.contract())
             && !written.iter().any(
                 |r| matches!(r, Rule::ForbiddenConstruct(spec) if covers(model, spec, default)),
             )

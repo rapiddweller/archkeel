@@ -133,14 +133,10 @@ fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn 
         assert_eq!(model.graph().windows().len(), index + 1);
         let result = outcomes[0].result();
         assert_eq!(result.windows().len(), 2 * index);
-        assert_eq!(
-            result.holds().iter().any(|reason| matches!(reason,
-                Reason::NotComplete(Cause::ScopedGaps(scope))
-                    if scope.ids() == result.windows()
-                        && scope.doubts() == [archkeel_model::Doubt::RuntimeEffect]
-            )),
-            index == 1
-        );
+        assert_eq!(holds_window(result.holds()), index == 1);
+        if index == 1 {
+            assert_eq!(result.conformity(), crate::Conformity::Unknown);
+        }
     }
     Ok(())
 }

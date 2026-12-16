@@ -10,10 +10,14 @@
 //! and `check/evaluation/rules.py:1990` `_layer_order_components`.
 
 use archkeel_contract::{
-    Component, Contract, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
+    Component, Contract, ContractMode, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
 };
 
 use archkeel_model::{in_scope, Graph};
+
+pub(crate) fn structural(contract: &Contract) -> bool {
+    contract.contract_mode() == &Some(ContractMode::Structural)
+}
 
 /// A rule source that names a declared package selects the component's modules.
 pub(crate) fn source_has_modules(graph: &Graph, source: &str) -> bool {
