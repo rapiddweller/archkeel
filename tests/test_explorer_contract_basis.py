@@ -134,7 +134,12 @@ def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
                     "complete": True,
                     "holds": [],
                     "sites": [],
-                    "files": {"selected": 3, "read": 3, "by_component": {"flat-1": 2}},
+                    "files": {
+                        "selected": 3,
+                        "read": 3,
+                        "by_component": {"flat-1": 2},
+                        "unattributed": 1,
+                    },
                 },
             },
             "locations": {"E": {"path": "m.py", "line": 1}},
@@ -176,6 +181,7 @@ def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
         "complete": True,
         "files_selected": 3,
         "files_read": 3,
+        "files_unattributed": 1,
     }
     assert read(section="engineering", rule="hasattr")["items"] == [covered]
     # The filter keeps each rule's coverage and holds, so zero hits differ from no measurement.
@@ -187,9 +193,10 @@ def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
         "engineering coverage",
     ]
     assert in_one[2] == third["items"][0]
-    assert in_one[3] == covered | {"component_files": 2}
+    # One read file has no unique owner, so the component count is not proven complete.
+    assert in_one[3] == covered | {"component_files": 2, "component_proven": False}
     empty = read(section="engineering", rule="hasattr", component="flat-2")
-    assert empty["items"] == [covered | {"component_files": 0}]
+    assert empty["items"] == [covered | {"component_files": 0, "component_proven": False}]
     assert read(section="engineering", component="flat-2")["total"] == 3
     with pytest.raises(ValueError, match="cursor"):
         read(rule="getattr", cursor=first["next_cursor"])

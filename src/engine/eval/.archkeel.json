@@ -134,7 +134,7 @@
         },
         {
           "type": "FileCoverage",
-          "members": ["selected", "read", "by_component"]
+          "members": ["selected", "read", "by_component", "unattributed"]
         },
         {
           "type": "Published",
@@ -704,7 +704,8 @@
       "fields": [
         {"name": "selected", "type": "integer"},
         {"name": "read", "type": "integer"},
-        {"name": "by_component", "type": {"map": ["text", "integer"]}}
+        {"name": "by_component", "type": {"map": ["text", "integer"]}},
+        {"name": "unattributed", "type": "integer"}
       ]
     },
     {

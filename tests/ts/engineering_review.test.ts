@@ -88,10 +88,11 @@ test("a zero-hit component keeps its denominator and the rule rationale", () => 
   const response = { snapshot: "s", view: "contract", untrusted: true, documents_available: false,
     freshness: "unknown", verification_evidence_present: true, total: 1, truncated: false, next_cursor: null,
     items: [{ kind: "engineering coverage", rule: "SIZE", complete: true, files_selected: 2, files_read: 2,
-      component_files: 0 }] };
+      files_unattributed: 1, component_files: 0, component_proven: false }] };
   const decoded = decodeBasis({ ...response, rationales: { SIZE: "Limit lines." } }, "s", "engineering");
   assert.deepEqual(decoded.rationales, { SIZE: "Limit lines." });
   assert.equal(decoded.items[0].component_files, 0);
+  assert.equal(decoded.items[0].component_proven, false);
   assert.deepEqual(decodeBasis(response, "s", "engineering").rationales, {});
   assert.throws(() => decodeBasis({ ...response, rationales: { SIZE: 1 } }, "s", "engineering"));
   assert.throws(() => decodeBasis({ ...response, items: [{ ...response.items[0], files_read: -1 }] }, "s", "engineering"));

@@ -41,14 +41,41 @@ pub struct FileCoverage {
     pub selected: usize,
     /// Files that the scan read as UTF-8.
     pub read: usize,
-    /// Read files by the label of their unique owning component. A file without one owner is absent.
+    /// Read files by the label of their unique owning component.
     pub by_component: BTreeMap<String, usize>,
+    /// Read files without one owning component: unowned, ambiguous, or without module evidence.
+    /// `read` is the sum of `by_component` and this number.
+    pub unattributed: usize,
+}
+
+/// One module row of a selected file, with its owning component.
+struct Placed<'a> {
+    file: &'a str,
+    name: &'a str,
+    owner: Option<&'a str>,
+}
+
+/// The module rows of the selected files and their owners: the one owner lookup of this rule.
+fn placed<'a>(model: &'a Model, selected: &BTreeMap<String, u64>) -> Vec<Placed<'a>> {
+    model
+        .graph()
+        .module_rows()
+        .filter(|(_, module)| selected.contains_key(module.file()))
+        .map(|(id, module)| Placed {
+            file: module.file(),
+            name: module.name(),
+            owner: model
+                .owner(id)
+                .and_then(|owner| model.component_by_id(owner))
+                .map(|component| component.label().as_text()),
+        })
+        .collect()
 }
 
 pub(crate) struct Assessment {
     pub(crate) files: Vec<FileReading>,
     pub(crate) holds: Vec<Reason>,
-    /// `None` when the rule has no measured inventory.
+    /// Coverage needs both a measured inventory and a model.
     pub(crate) coverage: Option<FileCoverage>,
 }
 
@@ -110,6 +137,7 @@ fn check_coverage(
 fn local_limits<'a>(
     spec: &FileSize,
     model: &'a Model,
+    rows: &[Placed<'a>],
     selected: &BTreeMap<String, u64>,
     holds: &mut Vec<Reason>,
 ) -> Limits<'a> {
@@ -126,18 +154,11 @@ fn local_limits<'a>(
             *unique.entry(module.name()).or_insert(0usize) += 1;
         }
     }
-    for (id, module) in model.graph().module_rows() {
-        let path = module.file();
-        if !selected.contains_key(path) {
-            continue;
-        }
+    for row in rows {
+        let path = row.file;
         covered.insert(path);
-        let owner = model
-            .owner(id)
-            .and_then(|owner| model.component_by_id(owner));
         let mut effective = None;
-        if let Some(component) = owner {
-            let name = component.label().as_text();
+        if let Some(name) = row.owner {
             if let Some(&max) = components.get(name) {
                 seen.insert((false, name));
                 effective = Some((max, format!("component:{name}")));
@@ -145,7 +166,7 @@ fn local_limits<'a>(
         } else if !components.is_empty() {
             holds.push(Reason::MissingSource(format!("no unique owner for {path}")));
         }
-        let name = module.name();
+        let name = row.name;
         if let Some(&max) = modules.get(name) {
             seen.insert((true, name));
             if unique.get(name) != Some(&1) {
@@ -177,34 +198,26 @@ fn local_limits<'a>(
     limits
 }
 
-fn coverage(model: &Model, selected: &BTreeMap<String, u64>, unreadable: usize) -> FileCoverage {
-    let mut owners: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for (id, module) in model.graph().module_rows() {
-        let path = module.file();
-        if !selected.contains_key(path) {
-            continue;
-        }
-        let names = owners.entry(path).or_default();
-        // A module without an owner makes the file's owner unknown, so it must block a unique count.
-        match model
-            .owner(id)
-            .and_then(|owner| model.component_by_id(owner))
-        {
-            Some(component) => names.insert(component.label().as_text()),
-            None => names.insert(""),
-        };
+fn coverage(
+    rows: &[Placed<'_>],
+    selected: &BTreeMap<String, u64>,
+    unreadable: usize,
+) -> FileCoverage {
+    // A module without an owner makes the owner of its file unknown, so the file counts as unattributed.
+    let mut owners: BTreeMap<&str, BTreeSet<Option<&str>>> = BTreeMap::new();
+    for row in rows {
+        owners.entry(row.file).or_default().insert(row.owner);
     }
     let mut by_component = BTreeMap::new();
     for names in owners.values() {
-        if let (1, Some(&name)) = (names.len(), names.first()) {
-            if !name.is_empty() {
-                *by_component.entry(name.to_owned()).or_insert(0) += 1;
-            }
+        if let (1, Some(Some(name))) = (names.len(), names.first()) {
+            *by_component.entry((*name).to_owned()).or_insert(0) += 1;
         }
     }
     FileCoverage {
         selected: selected.len() + unreadable,
         read: selected.len(),
+        unattributed: selected.len() - by_component.values().sum::<usize>(),
         by_component,
     }
 }
@@ -245,8 +258,9 @@ pub(crate) fn assess(
     // Without a model, only the global ceiling is proven. Decide retains the model hold.
     let mut local = match model {
         Some(model) => {
-            result.coverage = Some(coverage(model, &sizes.lines, sizes.unreadable.len()));
-            local_limits(spec, model, &sizes.lines, &mut result.holds)
+            let rows = placed(model, &sizes.lines);
+            result.coverage = Some(coverage(&rows, &sizes.lines, sizes.unreadable.len()));
+            local_limits(spec, model, &rows, &sizes.lines, &mut result.holds)
         }
         None => Limits::new(),
     };
@@ -271,4 +285,88 @@ pub(crate) fn assess(
     }
     result.files.sort_by(|a, b| a.id.cmp(&b.id));
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use archkeel_contract::Rule;
+
+    use super::*;
+
+    fn row<'a>(file: &'a str, owner: Option<&'a str>) -> Placed<'a> {
+        Placed {
+            file,
+            name: file,
+            owner,
+        }
+    }
+
+    fn lines(paths: &[&str]) -> BTreeMap<String, u64> {
+        paths.iter().map(|p| ((*p).to_owned(), 1)).collect()
+    }
+
+    #[test]
+    fn a_file_without_one_owner_is_unattributed_and_never_dropped() {
+        let selected = lines(&["own", "mixed", "split", "none", "plain"]);
+        let rows = [
+            row("own", Some("a")),
+            row("plain", Some("a")),
+            // One module has no owner: the file must not count for `a`.
+            row("mixed", Some("a")),
+            row("mixed", None),
+            // Two owners: the file belongs to neither.
+            row("split", Some("a")),
+            row("split", Some("b")),
+            // `none` has no module row at all.
+        ];
+        let found = coverage(&rows, &selected, 2);
+        assert_eq!(found.by_component, BTreeMap::from([("a".to_owned(), 2)]));
+        assert_eq!((found.selected, found.read, found.unattributed), (7, 5, 3));
+        assert_eq!(
+            found.read,
+            found.by_component.values().sum::<usize>() + found.unattributed
+        );
+    }
+
+    #[test]
+    fn the_model_run_publishes_a_denominator_that_adds_up() {
+        let mut nodes = crate::directory_tree_tests::authorized();
+        nodes[0].1["rules"] = serde_json::json!([crate::rule_kind_tests::rule(
+            "R",
+            "file_size",
+            serde_json::json!({"source": {"include": ["src/**"]}, "max_lines": 500})
+        )]);
+        let model = crate::directory_tree_tests::model_set(
+            &nodes,
+            "src",
+            |_| {},
+            |settings| {
+                settings.with_file_sizes(BTreeMap::from([(
+                    "R".to_owned(),
+                    archkeel_facts::data::file_sizes::FileSizes {
+                        max_lines: 500,
+                        lines: lines(&["src/data/local.ts", "src/data/remote.ts", "src/stray.ts"]),
+                        unreadable: vec!["src/bad.ts".to_owned()],
+                        listing_error: None,
+                    },
+                )]))
+            },
+        );
+        let spec = model
+            .contract()
+            .rules()
+            .iter()
+            .find_map(|rule| match rule {
+                Rule::FileSize(spec) => Some(spec),
+                _ => None,
+            })
+            .expect("the contract has the file rule");
+        let sizes = model.file_size("R");
+        assert!(assess(spec, sizes, None).coverage.is_none());
+        let found = assess(spec, sizes, Some(&model))
+            .coverage
+            .expect("a measured inventory");
+        assert_eq!(found.by_component, BTreeMap::from([("data".to_owned(), 2)]));
+        assert_eq!((found.selected, found.read, found.unattributed), (4, 3, 1));
+    }
 }

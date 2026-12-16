@@ -485,13 +485,20 @@
             "format": "uint",
             "minimum": 0
           },
-          "description": "Read files by owning component. A file without one owner is in no entry."
+          "description": "Read files by owning component."
+        },
+        "unattributed": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Read files without one owning component. `read` is `by_component` plus this number."
         }
       },
       "required": [
         "selected",
         "read",
-        "by_component"
+        "by_component",
+        "unattributed"
       ],
       "additionalProperties": false
     },

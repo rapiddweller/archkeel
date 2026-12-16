@@ -109,7 +109,10 @@ def _engineering(frame: CoreFrame, show_all: bool) -> list[str]:
         lines.append(f"  {key}{effect} · complete: {group['complete']}")
         if "files" in group:
             files = as_object(group["files"], key)
-            lines.append(f"    {files['selected']} files selected, {files['read']} read")
+            lines.append(
+                f"    {files['selected']} files selected, {files['read']} read, "
+                f"{files['unattributed']} without one owner"
+            )
         if isinstance(rationale := rationales.get(key), str):
             lines.append(f"    Rationale: {rationale}")
         holds = group["holds"]

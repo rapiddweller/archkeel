@@ -47,6 +47,7 @@ def _engineering_links(
             counts = {
                 "files_selected": files["selected"],
                 "files_read": files["read"],
+                "files_unattributed": files["unattributed"],
                 "files_by_component": record_object(files["by_component"]),
             }
         yield {"kind": "engineering coverage", **basis, **counts}
@@ -385,6 +386,8 @@ def contract_basis(
         by_component = item.pop("files_by_component", None)
         if by_component is not None and component:
             item["component_files"] = record_object(by_component).get(component, 0)
+            # Files without one owner may belong to this component, so its count is a lower bound.
+            item["component_proven"] = item["files_unattributed"] == 0
     stated = record_object(frame.get("rule_rationales") or {})
     page = [with_source_references(db, item) for item in selected]
     for index, item in enumerate(page):

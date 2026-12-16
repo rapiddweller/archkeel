@@ -14,7 +14,8 @@ type ContractLink = FileLimit & {
   gap_reason?: string; locations?: ReviewLocation[]; source_references?: (string | null)[];
   accepted?: number; expected?: number; declared_in?: string;
   complete?: boolean; hold_kind?: string; gap_ids?: string[];
-  files_selected?: number; files_read?: number; component_files?: number;
+  files_selected?: number; files_read?: number; files_unattributed?: number; component_files?: number;
+  component_proven?: boolean;
   source?: string; fact_ids?: string[]; evidence?: string[];
   detail_truncated?: true; detail_row?: string;
 };
@@ -49,10 +50,11 @@ function isContractLink(row: unknown): row is ContractLink {
       row.source_references.length === row.locations.length && row.source_references.every(v => v === null || typeof v === "string"))) &&
     [row.rule, row.declaration, row.component, row.premise, row.reason, row.gap, row.premise_kind].every(
       v => v == null || typeof v === "string") &&
+    [row.component_proven].every(v => v === undefined || typeof v === "boolean") &&
     [row.status, row.window, row.path, row.declared_in, row.subject, row.window_rule, row.hold_kind, row.source].every(
       v => v === undefined || typeof v === "string") &&
     (row.line == null || isLineNumber(row.line)) && (row.open === undefined || typeof row.open === "boolean") &&
-    [row.accepted, row.expected, row.files_selected, row.files_read, row.component_files].every(
+    [row.accepted, row.expected, row.files_selected, row.files_read, row.files_unattributed, row.component_files].every(
       v => v === undefined || isCount(v)) &&
     [row.gap_ids, row.fact_ids, row.evidence].every(v => v === undefined || isStringList(v)) &&
     (isEngineeringKind(row.kind)

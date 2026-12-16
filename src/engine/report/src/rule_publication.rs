@@ -151,8 +151,10 @@ pub(crate) struct Engineering {
 pub(crate) struct FileCount {
     selected: usize,
     read: usize,
-    /// Read files by owning component. A file without one owner is in no entry.
+    /// Read files by owning component.
     by_component: BTreeMap<String, usize>,
+    /// Read files without one owning component. `read` is `by_component` plus this number.
+    unattributed: usize,
 }
 
 impl Engineering {
@@ -179,6 +181,7 @@ impl Engineering {
                 selected: files.selected,
                 read: files.read,
                 by_component: files.by_component.clone(),
+                unattributed: files.unattributed,
             }),
             holds: group.holds.iter().map(RuleHold::of).collect(),
             sites: group

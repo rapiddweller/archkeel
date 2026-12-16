@@ -153,7 +153,9 @@ function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: s
         {row.complete !== undefined && <> · <strong>{row.complete ? "Measurement complete" : "Measurement incomplete"}</strong></>}
         {row.effect && <> · {row.effect}</>}
         {row.files_selected !== undefined && <> · {row.files_selected} files selected, {row.files_read} read
-          {row.component_files !== undefined && <>, {row.component_files} in {filter.component}</>}</>}
+          {row.files_unattributed ? <>, {row.files_unattributed} without one owner</> : null}
+          {row.component_files !== undefined && <>, {row.component_files} in {filter.component}
+            {row.component_proven === false && " (not proven complete: unowned files may belong here)"}</>}</>}
         {row.source && <> · <code>{row.source}</code>{fileLimitLabel(row)}</>}
         {row.gap_ids?.length ? <p>Related gaps: {row.gap_ids.join(", ")}</p> : null}
         {(row.fact_ids?.length || row.evidence?.length) ? <details>
