@@ -352,7 +352,7 @@ impl ViolationDetail {
         }
     }
 
-    fn observed_fact(
+    pub(crate) fn observed_fact(
         fact_ids: Vec<String>,
         source: String,
         target: Option<String>,

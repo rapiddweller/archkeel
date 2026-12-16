@@ -133,9 +133,40 @@ impl AccessConformanceRow {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
+pub(crate) struct Engineering {
+    complete: bool,
+    holds: Vec<RuleHold>,
+    pub(crate) sites: Vec<ViolationDetail>,
+}
+
+impl Engineering {
+    pub(crate) fn of(group: &archkeel_eval::EngineeringObservation<'_>) -> Self {
+        Self {
+            complete: group.complete(),
+            holds: group.holds.iter().map(RuleHold::of).collect(),
+            sites: group
+                .sites
+                .iter()
+                .map(|site| {
+                    ViolationDetail::observed_fact(
+                        vec![site.id.clone()],
+                        site.owner.clone(),
+                        None,
+                        "observed construct",
+                        &site.evidence,
+                    )
+                })
+                .collect(),
+        }
+    }
+}
+
 /// The published verdict and evidence rows indexed by rule ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct RulePublication {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) engineering: BTreeMap<String, Engineering>,
     #[serde(skip)]
     pub(crate) declared_rules: BTreeSet<String>,
     #[serde(skip)]

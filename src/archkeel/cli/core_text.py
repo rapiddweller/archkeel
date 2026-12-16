@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from .core_evidence import call_lines
+from .core_evidence import call_lines, read_details
 from .core_exit import Outcome, word_of
 from .core_frame import CoreCommand as Command
 from .core_frame import CoreFrame, GapKind, Status
 from .core_frame_gaps import PROBLEM_KINDS
-from .core_json import Gap
+from .core_json import Gap, as_object
 from .core_verdict_view import LABELS, Style, render_rules
 from .core_verdict_view import render as render_verdict
 from .core_words import contract_fix, kind_label, plain, readable
@@ -94,6 +94,27 @@ def _errors(frame: CoreFrame, contract_files: Sequence[str]) -> list[str]:
     return errors
 
 
+def _engineering(frame: CoreFrame, show_all: bool) -> list[str]:
+    groups = as_object(frame.document.get("engineering", {}), "engineering")
+    if not groups:
+        return []
+    lines = ["Engineering observations (outside the verdict):"]
+    for key, raw in groups.items():
+        group = as_object(raw, key)
+        lines.append(f"  {key} · complete: {group['complete']}")
+        holds = group["holds"]
+        if isinstance(holds, list):
+            lines.extend(f"    {as_object(h, key)['reason']}" for h in holds)
+        for site in read_details({key: group["sites"]})[key]:
+            places = [frame.locations[e] for e in site.evidence if e in frame.locations]
+            where = ", ".join(f"{p.path}:{p.line}" for p in places)
+            lines.append(f"    {site.source} {where}")
+            if not show_all:
+                lines.append("    Use --all for all sites.")
+                break
+    return lines
+
+
 def render(
     command: Command,
     frame: CoreFrame,
@@ -124,6 +145,7 @@ def render(
         out.append(render_verdict(result, style, show_all=show_all))
         if show_all:
             out.append(render_rules(result))
+        out.extend(_engineering(frame, show_all))
     if (topology := frame.topology) is not None:
         out.append(
             f"Topology: {len(topology.modules)}/{topology.total['modules']} modules, "

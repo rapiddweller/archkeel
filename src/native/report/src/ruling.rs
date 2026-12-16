@@ -31,7 +31,7 @@ use crate::{
     build_error::BuildError,
     engine_frame::{EngineFrame, FrameError},
     head::Status,
-    rule_publication::{PublishedWindow, RulePublication},
+    rule_publication::{Engineering, PublishedWindow, RulePublication},
     run_scope::{link_door, ScopeHolds},
 };
 
@@ -194,12 +194,18 @@ impl Ruling {
         &self.unsupported
     }
 
-    /// The original facts cited by violation rows and their paths.
+    /// The original facts cited by observations, violations and their paths.
     pub fn cited_facts(&self) -> impl Iterator<Item = &str> {
         self.publication
             .details
             .values()
             .flatten()
+            .chain(
+                self.publication
+                    .engineering
+                    .values()
+                    .flat_map(|group| &group.sites),
+            )
             .flat_map(|detail| detail.cited_facts())
     }
 
@@ -300,6 +306,11 @@ pub fn render_ruling(
         protocol: "archkeel-core-frame-2",
         status: run.status(),
         publication: RulePublication {
+            engineering: eval_rows
+                .engineering()
+                .iter()
+                .map(|group| (group.id.to_owned(), Engineering::of(group)))
+                .collect(),
             declared_rules: rows.declared_rules,
             builtin_checks: rows.builtin_checks,
             access_decisions: rows.access_decisions,

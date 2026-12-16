@@ -62,6 +62,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("ChildScan.roots", Fate::Projected),
     ("ChildScan.tsconfig", Fate::Projected),
     ("RootNode.constants", Fate::Projected),
+    ("RootNode.contract_mode", Fate::Projected),
     ("RootNode.decided_by", Fate::Projected),
     ("RootNode.declarations", Fate::Projected),
     ("RootNode.forbidden_responsibilities", Fate::Projected),
@@ -154,6 +155,7 @@ pub(crate) fn held(field: &str) -> Option<&'static str> {
 /// root, its rules and declarations.
 pub(crate) struct NodeRead {
     pub(crate) component: Component,
+    pub(crate) contract_mode: Option<crate::ContractMode>,
     pub(crate) rules: Vec<Rule>,
     pub(crate) declarations: Option<Declarations>,
 }
@@ -462,8 +464,9 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
             Node6::Child(child) => child.scan.as_ref().map(child_measuring_area),
         },
     };
-    let (rules, declarations) = match node {
+    let (contract_mode, rules, declarations) = match node {
         Node6::Root(root) => (
+            root.contract_mode,
             root.rules
                 .as_ref()
                 .map(|rules| rules.0.clone())
@@ -472,10 +475,11 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
                 .as_ref()
                 .map(|declarations| declarations.0.clone()),
         ),
-        Node6::Child(_) => (Vec::new(), None),
+        Node6::Child(_) => (None, Vec::new(), None),
     };
     Ok(NodeRead {
         component,
+        contract_mode,
         rules,
         declarations,
     })

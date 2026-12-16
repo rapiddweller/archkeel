@@ -61,4 +61,20 @@ fn python_defaults_keep_their_profile_under_a_shared_namespace() {
         bad["details"][id][0]["source"],
         "p.x.run (string_literal_compare)"
     );
+    shop["contract_mode"] = json!("structural");
+    write(&root, ".archkeel.json", &shop);
+    let structural = frame(&asked).0;
+    assert_eq!(structural["status"], "PASS", "{}", summary(&structural));
+    assert!(structural["rules"].get(id).is_none());
+    assert_eq!(structural["engineering"].as_object().unwrap().len(), 5);
+    let observation = &structural["engineering"][id];
+    assert_eq!(observation["complete"], true);
+    assert_eq!(
+        observation["sites"][0]["fact_ids"],
+        bad["details"][id][0]["fact_ids"]
+    );
+    assert_eq!(
+        observation["sites"][0]["evidence"],
+        bad["details"][id][0]["evidence"]
+    );
 }

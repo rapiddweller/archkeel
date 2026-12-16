@@ -142,6 +142,7 @@ fn run_verdict(
 
 /// The rule results that the core collects for the run decision.
 pub struct RunRows<'m> {
+    pub(crate) engineering: Vec<crate::EngineeringObservation<'m>>,
     pub(crate) rules: Vec<(&'m Model, Vec<Outcome>)>,
     pub(crate) uml: Option<(String, Result<UmlResult, Reason>)>,
     pub(crate) builtins: Option<(Inventory, RuntimeLoad<'m>)>,
@@ -150,6 +151,11 @@ pub struct RunRows<'m> {
 }
 
 impl<'m> RunRows<'m> {
+    /// Automatic observations outside the run verdict and its proof.
+    pub fn engineering(&self) -> &[crate::EngineeringObservation<'m>] {
+        &self.engineering
+    }
+
     /// The outcomes of the evaluated model.
     pub fn rules(&self) -> &[(&'m Model, Vec<Outcome>)] {
         &self.rules

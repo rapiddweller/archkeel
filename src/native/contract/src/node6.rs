@@ -490,6 +490,8 @@ ChildNode {
 });
 node!(/// The `.archkeel.json` at the repository root: adds the measuring area and the rules.
 RootNode {
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "crate::ContractMode")]
+    pub(crate) contract_mode: Option<crate::ContractMode>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Scan")]
     pub(crate) scan: Option<Scan>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Rules")]

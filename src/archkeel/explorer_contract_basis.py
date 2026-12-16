@@ -27,6 +27,27 @@ def _links(
     verification = record_object(frame.get("verification") or {})
     for verdict in _records(verification.get("rules")):
         yield {"kind": "rule", "rule": verdict["id"], "status": verdict["status"]}
+    locations = record_object(frame.get("locations") or {})
+    for key, raw in record_object(frame.get("engineering") or {}).items():
+        inventory = record_object(raw)
+        basis = {"rule": key, "complete": inventory["complete"]}
+        yield {"kind": "engineering coverage", **basis}
+        for hold in _records(inventory["holds"]):
+            yield {**hold, "kind": "engineering hold", "hold_kind": hold["kind"], **basis}
+        for observation in _records(inventory["sites"]):
+            places = [
+                record_object(locations[e])
+                for e in strings(observation, "evidence")
+                if e in locations
+            ]
+            path = text_arg(places[0], "path", "") if places else ""
+            yield {
+                **basis,
+                **observation,
+                "kind": "engineering observation",
+                "locations": places,
+                "component": owners.get(path),
+            }
     for component, doc in docs.items():
         for group, entries in record_object(doc.get("declarations") or {}).items():
             if not isinstance(entries, list):
@@ -223,6 +244,9 @@ def contract_basis(
     if kind is ArtifactKind.VERIFICATION and has_table(db, "frame"):
         row = db.execute(
             """SELECT json_object('premises',document->'premises',
+               'engineering',document->'engineering',
+               'locations',CASE WHEN document->'engineering' IS NOT NULL
+                                THEN document->'locations' END,
                'window_patterns',document->'window_patterns','rule_holds',document->'rule_holds',
                'fail_from_declared_reach',document->'fail_from_declared_reach',
                'rule_windows',document->'rule_windows',

@@ -20,6 +20,9 @@ use crate::words::spelling;
 pub(crate) fn canonical_bytes(contract: &Contract) -> Vec<u8> {
     let mut root = Map::new();
     root.insert("components".to_owned(), value(&contract.components));
+    if let Some(mode) = &contract.contract_mode {
+        root.insert("contract_mode".to_owned(), value(mode));
+    }
     let rules = contract.rules.iter().map(rule).collect();
     root.insert("rules".to_owned(), Value::Array(rules));
     if let Some(declarations) = &contract.declarations {

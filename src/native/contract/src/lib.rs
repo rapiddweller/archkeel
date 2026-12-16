@@ -95,7 +95,7 @@ mod unused_public;
 pub mod window_patterns;
 mod words;
 
-pub use document::{declared_premise_id, Contract};
+pub use document::{declared_premise_id, Contract, ContractMode};
 #[cfg(test)]
 pub(crate) use error::{ErrorKind, ParseError};
 pub use graph::uml_target_id;

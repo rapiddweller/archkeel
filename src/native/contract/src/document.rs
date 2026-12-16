@@ -11,12 +11,23 @@ use crate::node6_signatures::DeclaredSignature;
 use crate::premises::PremiseName;
 use crate::rule::Rule;
 
+closed_enum!(
+    /// An explicit root policy. Omission keeps all automatic checks binding.
+    ContractMode {
+        /// Publish automatic Python constructs as engineering observations.
+        Structural,
+    }
+);
+
 record!(
     pub(crate),
     /// One parsed contract. Its digest is the SHA-256 of the bytes: the contract identity of a run.
     Contract {
         /// The components of the contract.
         components: Vec<Component>,
+        /// The mode selected at the root of the contract tree.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        contract_mode: Option<ContractMode>,
         /// The rules of the contract.
         rules: Vec<Rule>,
         /// The declarations that are not rules.

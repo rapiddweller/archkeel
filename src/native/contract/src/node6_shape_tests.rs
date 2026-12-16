@@ -17,6 +17,12 @@ fn write_the_contract_schema() {
         .expect("published definitions");
     published_defs.retain(|name, _| defs.contains_key(name));
     published_defs.extend(defs.clone());
+    let mut names: Vec<_> = defs
+        .keys()
+        .filter(|key| !matches!(key.as_str(), "ChildNode" | "RootNode" | "LayoutFile"))
+        .collect();
+    names.sort();
+    published["x-generated"]["defs"] = json!(names);
     let text = serde_json::to_string_pretty(&published).expect("schema JSON") + "\n";
     let grammar = json!({"$defs": schema["$defs"], "x-semantic": schema["x-semantic"]});
     println!(
@@ -125,6 +131,19 @@ fn interface_member_grants_refuse_empty_invalid_inactive_and_overlapping_rights(
     consumer["requires"][0]["uses"] = json!([{"type":"Id","members":[]}]);
     let error = build(provider, consumer).unwrap_err().to_string();
     assert!(error.contains("overlapping grant"), "{error}");
+}
+
+#[test]
+fn structural_mode_is_an_explicit_root_choice() {
+    let mut document = root();
+    document["contract_mode"] = json!("structural");
+    let parsed = parse_node6(document.to_string().as_bytes(), true).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), document);
+    refused_child(|v| v["contract_mode"] = json!("structural"));
+    for bad in [Value::Null, json!(true), json!("observe")] {
+        document["contract_mode"] = bad;
+        assert!(parse_node6(document.to_string().as_bytes(), true).is_err());
+    }
 }
 
 #[test]

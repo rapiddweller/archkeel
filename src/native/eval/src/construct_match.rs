@@ -4,7 +4,7 @@
 
 //! Contract matching above the reply inventory. Both the evaluator and scope proof use it (AD-408).
 
-use archkeel_contract::{DecidedBy, ForbiddenConstruct, Rule};
+use archkeel_contract::{ContractMode, DecidedBy, ForbiddenConstruct, Rule};
 use archkeel_facts::data::SelectorData;
 use archkeel_facts::envelope::ConstructSupport;
 use archkeel_facts::vocab::Status;
@@ -138,6 +138,10 @@ fn covers(model: &Model, written: &ForbiddenConstruct, default: &ForbiddenConstr
             }))
 }
 
+pub(crate) fn observational(model: &Model) -> bool {
+    model.contract().contract_mode() == &Some(ContractMode::Structural)
+}
+
 /// The same rule set must supply both the individual decisions and the run proof.
 pub(crate) fn rules(model: &Model) -> impl Iterator<Item = &Rule> {
     let written = model.contract().rules();
@@ -145,9 +149,10 @@ pub(crate) fn rules(model: &Model) -> impl Iterator<Item = &Rule> {
         let Rule::ForbiddenConstruct(default) = rule else {
             return true;
         };
-        !written
-            .iter()
-            .any(|r| matches!(r, Rule::ForbiddenConstruct(spec) if covers(model, spec, default)))
+        !observational(model)
+            && !written.iter().any(
+                |r| matches!(r, Rule::ForbiddenConstruct(spec) if covers(model, spec, default)),
+            )
     });
     written.iter().chain(remaining)
 }

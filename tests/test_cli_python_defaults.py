@@ -6,8 +6,12 @@
 from pathlib import Path
 
 import pytest
-from test_cli_native_python_imports import rows, verdict
-from v6_projects import project, rule
+from test_cli_core_only_scan import command
+from test_cli_native_python_imports import edit_json, rows, verdict
+from test_explorer_review_query import scan_repo
+from v6_projects import PYTHON_DEFAULTS, project, rule
+
+from archkeel.explorer_queries import query
 
 PAGE = "src/app/page.py"
 LITERALS = "PYTHON-DEFAULT/app/string_literal_compare"
@@ -107,3 +111,86 @@ def test_exception_never_approves_another_construct_or_a_window(
     assert rows(result)["PYTHON-DEFAULT/app/getattr"] == "FAIL"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert result["exit_code"] == 1
+
+
+def test_structural_observations_reach_cli_and_explorer(
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = "def parse(x):\n    return x == 'ready'\n"
+    root = project(
+        tmp_path / "repo", "python", {PAGE: source}, rules=[rule("C", "no_component_cycles")]
+    )
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    result = verdict(release_core, root)
+    frame = result["frame"]
+    assert result["status"] == "PASS"
+    assert rows(result) == {"C": "PASS", "WINDOWS-ACCEPTED": "PASS", "FIXED-RUNTIME-LOAD": "PASS"}
+    assert frame["verification"]["builtin_checks_count"] == 2
+    assert not frame["verification"]["findings"]
+    assert frame["engineering"].keys() == PYTHON_DEFAULTS.keys()
+    group = frame["engineering"][LITERALS]
+    assert group["complete"] and not group["holds"]
+    (site,) = group["sites"]
+    assert site["source"] == PARSE and site["fact_ids"]
+    place = frame["locations"][site["evidence"][0]]
+    assert (place["path"], place["line"]) == (PAGE, 2)
+    text = command(release_core, root, "--text").stdout
+    assert "Engineering observations" in text and f"{PAGE}:2" in text
+    snap, identity = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
+    current, digests = identity() or (None, None)
+    page = query(
+        snap,
+        root,
+        "engineering_review",
+        {"view": "contract", "rule": LITERALS},
+        current=current,
+        digests=digests,
+    )
+    coverage, observed = page["items"]
+    assert coverage["complete"] and not page["truncated"]
+    assert observed["kind"] == "engineering observation" and "status" not in observed
+    assert observed["fact_ids"] == site["fact_ids"] and observed["locations"] == [place]
+
+
+def test_structural_mode_keeps_explicit_rules_windows_and_holds(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = "f = setattr\ndef parse(x): return getattr(x, x.name) == 'ready'\n"
+    strict = {**EXCEPTION, "exact_sources": []}
+    root = project(tmp_path, "python", {PAGE: source}, rules=[strict])
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    result = verdict(release_core, root)
+    assert rows(result)["WIRE"] == rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    frame = result["frame"]
+    assert (
+        frame["engineering"][LITERALS]["sites"][0]["evidence"]
+        == frame["details"]["WIRE"][0]["evidence"]
+    )
+    partial = frame["engineering"]["PYTHON-DEFAULT/app/setattr"]
+    assert not partial["complete"] and partial["holds"] and not partial["sites"]
+    assert partial["holds"][0]["reason"]
+
+
+def test_structural_observations_cannot_supply_a_missing_rule(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = project(tmp_path, "python", {PAGE: "def parse(x): return x == 'ready'\n"})
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    result = verdict(release_core, root)
+    assert result["status"] == "UNKNOWN"
+    assert result["frame"]["engineering"][LITERALS]["sites"]
+
+
+def test_structural_mode_keeps_automatic_signature_conformity(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = project(tmp_path, "python", {PAGE: "LIMIT = 'three'\n"})
+    constant = {"name": "LIMIT", "binding": "app.page:LIMIT", "type": "integer"}
+    edit_json(
+        root,
+        ".archkeel.json",
+        lambda doc: doc.update(contract_mode="structural", constants=[constant]),
+    )
+    result = verdict(release_core, root)
+    assert rows(result)["S8-CONFORMITY"] == result["status"] == "FAIL"
+    assert "S8-CONFORMITY" not in result["frame"]["engineering"]

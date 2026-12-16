@@ -74,6 +74,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
             .take(1)
             .map(|node| node.component)
             .collect(),
+        contract_mode: root.contract_mode,
         rules: root.rules,
         declarations: root.declarations,
         digest,
@@ -383,6 +384,7 @@ fn mounts(nodes: &mut [LocatedComponent]) -> Vec<InsideMount> {
             let digest = node.digest.clone();
             let contract = Contract {
                 components,
+                contract_mode: None,
                 rules: Vec::new(),
                 declarations: None,
                 digest: digest.clone(),

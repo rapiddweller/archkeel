@@ -38,7 +38,8 @@ pub(crate) const SEMANTIC: [&str; 20] = [
 ];
 
 /// The mark of each property: whether it exists today, is new, or was removed.
-const TAGS: [(&str, &str); 17] = [
+const TAGS: [(&str, &str); 18] = [
+    ("contract_mode", "today"),
     ("owns", "today"),
     ("schema", "today"),
     ("id", "today"),

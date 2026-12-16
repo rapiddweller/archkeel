@@ -4,8 +4,7 @@
 
 //! archkeel-eval: the rule families over the model (AD-359, AD-363, AD-370; epic #880).
 //!
-//! Each rule gives one `Outcome`. An outcome holds a `Decision`, never a bare `Verdict`: a PASS
-//! comes only from the scope proof of the model (AD-363).
+//! Only binding rules produce an `Outcome`. A PASS requires the model's scope proof (AD-363).
 //!
 //! Slice S1 decides `complete_assignment` and `root_layout`: they read only the modules, the
 //! packages and the owners of the model. A violation is a fact also in an incomplete scope, so
@@ -140,9 +139,8 @@ mod construct_tests;
 #[cfg(test)]
 mod layout_citation_tests;
 
-use std::collections::BTreeMap;
-
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 
 use archkeel_contract::{head_of, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
@@ -150,6 +148,7 @@ use archkeel_model::{ComponentCycle, Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
 pub use cited::Cited;
+pub use constructs::EngineeringObservation;
 pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
 pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
@@ -250,6 +249,10 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         scope.record_inventory(model, inventory.complete);
     }
     let scoped = derived.as_ref().map_err(|reason| *reason);
+    let engineering = scoped.map_or_else(
+        |_| Vec::new(),
+        |(model, scope)| constructs::observations(model, scope, tree_hold, test_scope),
+    );
     let rules = scoped
         .ok()
         .into_iter()
@@ -268,6 +271,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         (id, comparison.map_err(Clone::clone))
     });
     RunRows {
+        engineering,
         rules,
         uml,
         builtins,
