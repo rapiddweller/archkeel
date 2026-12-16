@@ -55,6 +55,24 @@ def test_bad_child_is_visible_and_cannot_create_empty_success(
     )
 
 
+def test_siblings_cannot_claim_another_projects_sources(tmp_path: Path, release_core: Path) -> None:
+    _write(
+        tmp_path,
+        {
+            "a/pyproject.toml": '[tool.maturin]\npython-source="../b/src"\n',
+            "b/pyproject.toml": '[project]\nname="worker"\n',
+            "b/src/worker/__init__.py": "VALUE = 1",
+            "mobile/pubspec.yaml": "version: 1.0.0\n",
+        },
+    )
+    frame = discover(tmp_path, release_core)
+    assert [part["part"] for part in frame["explorer"]] == ["b"]
+    assert {g["subjects"][0] for g in frame["collection_gaps"] if g["kind"] == "project_gap"} == {
+        "a/pyproject.toml",
+        "mobile/pubspec.yaml",
+    }
+
+
 def test_nested_calls_and_project_local_scripts(tmp_path: Path, release_core: Path) -> None:
     for prefix, name in [("", "parent"), ("worker/", "child")]:
         _write(

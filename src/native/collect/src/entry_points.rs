@@ -32,6 +32,7 @@ pub(crate) fn read(
     files: &[(&str, &str)],
 ) -> Option<EntryPoints> {
     let mut found = EntryPoints::default();
+    let scope = manifest.and_then(|path| path.rsplit_once('/').map(|(dir, _)| dir));
     match profile {
         Profile::Python => python(
             root,
@@ -39,8 +40,8 @@ pub(crate) fn read(
             files,
             &mut found,
         ),
-        Profile::Rust => each_manifest(root, files, Manifest::Cargo, &mut found),
-        Profile::TypeScript => each_manifest(root, files, Manifest::Package, &mut found),
+        Profile::Rust => each_manifest(root, files, Manifest::Cargo, scope, &mut found),
+        Profile::TypeScript => each_manifest(root, files, Manifest::Package, scope, &mut found),
         Profile::Dart => return None,
     }
     Some(found)
@@ -113,17 +114,26 @@ enum Manifest {
     Package,
 }
 
-/// Read each ancestor manifest once, including the root.
-fn each_manifest(root: &Root, files: &[(&str, &str)], manifest: Manifest, found: &mut EntryPoints) {
+/// Stop at the selected project, even when a parent package also declares commands.
+fn each_manifest(
+    root: &Root,
+    files: &[(&str, &str)],
+    manifest: Manifest,
+    scope: Option<&str>,
+    found: &mut EntryPoints,
+) {
     let name = match manifest {
         Manifest::Cargo => "Cargo.toml",
         Manifest::Package => "package.json",
     };
-    let mut dirs = BTreeSet::from([String::new()]);
+    let mut dirs = BTreeSet::from([scope.unwrap_or_default()]);
     for (_, file) in files {
         let mut dir = *file;
         while let Some((above, _)) = dir.rsplit_once('/') {
-            dirs.insert(above.to_owned());
+            if scope.is_some_and(|base| !archkeel_snapshot::paths::within(base, above)) {
+                break;
+            }
+            dirs.insert(above);
             dir = above;
         }
     }

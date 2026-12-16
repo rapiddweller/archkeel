@@ -149,9 +149,11 @@ pub(super) fn detect_dart(
         .map_err(|_| Refusal::project(format!("invalid {pubspec}: not UTF-8")))?;
     let name = archkeel_dart_collector::package_name(text)
         .map_err(|error| Refusal::project(format!("invalid {pubspec}: {error}")))?;
-    let Some(namespace) = name.map(|raw| sanitize_identifier(&raw)) else {
-        return Ok(None);
-    };
+    let namespace = name.map(|raw| sanitize_identifier(&raw)).ok_or_else(|| {
+        Refusal::project(format!(
+            "invalid {pubspec}: missing or invalid package name"
+        ))
+    })?;
     let lib = join_rel(base_dir, "lib");
     let scan_root = if fs.is_dir(&lib)? {
         lib
@@ -191,6 +193,11 @@ pub(super) fn detect_python(
             "config",
             format!("{manifest}: python-source escapes repository"),
         ));
+    }
+    if !archkeel_snapshot::paths::within(&dir_or_dot(base_dir), &src) {
+        return Err(Refusal::project(format!(
+            "{manifest}: python-source escapes project"
+        )));
     }
     let src_pkgs = if fs.is_dir(&src)? {
         regular_python_packages(fs, &src)?

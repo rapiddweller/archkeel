@@ -160,6 +160,25 @@ fn a_rust_manifest_that_cannot_be_parsed_is_unread() {
 }
 
 #[test]
+fn nested_package_does_not_inherit_the_repository_command() {
+    let (_base, root) = tree(&[
+        ("package.json", r#"{"bin":{"parent":"main.js"}}"#),
+        ("web/package.json", r#"{"bin":{"web":"run.js"}}"#),
+    ]);
+    let files = scanned(&["web/src/main.ts"]);
+    let found = read(
+        &root,
+        Some("web/tsconfig.json"),
+        Profile::TypeScript,
+        &files,
+    )
+    .unwrap();
+    assert_eq!(found.entries.len(), 1);
+    assert_eq!(found.entries[0].name, "web");
+    assert_eq!(found.entries[0].evidence.path, "web/package.json");
+}
+
+#[test]
 fn package_json_declares_bin_and_main() {
     let (_base, root) = tree(&[
         (
