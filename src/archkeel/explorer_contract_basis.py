@@ -361,25 +361,30 @@ def contract_basis(
     if detail_row:
         if text_arg(args, "cursor", ""):
             raise ValueError("detail row cannot be combined with a list cursor")
-        selected = items[start : start + 1]
-        if not selected:
-            selected = list(_finding_links(db, ids[start - len(items) : start - len(items) + 1]))
-        item = selected[0]
-        if item["kind"] == "engineering observation":
-            item["locations"] = [locations[e] for e in strings(item, "evidence") if e in locations]
-        text = json.dumps(with_source_references(db, item))
-        detail_scope = cursor_scope(token, "contract_detail", start)
-        return detail_page(
-            snapshot, detail_row, text, text_arg(args, "detail_cursor", ""), detail_scope
-        )
-    if text_arg(args, "detail_cursor", ""):
+    elif text_arg(args, "detail_cursor", ""):
         raise ValueError("detail cursor requires a detail row")
-    stop = start + limit
+    stop = start + (1 if detail_row else limit)
     page_ids = ids[max(0, start - len(items)) : max(0, stop - len(items))]
     selected = items[start:stop]
     if page_ids:
         selected = [*selected, *_finding_links(db, page_ids)]
+    stated = record_object(frame.get("rule_rationales") or {})
+    # A large rationale must not block every page of the rule.
+    named_rules = {name for item in selected if isinstance(name := item.get("rule"), str)}
+    rationales = {
+        key: stated[key]
+        for key in named_rules
+        if key in stated and len(json.dumps({key: stated[key]}).encode()) <= ANSWER_BYTES // 4
+    }
     for item in selected:
+        key = item.get("rule")
+        if (
+            item["kind"] in {"engineering coverage", "rule"}
+            and isinstance(key, str)
+            and key in stated
+            and key not in rationales
+        ):
+            item["rationale"] = stated[key]
         if item["kind"] == "engineering observation":
             item["locations"] = [locations[e] for e in strings(item, "evidence") if e in locations]
         # The count is Eval's. The Explorer only picks the requested component from it.
@@ -388,10 +393,18 @@ def contract_basis(
             item["component_files"] = record_object(by_component).get(component, 0)
             # Files without one owner may belong to this component, so its count is a lower bound.
             item["component_proven"] = item["files_unattributed"] == 0
-    stated = record_object(frame.get("rule_rationales") or {})
     page = [with_source_references(db, item) for item in selected]
+    if detail_row:
+        detail_scope = cursor_scope(token, "contract_detail", start)
+        return detail_page(
+            snapshot,
+            detail_row,
+            json.dumps(page[0]),
+            text_arg(args, "detail_cursor", ""),
+            detail_scope,
+        )
     for index, item in enumerate(page):
-        if len(json.dumps(item).encode()) > ANSWER_BYTES // 2:
+        if "rationale" in item or len(json.dumps(item).encode()) > ANSWER_BYTES // 2:
             summary: Row = {
                 "kind": item["kind"],
                 "detail_truncated": True,
@@ -407,12 +420,12 @@ def contract_basis(
 
     def render(size: int) -> Row:
         end = start + size
-        named = sorted({str(r["rule"]) for r in page[:size] if r.get("rule") in stated})
+        named = sorted({str(r["rule"]) for r in page[:size] if r.get("rule") in rationales})
         return identity | {
             "view": "contract",
             "untrusted": True,
             "documents_available": bool(docs),
-            "rationales": {rule: stated[rule] for rule in named},
+            "rationales": {rule: rationales[rule] for rule in named},
             "items": page[:size],
             "total": total,
             "truncated": end < total,

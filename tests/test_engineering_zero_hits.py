@@ -15,10 +15,10 @@ from test_scoped_file_limits import configure
 from archkeel.explorer_queries import query
 
 
-def test_frame_publishes_the_file_denominator_before_the_warning_filter(core_binary: Path) -> None:
+def test_frame_publishes_the_file_denominator_before_the_warning_filter(release_core: Path) -> None:
     with case_root(HONEST) as root:
         configure(root)
-        frame = json.loads(command(core_binary, root, "--json").stdout)["frame"]
+        frame = json.loads(command(release_core, root, "--json").stdout)["frame"]
         for rule in ("SIZE-WARN", "SIZE-MEASURE"):
             group = frame["engineering"][rule]
             assert group["files"]["selected"] == group["files"]["read"] == 2
@@ -28,23 +28,23 @@ def test_frame_publishes_the_file_denominator_before_the_warning_filter(core_bin
         assert len(frame["engineering"]["SIZE-MEASURE"]["sites"]) == 2
 
 
-def test_unreadable_file_is_selected_but_not_read(core_binary: Path) -> None:
+def test_unreadable_file_is_selected_but_not_read(release_core: Path) -> None:
     with case_root(HONEST) as root:
         configure(root)
         (root / "extra").mkdir()
         (root / "extra/x.css").write_bytes(b"\xff")
-        files = json.loads(command(core_binary, root, "--json").stdout)["frame"]["engineering"][
+        files = json.loads(command(release_core, root, "--json").stdout)["frame"]["engineering"][
             "SIZE-WARN"
         ]["files"]
         assert (files["selected"], files["read"]) == (3, 2)
 
 
 def test_component_filter_keeps_coverage_and_rationale(
-    core_binary: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with case_root(HONEST) as root:
         configure(root)
-        snap, identity = scan_repo(root, tmp_path / "cache", core_binary, monkeypatch)
+        snap, identity = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
         current, digests = identity()
 
         def rows(component: str) -> dict:
@@ -75,17 +75,17 @@ def test_component_filter_keeps_coverage_and_rationale(
 
 
 def test_unowned_file_keeps_the_component_count_unproven(
-    core_binary: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with case_root(HONEST) as root:
         configure(root)
         (root / "extra").mkdir()
         (root / "extra/style.css").write_text("body {}\n")
-        frame = json.loads(command(core_binary, root, "--json").stdout)["frame"]
+        frame = json.loads(command(release_core, root, "--json").stdout)["frame"]
         files = frame["engineering"]["SIZE-WARN"]["files"]
         assert (files["selected"], files["read"], files["unattributed"]) == (3, 3, 1)
-        assert "1 without one owner" in command(core_binary, root, "--text").stdout
-        snap, identity = scan_repo(root, tmp_path / "cache", core_binary, monkeypatch)
+        assert "1 without one owner" in command(release_core, root, "--text").stdout
+        snap, identity = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
         current, digests = identity()
         args = {"view": "contract", "section": "engineering", "rule": "SIZE-WARN", "component": "a"}
         items = query(snap, root, "engineering_review", args, current=current, digests=digests)[

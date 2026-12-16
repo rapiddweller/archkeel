@@ -23,13 +23,17 @@ def studio_assets() -> None:
 
 
 def test_oversized_hold_does_not_block_later_rows(tmp_path: Path) -> None:
+    rationale = "Limit file size. " * 1100
     holds = [{"kind": "other", "reason": str(i), "gap_ids": []} for i in range(101)]
     holds.insert(50, {"kind": "other", "reason": "x" * 17000, "gap_ids": ["large"]})
     holds.insert(51, {"kind": "other", "reason": "many", "gap_ids": [f"G{i}" for i in range(800)]})
 
     def store(db: sqlite3.Connection) -> None:
         db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        frame = {"engineering": {"R": {"complete": False, "holds": holds, "sites": []}}}
+        frame = {
+            "rule_rationales": {"R": rationale},
+            "engineering": {"R": {"complete": False, "holds": holds, "sites": []}},
+        }
         db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
 
     snap = _pub(
@@ -71,6 +75,7 @@ def test_oversized_hold_does_not_block_later_rows(tmp_path: Path) -> None:
         cursor = page["next_cursor"]
         assert cursor and len(rows) <= page["total"]
     assert len(rows) == page["total"] == 903
+    assert rows[0]["rationale"] == rationale
     assert {row["reason"] for row in rows if row.get("kind") == "engineering hold"} == {
         hold["reason"] for hold in holds
     }

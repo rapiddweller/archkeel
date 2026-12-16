@@ -40,10 +40,18 @@ component limit also needs an unambiguous owner. A missing target or ambiguous
 module holds the check. Keep proven excesses alongside incomplete coverage.
 A global rule alone can cover files outside the module graph.
 
+If the model fails, Eval keeps the model hold (AD-92644). Only a measured
+excess above the global limit of a binding rule can prove FAIL. No rule
+can pass. Report publishes `engineering_unavailable` instead of component
+counts. `tests/test_cli_system_duplicate_module.py` checks these cases.
+
 The default effect is enforce. With full coverage the example in enforce
 mode passes at 399 and 400 physical lines and fails at 401. Measure publishes
 all readings. Warn publishes excesses. Both publish coverage separately from
 binding checks. A run with only observations cannot prove conformity.
+Each read file counts once, under one component or as unattributed.
+Explorer publishes the rationale once per page. An oversized rationale
+uses the detail route of its coverage or rule row (AD-4138).
 
 Report publishes the observed lines, effective maximum and scope. CLI, MCP
 and Studio consume these fields. No client chooses a threshold. See
