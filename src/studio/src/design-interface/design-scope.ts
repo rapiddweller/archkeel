@@ -19,7 +19,7 @@ function stringArray(value: JsonValue | undefined): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
-interface DeclaredGrant { component: string; rationale: string | null; through: string[]; constants: string[] }
+interface DeclaredGrant { component: string; rationale: string | null; through: string[]; constants: string[]; planned: boolean }
 
 function readDeclaredGrants(node: JsonValue | null): DeclaredGrant[] {
   if (!isJsonObject(node) || !Array.isArray(node.requires)) return [];
@@ -31,6 +31,7 @@ function readDeclaredGrants(node: JsonValue | null): DeclaredGrant[] {
       rationale: typeof entry.rationale === "string" && entry.rationale.trim() ? entry.rationale : null,
       through: stringArray(entry.through),
       constants: stringArray(entry.constants),
+      planned: entry.lifecycle === "planned",
     });
   }
   return grants;
@@ -44,8 +45,9 @@ export function withDeclaredGrantConstants(
     const consumer = contracts.get(dependency.source.id)?.node;
     const provider = contracts.get(dependency.target.id)?.node;
     if (!consumer || !isJsonObject(provider) || typeof provider.id !== "string") return dependency;
-    const constants = readDeclaredGrants(consumer).find(grant => grant.component === provider.id)?.constants;
-    return constants?.length ? { ...dependency, grantedConstants: constants } : dependency;
+    const grant = readDeclaredGrants(consumer).find(entry => entry.component === provider.id);
+    return grant ? { ...dependency, ...(grant.constants.length ? { grantedConstants: grant.constants } : {}),
+      ...(grant.planned ? { planned: true } : {}) } : dependency;
   });
 }
 
@@ -133,6 +135,7 @@ export function projectSystemContainerDependencies(
         grantedConstants: grant.constants,
         typeBindings: [],
         rationale: grant.rationale,
+        ...(grant.planned ? { planned: true } : {}),
       });
       grouped.set(pairKey, bucket);
     }

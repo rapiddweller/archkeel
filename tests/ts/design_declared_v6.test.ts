@@ -124,6 +124,33 @@ test("a whole interface grants active operations and keeps explicit grants disti
   ]);
 });
 
+test("type-only interfaces show exact members only for whole selectors and mark planned grants", () => {
+  const provider = { ...api, provides: [
+    { id: "identifiers", operations: [], uses: [
+      { type: "FactId", members: ["as_str"] }, { type: "EvidenceId", members: ["as_str"] },
+    ] },
+    { id: "mixed", operations: [{ name: "read" }], uses: [{ type: "FactId", members: ["as_str"] }] },
+  ] };
+  const docs = new Map([
+    ["component:api", view(provider)],
+    ["component:whole", view(consumer("whole", [grant("api", ["identifiers", "mixed", "mixed.read"])]))],
+    ["component:single", view(consumer("single", [grant("api", ["mixed.read"])]))],
+    ["component:planned", view(consumer("planned", [{ ...grant("api", ["identifiers"]), lifecycle: "planned" }]))],
+  ]);
+  const { interfaces, skipped } = interfacesFromDocuments(docs);
+  assert.deepEqual(skipped.refused, []);
+  assert.deepEqual(interfaces[0].uses, provider.provides[0].uses);
+  assert.equal(interfaces[0].proposal, false);
+  assert.deepEqual(interfaces[0].consumers.map(entry => [entry.componentId, entry.members, entry.planned]), [
+    ["component:whole", ["FactId.as_str", "EvidenceId.as_str"], undefined],
+    ["component:planned", ["FactId.as_str", "EvidenceId.as_str"], true],
+  ]);
+  assert.deepEqual(interfaces[1].consumers.map(entry => [entry.componentId, entry.operationIds, entry.members]), [
+    ["component:whole", ["component:api:mixed.read"], ["FactId.as_str"]],
+    ["component:single", ["component:api:mixed.read"], undefined],
+  ]);
+});
+
 test("a grant with the same reference twice is refused by the generated validator (uniqueItems, no require)", () => {
   const { skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", ["calls.fetch", "calls.fetch"])])]));
   assert.deepEqual(skipped.refused, ["component:app: a grant"]);

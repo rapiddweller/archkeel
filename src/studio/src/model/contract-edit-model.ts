@@ -33,6 +33,7 @@ type GrantPermissions = {
   through?: readonly string[];
   constants?: readonly string[];
   uses?: readonly { type: string; members: readonly string[] }[];
+  lifecycle?: "planned";
 };
 export interface GrantInput extends GrantPermissions { component: string; rationale: string; through: readonly string[] }
 
@@ -62,10 +63,17 @@ export type NodeDocument = {
   forbidden_responsibilities?: readonly string[];
   layer?: string;
   lifecycle?: string;
-  provides?: readonly { id: string; operations: readonly WrittenOperation[] }[];
+  provides?: readonly { id: string; operations: readonly WrittenOperation[]; uses?: readonly { type: string; members: readonly string[] }[] }[];
   requires?: readonly (GrantPermissions & { component: string; rationale?: string })[];
   types?: readonly { name: string; kind: string; binding?: string; reference?: string }[];
 };
+
+export function offeredSelectors(document: NodeDocument | undefined): readonly string[] {
+  return document?.provides?.flatMap(face => [
+    ...(face.operations.length || face.uses?.length ? [face.id] : []),
+    ...face.operations.map(operation => `${face.id}.${operation.name}`),
+  ]) ?? [];
+}
 
 // "name: Type" per line. A line without a colon is kept whole as a name with no type, which the Writer refuses.
 export function parseNamedTypes(text: string): { name: string; type: string }[] {

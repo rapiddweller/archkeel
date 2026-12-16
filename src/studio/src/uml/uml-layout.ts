@@ -398,7 +398,8 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     const minTypesWidth = typeCards.length
       ? typeCards.reduce((sum, node) => sum + node.width + 26, -26)
       : UML_CARD_METRICS.classifierMinWidth;
-    const classifierBox = classifierSize(operations, minTypesWidth, omittedTypeCount > 0);
+    const members = (definition.uses ?? []).map(use => `${use.type}: ${use.members.join(", ")}`);
+    const classifierBox = classifierSize([...operations, ...members], minTypesWidth, omittedTypeCount > 0);
     cards.set(classifier, { id: classifier, kind: "classifier", definition, operations, omittedTypeCount });
     groups.push({
       id: id("diagram"), layoutOptions: { ...interfaceLayering, "elk.direction": "DOWN" }, edges,

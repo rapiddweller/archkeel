@@ -128,6 +128,8 @@ test("live contract snapshot builds hierarchy with contract identity and cross-c
   assert.equal(studioToShell.projectedFrom?.length, 1);
   assert.equal(studioToShell.projectedFrom?.[0].sourceId, "component:api");
   assert.equal(studioToShell.projectedFrom?.[0].targetId, "component:shell");
+  assert.deepEqual(studioToShell.projectedFrom?.[0].through, ["studio-http.map"]);
+  assert.equal(studioToShell.grantedOperations, undefined);
 
   // Never invent edges when no cross-container grant exists.
   const noGrants = projectSystemContainerDependencies(tree.root, members, tree.items, new Map(), []);

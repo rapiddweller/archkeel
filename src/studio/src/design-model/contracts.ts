@@ -17,6 +17,7 @@ export interface ProjectedGrant {
   readonly grantedConstants?: readonly string[];
   readonly typeBindings: readonly string[];
   readonly rationale: string | null;
+  readonly planned?: boolean;
 }
 
 // A published `requires` edge, unchanged, with its two ends resolved to published items.
@@ -35,6 +36,7 @@ export interface DesignDependency {
   /** Underlying child grants when projected onto top-level System containers. */
   projectedFrom?: readonly ProjectedGrant[];
   rationale: string | null;
+  planned?: boolean;
 }
 
 // Live contract documents read from `/api/v1/contract`, keyed by repo-relative contract file path.
@@ -124,6 +126,8 @@ export interface DesignConsumer {
   componentId: string;
   basis: "calls" | "requires-through" | "declared";
   operationIds: readonly string[];
+  members?: readonly string[];
+  planned?: boolean;
 }
 
 // An interface drawn in the Interface view. It comes from a UML entity of kind interface in the contract.
@@ -134,6 +138,7 @@ export interface DesignInterface {
   providerId: string | null;
   consumers: readonly DesignConsumer[];
   operations: readonly DesignOperation[];
+  uses?: readonly { type: string; members: readonly string[] }[];
   dataTypes: readonly DesignDataType[];
   /** True when the contract marks the interface as planned: a modelling proposal, not an observed fact. */
   proposal: boolean;
