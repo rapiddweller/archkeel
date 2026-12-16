@@ -1,0 +1,8 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-collectors",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Measure source evidence in one collector per language. Leave verdicts to Eval."
+  ]
+}

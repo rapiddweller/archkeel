@@ -1,0 +1,8 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-collection",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Prepare one collection in the runner and dispatch to the language collectors."
+  ]
+}

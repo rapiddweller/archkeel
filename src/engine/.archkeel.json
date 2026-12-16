@@ -2,7 +2,7 @@
   "schema": "archkeel-contract-6",
   "id": "native",
   "responsibilities": [
-    "Hold the Rust workspace of the core process: the collectors, the model, the evaluator, the report publication and the core."
+    "Own the Rust engine. Core orchestrates Collection, Contract, Model, Eval, Report and Storage. Only Eval decides verdicts."
   ],
   "decided_by": "agent",
   "forbidden_responsibilities": [
