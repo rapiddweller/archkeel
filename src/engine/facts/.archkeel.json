@@ -725,7 +725,7 @@
           "members": ["form", "site_name", "line", "line_only", "scope", "statement", "binding", "exposed_to"]
         },
         {
-          "type": "RelationshipKind",
+          "type": "InheritanceKind",
           "members": ["as_str"]
         }
       ]
@@ -1771,7 +1771,7 @@
         },
         {
           "name": "relationship_kind",
-          "type": "RelationshipKind"
+          "type": "InheritanceKind"
         },
         {
           "name": "status",
@@ -6442,8 +6442,8 @@
     },
     {
       "kind": "opaque",
-      "name": "RelationshipKind",
-      "binding": "native.archkeel_facts.vocab:RelationshipKind",
+      "name": "InheritanceKind",
+      "binding": "native.archkeel_facts.vocab:InheritanceKind",
       "methods": [
         {
           "name": "as_str"
