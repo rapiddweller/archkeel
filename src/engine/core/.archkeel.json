@@ -15,9 +15,9 @@
   ],
   "forbidden_responsibilities": [
     "Deciding a rule, assessing a hygiene finding or deciding a verdict: Eval decides and Report publishes.",
-    "Parsing source, or reading a file that the scan does not own: the repository is read only through the collect and contract crates.",
-    "Linking a collector other than through the collect crate (AD-406).",
-    "Trusting a collector reply that Store has not validated. The request kinds that carry a reply exist in test builds and with the feature `harness` only (#1095).",
+    "Parsing source, or reading a file that the scan does not own: the repository is read only through the runner and contract crates.",
+    "Linking a collector other than through the runner crate (AD-406).",
+    "Trusting a collector reply that Admission has not validated. The request kinds that carry a reply exist in test builds and with the feature `harness` only (#1095).",
     "Counting, grouping or rendering verdicts: Report publishes the counts and the shell renders them.",
     "Writing a contract file other than through the Writer of the contract crate."
   ],
@@ -80,8 +80,8 @@
       "through": ["public.check_tree", "public.emit"]
     },
     {
-      "component": "native-collect",
-      "rationale": "Core invokes Collect, prepares Rust compiler facts, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
+      "component": "native-runner",
+      "rationale": "Core invokes the runner, prepares Rust compiler facts, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
       "decided_by": "agent",
       "constants": ["MIGRATION_HINT"],
       "through": ["public.check", "public.prepare_rustc_facts", "public.steps", "discovery", "scan-inputs"],
@@ -419,8 +419,8 @@
       ]
     },
     {
-      "component": "native-store",
-      "rationale": "core validates a collector reply once through the store: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere. Read admitted facts with their origin for Explorer.",
+      "component": "native-admission",
+      "rationale": "core validates a collector reply once through Admission: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere. Read admitted facts with their origin for Explorer.",
       "decided_by": "agent",
       "through": ["public.ingest_reply", "public.sdk_libraries", "public.standard_library", "public.standard_library_at", "public.standard_library_everywhere"],
       "uses": [

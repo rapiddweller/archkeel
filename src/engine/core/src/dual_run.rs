@@ -9,10 +9,10 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_collect::PhaseClock;
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_model::{Producer, Settings};
+use archkeel_runner::PhaseClock;
 #[cfg(any(test, feature = "harness"))]
 use serde::Deserialize;
 
@@ -241,7 +241,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     let mut explorer = archkeel_report::explorer_parts(
         engine
             .reply()
-            .map(archkeel_store::Ingested::facts_with_origin),
+            .map(archkeel_admission::Ingested::facts_with_origin),
         explorer_enabled,
         run.entry_points,
         files,

@@ -7,8 +7,8 @@
 use super::*;
 use crate::crates::discover;
 use crate::source::walk as list_files;
-use archkeel_snapshot::test_tree::Tree;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::test_tree::Tree;
+use archkeel_source::Snapshot;
 
 const MANIFEST: (&str, &str) = ("Cargo.toml", "[package]\nname = \"app\"\n");
 

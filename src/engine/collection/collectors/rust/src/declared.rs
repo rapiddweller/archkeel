@@ -7,8 +7,8 @@
 use std::collections::BTreeSet;
 
 use archkeel_facts::envelope::Evidence;
-use archkeel_snapshot::paths::join;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::paths::join;
+use archkeel_source::Snapshot;
 
 use crate::builder::{Builder, Form, Origin};
 use crate::crates::{Crate, Workspace};

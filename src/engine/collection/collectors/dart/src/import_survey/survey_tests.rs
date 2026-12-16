@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the wiring of Dart into `archkeel-collect` (#880). Each test plants one rule or one
+// Consumer: the wiring of Dart into `archkeel-runner` (#880). Each test plants one rule or one
 // gap of AD-454. A gap must keep the coverage incomplete, so a missing edge can never give PASS.
 
 use std::collections::BTreeMap;
 
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use serde_json::json;
 
 use super::{edge_rows, gap_rows, survey, Survey};

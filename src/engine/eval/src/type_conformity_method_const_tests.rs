@@ -225,7 +225,7 @@ fn python_eval(
             break;
         }
     }
-    let ingested = archkeel_store::ingest_typed(reply).expect("python reply ingests");
+    let ingested = archkeel_admission::ingest_typed(reply).expect("python reply ingests");
     let settings = Settings::new(
         "pyapp".to_owned(),
         Profile::Python.as_str().to_owned(),

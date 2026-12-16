@@ -3309,8 +3309,8 @@
       ]
     },
     {
-      "component": "native-store",
-      "rationale": "model validates a collector reply once through the store: standard_library. Read admitted facts without the wire envelope.",
+      "component": "native-admission",
+      "rationale": "Read admitted facts without the wire envelope and use the pinned standard library from Admission.",
       "decided_by": "agent",
       "through": ["public.standard_library"],
       "uses": [

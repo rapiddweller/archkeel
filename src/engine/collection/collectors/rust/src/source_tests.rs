@@ -2,10 +2,10 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the walk of the collector. `archkeel-snapshot` owns the reads, the containment and the
+// Consumer: the walk of the collector. `archkeel-source` owns the reads, the containment and the
 // limits, and tests them; these tests cover what is specific to Rust and the failure of a link.
 
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 
 use super::*;
 
@@ -83,7 +83,7 @@ fn a_file_over_the_limit_gives_the_reason_of_the_snapshot_crate() {
         .write(true)
         .open(root.root.join("big.rs"))
         .unwrap();
-    big.set_len(archkeel_snapshot::MAX_FILE_BYTES + 1).unwrap();
+    big.set_len(archkeel_source::MAX_FILE_BYTES + 1).unwrap();
     let mut snapshot = Snapshot::new(&root.path());
     let reason = read_text(&mut snapshot, "big.rs").unwrap_err();
     assert_eq!(reason, snapshot.size_gap("big.rs").unwrap());

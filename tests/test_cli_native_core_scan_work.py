@@ -182,7 +182,7 @@ def input_measurement(root: Path, manifest: Path) -> dict:
                 "test",
                 "--locked",
                 "-p",
-                "archkeel-collect",
+                "archkeel-runner",
                 "--lib",
                 "measure_scan_input_from_public_corpus_roots",
                 "--",

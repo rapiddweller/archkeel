@@ -31,7 +31,7 @@ fn empty_repo(name: &str) -> TempRepo {
     let dir = std::env::temp_dir().join(format!(
         "archkeel-r2-scope-{name}-{}-{}",
         std::process::id(),
-        archkeel_collect::steps()
+        archkeel_runner::steps()
     ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();

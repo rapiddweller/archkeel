@@ -1,0 +1,253 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-source",
+  "responsibilities": ["Own collector source reads: POSIX paths, containment, symlinks, size limits and input digests. Charge parse work before the collector sees the bytes (AD-420)."],
+  "forbidden_responsibilities": ["Language rules, such as which directory holds installed packages, and parsing source."],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "Use the shared digest and attach the measured line count to the matching file (AD-1870).",
+      "through": ["digests.sha256_hex"],
+      "decided_by": "architect",
+      "uses": [
+        {
+          "type": "FileFact",
+          "members": ["rel_path", "physical_lines"]
+        }
+      ]
+    },
+    {
+      "component": "native-text",
+      "rationale": "Use the same line endings as contract file sizes (AD-1870).",
+      "through": ["public.line_count"],
+      "decided_by": "architect"
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collection-input",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "basename",
+          "binding": "native.archkeel_source.paths:basename"
+        },
+        {
+          "name": "bounded",
+          "binding": "native.archkeel_source.work:bounded"
+        },
+        {
+          "name": "depth_limit",
+          "binding": "native.archkeel_source.work:depth_limit"
+        },
+        {
+          "name": "dirname",
+          "binding": "native.archkeel_source.paths:dirname"
+        },
+        {
+          "name": "is_cache_tag",
+          "binding": "native.archkeel_source.paths:is_cache_tag"
+        },
+        {
+          "name": "is_outside",
+          "binding": "native.archkeel_source.paths:is_outside"
+        },
+        {
+          "name": "join",
+          "binding": "native.archkeel_source.paths:join"
+        },
+        {
+          "name": "normpath",
+          "binding": "native.archkeel_source.paths:normpath"
+        },
+        {
+          "name": "refuse_depth",
+          "binding": "native.archkeel_source.work:refuse_depth"
+        },
+        {
+          "name": "within",
+          "binding": "native.archkeel_source.paths:within"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Entry",
+      "binding": "native.archkeel_source:Entry",
+      "values": [
+        "File",
+        "Directory",
+        {
+          "name": "Link",
+          "fields": [
+            {
+              "name": "to_directory",
+              "type": "bool"
+            }
+          ]
+        },
+        "Other"
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Hidden",
+      "binding": "native.archkeel_source:Hidden",
+      "values": [
+        {
+          "name": "Dangling",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "NotUtf8",
+          "fields": [
+            {
+              "name": "name",
+              "type": "text"
+            },
+            {
+              "name": "directory",
+              "type": "bool"
+            }
+          ]
+        },
+        {
+          "name": "Special",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RootCheck",
+      "binding": "native.archkeel_source:RootCheck",
+      "values": ["Contained", "Link", "NotDirectory", "Escapes"]
+    },
+    {
+      "kind": "record",
+      "name": "Snapshot",
+      "binding": "native.archkeel_source:Snapshot",
+      "fields": [
+        {
+          "name": "problems",
+          "type": {
+            "set": "text"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "new"
+        },
+        {
+          "name": "open_root"
+        },
+        {
+          "name": "check_root"
+        },
+        {
+          "name": "listing"
+        },
+        {
+          "name": "is_link"
+        },
+        {
+          "name": "read_walked"
+        },
+        {
+          "name": "depth"
+        },
+        {
+          "name": "real"
+        },
+        {
+          "name": "is_file"
+        },
+        {
+          "name": "is_dir"
+        },
+        {
+          "name": "read"
+        },
+        {
+          "name": "capture"
+        },
+        {
+          "name": "readable"
+        },
+        {
+          "name": "size_gap"
+        },
+        {
+          "name": "select"
+        },
+        {
+          "name": "entries"
+        },
+        {
+          "name": "hidden_entries"
+        },
+        {
+          "name": "measure_files"
+        },
+        {
+          "name": "input_digest"
+        },
+        {
+          "name": "inputs"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "WorkLimit",
+      "binding": "native.archkeel_source.work:WorkLimit",
+      "fields": [
+        {
+          "name": "path",
+          "type": "text"
+        },
+        {
+          "name": "scope",
+          "type": "WorkScope"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "WorkScope",
+      "binding": "native.archkeel_source.work:WorkScope",
+      "values": ["File", "Scan"]
+    }
+  ],
+  "constants": [
+    {
+      "name": "CACHE_SIGNATURE",
+      "binding": "native.archkeel_source.paths:CACHE_SIGNATURE",
+      "type": "text"
+    },
+    {
+      "name": "CACHE_TAG",
+      "binding": "native.archkeel_source.paths:CACHE_TAG",
+      "type": "text"
+    },
+    {
+      "name": "MAX_FILE_BYTES",
+      "binding": "native.archkeel_source:MAX_FILE_BYTES",
+      "type": "integer"
+    }
+  ]
+}

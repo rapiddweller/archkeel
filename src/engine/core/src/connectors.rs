@@ -6,12 +6,12 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_collect::Scanned;
+use archkeel_admission::Ingested;
 use archkeel_facts::data::entry_points::{EntryBasis, EntryEvidence, EntryKind, EntryPoints};
 use archkeel_facts::envelope::{Facts, HttpGet, ProcessLaunch};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{Section, SymbolFact};
-use archkeel_store::Ingested;
+use archkeel_runner::Scanned;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

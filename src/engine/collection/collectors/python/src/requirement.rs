@@ -9,7 +9,7 @@ use archkeel_facts::envelope::validation::versioned_owner;
 use archkeel_facts::envelope::{RequirementState, TargetSource};
 use archkeel_facts::pinned_names;
 use archkeel_facts::request::{Interpreter, PythonRequest, PythonSettings};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 use toml::value::{Datetime, Offset};
 use toml::{Table, Value};
 

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-406: the Rust corpus through both store doors, and the native workspace by a scan."""
+"""AD-406: the Rust corpus through both admission paths, and the native workspace by a scan."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def test_each_rust_corpus_request_has_equal_facts_or_a_named_refusal(
     built: Path, tmp_path: Path, frozen_root: Path
 ) -> None:
     """The core derives the request of each Rust case. The Rust test then reads the facts of that
-    request through both doors of the store and finds no difference."""
+    request through both admission paths and finds no difference."""
     core = built / f"archkeel-core{SUFFIX}"
     requests: list[tuple[str, Any]] = []
     refused = 0
@@ -68,7 +68,7 @@ def test_each_rust_corpus_request_has_equal_facts_or_a_named_refusal(
         requests.append(("current-native", current))
         manifest = tmp_path / "requests.json"
         manifest.write_text(json.dumps(requests))
-        command = ["cargo", "test", "--locked", "-p", "archkeel-collect", "--lib"]
+        command = ["cargo", "test", "--locked", "-p", "archkeel-runner", "--lib"]
         command += ["the_rust_corpus_uses_byte_equal_facts", "--", "--nocapture"]
         ensure_target_dir(NATIVE)
         # The build lock of all workers: cargo must not build in the shared target at the same time.
@@ -79,7 +79,7 @@ def test_each_rust_corpus_request_has_equal_facts_or_a_named_refusal(
                 env={
                     **os.environ,
                     "CARGO_TARGET_DIR": str(NATIVE / "target" / "shell"),
-                    "ARCHKEEL_COLLECT_RUST_REQUESTS": str(manifest),
+                    "ARCHKEEL_RUNNER_RUST_REQUESTS": str(manifest),
                 },
                 capture_output=True,
                 text=True,

@@ -15,7 +15,7 @@ use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{data::ImportData, envelope::Target, ImportFact, Record};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 use super::binding::{published, Binding, Surface};
 use super::index::{Index, Kind, Located, Owners};
@@ -166,7 +166,7 @@ fn resolve(
     }
     let (name, message) = match index.classify(&source.rel_path, uri) {
         // #1706: a module name of another package or of the SDK can also be a module of this
-        // scan (a namespace equal to the package name of the URI, and no own package). The store
+        // scan (a namespace equal to the package name of the URI, and no own package). Admission
         // cannot take both, so the import is a gap that names its module.
         Uri::Builtin(module) | Uri::External { module, .. } if index.is_module(&module) => (
             GapName::UnsupportedUri,

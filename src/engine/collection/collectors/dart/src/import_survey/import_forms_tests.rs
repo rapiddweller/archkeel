@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the wiring of Dart into `archkeel-collect` (#880, AD-1263). The edges that the survey
+// Consumer: the wiring of Dart into `archkeel-runner` (#880, AD-1263). The edges that the survey
 // gives for each form of a Dart directive, by the rules of Dart and the files that exist. The
 // expected edges are written here, not read from an earlier output.
 
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use serde_json::json;
 
 use super::{edge_rows, gap_rows, survey};

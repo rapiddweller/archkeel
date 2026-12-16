@@ -5,7 +5,7 @@
 // Consumer: the named gaps of AD-502. Each text is a file that Cargo reads.
 
 use super::*;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 
 const APP: &str = "[package]\nname = \"app\"\n[dependencies]\nbase-crate = \"1\"\n";
 const PATCH: &str = "[patch.crates-io]\nbase-crate = { path = \"base\" }\n";

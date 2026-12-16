@@ -4,7 +4,7 @@
 
 // Consumer: `rustc_facts_indirect.rs`. The real compiler runs these sequences of the `default`
 // configuration and prints one line for each step. Run: `make rustc-facts-e2e`, or
-// `cargo test -p archkeel-collect --lib -- --ignored --nocapture cache_sequence`.
+// `cargo test -p archkeel-runner --lib -- --ignored --nocapture cache_sequence`.
 
 use super::{real_tools, REAL};
 use crate::rustc_facts::tests::{scratch, work_dirs};

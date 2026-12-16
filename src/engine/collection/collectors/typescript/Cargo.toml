@@ -14,7 +14,7 @@ build = "build.rs"
 
 [dependencies]
 archkeel-facts.workspace = true
-archkeel-snapshot.workspace = true
+archkeel-source.workspace = true
 archkeel-wire.workspace = true
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
@@ -30,7 +30,7 @@ tsrs_tsoptions = "=7.1.0-rc.4"
 tsrs_vfs = "=7.1.0-rc.4"
 
 [dev-dependencies]
-archkeel-snapshot = { workspace = true, features = ["test-tree"] }
+archkeel-source = { workspace = true, features = ["test-tree"] }
 
 [build-dependencies]
 archkeel-build-support.workspace = true

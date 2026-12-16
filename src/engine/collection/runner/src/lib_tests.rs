@@ -414,7 +414,7 @@ fn the_profile_refuses_a_request_for_another_resolver() {
     assert!(error.contains("Python resolver"), "{error}");
 }
 
-/// AD-688: a reply that names another profile keeps the block of its collector, so the store
+/// AD-688: a reply that names another profile keeps the block of its collector, so admission
 /// accepts it; the check of the profile that it names refuses its records, and the trust of the
 /// core names the profile (`scan::in_process`).
 #[test]
@@ -430,7 +430,7 @@ fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_col
     ] {
         let mut reply = scanned.reply.reply().clone();
         reply.facts.profile = profile;
-        let ingested = archkeel_store::ingest_typed(reply).unwrap();
+        let ingested = archkeel_admission::ingest_typed(reply).unwrap();
         let refused = crate::check(ingested.facts()).err().unwrap_or_default();
         assert!(refused.contains(reason), "{profile:?}: {refused}");
     }

@@ -35,7 +35,7 @@ fn every_input_scan_and_bound_copy_counts_work() {
 
 #[test]
 fn decimal_values_equal_the_oracle_for_every_code_point() {
-    use crate::pytext::{decimal, ranges};
+    use crate::characters::{decimal, ranges};
     use crate::unicode_tables::DECIMAL;
     let expected = ranges(DECIMAL);
     for (start, end) in expected {

@@ -15,8 +15,8 @@
 use std::collections::BTreeMap;
 
 use crate::toml::{self, Table, Value};
-use archkeel_snapshot::paths::{basename, join};
-use archkeel_snapshot::{Entry, Snapshot};
+use archkeel_source::paths::{basename, join};
+use archkeel_source::{Entry, Snapshot};
 
 const CONFIGS: [&str; 2] = ["config.toml", "config"];
 /// Directories that hold no Cargo setting of the work tree: the Git store and installed packages.

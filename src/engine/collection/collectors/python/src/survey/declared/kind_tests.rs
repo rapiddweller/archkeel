@@ -20,7 +20,7 @@ mod standard_writes;
 fn annotation_held(version: &str, source: &str, use_site: &str, extra: &[(&str, &str)]) -> bool {
     use crate::survey::targets::tests::survey_version;
     use archkeel_facts::ConstructFact;
-    use archkeel_snapshot::test_tree::Tree;
+    use archkeel_source::test_tree::Tree;
 
     let page = format!("from app.types import Value\nx: {use_site}\n");
     let mut files = vec![

@@ -14,8 +14,8 @@ use std::path::Path;
 
 use archkeel_facts::envelope::{Input, Role};
 use archkeel_facts::identity::sha256_hex;
-use archkeel_snapshot::paths::{is_outside, join, normpath};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::paths::{is_outside, join, normpath};
+use archkeel_source::Snapshot;
 use serde_json::Value;
 
 use super::names::{GapName, Gaps, Place};

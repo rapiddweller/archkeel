@@ -56,7 +56,7 @@ fn an_excluded_package_matches_its_modules_and_not_a_longer_name() {
 #[cfg(unix)]
 #[test]
 fn a_dangling_link_under_the_test_exclusion_is_a_gap_that_names_it() {
-    use archkeel_snapshot::test_tree::Tree;
+    use archkeel_source::test_tree::Tree;
     let tree = Tree::new(&[
         ("src/app/__init__.py", ""),
         ("src/app/user.py", "import app.ghost\n"),

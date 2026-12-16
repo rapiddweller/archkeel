@@ -3,7 +3,7 @@
   "id": "native",
   "owns": [],
   "responsibilities": [
-    "Own the Rust engine. Core orchestrates Collection, Contract, Model, Eval, Report and Storage. Only Eval decides verdicts."
+    "Own the Rust engine. Core coordinates Contract, Collection, Admission, Model, Eval and Report. Only Eval decides verdicts."
   ],
   "decided_by": "agent",
   "forbidden_responsibilities": [

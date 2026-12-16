@@ -4,7 +4,7 @@
 
 //! The evaluated scan before it is published alone or joined into a system.
 
-use archkeel_collect::PhaseClock;
+use archkeel_runner::PhaseClock;
 
 use serde::Serialize;
 

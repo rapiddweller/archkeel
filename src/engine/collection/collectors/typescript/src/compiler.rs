@@ -20,7 +20,7 @@ mod tests;
 
 use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::request::TypeScriptRequest;
-use archkeel_snapshot::work;
+use archkeel_source::work;
 pub use inputs::Mode;
 pub(super) use inputs::Scope;
 use inputs::{Measured, Request, Result, relative};
@@ -116,7 +116,7 @@ fn inspect(mut request: Request) -> Result<Output> {
     let facts = declarations::collect(&project, &mut gaps)?;
     let pages = pages::collect(&project, &request.scope, &mut gaps)?;
     // A resolver can establish a path from file existence alone. Bind those local
-    // targets to the same snapshot before the store checks the import witnesses.
+    // targets to the same snapshot before admission checks the import witnesses.
     for import in files.iter().flat_map(|file| &file.imports) {
         if let crate::imports::Resolution::Local {
             file,

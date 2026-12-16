@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 use crate::discover::Source;
 use crate::syntax::{Declaration, Syntax};

@@ -13,7 +13,7 @@
 use std::io::{BufRead, Write};
 
 use archkeel_facts::pyminor::PyMinor;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 use serde_json::{json, Value};
 
 use crate::parse::limits::stack_bound;

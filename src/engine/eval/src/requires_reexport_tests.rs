@@ -279,7 +279,7 @@ pub(super) fn eval_reexport_scenario(
     seed_reexport_symbols(&mut reply, root_dir, ext);
     mutate(&mut reply);
 
-    let ingested = archkeel_store::ingest_typed(reply).expect("reply ingests");
+    let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
     let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
         .with_roots(vec![root_dir.to_owned()])
         .with_producer(Producer::Trusted)

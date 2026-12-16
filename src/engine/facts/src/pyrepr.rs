@@ -4,7 +4,7 @@
 
 //! `repr()` of a Python `str`, for the text of a record that a Python collector writes with it.
 //!
-//! The store writes the receipt digest of a dependency proof from it (AD-346), and the native
+//! Admission writes the receipt digest of a dependency proof from it (AD-346), and the native
 //! Python collector the message of a shadowed module gap (#797). One implementation serves both.
 
 use std::sync::OnceLock;

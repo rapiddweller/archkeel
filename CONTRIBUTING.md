@@ -173,8 +173,8 @@ Each public item has a short `///` that says what it is or what it means (`missi
 `deny` for every crate). A macro that declares items takes the doc of each one from its input.
 
 There is no central utils module. A helper lives in the component that owns its meaning. Code that
-several crates share lives in the lowest crate that owns that meaning, as `pytext`, `snapshot`,
-`facts` and `build-support` do. A helper that one crate uses stays in that crate. No module,
+several crates share lives in the lowest crate that owns that meaning. For example, `collection/text`
+owns line rules and `collection/source` owns source reads. A helper that one crate uses stays in that crate. No module,
 file, directory or crate is named `util`, `utils`, `common`, `helper`, `helpers`, `misc` or
 `shared`.
 

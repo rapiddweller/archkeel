@@ -185,7 +185,7 @@ fn to_i64(value: usize) -> i64 {
 
 /// `str.rstrip()`: Python strips its `isspace` characters, which are the Unicode white space and
 /// the four separators U+001C to U+001F.
-pub(crate) use archkeel_pytext::rstrip;
+pub(crate) use archkeel_text::rstrip;
 
 #[cfg(test)]
 #[path = "survey/module_tests.rs"]

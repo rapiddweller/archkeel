@@ -62,7 +62,7 @@ use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 pub use crate::claims::check;
 pub use crate::crates::WorkspaceMembers;
 
-/// Test features read planted faults, so `archkeel-collect` refuses a build with one (AD-406).
+/// Test features read planted faults, so `archkeel-runner` refuses a build with one (AD-406).
 pub const TEST_FEATURES: &[&str] = test_features(cfg!(feature = "dump"));
 
 /// The provenance of this build: the collector of its profile with the code digest of the workspace.

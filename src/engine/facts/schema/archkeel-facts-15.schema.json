@@ -6785,7 +6785,7 @@
         "interface",
         "standard_library"
       ],
-      "description": "What the store checks of one reply beyond its language-free minimum."
+      "description": "What Admission checks of one reply beyond its language-free minimum."
     },
     "Registered": {
       "type": "object",

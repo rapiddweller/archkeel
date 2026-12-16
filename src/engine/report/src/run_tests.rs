@@ -46,13 +46,13 @@ pub(crate) fn parsed(keep: &[&str], extra: Vec<Value>) -> Option<Contract> {
         .map(|tree| tree.comparison().clone())
 }
 
-/// The H-typescript reply as the store accepts it.
-pub(crate) fn reply() -> archkeel_store::Ingested {
+/// The H-typescript reply as admission accepts it.
+pub(crate) fn reply() -> archkeel_admission::Ingested {
     reply_with(|_| {})
 }
 
 /// The H-typescript reply after `change`.
-pub(crate) fn reply_with(change: impl FnOnce(&mut Value)) -> archkeel_store::Ingested {
+pub(crate) fn reply_with(change: impl FnOnce(&mut Value)) -> archkeel_admission::Ingested {
     let mut value = read_json("tests/golden/typescript/h-typescript.json.gz");
     value["facts"]["adapter"]["version"] = json!("0");
     value["facts"]["adapter"]["code_digest"] = json!("0".repeat(64));
@@ -71,7 +71,7 @@ pub(crate) fn reply_with(change: impl FnOnce(&mut Value)) -> archkeel_store::Ing
     change(&mut value);
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(value.to_string().as_bytes()).unwrap();
-    archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 30).unwrap()
+    archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 30).unwrap()
 }
 
 /// A model of the contract; `trusted` false gives the cause `Producer`, an incomplete scope.
@@ -81,7 +81,7 @@ pub(crate) fn model(contract: &Contract, trusted: bool) -> Model {
 
 pub(crate) fn model_of(
     contract: &Contract,
-    reply: &archkeel_store::Ingested,
+    reply: &archkeel_admission::Ingested,
     trusted: bool,
 ) -> Model {
     let profile = reply.reply().facts.profile.as_str().to_owned();

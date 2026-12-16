@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
-use archkeel_collect::Scanned;
 use archkeel_eval::WindowReviews;
 use archkeel_facts::envelope::Dirty;
+use archkeel_runner::Scanned;
 use serde::Deserialize;
 
 #[path = "github_window_reviews_lineage.rs"]

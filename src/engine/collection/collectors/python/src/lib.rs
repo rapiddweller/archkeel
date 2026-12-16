@@ -4,7 +4,7 @@
 
 //! The Python collector library: the import survey of one 10.0.0 request (AD-334, AD-450).
 //!
-//! The core links this library through `archkeel-collect` and takes the typed reply. The binary
+//! The core links this library through `archkeel-runner` and takes the typed reply. The binary
 //! is a thin caller: it reads a request on stdin and writes the compressed reply of the same
 //! survey. Both paths use one survey and one record producer (`reply.rs`).
 

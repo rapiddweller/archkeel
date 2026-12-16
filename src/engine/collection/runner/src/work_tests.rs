@@ -54,9 +54,9 @@ fn a_file_just_below_the_byte_cap_keeps_every_fact() {
     let root = repository("H-typescript");
     let prefix = "/*";
     let suffix = "*/\nexport const value = 1;\n";
-    let count = archkeel_snapshot::MAX_FILE_BYTES as usize - prefix.len() - suffix.len() - 1;
+    let count = archkeel_source::MAX_FILE_BYTES as usize - prefix.len() - suffix.len() - 1;
     let source = format!("{prefix}{}{suffix}", "a".repeat(count));
-    assert_eq!(source.len(), archkeel_snapshot::MAX_FILE_BYTES as usize - 1);
+    assert_eq!(source.len(), archkeel_source::MAX_FILE_BYTES as usize - 1);
     let above = "(".repeat(NESTING_CAP + 1);
     let path = root.join("src/work.ts");
     std::fs::write(&path, &source).unwrap();
@@ -124,9 +124,9 @@ fn a_rust_project_just_below_both_bounds_keeps_every_fact() {
     let root = crate::rust_tests::repository();
     let prefix = "/*";
     let suffix = "*/\npub const VALUE: u8 = 1;\n";
-    let count = archkeel_snapshot::MAX_FILE_BYTES as usize - prefix.len() - suffix.len() - 1;
+    let count = archkeel_source::MAX_FILE_BYTES as usize - prefix.len() - suffix.len() - 1;
     let source = format!("{prefix}{}{suffix}", "a".repeat(count));
-    assert_eq!(source.len(), archkeel_snapshot::MAX_FILE_BYTES as usize - 1);
+    assert_eq!(source.len(), archkeel_source::MAX_FILE_BYTES as usize - 1);
     fs::write(root.join("src/work.rs"), source).unwrap();
     let mut modules = "mod work;\n".to_owned();
     for number in 0..20 {
@@ -147,7 +147,7 @@ fn a_rust_project_just_below_both_bounds_keeps_every_fact() {
     for number in 0..20 {
         let path = root.join(format!("src/padding{number}.rs"));
         let mut text = fs::read_to_string(&path).unwrap();
-        let extra = remaining.min(archkeel_snapshot::MAX_FILE_BYTES as usize - text.len());
+        let extra = remaining.min(archkeel_source::MAX_FILE_BYTES as usize - text.len());
         text.insert_str(2, &"a".repeat(extra));
         fs::write(path, text).unwrap();
         remaining -= extra;
@@ -156,7 +156,7 @@ fn a_rust_project_just_below_both_bounds_keeps_every_fact() {
     let before = crate::rust_tests::public_reply(&request);
     let (after, charged) = guarded_rust(root.to_str().unwrap(), &request);
     assert_eq!(charged, total - 1);
-    let after = archkeel_store::ingest_typed(after).unwrap();
+    let after = archkeel_admission::ingest_typed(after).unwrap();
     let mut after = after.reply().clone();
     assert_eq!(
         after

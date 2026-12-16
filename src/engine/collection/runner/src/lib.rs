@@ -2,13 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! archkeel-collect: the composition between the core and the collectors (AD-406, #1095).
+//! archkeel-runner: the composition between the core and the collectors (AD-406, #1095).
 //!
 //! It is the only crate that names a language. The core gives it the scan identity: the
 //! repository root, the location of the configuration, and the Git head and dirty state that the
 //! shell read. It reads the configuration itself, derives the profile, the scan roots, the
 //! namespace, the test scope and the resolver settings. It runs the collector for that profile.
-//! It gives the store the typed reply and returns the validated
+//! It gives Admission the typed reply and returns the validated
 //! reply and the contract bytes, or a `Refusal` that names the part it cannot run. No plugin, no
 //! trait: one function selects the collector.
 //!
@@ -62,13 +62,13 @@ mod scanned;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use archkeel_admission::Ingested;
 #[cfg(test)]
 use archkeel_facts::envelope::Dirty;
 use archkeel_facts::envelope::Profile;
 #[cfg(test)]
 use archkeel_facts::request::Request;
 use archkeel_facts::request::{Resolver, Scope, Snapshot};
-use archkeel_store::Ingested;
 
 use crate::config_resolve::{language, request, ResolveError, TomlSource};
 use crate::config_scope::DeclaredScan;
@@ -399,7 +399,7 @@ impl LanguagePrepared {
                 )
             },
         )?;
-        // Time post-store binding only for profiles that run it (disjoint from `request.collect`).
+        // Time post-admission binding only for profiles that run it (disjoint from `request.collect`).
         let binding = matches!(config.profile, Profile::Python | Profile::Dart)
             .then(|| clock.map(PhaseClock::now))
             .flatten();

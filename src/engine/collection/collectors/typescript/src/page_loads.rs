@@ -9,7 +9,7 @@ use archkeel_facts::identity::outside_script_id;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 use archkeel_facts::request::TypeScriptAssembly;
 use archkeel_facts::{GapFact, Record};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 use serde::Serialize;
 use std::sync::Arc;
 

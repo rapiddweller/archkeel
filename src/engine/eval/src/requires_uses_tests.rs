@@ -110,7 +110,7 @@ fn eval_profile_requires(
         ],
     );
     build(&mut reply);
-    let ingested = archkeel_store::ingest_typed(reply).expect("reply ingests");
+    let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
     let settings = Settings::new("app".to_owned(), profile.as_str().to_owned(), Vec::new())
         .with_roots(vec!["app".to_owned()])
         .with_producer(Producer::Trusted)

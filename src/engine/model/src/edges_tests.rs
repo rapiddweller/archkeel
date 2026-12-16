@@ -30,7 +30,7 @@ pub(crate) fn golden() -> Option<Reply> {
     GzDecoder::new(std::fs::File::open(path).ok()?)
         .read_to_string(&mut text)
         .ok()?;
-    // The edits of `eval_tests.rs`: the store accepts the frozen reply with them.
+    // The edits of `eval_tests.rs`: admission accepts the frozen reply with them.
     let mut value: serde_json::Value = serde_json::from_str(&text).ok()?;
     let facts = &mut value["facts"];
     facts["adapter"]["version"] = serde_json::json!("0");
@@ -50,7 +50,7 @@ pub(crate) fn golden() -> Option<Reply> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(value.to_string().as_bytes()).ok()?;
     let bytes = encoder.finish().ok()?;
-    let ingested = archkeel_store::ingest_reply(&bytes, 1 << 30).ok()?;
+    let ingested = archkeel_admission::ingest_reply(&bytes, 1 << 30).ok()?;
     Some(ingested.reply().clone())
 }
 
@@ -266,7 +266,7 @@ fn the_evidence_of_an_import_is_sorted_and_the_gap_site_keeps_the_reply_order() 
 #[test]
 fn only_two_accepted_profiles_have_typed_target_marks() {
     // The reference engine marks an external and a builtin target for two profiles (AD-372). Each
-    // other profile that the store accepts must read its targets by module (AD-450).
+    // other profile that admission accepts must read its targets by module (AD-450).
     use archkeel_facts::envelope::Profile;
     use archkeel_facts::profile_traits::TargetMarks;
     let Some(golden) = golden() else {
@@ -283,7 +283,7 @@ fn only_two_accepted_profiles_have_typed_target_marks() {
             let _ = encoder.write_all(text.as_bytes());
             let bytes = encoder.finish().unwrap_or_default();
             let name = profile.as_str();
-            !archkeel_store::ingest_reply(&bytes, 1 << 30)
+            !archkeel_admission::ingest_reply(&bytes, 1 << 30)
                 .err()
                 .is_some_and(|message| message.contains(&format!("does not check {name} replies")))
         })
@@ -293,6 +293,6 @@ fn only_two_accepted_profiles_have_typed_target_marks() {
         .filter(|profile| profile.target_marks() == TargetMarks::Typed)
         .count();
     assert_eq!(typed, 2, "{accepted:?}");
-    // AD-468: the store also checks Dart replies; Python and Dart read targets by module.
+    // AD-468: admission also checks Dart replies; Python and Dart read targets by module.
     assert_eq!(accepted.len(), 4, "{accepted:?}");
 }

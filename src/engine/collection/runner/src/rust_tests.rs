@@ -37,7 +37,7 @@ pub(super) fn repository() -> crate::repository::tests::Scratch {
     root
 }
 
-pub(super) fn public_reply(request: &[u8]) -> archkeel_store::Ingested {
+pub(super) fn public_reply(request: &[u8]) -> archkeel_admission::Ingested {
     let request: Request = serde_json::from_slice(request).unwrap();
     request.validate().unwrap();
     let request = request.rust().unwrap();
@@ -50,12 +50,12 @@ pub(super) fn public_reply(request: &[u8]) -> archkeel_store::Ingested {
     })
     .unwrap()
     .unwrap();
-    archkeel_store::ingest_reply(&bytes, 1 << 30).unwrap()
+    archkeel_admission::ingest_reply(&bytes, 1 << 30).unwrap()
 }
 
 fn equal(request: &[u8]) {
     let binary = public_reply(request);
-    // The bytes of the real writer, read by the real store reader: Facts 15, with no compiler facts.
+    // The bytes of the real writer, read by the real admission reader: Facts 15, with no compiler facts.
     assert_eq!(
         binary.reply().protocol_version,
         archkeel_facts::envelope::ProtocolVersion::V15
@@ -80,7 +80,7 @@ fn equal(request: &[u8]) {
     assert_eq!(
         serde_json::to_vec(&stated).unwrap(),
         serde_json::to_vec(binary.reply()).unwrap(),
-        "both store doors must keep byte-equal canonical facts"
+        "both admission paths must keep byte-equal canonical facts"
     );
 }
 
@@ -121,16 +121,16 @@ fn a_decoded_reply_is_unlinked_and_cannot_carry_written_sites() {
         .as_object_mut()
         .unwrap()
         .remove("scope_premise");
-    let decoded = archkeel_store::ingest_reply(&compressed(&bare), 1 << 26).unwrap();
+    let decoded = archkeel_admission::ingest_reply(&compressed(&bare), 1 << 26).unwrap();
     assert!(!decoded.linked());
     assert!(decoded.facts().written_sites.is_none());
     let mut carrying = bare.clone();
     carrying["facts"]["written_sites"] =
         serde_json::to_value(live.facts().written_sites.as_ref().unwrap()).unwrap();
-    assert!(archkeel_store::ingest_reply(&compressed(&carrying), 1 << 26).is_err());
+    assert!(archkeel_admission::ingest_reply(&compressed(&carrying), 1 << 26).is_err());
     let mut bad_scope = bare;
     bad_scope["facts"]["scope_premise"] = serde_json::json!(42);
-    assert!(archkeel_store::ingest_reply(&compressed(&bad_scope), 1 << 26).is_err());
+    assert!(archkeel_admission::ingest_reply(&compressed(&bad_scope), 1 << 26).is_err());
 }
 
 #[test]
@@ -157,13 +157,13 @@ fn written_sites_must_cite_existing_evidence() {
         }],
         ..Default::default()
     });
-    let valid = archkeel_store::ingest_typed(reply.clone()).unwrap();
+    let valid = archkeel_admission::ingest_typed(reply.clone()).unwrap();
     assert!(!valid.facts().written_sites.as_ref().unwrap().complete);
     reply.facts.written_sites.as_mut().unwrap().configurations[0].sites[0].evidence =
         "EVD-not-present".to_owned();
     let expected = "dangling source evidence reference: EVD-not-present";
     assert_eq!(
-        archkeel_store::ingest_typed(reply).err().as_deref(),
+        archkeel_admission::ingest_typed(reply).err().as_deref(),
         Some(expected)
     );
 }
@@ -213,9 +213,9 @@ fn the_native_workspace_collects_without_a_shell_reply() {
 }
 
 #[test]
-fn the_rust_corpus_uses_byte_equal_facts_through_both_store_doors() {
+fn the_rust_corpus_uses_byte_equal_facts_through_both_admission_paths() {
     // The Python corpus test keeps every materialized repository alive during this test.
-    let Some(manifest) = std::env::var_os("ARCHKEEL_COLLECT_RUST_REQUESTS") else {
+    let Some(manifest) = std::env::var_os("ARCHKEEL_RUNNER_RUST_REQUESTS") else {
         return;
     };
     let cases: Vec<(String, Value)> = serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
@@ -273,7 +273,7 @@ fn the_table_of_the_rust_collector_registers_its_sections_and_binds_the_interfac
     let payload = serde_json::to_vec(&scanned.request).unwrap();
     let reply = run::reply_of(Profile::Rust, &payload).unwrap();
     let refused = |reply: archkeel_facts::envelope::Reply| {
-        archkeel_store::ingest_typed(reply)
+        archkeel_admission::ingest_typed(reply)
             .err()
             .unwrap_or_default()
     };

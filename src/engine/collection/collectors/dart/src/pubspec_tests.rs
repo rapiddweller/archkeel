@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // Consumer: the package identity and the SDK gaps of the Dart reply, plus `package_name` for
-// `archkeel-collect` manifest detection (OD-4). All parsing goes through `saphyr` (YAML 1.2).
+// `archkeel-runner` manifest detection (OD-4). All parsing goes through `saphyr` (YAML 1.2).
 
 use super::*;
 

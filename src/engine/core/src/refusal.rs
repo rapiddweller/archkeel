@@ -9,7 +9,7 @@ use crate::dual_run::StopKind;
 #[derive(Debug)]
 pub(crate) enum Error {
     Request(String),
-    Refused(archkeel_collect::Refusal),
+    Refused(archkeel_runner::Refusal),
 }
 
 /// The protocol word of the refusal on stderr: the one version.
@@ -38,7 +38,7 @@ impl From<String> for Error {
 impl Error {
     /// The scan cannot use its contract.
     pub(crate) fn contract(reason: impl Into<String>) -> Self {
-        Self::Refused(archkeel_collect::Refusal::contract(reason))
+        Self::Refused(archkeel_runner::Refusal::contract(reason))
     }
 
     /// The human-readable reason without JSON protocol wrapping.

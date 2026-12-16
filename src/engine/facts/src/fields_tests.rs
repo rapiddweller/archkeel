@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the store. Before AD-346 moved to typed access, it read these fields from the wire
+// Consumer: Admission. Before AD-346 moved to typed access, it read these fields from the wire
 // JSON of each record. Each field here must equal the wire value of the same key.
 
 use serde_json::Value;

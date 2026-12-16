@@ -8,7 +8,7 @@
 use std::fs;
 
 use archkeel_facts::envelope::{Profile, Reply};
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use serde_json::json;
 
 use super::*;
@@ -102,7 +102,7 @@ fn a_constructed_receiver_keeps_its_written_call_without_a_runtime_target() {
         .unwrap()
         .iter()
         .all(|(id, _, _)| id != call.0.fact_id()));
-    assert!(archkeel_store::ingest_typed(reply).is_ok());
+    assert!(archkeel_admission::ingest_typed(reply).is_ok());
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn incomplete_collection_keeps_ambiguous_sites_in_a_saved_reply() {
     assert!(first.ambiguous && second.ambiguous);
     let mut encoder = ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, live.reply()).unwrap();
-    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert!(!saved.linked());
     assert_eq!(saved.facts().coverage.scope_states, Some(states));
     for (id, site) in sites {
@@ -207,17 +207,17 @@ fn a_planted_digest_or_a_changed_file_refuses_the_reply() {
         .contains("cannot be read again"));
 }
 
-/// The refusal of a changed copy of a real survey by the store or the check of the collector
+/// The refusal of a changed copy of a real survey by admission or the check of the collector
 /// (AD-688), or an empty text.
 fn refusal(reply: Reply) -> String {
-    archkeel_store::ingest_typed(reply)
+    archkeel_admission::ingest_typed(reply)
         .and_then(|ingested| crate::check(ingested.facts()))
         .err()
         .unwrap_or_default()
 }
 
 #[test]
-fn the_store_accepts_a_complete_survey_and_refuses_each_planted_claim() {
+fn admission_accepts_a_complete_survey_and_refuses_each_planted_claim() {
     use archkeel_facts::envelope::{LimitSupport, Target};
     use archkeel_facts::ids::PackageName;
 
@@ -242,12 +242,12 @@ fn the_store_accepts_a_complete_survey_and_refuses_each_planted_claim() {
     type Change = fn(&mut Reply);
     let cases: [(&str, Change); 9] = [
         // AD-688: the validation table of the survey registers its sets; a block cannot widen
-        // the features that the store checks.
+        // the features that admission checks.
         ("not registered", |r| {
             r.facts.validation.registered.pop();
         }),
         (
-            "the store does not check the resolution feature eval-v1",
+            "admission does not check the resolution feature eval-v1",
             |r| {
                 let set = &mut r.facts.validation.registered[0];
                 set.optional_features.push("eval-v1".to_owned());

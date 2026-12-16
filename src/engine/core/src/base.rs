@@ -7,7 +7,7 @@
 //! `check` decides the rules of the candidate under the contract at the baseline commit, and it
 //! reads the accepted commit under the same contract. The rule verdicts of the run do not read the
 //! base. So the core takes the base reply only to see it soundly, as the reference engine does
-//! before it compares the two commits: the store must accept the reply, the trust function of the
+//! before it compares the two commits: admission must accept the reply, the trust function of the
 //! request kind (`stage_one_shell_trust`) must trust it, its profile must be the profile of
 //! the candidate, and the model of the base must derive under the contract of the request. Each
 //! other result holds the base comparison. The candidate rules still use their own evidence.
@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_store::Ingested;
+use archkeel_admission::Ingested;
 
 use crate::contract::ContractInput;
 use crate::engine::Engine;
@@ -43,7 +43,7 @@ pub(super) fn gap(base: &[u8], candidate: Option<&Ingested>, shared: Shared) -> 
 
 fn read(base: &[u8], candidate: Option<&Ingested>, shared: Shared) -> Result<(), String> {
     let reply = Engine::validate_reply(base, crate::decode::INFLATE_LIMIT)
-        .map_err(|message| format!("the store refuses it: {message}"))?;
+        .map_err(|message| format!("admission refuses it: {message}"))?;
     let trust = stage_one_shell_trust(shared.namespace, Some(&reply));
     if let Some(gap) = trust.gap {
         return Err(gap);

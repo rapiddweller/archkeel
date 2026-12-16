@@ -66,7 +66,7 @@ pub struct Fields<'a> {
     pub member_inventories: Option<&'a [MemberInventory]>,
     /// The attribute declarations of a class.
     pub attribute_declarations: Option<&'a [AttributeDeclaration]>,
-    /// The fields below hold a value that a Python check proves. The store only sees that the
+    /// The fields below hold a value that a Python check proves. Admission only sees that the
     /// field is set.
     pub call_binding: bool,
     /// True when the record carries call arguments.

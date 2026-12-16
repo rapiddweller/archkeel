@@ -32,8 +32,8 @@ use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
-use archkeel_snapshot::paths::{is_cache_tag, join, CACHE_TAG};
-use archkeel_snapshot::{Entry, Snapshot};
+use archkeel_source::paths::{is_cache_tag, join, CACHE_TAG};
+use archkeel_source::{Entry, Snapshot};
 use ruff_text_size::TextRange;
 
 use super::binders::Binders;

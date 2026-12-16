@@ -236,7 +236,7 @@ fn python_graph(opts: &PythonOpts, canonical: &[u8]) -> Graph {
     if opts.coverage_gap {
         add_whole_scope_gap(&mut reply, "EVD-py-gap", "py/a.py", "pyapp.a");
     }
-    let ingested = archkeel_store::ingest_typed(reply).expect("python reply ingests");
+    let ingested = archkeel_admission::ingest_typed(reply).expect("python reply ingests");
     let settings = Settings::new(
         "pyapp".to_owned(),
         Profile::Python.as_str().to_owned(),
@@ -293,7 +293,7 @@ pub(super) fn rust_graph(opts: &RustOpts, canonical: &[u8]) -> Graph {
     if opts.coverage_gap {
         add_whole_scope_gap(&mut reply, "EVD-rs-gap", "rs/lib.rs", "native.crate_a");
     }
-    let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
+    let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
         Profile::Rust.as_str().to_owned(),

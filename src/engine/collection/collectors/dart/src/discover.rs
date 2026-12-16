@@ -3,14 +3,14 @@
 // SPDX-License-Identifier: MIT
 
 //! Select and read the Dart sources of a request, as `snapshot.read_snapshot` of the Python Dart
-//! collector does. Each read goes through `archkeel-snapshot`. No symbolic link is followed: a
+//! collector does. Each read goes through `archkeel-source`. No symbolic link is followed: a
 //! link is a problem, and each problem becomes a gap of the reply.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::vocab::ExceptionName;
-use archkeel_snapshot::paths::normpath;
-use archkeel_snapshot::{Entry, RootCheck, Snapshot};
+use archkeel_source::paths::normpath;
+use archkeel_source::{Entry, RootCheck, Snapshot};
 
 use crate::module::dart_module_name;
 use crate::pubspec::{self, Pubspec, SdkState};
@@ -186,7 +186,7 @@ pub(crate) fn scan_roots(roots: &[String]) -> Vec<String> {
     result
 }
 
-/// Each problem that `archkeel-snapshot` recorded, such as a name that is not UTF-8 or a
+/// Each problem that `archkeel-source` recorded, such as a name that is not UTF-8 or a
 /// directory that cannot be read, as a `SnapshotError` at the path that the text names. Nothing
 /// that the walk could not see stays silent.
 fn snapshot_problems(snapshot: &mut Snapshot) -> Vec<Problem> {

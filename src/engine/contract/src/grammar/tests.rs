@@ -189,7 +189,7 @@ fn projected_components_keep_the_node_text_in_order() {
 
         document["responsibilities"] = json!(["Second.", "First."]);
         document["forbidden_responsibilities"] = json!(["Two.", "One."]);
-        document["layer"] = json!("transport");
+        document["layer"] = json!("admission");
         let component = project(&document);
         assert_eq!(
             component.responsibilities().as_slice(),
@@ -199,7 +199,7 @@ fn projected_components_keep_the_node_text_in_order() {
             component.forbidden_responsibilities().as_slice(),
             ["Two.", "One."]
         );
-        assert_eq!(component.layer().as_deref(), Some("transport"));
+        assert_eq!(component.layer().as_deref(), Some("admission"));
     }
 }
 

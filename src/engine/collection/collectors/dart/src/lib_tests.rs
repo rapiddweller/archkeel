@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: `archkeel-collect`, which will call `typed_reply` in the process of the core as it
+// Consumer: `archkeel-runner`, which will call `typed_reply` in the process of the core as it
 // calls the TypeScript and Rust collectors (AD-406, AD-454).
 
 use archkeel_facts::envelope::{Profile, Provenance, SectionName};
 use archkeel_facts::protocol::reply_version;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use serde_json::json;
 
 use super::{decode, typed_reply};

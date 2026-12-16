@@ -113,7 +113,7 @@ def _edit_dependency_source(workspace: Path) -> None:
 
 
 def _new_file_in_new_directory_of_dependency(workspace: Path) -> None:
-    nested = workspace / "wire/src/nested"
+    nested = workspace / "collection/wire/src/nested"
     nested.mkdir()
     (nested / "extra.rs").write_text("pub const EXTRA: u8 = 1;\n")
 
@@ -131,12 +131,12 @@ def _new_file_in_new_directory_of_collector(workspace: Path) -> None:
 
 def _edit_grammar_c_source(workspace: Path) -> None:
     """AD-342: the vendored C parser of a grammar crate is a source input."""
-    scanner = workspace / "dart-grammar/vendor/src/scanner.c"
+    scanner = workspace / "collection/collectors/dart/grammar/vendor/src/scanner.c"
     scanner.write_text(scanner.read_text() + "\n/* digest test: an edit */\n")
 
 
 def _edit_grammar_header(workspace: Path) -> None:
-    header = workspace / "dart-grammar/vendor/src/tree_sitter/alloc.h"
+    header = workspace / "collection/collectors/dart/grammar/vendor/src/tree_sitter/alloc.h"
     header.write_text(header.read_text() + "\n/* digest test: an edit */\n")
 
 

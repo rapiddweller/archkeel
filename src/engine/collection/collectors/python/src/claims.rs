@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The checks of a Python import survey that only this collector knows (AD-450, AD-688). The core
-//! runs them through `archkeel-collect` after the store has validated the reply with its
+//! runs them through `archkeel-runner` after admission has validated the reply with its
 //! language-free minimum and the validation block, so they can only add rules: a builtin target
 //! is a module of the standard library of the target, an external target is a package outside the
 //! project and the standard library, and each import is an import statement or a literal import

@@ -392,7 +392,7 @@ def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(
     assert core["metadata"]["component"]["name"] == hook.BINARY
     assert core["metadata"]["component"]["version"] == version
     linked = {item["name"]: item for item in core["components"]}
-    assert {"archkeel-collect", "archkeel-eval"} <= set(linked)
+    assert {"archkeel-runner", "archkeel-eval"} <= set(linked)
     assert {"tree-sitter", "serde_json", "sha2"} <= set(linked)
     assert {
         "archkeel-rust-collector",

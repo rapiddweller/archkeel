@@ -17,7 +17,7 @@ use archkeel_wire::typed::assemble;
 
 use crate::builder::Builder;
 use crate::tree::Walked;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 const SECTIONS: [&str; 4] = ["imports", "symbols", "unknowns", "calls"];
 const FEATURES: [&str; 1] = ["rust-crate-edges"];

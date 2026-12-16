@@ -5,8 +5,8 @@
 // Consumer: the search for the Cargo settings of the repository that can change a registry crate
 // (AD-774). A cache marker does not affect Cargo's configuration search (#1859).
 
-use archkeel_snapshot::test_tree::Tree;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::test_tree::Tree;
+use archkeel_source::Snapshot;
 
 use super::{configs, manifest, package_of_spec, Lines, Overrides};
 

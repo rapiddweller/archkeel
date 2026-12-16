@@ -1,0 +1,26 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "archkeel-source"
+description = "Collector source reads: containment, POSIX paths, symlink rules, limits and digests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+archkeel-facts.workspace = true
+archkeel-text.workspace = true
+
+[package.metadata.archkeel]
+test-features = ["test-tree"]
+
+[features]
+# Test only: a temporary source tree for the unit tests of the crates that read a snapshot.
+test-tree = []
+
+[lints]
+workspace = true

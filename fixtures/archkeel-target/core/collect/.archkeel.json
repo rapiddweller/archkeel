@@ -10,7 +10,7 @@
       "operations": [
         {
           "name": "collect",
-          "binding": "archkeel_collect:collect"
+          "binding": "archkeel_runner:collect"
         }
       ]
     }

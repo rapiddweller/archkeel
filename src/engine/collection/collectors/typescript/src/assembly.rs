@@ -7,8 +7,8 @@
 use archkeel_facts::envelope::Evidence;
 use archkeel_facts::identity::{inside, module_identity};
 use archkeel_facts::{GapFact, Record};
-use archkeel_snapshot::Snapshot;
-use archkeel_snapshot::paths::normpath;
+use archkeel_source::Snapshot;
+use archkeel_source::paths::normpath;
 use serde::{Deserialize, Serialize};
 
 use crate::runtime::{self, Effect};

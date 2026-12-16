@@ -4,12 +4,12 @@
 
 //! The typed requests of the core (design WP6-0, section B). The shell owns Git and the file
 //! system: it sends bytes, and the core reads no file. The scan request (AD-406) is the one
-//! exception: `archkeel-collect` reads the repository for it, and the core still reads no file.
+//! exception: `archkeel-runner` reads the repository for it, and the core still reads no file.
 
+use archkeel_admission::Ingested;
 use archkeel_model::Settings;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_report::Section;
-use archkeel_store::Ingested;
 
 /// One request to the core.
 #[derive(Debug)]
@@ -21,7 +21,7 @@ pub(crate) enum Request {
     #[cfg(any(test, feature = "harness"))]
     Ingest { reply: Vec<u8>, inflate_limit: u64 },
     /// The reply of the collector that the core ran in its own process (AD-406): already
-    /// validated by the store through its typed door, or why there is none.
+    /// validated by admission through its typed door, or why there is none.
     Collected(Collected),
     /// What the shell read from the configuration and its profile table (AD-372).
     Settings(Settings),

@@ -95,7 +95,7 @@ fn each_contract_reads_the_same_load_with_its_own_premise() -> Result<(), &'stat
 }
 
 impl crate::graph::Graph {
-    /// Recorded inputs for unit tests only; no production caller can bypass the store.
+    /// Recorded inputs for unit tests only; no production caller can bypass admission.
     pub(crate) fn recorded(
         facts: &archkeel_facts::envelope::Facts,
         settings: crate::settings::Settings,

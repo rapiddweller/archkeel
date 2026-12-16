@@ -147,7 +147,7 @@ fn mixed_component_aggregate_keeps_proven_fact_parts() {
     use archkeel_model::{Graph, Needs, Settings, TrojanHorses};
     let one = crate::run_tests::reply();
     let two = crate::run_tests::reply_with(rewrite_fixture);
-    let graph = |reply: &archkeel_store::Ingested, namespace: &str, part: &str| {
+    let graph = |reply: &archkeel_admission::Ingested, namespace: &str, part: &str| {
         Graph::derive_for(
             reply,
             Settings::new(

@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use archkeel_collect::Identity;
 use archkeel_report::Section;
+use archkeel_runner::Identity;
 use serde_json::{json, Value};
 
 use super::{answer, hex};
@@ -357,7 +357,7 @@ fn paired_held_failure_empty_and_named_sections_once() {
         let file_sizes =
             crate::scan_contracts::file_sizes(&scanned, &prepared.contracts.0, 1 << 30);
         let collector = scanned.collector();
-        let reply = archkeel_store::ingest_typed(scanned.reply.reply().clone()).unwrap();
+        let reply = archkeel_admission::ingest_typed(scanned.reply.reply().clone()).unwrap();
         let before = archkeel_eval::testing::rule_execution_count();
         // A v6 tree is read from the directories: each run prepares its own tree.
         let (tree, _) = crate::scan_contracts::preflight(&identity, 1 << 30, false, None)
@@ -434,7 +434,8 @@ fn an_untrusted_part_holds_the_system_and_names_its_id() {
     use archkeel_model::Settings;
     use std::collections::BTreeMap;
 
-    let reply = archkeel_store::ingest_reply(&golden_reply(), 1 << 30).expect("the golden reply");
+    let reply =
+        archkeel_admission::ingest_reply(&golden_reply(), 1 << 30).expect("the golden reply");
     let request = serde_json::from_value(json!({
         "protocol_version": "8.0.0",
         "snapshot": {"root": "/r", "git_head": "head", "dirty": false},

@@ -16,8 +16,8 @@ use crate::scan::{Child, Scan};
 use crate::site::Site;
 use crate::source::read_text;
 use crate::test_scope::in_test_directory;
-use archkeel_snapshot::paths::{dirname, join};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::paths::{dirname, join};
+use archkeel_source::Snapshot;
 
 /// One file of a module tree, read and scanned.
 pub(crate) struct Module {

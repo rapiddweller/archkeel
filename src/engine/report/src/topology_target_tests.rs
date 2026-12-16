@@ -59,7 +59,7 @@ fn rename_second(value: &mut Value) {
     }
 }
 
-fn settings(namespace: &str, reply: &archkeel_store::Ingested) -> Settings {
+fn settings(namespace: &str, reply: &archkeel_admission::Ingested) -> Settings {
     Settings::new(
         namespace.to_owned(),
         reply.reply().facts.profile.as_str().to_owned(),
@@ -69,7 +69,7 @@ fn settings(namespace: &str, reply: &archkeel_store::Ingested) -> Settings {
     .with_producer(Producer::Trusted)
 }
 
-fn graph(reply: &archkeel_store::Ingested, namespace: &str, part: &str) -> Graph {
+fn graph(reply: &archkeel_admission::Ingested, namespace: &str, part: &str) -> Graph {
     Graph::derive_for(
         reply,
         settings(namespace, reply),
@@ -118,8 +118,8 @@ fn assert_previous_edges(
 
 fn assert_same_part_occurrences(
     holds: &[Value],
-    one: &archkeel_store::Ingested,
-    two: &archkeel_store::Ingested,
+    one: &archkeel_admission::Ingested,
+    two: &archkeel_admission::Ingested,
 ) {
     let same_id: Vec<_> = holds
         .iter()
@@ -164,8 +164,8 @@ fn assert_same_part_occurrences(
 }
 
 fn assert_missing_origin(
-    one: &archkeel_store::Ingested,
-    two: &archkeel_store::Ingested,
+    one: &archkeel_admission::Ingested,
+    two: &archkeel_admission::Ingested,
     contract: &archkeel_contract::Contract,
     same_part: bool,
 ) {

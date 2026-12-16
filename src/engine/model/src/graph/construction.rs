@@ -4,9 +4,9 @@
 
 //! Derive a single graph from the admitted collector reply.
 
+use archkeel_admission::Ingested;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_store::Ingested;
 
 use super::{pair_cycles, part, profiles, DoorInventory, Graph, Origin};
 use crate::constructs::Constructs;

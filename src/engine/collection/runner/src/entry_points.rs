@@ -130,7 +130,7 @@ fn each_manifest(
     for (_, file) in files {
         let mut dir = *file;
         while let Some((above, _)) = dir.rsplit_once('/') {
-            if scope.is_some_and(|base| !archkeel_snapshot::paths::within(base, above)) {
+            if scope.is_some_and(|base| !archkeel_source::paths::within(base, above)) {
                 break;
             }
             dirs.insert(above);

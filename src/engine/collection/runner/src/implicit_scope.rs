@@ -4,7 +4,7 @@
 
 //! The hold of a scan that left test sources out without a stated scope (AD-1119).
 
-use archkeel_store::Ingested;
+use archkeel_admission::Ingested;
 
 /// AD-1119: a scan that left test sources out because the config states no scope holds the verdict. A file
 /// that the naming rule took for a test can hold the only violation, so the run cannot read PASS.

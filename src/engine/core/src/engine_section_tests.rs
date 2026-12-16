@@ -16,7 +16,7 @@ fn a_section_named_twice_has_its_rows_built_once() {
 }
 
 #[test]
-fn a_reply_that_is_not_compressed_is_refused_by_the_store() {
+fn a_reply_that_is_not_compressed_is_refused_by_admission() {
     let mut engine = Engine::default();
     let answer = engine.answer(Request::Ingest {
         reply: b"{}".to_vec(),
@@ -107,7 +107,7 @@ fn two_parts_that_hold_the_same_modules_are_refused_by_name_and_never_reduced_to
     let _ = engine.answer(Request::Contract(native_contract()));
     let _ = ingest(&mut engine);
     assert!(engine.inputs().1.is_ok(), "one part derives alone");
-    let reply = archkeel_store::ingest_reply(&golden_reply(), LIMIT).expect("the golden reply");
+    let reply = archkeel_admission::ingest_reply(&golden_reply(), LIMIT).expect("the golden reply");
     let settings = Settings::new("shop".to_owned(), golden_profile(), Vec::new());
     engine.add_part(reply, settings, None);
     let refused = engine.inputs().1.expect_err("the join is refused");

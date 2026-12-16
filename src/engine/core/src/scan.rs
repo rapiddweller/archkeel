@@ -16,9 +16,9 @@ use std::time::Duration;
 #[cfg(test)]
 use serde_json::Value;
 
-use archkeel_collect::{Identity, PhaseClock};
 #[cfg(test)]
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_runner::{Identity, PhaseClock};
 
 use crate::contract_result::ContractResult;
 #[cfg(test)]
@@ -140,7 +140,7 @@ fn discover(
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
-    let prepared = archkeel_collect::LanguagePrepared::prepare_discovery(
+    let prepared = archkeel_runner::LanguagePrepared::prepare_discovery(
         identity,
         request.is_config_optional(),
         request.code_index,
@@ -148,8 +148,8 @@ fn discover(
     )
     .map_err(|error| {
         let refusal = match error {
-            archkeel_collect::PrepareError::Input(refusal)
-            | archkeel_collect::PrepareError::Configuration { refusal, .. } => refusal,
+            archkeel_runner::PrepareError::Input(refusal)
+            | archkeel_runner::PrepareError::Configuration { refusal, .. } => refusal,
         };
         crate::refusal::Error::Refused(refusal)
     })?;

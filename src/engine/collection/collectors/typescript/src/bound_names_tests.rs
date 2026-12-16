@@ -8,7 +8,7 @@
 
 use archkeel_facts::envelope::Reply;
 use archkeel_facts::{ImportFact, IntoSection};
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 
 use crate::collect::tests::{reply, request};
 

@@ -31,7 +31,7 @@ serde.workspace = true
 [dev-dependencies]
 archkeel-contract = { path = "../contract", features = ["test-support"] }
 archkeel-model = { path = "../model", features = ["test-support"] }
-archkeel-store = { path = "../storage/store" }
+archkeel-admission.workspace = true
 flate2.workspace = true
 serde_json.workspace = true
 

@@ -6,8 +6,8 @@
 
 use super::*;
 use crate::source::walk as list_files;
-use archkeel_snapshot::test_tree::Tree;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::test_tree::Tree;
+use archkeel_source::Snapshot;
 
 fn found(files: &[(&str, &str)]) -> Workspace {
     let root = Tree::new(files);

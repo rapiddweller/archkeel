@@ -5,7 +5,7 @@
 //! Classify one literal directive URI of one package (AD-454, rule 4). The classification reads
 //! only the text: the survey then looks up a local path in the selected sources.
 
-use archkeel_snapshot::paths::{dirname, is_outside, join, normpath, within};
+use archkeel_source::paths::{dirname, is_outside, join, normpath, within};
 
 use crate::module::{dart_module_name, is_identifier};
 

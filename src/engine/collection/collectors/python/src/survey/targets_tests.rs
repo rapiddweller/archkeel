@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the store and the model read each target and each site gap (AD-450). A wrong target
+// Consumer: admission and the model read each target and each site gap (AD-450). A wrong target
 // or a missing gap can hide an edge, so each class and each gap condition has a case.
 
 use archkeel_facts::envelope::Target;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use archkeel_wire::request::decode_python;
 use serde_json::json;
 

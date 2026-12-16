@@ -29,7 +29,7 @@ impl<'de> Deserialize<'de> for NoEntries {
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<NoEntries, A::Error> {
                 match seq.next_element::<de::IgnoredAny>()? {
                     None => Ok(NoEntries),
-                    Some(_) => Err(de::Error::custom("the store does not read this part yet")),
+                    Some(_) => Err(de::Error::custom("admission does not read this part yet")),
                 }
             }
         }

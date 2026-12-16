@@ -6,10 +6,10 @@
 
 use std::sync::Arc;
 
+use archkeel_admission::Ingested;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::validation::library_family;
 use archkeel_model::{Producer, Settings};
-use archkeel_store::Ingested;
 
 use super::frame_parts::CODE_DIGEST;
 use super::types::{Trust, PRODUCER_NOT_VERIFIED};
@@ -50,8 +50,8 @@ fn no_reply(namespace: String) -> Trust {
 fn collector_trust(namespace: String, reply: &Ingested, collector: &str) -> Trust {
     let facts = reply.facts();
     let key = &facts.validation.standard_library;
-    let Some(standard_library) = archkeel_store::standard_library_at(key) else {
-        let names = archkeel_store::standard_library_everywhere(key)
+    let Some(standard_library) = archkeel_admission::standard_library_at(key) else {
+        let names = archkeel_admission::standard_library_everywhere(key)
             .into_iter()
             .map(str::to_owned)
             .collect();

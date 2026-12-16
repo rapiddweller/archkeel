@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::{Mode, Request, compile};
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 fn observe(request: Request) -> serde_json::Value {
     serde_json::to_value(compile(request).ok().unwrap()).unwrap()
 }
@@ -311,7 +311,7 @@ fn encoded_sources_keep_original_digests_and_compiler_text() {
         std::fs::write(tree.root.join("a.ts"), bytes).unwrap();
         let out = observe(Request::new(tree.path()));
         assert_eq!(out["declarations"]["symbols"][0]["name"], "answer");
-        let mut snapshot = archkeel_snapshot::Snapshot::new(&tree.path());
+        let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
         snapshot.read("a.ts").unwrap();
         let digest = snapshot.input_digest("a.ts").unwrap();
         assert_eq!(out["inputs"][0]["sha256"], digest);

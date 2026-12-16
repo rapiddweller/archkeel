@@ -37,7 +37,7 @@ pub(crate) fn run(
     let reply = if reply.reply().facts.profile == archkeel_facts::envelope::Profile::Rust {
         let mut typed = reply.reply().clone();
         typed.facts.written_sites = Some(fixture_doors(&typed.facts));
-        archkeel_store::ingest_typed(typed).ok()?
+        archkeel_admission::ingest_typed(typed).ok()?
     } else {
         reply
     };

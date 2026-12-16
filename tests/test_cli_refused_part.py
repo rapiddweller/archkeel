@@ -165,7 +165,7 @@ def test_a_refusal_prints_the_paths_that_the_core_gives(
 ) -> None:
     """A refusal that names two files shows both (pydantic scan: the duplicate record id)."""
     message = (
-        "collect: unsupported: collector: the store refuses the reply of the collector: "
+        "collect: unsupported: collector: admission refuses the reply of the collector: "
         "duplicate source record id: a/vendor/httpx2/x.py, b/vendor/httpx2/x.py"
     )
 

@@ -19,7 +19,7 @@ fn an_execution_pair_with_an_unseen_target_holds_edges_but_not_layout_or_assignm
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut reply = empty_reply(|_| {})?;
     add_execution(&mut reply, EXECUTION, (PAGE, "shop.unseen"), PAGE, true)?;
-    let ingested = archkeel_store::ingest_typed(reply)?;
+    let ingested = archkeel_admission::ingest_typed(reply)?;
     let contract = crate::tests::contract(|_| {}).ok_or("complete contract")?;
     let settings = crate::gap_scope_tests::rooted().with_door_rules(true);
     let model = crate::tests::derive_model(&contract, &ingested, settings)
@@ -123,7 +123,7 @@ fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn 
         )
         .with_producer(Producer::Trusted)
         .with_door_rules(true);
-        let ingested = archkeel_store::ingest_typed(reply.clone())?;
+        let ingested = archkeel_admission::ingest_typed(reply.clone())?;
         let graph =
             crate::tests::derive_graph(&ingested, settings).map_err(|reason| reason.to_string())?;
         assert!(graph.imports().is_empty());
@@ -153,7 +153,7 @@ fn an_execution_pair_holds_coverage_even_with_a_published_port(
     })?;
     let settings = crate::gap_scope_tests::dropping_settings().with_door_rules(true);
     add_execution(&mut reply, EXECUTION, (PAGE, ORDER), ORDER, true)?;
-    let ingested = archkeel_store::ingest_typed(reply)?;
+    let ingested = archkeel_admission::ingest_typed(reply)?;
     // AD-2260: publication and a grant do not approve a window or establish its effect.
     for (public, through) in [
         (json!([ORDER]), json!([ORDER])),
@@ -188,7 +188,7 @@ fn execution_contract(public: Value, through: Value) -> Option<archkeel_contract
 }
 
 fn execution_pair_holds_coverage(
-    ingested: &archkeel_store::Ingested,
+    ingested: &archkeel_admission::Ingested,
     settings: &Settings,
     public: Value,
     through: Value,

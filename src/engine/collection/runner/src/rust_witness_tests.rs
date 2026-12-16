@@ -131,7 +131,7 @@ fn retarget(
 }
 
 fn refused(reply: Reply) {
-    let stored = archkeel_store::ingest_reply(&compress(&reply), 1 << 26).unwrap();
+    let stored = archkeel_admission::ingest_reply(&compress(&reply), 1 << 26).unwrap();
     assert!(crate::run::check(stored.facts()).is_err());
 }
 
@@ -232,14 +232,14 @@ fn rejects_coherent_call_evidence_from_different_file_bytes() {
         .is_some());
     fs::write(&path, actual).unwrap();
 
-    let stored = archkeel_store::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
+    let stored = archkeel_admission::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
     assert_eq!(
         check(stored.facts()).unwrap_err(),
         "Rust call source digest changed: src/lib.rs"
     );
     alternate.facts.inputs = observed.facts.inputs.clone();
     alternate.facts.source.source_digest = observed.facts.source.source_digest.clone();
-    let stored = archkeel_store::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
+    let stored = archkeel_admission::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
     assert_eq!(
         check(stored.facts()).unwrap_err(),
         "Rust call source differs at src/lib.rs:3"
@@ -284,7 +284,7 @@ fn rejects_a_rehashed_callee_at_text_inside_a_comment_or_string() {
         let column = i64::try_from(anchor.excerpt.rfind("first(").unwrap()).unwrap();
         anchor.column = column + 5;
         forge_operation(&mut forged.facts, &id, "first(", column);
-        let stored = archkeel_store::ingest_reply(&compress(&forged), 1 << 26).unwrap();
+        let stored = archkeel_admission::ingest_reply(&compress(&forged), 1 << 26).unwrap();
         let facts = stored.facts();
         crate::run::check(facts).unwrap();
         assert_eq!(
@@ -312,14 +312,14 @@ fn links_a_call_with_string_and_char_arguments_on_the_same_line() {
 fn a_reply_with_an_older_protocol_version_is_refused() {
     let reply = fixture();
     assert_eq!(reply.protocol_version, ProtocolVersion::V15);
-    assert!(archkeel_store::ingest_typed(reply.clone()).is_ok());
+    assert!(archkeel_admission::ingest_typed(reply.clone()).is_ok());
     for old in ["11.0.0", "12.0.0", "13.0.0", "14.0.0", "16.0.0"] {
         let mut value = serde_json::to_value(&reply).unwrap();
         value["protocol_version"] = serde_json::json!(old);
         let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
         serde_json::to_writer(&mut encoder, &value).unwrap();
         assert!(
-            archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 26).is_err(),
+            archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 26).is_err(),
             "{old}"
         );
     }

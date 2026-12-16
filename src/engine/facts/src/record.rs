@@ -141,7 +141,7 @@ impl<D: FactData> Serialize for Record<D> {
 
 impl<D: FactData> Record<D> {
     /// The value invariants of one record (AD-406): the checks that no type holds. The decode
-    /// makes none of them, and the store runs them on each record of each reply, from bytes or
+    /// makes none of them, and Admission runs them on each record of each reply, from bytes or
     /// typed, in its one validation.
     pub fn invariants(&self) -> Result<(), &'static str> {
         if self.data.kind() == Kind::ExceptionGap && self.area != Area::AnalysisCoverage {

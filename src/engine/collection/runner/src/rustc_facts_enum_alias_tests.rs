@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // Consumer: `rustc_facts.rs`. Real-compiler controls for enum type-alias re-export preservation
-// and same-module enum variant imports. Run with `cargo test --locked -p archkeel-collect enum_alias -- --ignored`.
+// and same-module enum variant imports. Run with `cargo test --locked -p archkeel-runner enum_alias -- --ignored`.
 
 use super::{real_tools, REAL};
 use crate::rustc_facts::tests::scratch;

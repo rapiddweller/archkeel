@@ -30,11 +30,11 @@ use archkeel_facts::ids::FactId;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
 use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
+use crate::characters::is_blank;
 use crate::discover::{discover, scan_roots, Discovery};
 use crate::parse::DartParser;
-use crate::pytext::is_blank;
 use crate::records::{discovery_gaps, file_evidence, inputs, parse_gaps};
 use crate::syntax::DirectiveKind;
 use index::{Index, Kind};

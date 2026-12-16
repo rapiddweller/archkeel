@@ -6,12 +6,12 @@
 
 use std::sync::Arc;
 
+use archkeel_admission::Ingested;
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_model::Producer;
 use archkeel_model::Settings;
-use archkeel_store::Ingested;
 
 use crate::contract::{ContractInput, RunTree};
 

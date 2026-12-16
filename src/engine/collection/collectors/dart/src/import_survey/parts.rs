@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::GapFact;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 use super::index::{Index, Kind, Located, Owners};
 use super::names::{module_effect, GapName, Gaps, Place};

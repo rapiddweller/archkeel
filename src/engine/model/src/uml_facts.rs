@@ -131,7 +131,7 @@ mod tests {
         let mut reply = golden().expect("fixture reply");
         reply.facts.profile = profile;
         reply.facts.adapter.name = profile.as_str().to_owned();
-        let ingested = archkeel_store::ingest_typed(reply).expect("fixture ingests");
+        let ingested = archkeel_admission::ingest_typed(reply).expect("fixture ingests");
         let settings = Settings::new("shop".to_owned(), profile.as_str().to_owned(), vec![])
             .with_roots(vec!["src".to_owned()])
             .with_producer(Producer::Trusted);

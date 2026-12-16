@@ -40,7 +40,7 @@ use archkeel_model::{Graph, Model};
 /// A part of the contract that a profile limit can hold back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Limit {
-    /// A limit of every store-accepted profile: the subject that it names.
+    /// A limit of every admitted profile: the subject that it names.
     Certain(String),
     /// A limit of some profiles only: the subject that it names.
     Unread(String),
@@ -221,7 +221,7 @@ fn evidence_under_all<'g, 'p>(
     }
 }
 
-/// A limit of a store-accepted profile for one rule. A stated unsupported feature is not a limit
+/// A limit of an admitted profile for one rule. A stated unsupported feature is not a limit
 /// of the run: `stated_holds` holds each rule that reads the selector (AD-500).
 fn symbol_limit(graph: &Graph, subject: &str) -> Option<Limit> {
     match graph
@@ -324,7 +324,7 @@ fn own_limit(rule: &Rule, graph: &Graph) -> Vec<Limit> {
                 "{id}: the collector does not state every public symbol"
             ))]
         }
-        // No store-accepted profile limits these kinds (`profile_failures`); `rule_limit` gives
+        // No admitted profile limits these kinds (`profile_failures`); `rule_limit` gives
         // the limit of the own symbol of a `target_symbol` rule.
         (
             Reads::Constructs | Reads::OwnSymbol | Reads::Ports | Reads::Edges | Reads::Published,

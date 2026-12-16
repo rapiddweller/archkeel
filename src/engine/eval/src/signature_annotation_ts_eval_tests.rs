@@ -43,7 +43,7 @@ pub(super) fn ts_eval(
     } else {
         reply.facts.sections.push(Section::Symbols(symbols));
     }
-    let ingested = archkeel_store::ingest_typed(reply).expect("ts reply ingests");
+    let ingested = archkeel_admission::ingest_typed(reply).expect("ts reply ingests");
     let settings = Settings::new(
         "shop".to_owned(),
         Profile::TypeScript.as_str().to_owned(),

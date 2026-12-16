@@ -62,15 +62,15 @@ pub(crate) const ALL_RULES: [&str; 9] = [
     "EXTERNAL-SHOP",
 ];
 
-/// The H-typescript reply after `change`, as the store accepts it.
-pub(crate) fn reply(change: impl FnOnce(&mut Value)) -> Option<archkeel_store::Ingested> {
+/// The H-typescript reply after `change`, as admission accepts it.
+pub(crate) fn reply(change: impl FnOnce(&mut Value)) -> Option<archkeel_admission::Ingested> {
     reply_or_refusal(change).ok()
 }
 
-/// The H-typescript reply after `change`, or the refusal of the store.
+/// The H-typescript reply after `change`, or the refusal of admission.
 pub(crate) fn reply_or_refusal(
     change: impl FnOnce(&mut Value),
-) -> Result<archkeel_store::Ingested, String> {
+) -> Result<archkeel_admission::Ingested, String> {
     let mut value = read_json("tests/golden/typescript/h-typescript.json.gz");
     value["facts"]["adapter"]["version"] = json!("0");
     value["facts"]["adapter"]["code_digest"] = json!("0".repeat(64));
@@ -91,12 +91,12 @@ pub(crate) fn reply_or_refusal(
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     let _ = encoder.write_all(value.to_string().as_bytes());
     let bytes = encoder.finish().unwrap_or_default();
-    archkeel_store::ingest_reply(&bytes, 1 << 30)
+    archkeel_admission::ingest_reply(&bytes, 1 << 30)
 }
 
 /// Derive a graph with default needs and no trojan horse reach for unit tests.
 pub(crate) fn derive_graph(
-    reply: &archkeel_store::Ingested,
+    reply: &archkeel_admission::Ingested,
     settings: Settings,
 ) -> Result<archkeel_model::Graph, archkeel_model::Reason> {
     archkeel_model::Graph::derive_for(
@@ -110,7 +110,7 @@ pub(crate) fn derive_graph(
 /// Derive a model with directory ownership for unit tests.
 pub(crate) fn derive_model(
     contract: &Contract,
-    reply: &archkeel_store::Ingested,
+    reply: &archkeel_admission::Ingested,
     settings: Settings,
 ) -> Result<Model, archkeel_model::Reason> {
     let graph = derive_graph(reply, settings)?;
@@ -342,7 +342,7 @@ fn with_gap(reply: &mut Value) {
 #[test]
 fn a_gap_of_the_reply_gives_unknown_and_a_violation_still_fails() {
     let refusal = reply_or_refusal(with_gap).err();
-    assert_eq!(refusal, None, "the store accepts a reply with a gap");
+    assert_eq!(refusal, None, "admission accepts a reply with a gap");
     let clean = run(unchanged, with_gap);
     let expected = Decision::unknown(Reason::Incomplete(Incomplete::CoverageGaps {
         whole: 1,

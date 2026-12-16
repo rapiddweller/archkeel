@@ -335,7 +335,7 @@ pub(crate) fn hold_run(model: &Model, holds: &mut Vec<Reason>, unread: &mut Vec<
     }
 }
 
-/// A limit of every store-accepted profile is a fact (`Cause::ProfileLimit`); a limit of some
+/// A limit of every admitted profile is a fact (`Cause::ProfileLimit`); a limit of some
 /// profiles is a named part. Report it after observed causes.
 fn hold(limit: Limit, holds: &mut Vec<Reason>, unread: &mut Vec<Part>) {
     match limit {

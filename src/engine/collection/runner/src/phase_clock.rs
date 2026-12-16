@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Read the monotonic clock for Core and Collect phase timings.
+//! Read the monotonic clock for Core and Runner phase timings.
 
 use std::cell::OnceCell;
 use std::time::{Duration, Instant};
