@@ -37,10 +37,10 @@ def test_interface_members_form_stages_and_clears_stale_component(
             editor.press("ce-members-set")
             assert "1 pending" in editor.text("ce-pending")
             editor.fill("ce-component", "a")
-            assert editor.page.locator("#ce-members-uses").count() == 0
+            assert editor.page.evaluate("document.getElementById('ce-members-uses') === null")
             editor.fill("ce-members-new-interface", "identifiers")
             editor.press("ce-members-load")
-            assert editor.page.locator("#ce-members-set").is_disabled()
+            assert editor.page.evaluate("document.getElementById('ce-members-set').disabled")
             editor.fill("ce-members-uses", "EvidenceId: as_str")
             editor.press("ce-members-set")
             assert "2 pending" in editor.text("ce-pending")

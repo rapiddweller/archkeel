@@ -48,7 +48,12 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                         "document.querySelector('#map-facets select').value === "
                         + json.dumps(facet)
                     )
-                    page.wait("new Promise(resolve => setTimeout(() => resolve(true), 500))")
+                    page.wait(READY)
+                    page.wait("document.querySelector('.react-flow__node') !== null", timeout=15)
+                    painted = (
+                        "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+                    )
+                    page.evaluate(painted)
                     before_pan = page.evaluate(transform)
                     point = page.evaluate(
                         "(() => { const r = document.querySelector('.react-flow__pane')"
@@ -79,15 +84,19 @@ def test_a_finding_navigates_to_its_components_and_the_violating_edge_is_drawn(
                         clickCount=1,
                     )
                     page.wait(f"{transform} !== {before_pan!r}")
+                    page.evaluate(painted)
+                    scale = f"new DOMMatrix({transform}).a"
+                    panned_zoom = page.evaluate(scale)
                     page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
-                    page.wait("new Promise(resolve => setTimeout(() => resolve(true), 300))")
+                    page.wait(f"{scale} > {panned_zoom}", timeout=5)
                     before = page.evaluate(transform)
                     page.evaluate(
                         "document.querySelector('[data-verif-action=violations]').click()"
                     )
                     page.wait("document.querySelector('#verification').open")
+                    saved_zoom = page.evaluate(scale)
                     page.evaluate("document.querySelector('[aria-label=\"Zoom In\"]').click()")
-                    page.wait(f"{transform} !== {before!r}")
+                    page.wait(f"{scale} > {saved_zoom}", timeout=5)
                     page.evaluate("document.querySelector('.verification-close-btn').click()")
                     page.wait("!document.querySelector('#verification').open")
                     page.wait(f"{transform} === {before!r}", timeout=5)

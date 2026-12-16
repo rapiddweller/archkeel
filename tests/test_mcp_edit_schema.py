@@ -143,6 +143,7 @@ def test_interface_members_edit_preserves_operations_and_refuses_invalid_changes
             "data_type": {
                 "kind": "record",
                 "name": "Item",
+                "binding": "db:Item",
                 "fields": [{"name": "key", "type": "text"}],
             },
         },
