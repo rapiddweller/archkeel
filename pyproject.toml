@@ -83,7 +83,7 @@ packages = ["src/archkeel"]
 
 # AD-436: the hook puts the core into each wheel and refuses a wheel without the core.
 [tool.hatch.build.targets.wheel.hooks.custom]
-path = "src/native/hatch_build.py"
+path = "src/engine/hatch_build.py"
 
 [tool.hatch.build.targets.wheel.force-include]
 "schema" = "archkeel/schema"
@@ -98,7 +98,7 @@ path = "src/native/hatch_build.py"
 # The wheel hook is a build input; the native sources are not, so an sdist never runs cargo.
 # A wheel from the sdist needs a prebuilt core in ARCHKEEL_BUNDLE_NATIVE (AD-436).
 only-include = [
-    "src/archkeel", "schema", "README.md", "skills", "src/native/hatch_build.py",
+    "src/archkeel", "schema", "README.md", "skills", "src/engine/hatch_build.py",
     "src/studio",
     "tools/studio_ui.py",
 ]
@@ -145,7 +145,7 @@ select = ["E", "F", "I", "UP", "B", "ARG", "RUF059", "D100", "D101", "D102", "D1
 "tests/*" = ["ARG", "D"]
 "fixtures/*" = ["ARG", "D"]
 "tools/*" = ["D"]
-"src/native/*" = ["D"]
+"src/engine/*" = ["D"]
 "skills/*" = ["D"]
 
 [tool.mypy]

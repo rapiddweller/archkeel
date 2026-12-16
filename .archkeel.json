@@ -4,7 +4,7 @@
   "contract_mode": "static_structure",
   "responsibilities": ["Hold the shell, the Rust core and Studio as one system."],
   "scan": {
-    "exclude": ["fixtures", ".venv", "node_modules", "src/native/target", "src/studio/node_modules", "tests/golden", "tests/timing_reference"]
+    "exclude": ["fixtures", ".venv", "node_modules", "src/engine/target", "src/studio/node_modules", "tests/golden", "tests/timing_reference"]
   },
   "rules": [
     {

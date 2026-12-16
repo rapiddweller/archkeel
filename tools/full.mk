@@ -42,7 +42,7 @@ shell-compat:
 		tests/test_cli_core_only_review.py tests/test_cli_core_only_scan.py tests/test_skill.py
 
 typescript-compiler-check:
-	cd src/native && cargo test --locked -p archkeel-typescript-collector
+	cd src/engine && cargo test --locked -p archkeel-typescript-collector
 
 # Twine validates PyPI metadata; it is a build-only tool. `make sdist` is the sdist, the only
 # distribution without a platform: it is what the release job builds (AD-436).
@@ -52,7 +52,7 @@ sdist: studio-ui-assets
 
 # The installed package with the release core of this checkout: the wheel of this host, then the
 # wheel that an installer builds from the sdist with the same prebuilt core (AD-436).
-SMOKE_CORE = $(abspath src/native/target/release/archkeel-core)
+SMOKE_CORE = $(abspath src/engine/target/release/archkeel-core)
 smoke: core studio-ui-assets
 	rm -rf build/smoke
 	ARCHKEEL_BUNDLE_NATIVE="$(SMOKE_CORE)" $(UV) build --wheel --no-sources --out-dir build/smoke

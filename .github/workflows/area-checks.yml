@@ -92,13 +92,13 @@ jobs:
 
       - name: Install the pinned Rust toolchain
         if: steps.select.outputs.selected == 'run'
-        working-directory: src/native
+        working-directory: src/engine
         run: rustup toolchain install
 
       - name: Hash the native tree
         id: native_tree
         if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'native collectors' || matrix.area == 'native collector evidence' || matrix.area == 'native impl oracle')
-        run: echo "hash=${{ hashFiles('src/native/**', '!src/native/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'schema/archkeel-source-suffixes.txt', 'schema/archkeel-python-tests.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
+        run: echo "hash=${{ hashFiles('src/engine/**', '!src/engine/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'schema/archkeel-source-suffixes.txt', 'schema/archkeel-python-tests.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore the core of main for this native tree
         id: core
@@ -106,9 +106,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            src/native/target/CACHEDIR.TAG
-            src/native/target/release/archkeel-core
-            src/native/target/release/archkeel-core.tree
+            src/engine/target/CACHEDIR.TAG
+            src/engine/target/release/archkeel-core
+            src/engine/target/release/archkeel-core.tree
           key: core-gate-${{ runner.os }}-${{ steps.native_tree.outputs.hash }}
 
       - name: Restore the Rust build cache of main
@@ -118,11 +118,11 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            src/native/target
-          key: rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-${{ github.sha }}
+            src/engine/target
+          key: rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
-            rust-gate-main-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-
-            rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}-
+            rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-
+            rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-
 
       # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
@@ -236,7 +236,7 @@ jobs:
 
       - name: Install the pinned Rust toolchain
         if: steps.select.outputs.selected == 'run'
-        working-directory: src/native
+        working-directory: src/engine
         run: rustup toolchain install
 
       - name: Install the pinned cargo-deny
@@ -289,7 +289,7 @@ jobs:
 
       - name: Install the pinned Rust toolchain
         if: steps.select.outputs.selected == 'run'
-        working-directory: src/native
+        working-directory: src/engine
         run: rustup toolchain install
 
       # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.

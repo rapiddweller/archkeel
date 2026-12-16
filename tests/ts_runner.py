@@ -57,7 +57,7 @@ def read_syntax(command: str, file: Path, name: str = "") -> dict[str, object]:
             str(file),
             name,
         ],
-        cwd=ROOT / "src/native",
+        cwd=ROOT / "src/engine",
         capture_output=True,
         text=True,
         check=False,

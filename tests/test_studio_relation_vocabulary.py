@@ -268,8 +268,8 @@ def publisher_kinds() -> set[str]:
 
 def publisher_resolutions() -> set[str]:
     return (
-        rust_status(_text("src/native/facts/src/vocab.rs"))
-        | rust_import_resolutions(_text("src/native/report/src/explorer.rs"))
+        rust_status(_text("src/engine/facts/src/vocab.rs"))
+        | rust_import_resolutions(_text("src/engine/report/src/explorer.rs"))
         | python_resolutions(
             _text("src/archkeel/explorer_records.py"),
             _text("src/archkeel/explorer_relation_publish.py"),
