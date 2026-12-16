@@ -179,7 +179,7 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     assert "declared_uml" not in scene, "the schema never allows declared_uml: null"
     held = {(hold["capability"], hold["item"]) for hold in scene["declared_hold"]}
     assert ("X9 obligation", "requires api") in held
-    assert ("S8 signature conformity", "calls.fetch") in held
+    assert ("S8 signature conformity", "provides.calls.fetch") in held
 
 
 def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
