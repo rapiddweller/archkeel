@@ -187,7 +187,7 @@ fn evaluate_scanned(
     scope: &proof::Scope,
 ) -> Vec<Outcome> {
     let component_cycles = OnceCell::new();
-    selection::binding_rules(model, construct_match::covers)
+    selection::binding_rules(model)
         .map(|rule| {
             outcome(
                 rule,

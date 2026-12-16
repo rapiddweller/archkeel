@@ -4,12 +4,12 @@
 
 //! Contract matching above the reply inventory. Both the evaluator and scope proof use it (AD-408).
 
-use archkeel_contract::{DecidedBy, ForbiddenConstruct, Rule};
+use archkeel_contract::{ForbiddenConstruct, Rule};
 use archkeel_facts::data::SelectorData;
 use archkeel_facts::envelope::ConstructSupport;
 use archkeel_facts::vocab::Status;
 
-use crate::selection::{source_has_modules, unused_by_module, UnusedAllowance};
+use crate::selection::{replaces_default, source_has_modules, unused_by_module, UnusedAllowance};
 use archkeel_model::{in_scope, Cause, ConstructSite, Constructs, Graph, Model, Reason};
 
 pub(crate) struct ConstructMatch<'a> {
@@ -116,32 +116,6 @@ pub(crate) fn record_rule_execution(id: &str) {
     guard.push((tid, (1, by_id)));
 }
 
-/// Only an equally strict rule in the same scope can replace a default. A selector,
-/// prefix or group waiver cannot grant a default permission.
-pub(crate) fn covers(
-    model: &Model,
-    written: &ForbiddenConstruct,
-    default: &ForbiddenConstruct,
-) -> bool {
-    if written.source() != default.source()
-        || written.selector().is_some()
-        || !written.allowed_sources().is_empty()
-        || !default
-            .constructs()
-            .iter()
-            .all(|kind| written.constructs().contains(kind))
-    {
-        return false;
-    }
-    written.exact_sources().is_empty()
-        || (written.constructs().len() == 1
-            && *written.head().decided_by() == DecidedBy::Architect
-            && written.exact_sources().iter().all(|owner| {
-                in_scope(owner.as_text(), written.source().as_text())
-                    && model.graph().constructs().unique_callable(owner.as_text())
-            }))
-}
-
 struct Work(usize);
 
 impl Work {
@@ -192,7 +166,7 @@ pub(crate) fn assess<'a>(model: &'a Model, rule: &ForbiddenConstruct) -> Assessm
         || !rule.allowed_type_ignores().is_empty();
     let grants = !rule.exact_sources().is_empty()
         && model.default_rules().iter().any(
-            |r| matches!(r, Rule::ForbiddenConstruct(default) if covers(model, rule, default)),
+            |r| matches!(r, Rule::ForbiddenConstruct(default) if replaces_default(model, rule, default)),
         );
     for site in &inventory.sites {
         if let Err(hold) = work.charge(cost.saturating_add(site.owner.len())) {

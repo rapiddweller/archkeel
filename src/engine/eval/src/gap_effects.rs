@@ -260,7 +260,7 @@ pub(crate) fn outside_effects(model: &Model, has_uml: bool) -> BTreeSet<String> 
         };
         if !modules.is_empty()
             && modules.iter().all(|m| measured.contains(m.as_str()))
-            && crate::selection::binding_rules(model, crate::construct_match::covers)
+            && crate::selection::binding_rules(model)
                 .all(|rule| met(effect, Scope::Rule(model, rule)).is_empty())
         {
             outside.insert(id.to_owned());
