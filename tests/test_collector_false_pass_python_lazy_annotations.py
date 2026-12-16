@@ -9,7 +9,7 @@ from pathlib import Path
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import RULE, project
 
-from archkeel.cli.core_words import plain
+from archkeel.exchange.words import plain
 
 
 def test_python_boundary_types_are_refused(release_core: Path, tmp_path: Path) -> None:

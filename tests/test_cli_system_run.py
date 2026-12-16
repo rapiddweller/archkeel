@@ -23,7 +23,7 @@ import pytest
 from corpus_support import commit_tree
 
 from archkeel.cli import core_only
-from archkeel.cli.core_evidence import call_lines
+from archkeel.exchange.core_evidence import call_lines
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 ALPHA = "alpha/src/a/archkeel.toml"

@@ -15,8 +15,9 @@ import pytest
 from core_support import ROOT
 from corpus_support import commit_tree
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_explorer_http, core_only
+from archkeel.cli import core_only
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.mcp import server as explorer_mcp
 
 
 @pytest.mark.usefixtures("studio_assets")

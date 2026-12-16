@@ -13,7 +13,8 @@ import pytest
 from core_support import run
 from v6_projects import project, rule
 
-from archkeel.cli import core_contract, core_only
+from archkeel.cli import core_only
+from archkeel.exchange import core_contract
 
 PAGE = "docs/arch.md"
 FILES = {

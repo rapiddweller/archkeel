@@ -10,7 +10,7 @@ from test_cli_core_only_boundary import HEAD
 from test_cli_release_system import check, conditional_result
 from test_cli_release_system import evidence as evidence
 
-from archkeel.cli.core_frame import CoreError, Status, read_frame
+from archkeel.exchange.core_frame import CoreError, Status, read_frame
 
 
 @pytest.mark.parametrize(

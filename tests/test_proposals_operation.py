@@ -20,19 +20,19 @@ from typing import Any, get_type_hints
 import jsonschema
 import pytest
 
-from archkeel import explorer_proposals
-from archkeel.cli import core_explorer_http
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import fingerprint
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
-from archkeel.explorer_proposals import (
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_explorer_identity import fingerprint
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.query import proposals as explorer_proposals
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.query.proposals import (
     SIDECAR,
     OpenGap,
     ProposalsReply,
     ProposedGrant,
     ProposedOperation,
 )
-from archkeel.explorer_queries import populate, query
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "studio-proposals.schema.json").read_text("utf-8")

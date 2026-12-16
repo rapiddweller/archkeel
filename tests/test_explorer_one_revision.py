@@ -18,7 +18,7 @@ import pytest
 from explorer_authoring import git_diff_files, studio_editor
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
-from archkeel import explorer_mcp
+from archkeel.explorer.mcp import server as explorer_mcp
 
 B = "src/app/b/.archkeel.json"
 
@@ -38,7 +38,7 @@ def _mcp(root: Path) -> dict[str, Callable]:
 def test_studio_and_mcp_show_the_same_revision_after_one_write(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         tools = _mcp(scan.root)
         with studio_editor(scan, release_core, tmp_path / "profile") as editor:
@@ -67,7 +67,7 @@ def test_studio_and_mcp_show_the_same_revision_after_one_write(
 def test_two_edits_from_one_revision_apply_once_from_studio_and_mcp(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         tools = _mcp(scan.root)
         with studio_editor(scan, release_core, tmp_path / "profile") as editor:
@@ -101,7 +101,7 @@ def test_two_edits_from_one_revision_apply_once_from_studio_and_mcp(
 def test_an_mcp_edit_is_seen_by_studio_which_reloads_the_same_revision_and_overwrites_nothing(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         tools = _mcp(scan.root)
         with studio_editor(scan, release_core, tmp_path / "profile") as editor:
@@ -147,7 +147,7 @@ def test_external_mcp_revision_is_detected_automatically_without_rescan_or_overw
 ) -> None:
     """Visible Studio detects external MCP edits within seconds via `/api/v1/contract/revision`,
     without triggering rescan or overwriting pending local edits, and Reload refreshes cleanly."""
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         tools = _mcp(scan.root)
         with studio_editor(scan, release_core, tmp_path / "profile") as editor:

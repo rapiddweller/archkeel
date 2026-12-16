@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.core_arguments import NotOnThisLine, parse, parse_contract
+from archkeel.exchange.core_arguments import NotOnThisLine, parse, parse_contract
 
 ROOT = Path(__file__).parents[1]
 SKILLS = sorted(ROOT.glob("skills/*/SKILL.md"))

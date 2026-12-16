@@ -14,7 +14,7 @@ import pytest
 from rust_repository import repository
 from test_cli_core_only_scan import command
 
-from archkeel.cli.core_binding import resolve_root
+from archkeel.exchange.core_binding import resolve_root
 
 
 def test_windows_redirected_output_uses_utf8(monkeypatch: pytest.MonkeyPatch) -> None:

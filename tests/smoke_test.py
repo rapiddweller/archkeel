@@ -15,8 +15,8 @@ from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_schema import LIVE_SCHEMAS
+from archkeel.exchange.core_schema import LIVE_SCHEMAS
+from archkeel.explorer.http.server import _ExplorerServer
 
 
 def files_of_the_package() -> None:
@@ -30,7 +30,7 @@ def files_of_the_package() -> None:
     }
     assert scripts == {
         "archkeel": "archkeel.cli:main",
-        "archkeel-mcp": "archkeel.explorer_mcp:main",
+        "archkeel-mcp": "archkeel.explorer.mcp.server:main",
     }
     schemas = files("archkeel").joinpath("schema")
     # The live schemas come from the one list in `core_schema.py`; each must ship and parse as JSON.

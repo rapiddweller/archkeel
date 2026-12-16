@@ -14,10 +14,10 @@ from test_explorer_atlas import atlas_snapshot
 from test_explorer_map_metrics import _inventory
 from test_explorer_review_drilldown import _finding, _pub
 
-from archkeel.explorer_finding import Basis, Finding, VerdictRows
-from archkeel.explorer_mcp import _query_tools, _story_tools, _verdict_tools
-from archkeel.explorer_mcp_session import _ActiveSession
-from archkeel.explorer_queries import query
+from archkeel.explorer.mcp.server import _query_tools, _story_tools, _verdict_tools
+from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 
 fastmcp = pytest.importorskip("fastmcp")
 

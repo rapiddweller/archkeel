@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_queries import query
-from archkeel.explorer_review_budget import fit_review_answer
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.review.budget import fit_review_answer
 
 
 @pytest.fixture(scope="session")
@@ -122,8 +122,8 @@ def test_continuation_does_not_add_interface_operation_status() -> None:
 def test_query_pages_255_accesses_with_provider_modules(tmp_path: Path) -> None:
     import sqlite3
 
+    from archkeel.explorer.query.dispatch import populate
     from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-    from archkeel.explorer_queries import populate
 
     modules = [f"app.provider.module_{i}_" + "x" * 140 for i in range(80)]
     topology = {
@@ -202,9 +202,9 @@ def test_verification_paginates_large_access_conformance_within_16kib_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """R1 Must-Fix #1: nested `access_conformance.items` pages cleanly under 16 KiB."""
+    from archkeel.explorer.query.dispatch import populate
     from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-    from archkeel.explorer_finding import VerdictRows
-    from archkeel.explorer_queries import populate
+    from archkeel.explorer.verification.finding import VerdictRows
     from tests.verification_literals import result as verif_result
 
     rows_data = [

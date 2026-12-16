@@ -16,7 +16,7 @@ from explorer_support import Browser, browser
 from studio_dataset import READY
 from test_explorer_review_query import node, scan_repo
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

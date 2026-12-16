@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import native_scan
-from archkeel.cli.core_json import CoreError
+from archkeel.exchange import native_scan
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_json import CoreError
 
 
 def _core(tmp_path: Path, body: str) -> str:
@@ -94,7 +95,8 @@ def test_an_oversized_response_stops_a_writer(tmp_path: Path) -> None:
 def test_partial_oversized_response_with_heartbeats_is_stopped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: bool
 ) -> None:
-    from archkeel.cli import core_only, core_target
+    from archkeel.cli import core_only
+    from archkeel.explorer.publish import target as core_target
 
     pid_file = tmp_path / "pid"
     body = (
@@ -106,9 +108,9 @@ def test_partial_oversized_response_with_heartbeats_is_stopped(
     )
     binary = Path(_core(tmp_path, body))
     monkeypatch.setattr(native_scan, "_CEILING_SECONDS", 5)
-    monkeypatch.setattr(core_only, "SCAN_RESPONSE_BYTES", 1024)
+    monkeypatch.setattr(scan_request, "SCAN_RESPONSE_BYTES", 1024)
     monkeypatch.setattr(core_target, "_CONTRACT_RESPONSE_BYTES", 1024)
-    monkeypatch.setattr(core_only, "confirm", lambda binary: None)
+    monkeypatch.setattr(scan_request, "confirm", lambda binary: None)
     monkeypatch.setattr(core_target, "confirm", lambda binary: None)
     started = time.monotonic()
     try:
@@ -118,7 +120,7 @@ def test_partial_oversized_response_with_heartbeats_is_stopped(
             else:
                 project = core_only.ProjectRoot.of(tmp_path, None)
                 options = core_only.Options(command=core_only.Command.REPORT, config=project.config)
-                core_only._exchange_scan(options, project, binary, [])
+                scan_request.exchange_scan(options, project, binary, [])
         assert time.monotonic() - started < 4
     finally:
         if pid_file.exists():
@@ -150,7 +152,8 @@ def test_a_frame_larger_than_the_largest_measured_one_is_accepted(tmp_path: Path
 def test_a_verification_scan_and_a_target_read_use_the_same_reader(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from archkeel.cli import core_only, core_target
+    from archkeel.cli import core_only
+    from archkeel.explorer.publish import target as core_target
 
     seen: list[int | None] = []
 
@@ -158,11 +161,11 @@ def test_a_verification_scan_and_a_target_read_use_the_same_reader(
         seen.append(max_output_bytes)
         return b"", 2
 
-    monkeypatch.setattr(core_only, "exchange", exchange)
+    monkeypatch.setattr(scan_request, "exchange", exchange)
     monkeypatch.setattr(core_target, "exchange", exchange)
-    monkeypatch.setattr(core_only, "confirm", lambda binary: None)
+    monkeypatch.setattr(scan_request, "confirm", lambda binary: None)
     project = core_only.ProjectRoot.of(tmp_path, None)
     options = core_only.Options(command=core_only.Command.REPORT, config=project.config)
     with pytest.raises(CoreError):  # the empty reply is refused after the call
-        core_only._exchange_scan(options, project, tmp_path / "core", [])
+        scan_request.exchange_scan(options, project, tmp_path / "core", [])
     assert seen == [native_scan.SCAN_RESPONSE_BYTES]

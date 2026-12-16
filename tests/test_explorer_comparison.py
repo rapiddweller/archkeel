@@ -13,12 +13,12 @@ import pytest
 from explorer_support import browser
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.query.comparison import compare_verification
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.query.projections import ProjectionCache
 from archkeel.explorer.snapshot.runs import attach_rescan
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_comparison import compare_verification
-from archkeel.explorer_projections import ProjectionCache
-from archkeel.explorer_queries import query
 
 
 def test_compare_real_rescan_in_both_directions(release_core: Path, tmp_path: Path) -> None:

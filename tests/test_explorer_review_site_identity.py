@@ -9,7 +9,7 @@ import sqlite3
 
 import pytest
 
-from archkeel.explorer_review_budget import (
+from archkeel.explorer.review.budget import (
     build_access_conformance_index,
     build_finding_index,
     match_access_conformance,
@@ -80,7 +80,7 @@ def test_finding_identity_requires_pair_and_site() -> None:
 
 
 def test_classify_sites_keeps_colliding_binding_undecided() -> None:
-    from archkeel.explorer_review import _classify_sites
+    from archkeel.explorer.review.relationships import _classify_sites
 
     site = {
         "source_component": "a",
@@ -116,7 +116,7 @@ def test_classify_sites_keeps_colliding_binding_undecided() -> None:
 
 
 def test_unresolved_site_needs_exact_eval_fact_for_a_decision() -> None:
-    from archkeel.explorer_review import _classify_sites
+    from archkeel.explorer.review.relationships import _classify_sites
 
     site: dict[str, object] = {
         "source_component": "a",
@@ -150,7 +150,7 @@ def test_unresolved_site_needs_exact_eval_fact_for_a_decision() -> None:
 
 @pytest.mark.parametrize(("fact_id", "expected"), [("SITE-1", "covered"), ("SITE-2", "undecided")])
 def test_unresolved_site_conformance_needs_exact_fact(fact_id: str, expected: str) -> None:
-    from archkeel.explorer_review import _classify_sites
+    from archkeel.explorer.review.relationships import _classify_sites
 
     site: dict[str, object] = {
         "source_component": "a",
@@ -176,7 +176,7 @@ def test_unresolved_site_conformance_needs_exact_fact(fact_id: str, expected: st
 
 
 def test_classify_sites_keeps_eval_covered_site_separate_from_failing_site() -> None:
-    from archkeel.explorer_review import _classify_sites
+    from archkeel.explorer.review.relationships import _classify_sites
 
     site = {
         "source_component": "a",
@@ -218,7 +218,7 @@ def test_classify_sites_keeps_eval_covered_site_separate_from_failing_site() -> 
 
 
 def test_empty_finding_fact_ids_do_not_claim_an_independently_covered_site() -> None:
-    from archkeel.explorer_review import _classify_sites
+    from archkeel.explorer.review.relationships import _classify_sites
 
     site = {
         "source_component": "a",
@@ -299,7 +299,7 @@ def test_compiler_site_cannot_inherit_an_evidence_only_result() -> None:
 
 
 def test_rust_imports_never_replace_missing_eval_accesses() -> None:
-    from archkeel.explorer_review_sites import ReviewSites, _written_accesses
+    from archkeel.explorer.review.sites import ReviewSites, _written_accesses
 
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE rule_verdict (id TEXT, body TEXT)")
@@ -319,7 +319,7 @@ def test_rust_imports_never_replace_missing_eval_accesses() -> None:
 
 
 def test_conflicting_written_bindings_are_rejected_in_both_orders() -> None:
-    from archkeel.explorer_review_sites import ReviewSites, _written_accesses
+    from archkeel.explorer.review.sites import ReviewSites, _written_accesses
 
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE rule_verdict (id TEXT, body TEXT)")

@@ -18,7 +18,7 @@ from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only_scan import command
 
 from archkeel.cli import core_only, init_discovery
-from archkeel.cli.core_binding import ProjectRoot, RootMode
+from archkeel.exchange.core_binding import ProjectRoot, RootMode
 from tests.plant_project import plant
 from tests.test_cli_auto_init import cargo_workspace
 

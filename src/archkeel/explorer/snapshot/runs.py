@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from archkeel.explorer.snapshot.store import SnapshotIdentity, _replacing
+from .store import SnapshotIdentity, _replacing
 
 KEPT = 2  # the before and after workflow needs the current run and the one before it
 

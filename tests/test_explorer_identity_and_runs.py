@@ -20,7 +20,7 @@ from explorer_support import browser
 from studio_dataset import READY
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.snapshot.runs import KEPT, attach_rescan
 
 

@@ -17,10 +17,12 @@ from pathlib import Path
 import pytest
 from v6_projects import project
 
-from archkeel.cli import core_only, core_schema
-from archkeel.cli.core_frame import CoreError, Gap, GapKind
-from archkeel.cli.core_frame_gaps import _core_gaps
-from archkeel.cli.core_words import _refused_part, _RefusedPart, fix_for
+from archkeel.cli import core_only
+from archkeel.exchange import core_schema
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_frame import CoreError, Gap, GapKind
+from archkeel.exchange.core_frame_gaps import _core_gaps
+from archkeel.exchange.words import _refused_part, _RefusedPart, fix_for
 
 
 def test_a_removed_stale_window_approval_gap_is_refused() -> None:
@@ -73,13 +75,13 @@ def test_the_shell_gap_words_equal_the_core_schema() -> None:
 def test_a_mismatched_frame_vocabulary_is_refused_at_load(vocabulary: str, difference: str) -> None:
     script = """
 import sys
-from archkeel.cli import core_schema
+from archkeel.exchange import core_schema
 read = core_schema.frame_variants
 vocabulary, difference = sys.argv[1:]
 words = read(vocabulary)
 changed = words[:-1] if difference == "missing" else (*words, "UNKNOWN_TO_SHELL")
 core_schema.frame_variants = lambda name: changed if name == vocabulary else read(name)
-from archkeel.cli import core_frame
+from archkeel.exchange import core_frame
 """
     done = subprocess.run(
         [sys.executable, "-c", script, vocabulary, difference],
@@ -148,7 +150,7 @@ def test_a_parse_work_refusal_of_the_core_has_its_own_kind_and_fix(
 
     project(tmp_path, "python", {"src/app/__init__.py": ""}, rules=[])
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
-    monkeypatch.setattr(core_only, "exchange", refused)
+    monkeypatch.setattr(scan_request, "exchange", refused)
     code = core_only.run(["validate", "--root", str(tmp_path), "--json"])
     document = json.loads(capsys.readouterr().out)
     assert code == 2 and document["refusal"]["kind"] == "parse_work_limit"
@@ -174,7 +176,7 @@ def test_a_refusal_prints_the_paths_that_the_core_gives(
 
     project(tmp_path, "python", {"src/app/__init__.py": ""}, rules=[])
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
-    monkeypatch.setattr(core_only, "exchange", refused)
+    monkeypatch.setattr(scan_request, "exchange", refused)
     core_only.run(["validate", "--root", str(tmp_path), "--text"])
     shown = capsys.readouterr().out
     assert "a/vendor/httpx2/x.py" in shown and "b/vendor/httpx2/x.py" in shown, shown

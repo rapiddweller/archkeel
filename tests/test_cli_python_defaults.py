@@ -12,7 +12,7 @@ from test_cli_native_python_imports import edit_json, rows, verdict
 from test_explorer_review_query import make_repo, provider_ops, req, scan_repo
 from v6_projects import PYTHON_DEFAULTS, project, rule
 
-from archkeel.explorer_queries import query
+from archkeel.explorer.query.dispatch import query
 
 PAGE = "src/app/page.py"
 LITERALS = "PYTHON-DEFAULT/app/string_literal_compare"

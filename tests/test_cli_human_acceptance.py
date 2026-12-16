@@ -15,9 +15,10 @@ import pytest
 from test_cli_verdict_view import RESULT
 from verification_literals import result, unknown
 
-from archkeel.cli import core_contract, core_only
+from archkeel.cli import core_only
 from archkeel.cli.core_verdict_view import Style, render
-from archkeel.cli.core_words import fix_for, plain
+from archkeel.exchange import core_contract
+from archkeel.exchange.words import fix_for, plain
 
 ANSI_ESCAPE = re.compile(r"\x1b\[")
 REPO_ROOT = Path(__file__).resolve().parents[1]

@@ -7,7 +7,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from archkeel.explorer_queries import populate
+from archkeel.explorer.query.dispatch import populate
 
 
 def test_system_origin_without_part_stays_incomplete() -> None:

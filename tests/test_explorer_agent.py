@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel import explorer_agent
+from archkeel.explorer.stories import agent as explorer_agent
 
 
 def test_facts_find_prompt_and_follow_calls(
@@ -100,9 +100,9 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
 
     from mcp_recording import record_server
 
-    from archkeel import explorer_mcp
+    from archkeel.explorer.mcp import server as explorer_mcp
+    from archkeel.explorer.query.dispatch import populate
     from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
-    from archkeel.explorer_queries import populate
 
     active = SnapshotIdentity("old", "policy", "source")
     replacement = SnapshotIdentity("new", "policy", "source")
@@ -201,7 +201,7 @@ def test_followup_sends_bounded_context_and_converts_chapters(
 def test_model_refuses_codex_inside_repository(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from archkeel.cli import story_model
+    from archkeel.exchange import story_model
 
     monkeypatch.setattr(story_model.shutil, "which", lambda name: str(tmp_path / "codex"))
     with pytest.raises(RuntimeError, match="outside the analyzed repository"):
@@ -209,7 +209,7 @@ def test_model_refuses_codex_inside_repository(
 
 
 def test_model_needs_sign_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from archkeel.cli import story_model
+    from archkeel.exchange import story_model
 
     monkeypatch.setattr(story_model.shutil, "which", lambda name: str(tmp_path.parent / "codex"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "no-auth"))

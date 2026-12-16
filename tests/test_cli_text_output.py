@@ -14,8 +14,10 @@ import pytest
 from test_cli_core_only_boundary import HEAD, frame
 from verification_literals import gap, place, result, unknown
 
-from archkeel.cli import core_exit, core_only
-from archkeel.cli.core_frame import GapKind, Status, _UnknownKind
+from archkeel.cli import core_only
+from archkeel.exchange import core_exit
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_frame import GapKind, Status, _UnknownKind
 
 
 @pytest.fixture(autouse=True)
@@ -23,7 +25,7 @@ def environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "archkeel.toml").write_text("[scan]\n")
     (tmp_path / ".archkeel.json").write_bytes(b"contract")
-    monkeypatch.setattr(core_only, "identity", lambda _: (HEAD, False))
+    monkeypatch.setattr(scan_request, "identity", lambda _: (HEAD, False))
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
 
 
@@ -33,7 +35,9 @@ def _run(document: dict, argv: list[str], capsys: pytest.CaptureFixture[str]) ->
     code = 3 if names_parts else 0
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(
-            core_only, "exchange", lambda *_, **__: (json.dumps({"frame": document}).encode(), code)
+            scan_request,
+            "exchange",
+            lambda *_, **__: (json.dumps({"frame": document}).encode(), code),
         )
         done = core_only.run(argv)
     return done, capsys.readouterr().out
@@ -121,7 +125,7 @@ def _refused_scan(
     }
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(
-            core_only, "exchange", lambda *_, **__: (json.dumps({"frame": frame_}).encode(), 3)
+            scan_request, "exchange", lambda *_, **__: (json.dumps({"frame": frame_}).encode(), 3)
         )
         done = core_only.run(argv)
     return done, capsys.readouterr().out
@@ -228,7 +232,7 @@ def test_a_path_is_shown_as_typed(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 
 def test_a_reason_of_the_core_is_put_in_plain_words() -> None:
-    from archkeel.cli.core_words import contract_fix, plain
+    from archkeel.exchange.words import contract_fix, plain
 
     reason = "contract hygiene boundary_type_position: c.json/rules/39 a.b: unresolved_name: Order"
     assert plain(reason) == "c.json/rules/39 a.b: name not resolved: Order"
@@ -343,7 +347,7 @@ def test_unknown_rejects_refused_frame_parts(part, capsys, monkeypatch):
     document = json.loads(frame(Status.UNKNOWN))
     document["self_test"][part] = {"refused": "input refused"}
     monkeypatch.setattr(
-        core_only, "exchange", lambda *_, **__: (json.dumps({"frame": document}).encode(), 3)
+        scan_request, "exchange", lambda *_, **__: (json.dumps({"frame": document}).encode(), 3)
     )
     done = core_only.run(["validate", "--json"])
     assert done == 2

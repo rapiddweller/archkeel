@@ -17,7 +17,7 @@ from studio_dataset import (
     topology,
 )
 
-from archkeel.cli import core_explorer_http
+from archkeel.explorer.http import server as core_explorer_http
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

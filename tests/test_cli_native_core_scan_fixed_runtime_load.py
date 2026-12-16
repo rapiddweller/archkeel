@@ -11,10 +11,10 @@ from core_support import runtime_status
 from test_cli_native_python_imports import BASE, edit_json, project, rows, verdict
 from test_cli_python_trojan_horse_reach import declaration
 
-from archkeel.cli import core_only
-from archkeel.cli.core_arguments import Options
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_frame import CoreCommand, RuleStatus
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_arguments import Options
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_frame import CoreCommand, RuleStatus
 
 FIXED = "FIXED-RUNTIME-LOAD"
 
@@ -169,7 +169,7 @@ def test_a_package_named_test_client_is_still_production_code(
     options = Options(
         command=CoreCommand.REPORT, config=target.config, topology=True, explorer=True
     )
-    _, frame = core_only._exchange_scan(options, target, release_core, [])
+    _, frame = scan_request.exchange_scan(options, target, release_core, [])
     # The test file pattern does not match the package initializer.
     assert frame.rules[FIXED].status is RuleStatus.FAIL
     assert frame.excluded_sources == ()

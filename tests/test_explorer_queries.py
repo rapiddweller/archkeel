@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
-from archkeel.explorer_queries import populate, query
-from archkeel.explorer_stories import _call_evidence
+from archkeel.explorer.stories.library import _call_evidence
 
 
 def test_containing_module_follows_recorded_parents_without_truncation(tmp_path: Path) -> None:

@@ -7,7 +7,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-from archkeel.cli.core_schema import LIVE_SCHEMAS
+from archkeel.exchange.core_schema import LIVE_SCHEMAS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,7 +40,7 @@ def test_the_wheel_ships_the_whole_schema_folder() -> None:
 
 
 def test_the_edit_outcomes_that_the_shell_reads_are_a_live_schema() -> None:
-    from archkeel.cli.core_contract import OUTCOMES
+    from archkeel.exchange.core_contract import OUTCOMES
 
     assert OUTCOMES, "the Shell reads the outcome table from the shipped file"
     assert "archkeel-edit-outcomes-1.json" in LIVE_SCHEMAS

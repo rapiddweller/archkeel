@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate, query
-from archkeel.explorer_verdict import VerdictRows
+from archkeel.explorer.verification.finding import VerdictRows
 
 
 def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:

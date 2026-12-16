@@ -21,7 +21,7 @@ from pathlib import Path
 
 from test_cli_contract_edit import _files, repository  # noqa: F401  (the fixture)
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
 
 
 @contextmanager
@@ -59,7 +59,7 @@ def edit(client: HTTPConnection, revision: str, change: dict) -> dict:
 def test_a_read_gives_the_documents_and_the_revision_that_the_cli_reads(
     repository: Path, core_binary: Path
 ) -> None:
-    from archkeel.cli.core_contract import _read_revision
+    from archkeel.exchange.core_contract import _read_revision
 
     with studio(repository, core_binary) as client:
         status, tree = call(client, "GET", "/api/v1/contract")

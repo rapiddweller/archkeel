@@ -17,8 +17,9 @@ from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only_scan import command
 
 from archkeel.cli import core_only
-from archkeel.cli.core_binary import CoreBinaryNotFound
-from archkeel.cli.core_json import CoreError, RequestMismatch
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_binary import CoreBinaryNotFound
+from archkeel.exchange.core_json import CoreError, RequestMismatch
 from tests.plant_project import plant
 
 BROKEN = "export type T = ;\n"
@@ -89,7 +90,7 @@ def test_a_core_that_gives_no_frame_exits_2(
     kind: str,
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
-    monkeypatch.setattr(core_only, "exchange", exchange)
+    monkeypatch.setattr(scan_request, "exchange", exchange)
     root = str(_project(tmp_path))
     code, document, _ = _run("validate", "--root", root)
     assert (code, document["refusal"]["kind"]) == (2, kind), document  # type: ignore[index]

@@ -10,7 +10,7 @@ from collections.abc import Mapping
 
 import jsonschema
 
-from archkeel.cli.core_schema import schema_file
+from archkeel.exchange.core_schema import schema_file
 
 FRAME = "archkeel-core-frame-2.schema.json"
 REFUSAL = "archkeel-core-refusal-1.schema.json"

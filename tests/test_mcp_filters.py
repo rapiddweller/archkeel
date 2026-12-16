@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.records.filters import require_component, require_rule, require_window_cursor
+from archkeel.explorer.records.pages import ANSWER_BYTES, fit_page
+from archkeel.explorer.records.rows import has_table
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_filters import require_component, require_rule, require_window_cursor
-from archkeel.explorer_pages import ANSWER_BYTES, fit_page
-from archkeel.explorer_queries import populate, query
-from archkeel.explorer_records import has_table
-from archkeel.explorer_rule_causes import with_causes
-from archkeel.explorer_window_guidance import PAGE_GUIDANCE, guided
+from archkeel.explorer.verification.rule_causes import with_causes
+from archkeel.explorer.verification.window_guidance import PAGE_GUIDANCE, guided
 
 MODULES = 60
 

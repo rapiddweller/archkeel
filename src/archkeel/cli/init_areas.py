@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from ..source_paths import matches_test_path as _is_test
+from ..exchange.source_paths import matches_test_path as _is_test
 from .init_binding import (
     _IGNORED as _IGNORED,
 )

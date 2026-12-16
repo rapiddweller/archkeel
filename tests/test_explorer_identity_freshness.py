@@ -17,17 +17,22 @@ from typing import Any
 import pytest
 from corpus_support import commit_tree
 
-from archkeel import explorer_mcp, explorer_queries, explorer_verdict
-from archkeel.cli import core_explorer, core_explorer_http, core_explorer_identity
-from archkeel.cli.core_arguments import Options, OutputMode
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_frame import CoreError, CoreFrame, Status
-from archkeel.cli.core_topology import LIMITS, frame_topology
+from archkeel.cli import core_explorer
+from archkeel.exchange import core_explorer_identity
+from archkeel.exchange.core_arguments import Options, OutputMode
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_frame import CoreError, CoreFrame, Status
+from archkeel.exchange.core_topology import LIMITS, frame_topology
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query import dispatch as explorer_queries
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     open_snapshot,
 )
-from archkeel.explorer_queries import query
+from archkeel.explorer.verification import verdict as explorer_verdict
 
 
 def _init_repo(tmp_path: Path) -> tuple[Path, Path]:
@@ -243,7 +248,7 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
     project = ProjectRoot.of(root, None)
 
     fp_calls = 0
-    real_fp = core_explorer.fingerprint
+    real_fp = publisher.fingerprint
 
     def spy_fp(*args: Any, **kwargs: Any) -> tuple[SnapshotIdentity, dict[str, str]]:
         nonlocal fp_calls
@@ -251,7 +256,7 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
         return real_fp(*args, **kwargs)
 
     populate_disk_reads = 0
-    real_source_path = explorer_queries._source_path
+    real_source_path = explorer_queries.source_path
 
     def spy_source_path(*args: Any, **kwargs: Any) -> Path:
         nonlocal populate_disk_reads
@@ -265,9 +270,9 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
         captured_confirm.append(server.state.confirm)
         captured_snapshot.append(server.snapshot)
 
-    monkeypatch.setattr(core_explorer, "fingerprint", spy_fp)
+    monkeypatch.setattr(publisher, "fingerprint", spy_fp)
     monkeypatch.setattr(core_explorer_identity, "fingerprint", spy_fp)
-    monkeypatch.setattr(explorer_queries, "_source_path", spy_source_path)
+    monkeypatch.setattr(explorer_queries, "source_path", spy_source_path)
     monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", stop_immediately)
 
     code = core_explorer.launch(
@@ -307,7 +312,7 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
     project = ProjectRoot.of(root, None)
 
     with ExitStack() as lease:
-        path, identity = core_explorer.prepare_snapshot(
+        path, identity = publisher.prepare_snapshot(
             project,
             binary,
             lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),
@@ -386,7 +391,7 @@ def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
     with ExitStack() as lease:
-        path, before = core_explorer.prepare_snapshot(
+        path, before = publisher.prepare_snapshot(
             project,
             binary,
             lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),
@@ -454,7 +459,7 @@ def test_verification_projection_cache_key_includes_device_and_inode(
     import os
     import sqlite3
 
-    from archkeel.explorer_projections import ProjectionCache
+    from archkeel.explorer.query.projections import ProjectionCache
 
     def make_db(target: Path, status: str) -> None:
         with sqlite3.connect(target) as db:

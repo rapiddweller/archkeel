@@ -19,8 +19,8 @@ import pytest
 from explorer_authoring import git_diff, git_diff_files, studio_editor
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
-from archkeel import explorer_mcp
-from archkeel.cli.core_contract import _read_revision, apply_edit, read_tree
+from archkeel.exchange.core_contract import _read_revision, apply_edit, read_tree
+from archkeel.explorer.mcp import server as explorer_mcp
 
 B = "src/app/b/.archkeel.json"
 A = "src/app/a/.archkeel.json"
@@ -352,7 +352,7 @@ def test_a_change_during_the_scan_labels_the_result_with_the_revision_that_the_c
 def test_a_child_edit_and_a_rescan_show_the_full_revision_that_the_cli_and_mcp_read(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     shown = "document.getElementById('verification-draft')?.dataset.revision"
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         with studio_editor(scan, release_core, tmp_path / "profile") as ed:

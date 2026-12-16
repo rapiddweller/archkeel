@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import TypedDict
 
-from archkeel.cli.core_catalog import catalog_output
+from archkeel.exchange.core_catalog import catalog_output
 
 ROOT = Path(__file__).resolve().parents[1]
 BEGIN = "<!-- BEGIN GENERATED RULE CATALOG -->"

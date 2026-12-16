@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli import core_only
-from archkeel.cli.core_binary import CoreBinaryNotFound
-from archkeel.cli.core_json import CoreError
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_binary import CoreBinaryNotFound
+from archkeel.exchange.core_json import CoreError
 from tests.plant_project import plant
 
 
@@ -42,7 +43,7 @@ def test_a_core_failure_during_verification_does_not_change_config_or_contract(
         (root / name).write_text("{}\n", encoding="utf-8")
     before = {name: (root / name).read_bytes() for name in files}
     monkeypatch.setattr(core_only, "locate_core", lambda: tmp_path / "archkeel-core")
-    monkeypatch.setattr(core_only, "exchange", exchange)
+    monkeypatch.setattr(scan_request, "exchange", exchange)
     code = core_only.run(["validate", "--root", str(root), "--json"])
     document = json.loads(capsys.readouterr().out)
     assert code == 2 and document["refusal"] == {

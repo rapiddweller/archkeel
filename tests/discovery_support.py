@@ -11,11 +11,11 @@ from pathlib import Path
 
 from corpus_support import commit_tree
 
-from archkeel.cli import core_only
-from archkeel.cli.core_arguments import Options
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_document import read_discovery
-from archkeel.cli.core_frame import CoreCommand
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_arguments import Options
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_document import read_discovery
+from archkeel.exchange.core_frame import CoreCommand
 
 
 def discover(
@@ -33,15 +33,15 @@ def discover(
     report = Options(
         command=CoreCommand.REPORT, config=project.config, topology=True, explorer=True
     )
-    request = core_only._request(report, project)
+    request = scan_request._request(report, project)
     request["mode"] = "discovery"
     if code_index:
         request["code_index"] = True
-    core_only.confirm(binary)
-    stdout, status = core_only.exchange(
+    scan_request.confirm(binary)
+    stdout, status = scan_request.exchange(
         str(binary),
         "scan",
         json.dumps(request).encode(),
-        max_output_bytes=core_only.SCAN_RESPONSE_BYTES,
+        max_output_bytes=scan_request.SCAN_RESPONSE_BYTES,
     )
     return read_discovery(stdout, status, request)

@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from studio_dataset import READY, open_story, open_studio, publish, studio, topology
 
-from archkeel.cli import core_explorer_http
+from archkeel.explorer.http import server as core_explorer_http
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

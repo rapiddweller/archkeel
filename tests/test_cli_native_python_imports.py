@@ -444,7 +444,7 @@ def covered_bindings(result: dict[str, Any]) -> set[str]:
 
 
 def test_frame_rejects_missing_access_location(release_core: Path, tmp_path: Path) -> None:
-    from archkeel.cli.core_frame import CoreError, read_frame
+    from archkeel.exchange.core_frame import CoreError, read_frame
 
     root = session_project(tmp_path, "from app.io.api import buffered_exporter_names\n")
     frame = verdict(release_core, root)["frame"]

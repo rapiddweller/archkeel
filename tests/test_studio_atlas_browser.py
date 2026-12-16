@@ -13,8 +13,8 @@ from studio_dataset import publish, topology
 from test_explorer_atlas import atlas_snapshot
 from test_studio_token_contrast import TEXT_COLORS, _ratio
 
-from archkeel.cli.core_explorer_http import _Browse, _ExplorerServer
-from archkeel.explorer_queries import query
+from archkeel.explorer.http.server import _Browse, _ExplorerServer
+from archkeel.explorer.query.dispatch import query
 
 playwright = pytest.importorskip("playwright.sync_api")
 

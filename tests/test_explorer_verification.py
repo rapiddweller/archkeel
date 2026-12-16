@@ -16,12 +16,12 @@ from studio_dataset import READY
 from test_explorer_review_query import node
 from test_explorer_verdict import Scan, _rows, _synthetic
 
-from archkeel import explorer_mcp
-from archkeel.cli.core_contract import read_tree
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.exchange.core_contract import read_tree
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer_queries import query
-from archkeel.explorer_verdict import Basis, Finding
+from archkeel.explorer.verification.finding import Basis, Finding
 
 
 @pytest.mark.parametrize("conditional", [False, True])

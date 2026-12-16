@@ -15,8 +15,8 @@ from test_explorer_verdict import Scan, _rows, _synthetic
 from test_explorer_verification import _verification_payload
 from test_topology_target_holds import frame, hold
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.explorer_source import location_reference
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.records.locations import location_reference
 
 
 def _holds_snapshot(tmp_path: Path) -> Scan:

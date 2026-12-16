@@ -29,7 +29,7 @@ from test_cli_native_core_scan_work import (
     project,
 )
 
-from archkeel.cli import native_scan
+from archkeel.exchange import native_scan
 
 
 def assert_refusal(done: subprocess.CompletedProcess[bytes], kind: str, reason: str) -> None:

@@ -14,9 +14,10 @@ from test_explorer_planned_evidence import definition
 from test_explorer_review_query import make_repo, provider_ops, req, resolve_core_bin, scan_repo
 from test_explorer_review_query import studio_assets as studio_assets
 
-from archkeel.explorer_queries import query
-from archkeel.explorer_review_budget import fit_review_answer
-from archkeel.explorer_review_sites import _definition_evidence, _interface_evidence
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.records.definitions import definition_evidence
+from archkeel.explorer.review.budget import fit_review_answer
+from archkeel.explorer.review.sites import _interface_evidence
 
 
 def test_definition_and_source_are_independent(db):
@@ -58,12 +59,12 @@ def test_definition_and_source_are_independent(db):
     assert evidence("api.run")[0]["source_reference"] == "ref-1"
     assert evidence("api.run")[0]["source_evidence"] == "reference_published"
     assert evidence("api.missing")[0]["definition_id"] is None
-    assert _definition_evidence(db, "pkg.mod:run", "component:wrong") == (None, None, None)
+    assert definition_evidence(db, "pkg.mod:run", "component:wrong") == (None, None, None)
     db.execute("UPDATE element SET kind='binding' WHERE id='definition:DEF-1'")
     bound = evidence("api.run")[0]
     assert bound["definition_evidence"] == "unknown" and bound["definition_id"] is None
     assert bound["source_evidence"] == "binding_reference" and bound["source_reference"] == "ref-1"
-    assert _definition_evidence(db, "pkg.mod:run", "component:wrong") == (None, None, None)
+    assert definition_evidence(db, "pkg.mod:run", "component:wrong") == (None, None, None)
     components["component:other"] = {"name": "provider"}
     docs["other"] = docs["provider"]
     assert {row["provider"] for row in evidence()} == {"provider"}

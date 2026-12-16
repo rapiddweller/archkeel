@@ -7,11 +7,11 @@ import json
 import sqlite3
 from pathlib import Path
 
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.query.projections import ProjectionCache
+from archkeel.explorer.records.rows import ContractRevision, frame_summary
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_projections import ProjectionCache
-from archkeel.explorer_queries import populate, query
-from archkeel.explorer_records import ContractRevision, frame_summary
-from archkeel.explorer_verification import read_windows
+from archkeel.explorer.verification.results import read_windows
 
 TOPOLOGY = {"version": 1, "components": [], "modules": [], "edges": []}
 HEAD = "a" * 40

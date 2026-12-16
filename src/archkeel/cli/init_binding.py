@@ -17,7 +17,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from ..source_paths import matches_test_path as _is_test
+from ..exchange.source_paths import matches_test_path as _is_test
 
 _IGNORED: Final = frozenset({".git", ".venv", "venv", "node_modules", "target", "build", "dist"})
 

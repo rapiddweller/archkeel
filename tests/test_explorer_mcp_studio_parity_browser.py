@@ -23,9 +23,12 @@ from test_explorer_identity_freshness import (
     _verification_frame,
 )
 
-from archkeel import explorer_projections, explorer_queries
-from archkeel.cli import core_explorer, core_explorer_http, core_explorer_identity
-from archkeel.cli.core_binding import ProjectRoot
+from archkeel.exchange import core_explorer_identity
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query import dispatch as explorer_queries
+from archkeel.explorer.query import projections as explorer_projections
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     open_snapshot,
@@ -55,7 +58,7 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
                 if discovery
                 else (lambda _p: (b"", _verification_frame(root)))
             )
-            path, identity = core_explorer.prepare_snapshot(
+            path, identity = publisher.prepare_snapshot(
                 project, binary, scan, observed=discovery, system=system, lease=lease
             )
             with open_snapshot(path, identity) as db:
@@ -109,7 +112,7 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
     ]
     with ExitStack() as lease:
         for sql, expected_freshness in tamper_cases:
-            path, _ = core_explorer.prepare_snapshot(
+            path, _ = publisher.prepare_snapshot(
                 project,
                 binary,
                 lambda _p: (b"", _verification_frame(root)),
@@ -190,7 +193,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
         return sum(1 for path, _ in requests if path == endpoint)
 
     with ExitStack() as lease:
-        path, _ = core_explorer.prepare_snapshot(
+        path, _ = publisher.prepare_snapshot(
             project,
             binary,
             # 60 findings ensures page 1 (limit=50) has a next_cursor for pagination.

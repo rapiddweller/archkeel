@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 from corpus_support import commit_tree
 
-from archkeel.cli import core_explorer_http
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import fingerprint
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_explorer_identity import fingerprint
+from archkeel.explorer.http import server as core_explorer_http
 
 
 def test_story_output_does_not_invalidate_its_source(tmp_path: Path) -> None:

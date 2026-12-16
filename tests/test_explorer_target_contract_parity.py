@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_target
+from archkeel.explorer.publish import target as core_target
 
 
 def _sample(schema, root, path):

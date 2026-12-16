@@ -14,11 +14,11 @@ from pathlib import Path
 import pytest
 from corpus_support import commit_tree
 
-from archkeel import explorer_files
-from archkeel.cli import core_explorer_identity as identity
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_frame import CoreError
-from archkeel.cli.impact_git import open_regular
+from archkeel.exchange import core_explorer_identity as identity
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_frame import CoreError
+from archkeel.explorer.source import files as explorer_files
+from archkeel.explorer.source.impact_git import open_regular
 
 _LATER = 2**62  # a clock far after every file change: every stamp is settled
 _EARLIER = 0  # a clock before every file change: no stamp is settled

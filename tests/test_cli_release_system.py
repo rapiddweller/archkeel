@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 from test_cli_core_only_boundary import frame as core_frame
 
-from archkeel.cli.core_frame import Status
-from archkeel.cli.native_scan import identity
+from archkeel.exchange.core_frame import Status
+from archkeel.exchange.native_scan import identity
 from tools import release_system
 
 
@@ -442,7 +442,7 @@ def test_ce_accepts_the_bound_candidate_frame(evidence, conditional, monkeypatch
     ],
 )
 def test_ce_keeps_and_refuses_negative_or_invalid_output(evidence, code, output, monkeypatch):
-    from archkeel.cli.core_exit import STATUS_EXIT
+    from archkeel.exchange.core_exit import STATUS_EXIT
 
     root, wheel, _ = evidence
     commit = "a" * 40

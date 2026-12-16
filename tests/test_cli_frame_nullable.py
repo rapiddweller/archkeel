@@ -17,8 +17,8 @@ from test_cli_native_python_imports import project, rules
 
 
 def test_access_location_validation_handles_optional_and_malformed_fields() -> None:
-    from archkeel.cli.core_evidence import Location, check_access_locations
-    from archkeel.cli.core_frame import CoreError
+    from archkeel.exchange.core_evidence import Location, check_access_locations
+    from archkeel.exchange.core_frame import CoreError
 
     locations = {"E": Location("a.py", 1)}
     valid: list[dict[str, object]] = [

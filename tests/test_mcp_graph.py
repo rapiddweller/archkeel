@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 from mcp_support import PYTHON_LOGIC, client_for, python_project
 
-from archkeel.explorer_compare import compare
-from archkeel.explorer_graph import graph_schema, query_graph
-from archkeel.explorer_queries import populate
+from archkeel.explorer.code.graph import graph_schema, query_graph
+from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.source.compare import compare
 
 pytest.importorskip("antlr4_cypher")
 
@@ -182,7 +182,7 @@ def test_query_rejects_unsupported_and_unsafe_input(graph: sqlite3.Connection, q
 def test_observation_is_separate_from_static_candidates(
     graph: sqlite3.Connection, tmp_path: Path
 ) -> None:
-    from archkeel.explorer_traces import Trace, ingest
+    from archkeel.explorer.code.traces import Trace, ingest
 
     store = tmp_path / "trace.sqlite3"
     for snapshot in ("baseline", "current"):
@@ -340,7 +340,7 @@ def test_unavailable_body_is_not_a_match(graph: sqlite3.Connection) -> None:
 def test_trace_replay_rejects_conflicts_and_preserves_every_step(
     graph: sqlite3.Connection, tmp_path: Path
 ) -> None:
-    from archkeel.explorer_traces import Trace, ingest
+    from archkeel.explorer.code.traces import Trace, ingest
 
     path = tmp_path / "run.db"
     chain = ["lib.test_parse", "lib.helper", "lib.parse_integer"]

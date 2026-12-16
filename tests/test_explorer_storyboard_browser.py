@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from studio_dataset import READY, open_story, studio
 
-from archkeel.cli import core_explorer_http
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate, query
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -51,7 +51,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
     steps = [
         {
             "node": "app.first",
-            "lane": "archkeel.cli.core_output",
+            "lane": "archkeel.exchange.core_output",
             "function": "first",
             "defined_at": {"path": "src/archkeel/cli/core_delivery.py", "line": 116},
             "note": "Start the flow.",
@@ -98,7 +98,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
         page.wait("document.querySelectorAll('.story-node').length === 2")
         assert page.evaluate(
             "[...document.querySelectorAll('.story-lane-headings strong')].map(x=>x.textContent)"
-        ) == ["archkeel.cli.core_output", "store"]
+        ) == ["archkeel.exchange.core_output", "store"]
         assert page.evaluate(
             """(() => {
               const chunks = (node) => [...node.childNodes]
@@ -113,7 +113,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
                 return range.getClientRects().length === 1;
               };
               return laneParts.map(part => part.data).join('|') ===
-                  'archkeel.|cli.|core_output' &&
+                  'archkeel.|exchange.|core_output' &&
                 fileParts.map(part => part.data).join('|') ===
                   'core_delivery.|py:116' &&
                 [laneParts.at(-1), fileParts.at(-1)].every(fits);

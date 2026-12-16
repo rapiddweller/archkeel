@@ -16,7 +16,7 @@ from pathlib import Path
 from explorer_support import Browser, browser
 from studio_dataset import READY
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.snapshot.runs import attach_rescan
 
 SET = (

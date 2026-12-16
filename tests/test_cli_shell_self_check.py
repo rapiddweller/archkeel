@@ -65,10 +65,10 @@ def test_a_planted_import_fails_the_rule_that_names_it(shell_tree: Path, built: 
         "core_binary.py": "from .core_frame import Status\n",
         "core_json.py": "import subprocess\n",
         "core_output.py": "import requests\n",
-        "core_frame.py": "from .core_only import run\n",
+        "core_frame.py": "from archkeel.cli.core_only import run\n",
     }
     for name, line in plants.items():
-        path = shell_tree / "src/archkeel/cli" / name
+        path = shell_tree / "src/archkeel/exchange" / name
         path.write_text(path.read_text() + line)
     code, result = decide(shell_tree, built)
     failing = {rule for rule, row in result["frame"]["rules"].items() if row[1] == "FAIL"}

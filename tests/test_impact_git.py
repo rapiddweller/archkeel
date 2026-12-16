@@ -7,8 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.impact_git import EmptyHunk, FileChange, ImpactGitError, prepare_impact
-from archkeel.cli.impact_scope import stage_local_lock
+from archkeel.explorer.code.impact_scope import stage_local_lock
+from archkeel.explorer.source.impact_git import (
+    EmptyHunk,
+    FileChange,
+    ImpactGitError,
+    prepare_impact,
+)
 
 
 def _git(repo: Path, *args: str) -> str:

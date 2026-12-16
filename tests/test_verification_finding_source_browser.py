@@ -12,7 +12,7 @@ from explorer_support import browser
 from studio_dataset import READY
 from test_explorer_verdict import _plants, _scan
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

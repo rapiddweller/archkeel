@@ -14,9 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_contract
-from archkeel.cli.core_contract import (
+from archkeel.exchange import core_contract
+from archkeel.exchange.core_contract import (
     APPLIED,
     COULD_NOT_RUN,
     FAILED_AFTER_WRITE,
@@ -29,6 +28,7 @@ from archkeel.cli.core_contract import (
     RevisionReason,
     RevisionUnavailable,
 )
+from archkeel.explorer.mcp import server as explorer_mcp
 
 
 def _node(identifier: str, **fields: object) -> dict[str, object]:
@@ -322,7 +322,7 @@ class _Server:
 def test_mcp_returns_the_typed_answer_for_every_outcome_and_never_authorizes(
     repository: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from archkeel.cli import core_binary as binary_module
+    from archkeel.exchange import core_binary as binary_module
 
     monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
     server = _Server()
@@ -379,7 +379,7 @@ def test_mcp_revision_returns_the_typed_answer_for_a_failure(
         "locate_core",
         lambda: (_ for _ in ()).throw(core_contract.CoreError("no core")),
     )
-    from archkeel.cli import core_binary as binary_module
+    from archkeel.exchange import core_binary as binary_module
 
     monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
     explorer_mcp._contract_tools(server, tmp_path, mode="live_part")  # type: ignore[arg-type]
@@ -417,7 +417,7 @@ def test_any_other_exception_from_the_exchange_is_a_typed_answer(
 
 
 def test_contract_arguments_parse_through_core_arguments(tmp_path: Path) -> None:
-    from archkeel.cli.core_arguments import parse_contract
+    from archkeel.exchange.core_arguments import parse_contract
 
     revision = parse_contract(
         ["revision", "--root", str(tmp_path)],

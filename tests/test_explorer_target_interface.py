@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_target
+from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer_queries import query
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "archkeel-target"

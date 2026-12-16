@@ -5,7 +5,7 @@
 
 from pathlib import Path
 
-from archkeel.explorer_mcp_session import _ActiveSession, _rescan_call
+from archkeel.explorer.mcp.session import _ActiveSession, _rescan_call
 
 
 def test_failed_summary_reports_the_published_snapshot(tmp_path: Path) -> None:

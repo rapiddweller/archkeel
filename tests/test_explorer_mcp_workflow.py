@@ -19,12 +19,12 @@ from typing import Any
 import pytest
 from mcp_support import wait_for_snapshot
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_binary, core_contract
+from archkeel.exchange import core_binary, core_contract
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_mcp_session import _ActiveSession
-from archkeel.explorer_pages import ANSWER_BYTES
-from archkeel.explorer_queries import populate, query
 
 
 class _ToolRegistry:
@@ -317,7 +317,7 @@ def test_real_stdio_mcp_session_fail_to_pass_rescan(tmp_path: Path, release_core
     async def drive() -> None:
         transport = StdioTransport(
             sys.executable,
-            ["-m", "archkeel.explorer_mcp", "--root", str(root)],
+            ["-m", "archkeel.explorer.mcp", "--root", str(root)],
             cwd=str(root),
             env=env,
         )

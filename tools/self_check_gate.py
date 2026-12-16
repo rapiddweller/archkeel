@@ -28,13 +28,13 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
-from archkeel.cli.core_binary import locate_core
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
-from archkeel.cli.core_explorer_identity import fingerprint
-from archkeel.cli.core_frame import CoreError, Status
 from archkeel.cli.core_only import run
-from archkeel.explorer_verdict import same_input
+from archkeel.exchange.core_binary import locate_core
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
+from archkeel.exchange.core_explorer_identity import fingerprint
+from archkeel.exchange.core_frame import CoreError, Status
+from archkeel.explorer.verification.verdict import same_input
 
 SHOWN = 10
 NODE = ".archkeel.json"

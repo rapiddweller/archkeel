@@ -24,9 +24,9 @@ from archkeel.cli.init_discovery import (
     skeleton,
     write_sidecar,
 )
+from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.records.rows import ContractRevision
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate
-from archkeel.explorer_records import ContractRevision
 
 CORE_MODULE = "native.archkeel_core.scan"
 EVAL_MODULE = "native.archkeel_eval.run"
@@ -214,8 +214,9 @@ def test_init_rolls_back_all_created_files_on_mid_sequence_writer_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """DX-01: if a mid-sequence add_component fails, all earlier files are removed cleanly."""
-    from archkeel.cli import core_contract, init_discovery
-    from archkeel.cli.core_json import CoreError
+    from archkeel.cli import init_discovery
+    from archkeel.exchange import core_contract
+    from archkeel.exchange.core_json import CoreError
 
     repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
     out.mkdir()

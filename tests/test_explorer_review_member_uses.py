@@ -11,7 +11,7 @@ import pytest
 from test_explorer_review_query import make_repo, node, req, resolve_core_bin, scan_repo
 from test_explorer_review_query import studio_assets as studio_assets
 
-from archkeel.explorer_queries import query
+from archkeel.explorer.query.dispatch import query
 
 
 @pytest.fixture(scope="session")

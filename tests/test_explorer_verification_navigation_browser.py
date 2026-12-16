@@ -13,7 +13,7 @@ from studio_dataset import READY
 from test_explorer_verdict import _plants, _scan
 from test_explorer_verification_view_browser import PANEL
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
 
 
 @pytest.mark.usefixtures("studio_assets")

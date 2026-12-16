@@ -13,10 +13,11 @@ from pathlib import Path
 import pytest
 from mcp_support import client_for, make_repo, make_system_repo, wait_for_snapshot
 
-from archkeel import explorer_mcp, explorer_mcp_diagnostics
-from archkeel.cli import core_binary, core_contract, core_help
-from archkeel.cli.core_contract import OUTCOMES, Cause
-from archkeel.cli.core_json import CoreError
+from archkeel.exchange import core_binary, core_contract, core_help
+from archkeel.exchange.core_contract import OUTCOMES, Cause
+from archkeel.exchange.core_json import CoreError
+from archkeel.explorer.mcp import diagnostics as explorer_mcp_diagnostics
+from archkeel.explorer.mcp import server as explorer_mcp
 
 
 def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(

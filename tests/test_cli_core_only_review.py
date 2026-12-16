@@ -16,7 +16,8 @@ from test_cli_core_only import GUARD, ROOT
 from v6_projects import project, rule
 
 from archkeel.cli import core_only
-from archkeel.cli.native_scan import exchange
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.native_scan import exchange
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +49,7 @@ def test_an_unbound_other_projects_pass_is_a_refusal(
     else:
         document["contract_digest"] = "0" * 64
     monkeypatch.setattr(
-        core_only, "exchange", lambda *_, **_kw: (json.dumps({"frame": document}).encode(), 0)
+        scan_request, "exchange", lambda *_, **_kw: (json.dumps({"frame": document}).encode(), 0)
     )
     assert core_only.run(["validate", "--root", str(root), "--json"]) == 2
     captured = capsys.readouterr()
@@ -74,7 +75,7 @@ def test_a_contract_changed_after_the_real_scan_is_refused(
             return answer
 
         monkeypatch.setattr(core_only, "locate_core", lambda: binary)
-        monkeypatch.setattr(core_only, "exchange", changed)
+        monkeypatch.setattr(scan_request, "exchange", changed)
         assert core_only.run(["validate", "--root", str(root), "--json"]) == 2
     refusal = json.loads(capsys.readouterr().out)["refusal"]
     assert refusal["kind"] == "request_mismatch" and "contract digest" in refusal["message"]

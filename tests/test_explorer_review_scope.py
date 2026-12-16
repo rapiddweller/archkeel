@@ -17,7 +17,7 @@ from test_explorer_review_query import (
 )
 from test_explorer_review_query import studio_assets as studio_assets
 
-from archkeel.explorer_queries import query
+from archkeel.explorer.query.dispatch import query
 
 
 @pytest.fixture
@@ -67,8 +67,8 @@ def test_review_checks_each_selector_before_reporting_empty(snapshot: Path, tmp_
 def test_review_scope_rejects_conflicts_and_keeps_raw_imports_secondary(
     snapshot: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from archkeel import explorer_review
-    from archkeel.explorer_review_sites import ReviewSites
+    from archkeel.explorer.review import relationships as explorer_review
+    from archkeel.explorer.review.sites import ReviewSites
 
     raw = {"source_component": "consumer", "target_component": "provider", "kind": "import"}
     sites = ReviewSites([raw], set(), None, frozenset({"consumer"}))
@@ -187,7 +187,7 @@ def test_compact_cursor_is_scoped_to_projection_and_operation(
 def test_verdict_page_shapes_each_finding_once_and_keeps_only_shown_rationales(
     snapshot: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from archkeel import explorer_verdict
+    from archkeel.explorer.verification import verdict as explorer_verdict
 
     with sqlite3.connect(snapshot) as db:
         # Each finding fits on its own. The two rows and their rule texts exceed the page.

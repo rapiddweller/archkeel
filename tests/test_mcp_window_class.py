@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from test_explorer_mcp_workflow import _git, _make_live_repo, _ToolRegistry
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_binary, core_contract
+from archkeel.exchange import core_binary, core_contract
+from archkeel.explorer.mcp import server as explorer_mcp
 
 
 def test_propose_only_the_exact_component_class(

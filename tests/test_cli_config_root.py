@@ -18,7 +18,8 @@ from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only_scan import command
 
 from archkeel.cli import core_only
-from archkeel.cli.core_json import CoreError
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_json import CoreError
 
 SCAN = '[scan]\nroots = ["."]\nnamespace = "app"\n'
 
@@ -46,7 +47,7 @@ def _sent(
         raise CoreError("stop after the request")
 
     monkeypatch.setattr(core_only, "locate_core", lambda: cwd / "archkeel-core")
-    monkeypatch.setattr(core_only, "exchange", exchange)
+    monkeypatch.setattr(scan_request, "exchange", exchange)
     monkeypatch.chdir(cwd)
     core_only.run(["validate", "--json", *argv])
     out = capsys.readouterr().out

@@ -14,8 +14,8 @@ from pathlib import Path
 
 from test_explorer_verdict import ENTITIES, EVAL_LINE, _plants, _scan
 
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer_queries import query
 
 WORDS = {"PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"}
 
@@ -167,7 +167,7 @@ def test_located_finding_resolves_multipart_module_element_and_refuses_ambiguous
     """Multi-part system snapshots store modules as module@["<part>","<name>"]."""
     import sqlite3
 
-    from archkeel.explorer_finding import located_finding
+    from archkeel.explorer.verification.finding import located_finding
 
     with sqlite3.connect(":memory:") as db:
         db.execute("CREATE TABLE element(id TEXT PRIMARY KEY, name TEXT, kind TEXT)")
@@ -203,7 +203,7 @@ def test_gap_source_uses_the_index_and_order_preserves_every_row(tmp_path: Path)
     from test_explorer_verdict import _rows, _synthetic
     from test_explorer_verification import _verification_payload, _with_verification_frame
 
-    from archkeel.explorer_source import location_reference
+    from archkeel.explorer.records.locations import location_reference
 
     scan = _synthetic(tmp_path, _rows(tmp_path))
     path = "scanned.txt"
@@ -269,8 +269,9 @@ def test_byte_budget_probes_do_not_repeat_source_lookups(tmp_path: Path) -> None
     from test_explorer_verdict import _rows, _synthetic
     from test_explorer_verification import _verification_payload, _with_verification_frame
 
-    from archkeel.explorer_pages import ANSWER_BYTES
-    from archkeel.explorer_verification import read_verification
+    from archkeel.explorer.query.projections import SnapshotProjections
+    from archkeel.explorer.records.pages import ANSWER_BYTES
+    from archkeel.explorer.verification.results import read_verification
 
     scan = _synthetic(tmp_path, _rows(tmp_path))
     gaps = [
@@ -282,7 +283,14 @@ def test_byte_budget_probes_do_not_repeat_source_lookups(tmp_path: Path) -> None
     statements = []
     with sqlite3.connect(scan.snapshot) as db:
         db.set_trace_callback(statements.append)
-        page = read_verification(db, tmp_path, {"limit": 9}, scan.snapshot.stem, None)
+        page = read_verification(
+            db,
+            tmp_path,
+            {"limit": 9},
+            scan.snapshot.stem,
+            None,
+            projection=SnapshotProjections().verification(db),
+        )
     shown = page["verification"]["gaps"]
     assert 0 < len(shown) < len(gaps) and shown == gaps[: len(shown)]
     lookups = [sql for sql in statements if "FROM location WHERE" in sql]
@@ -296,8 +304,8 @@ def test_access_examples_share_indexed_locations_with_mcp(tmp_path: Path) -> Non
     from test_explorer_verdict import _rows, _synthetic
     from test_explorer_verification import _verification_payload, _with_verification_frame
 
-    from archkeel import explorer_mcp
-    from archkeel.explorer_source import location_reference
+    from archkeel.explorer.mcp import server as explorer_mcp
+    from archkeel.explorer.records.locations import location_reference
 
     scan = _synthetic(tmp_path, _rows(tmp_path))
     path = "scanned.txt"

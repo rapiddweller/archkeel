@@ -17,8 +17,8 @@ from test_explorer_review_query import (
 )
 from test_explorer_review_query import studio_assets as studio_assets
 
-from archkeel.cli import core_contract
-from archkeel.explorer_queries import query
+from archkeel.exchange import core_contract
+from archkeel.explorer.query.dispatch import query
 
 
 @pytest.fixture(scope="session")

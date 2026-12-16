@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from .core_topology import Topology
+from ..exchange.core_topology import Topology
 
 _NONE: str = "None declared."
 

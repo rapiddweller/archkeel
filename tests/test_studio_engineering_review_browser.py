@@ -13,7 +13,7 @@ from test_explorer_storyboard_browser import _empty_project
 from test_explorer_verdict import Scan
 from test_explorer_verdict import broken as broken
 
-from archkeel.cli import core_explorer_http
+from archkeel.explorer.http import server as core_explorer_http
 
 
 @pytest.mark.usefixtures("studio_assets")

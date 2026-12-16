@@ -11,7 +11,8 @@ import pytest
 from explorer_support import Browser
 from studio_dataset import READY, as_target, open_studio, studio
 
-from archkeel.cli import core_explorer_http, core_target
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.publish import target as core_target
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 pytestmark = pytest.mark.usefixtures("studio_assets")

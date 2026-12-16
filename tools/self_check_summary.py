@@ -20,8 +20,8 @@ from typing import Any
 from file_size import sizes
 from self_check_gate import EXIT_OF, one
 
-from archkeel.cli.core_frame import Status
-from archkeel.cli.core_words import plain
+from archkeel.exchange.core_frame import Status
+from archkeel.exchange.words import plain
 
 MAX_LINES = 40
 LISTED = 5

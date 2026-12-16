@@ -11,9 +11,9 @@ from urllib.request import urlopen
 
 import pytest
 
-from archkeel.cli.core_explorer_http import _ROUTES, _ExplorerServer
+from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate, query
 
 
 @pytest.mark.parametrize("language", ["python", "rust", "typescript"])
@@ -98,7 +98,7 @@ def test_field_source_uses_the_recorded_evidence(tmp_path: Path, language: str) 
 def test_ambiguous_missing_or_foreign_field_evidence_has_no_link() -> None:
     from collections import Counter
 
-    from archkeel.explorer_elements import _field_sources
+    from archkeel.explorer.map.elements import _field_sources
 
     body = {
         "module": "sample",
@@ -144,7 +144,7 @@ def test_ambiguous_missing_or_foreign_field_evidence_has_no_link() -> None:
 def test_invalid_field_line_never_creates_source_link(line: object) -> None:
     from collections import Counter
 
-    from archkeel.explorer_elements import _field_sources
+    from archkeel.explorer.map.elements import _field_sources
 
     body = {
         "module": "m",
@@ -165,7 +165,7 @@ def test_invalid_field_line_never_creates_source_link(line: object) -> None:
 def test_missing_or_empty_file_identity_never_creates_source_link(file_id: object) -> None:
     from collections import Counter
 
-    from archkeel.explorer_elements import _field_sources
+    from archkeel.explorer.map.elements import _field_sources
 
     body = {
         "module": "m",

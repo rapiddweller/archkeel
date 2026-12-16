@@ -17,15 +17,17 @@ import pytest
 from core_support import HONEST, ROOT, case_root, ensure_target_dir, run
 from filelock import FileLock
 
-from archkeel.cli import core_only, native_scan
-from archkeel.cli.core_frame import CoreError, GapKind, read_frame
-from archkeel.cli.core_json import CoreRefused
+from archkeel.cli import core_only
+from archkeel.exchange import native_scan
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_frame import CoreError, GapKind, read_frame
+from archkeel.exchange.core_json import CoreRefused
 
 PEAK_BOUND = 128 * 1024 * 1024
 
 
 def test_the_printed_core_error_uses_its_typed_gap() -> None:
-    from archkeel.cli.core_frame import Gap
+    from archkeel.exchange.core_frame import Gap
 
     error = CoreError("untyped message", gap=Gap(GapKind.PARSE_WORK_LIMIT, "source", "too deep"))
     assert "parse_work_limit" in str(error)
@@ -36,13 +38,13 @@ def test_the_printed_core_error_uses_its_typed_gap() -> None:
 def test_the_shell_refusal_names_the_typed_gap_not_the_opaque_message(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from archkeel.cli.core_frame import Gap
+    from archkeel.exchange.core_frame import Gap
 
     def refused(*args: object, **kwargs: object) -> None:
         raise CoreError("opaque message", gap=Gap(GapKind.PARSE_WORK_LIMIT, "source", "too deep"))
 
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", refused)
+    monkeypatch.setattr(scan_request, "exchange", refused)
     # The shell reads the project before it asks the core: give it one that it accepts.
     root = tmp_path / "project"
     project(root, 1, 0)

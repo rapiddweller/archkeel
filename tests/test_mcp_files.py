@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_files import check_index_coverage, search_code
-from archkeel.explorer_queries import populate
+from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.source.files import check_index_coverage, search_code
 
 needs_regex = pytest.mark.skipif(
     importlib.util.find_spec("regex") is None, reason="Install the MCP extra for text search."
@@ -190,7 +190,7 @@ def test_unknown_capabilities_and_unlocated_gap(tmp_path: Path) -> None:
 def test_search_returns_omissions_and_bounds_hits(
     project: sqlite3.Connection, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from archkeel import explorer_files
+    from archkeel.explorer.source import files as explorer_files
 
     monkeypatch.setattr(explorer_files, "_MAX_HITS", 1)
     result = search_code(project, tmp_path, "foo", False, ["README.md"], "", False, 0)
@@ -215,7 +215,7 @@ def test_text_before_a_callback_is_not_inside_it(
 
 
 def test_digest_is_required_before_any_source_access(tmp_path: Path) -> None:
-    from archkeel.explorer_files import read_snapshot_bytes
+    from archkeel.explorer.source.files import read_snapshot_bytes
 
     assert read_snapshot_bytes(tmp_path, "absent", None) is None
     assert read_snapshot_bytes(tmp_path, "link", "link:outside") is None

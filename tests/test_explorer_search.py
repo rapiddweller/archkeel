@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate, query
 
 
 def test_language_search_uses_published_modules_in_scope(tmp_path: Path) -> None:

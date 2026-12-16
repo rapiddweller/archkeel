@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Explorer does not infer a SQL direction from a call expression."""
 
-from archkeel.explorer_story_external import external_claim_rows
+from archkeel.explorer.stories.external import external_claim_rows
 
 
 def test_unresolved_sqlite_call_has_no_direction() -> None:

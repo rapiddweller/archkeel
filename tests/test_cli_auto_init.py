@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli import core_only, init_discovery
-from archkeel.cli.core_arguments import Options, OutputMode
-from archkeel.cli.core_frame import CoreCommand
+from archkeel.exchange.core_arguments import Options, OutputMode
+from archkeel.exchange.core_frame import CoreCommand
 from tests.plant_project import plant
 
 GIT = ["git", "-c", "user.email=a@b", "-c", "user.name=a"]

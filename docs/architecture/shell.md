@@ -9,40 +9,51 @@ Archkeel checks the shell with its own core and the contract tree in
 The target checks the shell, core and Studio in one system run.
 See [Gate acceptance](#5-decision-authority-matrix) for the frozen status policy.
 
-## Parts
+## 1. Package boundaries
 
-| Part | Modules | Task |
-|---|---|---|
-| `entry` | `archkeel`, `archkeel.cli`, `archkeel.cli.__main__` | Start the command line and return the exit code. |
-| `commands` | `core_only`, `core_init` | Send the scan identity, print the frame, map the status to an exit code. |
-| `arguments` | `core_arguments` | Read the command line into typed options and refuse by name what this line does not serve (AD-596). |
-| `locate` | `core_binary` | Find the core binary and read the version of this install. |
-| `launch` | `native_scan` | Build the scan request, start the core and return its bytes. |
-| `frame` | `core_frame` | Read one frame into typed values. The only part that reads a verdict. |
-| `display` | `core_evidence`, `core_explain`, `core_topology` | Decode evidence, the explain part and topology as display values. They give no verdict. |
-| `baseline` | `core_baseline` | Read the baseline part of a frame and copy the exit code that the core decided (AD-546). |
-| `binding` | `core_binding` | Bind a frame to the request identity and the contract file bytes. |
-| `output` | `core_output` | Read the presentation of the core and write the received bytes to one file. |
-| `json` | `core_json` | Checked readers and the shared error type. |
-| `schema` | `core_schema` | Read enum words, limits and definitions from the schemas that the core generates (AD-596). It does not validate frames; the tests do. |
-| `words` | `core_words` | Say in plain words what a machine word means; strip internal numbers from a message (AD-632). |
-| `exit` | `core_exit` | The one exit table and the exit code of one run. |
-| `text` | `core_text` | The text of a run for a person: header with exit code and reason, then problems, violations, grouped causes. |
-| `gaps` | `core_gaps` | The lines of the gaps of a scan: grouped by cause with a count and one example each, and the packages that were not found. |
-| `guide` | `core_guide` | The Markdown guide of the topology for a person: components, requirements and layer orders (AD-1121). |
-| `help` | `core_help` | The help of the tool and of each command. |
-| `skill` | `skill` | Install the coding-agent skill. |
-| `init` | `init_draft`, `init_areas`, `init_binding`, `init_preset` | Draft `archkeel.toml`, a first contract and its document from the folder layout and manifests: one configuration, or a system with one part for each language area and the interface of a stated PyO3 binding (AD-626, AD-638, AD-660, AD-784). A preset adds layered or hexagonal rules for names of the user (AD-1087). It reads no source and writes only missing files. |
+The `python-shell` node groups the packages. Each package below has its own contract.
+The component ID is `shell-` plus the package name, except for `explorer/http`.
+That component keeps the ID `shell` because Studio selects its `studio-http` operations.
 
-An arrow points down only. The entry calls the commands, the commands call the other parts, and
-no part calls up. Rule `SHELL-REQUIRES-COMPLETE` allows only the arrows in the contract.
-`SHELL-NO-*-TO-FRAME` rules name the parts that must not reach the verdict reader.
-`SHELL-ONLY-*` rules give each standard-library door (process, arguments, configuration file,
-temporary file name, install layout, trace) an explicit owner. The shell uses the standard
-library. `SHELL-ONLY-EXPLORER-MCP-USES-FASTMCP` permits FastMCP in the optional MCP entry.
+| Package under `src/archkeel` | Responsibility |
+|---|---|
+| `cli` | Run commands, draft project files, start Studio and deliver text, JSON and the exit code. |
+| `exchange` | Bind project inputs, run Core, check its replies and supply the exit table. |
+| `explorer/snapshot` | Publish and lease immutable SQLite files. Keep the rescan history. |
+| `explorer/records` | Read records, match definitions, validate filters and bound pages. |
+| `explorer/verification` | Read findings, verdicts, windows and freshness. Preserve the historical verdict. |
+| `explorer/source` | Index files and call paths. Compare source trees and dependencies. |
+| `explorer/map` | Project elements and relations into a scoped map. |
+| `explorer/review` | Compare selected declarations with observed sites and present engineering views. |
+| `explorer/query` | Populate the index, dispatch reads and keep the caches of one generation. |
+| `explorer/publish` | Prepare a checked scan or a declared target for publication. |
+| `explorer/stories` | Read, check and save stories against snapshot evidence. |
+| `explorer/code` | Run live code and impact queries on a separate index. |
+| `explorer/http` | Serve local Studio routes and manage the server instance. |
+| `explorer/mcp` | Register tools and serve MCP sessions over standard input and output. |
 
-The shell starts the core as a process. That is not an import, so no rule can name the edge
-from the shell to the core. `SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` keeps it in one module.
+`archkeel` and `python -m archkeel.cli` start the CLI. `archkeel-mcp` and
+`python -m archkeel.explorer.mcp` start MCP independently. Both launch paths use
+`exchange.scan` and `explorer.publish.prepare`. Neither imports the other entry point.
+
+```text
+cli → explorer.http ─┐
+                     ├→ explorer.query.dispatch.query → feature readers → records
+      explorer.mcp ──┘
+```
+
+The feature readers use the page and filter operations in `records`. They never call back
+into the dispatcher. Map and review use one definition check in `records.definitions`.
+The dispatcher passes the cached verification projection to the reader. The reader does
+not construct the engineering cache or depend on a transport.
+
+`REQUIRES` checks dependencies. `INTERFACE-BOUNDARY` checks the selected imports.
+`SHELL-LAYER-ORDER` checks the direction of grants. `CYCLES` and `NATIVE-NO-MODULE-CYCLES`
+check component and module cycles. `SHELL-FILE-SIZE` enforces 500 lines per file.
+`SHELL-ONLY-LAUNCH-STARTS-A-PROCESS` limits process access to `exchange.native_scan`
+and `exchange.story_model`. The grant to `native-core` describes the process protocol.
+
+Sections 2–9 preserve earlier traces. Their paths and the final diagram refer to those revisions.
 
 <a id="validate-and-explorer-at-runtime"></a>
 

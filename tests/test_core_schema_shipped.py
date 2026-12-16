@@ -14,7 +14,7 @@ import pytest
 from schema_oracle import CONTRACT, FRAME, NODE6, REFUSAL, validator
 from v6_projects import project
 
-from archkeel.cli import core_frame, core_json
+from archkeel.exchange import core_frame, core_json
 
 ROOT = Path(__file__).resolve().parents[1]
 

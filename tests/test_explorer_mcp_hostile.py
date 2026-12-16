@@ -16,12 +16,12 @@ from typing import Any
 import pytest
 from core_support import release_core  # noqa: F401
 
-from archkeel import explorer_mcp
 from archkeel.cli.core_only import run
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_mcp_session import _ActiveSession
-from archkeel.explorer_queries import populate, query
-from archkeel.explorer_stories import list_stories, read_story, save_story
+from archkeel.explorer.stories.library import list_stories, read_story, save_story
 
 SECRET = "TOP-SECRET-OUTSIDE-THE-ROOT"
 BAD_PATHS = ["../outside.py", "/etc/hosts", "link/secret.py", "a.py/../../outside.py"]
@@ -303,7 +303,7 @@ def test_raw_frames_on_stdio_never_stop_the_server_or_grow_its_memory(
         [
             sys.executable,
             "-m",
-            "archkeel.explorer_mcp",
+            "archkeel.explorer.mcp",
             "--snapshot",
             str(path),
             "--root",

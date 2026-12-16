@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from studio_dataset import READY, as_target, open_studio, publish, studio, topology
 
-from archkeel.cli import core_explorer_http
+from archkeel.explorer.http import server as core_explorer_http
 
 ROOT = Path(__file__).resolve().parents[1]
 

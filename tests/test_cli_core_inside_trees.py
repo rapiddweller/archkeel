@@ -22,7 +22,8 @@ from test_cli_core_only_scan import command
 from v6_projects import project, rule
 
 from archkeel.cli import core_only
-from archkeel.cli.native_scan import exchange
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.native_scan import exchange
 
 GIT = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
 ROOT_NODE = ".archkeel.json"
@@ -169,7 +170,7 @@ def test_a_nested_only_change_refuses_the_frame(
         saved = answer
         return answer
 
-    monkeypatch.setattr(core_only, "exchange", changed)
+    monkeypatch.setattr(scan_request, "exchange", changed)
     if when == "replay":
         assert core_only.run(["validate", "--root", str(root), "--json"]) == 0
         capsys.readouterr()
@@ -202,14 +203,14 @@ def test_a_future_mtime_keeps_the_digest_check(
         saved = exchange(binary, kind, payload)
         return saved
 
-    monkeypatch.setattr(core_only, "exchange", remembered)
+    monkeypatch.setattr(scan_request, "exchange", remembered)
     arguments = [verb, "--root", str(root), "--json"]
     assert core_only.run(arguments) == 0
     capsys.readouterr()
     path = root / LEAF
     if changed:
         path.write_bytes(path.read_bytes() + b"\n")
-        monkeypatch.setattr(core_only, "exchange", lambda *_, **_kw: saved)
+        monkeypatch.setattr(scan_request, "exchange", lambda *_, **_kw: saved)
     future = time_ns() + 86_400_000_000_000
     os.utime(path, ns=(future, future))
     for _ in range(2):
@@ -273,7 +274,7 @@ def test_the_binding_refuses_incomplete_or_changed_file_identity(
                 path.symlink_to(root / "src/app/a/.archkeel.json")
         return json.dumps(document).encode(), code
 
-    monkeypatch.setattr(core_only, "exchange", planted)
+    monkeypatch.setattr(scan_request, "exchange", planted)
     assert core_only.run(["report", "--root", str(root), "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
     # AD-735: a refusal has no verdict, so its status is null.
@@ -287,7 +288,7 @@ def test_a_tree_of_nested_nodes_starts_one_core_process(
     """#1067: the core reads the nested nodes itself, so a tree is one request, not one run
     for each level (300 levels took 9.2 s when the shell sent each level again)."""
     calls: list[str] = []
-    real = core_only.exchange
+    real = scan_request.exchange
 
     def counted(binary: str, kind: str, request: bytes, **_kw) -> tuple[bytes, int]:
         calls.append(kind)
@@ -295,7 +296,7 @@ def test_a_tree_of_nested_nodes_starts_one_core_process(
 
     root = tree(tmp_path / "plant")
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    monkeypatch.setattr(core_only, "exchange", counted)
+    monkeypatch.setattr(scan_request, "exchange", counted)
     code, result = run("validate", "--root", str(root))
     assert (code, result["status"]) == (0, "PASS"), result
     assert calls == ["scan"]

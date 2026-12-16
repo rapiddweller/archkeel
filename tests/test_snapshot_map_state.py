@@ -11,10 +11,10 @@ from threading import Event
 
 import pytest
 
-from archkeel import explorer_startup
-from archkeel.cli import core_explorer_http as http
+from archkeel.explorer.http import server as http
+from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.query import startup as explorer_startup
 from archkeel.explorer.snapshot.runs import Run
-from archkeel.explorer_mcp_session import _ActiveSession
 
 
 @pytest.mark.parametrize("transport", ["studio", "mcp"])

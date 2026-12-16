@@ -20,6 +20,7 @@ from test_cli_core_only_scan import command
 from test_cli_system_run import ALPHA, _repo, _run
 
 from archkeel.cli import core_only
+from archkeel.exchange import scan as scan_request
 
 SENTINEL = b"keep these bytes\n"
 
@@ -118,7 +119,7 @@ def test_a_new_file_is_created_once_and_a_second_run_does_not_replace_it(
 def test_a_file_that_appears_during_the_run_is_not_replaced(
     tmp_path: Path, core_binary: Path, monkeypatch: pytest.MonkeyPatch, racer: str
 ) -> None:
-    real = core_only.exchange
+    real = scan_request.exchange
     target = tmp_path / "timings.json"
 
     def late(binary: str, kind: str, request: bytes, stderr_sink: list[bytes], **_kw) -> Any:
@@ -132,7 +133,7 @@ def test_a_file_that_appears_during_the_run_is_not_replaced(
     victim = tmp_path / "victim.txt"
     victim.write_bytes(SENTINEL)
     monkeypatch.setattr(core_only, "locate_core", lambda: core_binary)
-    monkeypatch.setattr(core_only, "exchange", late)
+    monkeypatch.setattr(scan_request, "exchange", late)
     with case_root(HONEST) as root:
         before = _bytes(root)
         code, result = run("validate", "--root", str(root), "--timings", str(target))

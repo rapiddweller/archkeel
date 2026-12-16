@@ -12,9 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_arguments, core_only, init_discovery
-from archkeel.cli.core_arguments import OutputMode
-from archkeel.cli.core_binary import CoreBinaryNotFound
+from archkeel.cli import core_only, init_discovery
+from archkeel.exchange import core_arguments
+from archkeel.exchange.core_arguments import OutputMode
+from archkeel.exchange.core_binary import CoreBinaryNotFound
 from tests.test_cli_auto_init import cargo_workspace
 from tests.v6_projects import project
 

@@ -13,7 +13,7 @@ from test_cli_text_output import _run
 from test_cli_text_output import environment as environment
 from verification_literals import result
 
-from archkeel.cli.core_frame import Status
+from archkeel.exchange.core_frame import Status
 
 
 def _reviewed() -> dict:

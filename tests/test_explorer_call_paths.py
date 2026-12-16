@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.impact_git import EmptyHunk, FileChange
-from archkeel.explorer_call_paths import ChangedLines, continued_definitions, paths
-from archkeel.explorer_queries import populate
+from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.source.call_paths import ChangedLines, continued_definitions, paths
+from archkeel.explorer.source.impact_git import EmptyHunk, FileChange
 
 
 def _part(part, own, target):
@@ -95,7 +95,7 @@ def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing:
 
 
 def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr("archkeel.explorer_call_paths._MAX_PATHS", 2)
+    monkeypatch.setattr("archkeel.explorer.source.call_paths._MAX_PATHS", 2)
     db = sqlite3.connect(":memory:")
     names = ("aaa", "bbb", "test", "run")
     topology = {
@@ -122,7 +122,7 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
     # The candidate set cannot fit even the test definitions. The reverse
     # search must still find a caller outside the forward query's limit.
     db.execute("UPDATE element SET body=json_set(body,'$.is_test',1) WHERE id!=?", (test["seed"],))
-    monkeypatch.setattr("archkeel.explorer_call_paths._MAX_EDGES", 1)
+    monkeypatch.setattr("archkeel.explorer.source.call_paths._MAX_EDGES", 1)
     limited = paths(db, changes=[changes[-1]], tests_only=True)
     assert limited["items"] == [test]
     assert "path_budget" in limited["gaps"]
@@ -232,7 +232,7 @@ def test_resolved_path_wins_an_equal_length_tie(tmp_path):
 
 
 def test_forward_budget_counts_parallel_edges(tmp_path, monkeypatch):
-    from archkeel import explorer_call_paths
+    from archkeel.explorer.source import call_paths as explorer_call_paths
 
     db = _gap_snapshot(tmp_path, 4)
     db.execute(

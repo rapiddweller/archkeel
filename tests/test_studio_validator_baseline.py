@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from studio_dataset import marker_6_documents, publish_target_tree
 
-from archkeel.explorer_queries import query
+from archkeel.explorer.query.dispatch import query
 
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.usefixtures("studio_assets")

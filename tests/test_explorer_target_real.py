@@ -19,9 +19,10 @@ from urllib.request import urlopen
 
 import pytest
 
-from archkeel.cli import core_explorer, core_target
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
-from archkeel.explorer_queries import query
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "fixtures"
@@ -175,7 +176,7 @@ def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monke
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
         first = core_target.read_contract(root, release_core)
-        first_path, _ = core_explorer.prepare_target(root, lease, release_core)
+        first_path, _ = publisher.prepare_target(root, lease, release_core)
         assert query(first_path, root, "overview", {})["artifact"]["contract_revision"] == (
             first.revision.digest
         )
@@ -187,7 +188,7 @@ def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monke
         node["responsibilities"].append("Name the order.")
         file.write_text(json.dumps(node))
         second = core_target.read_contract(root, release_core)
-        second_path, _ = core_explorer.prepare_target(root, lease, release_core)
+        second_path, _ = publisher.prepare_target(root, lease, release_core)
         assert query(second_path, root, "overview", {})["artifact"]["contract_revision"] == (
             second.revision.digest
         )
@@ -260,7 +261,7 @@ def test_real_mcp_target_without_snapshot(tmp_path: Path, release_core: Path, mo
 
     async def drive() -> None:
         transport = StdioTransport(
-            sys.executable, ["-m", "archkeel.explorer_mcp", "--target", "--root", str(root)]
+            sys.executable, ["-m", "archkeel.explorer.mcp", "--target", "--root", str(root)]
         )
         async with Client(transport) as client:
             overview = (await client.call_tool("overview", {})).structured_content

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer_story_spec import validate_story_spec
+from archkeel.explorer.stories.spec import validate_story_spec
 
 ROOT = Path(__file__).parents[1]
 

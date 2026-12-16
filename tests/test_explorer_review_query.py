@@ -15,13 +15,16 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_binary, core_explorer, core_only, core_target
-from archkeel.cli.core_arguments import Options
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_http import _ROUTES, _ExplorerServer
-from archkeel.cli.core_explorer_identity import snapshot_identity
+from archkeel.exchange import core_binary
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_arguments import Options
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_explorer_identity import snapshot_identity
+from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer_queries import query
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -96,10 +99,10 @@ def scan_repo(
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
     monkeypatch.setattr(core_binary, "locate_core", lambda: core)
     project = ProjectRoot.of(root, "archkeel.toml")
-    scan = lambda t: core_only._exchange_scan(  # noqa: E731
+    scan = lambda t: scan_request.exchange_scan(  # noqa: E731
         Options(config=t.config, topology=True, explorer=True), t, core, []
     )
-    snap, _ = core_explorer.prepare_snapshot(project, core, scan, observed=False)
+    snap, _ = publisher.prepare_snapshot(project, core, scan, observed=False)
     return snap, lambda: snapshot_identity(snap, root, core)
 
 

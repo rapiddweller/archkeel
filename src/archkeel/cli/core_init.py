@@ -5,10 +5,10 @@
 
 import json
 
-from .core_arguments import Options
-from .core_binding import ProjectRoot
-from .core_exit import Outcome, envelope, exit_for
-from .core_frame import CoreCommand as Command
+from ..exchange.core_arguments import Options
+from ..exchange.core_binding import ProjectRoot
+from ..exchange.core_exit import Outcome, envelope, exit_for
+from ..exchange.core_frame import CoreCommand as Command
 from .init_discovery import create_contract, derive, skeleton, write_sidecar
 
 

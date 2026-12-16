@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.core_json import CoreError
-from archkeel.cli.core_topology import LIMITS, frame_topology
+from archkeel.exchange.core_json import CoreError
+from archkeel.exchange.core_topology import LIMITS, frame_topology
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate, query
 
 
 def _edge(edge_id: str, count: int) -> dict[str, object]:

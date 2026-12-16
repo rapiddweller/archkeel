@@ -16,19 +16,24 @@ from pathlib import Path
 import pytest
 from test_explorer_verdict import _plants, _scan
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_explorer, core_only
-from archkeel.cli.core_arguments import Options
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_evidence import ViolationDetail
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_explorer_verdict import _canonical_findings
-from archkeel.cli.core_frame import CoreFrame, Status
-from archkeel.cli.core_topology import Component, Topology, _Module, _Ownership
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_arguments import Options
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_evidence import ViolationDetail
+from archkeel.exchange.core_frame import CoreFrame, Status
+from archkeel.exchange.core_topology import Component, Topology, _Module, _Ownership
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.publish.verdict import _canonical_findings
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_finding import CANONICAL_FINDING_FIELDS
-from archkeel.explorer_queries import populate, query
-from archkeel.explorer_verdict import Basis, Finding, VerdictRows
+from archkeel.explorer.verification.finding import (
+    CANONICAL_FINDING_FIELDS,
+    Basis,
+    Finding,
+    VerdictRows,
+)
 
 ELEMENT_LINK_FIELDS = ("source_element", "target_element", "source_module_element")
 ALL_CANONICAL_FIELDS = (*CANONICAL_FINDING_FIELDS, *ELEMENT_LINK_FIELDS)
@@ -294,12 +299,12 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
     project = ProjectRoot.of(root, "archkeel.toml")
 
     def scan(target: ProjectRoot):
-        return core_only._exchange_scan(
+        return scan_request.exchange_scan(
             Options(config=target.config, topology=True, explorer=True), target, release_core, []
         )
 
     # Phase 1: UNKNOWN verdict with zero gaps — only rule hold `signature.unmeasured`.
-    unknown_snap, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
+    unknown_snap, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
     verdict = query(unknown_snap, root, "verdict", {})
     assert verdict["status"] == "UNKNOWN"
     verif_unknown = query(unknown_snap, root, "verification", {})["verification"]
@@ -343,7 +348,7 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
     (root / "src" / "app" / "billing" / "api.py").write_text(
         "def charge(amount: str) -> int:\n    return 1\n", encoding="utf-8"
     )
-    fail_snap, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
+    fail_snap, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
     by_billing = query(fail_snap, root, "findings", {"component": "billing"})
     assert by_billing["total"] == 1
     with pytest.raises(ValueError, match="unknown component"):

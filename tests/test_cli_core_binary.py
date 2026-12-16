@@ -15,9 +15,9 @@ from core_support import run
 from rust_repository import repository
 
 from archkeel.cli import core_only
-from archkeel.cli.core_binary import confirm, locate_core
-from archkeel.cli.core_json import CoreError
-from archkeel.cli.native_scan import exchange
+from archkeel.exchange.core_binary import confirm, locate_core
+from archkeel.exchange.core_json import CoreError
+from archkeel.exchange.native_scan import exchange
 
 EXE = sysconfig.get_config_var("EXE") or ""
 SCRIPT = b"#!/bin/sh\nexit 0\n"

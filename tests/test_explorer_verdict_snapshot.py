@@ -16,19 +16,21 @@ from corpus_support import Case, materialized
 from shop_system import SHOP_PART, shop_alone
 from test_explorer_verdict import ENTITIES, SHOP, _honest_with_test_file, _plants, _validate, _view
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_explorer, core_only
-from archkeel.cli.core_arguments import Options
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_explorer_identity import current_identity
+from archkeel.cli import core_only
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_arguments import Options
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_explorer_identity import current_identity
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     cache_path,
     open_snapshot,
     publish_snapshot,
 )
-from archkeel.explorer_queries import query
 
 CONFIG = "archkeel.toml"  # the config of the honest corpus project
 
@@ -44,14 +46,14 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
 
         def scan(target: ProjectRoot):
             scans.append(True)
-            return core_only._exchange_scan(
+            return scan_request.exchange_scan(
                 Options(config=target.config, topology=True, explorer=True),
                 target,
                 release_core,
                 [],
             )
 
-        path, identity = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
+        path, identity = publisher.prepare_snapshot(project, release_core, scan, observed=False)
         current = current_identity(project, release_core)
         assert current == identity
         assert query(path, root, "verdict", {}, current=current)["status"] == "FAIL"
@@ -92,7 +94,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
         with open_snapshot(path, identity), open_snapshot(path, identity):
             with ThreadPoolExecutor() as pool:
                 running = pool.submit(
-                    core_explorer.prepare_snapshot, project, release_core, scan, observed=False
+                    publisher.prepare_snapshot, project, release_core, scan, observed=False
                 )
                 again, _ = running.result(timeout=10)
             assert query(path, root, "verdict", {}, current=current)["status"] == "PASS"
@@ -115,7 +117,7 @@ def test_snapshot_handoff_under_budget_pressure(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     with materialized(Case("shop", SHOP, files=_plants())) as root, ExitStack() as lease:
         project = ProjectRoot.of(shop_alone(root), SHOP_PART)
-        original = core_explorer._publish
+        original = publisher._publish
 
         def pressure(path, *args, **kwargs):
             original(path, *args, **kwargs)
@@ -137,17 +139,17 @@ def test_snapshot_handoff_under_budget_pressure(
                 else:
                     task.result(timeout=10)
 
-        monkeypatch.setattr(core_explorer, "_publish", pressure)
+        monkeypatch.setattr(publisher, "_publish", pressure)
 
         def scan(target: ProjectRoot):
-            return core_only._exchange_scan(
+            return scan_request.exchange_scan(
                 Options(config=target.config, topology=True, explorer=True),
                 target,
                 release_core,
                 [],
             )
 
-        path, identity = core_explorer.prepare_snapshot(
+        path, identity = publisher.prepare_snapshot(
             project, release_core, scan, observed=False, lease=lease if pinned else None
         )
         if pinned:
@@ -266,10 +268,10 @@ def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(
 
 
 def test_explorer_verdict_projection_refuses_legacy_frames_without_verification() -> None:
-    from archkeel.cli.core_evidence import ViolationDetail
-    from archkeel.cli.core_explorer_verdict import _canonical_findings, _undecided_rules
-    from archkeel.cli.core_frame import CoreError, CoreFrame, Status, _RuleVerdict
-    from archkeel.cli.core_topology import Component, Topology
+    from archkeel.exchange.core_evidence import ViolationDetail
+    from archkeel.exchange.core_frame import CoreError, CoreFrame, Status, _RuleVerdict
+    from archkeel.exchange.core_topology import Component, Topology
+    from archkeel.explorer.publish.verdict import _canonical_findings, _undecided_rules
 
     topology = Topology(
         True,

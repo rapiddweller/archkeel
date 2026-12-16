@@ -12,9 +12,10 @@ from typing import get_type_hints
 import pytest
 from schema_oracle import CONTRACT, validator
 
-from archkeel.cli import core_only, core_target
-from archkeel.cli.core_json import CoreError
-from archkeel.explorer_queries import ContractRevision
+from archkeel.cli import core_only
+from archkeel.exchange.core_json import CoreError
+from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.records.rows import ContractRevision
 
 _REFUSALS = {
     "missing": "invalid contract result",

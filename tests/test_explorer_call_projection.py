@@ -14,11 +14,11 @@ from explorer_support import browser
 from schema_oracle import FRAME, validator
 from test_explorer_verdict import _plants, _scan
 
-from archkeel import explorer_mcp
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.explorer_queries import query
-from archkeel.explorer_records import call_records
-from archkeel.explorer_stories import read_story, save_story
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.records.rows import call_records
+from archkeel.explorer.stories.library import read_story, save_story
 
 
 def test_call_name_resolution_does_not_bind_a_target_endpoint() -> None:

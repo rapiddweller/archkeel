@@ -19,7 +19,7 @@ from corpus_support import commit_tree
 from explorer_support import Browser, browser
 from studio_dataset import READY
 
-from archkeel.cli.core_contract import apply_edit, read_tree
+from archkeel.exchange.core_contract import apply_edit, read_tree
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

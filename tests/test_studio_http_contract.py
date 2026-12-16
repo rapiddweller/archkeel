@@ -20,8 +20,8 @@ import pytest
 from test_explorer_review_query import make_repo, provider_ops, req, scan_repo
 from ts_runner import read_syntax
 
-from archkeel.cli import core_explorer_http
-from archkeel.cli.core_contract import read_tree
+from archkeel.exchange.core_contract import read_tree
+from archkeel.explorer.http import server as core_explorer_http
 
 ROOT = Path(__file__).resolve().parents[1]
 STUDIO = ROOT / "src/studio"
@@ -139,7 +139,7 @@ def test_every_operation_the_client_sends_is_declared() -> None:
     operations = _operation_names(STUDIO / "src/api/studio-api.ts")
     assert len(operations) >= 9
     assert operations <= _declared("studio-operations") | {"stories"}
-    source = (ROOT / "src/archkeel/cli/core_explorer_http.py").read_text(encoding="utf-8")
+    source = (ROOT / "src/archkeel/explorer/http/server.py").read_text(encoding="utf-8")
     assert '"/api/v1/story-chat"' in source
     assert '"/api/v1/story-chat"' in (STUDIO / "src/api/studio-api.ts").read_text(encoding="utf-8")
 

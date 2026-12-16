@@ -12,16 +12,13 @@ from urllib.parse import urlencode
 
 import pytest
 
-from archkeel import explorer_mcp
-from archkeel.cli.core_explorer_http import _ROUTES, _ExplorerServer
+from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_pages import ANSWER_BYTES
-from archkeel.explorer_queries import populate
-from archkeel.explorer_verdict import (
-    Basis,
-    Finding,
-    Unknown,
-    VerdictRows,
+from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer.verification.verdict import (
     read_findings,
     read_rules,
     read_unknowns,

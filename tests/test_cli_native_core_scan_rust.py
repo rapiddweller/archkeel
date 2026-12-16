@@ -22,7 +22,7 @@ from corpus_support import corpus_cases, materialized
 from filelock import FileLock
 from frozen_native import frozen_root as frozen_root
 
-from archkeel.cli import native_scan
+from archkeel.exchange import native_scan
 
 
 def _derived(core: Path, root: Path, config: str) -> dict[str, Any]:

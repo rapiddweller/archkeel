@@ -5,10 +5,10 @@
 
 import pytest
 
-from archkeel.cli import core_schema
-from archkeel.cli.core_frame import RuleStatus, Status
-from archkeel.cli.core_json import CoreError
-from archkeel.cli.core_schema import frame_variants
+from archkeel.exchange import core_schema
+from archkeel.exchange.core_frame import RuleStatus, Status
+from archkeel.exchange.core_json import CoreError
+from archkeel.exchange.core_schema import frame_variants
 
 
 def test_shell_statuses_match_the_core_schema() -> None:

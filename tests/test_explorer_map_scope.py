@@ -10,9 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from archkeel.explorer.map.nodes import StructuralKind
+from archkeel.explorer.query.dispatch import populate, query, system_map_edges
+from archkeel.explorer.records.locations import Row
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_map_nodes import StructuralKind
-from archkeel.explorer_queries import Row, populate, query, system_map_edges
 
 
 def _sample_symbols(path: Path, root: Path, filename: str) -> list[Row]:

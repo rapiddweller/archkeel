@@ -16,14 +16,16 @@ from corpus_support import Case, commit_tree, materialized
 from explorer_support import browser
 from v6_tree import node
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_explorer, core_only
-from archkeel.cli.core_arguments import Options
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_json import CoreError
-from archkeel.cli.core_topology import frame_topology
-from archkeel.explorer_queries import query
+from archkeel.cli import core_only
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_arguments import Options
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_json import CoreError
+from archkeel.exchange.core_topology import frame_topology
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query.dispatch import query
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -49,14 +51,14 @@ def test_real_local_asset_import_survives_shared_queries(
         project = ProjectRoot.of(root, None)
 
         def scan(target: ProjectRoot):
-            return core_only._exchange_scan(
+            return scan_request.exchange_scan(
                 Options(config=target.config, topology=True, explorer=True),
                 target,
                 release_core,
                 [],
             )
 
-        path, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
+        path, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
         with sqlite3.connect(path) as db:
             frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
         topology = frame["topology"]
@@ -199,14 +201,14 @@ def test_real_rust_compiler_site_survives_shared_relations(
         project = ProjectRoot.of(root, None)
 
         def scan(target: ProjectRoot):
-            return core_only._exchange_scan(
+            return scan_request.exchange_scan(
                 Options(config=target.config, topology=True, explorer=True),
                 target,
                 release_core,
                 [],
             )
 
-        snapshot, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
+        snapshot, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
         with sqlite3.connect(snapshot) as db:
             frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
         finding = frame["details"]["RESERVATION-NO-STOCK"][0]

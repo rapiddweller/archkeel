@@ -4,7 +4,7 @@
 """The v6 workflow from an empty contract to a verdict, through the real product entries.
 
 Every step runs a real process: the command line (`python -m archkeel.cli`), the Studio server
-(`explore`, HTTP), the MCP server (`archkeel.explorer_mcp`, stdio) and the real Core binary. The
+(`explore`, HTTP), the MCP server (`archkeel.explorer.mcp`, stdio) and the real Core binary. The
 repository is the fixture `fixtures/e2e-v6-python`: two components (`lib`, `cli`), one typed public
 operation (`lib` publishes `api.decide`) and one unwanted dependency (the file
 `src/app/cli/main.py` imports the unpublished module `app.lib.internal` of `lib`;
@@ -38,7 +38,7 @@ from urllib.parse import urlparse
 import pytest
 from core_support import ROOT, _build, check_build_tree, prebuilt_core
 
-from archkeel.cli.core_binary import locate_core
+from archkeel.exchange.core_binary import locate_core
 
 FIXTURE = ROOT / "fixtures" / "e2e-v6-python"
 LIB_NODE = "src/app/lib/.archkeel.json"
@@ -149,7 +149,7 @@ def install(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFac
     check_build_tree(locate_core())
     env = {**os.environ, "NO_COLOR": "1"}
     python = [sys.executable, "-I", "-m"]
-    return Install([*python, "archkeel.cli"], [*python, "archkeel.explorer_mcp"], env)
+    return Install([*python, "archkeel.cli"], [*python, "archkeel.explorer.mcp"], env)
 
 
 def run_tool(install: Install, root: Path, *argv: str, mcp: bool = False) -> tuple[int, str, str]:

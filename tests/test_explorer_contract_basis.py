@@ -11,10 +11,10 @@ import pytest
 from studio_dataset import topology
 from test_explorer_review_drilldown import _pub
 
-from archkeel.explorer_finding import VerdictRows
-from archkeel.explorer_pages import ANSWER_BYTES
-from archkeel.explorer_queries import query
-from archkeel.explorer_source import location_reference
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.records.locations import location_reference
+from archkeel.explorer.records.pages import ANSWER_BYTES
+from archkeel.explorer.verification.finding import VerdictRows
 
 
 @pytest.fixture(scope="session")
