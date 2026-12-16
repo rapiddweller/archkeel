@@ -14,7 +14,8 @@ from corpus_support import commit_tree
 from archkeel.cli import core_only
 from archkeel.cli.core_arguments import Options
 from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_frame import CoreCommand, read_discovery
+from archkeel.cli.core_document import read_discovery
+from archkeel.cli.core_frame import CoreCommand
 
 
 def discover(

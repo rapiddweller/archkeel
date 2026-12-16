@@ -101,7 +101,7 @@
         "public.assemble_directory_tree",
         "public.declaration_forms",
         "public.edit_contract",
-        "public.head_of",
+        "public.head_of", "public.is_binding",
         "public.kind_of",
         "public.provenance_paths",
         "public.rule_components",
@@ -167,8 +167,8 @@
           "members": ["kind"]
         },
         {
-          "type": "FileSize",
-          "members": ["head", "max_lines", "source"]
+          "type": "Limit",
+          "members": ["head", "max", "source"]
         },
         {
           "type": "FileSource",
@@ -229,7 +229,7 @@
         },
         {
           "type": "Outcome",
-          "members": ["unused_allowances"]
+          "members": ["rule", "unused_allowances"]
         }
       ],
       "types": [

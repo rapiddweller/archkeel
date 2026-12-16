@@ -83,7 +83,10 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
             },
         },
         {"op": "add_rule", "rule": rule},
-        {"op": "set_rule", "rule": {**rule, "rationale": "Keep dependencies acyclic."}},
+        {
+            "op": "set_rule",
+            "rule": {**rule, "effect": "warn", "rationale": "Keep dependencies acyclic."},
+        },
         {"op": "remove_rule", "id": "NO-CYCLES"},
     ]
     (tmp_path / "AD-1").write_text("Decision.", encoding="utf-8")
@@ -101,6 +104,9 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
         assert not validator.is_valid({**edit, "unrecognized": True})
         result = run_edit(tmp_path, release_core, revision, edit)
         assert result.applied, (edit, result)
+        if edit["op"] == "set_rule":
+            assert json.loads((tmp_path / ".archkeel.json").read_text())["rules"] == [edit["rule"]]
+            assert not validator.is_valid({**edit, "rule": {**rule, "effect": "measure"}})
         revision = result.revision
 
 

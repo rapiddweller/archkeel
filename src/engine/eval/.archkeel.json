@@ -129,8 +129,12 @@
           "members": ["id", "rule", "component", "operation", "declaration", "binding", "place", "declared", "observed", "evidence"]
         },
         {
-          "type": "OversizedFile",
-          "members": ["id", "rule", "path", "lines"]
+          "type": "FileReading",
+          "members": ["id", "rule", "path", "metric", "unit", "value", "max", "limit_scope", "cause"]
+        },
+        {
+          "type": "FileCoverage",
+          "members": ["selected", "read", "by_component", "unattributed"]
         },
         {
           "type": "Published",
@@ -151,7 +155,7 @@
         {
           "type": "Violation",
           "members": [
-            "FileSize",
+            "Limit",
             "SignatureMismatch",
             "Unassigned",
             "NotAllowedChild",
@@ -455,6 +459,9 @@
       "name": "EngineeringObservation",
       "binding": "native.archkeel_eval:EngineeringObservation",
       "fields": [
+        {"name": "effect", "type": {"optional": "native-contract.RuleEffect"}},
+        {"name": "findings", "type": {"list": "Violation"}},
+        {"name": "coverage", "type": {"optional": "FileCoverage"}},
         {
           "name": "id",
           "type": "text"
@@ -692,8 +699,19 @@
     },
     {
       "kind": "record",
-      "name": "OversizedFile",
-      "binding": "native.archkeel_eval:OversizedFile",
+      "name": "FileCoverage",
+      "binding": "native.archkeel_eval.limit_check:FileCoverage",
+      "fields": [
+        {"name": "selected", "type": "integer"},
+        {"name": "read", "type": "integer"},
+        {"name": "by_component", "type": {"map": ["text", "integer"]}},
+        {"name": "unattributed", "type": "integer"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "FileReading",
+      "binding": "native.archkeel_eval:FileReading",
       "fields": [
         {
           "name": "id",
@@ -707,10 +725,15 @@
           "name": "path",
           "type": "text"
         },
+        {"name": "metric", "type": "native-contract.Metric"},
+        {"name": "unit", "type": "native-contract.Unit"},
         {
-          "name": "lines",
+          "name": "value",
           "type": "integer"
-        }
+        },
+        {"name": "max", "type": "integer"},
+        {"name": "limit_scope", "type": "text"},
+        {"name": "cause", "type": "text"}
       ]
     },
     {
@@ -1081,11 +1104,11 @@
       "binding": "native.archkeel_eval:Violation",
       "values": [
         {
-          "name": "FileSize",
+          "name": "Limit",
           "fields": [
             {
               "name": "value",
-              "type": "OversizedFile"
+              "type": "FileReading"
             }
           ]
         },
@@ -1585,7 +1608,7 @@
       "component": "native-contract",
       "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of. Eval compares a written access with the corresponding Requirement. Eval compares declared types, constants and signatures with observations. It checks member grants and matches reviewed sites to window evidence.",
       "decided_by": "agent",
-      "through": ["public.declared_premise_id", "public.head_of", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "provenance", "contract-queries"],
+      "through": ["public.declared_premise_id", "public.head_of", "public.is_binding", "public.requests_observations", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "provenance", "contract-queries"],
       "types": [
         "CompletenessMode",
         "CycleLevel",

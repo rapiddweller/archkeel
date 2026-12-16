@@ -15,7 +15,45 @@ endif
 .PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
-.NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
+.NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate schemas
+
+GENERATED_SCHEMAS := \
+	schema/archkeel-contract-6.schema.json \
+	schema/archkeel-edit-outcomes-1.json \
+	schema/archkeel-core-contract-2.schema.json \
+	schema/archkeel-core-frame-2.schema.json \
+	schema/archkeel-core-refusal-1.schema.json \
+	src/engine/facts/schema/archkeel-facts-15.schema.json \
+	src/engine/facts/schema/archkeel-request.schema.json
+HANDWRITTEN_SCHEMAS := schema/archkeel.schema.json schema/studio-map-page.schema.json schema/studio-proposals.schema.json
+
+.PHONY: schemas schema-inventory $(GENERATED_SCHEMAS)
+
+schema-inventory:
+	@printf '%s\n' $(GENERATED_SCHEMAS) $(HANDWRITTEN_SCHEMAS)
+
+schemas: $(GENERATED_SCHEMAS) studio-ui-generate
+
+schema/archkeel-contract-6.schema.json:
+	cd src/engine && ARCHKEEL_CONTRACT_SCHEMA_OUT="$(CURDIR)/$@" cargo test --locked -p archkeel-contract --lib -- --ignored write_the_contract_schema
+
+schema/archkeel-edit-outcomes-1.json:
+	cd src/engine && cargo test --locked -p archkeel-core --bin archkeel-core -- --ignored write_outcomes_file
+
+schema/archkeel-core-contract-2.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-core --bin archkeel-core -- --ignored write_contract_schema
+
+schema/archkeel-core-frame-2.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-core --bin archkeel-core -- --ignored write_the_frame_schema
+
+schema/archkeel-core-refusal-1.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-core --bin archkeel-core -- --ignored write_the_refusal_schema
+
+src/engine/facts/schema/archkeel-facts-15.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-facts --lib -- --ignored write_the_schema
+
+src/engine/facts/schema/archkeel-request.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-facts --lib -- --ignored write_the_request_schema
 
 ci: ci-check
 

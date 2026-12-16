@@ -67,9 +67,7 @@ fn unretired_capabilities(
     measured: bool,
 ) -> BTreeSet<&'static str> {
     let sig_covered = contract.declares_conformity();
-    let req_covered = contract
-        .rules()
-        .iter()
+    let req_covered = crate::selection::binding_written(contract)
         .any(|rule| matches!(rule, Rule::CompleteRequires(_)));
     let signed = |hold: &Hold| {
         contract
@@ -164,9 +162,7 @@ pub fn contract_hygiene(
     );
     public_rows(&mut rows, (contract, model), owners);
     rows.add(hygiene_refs::responsibility(contract));
-    if contract
-        .rules()
-        .iter()
+    if crate::selection::binding_written(contract)
         .any(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
     {
         if let Some(model) = model {

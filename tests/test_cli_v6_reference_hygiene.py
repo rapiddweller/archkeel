@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""A reference of a marker-6 contract that does not hold keeps the run from PASS (AD-466).
+"""An invalid binding reference in a marker-6 contract prevents PASS (AD-466, AD-92645).
 
 These hygiene codes run on a marker-6 tree: `reference.provenance` (a rule cites a file that is
 missing, not a plain file inside the repository, or written in another form of the path),
@@ -9,8 +9,8 @@ missing, not a plain file inside the repository, or written in another form of t
 `rationale.placeholder`, `rationale.repeated`, `responsibility.missing`, `api_surface.missing` and
 the named gap `contract_hygiene_not_ported` for a `compat` entry. Each defect has the same tree as
 its control: the control reads PASS, the defect reads UNKNOWN with the code. Gone from the Core:
-the drawn graph (`graph.count`, `graph.drift`, commit fcfa64d12). Findings that did not fire on a
-marker-6 plant (`reference.directory_unscanned`, `closed_world.*`) are in the report of the change.
+the drawn graph (`graph.count`, `graph.drift`, commit fcfa64d12). The Python import tests cover
+`closed_world.observed_forbidden` for binding rules and warnings.
 """
 
 from __future__ import annotations
@@ -79,6 +79,19 @@ def test_a_provenance_that_does_not_hold_keeps_the_run_from_pass(
     envelope = _validate(release_core, root)
     assert envelope["status"] == "UNKNOWN", name
     assert "reference.provenance" in [gap["kind"] for gap in envelope["gaps"]], name
+
+
+@pytest.mark.parametrize("effect", ["warn", "enforce"])
+def test_only_binding_provenance_holds_the_run(
+    release_core: Path, tmp_path: Path, effect: str
+) -> None:
+    check = rule("R", "complete_assignment", source="app", provenance=["missing.md"], effect=effect)
+    root = project(tmp_path, "python", FILES, rules=[_plain("BASE"), check])
+    result = _validate(release_core, root)
+    assert result["status"] == ("PASS" if effect == "warn" else "UNKNOWN")
+    assert ("reference.provenance" in {gap["kind"] for gap in result["gaps"]}) == (
+        effect == "enforce"
+    )
 
 
 def _publishes_a_module_of_the_sibling(provenance: list[str]) -> dict:

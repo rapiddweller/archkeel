@@ -60,7 +60,7 @@ fn held(contract: &Contract, sdk: &[String]) -> Vec<(String, String)> {
             );
         }
     }
-    for (index, rule) in contract.rules().iter().enumerate() {
+    for (index, rule) in crate::selection::binding_positions(contract) {
         rule_references(&mut found, index, rule, sdk);
     }
     if let Some(declarations) = contract.declarations() {
@@ -130,7 +130,7 @@ fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) 
         }
         Rule::CompleteRequires(_)
         | Rule::SignatureConformity(_)
-        | Rule::FileSize(_)
+        | Rule::Limit(_)
         | Rule::LayerOrder(_)
         | Rule::NoComponentCycles(_)
         | Rule::RootLayout(_) => {}
@@ -359,7 +359,7 @@ pub(crate) fn rationale(contract: &Contract) -> Vec<Finding> {
             found.push((GapKind::RationalePlaceholder, pointer, subject, claim));
         }
     };
-    for (index, rule) in contract.rules().iter().enumerate() {
+    for (index, rule) in crate::selection::binding_positions(contract) {
         let head = archkeel_contract::head_of(rule);
         let pointer = format!("/rules/{index}/rationale");
         judge(

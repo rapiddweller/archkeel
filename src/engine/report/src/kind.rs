@@ -27,7 +27,7 @@ pub(crate) fn word(kind: RuleKind) -> &'static str {
         RuleKind::InterfaceBoundary => "interface_boundary",
         RuleKind::SiblingIsolation => "sibling_isolation",
         RuleKind::UnusedPublic => "unused_public",
-        RuleKind::FileSize => "file_size",
+        RuleKind::Limit => "limit",
         RuleKind::SignatureConformity => "signature_conformity",
     }
 }

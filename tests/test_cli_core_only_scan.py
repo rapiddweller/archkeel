@@ -119,19 +119,21 @@ def test_an_unknown_source_gap_names_its_collector_cause_and_file(built: Path) -
     assert "Coverage gaps (not violations)" in done.stdout
 
 
-def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> None:
+def test_limit_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> None:
     with case_root(HONEST) as root:
         contract_path = root / ".archkeel.json"
         contract = json.loads(contract_path.read_text())
         contract["rules"].append(
             {
                 "id": "FILE-SIZE",
-                "kind": "file_size",
+                "kind": "limit",
+                "metric": "physical_lines",
+                "unit": "file",
                 "source": {
                     "include": ["extra/**/*.css", "extra/**/*.dart"],
                     "exclude": ["extra/vendor/**"],
                 },
-                "max_lines": 2,
+                "max": 2,
                 "rationale": "Keep each file at two physical lines.",
                 "provenance": ["README.md"],
                 "decided_by": "architect",
@@ -149,7 +151,7 @@ def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> 
 
         passed = command(core_binary, root, "--json")
         frame = json.loads(passed.stdout)["frame"]
-        assert frame["rules"]["FILE-SIZE"] == ["file_size", "PASS"], passed.stdout
+        assert frame["rules"]["FILE-SIZE"] == ["limit", "PASS"], passed.stdout
         assert frame["rules"]["REQUIRES"][1] == "PASS"
         assert frame["file_sizes"]["FILE-SIZE"]["lines"] == {"extra/generated/site.css": 2}
 
@@ -179,7 +181,7 @@ def test_file_size_keeps_a_failure_beside_a_missing_input(core_binary: Path) -> 
         assert [len(page) for page in audit["pages"]] == [100, 1]
         assert all(row["rule"] == "FILE-SIZE" for page in audit["pages"] for row in page)
         assert "extra/test/unreadable-099.dart" in audit["pages"][-1][0]["blocker"]
-        assert {row["source"]: row["line_count"] for row in frame["details"]["FILE-SIZE"]} == {
+        assert {row["source"]: row["value"] for row in frame["details"]["FILE-SIZE"]} == {
             "extra/generated/site.css": 3,
             "extra/test/new.dart": 3,
         }

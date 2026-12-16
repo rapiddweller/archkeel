@@ -51,8 +51,8 @@ fn is_whole(rule: &ForbiddenDependency) -> bool {
         && *rule.target_kind() == TargetKind::Module
 }
 
-/// The pairs that the forbidden rules decide, with repeats, in rule order.
-fn decided(model: &Model, rules: &[Rule]) -> Vec<Pair> {
+/// The pairs that binding rules forbid, with repeats, in rule order.
+fn decided(model: &Model) -> Vec<Pair> {
     let modules: Vec<&str> = model
         .graph()
         .module_rows()
@@ -75,8 +75,7 @@ fn decided(model: &Model, rules: &[Rule]) -> Vec<Pair> {
             .entry(scope)
             .or_insert_with(|| component_of(&modules, &components, scope))
     };
-    rules
-        .iter()
+    crate::selection::binding_written(model.contract())
         .filter_map(|rule| match rule {
             Rule::ForbiddenDependency(rule) if is_whole(rule) => Some((
                 resolve(rule.source().as_text())?,
@@ -109,7 +108,7 @@ fn repeated(items: &[Pair]) -> BTreeSet<Pair> {
 /// contradicts itself (`closed_world.observed_forbidden`), and the pairs that two rules forbid
 /// (`closed_world.duplicate`).
 pub(crate) fn closed_world(model: &Model) -> Vec<Finding> {
-    let forbidden_items = decided(model, model.contract().rules());
+    let forbidden_items = decided(model);
     let forbidden: BTreeSet<Pair> = forbidden_items.iter().cloned().collect();
     let granted: BTreeSet<Pair> = model
         .component_rows()

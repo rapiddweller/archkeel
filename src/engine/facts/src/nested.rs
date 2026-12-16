@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{EvidenceId, FactId, ModuleName};
 use crate::nullable::Nullable;
 use crate::type_shape::TypeShape;
-use crate::vocab::{InventoryStatus, MemberKind, RelationshipKind, Status};
+use crate::vocab::{InheritanceKind, InventoryStatus, MemberKind, Status};
 
 /// One attribute of a class as the collector declares it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -70,7 +70,7 @@ pub struct BaseDeclaration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// The kind of the relationship with the base.
-    pub relationship_kind: RelationshipKind,
+    pub relationship_kind: InheritanceKind,
     /// The proof state of the value.
     pub status: Status,
     /// The qualified names that the value can resolve to.

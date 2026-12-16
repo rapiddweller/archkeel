@@ -104,7 +104,7 @@ pub(crate) struct AssessedHolds {
 /// The sources of a subject, in order.
 fn order(subject: Subject<'_>) -> &'static [Source] {
     match subject {
-        Subject::Rule(Rule::FileSize(_)) => &[Source::Foreign, Source::Receipt],
+        Subject::Rule(Rule::Limit(_)) => &[Source::Foreign, Source::Receipt],
         Subject::Rule(_) => &RULE_ORDER,
         Subject::Run(..) => &RUN_ORDER,
     }
@@ -120,8 +120,8 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
     let id = archkeel_contract::head_of(rule).id().as_text();
     let scope = Scope::of(model);
     let precomputed = match rule {
-        Rule::FileSize(r) => AssessedHolds {
-            assessed: Some(crate::file_size::check(r, model.file_size(id)).holds),
+        Rule::Limit(r) => AssessedHolds {
+            assessed: Some(crate::limit_check::assess(r, model.file_size(id), Some(model)).holds),
             written: None,
         },
         Rule::ForbiddenConstruct(r) => AssessedHolds {
@@ -379,11 +379,9 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     match subject {
         Subject::Rule(_) => Ok(()),
         Subject::Run(_) => {
-            let rules = model.contract().rules();
             let dropped = model.pairs().iter().filter(|gap| {
                 crate::requires::pair_dropped(model, gap)
-                    && rules
-                        .iter()
+                    && crate::selection::binding_written(model.contract())
                         .any(|rule| dropped_gaps::holds(model, gap, rule, &reads(rule, model)))
             });
             Held::with_ids(dropped.map(identity)).map_or(Ok(()), |held| {
@@ -435,7 +433,7 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
                 .extend(receipts::cycle(model, cycle, &evidence, roots()))
         }
         Rule::InterfaceBoundary(_) => carry.holds.extend(receipts::interface(model, roots())),
-        Rule::FileSize(_)
+        Rule::Limit(_)
         | Rule::CompleteRequires(_)
         | Rule::ForbiddenConstruct(_)
         | Rule::ForbiddenDependency(_) => {

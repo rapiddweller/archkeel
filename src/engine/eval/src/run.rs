@@ -152,7 +152,7 @@ pub struct RunRows<'m> {
 }
 
 impl<'m> RunRows<'m> {
-    /// Automatic observations outside the run verdict and its proof.
+    /// Observations outside the run verdict and its proof.
     pub fn engineering(&self) -> Result<&[crate::EngineeringObservation<'m>], &Reason> {
         self.engineering.as_deref()
     }
@@ -269,7 +269,13 @@ pub fn decide_run<'m>(
     let (scope, holds, holds_complete) = run_scope(model, test_scope, &rows);
     let complete = matches!(scope, RunScope::Complete);
     let no_rules = (model.is_ok_and(|model| {
-        model.contract().rules().is_empty() && !model.contract().needs_conformity()
+        crate::selection::binding_written(model.contract())
+            .next()
+            .is_none()
+            && !model
+                .default_rules()
+                .iter()
+                .any(|rule| matches!(rule, archkeel_contract::Rule::SignatureConformity(_)))
     }) && !contract_gap
         && !rows.has_uml()
         && named_checks.is_empty())

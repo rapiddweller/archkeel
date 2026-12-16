@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 pub(crate) use crate::macros::{wrap_all, Wrap};
 use crate::node::FieldPresence;
-use crate::{MemberUse, ScanScope};
+use crate::{effect::RuleEffect, grammar::declarations::MemberUse, scan_scope::ScanScope};
 
 text_type!(
     pub(crate),
@@ -54,7 +54,7 @@ closed_enum!(
     }
 );
 
-pub use crate::node6_declarations::Lifecycle;
+pub use crate::grammar::declarations::Lifecycle;
 
 record!(
     pub(crate),
@@ -170,8 +170,8 @@ impl Component {
 closed_enum!(
     /// The rule kinds of the grammar (`ArchitectureRuleKind`).
     RuleKind {
-        /// A rule on the physical line count of a file.
-        FileSize,
+        /// A rule on a measured value of each selected file.
+        Limit,
         /// A rule on an import that is forbidden.
         ForbiddenDependency,
         /// A rule on a written construct that is forbidden.
@@ -200,7 +200,6 @@ closed_enum!(
         SignatureConformity,
     }
 );
-
 record!(
     pub(crate),
     /// The fields that each rule holds.
@@ -213,6 +212,10 @@ record!(
         provenance: Vec<String>,
         /// Who decided it.
         decided_by: DecidedBy,
+        /// Omission means enforce.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "RuleEffect")]
+        effect: Option<RuleEffect>,
     }
 );
 
@@ -245,7 +248,6 @@ closed_enum!(
         Exact,
     }
 );
-
 closed_enum!(
     /// What the target of a dependency rule is.
     TargetKind {
@@ -255,12 +257,11 @@ closed_enum!(
         ImportNamespace,
     }
 );
-
 record!(
     pub(crate),
     /// A rule that forbids an import of the target.
     ForbiddenDependency {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The selector of the modules that the rule judges.
         source: Selector,
@@ -298,7 +299,7 @@ record!(
     pub(crate),
     /// A rule on where an external dependency may be imported.
     ExternalDependencyScope {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The external dependency that the rule names.
         dependency: Selector,
@@ -348,7 +349,7 @@ record!(
     pub(crate),
     /// `complete_assignment` and `complete_external_scope`: a rule over one source prefix.
     SourceRule {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The selector of the modules that the rule judges.
         source: Selector,
@@ -359,7 +360,7 @@ record!(
     pub(crate),
     /// A rule on the children of a root.
     RootLayout {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The root contract.
         root: Selector,
@@ -372,7 +373,7 @@ record!(
     pub(crate),
     /// A rule that each import is a declared requirement.
     CompleteRequires {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// True when an import under `TYPE_CHECKING` counts.
         include_type_checking: bool,
@@ -386,7 +387,7 @@ record!(
     pub(crate),
     /// A rule that the declared signature of each selected operation agrees with the measured one.
     SignatureConformity {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
     }
 );
@@ -395,7 +396,7 @@ record!(
     pub(crate),
     /// A rule on the order of layers.
     LayerOrder {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The layers from top to bottom.
         layers: Vec<String>,
@@ -419,7 +420,7 @@ record!(
     pub(crate),
     /// A rule that no cycle exists.
     NoComponentCycles {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The level at which the rule looks for cycles.
         #[serde(skip_serializing_if = "is_component")]
@@ -451,7 +452,7 @@ record!(
     pub(crate),
     /// A rule on what an interface exposes.
     InterfaceBoundary {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// True when an import under `TYPE_CHECKING` counts.
         include_type_checking: bool,
@@ -468,7 +469,7 @@ record!(
     pub(crate),
     /// A rule that siblings do not import each other.
     SiblingIsolation {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The members that the rule names.
         members: Vec<Selector>,
@@ -480,8 +481,7 @@ record!(
     }
 );
 
-/// The defaults that the canonical bytes leave out: an absent permission keeps the amendment
-/// digests of older contracts.
+/// Omit defaults to preserve the amendment digests of older contracts.
 fn is_prefix(value: &SelectorMatch) -> bool {
     *value == SelectorMatch::Prefix
 }

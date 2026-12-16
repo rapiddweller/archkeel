@@ -126,7 +126,7 @@ pub(super) struct Snapshot {
 }
 
 #[derive(Serialize, ::schemars::JsonSchema)]
-pub(super) struct Revision {
+pub(super) struct RunRevision {
     pub(super) git_head: Option<String>,
     pub(super) dirty: bool,
     pub(super) contract_revision: Option<String>,
@@ -165,6 +165,8 @@ impl Located {
 
 #[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Finding {
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(super) limit: Option<crate::limit_reading::LimitReading>,
     pub(super) id: Option<String>,
     pub(super) rule: String,
     pub(super) status: Conformity,

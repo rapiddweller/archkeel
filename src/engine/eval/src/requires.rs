@@ -300,7 +300,7 @@ pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
             .analysis_of(gap.source())
             .is_none_or(|analysis| analysis.pair_gap_drop != PairGapDrop::Allowed)
         || named(contract, [gap.source(), gap.target()])
-        || contract.rules().iter().any(|rule| {
+        || crate::selection::binding_written(contract).any(|rule| {
             matches!(rule, Rule::NoComponentCycles(cycle)
             if match cycle.level() {
                 CycleLevel::Module => gap.module_cycle().is_some(),
@@ -318,7 +318,7 @@ pub(crate) fn pair_dropped(model: &Model, gap: &PairGap) -> bool {
 }
 
 fn named(contract: &Contract, ends: [&str; 2]) -> bool {
-    contract.rules().iter().any(|rule| {
+    crate::selection::binding_written(contract).any(|rule| {
         let names: Vec<&str> = match rule {
             Rule::ForbiddenDependency(rule) => [rule.source(), rule.target()]
                 .into_iter()

@@ -68,6 +68,20 @@ pub(crate) fn parse_rules(rules_raw: &[Json]) -> Parsed<Vec<Rule>> {
 /// The `components` of a cycle rule or a layer rule name declared components.
 pub(crate) fn check_rule_components(components: &[Component], rules: &[Rule]) -> Parsed<()> {
     for (index, rule) in rules.iter().enumerate() {
+        if let Rule::Limit(spec) = rule {
+            let mut ids = spec
+                .applications()
+                .iter()
+                .filter_map(|limit| match limit.scope() {
+                    crate::limit::LimitScope::Component(id) => Some(id.as_str()),
+                    crate::limit::LimitScope::Module(_) => None,
+                });
+            if let Some(id) = ids.find(|id| !components.iter().any(|c| c.label.as_text() == *id)) {
+                return Err(invalid(format!(
+                    "rules[{index}] names no declared component: {id}"
+                )));
+            }
+        }
         let unknown = rule_components(rule).into_iter().flatten().find(|label| {
             !components
                 .iter()

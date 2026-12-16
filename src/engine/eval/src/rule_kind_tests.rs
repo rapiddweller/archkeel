@@ -416,10 +416,10 @@ pub(crate) fn sized(
 }
 
 #[test]
-fn file_size_has_its_three_verdicts() {
+fn limit_has_its_three_verdicts() {
     let rules = only(
-        "file_size",
-        json!({"source": {"include": ["src/**"]}, "max_lines": 500}),
+        "limit",
+        json!({"source": {"include": ["src/**"]}, "metric": "physical_lines", "unit": "file", "max": 500}),
     );
     let judged = |lines: u64, error: Option<&str>| {
         let model = crate::directory_tree_tests::model_set(

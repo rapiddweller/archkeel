@@ -56,7 +56,7 @@ fn by_kind(kind: RuleKind) -> Reads<'static> {
     match kind {
         RuleKind::RootLayout
         | RuleKind::LayerOrder
-        | RuleKind::FileSize
+        | RuleKind::Limit
         | RuleKind::SignatureConformity
         | RuleKind::CompleteAssignment => Reads::NoEdge,
         RuleKind::ExternalDependencyScope | RuleKind::CompleteExternalScope => {

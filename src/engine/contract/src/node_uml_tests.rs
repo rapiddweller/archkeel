@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use crate::node6_parse::parse_node6;
+use crate::grammar::parse::parse_node6;
 use crate::NODE6_SCHEMA;
 use serde_json::{json, Value};
 

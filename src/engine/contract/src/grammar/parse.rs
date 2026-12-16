@@ -6,9 +6,9 @@
 //! `archkeel-contract-6` and nothing else; a node of another marker is refused as a wrong generation.
 
 use crate::error::{invalid, ErrorKind, ParseError};
+use crate::grammar::names::{ItemBinding, Slug};
+use crate::grammar::node::{ChildNode, DataType, Interface, Operation, RootNode, TypeExpr};
 use crate::json::{field, read, Json};
-use crate::node6::{ChildNode, DataType, Interface, Operation, RootNode, TypeExpr};
-use crate::node6_names::{ItemBinding, Slug};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

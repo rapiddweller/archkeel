@@ -54,7 +54,7 @@ pub(crate) fn pass_run<'r>(
     results: impl IntoIterator<Item = &'r RuleResult>,
 ) -> Result<RunPass, RunGap> {
     let items: Vec<_> = results.into_iter().collect();
-    let rules: Vec<_> = crate::construct_match::rules(model)
+    let rules: Vec<_> = crate::selection::binding_rules(model)
         .map(|r| head_of(r).id().as_text())
         .collect();
     let ids = || rules.iter().copied();

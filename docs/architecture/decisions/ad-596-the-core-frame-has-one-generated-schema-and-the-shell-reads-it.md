@@ -35,3 +35,33 @@ are open in the schema: the core writes them as plain values. The nested decoder
 (`core_evidence`, `core_explain`, `core_topology`, `core_baseline`) still list their own fields
 beside the schema; the schema now refuses a wrong shape first. The refusal on stderr
 (`archkeel-core-refusal-1`) is a second, separate protocol with its own list in `read_refusal`.
+
+## Amendment (2026-12-16): the tests validate Core output, not the shell
+
+**Status.** Approved by the architect, December 2026 (option A: run-time check in tests only).
+
+**Reason.**
+- The core is bound to the source tree of its shell by the build digest. A wheel carries a shell and a core
+  from one tree. The shell cannot meet a core that writes another schema.
+- `core_schema.py` was a 497-line hand-written copy of a standard algorithm (AD-3245). It lacked
+  `if`/`then`/`contains` at first and gave wrong results because of that. A copy that can differ from the
+  standard validator is a risk, not a guard.
+
+**Decision.**
+1. Point 3 above no longer applies. The shell does not check a frame, a refusal or a contract result against
+   the schema at run time. `check_frame`, `check_refusal`, `check_contract`, `check_node6` and the compiler
+   are deleted.
+2. The tests prove that Core output fits the committed schemas. They use the standard `jsonschema` library
+   (Draft 2020-12, a dev dependency) through `tests/schema_oracle.py`: real frame, real contract result,
+   refusal, topology and the contract files of the repository. A mutation test shows that the schemas
+   refuse an extra or a missing field.
+3. `core_schema.py` keeps only the readers of schema data: `schema_file`, `frame_variants`, `budget`,
+   `contract_definitions` and `LIVE_SCHEMAS`. They read enum words, limits and definitions. They do not validate.
+4. These checks stay at run time, and they fail closed:
+   - the answer is one JSON document without a repeated key (`core_frame._document`, `core_json.unique_fields`);
+   - the frame has the protocol word `archkeel-core-frame-2` (`core_frame.read_frame`);
+   - the core binary matches its digest (`core_binary.confirm`) and the frame names the request and
+     the tree that the shell sent (`core_binding`);
+   - a missing field or a field of the wrong type stops the run with exit 2 and no verdict: the typed
+     readers raise `CoreError`; a direct key read of a frame field ends as an internal error.
+5. The typed readers no longer refuse an unknown extra field. The closed schema and its test own that rule.

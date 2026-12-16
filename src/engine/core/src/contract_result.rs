@@ -136,6 +136,8 @@ pub(crate) struct RuleSummary {
     pub(crate) id: String,
     #[schemars(with = "String")]
     pub(crate) kind: RuleKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) effect: Option<archkeel_contract::RuleEffect>,
     pub(crate) rationale: String,
     #[schemars(with = "String")]
     pub(crate) decided_by: DecidedBy,

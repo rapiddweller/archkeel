@@ -20,13 +20,13 @@ pub struct RuleForm {
     /// Fields that must be present.
     pub required: Vec<&'static str>,
     /// Fields that can be absent.
-    pub optional: &'static [&'static str],
+    pub optional: Vec<&'static str>,
 }
 
 fn need(kind: RuleKind) -> &'static str {
     use RuleKind as K;
     match kind {
-        K::FileSize => "Limit the physical line count of each selected file.",
+        K::Limit => "Limit one measured value of each selected file.",
         K::ForbiddenDependency => "Reject an import or an import chain across a selected boundary.",
         K::ForbiddenConstruct => "Reject selected source constructs.",
         K::ExternalDependencyScope => "Restrict where an external dependency can be imported.",

@@ -1,6 +1,6 @@
 # AD-4108: Name transport types on grants
 
-Status: Draft. The architect must decide the contract change.
+Status: Approved by the architect, December 2026.
 
 ## Problem
 

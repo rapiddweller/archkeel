@@ -1,6 +1,6 @@
 # AD-4112 Verify static component boundaries
 
-Proposed for review in #2805. This amends AD-4111 only for roots that explicitly
+Status: Approved by the architect, December 2026. This amends AD-4111 only for roots that explicitly
 choose `contract_mode: static_structure`. The existing `structural` mode and
 roots without a mode retain their previous commitments.
 

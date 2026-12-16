@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde_json::{json, Map, Value};
 
-use crate::{rule_forms, Contract, RuleKind};
+use crate::catalog::rule_forms;
+use crate::document::Contract;
+use crate::model::RuleKind;
 
 fn properties(value: &mut Value) -> Option<&mut Map<String, Value>> {
     value
@@ -71,7 +73,7 @@ fn rule_text(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
             .as_object_mut()?
             .insert("pattern".into(), json!("\\S"));
     }
-    if kind != RuleKind::FileSize {
+    if kind != RuleKind::Limit {
         for name in ["source", "target", "dependency", "root"] {
             if let Some(value) = fields.get_mut(name) {
                 value
@@ -93,6 +95,10 @@ fn rule_text(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
 
 fn rule_bounds(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
     rule_text(fields, kind)?;
+    if !kind.measures() {
+        use crate::effect::RuleEffect::{Enforce, Warn};
+        fields.insert("effect".into(), json!({"enum": [Warn, Enforce]}));
+    }
     let constrained: &[(&str, u64)] = match kind {
         RuleKind::LayerOrder => &[("layers", 1), ("components", 1)],
         RuleKind::NoComponentCycles => &[("components", 1)],
@@ -101,9 +107,9 @@ fn rule_bounds(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
         RuleKind::ForbiddenConstruct => &[("constructs", 1)],
         _ => &[],
     };
-    if kind == RuleKind::FileSize {
+    if kind == RuleKind::Limit {
         fields
-            .get_mut("max_lines")?
+            .get_mut("max")?
             .as_object_mut()?
             .insert("minimum".into(), json!(1));
     }

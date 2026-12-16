@@ -4,22 +4,19 @@
 
 //! The whole parsed contract.
 
+use crate::effect::{construct_effect, ContractMode, RuleEffect};
+use crate::grammar::declarations::{DeclaredConstant, DeclaredTypeSpec};
+use crate::grammar::signatures::DeclaredSignature;
 use crate::model::{Component, ContractDigest};
 use crate::model_declarations::Declarations;
-use crate::node6_declarations::{DeclaredConstant, DeclaredTypeSpec};
-use crate::node6_signatures::DeclaredSignature;
 use crate::premises::PremiseName;
-use crate::rule::Rule;
+use crate::rule::{is_binding, Rule};
 
-closed_enum!(
-    /// An explicit root policy. Omission keeps all automatic checks binding.
-    ContractMode {
-        /// Publish automatic Python constructs as engineering observations.
-        Structural,
-        /// Verify static component boundaries. Explicit signature and construct rules remain binding.
-        StaticStructure,
-    }
-);
+/// Whether the contract requests automatic or written observations, even without a model.
+pub fn requests_observations(contract: &Contract) -> bool {
+    construct_effect(contract.contract_mode) == Some(RuleEffect::Warn)
+        || contract.rules.iter().any(|rule| !is_binding(rule))
+}
 
 record!(
     pub(crate),
@@ -49,20 +46,27 @@ record!(
 );
 
 impl Contract {
-    /// True when the contract author selected a conformity rule.
-    pub fn declares_conformity(&self) -> bool {
+    fn conformity_rules(&self) -> impl Iterator<Item = &Rule> {
         self.rules
             .iter()
-            .any(|rule| matches!(rule, Rule::SignatureConformity(_)))
+            .filter(|rule| matches!(rule, Rule::SignatureConformity(_)))
+    }
+
+    /// Only a binding declaration can replace the default or discharge a hold.
+    pub fn declares_conformity(&self) -> bool {
+        self.conformity_rules().any(is_binding)
     }
 
     /// True when the scan needs symbols to check a rule or an active declaration.
     pub fn needs_conformity(&self) -> bool {
+        self.conformity_rules().next().is_some() || self.automatic_conformity()
+    }
+
+    fn automatic_conformity(&self) -> bool {
         if self.contract_mode == Some(ContractMode::StaticStructure) {
-            return self.declares_conformity();
+            return false;
         }
-        self.declares_conformity()
-            || !self.signatures.is_empty()
+        !self.signatures.is_empty()
             || self
                 .declared_types
                 .iter()
@@ -73,14 +77,15 @@ impl Contract {
                 .any(|item| item.lifecycle.is_none())
     }
 
-    /// The built-in declaration check. An authored rule supplies its own identity instead.
+    /// The built-in declaration check. A binding authored rule supplies its own identity instead.
     pub fn default_conformity(&self) -> Option<Rule> {
         use crate::model::{DecidedBy, ItemId, RuleHead, SignatureConformity};
-        if self.declares_conformity() || !self.needs_conformity() {
+        if self.declares_conformity() || !self.automatic_conformity() {
             return None;
         }
         Some(Rule::SignatureConformity(SignatureConformity {
             head: RuleHead {
+                effect: None,
                 id: ItemId(crate::fixed_runtime_load::S8_POLICY.to_owned()),
                 rationale: "Check active declarations against measured source.".to_owned(),
                 provenance: Vec::new(),

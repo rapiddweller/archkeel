@@ -112,6 +112,7 @@ impl Usable {
             .root
             .rules()
             .iter()
+            .filter(|rule| archkeel_contract::is_binding(rule))
             .map(|rule| (head_of(rule).id().as_text().to_owned(), kind_of(rule)))
             .collect();
         ContractState::Parsed(rules)

@@ -48,7 +48,7 @@ pub(crate) struct Require {
 
 /// The layers of one `layer_order` rule, from the inner layer to the outer layer.
 #[derive(Serialize, JsonSchema)]
-pub(crate) struct LayerOrder {
+pub(crate) struct DeclaredLayerOrder {
     rule: String,
     contract_digest: String,
     layers: Vec<String>,
@@ -114,13 +114,13 @@ pub(crate) fn requires(
 }
 
 /// The layers of each `layer_order` rule of the model, in contract order.
-pub(crate) fn layers(model: &Model) -> Vec<LayerOrder> {
+pub(crate) fn layers(model: &Model) -> Vec<DeclaredLayerOrder> {
     model
         .contract()
         .rules()
         .iter()
         .filter_map(|rule| match rule {
-            Rule::LayerOrder(order) => Some(LayerOrder {
+            Rule::LayerOrder(order) => Some(DeclaredLayerOrder {
                 rule: head_of(rule).id().as_text().to_owned(),
                 contract_digest: model.contract().digest().as_text().to_owned(),
                 layers: order.layers().clone(),

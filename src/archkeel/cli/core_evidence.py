@@ -36,7 +36,7 @@ class ViolationDetail:
     members: tuple[str, ...] | None = None
     path: tuple[_PathStep, ...] | None = None
     possible: bool = False
-    line_count: int | None = None
+    value: int | None = None
     published: Mapping[str, object] | None = None
 
 
@@ -322,9 +322,7 @@ def read_details(value: object) -> dict[str, tuple[ViolationDetail, ...]]:
                     None if members is None else _strings(members, "detail.members"),
                     _path(item["path"]) if "path" in item else None,
                     item.get("possible") is True,
-                    as_count(item["line_count"], "detail.line_count")
-                    if "line_count" in item
-                    else None,
+                    as_count(item["value"], "detail.value") if "value" in item else None,
                     item,
                 )
             )
@@ -383,11 +381,11 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
         item = as_object(row, "collection gap")
         gaps.append(
             CollectionGap(
-                as_text(item["kind"], "collection gap.kind"),
-                _strings(item["subjects"], "collection gap.subjects"),
-                as_text(item["reason"], "collection gap.reason"),
-                _strings(item["evidence"], "collection gap.evidence"),
-                as_text(item["id"], "collection gap.id"),
+                as_text(item.get("kind"), "collection gap.kind"),
+                _strings(item.get("subjects"), "collection gap.subjects"),
+                as_text(item.get("reason"), "collection gap.reason"),
+                _strings(item.get("evidence"), "collection gap.evidence"),
+                as_text(item.get("id"), "collection gap.id"),
                 as_text(item["detail"], "collection gap.detail")
                 if "detail" in item  # the core omits an absent detail; a null is no text
                 else None,

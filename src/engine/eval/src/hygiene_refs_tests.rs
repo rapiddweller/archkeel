@@ -152,6 +152,23 @@ fn rationale_names_rules_and_requires_entries() {
 }
 
 #[test]
+fn only_binding_references_and_rationales_hold_their_original_positions() {
+    let fields = json!({"source": "other", "rationale": "TODO"});
+    let mut warning = rule("W", "complete_assignment", fields.clone());
+    warning["effect"] = json!("warn");
+    let binding = rule("B", "complete_assignment", fields);
+    let tree = contract(vec![], vec![warning, binding]);
+    assert_eq!(
+        codes(namespace(&tree, &["app".to_owned()], &[])),
+        ["reference.namespace /rules/1/source other"]
+    );
+    assert_eq!(
+        codes(rationale(&tree)),
+        ["rationale.placeholder /rules/1/rationale B"]
+    );
+}
+
+#[test]
 fn an_architect_component_needs_a_substantive_responsibility() {
     let found = responsibility(&contract(
         vec![

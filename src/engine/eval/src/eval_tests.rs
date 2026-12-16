@@ -150,7 +150,7 @@ fn names(outcomes: &[Outcome], rule: &str) -> Vec<String> {
 
 fn name(violation: &Violation) -> String {
     match violation {
-        Violation::FileSize(row) => row.path.clone(),
+        Violation::Limit(row) => row.path.clone(),
         Violation::SignatureMismatch(row) => row.operation.clone(),
         Violation::Unassigned { name, .. } => name.clone(),
         Violation::NotAllowedChild { child, .. } => child.clone(),

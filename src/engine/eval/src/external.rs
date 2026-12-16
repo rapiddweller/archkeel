@@ -75,15 +75,9 @@ pub(crate) fn dependency_scope(
 }
 
 /// The violations of a `complete_external_scope` rule.
-pub(crate) fn complete_scope(
-    id: &str,
-    rule: &SourceRule,
-    rules: &[Rule],
-    model: &Model,
-) -> Vec<Violation> {
+pub(crate) fn complete_scope(id: &str, rule: &SourceRule, model: &Model) -> Vec<Violation> {
     let source = rule.source().as_text();
-    let declared: Vec<&str> = rules
-        .iter()
+    let declared: Vec<&str> = crate::selection::binding_written(model.contract())
         .filter_map(|rule| match rule {
             Rule::ExternalDependencyScope(rule) => Some(rule.dependency().as_text()),
             _ => None,

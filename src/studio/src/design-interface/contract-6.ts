@@ -71,7 +71,7 @@ export type OperationRef = string;
 export type ModulePath = string;
 
 /**
- * REVIEW ONLY. Entry points #/$defs/RootNode (repository root), #/$defs/ChildNode (every other file) and #/$defs/LayoutFile (.archkeel.layout.json); the path decides. The schema is a necessary-condition filter: patterns are HINTS written beside the reader predicates (copied from native/contract/src/names.rs and policy/reference.rs); parity.py runs the corpus through predicate, pattern and today's Core. Rule kinds and fields come from archkeel_contract::rule_forms().
+ * Entry points are RootNode, ChildNode and LayoutFile. The file path selects the entry point. Semantic rules need checks beyond JSON Schema.
  */
 export interface ContractParts {
   interface?: Interface;

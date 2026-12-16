@@ -37,7 +37,7 @@ pub(crate) fn holds(model: &Model, rule: &Rule, scope: &crate::proof::Scope) -> 
         rule,
         Rule::CompleteAssignment(_)
             | Rule::RootLayout(_)
-            | Rule::FileSize(_)
+            | Rule::Limit(_)
             | Rule::ForbiddenConstruct(_)
             | Rule::LayerOrder(_)
             | Rule::SignatureConformity(_)

@@ -34,9 +34,9 @@ pub(crate) struct ViolationDetail {
     target: Option<String>,
     cause: &'static str,
     evidence: Vec<String>,
-    /// The physical line count of a file size violation.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    line_count: Option<u64>,
+    /// The measured value of a limit violation, with its metric, unit, maximum and scope.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(super) limit: Option<crate::limit_reading::LimitReading>,
     /// True for a possible dependency supplied by a declaration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     possible: bool,
@@ -367,18 +367,17 @@ impl ViolationDetail {
         }
     }
 
+    pub(crate) fn file_reading(row: &archkeel_eval::FileReading) -> Self {
+        Self {
+            id: Some(row.id.clone()),
+            limit: Some(row.into()),
+            ..Self::observed_fact(vec![], row.path.clone(), None, row.cause, &[])
+        }
+    }
+
     pub(crate) fn of(violation: &Violation, model: Option<&Model>) -> Self {
         let mut row = match violation {
-            Violation::FileSize(row) => Self {
-                line_count: Some(row.lines),
-                ..Self::observed_fact(
-                    vec![],
-                    row.path.clone(),
-                    None,
-                    "file exceeds its line limit",
-                    &[],
-                )
-            },
+            Violation::Limit(row) => Self::file_reading(row),
             Violation::SignatureMismatch(row) => Self::signature(row, model),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),
@@ -467,16 +466,12 @@ impl ViolationDetail {
             },
         };
         row.id = Some(violation.id().to_owned());
-        row.attach_refs(violation);
-        row
-    }
-
-    fn attach_refs(&mut self, violation: &Violation) {
-        (self.observed_binding, self.contract_declaration) = refs::of(
+        (row.observed_binding, row.contract_declaration) = refs::of(
             violation,
-            self.source_component.as_deref(),
-            self.target_component.as_deref(),
+            row.source_component.as_deref(),
+            row.target_component.as_deref(),
         );
+        row
     }
 
     pub(crate) fn fact_ids(&self) -> &[String] {

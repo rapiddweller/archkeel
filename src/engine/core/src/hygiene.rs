@@ -119,19 +119,23 @@ pub(crate) fn check(
 
 /// Bind the document input. An unread file or invalid UTF-8 cannot supply graph text.
 fn provenance(documents: &Documents, contract: &Contract, has_model: bool) -> Result<(), String> {
-    let unread = documents.unread();
+    let required = policy::provenance_paths(contract, true);
+    let unread: Vec<_> = documents
+        .unread()
+        .intersection(&required)
+        .map(String::as_str)
+        .collect();
     if !unread.is_empty() {
-        let paths: Vec<&str> = unread.iter().map(String::as_str).collect();
         return Err(format!(
             "the core cannot read the provenance files {}: each must be a regular file inside \
              the repository, not a link",
-            paths.join(", ")
+            unread.join(", ")
         ));
     }
     if !has_model {
         return Ok(());
     }
-    for reference in policy::provenance_paths(contract) {
+    for reference in required {
         if documents.bytes(&reference).and_then(text).is_none() {
             return Err(format!(
                 "the provenance document {reference} is not UTF-8 text"
@@ -152,8 +156,17 @@ pub(crate) fn rule_allowances(
     rows: &archkeel_eval::RunRows<'_>,
 ) -> BTreeMap<String, Reason> {
     let mut found = Found::default();
-    for (position, (rule, outcome)) in contract.rules().iter().zip(rows.rules()).enumerate() {
-        let id = archkeel_contract::head_of(rule).id().as_text();
+    let positions: BTreeMap<_, _> = contract
+        .rules()
+        .iter()
+        .enumerate()
+        .map(|(index, rule)| (archkeel_contract::head_of(rule).id().as_text(), index))
+        .collect();
+    for outcome in rows.rules() {
+        let id = outcome.rule();
+        let Some(position) = positions.get(id) else {
+            continue;
+        };
         for (field, index, entry) in outcome.unused_allowances() {
             found.defect(
                 place,

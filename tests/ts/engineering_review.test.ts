@@ -72,7 +72,7 @@ test("combine principle, topic and primary view", () => {
 test("use the published rule kind, never a project rule name or the absence of a match", () => {
   const cycle = reviewQuestions.find(row => row.id === "Q16")!;
   const actual = {kind: "no_component_cycles", id: "MY-CHECK", status: "UNKNOWN" as const, rationale: null};
-  const decoy = {...actual, kind: "file_size", id: "CYCLES", status: "FAIL" as const};
+  const decoy = {...actual, kind: "limit", id: "CYCLES", status: "FAIL" as const};
   assert.deepEqual(relatedRules(cycle, [decoy, actual]), [actual]);
   assert.deepEqual(relatedRules(cycle, []), []);
   assert.deepEqual(relatedRules(reviewQuestions.find(row => row.id === "Q02")!, [actual]), []);
@@ -82,6 +82,20 @@ test("An unavailable measurement is distinct from an empty page or a stale respo
   const absent = { snapshot: "s", status: "not_available", reason: "no component ownership" };
   assert.deepEqual(decodeHotspots(absent, "s", "surface"), { reason: absent.reason });
   assert.throws(() => decodeHotspots(absent, "other", "surface"));
+});
+
+test("a zero-hit component keeps its denominator and the rule rationale", () => {
+  const response = { snapshot: "s", view: "contract", untrusted: true, documents_available: false,
+    freshness: "unknown", verification_evidence_present: true, total: 1, truncated: false, next_cursor: null,
+    items: [{ kind: "engineering coverage", rule: "SIZE", complete: true, files_selected: 2, files_read: 2,
+      files_unattributed: 1, component_files: 0, component_proven: false }] };
+  const decoded = decodeBasis({ ...response, rationales: { SIZE: "Limit lines." } }, "s", "engineering");
+  assert.deepEqual(decoded.rationales, { SIZE: "Limit lines." });
+  assert.equal(decoded.items[0].component_files, 0);
+  assert.equal(decoded.items[0].component_proven, false);
+  assert.deepEqual(decodeBasis(response, "s", "engineering").rationales, {});
+  assert.throws(() => decodeBasis({ ...response, rationales: { SIZE: 1 } }, "s", "engineering"));
+  assert.throws(() => decodeBasis({ ...response, items: [{ ...response.items[0], files_read: -1 }] }, "s", "engineering"));
 });
 
 test("contract evidence keeps engineering holds, coverage and source references without a verdict", () => {

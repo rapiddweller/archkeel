@@ -66,7 +66,7 @@ impl ReadSet {
                 layout: true,
                 ..Self::default()
             },
-            RuleKind::LayerOrder | RuleKind::FileSize | RuleKind::SignatureConformity => {
+            RuleKind::LayerOrder | RuleKind::Limit | RuleKind::SignatureConformity => {
                 Self::default()
             }
             RuleKind::ExternalDependencyScope | RuleKind::CompleteExternalScope => Self {
@@ -188,7 +188,7 @@ pub(crate) fn assumed<'m>(model: &'m Model, rule: &Rule) -> Vec<&'m Applied> {
 
 /// True when `rule` reads import edges or module code (`UnknownImports` can affect it).
 /// Rules that read only layout (`root_layout`, `complete_assignment`) or contract declarations
-/// (`layer_order`, `file_size`, `signature_conformity`) return false.
+/// (`layer_order`, `limit`, `signature_conformity`) return false.
 pub(crate) fn reads_edges_or_code(model: &Model, rule: &Rule) -> bool {
     reads(model, rule, None).any()
 }
@@ -260,7 +260,7 @@ pub(crate) fn outside_effects(model: &Model, has_uml: bool) -> BTreeSet<String> 
         };
         if !modules.is_empty()
             && modules.iter().all(|m| measured.contains(m.as_str()))
-            && crate::construct_match::rules(model)
+            && crate::selection::binding_rules(model)
                 .all(|rule| met(effect, Scope::Rule(model, rule)).is_empty())
         {
             outside.insert(id.to_owned());
@@ -421,7 +421,7 @@ fn reads(model: &Model, rule: &Rule, module: Option<&str>) -> ReadSet {
             read.in_scope(selected)
         }
         Rule::LayerOrder(_)
-        | Rule::FileSize(_)
+        | Rule::Limit(_)
         | Rule::UnusedPublic(_)
         | Rule::SignatureConformity(_) => read,
     }

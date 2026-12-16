@@ -2,9 +2,11 @@ import { type AtlasMetric, isAtlasMetric, isCount, isRecord, isStringList } from
 import { isLineNumber } from "./studio-api-source.js";
 import { isReviewLocation } from "./studio-api-review.js";
 import type { ReviewLocation } from "../model/review-model.js";
-import { verdictWords, type VerdictWord } from "../model/verification-model.js";
+import { validFileLimit } from "./studio-api-verification.js";
+import { type FileLimit, verdictWords, type VerdictWord } from "../model/verification-model.js";
 
-type ContractLink = {
+type ContractLink = FileLimit & {
+  effect?: "measure" | "warn";
   premise_kind?: string | null; subject?: string; window_rule?: string;
   kind: string; rule?: string | null; declaration?: string | null; component?: string | null;
   premise?: string | null; reason?: string | null; status?: string; window?: string;
@@ -12,6 +14,8 @@ type ContractLink = {
   gap_reason?: string; locations?: ReviewLocation[]; source_references?: (string | null)[];
   accepted?: number; expected?: number; declared_in?: string;
   complete?: boolean; hold_kind?: string; gap_ids?: string[];
+  files_selected?: number; files_read?: number; files_unattributed?: number; component_files?: number;
+  component_proven?: boolean;
   source?: string; fact_ids?: string[]; evidence?: string[];
   detail_truncated?: true; detail_row?: string;
 };
@@ -27,6 +31,10 @@ function isEngineeringHold(value: unknown): value is { kind: string; reason: str
     isStringList(value.gap_ids);
 }
 
+function isTexts(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every(text => typeof text === "string");
+}
+
 function isContractLink(row: unknown): row is ContractLink {
   if (isRecord(row) && row.detail_truncated === true) {
     return Object.keys(row).every(key => ["kind", "detail_truncated", "detail_row", "id", "rule"].includes(key)) &&
@@ -34,17 +42,20 @@ function isContractLink(row: unknown): row is ContractLink {
       (row.id === undefined || typeof row.id === "string") &&
       (row.rule === undefined || typeof row.rule === "string");
   }
-  return isRecord(row) && typeof row.kind === "string" &&
+  return isRecord(row) && typeof row.kind === "string" && validFileLimit(row) &&
+    (row.effect === undefined || row.effect === "measure" || row.effect === "warn") &&
     (row.gap_reason === undefined || typeof row.gap_reason === "string") &&
     (row.locations === undefined || (Array.isArray(row.locations) && row.locations.every(isReviewLocation))) &&
     (row.source_references === undefined || (Array.isArray(row.source_references) && Array.isArray(row.locations) &&
       row.source_references.length === row.locations.length && row.source_references.every(v => v === null || typeof v === "string"))) &&
     [row.rule, row.declaration, row.component, row.premise, row.reason, row.gap, row.premise_kind].every(
       v => v == null || typeof v === "string") &&
+    [row.component_proven].every(v => v === undefined || typeof v === "boolean") &&
     [row.status, row.window, row.path, row.declared_in, row.subject, row.window_rule, row.hold_kind, row.source].every(
       v => v === undefined || typeof v === "string") &&
     (row.line == null || isLineNumber(row.line)) && (row.open === undefined || typeof row.open === "boolean") &&
-    [row.accepted, row.expected].every(v => v === undefined || isCount(v)) &&
+    [row.accepted, row.expected, row.files_selected, row.files_read, row.files_unattributed, row.component_files].every(
+      v => v === undefined || isCount(v)) &&
     [row.gap_ids, row.fact_ids, row.evidence].every(v => v === undefined || isStringList(v)) &&
     (isEngineeringKind(row.kind)
       ? typeof row.rule === "string" && typeof row.complete === "boolean" && row.status === undefined &&
@@ -62,8 +73,10 @@ export function decodeBasis(data: unknown, snapshot: string, section?: "engineer
       (data.engineering_unavailable !== undefined && !isEngineeringHold(data.engineering_unavailable)) ||
       !(data.next_cursor === null || (typeof data.next_cursor === "string" && data.next_cursor &&
         data.items.length < data.total)) ||
+      (data.rationales !== undefined && !isTexts(data.rationales)) ||
       data.truncated !== (data.next_cursor !== null)) throw new Error("Invalid contract evidence page.");
-  return { items: data.items, total: data.total, next: data.next_cursor, documents: data.documents_available,
+  return { rationales: isTexts(data.rationales) ? data.rationales : {},
+    items: data.items, total: data.total, next: data.next_cursor, documents: data.documents_available,
     freshness: data.freshness, verified: data.verification_evidence_present === true,
     engineeringUnavailable: data.engineering_unavailable };
 }

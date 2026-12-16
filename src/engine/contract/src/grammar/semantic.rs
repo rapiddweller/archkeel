@@ -7,12 +7,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::node6::{DataType, EnumValue, Operation, Signature};
-use crate::node6_parse::Node6;
-use crate::node6_parts::Parts;
-pub(crate) use crate::node6_parts::{parts, Entry};
-use crate::node6_projection::{held, LIFECYCLE_CAPABILITY};
-use crate::node6_signatures::Owner;
+use crate::grammar::node::{DataType, EnumValue, Operation, Signature};
+use crate::grammar::parse::Node6;
+use crate::grammar::parts::Parts;
+pub(crate) use crate::grammar::parts::{parts, Entry};
+use crate::grammar::projection::{held, LIFECYCLE_CAPABILITY};
+use crate::grammar::signatures::Owner;
 
 /// A declaration that this build reads but cannot check (AD-3405, projection table). A verdict must not rest on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,7 +152,7 @@ impl Holds<'_> {
         });
     }
 
-    /// A field that the projection drops is held; the table in `node6_projection` says which.
+    /// A field that the projection drops is held; the projection table says which.
     fn field(&mut self, name: &'static str, present: bool, item: &str) {
         if let Some(capability) = held(name).filter(|_| present) {
             self.push(capability, name, item);
@@ -411,12 +411,12 @@ pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
         .map(|entry| (entry.file, parts(entry.node)))
         .collect();
     let component_ids = all.iter().map(|(_, p)| p.id).collect();
-    let declared = crate::node6_references::declared(&all);
+    let declared = crate::grammar::references::declared(&all);
     for (file, p) in &all {
         unique_names(p)
             .and_then(|()| planned_ports(p))
             .and_then(|()| grant_targets(p, &component_ids))
-            .and_then(|()| crate::node6_references::check(p, &declared))
+            .and_then(|()| crate::grammar::references::check(p, &declared))
             .map_err(|message| Finding {
                 file: (*file).to_owned(),
                 message,

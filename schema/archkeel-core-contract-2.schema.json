@@ -503,7 +503,7 @@
           "const": "structural"
         },
         {
-          "description": "Verify static component boundaries. Explicit signature and construct rules remain binding.",
+          "description": "Verify static component boundaries. Check signatures only on request.",
           "type": "string",
           "const": "static_structure"
         }
@@ -513,15 +513,15 @@
       "description": "One rule. Each variant holds the fields of its kind.",
       "oneOf": [
         {
-          "description": "A rule on the physical line count of a file.",
+          "description": "A rule on a measured value of each selected file.",
           "type": "object",
           "properties": {
             "kind": {
               "type": "string",
-              "const": "file_size"
+              "const": "limit"
             },
             "value": {
-              "$ref": "#/$defs/FileSize"
+              "$ref": "#/$defs/Limit"
             }
           },
           "required": [
@@ -752,8 +752,8 @@
         }
       ]
     },
-    "FileSize": {
-      "description": "A physical line limit for the selected files.",
+    "Limit": {
+      "description": "A ceiling for one metric of the selected files.",
       "type": "object",
       "properties": {
         "id": {
@@ -775,15 +775,35 @@
           "description": "Who decided it.",
           "$ref": "#/$defs/DecidedBy"
         },
+        "effect": {
+          "description": "Omission means enforce.",
+          "$ref": "#/$defs/RuleEffect"
+        },
+        "metric": {
+          "description": "What the rule measures.",
+          "$ref": "#/$defs/Metric"
+        },
+        "unit": {
+          "description": "The thing that has one value.",
+          "$ref": "#/$defs/Unit"
+        },
+        "max": {
+          "description": "The largest allowed value, inclusive.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
         "source": {
           "description": "The paths to measure.",
           "$ref": "#/$defs/FileSource"
         },
-        "max_lines": {
-          "description": "The largest allowed line count.",
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
+        "applications": {
+          "description": "Tighten the base ceiling for selected owners or modules.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LocalLimit"
+          },
+          "minItems": 1
         }
       },
       "required": [
@@ -791,8 +811,50 @@
         "rationale",
         "provenance",
         "decided_by",
-        "source",
-        "max_lines"
+        "metric",
+        "unit",
+        "max",
+        "source"
+      ]
+    },
+    "RuleEffect": {
+      "description": "How a rule contributes to verification.",
+      "oneOf": [
+        {
+          "description": "Publish every measurement without a decision.",
+          "type": "string",
+          "const": "measure"
+        },
+        {
+          "description": "Publish violations as engineering observations.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "Bind the rule to the run verdict.",
+          "type": "string",
+          "const": "enforce"
+        }
+      ]
+    },
+    "Metric": {
+      "description": "What a limit rule measures.",
+      "oneOf": [
+        {
+          "description": "The physical line count of one file.",
+          "type": "string",
+          "const": "physical_lines"
+        }
+      ]
+    },
+    "Unit": {
+      "description": "The thing that a metric counts one value for.",
+      "oneOf": [
+        {
+          "description": "One repository file.",
+          "type": "string",
+          "const": "file"
+        }
       ]
     },
     "FileSource": {
@@ -818,12 +880,63 @@
         "include"
       ]
     },
+    "LocalLimit": {
+      "description": "A local ceiling inside the rule's original file selection.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "description": "The exact target of the application.",
+          "$ref": "#/$defs/LimitScope"
+        },
+        "max": {
+          "description": "Local maximum, inclusive.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "scope",
+        "max"
+      ]
+    },
+    "LimitScope": {
+      "description": "An exact identity from the component contract or the measured module graph.",
+      "oneOf": [
+        {
+          "description": "Stable contract component ID.",
+          "type": "object",
+          "properties": {
+            "component": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "component"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Qualified module identity.",
+          "type": "object",
+          "properties": {
+            "module": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "module"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "ForbiddenDependency": {
       "description": "A rule that forbids an import of the target.",
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "source": {
@@ -903,6 +1016,10 @@
         "decided_by": {
           "description": "Who decided it.",
           "$ref": "#/$defs/DecidedBy"
+        },
+        "effect": {
+          "description": "Omission means enforce.",
+          "$ref": "#/$defs/RuleEffect"
         }
       },
       "required": [
@@ -947,7 +1064,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "source": {
@@ -1214,7 +1331,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "dependency": {
@@ -1248,7 +1365,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "source": {
@@ -1266,7 +1383,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "root": {
@@ -1292,7 +1409,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "include_type_checking": {
@@ -1310,7 +1427,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "layers": {
@@ -1341,7 +1458,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "level": {
@@ -1383,7 +1500,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "include_type_checking": {
@@ -1429,7 +1546,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "members": {
@@ -1455,7 +1572,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "source": {
@@ -1562,7 +1679,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         }
       },
@@ -3265,6 +3382,16 @@
         },
         "kind": {
           "type": "string"
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleEffect"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "rationale": {
           "type": "string"

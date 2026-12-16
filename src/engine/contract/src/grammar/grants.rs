@@ -12,13 +12,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{invalid, ParseError};
+use crate::grammar::declarations::MemberUse;
+use crate::grammar::node::{self, DataType, EnumValue, Grant, Interface, Operation, Use};
+use crate::grammar::parse::Node6;
+use crate::grammar::parts::{parts, Parts};
+use crate::grammar::references::{names as type_expr_names, overlaps_operation, planned_member};
 use crate::macros::{wrap_all, Wrap};
 use crate::model::{ComponentLabel, DecidedBy, Requirement};
-use crate::node6::{self, DataType, EnumValue, Grant, Interface, Operation, Use};
-use crate::node6_declarations::MemberUse;
-use crate::node6_parse::Node6;
-use crate::node6_parts::{parts, Parts};
-use crate::node6_references::{names as type_expr_names, overlaps_operation, planned_member};
 
 /// One declared operation on a provider's surface.
 struct OperationSurface {
@@ -446,7 +446,7 @@ fn grant_selectors(
         granted_operations,
         type_bindings,
         uses,
-        required: matches!(grant.obligation, Some(node6::Obligation::Required)),
+        required: matches!(grant.obligation, Some(node::Obligation::Required)),
     })
 }
 
@@ -484,8 +484,8 @@ pub(crate) fn grants(
             uses: projected.uses,
             required: projected.required,
             decided_by: grant.decided_by.as_ref().map(|by| match by {
-                node6::DecidedBy::Architect => DecidedBy::Architect,
-                node6::DecidedBy::Agent => DecidedBy::Agent,
+                node::DecidedBy::Architect => DecidedBy::Architect,
+                node::DecidedBy::Agent => DecidedBy::Agent,
             }),
         });
     }
@@ -493,5 +493,5 @@ pub(crate) fn grants(
 }
 
 #[cfg(test)]
-#[path = "node6_grants_tests.rs"]
+#[path = "grants_tests.rs"]
 mod tests;

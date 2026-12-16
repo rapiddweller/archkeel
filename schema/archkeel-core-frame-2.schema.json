@@ -401,8 +401,29 @@
     "Engineering": {
       "type": "object",
       "properties": {
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleEffect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "complete": {
           "type": "boolean"
+        },
+        "files": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileCount"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The files that the rule selected and read. Zero hits mean something only beside this count."
         },
         "holds": {
           "type": "array",
@@ -421,6 +442,63 @@
         "complete",
         "holds",
         "sites"
+      ],
+      "additionalProperties": false
+    },
+    "RuleEffect": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "measure",
+          "description": "Publish every measurement without a decision."
+        },
+        {
+          "type": "string",
+          "const": "warn",
+          "description": "Publish violations as engineering observations."
+        },
+        {
+          "type": "string",
+          "const": "enforce",
+          "description": "Bind the rule to the run verdict."
+        }
+      ],
+      "description": "How a rule contributes to verification."
+    },
+    "FileCount": {
+      "type": "object",
+      "properties": {
+        "selected": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "read": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "by_component": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "description": "Read files by owning component."
+        },
+        "unattributed": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Read files without one owning component. `read` is `by_component` plus this number."
+        }
+      },
+      "required": [
+        "selected",
+        "read",
+        "by_component",
+        "unattributed"
       ],
       "additionalProperties": false
     },
@@ -570,14 +648,24 @@
             "type": "string"
           }
         },
-        "line_count": {
-          "type": [
-            "integer",
-            "null"
-          ],
+        "metric": {
+          "$ref": "#/$defs/Metric"
+        },
+        "unit": {
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "type": "integer",
           "format": "uint64",
-          "minimum": 0,
-          "description": "The physical line count of a file size violation."
+          "minimum": 0
+        },
+        "max": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limit_scope": {
+          "type": "string"
         },
         "possible": {
           "type": "boolean",
@@ -634,6 +722,26 @@
         "declared",
         "unspecified"
       ]
+    },
+    "Metric": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "physical_lines",
+          "description": "The physical line count of one file."
+        }
+      ],
+      "description": "What a limit rule measures."
+    },
+    "Unit": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "file",
+          "description": "One repository file."
+        }
+      ],
+      "description": "The thing that a metric counts one value for."
     },
     "PathStep": {
       "type": "object",
@@ -4715,7 +4823,7 @@
         "layers": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/LayerOrder"
+            "$ref": "#/$defs/DeclaredLayerOrder"
           }
         }
       },
@@ -5260,7 +5368,7 @@
       "description": "One `grant.uses` entry projected onto a `Requirement`: the provider type and allowed members.",
       "additionalProperties": false
     },
-    "LayerOrder": {
+    "DeclaredLayerOrder": {
       "type": "object",
       "properties": {
         "rule": {
@@ -6868,7 +6976,7 @@
               "const": "root_layout"
             },
             "data": {
-              "$ref": "#/$defs/RootLayout"
+              "$ref": "#/$defs/RootLayoutRow"
             }
           },
           "required": [
@@ -6932,7 +7040,7 @@
               "const": "external_dependency_scope"
             },
             "data": {
-              "$ref": "#/$defs/ExternalDependencyScope"
+              "$ref": "#/$defs/ExternalDependencyScopeRow"
             }
           },
           "required": [
@@ -7060,7 +7168,7 @@
               "const": "sibling_isolation"
             },
             "data": {
-              "$ref": "#/$defs/SiblingIsolation"
+              "$ref": "#/$defs/SiblingIsolationRow"
             }
           },
           "required": [
@@ -7124,7 +7232,7 @@
               "const": "complete_requires"
             },
             "data": {
-              "$ref": "#/$defs/CompleteRequires"
+              "$ref": "#/$defs/CompleteRequiresRow"
             }
           },
           "required": [
@@ -7188,7 +7296,7 @@
               "const": "forbidden_dependency"
             },
             "data": {
-              "$ref": "#/$defs/ForbiddenDependency"
+              "$ref": "#/$defs/ForbiddenDependencyRow"
             }
           },
           "required": [
@@ -7252,7 +7360,7 @@
               "const": "interface_boundary"
             },
             "data": {
-              "$ref": "#/$defs/InterfaceBoundary"
+              "$ref": "#/$defs/InterfaceBoundaryRow"
             }
           },
           "required": [
@@ -7316,7 +7424,7 @@
               "const": "layer_order"
             },
             "data": {
-              "$ref": "#/$defs/LayerOrder2"
+              "$ref": "#/$defs/LayerOrderRow"
             }
           },
           "required": [
@@ -7505,10 +7613,10 @@
             },
             "kind": {
               "type": "string",
-              "const": "file_size"
+              "const": "limit"
             },
             "data": {
-              "$ref": "#/$defs/FileSize"
+              "$ref": "#/$defs/LimitRow"
             }
           },
           "required": [
@@ -7636,7 +7744,7 @@
               "const": "unused_public"
             },
             "data": {
-              "$ref": "#/$defs/UnusedPublic"
+              "$ref": "#/$defs/UnusedPublicRow"
             }
           },
           "required": [
@@ -7951,7 +8059,7 @@
         "module"
       ]
     },
-    "RootLayout": {
+    "RootLayoutRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -7974,7 +8082,7 @@
         "allowed_children"
       ]
     },
-    "ExternalDependencyScope": {
+    "ExternalDependencyScopeRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8018,7 +8126,7 @@
         "dependency"
       ]
     },
-    "SiblingIsolation": {
+    "SiblingIsolationRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8038,7 +8146,7 @@
         "source"
       ]
     },
-    "CompleteRequires": {
+    "CompleteRequiresRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8073,7 +8181,7 @@
         "cause"
       ]
     },
-    "ForbiddenDependency": {
+    "ForbiddenDependencyRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8104,7 +8212,7 @@
         "target_module"
       ]
     },
-    "InterfaceBoundary": {
+    "InterfaceBoundaryRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8135,7 +8243,7 @@
         "target_module"
       ]
     },
-    "LayerOrder2": {
+    "LayerOrderRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8205,22 +8313,44 @@
         "edges"
       ]
     },
-    "FileSize": {
+    "LimitRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
         },
-        "line_count": {
+        "metric": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
           "type": "integer",
           "format": "uint64",
           "minimum": 0
+        },
+        "max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limit_scope": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "path",
-        "line_count"
+        "metric",
+        "unit",
+        "value"
       ]
     },
     "SignatureMismatch": {
@@ -8251,7 +8381,7 @@
         "observed"
       ]
     },
-    "UnusedPublic": {
+    "UnusedPublicRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -11516,7 +11646,7 @@
           "description": "Why the collector does not prove it."
         },
         "relationship_kind": {
-          "$ref": "#/$defs/RelationshipKind",
+          "$ref": "#/$defs/InheritanceKind",
           "description": "The kind of the relationship with the base."
         },
         "status": {
@@ -11542,7 +11672,7 @@
       ],
       "description": "One base that a class names, with the targets that it resolves to."
     },
-    "RelationshipKind": {
+    "InheritanceKind": {
       "oneOf": [
         {
           "type": "string",
@@ -17729,7 +17859,7 @@
         },
         "scope": true,
         "revision": {
-          "$ref": "#/$defs/Revision"
+          "$ref": "#/$defs/RunRevision"
         },
         "counts": {
           "$ref": "#/$defs/Counts2"
@@ -17919,12 +18049,12 @@
         {
           "type": "string",
           "const": "static_structure",
-          "description": "Verify static component boundaries. Explicit signature and construct rules remain binding."
+          "description": "Verify static component boundaries. Check signatures only on request."
         }
       ],
       "description": "An explicit root policy. Omission keeps all automatic checks binding."
     },
-    "Revision": {
+    "RunRevision": {
       "type": "object",
       "properties": {
         "git_head": {
@@ -18177,6 +18307,25 @@
     "Finding": {
       "type": "object",
       "properties": {
+        "metric": {
+          "$ref": "#/$defs/Metric"
+        },
+        "unit": {
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "max": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limit_scope": {
+          "type": "string"
+        },
         "id": {
           "type": [
             "string",
@@ -18295,6 +18444,7 @@
           }
         }
       },
+      "description": "A measured value beside its maximum, with the metric and unit that name it.",
       "required": [
         "id",
         "rule",

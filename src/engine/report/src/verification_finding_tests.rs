@@ -187,8 +187,8 @@ fn finding_distinguishes_a_denied_member_from_a_missing_port() {
 }
 
 #[test]
-fn finding_publishes_boundary_and_file_size_binding_and_declaration() {
-    use archkeel_eval::{OversizedFile, Published, Violation};
+fn finding_publishes_boundary_and_limit_binding_and_declaration() {
+    use archkeel_eval::{FileReading, Published, Violation};
 
     let cases = [
         (
@@ -223,12 +223,17 @@ fn finding_publishes_boundary_and_file_size_binding_and_declaration() {
         ),
         (
             "FILE-SIZE",
-            "file_size",
-            Violation::FileSize(Box::new(OversizedFile {
+            "limit",
+            Violation::Limit(Box::new(FileReading {
                 id: "VIO-FS".to_owned(),
                 rule: "FILE-SIZE".to_owned(),
                 path: "src/big.rs".to_owned(),
-                lines: 600,
+                metric: archkeel_contract::Metric::PhysicalLines,
+                unit: archkeel_contract::Unit::File,
+                value: 600,
+                max: 500,
+                limit_scope: "global".to_owned(),
+                cause: "file exceeds its line limit",
             })),
             (Value::Null, Value::Null),
             Value::Null,

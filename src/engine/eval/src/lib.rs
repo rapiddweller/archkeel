@@ -4,7 +4,7 @@
 
 //! archkeel-eval: the rule families over the model (AD-359, AD-363, AD-370; epic #880).
 //!
-//! Only binding rules produce an `Outcome`. A PASS requires the model's scope proof (AD-363).
+//! Only binding outcomes enter the run proof. A PASS requires the model's scope proof (AD-363).
 //!
 //! A violation can prove FAIL even in an incomplete scope. Missing proof gives UNKNOWN.
 //!
@@ -70,8 +70,8 @@ mod decide;
 mod dependency_match;
 mod direction;
 mod dropped_gaps;
+mod engineering;
 mod external;
-mod file_size;
 mod gap_effects;
 mod hygiene;
 mod hygiene_pairs;
@@ -81,6 +81,7 @@ mod interface_lifecycle;
 mod interface_written;
 mod layout;
 mod lifecycle_conformity;
+mod limit_check;
 mod limits;
 mod needed;
 mod pair_reads;
@@ -128,18 +129,18 @@ mod construct_tests;
 #[cfg(test)]
 mod layout_citation_tests;
 
-use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use archkeel_contract::{head_of, Rule};
-use archkeel_model::{ComponentCycle, Model, Reason};
+use archkeel_model::{Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
 pub use cited::Cited;
-pub use constructs::EngineeringObservation;
 pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
+pub use engineering::EngineeringObservation;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
+pub use limit_check::FileReading;
 pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
 pub use requires_cause::RequiresCause;
 pub use run::{
@@ -153,8 +154,8 @@ pub use uml_assessment::UmlDiff;
 #[cfg(test)]
 pub(crate) use verdict::{Decision, Verdict};
 pub use violation::{
-    ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, OversizedFile, Published,
-    UnusedItem, Violation,
+    ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
+    Violation,
 };
 pub use window_approval::{
     ApprovalRejection, ClassDelta, ClassDraft, RejectedApproval, WindowApprovals,
@@ -184,18 +185,8 @@ fn evaluate_scanned(
     approvals: &WindowApprovals,
     scope: &proof::Scope,
 ) -> Vec<Outcome> {
-    let component_cycles = OnceCell::new();
-    construct_match::rules(model)
-        .map(|rule| {
-            outcome(
-                rule,
-                model,
-                tree_hold,
-                test_scope,
-                approvals,
-                (scope, &component_cycles),
-            )
-        })
+    selection::binding_rules(model)
+        .map(|rule| outcome(rule, model, tree_hold, test_scope, approvals, scope).0)
         .collect()
 }
 
@@ -239,10 +230,25 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         scope.record_inventory(model, inventory.complete);
     }
     let engineering = match &derived {
-        Ok((model, scope)) => Ok(constructs::observations(
-            model, scope, tree_hold, test_scope,
-        )),
-        Err((why, Some((root, _)))) if selection::structural(root) => Err((*why).clone()),
+        Ok((model, scope)) => {
+            let written = model
+                .contract()
+                .rules()
+                .iter()
+                .filter(|rule| !archkeel_contract::is_binding(rule))
+                .map(|rule| {
+                    let (result, coverage) =
+                        outcome(rule, model, tree_hold, test_scope, root, scope);
+                    EngineeringObservation::written(rule, result, coverage)
+                })
+                .collect();
+            Ok(engineering::observations(
+                model, scope, tree_hold, test_scope, written,
+            ))
+        }
+        Err((why, Some((root, _)))) if archkeel_contract::requests_observations(root) => {
+            Err((*why).clone())
+        }
         Err(_) => Ok(Vec::new()),
     };
     let scoped = derived.as_ref().map_err(|(reason, _)| *reason);
@@ -255,13 +261,12 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
             );
             rows
         }
-        Err((reason, Some((contract, sizes)))) => contract
-            .rules()
-            .iter()
+        Err((reason, Some((contract, sizes)))) => selection::binding_written(contract)
             .map(|rule| {
                 let found = match rule {
-                    Rule::FileSize(spec) => {
-                        file_size::check(spec, sizes.get(spec.head().id().as_text()))
+                    Rule::Limit(spec) => {
+                        limit_check::assess(spec, sizes.get(spec.head().id().as_text()), None)
+                            .into()
                     }
                     _ => violation::Check::default(),
                 };
@@ -292,8 +297,8 @@ fn outcome(
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
     approvals: &WindowApprovals,
-    (scope, component_cycles): (&proof::Scope, &OnceCell<Vec<ComponentCycle>>),
-) -> Outcome {
+    scope: &proof::Scope,
+) -> (Outcome, Option<limit_check::FileCoverage>) {
     let id = head_of(rule).id().as_text();
     #[cfg(feature = "test-rule-count")]
     construct_match::record_rule_execution(id);
@@ -307,13 +312,16 @@ fn outcome(
     let mut written_holds = None;
     let mut unused_allowances = Vec::new();
     let mut access_decisions = Vec::new();
+    let mut coverage = None;
     let found = match rule {
-        Rule::FileSize(rule) => {
-            let check = file_size::check(rule, model.file_size(id));
+        Rule::Limit(rule) => {
+            let mut assessment = limit_check::assess(rule, model.file_size(id), Some(model));
+            coverage = assessment.coverage.take();
+            let check = violation::Check::from(assessment);
             assessed_holds = Some(check.holds);
             check.violations.into()
         }
-        Rule::SignatureConformity(_) => signature_conformity::check(id, model),
+        Rule::SignatureConformity(_) => signature_conformity::check(rule, model),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
             assignment::check(id, source, model).into()
@@ -329,9 +337,7 @@ fn outcome(
             unused_allowances = unused;
             violations.into()
         }
-        Rule::CompleteExternalScope(rule) => {
-            external::complete_scope(id, rule, model.contract().rules(), model).into()
-        }
+        Rule::CompleteExternalScope(rule) => external::complete_scope(id, rule, model).into(),
         Rule::ForbiddenDependency(rule) => {
             let (violations, holds, unused) = direction::forbidden(id, rule, model);
             assessed_holds = Some(holds);
@@ -347,7 +353,9 @@ fn outcome(
             out.violations.into()
         }
         Rule::LayerOrder(rule) => direction::layers(id, rule, model),
-        Rule::NoComponentCycles(rule) => cycles::check(id, rule, model, component_cycles).into(),
+        Rule::NoComponentCycles(rule) => {
+            cycles::check(id, rule, model, &scope.component_cycles).into()
+        }
         Rule::ForbiddenConstruct(rule) => {
             let assessment = construct_match::assess(model, rule);
             exceptions = assessment.exceptions;
@@ -387,7 +395,7 @@ fn outcome(
     );
     outcome.unused_allowances = unused_allowances;
     outcome.access_decisions = access_decisions;
-    outcome
+    (outcome, coverage)
 }
 
 #[cfg(test)]
@@ -395,19 +403,15 @@ fn outcome(
 mod tests;
 
 #[cfg(test)]
-#[path = "external_tests.rs"]
 mod external_tests;
 
 #[cfg(test)]
-#[path = "graph_tests.rs"]
 mod graph_tests;
 
 #[cfg(test)]
-#[path = "scope_tests.rs"]
 mod scope_tests;
 
 #[cfg(test)]
-#[path = "profile_limit_tests.rs"]
 mod profile_limit_tests;
 
 #[cfg(test)]

@@ -35,6 +35,14 @@ fn construct_hygiene_and_the_ruling_share_each_assessment() {
             })
         )
     ));
+    contract["rules"].as_array_mut().unwrap().insert(
+        0,
+        rule(
+            "SIZE",
+            "limit",
+            json!({"source":{"include":["src/**/*.py"]},"effect":"measure","metric": "physical_lines", "unit": "file", "max":400}),
+        ),
+    );
     fs::write(path, contract.to_string()).unwrap();
     fs::write(root.join("src/app/client.py"), "assert True\nf = setattr\n").unwrap();
 
@@ -55,7 +63,7 @@ fn construct_hygiene_and_the_ruling_share_each_assessment() {
         .filter(|id| id.starts_with("hygiene:unused_allowance:"))
         .collect();
     assert_eq!(unused.len(), 1, "{checks:?}");
-    assert!(unused[0].contains("/rules/0/allowed_sources/0:NO-ASSERT"));
+    assert!(unused[0].contains("/rules/1/allowed_sources/0:NO-ASSERT"));
 }
 
 fn rule(id: &str, kind: &str, extra: Value) -> Value {
@@ -118,6 +126,21 @@ fn an_unread_document_holds_the_provenance_check() {
 }
 
 #[test]
+fn only_a_binding_interface_rule_requires_lifecycle_evidence() {
+    let documents = Documents::of(&[("d.md", Some(PAGE))]);
+    for (effect, held) in [("warn", false), ("enforce", true)] {
+        let boundary = rule("I", "interface_boundary", json!({"effect":effect}));
+        let nodes = tree(vec![boundary], None);
+        assert!(load(nodes.clone()).is_ok());
+        let found = hygiene(nodes, &documents);
+        assert_eq!(
+            found.rules.contains_key("hygiene:interface:.archkeel.json"),
+            held
+        );
+    }
+}
+
+#[test]
 fn an_interface_rule_and_a_compat_declaration_name_their_families() {
     let documents = Documents::of(&[("d.md", Some(PAGE))]);
     let rules = vec![
@@ -170,4 +193,39 @@ fn only_a_path_in_normal_form_is_read() {
     ] {
         assert!(!normal(path), "{path}");
     }
+}
+
+#[test]
+fn a_missing_model_holds_only_binding_declarations_in_verification() {
+    let rules = vec![
+        rule(
+            "WARN",
+            "limit",
+            json!({"effect":"warn","source":{"include":["src/**"]},"metric": "physical_lines", "unit": "file", "max":100}),
+        ),
+        rule("REQ", "complete_requires", json!({})),
+    ];
+    let usable = load(tree(rules, None)).ok().unwrap();
+    let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
+        model: Err((
+            &Reason::MissingInput(Input::Reply),
+            Some((&usable.root, &Default::default())),
+        )),
+        tree_hold: None,
+        test_scope: None,
+        uml: None,
+        fixed: None,
+        window_reviews: None,
+    });
+    assert_eq!(
+        rows.rules()
+            .iter()
+            .map(|row| row.rule())
+            .collect::<Vec<_>>(),
+        ["REQ"]
+    );
+    assert_eq!(
+        rows.engineering().err(),
+        Some(&Reason::MissingInput(Input::Reply))
+    );
 }

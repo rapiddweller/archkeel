@@ -60,7 +60,7 @@ impl Scanned {
         file_sizes::measure(&self.root, include, exclude, max_lines, max_bytes)
     }
 
-    /// Measure every `file_size` rule in one batch, memoizing listings per unique
+    /// Measure every `limit` rule in one batch, memoizing listings per unique
     /// `(include, exclude)` scope and line counts per unique matched file path.
     pub fn measure_file_sizes(
         &self,

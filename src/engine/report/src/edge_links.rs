@@ -27,7 +27,7 @@ pub(crate) fn add(links: &mut Links, outcome: &Outcome) {
                 }
             }
             Violation::Unassigned { .. }
-            | Violation::FileSize(_)
+            | Violation::Limit(_)
             | Violation::SignatureMismatch(_)
             | Violation::NotAllowedChild { .. }
             | Violation::OuterLayer(_)

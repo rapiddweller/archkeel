@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archkeel:review:contract-minimal:contract.schema.json",
-  "title": "PROPOSED input schema of .archkeel.json, marker archkeel-contract-6, GENERATED from the Rust grammar types (review artifact)",
-  "description": "REVIEW ONLY. Entry points #/$defs/RootNode (repository root), #/$defs/ChildNode (every other file) and #/$defs/LayoutFile (.archkeel.layout.json); the path decides. The schema is a necessary-condition filter: patterns are HINTS written beside the reader predicates (copied from native/contract/src/names.rs and policy/reference.rs); parity.py runs the corpus through predicate, pattern and today's Core. Rule kinds and fields come from archkeel_contract::rule_forms().",
+  "$id": "urn:archkeel:contract:contract-6.schema.json",
+  "title": "ArchKeel 5.0 contract grammar input schema",
+  "description": "Entry points are RootNode, ChildNode and LayoutFile. The file path selects the entry point. Semantic rules need checks beyond JSON Schema.",
   "$ref": "#/$defs/ChildNode",
   "x-semantic": [
     "SM21 Explicit ownership paths must be disjoint. They can narrow an implicit directory but cannot contain one.",
@@ -27,7 +27,7 @@
     "SM11 a declared type name is not a builtin name (bool integer number text bytes unit)."
   ],
   "x-generated": {
-    "from": "evidence/grammar-v6/src/main.rs",
+    "from": "src/engine/contract/src/grammar/schema.rs",
     "tool": "schemars =1.2.3",
     "defs": [
       "ChildScan",
@@ -66,6 +66,9 @@
       "NodeDocumentGraphSchemaVersion",
       "NodeDocumentItemId",
       "NodeDocumentLifetime",
+      "NodeDocumentLimitScope",
+      "NodeDocumentLocalLimit",
+      "NodeDocumentMetric",
       "NodeDocumentModifierKind",
       "NodeDocumentModuleObjectGrant",
       "NodeDocumentOperationWitness",
@@ -80,6 +83,7 @@
       "NodeDocumentResolutionKind",
       "NodeDocumentReviewScope",
       "NodeDocumentReviewedSite",
+      "NodeDocumentRuleEffect",
       "NodeDocumentScanScope",
       "NodeDocumentSelector",
       "NodeDocumentSelectorMatch",
@@ -90,6 +94,7 @@
       "NodeDocumentTargetScope",
       "NodeDocumentTrojanHorseReach",
       "NodeDocumentTypeIgnore",
+      "NodeDocumentUnit",
       "NodeDocumentVisibility",
       "NodeDocumentVisibilityBasis",
       "NodeDocumentVisibilityKind",
@@ -2951,19 +2956,39 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
-                  "source": {
-                    "description": "The paths to measure.",
-                    "$ref": "#/$defs/NodeDocumentFileSource"
+                  "effect": {
+                    "description": "Omission means enforce.",
+                    "$ref": "#/$defs/NodeDocumentRuleEffect"
                   },
-                  "max_lines": {
-                    "description": "The largest allowed line count.",
+                  "metric": {
+                    "description": "What the rule measures.",
+                    "$ref": "#/$defs/NodeDocumentMetric"
+                  },
+                  "unit": {
+                    "description": "The thing that has one value.",
+                    "$ref": "#/$defs/NodeDocumentUnit"
+                  },
+                  "max": {
+                    "description": "The largest allowed value, inclusive.",
                     "type": "integer",
                     "format": "uint64",
                     "minimum": 1
                   },
+                  "source": {
+                    "description": "The paths to measure.",
+                    "$ref": "#/$defs/NodeDocumentFileSource"
+                  },
+                  "applications": {
+                    "description": "Tighten the base ceiling for selected owners or modules.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/NodeDocumentLocalLimit"
+                    },
+                    "minItems": 1
+                  },
                   "kind": {
                     "type": "string",
-                    "const": "file_size"
+                    "const": "limit"
                   }
                 },
                 "required": [
@@ -2972,8 +2997,10 @@
                   "kind",
                   "rationale",
                   "decided_by",
-                  "source",
-                  "max_lines"
+                  "metric",
+                  "unit",
+                  "max",
+                  "source"
                 ],
                 "additionalProperties": false
               },
@@ -3053,6 +3080,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3149,6 +3182,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "forbidden_construct"
@@ -3215,6 +3254,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "external_dependency_scope"
@@ -3261,6 +3306,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3316,6 +3367,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "root_layout"
@@ -3364,6 +3421,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "complete_external_scope"
@@ -3409,6 +3472,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3471,6 +3540,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "layer_order"
@@ -3529,6 +3604,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "level": {
                     "anyOf": [
@@ -3592,6 +3673,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "interface_boundary"
@@ -3646,6 +3733,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3711,6 +3804,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "unused_public"
@@ -3752,6 +3851,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3809,9 +3914,101 @@
           "const": "structural"
         },
         {
-          "description": "Verify static component boundaries. Explicit signature and construct rules remain binding.",
+          "description": "Verify static component boundaries. Check signatures only on request.",
           "type": "string",
           "const": "static_structure"
+        }
+      ]
+    },
+    "NodeDocumentLimitScope": {
+      "description": "An exact identity from the component contract or the measured module graph.",
+      "oneOf": [
+        {
+          "description": "Stable contract component ID.",
+          "type": "object",
+          "properties": {
+            "component": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "component"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Qualified module identity.",
+          "type": "object",
+          "properties": {
+            "module": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "module"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NodeDocumentRuleEffect": {
+      "description": "How a rule contributes to verification.",
+      "oneOf": [
+        {
+          "description": "Publish every measurement without a decision.",
+          "type": "string",
+          "const": "measure"
+        },
+        {
+          "description": "Publish violations as engineering observations.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "Bind the rule to the run verdict.",
+          "type": "string",
+          "const": "enforce"
+        }
+      ]
+    },
+    "NodeDocumentLocalLimit": {
+      "description": "A local ceiling inside the rule's original file selection.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "description": "The exact target of the application.",
+          "$ref": "#/$defs/NodeDocumentLimitScope"
+        },
+        "max": {
+          "description": "Local maximum, inclusive.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "scope",
+        "max"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentMetric": {
+      "description": "What a limit rule measures.",
+      "oneOf": [
+        {
+          "description": "The physical line count of one file.",
+          "type": "string",
+          "const": "physical_lines"
+        }
+      ]
+    },
+    "NodeDocumentUnit": {
+      "description": "The thing that a metric counts one value for.",
+      "oneOf": [
+        {
+          "description": "One repository file.",
+          "type": "string",
+          "const": "file"
         }
       ]
     }

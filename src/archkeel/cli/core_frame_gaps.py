@@ -21,7 +21,7 @@ from .core_json import (
     as_texts,
     unique_fields,
 )
-from .core_schema import check_refusal, frame_variants
+from .core_schema import frame_variants
 
 if set(frame_variants("GapKind")) != {kind.value for kind in GapKind}:
     raise CoreError("the frame schema and the shell gap kinds differ")
@@ -180,15 +180,15 @@ def read_refusal(stderr: bytes) -> Gap | None:
         value = json.loads(stderr, object_pairs_hook=unique_fields)
     except (UnicodeDecodeError, ValueError):
         return None
-    check_refusal(value)
     fields = as_object(value, "refusal")
-    refusal = _word(_CoreRefusalKind, fields["kind"], "refusal.kind")
+    refusal = _word(_CoreRefusalKind, fields.get("kind"), "refusal.kind")
     kind = (
         GapKind.PARSE_WORK_LIMIT
         if refusal is _CoreRefusalKind.PARSE_WORK_LIMIT
         else GapKind.COLLECT
     )
-    return Gap(kind, as_text(fields["subject"], "subject"), as_text(fields["reason"], "reason"))
+    subject, reason = fields.get("subject"), fields.get("reason")
+    return Gap(kind, as_text(subject, "subject"), as_text(reason, "reason"))
 
 
 def _require_completed(frame: Mapping[str, object]) -> None:

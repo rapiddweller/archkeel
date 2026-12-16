@@ -87,7 +87,7 @@ use groups::{
 };
 use wire::{
     AccessConformance, AuditRow, Counts, CyclesPart, Finding, Gap, GapBreakdown, Located, Parts,
-    Place, PremiseRow, Revision, RuleOrigin, RuleRow, Step, Unknown,
+    Place, PremiseRow, RuleOrigin, RuleRow, RunRevision, Step, Unknown,
 };
 
 /// The published result of one verification run (the key `verification` of the frame).
@@ -99,7 +99,7 @@ pub struct Verification {
     contract_mode: Option<archkeel_contract::ContractMode>,
     status: Conformity,
     scope: Value,
-    revision: Revision,
+    revision: RunRevision,
     counts: Counts,
     declared_rules_count: usize,
     builtin_checks_count: usize,
@@ -203,7 +203,7 @@ impl Verification {
             contract_mode: publication.contract_mode,
             status: run.status,
             scope: serde_json::to_value(run.scope).unwrap_or(Value::Null),
-            revision: Revision {
+            revision: RunRevision {
                 git_head: snapshot.git_head,
                 dirty: snapshot.dirty,
                 contract_revision: parts.contract_revision.clone(),
@@ -324,6 +324,7 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
     let (source, target) = finding_ends(row);
     Finding {
         id: row.id().map(str::to_owned),
+        limit: row.limit.clone(),
         rule: rule.to_owned(),
         status: Conformity::Fail,
         source_component: source_component.map(str::to_owned),

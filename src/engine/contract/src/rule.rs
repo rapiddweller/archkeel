@@ -4,7 +4,8 @@
 
 //! One rule of the contract: a closed enum of rule kinds.
 
-use crate::file_size::FileSize;
+use crate::effect::{construct_effect, ContractMode, RuleEffect};
+use crate::limit::Limit;
 use crate::model::{
     CompleteRequires, ComponentLabel, ExternalDependencyScope, ForbiddenDependency,
     InterfaceBoundary, LayerOrder, NoComponentCycles, RootLayout, RuleHead, RuleKind,
@@ -50,8 +51,8 @@ macro_rules! rules {
 
 rules!(
     pub(crate),
-    /// A rule on the physical line count of a file.
-    FileSize(FileSize),
+    /// A rule on a measured value of each selected file.
+    Limit(Limit),
     /// A rule on an import that is forbidden.
     ForbiddenDependency(ForbiddenDependency),
     /// A rule on a written construct that is forbidden.
@@ -89,13 +90,23 @@ pub fn rule_components(rule: &Rule) -> Option<&[ComponentLabel]> {
     }
 }
 
+/// Whether this declaration participates in verification.
+pub fn is_binding(rule: &Rule) -> bool {
+    matches!(head_of(rule).effect, None | Some(RuleEffect::Enforce))
+}
+
 impl Rule {
     /// The five fixed construct checks for a namespace of a profile with construct defaults.
-    pub fn construct_defaults(source: &str, profile: &str) -> Vec<Self> {
+    pub fn construct_defaults(
+        source: &str,
+        profile: &str,
+        mode: Option<ContractMode>,
+    ) -> Vec<Self> {
         use crate::fixed_runtime_load::PYTHON_POLICY;
         use crate::model::Selector;
         use crate::model::{DecidedBy, ItemId, SourceListsPresence};
         use crate::model_constructs::ConstructKind;
+        let effect = construct_effect(mode);
         let defaults = [
             ConstructKind::Getattr,
             ConstructKind::Hasattr,
@@ -108,6 +119,7 @@ impl Rule {
             .map(|kind| {
                 Rule::ForbiddenConstruct(ForbiddenConstruct {
                     head: RuleHead {
+                        effect,
                         id: ItemId(format!("{PYTHON_POLICY}/{source}/{}", kind.word())),
                         rationale: "Use typed values and direct attribute access.".to_owned(),
                         provenance: Vec::new(),

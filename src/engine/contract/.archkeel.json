@@ -35,6 +35,14 @@
           "binding": "native.archkeel_contract:edit_contract"
         },
         {
+          "name": "is_binding",
+          "binding": "native.archkeel_contract:is_binding"
+        },
+        {
+          "name": "requests_observations",
+          "binding": "native.archkeel_contract:requests_observations"
+        },
+        {
           "name": "head_of",
           "binding": "native.archkeel_contract:head_of"
         },
@@ -147,7 +155,7 @@
       "uses": [
         {
           "type": "RuleHead",
-          "members": ["decided_by", "id", "provenance", "rationale"]
+          "members": ["decided_by", "effect", "id", "provenance", "rationale"]
         },
         {
           "type": "FixedRuntimeLoadRule",
@@ -208,8 +216,28 @@
           "members": ["consumer", "rationale", "symbol"]
         },
         {
-          "type": "FileSize",
-          "members": ["head", "max_lines"]
+          "type": "Limit",
+          "members": ["head", "metric", "unit", "max", "applications"]
+        },
+        {
+          "type": "LocalLimit",
+          "members": ["scope", "max"]
+        },
+        {
+          "type": "Metric",
+          "members": ["PhysicalLines"]
+        },
+        {
+          "type": "Unit",
+          "members": ["File"]
+        },
+        {
+          "type": "RuleEffect",
+          "members": ["Warn", "Measure"]
+        },
+        {
+          "type": "LimitScope",
+          "members": ["Component", "Module"]
         },
         {
           "type": "ForbiddenConstruct",
@@ -988,19 +1016,52 @@
     },
     {
       "kind": "opaque",
-      "name": "FileSize",
-      "binding": "native.archkeel_contract:FileSize",
+      "name": "Limit",
+      "binding": "native.archkeel_contract:Limit",
       "methods": [
+        {"name": "applications"},
         {
           "name": "head"
         },
         {
-          "name": "max_lines"
+          "name": "max"
         },
+        {"name": "metric"},
         {
           "name": "source"
-        }
+        },
+        {"name": "unit"}
       ]
+    },
+    {
+      "kind": "opaque",
+      "name": "LocalLimit",
+      "binding": "native.archkeel_contract:LocalLimit",
+      "methods": [{"name": "scope"}, {"name": "max"}]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Metric",
+      "binding": "native.archkeel_contract:Metric",
+      "values": ["PhysicalLines"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Unit",
+      "binding": "native.archkeel_contract:Unit",
+      "values": ["File"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RuleEffect",
+      "binding": "native.archkeel_contract:RuleEffect",
+      "values": ["Enforce", "Warn", "Measure"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "LimitScope",
+      "binding": "native.archkeel_contract:LimitScope",
+      "values": ["Component", "Module"]
     },
     {
       "kind": "opaque",
@@ -1529,11 +1590,11 @@
           ]
         },
         {
-          "name": "FileSize",
+          "name": "Limit",
           "fields": [
             {
               "name": "value",
-              "type": "FileSize"
+              "type": "Limit"
             }
           ]
         },
@@ -1686,6 +1747,7 @@
       "name": "RuleHead",
       "binding": "native.archkeel_contract.model:RuleHead",
       "methods": [
+        {"name": "effect", "signature": {"parameters": [], "returns": {"optional": "RuleEffect"}}},
         {
           "name": "decided_by"
         },

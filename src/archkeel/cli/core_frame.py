@@ -9,7 +9,6 @@ The core decides scope and verdicts. Refuse malformed frames with `CoreError`, n
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -17,6 +16,7 @@ from enum import StrEnum
 from typing import Final
 
 from .core_binding import bind_coverage, bind_request, read_premise
+from .core_document import fail_closed, read_document
 from .core_evidence import (
     CollectionGap,
     Location,
@@ -48,8 +48,7 @@ from .core_json import (
 from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
 from .core_json import as_text_list as _as_text_list
-from .core_json import unique_fields as _unique
-from .core_schema import check_frame, frame_variants
+from .core_schema import frame_variants
 from .core_topology import Topology, frame_topology, require_topology
 from .core_trojan_horses import (
     Premises,
@@ -206,27 +205,6 @@ class CoreFrame:
         return self.engine.removeprefix("archkeel-core ")
 
 
-def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str, object]]:
-    """The one JSON object of the output. A second document, trailing text and a repeated key are
-    refused."""
-    try:
-        text = stdout.decode("utf-8").strip()
-        value, end = json.JSONDecoder(object_pairs_hook=_unique).raw_decode(text)
-    except (UnicodeDecodeError, ValueError, RecursionError) as error:
-        raise CoreError(f"the core frame is not JSON: {error}") from error
-    if text[end:].strip():
-        raise CoreError("the core wrote more than one frame")
-    response = as_object(value, "response")
-    if scan:
-        if response.keys() - {"frame"} or "frame" not in response:
-            raise CoreError("the core response has invalid fields")
-        found = as_object(response["frame"], "frame")
-    else:
-        found = response
-    check_frame(found)
-    return found, response
-
-
 class _Origin(StrEnum):
     DECLARED = "declared"
     BUILT_IN = "built_in"
@@ -315,29 +293,6 @@ def _check_verification(
         raise CoreError("the verification result has UNKNOWN evidence for a passing verdict")
 
 
-def read_discovery(
-    stdout: bytes, exit_code: int, request: Mapping[str, object]
-) -> Mapping[str, object]:
-    """Read a Discovery response without creating an architecture verdict."""
-    if exit_code not in (CoreExit.DECIDED, CoreExit.NAMES_A_GAP) or not stdout:
-        scope = f"Discovery in {request['root']}" if "root" in request else "Discovery"
-        raise CoreExecutionError(exit_code, scope)
-    frame, _ = _document(stdout, True)
-    if frame.get("mode") != "discovery":
-        raise CoreError("the core frame mode differs from the request")
-    _require_completed(frame)
-    coverage_rows = frame["coverage"]
-    if not isinstance(coverage_rows, list):
-        raise CoreError("the Discovery frame has invalid coverage")
-    for row in coverage_rows:
-        coverage = as_object(row, "coverage")
-        snapshot = as_object(coverage["snapshot"], "coverage.snapshot")
-        for key in ("root", "git_head", "dirty"):
-            if snapshot.get(key) != request.get(key):
-                raise CoreError(f"the Discovery snapshot has another {key}")
-    return frame
-
-
 def _rules(frame: Mapping[str, object]) -> dict[str, _RuleVerdict]:
     rules: dict[str, _RuleVerdict] = {}
     for rule, pair in as_object(frame["rules"], "rules").items():
@@ -368,6 +323,7 @@ def _explained(
             raise CoreError(f"the core frame rule {rule} is {verdict.status} without its row")
 
 
+@fail_closed
 def read_frame(
     stdout: bytes,
     exit_code: int | None,
@@ -383,7 +339,7 @@ def read_frame(
         or (exit_code == CoreExit.NAMES_A_GAP and not stdout)
     ):
         raise CoreExecutionError(exit_code, "Verification")
-    frame, _ = _document(stdout, scan)
+    frame, _ = read_document(stdout, scan)
     if scan and request is not None and frame.get("mode") != request.get("mode"):
         raise CoreError("the core frame mode differs from the request")
     _require_completed(frame)

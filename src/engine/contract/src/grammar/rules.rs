@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The rules and the declarations of a marker-6 root node. They are the typed definitions that the
-//! contract crate already owns: the 13 rule kinds with their typed parameters, and the window
+//! contract crate already owns: the rule kinds with their typed parameters, and the window
 //! approvals, premises and budgets. The marker-6 reader calls the existing rule and declaration
 //! readers; it keeps no second definition, and it reads no other marker.
 

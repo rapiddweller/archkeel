@@ -1,3 +1,4 @@
+import { fileLimitLabel } from "../model/verification-model.js";
 import { CopyMcp, sourceAction } from "./CopyMcp.js";
 import { Source } from "../inspector/index.js";
 import { Hotspots } from "./Hotspots.js";
@@ -150,16 +151,23 @@ function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: s
         {row.gap && <> · gap <code>{row.gap}</code></>}
         {row.path && <> · <code>{row.path}{row.line && `:${row.line}`}</code></>}
         {row.complete !== undefined && <> · <strong>{row.complete ? "Measurement complete" : "Measurement incomplete"}</strong></>}
-        {row.source && <> · <code>{row.source}</code></>}
+        {row.effect && <> · {row.effect}</>}
+        {row.files_selected !== undefined && <> · {row.files_selected} files selected, {row.files_read} read
+          {row.files_unattributed ? <>, {row.files_unattributed} without one owner</> : null}
+          {row.component_files !== undefined && <>, {row.component_files} in {filter.component}
+            {row.component_proven === false && " (not proven complete: unowned files may belong here)"}</>}</>}
+        {row.source && <> · <code>{row.source}</code>{fileLimitLabel(row)}</>}
         {row.gap_ids?.length ? <p>Related gaps: {row.gap_ids.join(", ")}</p> : null}
         {(row.fact_ids?.length || row.evidence?.length) ? <details>
           <summary>Evidence IDs</summary>
           {row.fact_ids?.length ? <p>Facts: {row.fact_ids.join(", ")}</p> : null}
           {row.evidence?.length ? <p>Source evidence: {row.evidence.join(", ")}</p> : null}
         </details> : null}
+        {row.kind === "engineering coverage" && row.rule && page.rationales[row.rule] &&
+          <p>Rationale: {page.rationales[row.rule]}</p>}
         {row.reason && <p>{row.reason}</p>}
         {row.kind === "hold" && row.gap && <p>{row.gap_reason ?? "Gap details unavailable in this snapshot."}</p>}
-        {row.kind === "engineering observation" && !row.locations?.length && <p>No source location is published.</p>}
+        {row.kind === "engineering observation" && row.max === undefined && !row.locations?.length && <p>No source location is published.</p>}
         {row.locations?.map((site, index) => <Source key={index} pageAction={sourceAction}
           snapshot={snapshot} reference={row.source_references?.[index]} path={site.path} line={site.line}
           label={`${site.path}:${site.line}`} />)}

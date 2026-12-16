@@ -72,7 +72,7 @@ record!(
     pub(crate),
     /// A rule that each public name of a component has a user in another component.
     UnusedPublic {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The selector of the modules whose public items the rule judges.
         source: Selector,

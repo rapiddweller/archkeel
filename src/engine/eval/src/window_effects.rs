@@ -27,7 +27,7 @@ pub fn rule_window_kinds(kind: RuleKind) -> Vec<WindowKind> {
 /// Each window that intersects a rule's read set.
 pub(crate) fn rule_windows(model: &Model, rule: &Rule) -> Vec<String> {
     let graph = model.graph();
-    if graph.windows().is_empty() || matches!(rule, Rule::FileSize(_)) {
+    if graph.windows().is_empty() || matches!(rule, Rule::Limit(_)) {
         return Vec::new();
     }
     let evidence = crate::limits::rule_evidence(model, rule);

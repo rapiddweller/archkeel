@@ -5,7 +5,7 @@
 //! Marker-6 assembly (S2a): the valid tree and one negative control for each semantic rule.
 
 use super::*;
-use crate::node6_parse::NODE6_SCHEMA;
+use crate::grammar::parse::NODE6_SCHEMA;
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -185,7 +185,7 @@ fn the_tree_exports_the_documents_as_read_and_names_its_holds() {
 #[test]
 fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_dropped_field_does_not(
 ) {
-    use crate::node6_parse::parse_node6;
+    use crate::grammar::parse::parse_node6;
     let mut eval = provider(Some("archkeel_eval:decide"));
     let operation = &mut eval["provides"][0]["operations"][0];
     operation["async"] = json!(true);
@@ -240,7 +240,7 @@ fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_d
     }
 }
 
-/// A hold of this field for this item, by the table of `node6_projection`.
+/// A hold of this field for this item, by the projection table.
 fn holds_field(tree: &ContractTree, field: &str, item: &str) -> bool {
     tree.holds()
         .iter()
@@ -303,7 +303,7 @@ fn f1_each_dropped_field_alone_is_held() {
 
 #[test]
 fn f2_the_export_is_the_typed_document_and_the_serializer_is_stable() {
-    use crate::node6_parse::parse_node6;
+    use crate::grammar::parse::parse_node6;
     let mut eval = provider(Some("archkeel_eval:decide"));
     eval["provides"][0]["operations"][0]["signature"] =
         json!({"parameters": [], "returns": "unit"});
@@ -325,8 +325,8 @@ fn f5_a_grant_on_an_unbound_operation_is_refused() {
 
 #[test]
 fn sm20_two_nodes_in_one_directory_are_refused() {
-    use crate::node6_parse::parse_node6;
-    use crate::node6_semantic::{check, Entry};
+    use crate::grammar::parse::parse_node6;
+    use crate::grammar::semantic::{check, Entry};
     let first = parse_node6(node("core").to_string().as_bytes(), false).unwrap();
     let second = parse_node6(node("eval").to_string().as_bytes(), false).unwrap();
     let entries = [

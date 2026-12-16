@@ -8,19 +8,19 @@
 //! The permission of a type-only grant is expressed as the bindings of the provider's types; a grant that reaches
 //! no item with a binding is dropped, so it permits nothing.
 
-use crate::document::ContractMode;
+use crate::effect::ContractMode;
 use crate::error::{invalid, ParseError};
+use crate::grammar::declarations::{
+    DeclaredConstant, DeclaredField, DeclaredTypeKind, DeclaredTypeSpec, DeclaredVariant,
+};
+pub(crate) use crate::grammar::grants::{grants, present, surface, Surface};
+use crate::grammar::node::{self, Constant, DataType, EnumValue, Operation, TypeExpr};
+use crate::grammar::parse::Node6;
+use crate::grammar::parts::{parts, Entry};
+use crate::grammar::signatures::{DeclaredParameter, DeclaredSignature, DeclaredType, Owner};
 use crate::macros::{wrap_all, Wrap};
 use crate::model::{Component, ComponentLabel, DecidedBy, ItemId, Lifecycle, Selector};
 use crate::model_declarations::Declarations;
-use crate::node6::{self, Constant, DataType, EnumValue, Operation, TypeExpr};
-use crate::node6_declarations::{
-    DeclaredConstant, DeclaredField, DeclaredTypeKind, DeclaredTypeSpec, DeclaredVariant,
-};
-pub(crate) use crate::node6_grants::{grants, present, surface, Surface};
-use crate::node6_parse::Node6;
-use crate::node6_parts::{parts, Entry};
-use crate::node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType, Owner};
 use crate::rule::Rule;
 use crate::scan_scope::ScanScope;
 
@@ -163,7 +163,7 @@ pub(crate) struct NodeRead {
 }
 
 /// The measuring area of a root `scan`: `language`, `roots` and `namespace` together, or none of them.
-fn measuring_area(scan: &node6::Scan) -> Result<Option<ScanScope>, String> {
+fn measuring_area(scan: &node::Scan) -> Result<Option<ScanScope>, String> {
     match (&scan.language, &scan.roots, &scan.namespace) {
         (Some(language), Some(roots), Some(namespace)) => Ok(Some(ScanScope {
             language: language.as_str().to_owned(),
@@ -183,7 +183,7 @@ fn measuring_area(scan: &node6::Scan) -> Result<Option<ScanScope>, String> {
 }
 
 /// The measuring area of a child `scan`: all three scope fields are required by `ChildScan`.
-fn child_measuring_area(scan: &node6::ChildScan) -> ScanScope {
+fn child_measuring_area(scan: &node::ChildScan) -> ScanScope {
     ScanScope {
         language: scan.language.as_str().to_owned(),
         roots: scan
@@ -302,13 +302,13 @@ fn of_operation(
     })
 }
 
-fn lifecycle(value: Option<&node6::Lifecycle>) -> Option<Lifecycle> {
+fn lifecycle(value: Option<&node::Lifecycle>) -> Option<Lifecycle> {
     value.map(|lifecycle| match lifecycle {
-        node6::Lifecycle::Planned => Lifecycle::Planned,
+        node::Lifecycle::Planned => Lifecycle::Planned,
     })
 }
 
-fn declared_field(field: &node6::Field) -> DeclaredField {
+fn declared_field(field: &node::Field) -> DeclaredField {
     DeclaredField {
         name: field.name.as_str().to_owned(),
         ty: declared_type(&field.ty),
@@ -451,8 +451,8 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
         public: selectors(public),
         planned: selectors(planned),
         decided_by: p.decided_by.map(|by| match by {
-            node6::DecidedBy::Architect => DecidedBy::Architect,
-            node6::DecidedBy::Agent => DecidedBy::Agent,
+            node::DecidedBy::Architect => DecidedBy::Architect,
+            node::DecidedBy::Agent => DecidedBy::Agent,
         }),
         layer: p.layer.map(|text| text.as_str().to_owned()),
         lifecycle: planned_component.then_some(Lifecycle::Planned),

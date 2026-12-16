@@ -25,10 +25,12 @@ mod contract;
 mod declarations;
 mod dependency;
 mod document;
+mod effect;
 mod error;
-mod file_size;
-pub use file_size::{FileSize, FileSource};
+mod limit;
+pub use limit::{FileSource, Limit, LimitScope, LocalLimit, Metric, Unit};
 pub mod fixed_runtime_load;
+mod grammar;
 mod graph;
 mod graph_check;
 mod graph_link;
@@ -39,40 +41,21 @@ mod model_declarations;
 mod model_uml;
 mod names;
 mod node;
-mod node6;
-mod node6_declarations;
-mod node6_grants;
-mod node6_names;
-mod node6_parse;
-mod node6_parts;
-mod node6_projection;
-mod node6_references;
-mod node6_rules;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "S3 calls the schema when Core reports the grammar"
-    )
-)]
-mod node6_schema;
-mod node6_semantic;
-mod node6_signatures;
-pub use node6_declarations::{
+pub use grammar::declarations::{
     DeclaredConstant, DeclaredField, DeclaredTypeKind, DeclaredTypeSpec, DeclaredVariant, MemberUse,
 };
-pub use node6_parse::NODE6_SCHEMA;
-pub use node6_projection::SIGNATURE_CAPABILITY;
-pub use node6_semantic::Hold;
-pub use node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
-#[cfg(test)]
-mod node6_tests;
+pub use grammar::parse::NODE6_SCHEMA;
+pub use grammar::projection::SIGNATURE_CAPABILITY;
+pub use grammar::semantic::Hold;
+pub use grammar::signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
 mod node_parse;
 mod node_schema;
 mod node_uml;
 #[cfg(test)]
 mod node_uml_tests;
 mod node_write;
+#[cfg(test)]
+mod scoped_limit_tests;
 mod writer;
 pub use writer::{edit_contract, tree_revision, ContractStore, Receipt, WriteError, WriteFailure};
 mod paths;
@@ -95,7 +78,8 @@ mod unused_public;
 pub mod window_patterns;
 mod words;
 
-pub use document::{declared_premise_id, Contract, ContractMode};
+pub use document::{declared_premise_id, requests_observations, Contract};
+pub use effect::{ContractMode, RuleEffect};
 #[cfg(test)]
 pub(crate) use error::{ErrorKind, ParseError};
 pub use graph::uml_target_id;
@@ -113,7 +97,7 @@ pub use model_uml::{
     VisibilityKind,
 };
 pub use premises::{premise_word, PremiseName};
-pub use rule::{head_of, kind_of, rule_components, Rule};
+pub use rule::{head_of, is_binding, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};

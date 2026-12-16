@@ -8,7 +8,7 @@
 //! same reader as the inside contracts: no link, no path outside the root and no file that is not
 //! regular. The frame binds the bytes of each document that it read (`contract_files`), so the
 //! shell detects a change after the run as it detects a change of a contract. A path that the
-//! core cannot read refuses the run by name (`hygiene`). The documents share the bounds of the
+//! core cannot read holds binding citations (`hygiene`). The documents share the bounds of the
 //! inside contracts: 1,024 files and 64 MiB for all nested files together.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -78,7 +78,7 @@ impl Documents {
 
 /// Each repository path that a contract of the tree cites as provenance.
 pub(crate) fn cited(usable: &Usable) -> BTreeSet<String> {
-    provenance_paths(&usable.root)
+    provenance_paths(&usable.root, false)
 }
 
 /// True for a cited path in normal form: relative, with segments split by `/` only, and no empty,

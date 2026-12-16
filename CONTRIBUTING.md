@@ -180,6 +180,9 @@ file, directory or crate is named `util`, `utils`, `common`, `helper`, `helpers`
 
 ## Browser assets
 
+Run `make schemas` after a schema source changes. It regenerates the Rust schemas first, then the
+Studio types and validators. It also builds the Studio assets and installs the pinned dependencies.
+
 Edit the Studio TypeScript in `src/studio/src/`. Run `make studio-ui-generate` to build the assets
 in `src/archkeel/cli/assets/`. Git ignores the generated files. Run `make studio-ui-check` to
 type-check Studio and check the assets in a clean build. Both targets install the pinned Studio
@@ -239,7 +242,7 @@ contract.
   responsibility, and no `forbidden_responsibilities` item of its component applies to it.
   Never widen a rule to make a check pass.
 - **Keep each selected source file within ArchKeel's 500-line budget.** `make self-check` reports
-  sizes while M7.4 splits the oversized files. The self-contracts adopt `file_size` when the last split
+  sizes while M7.4 splits the oversized files. The self-contracts adopt `limit` when the last split
   lands ([AD-1870](docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md)).
   Split source only at a real responsibility seam.
   Change generated files through their source or generator.

@@ -129,12 +129,11 @@ pub(super) fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String 
     }
 }
 
-pub(super) fn check_into(id: &str, model: &Model, check: &mut Check) {
+pub(super) fn check_into(id: &str, model: &Model, written: bool, check: &mut Check) {
     for spec in model.declared_types() {
         if spec.lifecycle.is_some()
             || (!spec.checks_members()
-                && (!model.contract().declares_conformity()
-                    || (spec.kind == DeclaredTypeKind::Opaque && spec.binding.is_none())))
+                && (!written || (spec.kind == DeclaredTypeKind::Opaque && spec.binding.is_none())))
         {
             continue;
         }
@@ -156,7 +155,7 @@ pub(super) fn check_into(id: &str, model: &Model, check: &mut Check) {
                 relation: &relation,
                 suffix: "",
             },
-            check_type(model, spec, &relation),
+            check_type(model, spec, &relation, written),
             check,
         );
     }
@@ -250,7 +249,12 @@ fn check_methods(methods: &[String], entity: &SymbolEntity, symbols: &Symbols, f
     }
 }
 
-fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelation<'_>) -> Found {
+fn check_type(
+    model: &Model,
+    spec: &DeclaredTypeSpec,
+    relation: &SignatureRelation<'_>,
+    written: bool,
+) -> Found {
     let mut found = Found::default();
     if spec.kind == DeclaredTypeKind::Alias
         && matches!(relation, SignatureRelation::NoObserved { .. })
@@ -269,11 +273,8 @@ fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelati
             .push("declaration comparison not supported for this language".to_owned());
         return found;
     };
-    let Some(symbols) = spec
-        .binding
-        .as_deref()
-        .and_then(|binding| model.declaration_symbols(binding))
-    else {
+    let binding = spec.binding.as_deref();
+    let Some(symbols) = binding.and_then(|name| model.declaration_symbols(name)) else {
         found
             .unmeasured
             .push("the collector states no signature evidence for this language".to_owned());
@@ -298,11 +299,8 @@ fn check_type(model: &Model, spec: &DeclaredTypeSpec, relation: &SignatureRelati
                     .push("the alias binding is unresolved".to_owned()),
             }
         }
-        DeclaredTypeKind::Opaque => {
-            if model.contract().declares_conformity() {
-                check_opaque(entity, symbols, &mut found);
-            }
-        }
+        DeclaredTypeKind::Opaque if written => check_opaque(entity, symbols, &mut found),
+        DeclaredTypeKind::Opaque => {}
         DeclaredTypeKind::Record => check_record(language, spec, entity, symbols, &mut found),
         DeclaredTypeKind::Enumeration => {
             let outcome =

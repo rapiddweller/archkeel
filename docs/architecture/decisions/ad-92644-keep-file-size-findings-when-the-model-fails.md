@@ -1,6 +1,6 @@
 # AD-92644: Keep file size findings when the model fails
 
-Status: Draft for architect review.
+Status: Approved by the architect, December 2026.
 
 ## Reason
 

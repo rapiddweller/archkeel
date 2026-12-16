@@ -10,8 +10,8 @@ shell checks each result against a generated schema. No code reads or writes the
 
 ## Decision
 
-1. The result of a command is described by the schemas that the core generates and the shell loads
-   (`src/archkeel/cli/core_schema.py`): `archkeel-core-frame-2` for a verdict frame, `archkeel-core-refusal-1` for a
+1. The result of a command is described by the schemas that the core generates. The tests check the core output against them
+   (AD-596, amendment of December 2026): `archkeel-core-frame-2` for a verdict frame, `archkeel-core-refusal-1` for a
    refusal, and `archkeel-core-contract-2` for the result of `explore`.
 2. The `command-result` schemas (`command-result.schema.json`, `command-result-7.0` to `command-result-13.0`) are
    removed from the repository. No `command-result` schema stays tracked.

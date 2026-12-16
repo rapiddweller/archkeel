@@ -34,9 +34,11 @@ use crate::subjects::{self, Names, Subjects};
 use archkeel_model::{claims, Cause, Graph, Model, Part, Producer, Reason, RuntimeObservation};
 
 pub(crate) struct Scope {
+    pub(crate) component_cycles: std::cell::OnceCell<Vec<archkeel_model::ComponentCycle>>,
     pub(crate) holds: Vec<Reason>,
     pub(crate) unread: Vec<Part>,
     contract_holds: Vec<Reason>,
+    missing_observations: BTreeSet<String>,
     pub(crate) binding_holds: Vec<Reason>,
     callbacks: BTreeMap<String, BTreeSet<String>>,
     pub(crate) outside_effects: BTreeSet<String>,
@@ -143,17 +145,23 @@ impl Scope {
         let written_doors_rule =
             matches!(rule, Rule::CompleteRequires(_) | Rule::InterfaceBoundary(_))
                 && model.graph().written_doors().is_some();
-        if !model.graph().is_mixed()
+        let (mut holds, unread) = if !model.graph().is_mixed()
             && !matches!(rule, Rule::LayerOrder(_))
             && !complete_written_doors
             && !written_doors_rule
         {
-            return (
+            (
                 self.rule_holds(!reads_edges_or_code).cloned().collect(),
                 self.unread.clone(),
-            );
+            )
+        } else {
+            collect_rule_state(model, rule, reads_edges_or_code, &self.contract_holds)
+        };
+        let id = archkeel_contract::head_of(rule).id().as_text();
+        if self.missing_observations.contains(id) {
+            holds.push(Cause::NoRuleSubjects(id.to_owned()).into());
         }
-        collect_rule_state(model, rule, reads_edges_or_code, &self.contract_holds)
+        (holds, unread)
     }
 }
 
@@ -242,13 +250,14 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
     let (mut holds, unread) = profile_state(contract, graph);
     let foreign = outside_namespace(contract, graph.settings());
     let mut contract_holds = foreign.modules;
-    let all = names(model);
-    contract_holds.extend(rule_failures(contract, &all));
+    let missing_observations = rule_failures(contract, &names(model), &mut contract_holds);
     holds.extend(contract_holds.iter().cloned());
     Scope {
+        component_cycles: Default::default(),
         holds,
         unread,
         contract_holds,
+        missing_observations,
         binding_holds: foreign.bindings,
         callbacks: BTreeMap::new(),
         outside_effects: BTreeSet::new(),
@@ -409,15 +418,23 @@ pub(crate) fn outside_namespace(
 
 /// The rule failures of one contract, `rule_subject_failures`. Layer metadata gaps belong to each
 /// `layer_order` rule's own receipt (`scope_receipt.rs`) so they do not hold unrelated rules.
-fn rule_failures(contract: &Contract, names: &Names<'_>) -> Vec<Reason> {
-    let mut holds = Vec::new();
+fn rule_failures(
+    contract: &Contract,
+    names: &Names<'_>,
+    holds: &mut Vec<Reason>,
+) -> BTreeSet<String> {
+    let mut missing = BTreeSet::new();
     for rule in contract.rules() {
         let id = archkeel_contract::head_of(rule).id().as_text();
         if subjects::check(rule, names) == Subjects::Missing {
-            holds.push(Cause::NoRuleSubjects(id.to_owned()).into());
+            if archkeel_contract::is_binding(rule) {
+                holds.push(Cause::NoRuleSubjects(id.to_owned()).into());
+            } else {
+                missing.insert(id.to_owned());
+            }
         }
     }
-    holds
+    missing
 }
 
 #[cfg(test)]

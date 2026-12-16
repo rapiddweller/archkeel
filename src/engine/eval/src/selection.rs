@@ -2,18 +2,75 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The sides of a dependency rule and the components of a `layer_order` rule (slices S4 and S5,
-//! AD-378, AD-380). The subject check, the profile limits, the scope proof and the import
-//! matchers read the same selection, so this module reads only the contract.
+//! Binding rules, dependency sides and the components of a `layer_order` rule (AD-378, AD-380).
+//! The evaluator, scope proof and import matchers read the same selection.
 //!
 //! Reference engine: `ir/dependency.py:111` `DependencySelector.select` with `component_pair`,
 //! and `check/evaluation/rules.py:1990` `_layer_order_components`.
 
 use archkeel_contract::{
-    Component, Contract, ContractMode, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
+    Component, Contract, ContractMode, DecidedBy, ForbiddenConstruct, ForbiddenDependency,
+    LayerOrder, Rule, Selector, SelectorMatch,
 };
 
-use archkeel_model::{in_scope, Graph};
+use archkeel_model::{in_scope, Graph, Model};
+
+/// Hygiene pointers must keep the original position, including preceding observations.
+pub(crate) fn binding_positions(contract: &Contract) -> impl Iterator<Item = (usize, &Rule)> {
+    contract
+        .rules()
+        .iter()
+        .enumerate()
+        .filter(|(_, rule)| archkeel_contract::is_binding(rule))
+}
+
+/// Only binding declarations can impose a requirement on another rule.
+pub(crate) fn binding_written(contract: &Contract) -> impl Iterator<Item = &Rule> {
+    binding_positions(contract).map(|(_, rule)| rule)
+}
+
+/// The same binding rules supply the individual decisions and the run proof.
+pub(crate) fn binding_rules(model: &Model) -> impl Iterator<Item = &Rule> {
+    let defaults = model
+        .default_rules()
+        .iter()
+        .filter(|rule| archkeel_contract::is_binding(rule));
+    let remaining = defaults.filter(move |rule| {
+        let Rule::ForbiddenConstruct(default) = rule else {
+            return true;
+        };
+        !binding_written(model.contract()).any(|rule| {
+            matches!(rule, Rule::ForbiddenConstruct(spec) if replaces_default(model, spec, default))
+        })
+    });
+    binding_written(model.contract()).chain(remaining)
+}
+
+/// Only an equally strict rule in the same scope can replace a default. A selector,
+/// prefix or group waiver cannot grant a default permission.
+pub(crate) fn replaces_default(
+    model: &Model,
+    written: &ForbiddenConstruct,
+    default: &ForbiddenConstruct,
+) -> bool {
+    if written.source() != default.source()
+        || written.selector().is_some()
+        || !written.allowed_sources().is_empty()
+        || !default
+            .constructs()
+            .iter()
+            .all(|kind| written.constructs().contains(kind))
+    {
+        return false;
+    }
+    written.exact_sources().is_empty()
+        || (written.constructs().len() == 1
+            && *written.head().decided_by() == DecidedBy::Architect
+            && written.exact_sources().iter().all(|owner| {
+                in_scope(owner.as_text(), written.source().as_text())
+                    && model.graph().constructs().unique_callable(owner.as_text())
+            }))
+}
 
 pub(crate) fn structural(contract: &Contract) -> bool {
     matches!(

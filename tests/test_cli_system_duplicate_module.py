@@ -53,7 +53,9 @@ def _validate(
 CLASSES = [
     {
         "id": "SIZE",
-        "kind": "file_size",
+        "kind": "limit",
+        "metric": "physical_lines",
+        "unit": "file",
         "source": {"include": ["alpha/**/*.py", "beta/**/*.py"]},
     },
     {"id": "ASSIGN", "kind": "complete_assignment", "source": "a"},
@@ -88,8 +90,8 @@ def _with_every_class(root: Path, limit: int) -> None:
     document = json.loads(node.read_text())
     for spec in CLASSES:
         rule = dict(spec, rationale="Plant.", provenance=["docs/target.md"], decided_by="architect")
-        if rule["kind"] == "file_size":
-            rule["max_lines"] = limit
+        if rule["kind"] == "limit":
+            rule["max"] = limit
         document["rules"].append(rule)
     node.write_text(json.dumps(document))
     commit_tree(root)
@@ -162,8 +164,8 @@ def test_two_parts_that_hold_the_same_module_name_are_refused_by_name(
     expected = {"CYCLES", "REQUIRES", *(rule["id"] for rule in CLASSES)}
     if status == "FAIL":
         expected.remove("SIZE")
-        assert frame["rules"]["SIZE"] == ["file_size", "FAIL"]
-        assert {row["source"]: row["line_count"] for row in frame["details"]["SIZE"]} == {
+        assert frame["rules"]["SIZE"] == ["limit", "FAIL"]
+        assert {row["source"]: row["value"] for row in frame["details"]["SIZE"]} == {
             "alpha/src/a/x.py": 2,
             "beta/src/a/x.py": 2,
         }
@@ -186,3 +188,67 @@ def test_two_parts_that_hold_the_same_module_name_are_refused_by_name(
     with contextlib.redirect_stdout(text):
         core_only.run(["validate", "--system", "--root", str(root), "--config", ALPHA, "--text"])
     assert 'the module "a" is held by 2 parts' in text.getvalue(), text.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("lines", "effect", "status", "code"),
+    [
+        (400, "enforce", "UNKNOWN", 3),
+        (450, "enforce", "UNKNOWN", 3),
+        (501, "enforce", "FAIL", 1),
+        (500, "warn", "UNKNOWN", 3),
+        (600, "warn", "UNKNOWN", 3),
+        (600, "measure", "UNKNOWN", 3),
+    ],
+)
+def test_failed_join_proves_only_a_binding_global_excess(
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lines: int,
+    effect: str,
+    status: str,
+    code: int,
+) -> None:
+    root = _repo(tmp_path)
+    _same_module_in_beta(root)
+    path = "beta/src/a/x.py"
+    (root / path).write_text("# line\n" * lines)
+    node = root / ".archkeel.json"
+    document = json.loads(node.read_text())
+    rule: dict[str, Any] = {
+        "id": "SIZE",
+        "kind": "limit",
+        "metric": "physical_lines",
+        "unit": "file",
+        "source": {"include": [path]},
+        "max": 500,
+        "effect": effect,
+        "rationale": "Limit physical lines.",
+        "provenance": ["docs/target.md"],
+        "decided_by": "architect",
+    }
+    if effect == "enforce":
+        rule["applications"] = [{"scope": {"module": "a.x"}, "max": 400}]
+    document["rules"].append(rule)
+    node.write_text(json.dumps(document))
+    commit_tree(root)
+
+    actual, result = _validate(root, release_core, monkeypatch)
+    assert (actual, result["status"]) == (code, status)
+    frame = result["frame"]
+    assert frame["file_sizes"]["SIZE"]["lines"] == {path: lines}
+    if effect != "enforce":
+        assert "DuplicateModule" in frame["engineering_unavailable"]["reason"]
+        assert not frame.get("engineering")
+        assert "SIZE" not in frame.get("rule_holds", {})
+        assert all(gap["subject"] != "SIZE" for gap in frame["gaps"])
+    else:
+        assert "DuplicateModule" in frame["rule_holds"]["SIZE"][0]["reason"]
+    if status == "FAIL":
+        assert frame["rules"]["SIZE"] == ["limit", "FAIL"]
+        (finding,) = frame["details"]["SIZE"]
+        assert (finding["max"], finding["limit_scope"]) == (500, "global")
+    else:
+        assert "SIZE" not in frame["rules"]
+        assert "SIZE" not in frame["details"]

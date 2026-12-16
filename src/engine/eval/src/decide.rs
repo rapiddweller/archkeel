@@ -89,11 +89,8 @@ impl RuleResult {
 
     pub(crate) fn pass(model: &Model, rule: &str) -> Self {
         Self {
-            conformity: Conformity::Pass,
             proof: Some(ScopeComplete::for_rule(model, rule)),
-            premises: Vec::new(),
-            windows: Vec::new(),
-            holds: Vec::new(),
+            ..Self::new(Conformity::Pass)
         }
     }
 
@@ -262,6 +259,13 @@ pub struct Outcome {
 }
 
 impl Outcome {
+    pub(crate) fn into_observations(self) -> Check {
+        Check {
+            violations: self.violations,
+            holds: self.result.holds,
+        }
+    }
+
     /// The rule id.
     pub fn rule(&self) -> &str {
         &self.rule

@@ -3,12 +3,28 @@
 # SPDX-License-Identifier: MIT
 """Every live schema exists in the checkout and in the folder that the wheel ships."""
 
+import subprocess
 import tomllib
 from pathlib import Path
 
 from archkeel.cli.core_schema import LIVE_SCHEMAS
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_schema_inventory_covers_the_schema_folder() -> None:
+    inventory = subprocess.run(
+        ["make", "--no-print-directory", "-s", "schema-inventory"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.splitlines()
+    assert len(inventory) == len(set(inventory))
+    assert all((ROOT / path).is_file() for path in inventory)
+    assert {path.relative_to(ROOT).as_posix() for path in (ROOT / "schema").glob("*.json")} == {
+        path for path in inventory if Path(path).parent == Path("schema")
+    }
 
 
 def test_every_live_schema_exists_in_the_source_folder() -> None:

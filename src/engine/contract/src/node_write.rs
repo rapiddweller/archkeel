@@ -8,7 +8,7 @@ use serde::ser::{Error, SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
 
 use crate::node::FieldPresence;
-use crate::Rule;
+use crate::rule::Rule;
 
 fn optional<M: SerializeMap, T: Serialize + ?Sized>(
     map: &mut M,
@@ -127,23 +127,30 @@ impl Serialize for Rules<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
         for rule in self.0 {
-            sequence.serialize_element(&RuleDocument(rule))?;
+            sequence.serialize_element(&RuleDocument {
+                kind: crate::rule::kind_of(rule),
+                head: crate::rule::head_of(rule),
+                fields: RuleFields(rule),
+            })?;
         }
         sequence.end()
     }
 }
 
-struct RuleDocument<'a>(&'a Rule);
+#[derive(Serialize)]
+struct RuleDocument<'a> {
+    kind: crate::model::RuleKind,
+    #[serde(flatten)]
+    head: &'a crate::model::RuleHead,
+    #[serde(flatten)]
+    fields: RuleFields<'a>,
+}
 
-impl Serialize for RuleDocument<'_> {
+struct RuleFields<'a>(&'a Rule);
+
+impl Serialize for RuleFields<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
-        let head = crate::head_of(self.0);
-        map.serialize_entry("kind", &crate::kind_of(self.0))?;
-        map.serialize_entry("id", &head.id)?;
-        map.serialize_entry("rationale", &head.rationale)?;
-        map.serialize_entry("provenance", &head.provenance)?;
-        map.serialize_entry("decided_by", &head.decided_by)?;
         match self.0 {
             Rule::InterfaceBoundary(rule) => {
                 if rule.include_type_checking_present {
@@ -187,10 +194,7 @@ impl Serialize for RuleDocument<'_> {
                     map.serialize_entry("components", components)?;
                 }
             }
-            Rule::FileSize(rule) => {
-                map.serialize_entry("source", &FileSource(&rule.source))?;
-                map.serialize_entry("max_lines", &rule.max_lines)?;
-            }
+            Rule::Limit(rule) => limit(&mut map, rule)?,
             Rule::UnusedPublic(rule) => {
                 map.serialize_entry("source", &rule.source)?;
                 if !rule.item_kinds.is_empty() {
@@ -231,6 +235,17 @@ impl Serialize for RuleDocument<'_> {
     }
 }
 
+fn limit<M: SerializeMap>(map: &mut M, rule: &crate::limit::Limit) -> Result<(), M::Error> {
+    map.serialize_entry("metric", &rule.metric)?;
+    map.serialize_entry("unit", &rule.unit)?;
+    map.serialize_entry("max", &rule.max)?;
+    map.serialize_entry("source", &FileSource(&rule.source))?;
+    if !rule.applications.is_empty() {
+        map.serialize_entry("applications", &rule.applications)?;
+    }
+    Ok(())
+}
+
 fn forbidden_dependency<M: SerializeMap>(
     map: &mut M,
     rule: &crate::model::ForbiddenDependency,
@@ -266,7 +281,7 @@ fn forbidden_dependency<M: SerializeMap>(
     Ok(())
 }
 
-struct FileSource<'a>(&'a crate::file_size::FileSource);
+struct FileSource<'a>(&'a crate::limit::FileSource);
 
 impl Serialize for FileSource<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
