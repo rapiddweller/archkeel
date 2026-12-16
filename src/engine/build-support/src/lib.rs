@@ -107,7 +107,7 @@ impl Tree {
         tree.directories
             .retain(|path| *path != native && *path != driver);
         for name in ["archkeel-source-suffixes.txt", "archkeel-python-tests.txt"] {
-            let path = tree.root.join("schema").join(name);
+            let path = tree.root.join("data").join(name);
             if !path.is_file() {
                 return Err(io::Error::new(
                     io::ErrorKind::NotFound,
@@ -237,9 +237,9 @@ mod tests {
         ));
         let native = root.join("src/engine");
         fs::create_dir_all(root.join("tools/rustc-facts")).unwrap();
-        fs::create_dir_all(root.join("schema")).unwrap();
-        fs::write(root.join("schema/archkeel-source-suffixes.txt"), b".rs").unwrap();
-        fs::write(root.join("schema/archkeel-python-tests.txt"), b"test/").unwrap();
+        fs::create_dir_all(root.join("data")).unwrap();
+        fs::write(root.join("data/archkeel-source-suffixes.txt"), b".rs").unwrap();
+        fs::write(root.join("data/archkeel-python-tests.txt"), b"test/").unwrap();
         fs::create_dir_all(&native).unwrap();
         fs::write(native.join("a.bin"), b"X\0native/b.bin\0Y").unwrap();
         let one = Tree::read(&native).unwrap().digest(&[]).unwrap();
@@ -272,11 +272,11 @@ mod tests {
         ));
         let native = root.join("src/engine");
         let driver = root.join("tools/rustc-facts");
-        let suffixes = root.join("schema/archkeel-source-suffixes.txt");
+        let suffixes = root.join("data/archkeel-source-suffixes.txt");
         fs::create_dir_all(&native).unwrap();
         fs::create_dir_all(&driver).unwrap();
         fs::create_dir_all(suffixes.parent().unwrap()).unwrap();
-        let tests = root.join("schema/archkeel-python-tests.txt");
+        let tests = root.join("data/archkeel-python-tests.txt");
         fs::write(&tests, b"test/").unwrap();
         fs::write(driver.join("main.rs"), b"one").unwrap();
         fs::write(&suffixes, b".rs").unwrap();
@@ -312,9 +312,9 @@ mod tests {
         ));
         let native = root.join("src/engine");
         fs::create_dir_all(root.join("tools/rustc-facts")).unwrap();
-        fs::create_dir_all(root.join("schema")).unwrap();
-        fs::write(root.join("schema/archkeel-source-suffixes.txt"), b".rs").unwrap();
-        fs::write(root.join("schema/archkeel-python-tests.txt"), b"test/").unwrap();
+        fs::create_dir_all(root.join("data")).unwrap();
+        fs::write(root.join("data/archkeel-source-suffixes.txt"), b".rs").unwrap();
+        fs::write(root.join("data/archkeel-python-tests.txt"), b"test/").unwrap();
         fs::create_dir_all(&native).unwrap();
         fs::write(native.join("valid"), b"same").unwrap();
         assert!(Tree::read(&native).unwrap().digest(&[]).is_ok());

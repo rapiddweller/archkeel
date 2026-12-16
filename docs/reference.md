@@ -32,12 +32,12 @@ Its documents are at the [tag 4.0.1](https://github.com/rapiddweller/archkeel/tr
 ## Configuration
 
 The Rust collection runner validates `archkeel.toml`. The source suffixes of the
-languages are one file, [`schema/archkeel-source-suffixes.txt`](../schema/archkeel-source-suffixes.txt),
+languages are one file, [`data/archkeel-source-suffixes.txt`](../data/archkeel-source-suffixes.txt),
 read by the Core
 ([AD-738](architecture/decisions/ad-738-one-data-file-owns-the-source-suffixes-of-both-languages.md)).
 
 The Core and the onboarding draft use the same
-[Python test patterns](../schema/archkeel-python-tests.txt).
+[Python test patterns](../data/archkeel-python-tests.txt).
 A trailing slash names a directory. Other patterns match file names.
 
 The options of `archkeel.toml`:

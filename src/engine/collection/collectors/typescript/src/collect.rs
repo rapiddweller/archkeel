@@ -56,7 +56,7 @@ fn installed(snapshot: &mut Snapshot, dir: &str, child: &str) -> bool {
 }
 
 pub(super) fn source_suffix(extension: &str) -> bool {
-    include_str!("../../../../../../schema/archkeel-source-suffixes.txt")
+    include_str!("../../../../../../data/archkeel-source-suffixes.txt")
         .lines()
         .any(|row| row.strip_prefix("typescript .") == Some(extension))
 }

@@ -281,7 +281,7 @@ fn glob_match(pat: &[u8], text: &[u8]) -> bool {
     }
 }
 
-const TEST_PATTERNS: &str = include_str!("../../../../../../schema/archkeel-python-tests.txt");
+const TEST_PATTERNS: &str = include_str!("../../../../../../data/archkeel-python-tests.txt");
 
 pub(crate) fn is_test_source(path: &str) -> bool {
     test_in_scope(path, &[])

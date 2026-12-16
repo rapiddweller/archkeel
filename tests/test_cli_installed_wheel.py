@@ -71,7 +71,7 @@ def wheel(
     request.getfixturevalue("studio_assets")
     output = tmp_path_factory.mktemp("wheel")
     source = tmp_path_factory.mktemp("wheel-source")
-    for name in ("src", "schema", "skills"):
+    for name in ("src", "schema", "data", "skills"):
         shutil.copytree(
             ROOT / name,
             source / name,
@@ -156,6 +156,25 @@ class Installed:
 @pytest.fixture(scope="module")
 def installed(wheel: Path, tmp_path_factory: pytest.TempPathFactory) -> Installed:
     return Installed(wheel, tmp_path_factory.mktemp("installed"))
+
+
+def test_installed_wheel_reads_the_test_patterns(installed: Installed) -> None:
+    python = installed.command.parent / ("python.exe" if WINDOWS else "python")
+    done = subprocess.run(
+        [
+            str(python),
+            "-c",
+            "from pathlib import PurePath; from archkeel.source_paths import matches_test_path; "
+            "assert matches_test_path(PurePath('tests/example.py')); "
+            "assert not matches_test_path(PurePath('src/example.py'))",
+        ],
+        cwd=installed.command.parent,
+        env=installed.environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.fixture
