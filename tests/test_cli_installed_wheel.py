@@ -75,7 +75,7 @@ def wheel(
         shutil.copytree(
             ROOT / name,
             source / name,
-            ignore=shutil.ignore_patterns("__pycache__", "_version.py", "native"),
+            ignore=shutil.ignore_patterns("__pycache__", "_version.py", "engine"),
         )
     shutil.copy2(ROOT / "pyproject.toml", source)
     shutil.copy2(ROOT / "README.md", source)
