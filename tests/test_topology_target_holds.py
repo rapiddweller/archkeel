@@ -93,10 +93,10 @@ def test_legacy_frame_has_no_hold() -> None:
 
 
 def test_generated_schema_accepts_typed_hold() -> None:
-    from archkeel.cli.core_schema import _validator
+    from schema_oracle import FRAME, validator
 
     topology = frame([hold("one", "one")])["topology"]
-    assert _validator("archkeel-core-frame-2.schema.json", "Topology")(topology) is None
+    assert validator(FRAME, "Topology").is_valid(topology)
 
 
 @pytest.mark.parametrize(

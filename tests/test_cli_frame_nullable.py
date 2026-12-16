@@ -11,10 +11,9 @@ from pathlib import Path
 
 import pytest
 from conftest import build_native_copy
+from schema_oracle import FRAME, validator
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import project, rules
-
-from archkeel.cli import core_schema
 
 
 def test_access_location_validation_handles_optional_and_malformed_fields() -> None:
@@ -87,23 +86,21 @@ def test_real_symbol_parameters_fit_frame_schema_and_real_frame_passes_shell(
     parameters = record["data"]["parameters"]
     assert parameters[0]["annotation"] == "int" and parameters[0]["default"] is None
     assert parameters[1]["annotation"] is None and parameters[1]["default"] == "'present'"
-    schema = core_schema._schema("archkeel-core-frame-2.schema.json")
-    symbol_schema = schema["$defs"]["Record_SymbolFact"]
-    assert core_schema._problem(record, symbol_schema, schema, "symbol") is None
-    core_schema.check_frame(json.loads(scan.stdout)["frame"])
+    symbol = validator(FRAME, "Record_SymbolFact")
+    assert symbol.is_valid(record)
+    validator(FRAME).validate(json.loads(scan.stdout)["frame"])
 
     done = command(release_core, root, "--json")
-    assert "breaks its schema" not in done.stderr, done.stderr
     assert json.loads(done.stdout)["frame"]
 
     for field in ("annotation", "default"):
         changed = copy.deepcopy(record)
         changed["data"]["parameters"][0][field] = 123
-        assert core_schema._problem(changed, symbol_schema, schema, "symbol") is not None
+        assert not symbol.is_valid(changed)
     for bad in (None, 123, True):
         changed = copy.deepcopy(record)
         changed["data"]["parameters"][0]["name"] = bad
-        assert core_schema._problem(changed, symbol_schema, schema, "symbol") is not None
+        assert not symbol.is_valid(changed)
     changed = copy.deepcopy(record)
     del changed["data"]["parameters"][0]["default"]
-    assert core_schema._problem(changed, symbol_schema, schema, "symbol") is not None
+    assert not symbol.is_valid(changed)

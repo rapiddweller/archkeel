@@ -11,12 +11,11 @@ from pathlib import Path
 
 import pytest
 from explorer_support import browser
+from schema_oracle import FRAME, validator
 from test_explorer_verdict import _plants, _scan
 
 from archkeel import explorer_mcp
 from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_json import CoreError
-from archkeel.cli.core_schema import check_frame
 from archkeel.explorer_queries import query
 from archkeel.explorer_records import call_records
 from archkeel.explorer_stories import read_story, save_story
@@ -61,10 +60,10 @@ def test_real_explorer_frame_accepts_linked_source_call_trust(
         candidates = [row for part in frame["explorer"] for row in part["source_call_candidates"]]
         assert candidates
         assert all(row["trust"] == "linked" for row in candidates)
-        check_frame(frame)
+        oracle = validator(FRAME)
+        oracle.validate(frame)
         candidates[0].pop("trust")
-        with pytest.raises(CoreError, match="trust"):
-            check_frame(frame)
+        assert not oracle.is_valid(frame)
 
 
 @pytest.mark.usefixtures("studio_assets")

@@ -24,7 +24,7 @@ See [Gate acceptance](#5-decision-authority-matrix) for the frozen status policy
 | `binding` | `core_binding` | Bind a frame to the request identity and the contract file bytes. |
 | `output` | `core_output` | Read the presentation of the core and write the received bytes to one file. |
 | `json` | `core_json` | Checked readers and the shared error type. |
-| `schema` | `core_schema` | Check a frame against the one schema that the core generates from its types (AD-596). |
+| `schema` | `core_schema` | Read enum words, limits and definitions from the schemas that the core generates (AD-596). It does not validate frames; the tests do. |
 | `words` | `core_words` | Say in plain words what a machine word means; strip internal numbers from a message (AD-632). |
 | `exit` | `core_exit` | The one exit table and the exit code of one run. |
 | `text` | `core_text` | The text of a run for a person: header with exit code and reason, then problems, violations, grouped causes. |

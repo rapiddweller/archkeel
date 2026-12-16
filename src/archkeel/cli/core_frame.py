@@ -49,7 +49,7 @@ from .core_json import Gap as Gap
 from .core_json import GapKind as GapKind
 from .core_json import as_text_list as _as_text_list
 from .core_json import unique_fields as _unique
-from .core_schema import check_frame, frame_variants
+from .core_schema import frame_variants
 from .core_topology import Topology, frame_topology, require_topology
 from .core_trojan_horses import (
     Premises,
@@ -223,7 +223,6 @@ def _document(stdout: bytes, scan: bool) -> tuple[dict[str, object], Mapping[str
         found = as_object(response["frame"], "frame")
     else:
         found = response
-    check_frame(found)
     return found, response
 
 

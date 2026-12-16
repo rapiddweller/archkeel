@@ -24,7 +24,6 @@ from .core_json import (
     as_texts,
     unique_fields,
 )
-from .core_schema import check_contract
 from .native_scan import SCAN_PROTOCOL, exchange
 
 _CONTRACT_RESPONSE_BYTES = 64 << 20
@@ -304,7 +303,6 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
     try:
         value: object = json.loads(raw, object_pairs_hook=unique_fields)
         _bounded_text(value)
-        check_contract(value)
         document = as_object(value, "contract")
         issues: tuple[Issue, ...] = tuple(
             {

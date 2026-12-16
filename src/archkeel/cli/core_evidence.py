@@ -381,11 +381,11 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
         item = as_object(row, "collection gap")
         gaps.append(
             CollectionGap(
-                as_text(item["kind"], "collection gap.kind"),
-                _strings(item["subjects"], "collection gap.subjects"),
-                as_text(item["reason"], "collection gap.reason"),
-                _strings(item["evidence"], "collection gap.evidence"),
-                as_text(item["id"], "collection gap.id"),
+                as_text(item.get("kind"), "collection gap.kind"),
+                _strings(item.get("subjects"), "collection gap.subjects"),
+                as_text(item.get("reason"), "collection gap.reason"),
+                _strings(item.get("evidence"), "collection gap.evidence"),
+                as_text(item.get("id"), "collection gap.id"),
                 as_text(item["detail"], "collection gap.detail")
                 if "detail" in item  # the core omits an absent detail; a null is no text
                 else None,
