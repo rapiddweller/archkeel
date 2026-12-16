@@ -192,11 +192,15 @@ def _verdict_tools(
         match: str | None = None,
         snapshot: str | None = None,
         observed_binding: str | None = None,
+        detail_row: str = "",
+        detail_cursor: str = "",
     ) -> Row:
         """Group by pair and cause with group_by=pair_cause. Use group_by=pair_binding to
         rank repeated accesses by observed binding. For details set match to the grouping,
         copy cause, endpoints and observed_binding if present. Omit null values to match
-        only null. Keep the same snapshot and rule filters. Limit 1..100, default 25."""
+        only null. Keep the same snapshot and rule filters. Limit 1..100, default 25.
+        For a row with detail_truncated, pass detail_row and follow detail_cursor. Join the
+        text parts in order and decode the JSON to recover the complete finding."""
         return page(
             "findings",
             expected=snapshot,
@@ -210,6 +214,8 @@ def _verdict_tools(
             group_by=group_by or None,
             match=match,
             observed_binding=observed_binding,
+            detail_row=detail_row or None,
+            detail_cursor=detail_cursor or None,
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:

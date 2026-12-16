@@ -102,6 +102,7 @@ export interface ReviewObservedAccess {
 
 export interface ReviewFinding {
   readonly id: string | null;
+  readonly finding_row?: string;
   readonly rule: string;
   readonly status?: string;
   readonly source_component: string | null;
@@ -121,6 +122,8 @@ export interface ReviewFinding {
   readonly evidence: readonly string[];
   readonly locations: readonly ReviewLocation[];
   readonly source_references?: readonly (string | null)[];
+  readonly detail_row?: string;
+  readonly detail_truncated?: true;
   readonly origin?: string;
   readonly guidance?: string | null;
   readonly rationale?: string | null;

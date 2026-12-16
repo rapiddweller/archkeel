@@ -1,6 +1,6 @@
 import type {
   CanonicalFindingsPage, GroupedFindingsPage, ReviewCondition, ReviewFreshness, ReviewLocation,
-  ReviewObservedAccess, ReviewResponse,
+  ReviewFinding, ReviewObservedAccess, ReviewResponse,
 } from "../model/review-model.js";
 import { isCount, isRecord, isStringList } from "./studio-api-records.js";
 import { isLineNumber } from "./studio-api-source.js";
@@ -48,9 +48,15 @@ function isFindingsList(value: unknown): boolean {
     (row.contract_declaration === undefined || isNullableString(row.contract_declaration)) &&
     (row.guidance === undefined || isNullableString(row.guidance)) &&
     isNullableString(row.source_component) && isNullableString(row.target_component) &&
+    (row.detail_row === undefined || (typeof row.detail_row === "string" && row.detail_truncated === true)) &&
     Array.isArray(row.locations) && row.locations.every(isReviewLocation) &&
     (row.source_references === undefined || (Array.isArray(row.source_references) &&
       row.source_references.length === row.locations.length && row.source_references.every(isNullableString))));
+}
+
+export function decodeFindingDetail(value: unknown): ReviewFinding {
+  if (!isFindingsList([value])) throw new Error("Invalid finding detail.");
+  return value as ReviewFinding;
 }
 
 function isContractGrant(value: unknown): boolean {

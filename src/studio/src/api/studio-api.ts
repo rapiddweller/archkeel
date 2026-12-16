@@ -383,6 +383,20 @@ export async function fetchCanonicalFindings(args: FindingsFilterArgs & {
   return decodeCanonicalFindingsPage(await request("findings", { ...args }));
 }
 
+export async function fetchFindingDetail(snapshot: string, detail_row: string, detail_cursor?: string): Promise<{
+  snapshot: string; detail_row: string; offset: number; text: string; total: number; next_cursor: string | null;
+}> {
+  const value = await request("findings", { snapshot, detail_row, detail_cursor });
+  if (!isRecord(value) || value.snapshot !== snapshot || value.detail_row !== detail_row ||
+      typeof value.offset !== "number" || !Number.isSafeInteger(value.offset) || value.offset < 0 ||
+      typeof value.text !== "string" || typeof value.total !== "number" ||
+      !Number.isSafeInteger(value.total) || value.total < value.offset + value.text.length ||
+      (value.next_cursor !== null && typeof value.next_cursor !== "string")) {
+    throw new Error("Invalid finding detail reply.");
+  }
+  return { snapshot, detail_row, offset: value.offset, text: value.text, total: value.total, next_cursor: value.next_cursor };
+}
+
 export async function fetchStories(): Promise<StorySummary[]> {
   const value = await request("stories");
   if (!isRecord(value) || !Array.isArray(value.items) ||

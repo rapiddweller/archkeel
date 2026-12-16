@@ -35,6 +35,7 @@ from .explorer_finding import (
     store_access_conformance,
     unknown_row_body,
 )
+from .explorer_finding_pages import compact_finding, finding_detail
 from .explorer_pages import ANSWER_BYTES, OVERSIZED, bounded
 from .explorer_records import frame_summary, has_table
 from .explorer_rule_causes import with_causes
@@ -337,6 +338,8 @@ def _page(
     page = shape([json.loads(body) for _, body in fetched[:limit]])
     items = page.pop("items")
     assert isinstance(items, list)
+    if table == "violation":
+        items = [compact_finding(item, row[0]) for item, row in zip(items, fetched, strict=False)]
     header = {"snapshot": snapshot, **freshness, **page, "total": total}
     rationales = header.get("rationales")
     if isinstance(rationales, dict):
@@ -413,6 +416,8 @@ def read_findings(
     db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
     """Read a page of findings from the snapshot."""
+    if detail_row := text_arg(args, "detail_row", ""):
+        return finding_detail(db, snap, detail_row, text_arg(args, "detail_cursor", ""))
     where = finding_where(args)
     if has_table(db, "rule_verdict"):
         require_rule(db, text_arg(args, "rule", ""))

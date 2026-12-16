@@ -1,7 +1,8 @@
 import { CopyMcp, sourceAction } from "./CopyMcp.js";
 import { useEffect, useState } from "react";
-import { fetchCanonicalFindings, fetchGroupedFindings } from "../api/studio-api.js";
-import type { CanonicalFindingsPage, GroupedFindingRow, GroupedFindingsPage } from "../model/review-model.js";
+import { fetchCanonicalFindings, fetchFindingDetail, fetchGroupedFindings } from "../api/studio-api.js";
+import { decodeFindingDetail } from "../api/studio-api-review.js";
+import type { CanonicalFindingsPage, GroupedFindingRow, GroupedFindingsPage, ReviewFinding } from "../model/review-model.js";
 import type { Workspace } from "../workspace/contracts.js";
 import { Source } from "../inspector/index.js";
 
@@ -120,7 +121,7 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
     <CopyMcp name="findings" args={args} />
     <ul className="verification-canonical-list">
       {page?.items.map((finding, idx) => (
-        <li key={finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">
+        <li key={finding.finding_row ?? finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">
           <button type="button"
             aria-label={`Inspect finding ${finding.id ?? finding.rule}`}
             onClick={() => onActivateFinding({ snapshot: page.snapshot, finding })}>
@@ -129,6 +130,7 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
           {finding.target && finding.target !== finding.observed_binding && <div>{finding.target}</div>}
           {finding.contract_declaration && <div>Contract: <code>{finding.contract_declaration}</code></div>}
           {finding.guidance && <div>Suggested action: {finding.guidance}</div>}
+          {finding.detail_row && <FindingDetail snapshot={snapshot} row={finding} />}
           {finding.locations.map((loc, locIdx) => (
             <Source pageAction={sourceAction} snapshot={snapshot} key={`${loc.path}:${loc.line}:${locIdx}`}
               reference={finding.source_references?.[locIdx]} path={loc.path} line={loc.line}
@@ -139,4 +141,54 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
     </ul>
     {controls}
   </>;
+}
+
+function FindingDetail({ snapshot, row }: { snapshot: string; row: ReviewFinding }) {
+  const [text, setText] = useState("");
+  const [cursor, setCursor] = useState<string | undefined>();
+  const [total, setTotal] = useState<number | null>(null);
+  const [complete, setComplete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [detail, setDetail] = useState<ReviewFinding | null>(null);
+  const load = async () => {
+    if (!row.detail_row) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const page = await fetchFindingDetail(snapshot, row.detail_row, cursor);
+      if (page.offset !== text.length || (total !== null && total !== page.total) ||
+          (!page.next_cursor && page.offset + page.text.length !== page.total) ||
+          (page.next_cursor !== null && (!page.text || page.next_cursor === cursor))) {
+        throw new Error("Inconsistent finding detail. Refresh Studio.");
+      }
+      const next = text + page.text;
+      if (!page.next_cursor) {
+        const found = decodeFindingDetail(JSON.parse(next));
+        if (found.id !== row.id || found.rule !== row.rule) throw new Error("Finding detail changed.");
+        setDetail(found);
+      }
+      setText(next);
+      setTotal(page.total);
+      setCursor(page.next_cursor ?? undefined);
+      setComplete(page.next_cursor === null);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Could not load finding detail.");
+    } finally {
+      setLoading(false);
+    }
+  };
+  return <div>
+    <p>Finding detail is paged. {total !== null && `${text.length} of ${total} characters loaded.`}</p>
+    {error && <p role="alert">{error}</p>}
+    {!complete && <button type="button" disabled={loading} onClick={() => void load()}>
+      {loading ? "Loading detail…" : error ? "Retry detail" : "Load finding detail"}
+    </button>}
+    {complete && detail && <details><summary>Complete finding evidence and source references</summary>
+      {detail.locations.map((loc, i) => <Source pageAction={sourceAction} snapshot={snapshot}
+        key={`${loc.path}:${loc.line}:${i}`} reference={detail.source_references?.[i]}
+        path={loc.path} line={loc.line} label={`${loc.path}:${loc.line}`} />)}
+      <pre>{text}</pre>
+    </details>}
+  </div>;
 }
