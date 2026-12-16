@@ -6,8 +6,8 @@
 The note is docs/evidence/measurement-capabilities-2026-12-08.md. The door is the import:
 `complete_requires` judges each written import of another component, and each name that
 an import binds, against the `through` ports of the grant. No rule judges a call. A
-computed load is a window: the built-in rule `WINDOWS-ACCEPTED` fails and `REQUIRES`
-keeps its own reading. Eval compares a declared operation signature independently.
+computed load keeps `WINDOWS-ACCEPTED` open in structural mode and fails it without
+a mode. `REQUIRES` keeps its own reading. Eval checks declared signatures separately.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 from core_support import ROOT, _build, check_build_tree, prebuilt_core
+from test_cli_native_python_imports import edit_json
 
 from archkeel.cli.core_binary import locate_core
 
@@ -178,36 +179,44 @@ def test_the_requires_door_is_the_written_import(tmp_path: Path, name: str) -> N
     assert code == (0 if verdict == "PASS" else 1)
 
 
-def test_a_computed_load_is_a_window_that_fails_and_never_reads_pass(tmp_path: Path) -> None:
-    main = "import importlib\n\n\ndef run(name: str):\n    return importlib.import_module(name)\n"
-    code, answer = _run(_shop(tmp_path, main, OPERATION), "validate")
+@pytest.mark.parametrize(
+    "main, requires",
+    [
+        (
+            "import importlib\n\n\ndef run(name: str):\n    return importlib.import_module(name)\n",
+            "PASS",
+        ),
+        (
+            "import app.lib.impl as m\n\n\ndef run(n: str):\n    return getattr(m, n)(1)\n",
+            "UNKNOWN",
+        ),
+        (
+            "import app.lib.impl as m\n\n\ndef use(x):\n    return x.decide2(1)\n\n\n"
+            "def run() -> bool:\n    return use(m)\n",
+            "UNKNOWN",
+        ),
+    ],
+    ids=["computed-load", "computed-attribute", "module-handed-on"],
+)
+def test_unbounded_windows_block_both_contract_modes(
+    tmp_path: Path, main: str, requires: str
+) -> None:
+    root = _shop(tmp_path, main, OPERATION)
+    code, answer = _run(root, "validate")
     frame = answer["frame"]
-    # `REQUIRES` alone reads PASS: it sees no import of another component.
-    # The window rule carries the failure.
-    assert frame["rules"]["REQUIRES"][1] == "PASS"
-    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
-    assert (code, frame["status"]) == (1, "FAIL")
+    assert frame["rules"]["REQUIRES"][1] == requires
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    assert (code, frame["status"]) == (3, "UNKNOWN")
+    sites = {site["id"] for site in frame["verification"]["windows"] if site["open"]}
+    assert sites and sites == set(frame["rule_holds"]["WINDOWS-ACCEPTED"][0]["gap_ids"])
 
-
-def test_an_attribute_read_by_a_computed_name_holds_the_rule_unknown(tmp_path: Path) -> None:
-    main = "import app.lib.impl as m\n\n\ndef run(n: str):\n    return getattr(m, n)(1)\n"
-    _, answer = _run(_shop(tmp_path, main, OPERATION), "validate")
-    frame = answer["frame"]
-    assert frame["rules"]["REQUIRES"][1] == "UNKNOWN"
-    assert frame["status"] == "FAIL"
-
-
-def test_a_module_object_handed_on_holds_the_rule_unknown(tmp_path: Path) -> None:
-    main = (
-        "import app.lib.impl as m\n\n\ndef use(x):\n    return x.decide2(1)\n\n\n"
-        "def run() -> bool:\n    return use(m)\n"
-    )
-    _, answer = _run(_shop(tmp_path, main, OPERATION), "validate")
-    frame = answer["frame"]
-    assert (frame["rules"]["REQUIRES"][1], frame["rules"]["WINDOWS-ACCEPTED"][1]) == (
-        "UNKNOWN",
-        "FAIL",
-    )
+    edit_json(root, ".archkeel.json", lambda doc: doc.pop("contract_mode"))
+    code, answer = _run(root, "validate")
+    legacy = answer["frame"]
+    assert legacy["rules"]["REQUIRES"][1] == requires
+    assert legacy["rules"]["WINDOWS-ACCEPTED"][1] == "FAIL"
+    assert (code, legacy["status"]) == (1, "FAIL")
+    assert {row["window_id"] for row in legacy["details"]["WINDOWS-ACCEPTED"]} == sites
 
 
 @pytest.mark.parametrize(
