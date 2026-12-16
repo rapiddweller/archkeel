@@ -33,8 +33,9 @@ jobs:
     runs-on: ubuntu-24.04
     # The native collector suite reached 91% before its 15-minute PR cutoff in run 44550424848.
     # The former `CLI and core` area exceeded 20 minutes in run 49782571730. The larger successor
-    # took 11.5 minutes locally; hosted setup and a cold core build add about 5 minutes.
-    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && ((matrix.area == 'CLI Rust' || matrix.area == 'CLI, core and explorer' || matrix.area == 'native collectors') && 20 || 15) || 40 }}
+    # took 11.5 minutes locally; hosted setup and a cold core build add about 5 minutes, and hosted
+    # runs of the former area varied by 3.5 minutes, so the larger successor keeps 30 minutes.
+    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'CLI, core and explorer' && 30 || ((matrix.area == 'CLI Rust' || matrix.area == 'native collectors') && 20 || 15)) || 40 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
