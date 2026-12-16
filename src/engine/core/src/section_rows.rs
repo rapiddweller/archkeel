@@ -61,25 +61,25 @@ enum Body {
     PackageScc(SccData),
     ModuleScc(SccData),
     CompleteAssignment(CompleteAssignment),
-    RootLayout(RootLayout),
-    ExternalDependencyScope(ExternalDependencyScope),
+    RootLayout(RootLayoutRow),
+    ExternalDependencyScope(ExternalDependencyScopeRow),
     CompleteExternalScope(CompleteExternalScope),
-    SiblingIsolation(SiblingIsolation),
-    CompleteRequires(CompleteRequires),
-    ForbiddenDependency(ForbiddenDependency),
-    InterfaceBoundary(InterfaceBoundary),
-    LayerOrder(LayerOrder),
+    SiblingIsolation(SiblingIsolationRow),
+    CompleteRequires(CompleteRequiresRow),
+    ForbiddenDependency(ForbiddenDependencyRow),
+    InterfaceBoundary(InterfaceBoundaryRow),
+    LayerOrder(LayerOrderRow),
     NoComponentCycles(ComponentCycle),
     ModuleCycle(ModuleCycle),
-    Limit(Limit),
+    Limit(LimitRow),
     SignatureMismatch(SignatureMismatch),
-    UnusedPublic(UnusedPublic),
+    UnusedPublic(UnusedPublicRow),
     ForbiddenConstruct(ConstructData),
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Limit {
+struct LimitRow {
     path: String,
     // Words of the contract enums: the Core has no grant on their types, the report owns them.
     metric: String,
@@ -160,7 +160,7 @@ struct CompleteAssignment {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct RootLayout {
+struct RootLayoutRow {
     root: String,
     child: String,
     allowed_children: Vec<String>,
@@ -168,7 +168,7 @@ struct RootLayout {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ExternalDependencyScope {
+struct ExternalDependencyScopeRow {
     source_module: String,
     target_module: String,
     dependency: String,
@@ -185,7 +185,7 @@ struct CompleteExternalScope {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct SiblingIsolation {
+struct SiblingIsolationRow {
     source_module: String,
     target_module: String,
     source: String,
@@ -193,7 +193,7 @@ struct SiblingIsolation {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct CompleteRequires {
+struct CompleteRequiresRow {
     source_module: String,
     target_module: String,
     source_component: String,
@@ -204,7 +204,7 @@ struct CompleteRequires {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ForbiddenDependency {
+struct ForbiddenDependencyRow {
     symbol: Option<String>,
     under_type_checking: bool,
     indirect: bool,
@@ -214,7 +214,7 @@ struct ForbiddenDependency {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct InterfaceBoundary {
+struct InterfaceBoundaryRow {
     symbol: Option<String>,
     source_component: String,
     target_component: String,
@@ -224,7 +224,7 @@ struct InterfaceBoundary {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct LayerOrder {
+struct LayerOrderRow {
     source_component: String,
     target_component: String,
     source_layer: String,
@@ -248,7 +248,7 @@ struct ModuleCycle {
 /// A public item that no other component uses (AD-670).
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct UnusedPublic {
+struct UnusedPublicRow {
     module: String,
     name: String,
     item_kind: String,

@@ -14,7 +14,7 @@ use archkeel_facts::data::{ClassData, Declared};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::BaseDeclaration;
-use archkeel_facts::vocab::{Area, ClassKind, MemberKind, MethodKind, RelationshipKind, Status};
+use archkeel_facts::vocab::{Area, ClassKind, InheritanceKind, MemberKind, MethodKind, Status};
 use archkeel_facts::{Record, SymbolFact};
 use ruff_python_ast::{Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
@@ -338,9 +338,9 @@ impl<'m> Writer<'m, '_> {
             let expression = self.scan.text(Some(base.expr))?.unwrap_or_default();
             let crate::module::Location { line, column, .. } = module.location(base.expr);
             let relationship_kind = if base.protocol && class_kind != Kind::Protocol {
-                RelationshipKind::Realizes
+                InheritanceKind::Realizes
             } else {
-                RelationshipKind::Inherits
+                InheritanceKind::Inherits
             };
             let id = stable_id(
                 "BASE",

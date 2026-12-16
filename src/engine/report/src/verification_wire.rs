@@ -126,7 +126,7 @@ pub(super) struct Snapshot {
 }
 
 #[derive(Serialize, ::schemars::JsonSchema)]
-pub(super) struct Revision {
+pub(super) struct RunRevision {
     pub(super) git_head: Option<String>,
     pub(super) dirty: bool,
     pub(super) contract_revision: Option<String>,

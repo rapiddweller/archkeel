@@ -4823,7 +4823,7 @@
         "layers": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/LayerOrder"
+            "$ref": "#/$defs/DeclaredLayerOrder"
           }
         }
       },
@@ -5368,7 +5368,7 @@
       "description": "One `grant.uses` entry projected onto a `Requirement`: the provider type and allowed members.",
       "additionalProperties": false
     },
-    "LayerOrder": {
+    "DeclaredLayerOrder": {
       "type": "object",
       "properties": {
         "rule": {
@@ -6976,7 +6976,7 @@
               "const": "root_layout"
             },
             "data": {
-              "$ref": "#/$defs/RootLayout"
+              "$ref": "#/$defs/RootLayoutRow"
             }
           },
           "required": [
@@ -7040,7 +7040,7 @@
               "const": "external_dependency_scope"
             },
             "data": {
-              "$ref": "#/$defs/ExternalDependencyScope"
+              "$ref": "#/$defs/ExternalDependencyScopeRow"
             }
           },
           "required": [
@@ -7168,7 +7168,7 @@
               "const": "sibling_isolation"
             },
             "data": {
-              "$ref": "#/$defs/SiblingIsolation"
+              "$ref": "#/$defs/SiblingIsolationRow"
             }
           },
           "required": [
@@ -7232,7 +7232,7 @@
               "const": "complete_requires"
             },
             "data": {
-              "$ref": "#/$defs/CompleteRequires"
+              "$ref": "#/$defs/CompleteRequiresRow"
             }
           },
           "required": [
@@ -7296,7 +7296,7 @@
               "const": "forbidden_dependency"
             },
             "data": {
-              "$ref": "#/$defs/ForbiddenDependency"
+              "$ref": "#/$defs/ForbiddenDependencyRow"
             }
           },
           "required": [
@@ -7360,7 +7360,7 @@
               "const": "interface_boundary"
             },
             "data": {
-              "$ref": "#/$defs/InterfaceBoundary"
+              "$ref": "#/$defs/InterfaceBoundaryRow"
             }
           },
           "required": [
@@ -7424,7 +7424,7 @@
               "const": "layer_order"
             },
             "data": {
-              "$ref": "#/$defs/LayerOrder2"
+              "$ref": "#/$defs/LayerOrderRow"
             }
           },
           "required": [
@@ -7616,7 +7616,7 @@
               "const": "limit"
             },
             "data": {
-              "$ref": "#/$defs/Limit"
+              "$ref": "#/$defs/LimitRow"
             }
           },
           "required": [
@@ -7744,7 +7744,7 @@
               "const": "unused_public"
             },
             "data": {
-              "$ref": "#/$defs/UnusedPublic"
+              "$ref": "#/$defs/UnusedPublicRow"
             }
           },
           "required": [
@@ -8059,7 +8059,7 @@
         "module"
       ]
     },
-    "RootLayout": {
+    "RootLayoutRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8082,7 +8082,7 @@
         "allowed_children"
       ]
     },
-    "ExternalDependencyScope": {
+    "ExternalDependencyScopeRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8126,7 +8126,7 @@
         "dependency"
       ]
     },
-    "SiblingIsolation": {
+    "SiblingIsolationRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8146,7 +8146,7 @@
         "source"
       ]
     },
-    "CompleteRequires": {
+    "CompleteRequiresRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8181,7 +8181,7 @@
         "cause"
       ]
     },
-    "ForbiddenDependency": {
+    "ForbiddenDependencyRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8212,7 +8212,7 @@
         "target_module"
       ]
     },
-    "InterfaceBoundary": {
+    "InterfaceBoundaryRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8243,7 +8243,7 @@
         "target_module"
       ]
     },
-    "LayerOrder2": {
+    "LayerOrderRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8313,7 +8313,7 @@
         "edges"
       ]
     },
-    "Limit": {
+    "LimitRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -8381,7 +8381,7 @@
         "observed"
       ]
     },
-    "UnusedPublic": {
+    "UnusedPublicRow": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -11646,7 +11646,7 @@
           "description": "Why the collector does not prove it."
         },
         "relationship_kind": {
-          "$ref": "#/$defs/RelationshipKind",
+          "$ref": "#/$defs/InheritanceKind",
           "description": "The kind of the relationship with the base."
         },
         "status": {
@@ -11672,7 +11672,7 @@
       ],
       "description": "One base that a class names, with the targets that it resolves to."
     },
-    "RelationshipKind": {
+    "InheritanceKind": {
       "oneOf": [
         {
           "type": "string",
@@ -17859,7 +17859,7 @@
         },
         "scope": true,
         "revision": {
-          "$ref": "#/$defs/Revision"
+          "$ref": "#/$defs/RunRevision"
         },
         "counts": {
           "$ref": "#/$defs/Counts2"
@@ -18054,7 +18054,7 @@
       ],
       "description": "An explicit root policy. Omission keeps all automatic checks binding."
     },
-    "Revision": {
+    "RunRevision": {
       "type": "object",
       "properties": {
         "git_head": {

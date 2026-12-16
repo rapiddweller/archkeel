@@ -1348,7 +1348,7 @@
           "description": "Why the collector does not prove it."
         },
         "relationship_kind": {
-          "$ref": "#/$defs/RelationshipKind",
+          "$ref": "#/$defs/InheritanceKind",
           "description": "The kind of the relationship with the base."
         },
         "status": {
@@ -1374,7 +1374,7 @@
       ],
       "description": "One base that a class names, with the targets that it resolves to."
     },
-    "RelationshipKind": {
+    "InheritanceKind": {
       "oneOf": [
         {
           "type": "string",

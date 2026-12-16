@@ -7,7 +7,7 @@
 use serde::Serialize;
 
 use super::edge_rows::Edge;
-use crate::topology_declared::{LayerOrder, Require};
+use crate::topology_declared::{DeclaredLayerOrder, Require};
 
 /// The bounded topology projection and its coverage markers.
 #[derive(Serialize, ::schemars::JsonSchema)]
@@ -27,7 +27,7 @@ pub struct Topology {
     pub(super) component_edges: Vec<Edge>,
     /// The declared structure (AD-594): each `requires` entry and each `layer_order`.
     pub(super) requires: Vec<Require>,
-    pub(super) layers: Vec<LayerOrder>,
+    pub(super) layers: Vec<DeclaredLayerOrder>,
 }
 
 #[derive(Serialize, ::schemars::JsonSchema)]

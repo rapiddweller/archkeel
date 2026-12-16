@@ -433,7 +433,7 @@ closed! {
 
 closed! {
     /// How a class relates to a base declaration.
-    pub enum RelationshipKind {
+    pub enum InheritanceKind {
         /// The class inherits from the base.
         Inherits = "inherits",
         /// The class realizes the base.
