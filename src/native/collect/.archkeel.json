@@ -475,6 +475,7 @@
       "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides. Read identifier text for source and call checks. Mark duplicate sites before admission.",
       "decided_by": "agent",
       "through": [
+        "identifiers",
         "public.sha256_hex",
         "public.source_digest",
         "public.stable_id",
@@ -547,18 +548,6 @@
         {
           "type": "EvidenceFacts",
           "members": []
-        },
-        {
-          "type": "EvidenceId",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "FactId",
-          "members": [
-            "as_str"
-          ]
         },
         {
           "type": "Facts",

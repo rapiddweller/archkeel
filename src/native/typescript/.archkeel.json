@@ -144,6 +144,7 @@
       "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features. The architect approved access to HttpGet to publish connector evidence in 5.0 (AD-2415). Read identifier text for script and module identities. Attach the installed witness to each source resolution gap (AD-4057). Build TypeScript declarations and calls from measured files, imports and evidence (AD-4069).",
       "decided_by": "architect",
       "through": [
+        "identifiers",
         "public.inside",
         "public.module_identity",
         "public.native_provenance",
@@ -192,12 +193,6 @@
             "module",
             "qualified_name",
             "visibility"
-          ]
-        },
-        {
-          "type": "EvidenceId",
-          "members": [
-            "as_str"
           ]
         },
         {
@@ -381,12 +376,6 @@
             "file",
             "id",
             "line"
-          ]
-        },
-        {
-          "type": "FactId",
-          "members": [
-            "as_str"
           ]
         },
         {

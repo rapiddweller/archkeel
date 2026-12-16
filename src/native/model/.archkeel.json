@@ -3717,6 +3717,7 @@
       "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061).",
       "decided_by": "architect",
       "through": [
+        "identifiers",
         "public.evidence_id",
         "public.sha256_hex",
         "public.stable_id",
@@ -3796,20 +3797,8 @@
           "members": []
         },
         {
-          "type": "EvidenceId",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
           "type": "FactData",
           "members": []
-        },
-        {
-          "type": "FactId",
-          "members": [
-            "as_str"
-          ]
         },
         {
           "type": "Facts",

@@ -24,6 +24,7 @@
       "component": "native-facts",
       "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features. The architect added only OperationAnchor.of, RuntimeSite.exact and RuntimeSiteKind.RustDispatch for generic callback evidence. Read identifier text for import routes and call sites. Complete import routes and signatures before admission.",
       "through": [
+        "identifiers",
         "public.inventory_written",
         "public.matrix",
         "public.native_provenance",
@@ -82,20 +83,8 @@
           "members": []
         },
         {
-          "type": "EvidenceId",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
           "type": "FactData",
           "members": []
-        },
-        {
-          "type": "FactId",
-          "members": [
-            "as_str"
-          ]
         },
         {
           "type": "Facts",

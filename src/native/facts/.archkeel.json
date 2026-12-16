@@ -15,6 +15,20 @@
   "layer": "foundation",
   "provides": [
     {
+      "id": "identifiers",
+      "operations": [],
+      "uses": [
+        {
+          "type": "FactId",
+          "members": ["as_str"]
+        },
+        {
+          "type": "EvidenceId",
+          "members": ["as_str"]
+        }
+      ]
+    },
+    {
       "id": "public",
       "operations": [
         {

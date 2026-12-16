@@ -759,6 +759,7 @@
       "rationale": "report builds or reads typed evidence with the shared kernel: stable_id. Read identifier text for source links in projections.",
       "decided_by": "agent",
       "through": [
+        "identifiers",
         "public.stable_id"
       ],
       "uses": [
@@ -805,18 +806,6 @@
         {
           "type": "EntryPoints",
           "members": []
-        },
-        {
-          "type": "EvidenceId",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "FactId",
-          "members": [
-            "as_str"
-          ]
         },
         {
           "type": "Facts",

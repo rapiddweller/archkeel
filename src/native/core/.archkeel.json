@@ -355,6 +355,7 @@
       "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex. The architect approved access to ProcessLaunch, HttpGetRoute, HttpGet to read connector evidence in 5.0 (AD-2415). Read identifier text for evidence references.",
       "decided_by": "agent",
       "through": [
+        "identifiers",
         "public.evidence_id",
         "public.library_family",
         "public.sha256_hex"
@@ -367,18 +368,6 @@
         {
           "type": "EntryPoints",
           "members": []
-        },
-        {
-          "type": "EvidenceId",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "FactId",
-          "members": [
-            "as_str"
-          ]
         },
         {
           "type": "Facts",

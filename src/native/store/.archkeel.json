@@ -225,6 +225,7 @@
       "rationale": "Store checks reply shapes, record identities, input digests, source ownership, evidence ranges and coverage gaps before admission. It checks script effect IDs with the FACTS text and number parts (AD-4059). It normalizes archive claims and checks names across pinned standard library versions and SDK families (AD-4060).",
       "decided_by": "architect",
       "through": [
+        "identifiers",
         "public.inside",
         "public.library_family",
         "public.owner_table_rows",
@@ -305,20 +306,8 @@
           "members": []
         },
         {
-          "type": "EvidenceId",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
           "type": "FactData",
           "members": []
-        },
-        {
-          "type": "FactId",
-          "members": [
-            "as_str"
-          ]
         },
         {
           "type": "Facts",
