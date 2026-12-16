@@ -411,6 +411,7 @@ mod tests {
             "other::BTreeSet<String>",
             "std::other::HashSet<String>",
             "HashSet<String, Custom>",
+            "HashSet<'a, String>",
             "BTreeSet<T>",
         ] {
             assert_eq!(compare_for(Rust, &set, other), C::Unmapped, "{other}");

@@ -91,10 +91,10 @@ impl<'a> Uses<'a> {
     }
 
     fn class_arguments(&mut self, args: &'a ruff_python_ast::Arguments) {
-        let mut custom = false;
+        // A second base can receive the entire tuple through __mro_entries__.
+        let mut custom = args.args.len() > 1;
         for keyword in &args.keywords {
             match keyword.arg.as_ref().map(|name| name.as_str()) {
-                // Class construction calls the metaclass. Only its arguments escape.
                 Some("metaclass") => {
                     custom = true;
                     self.operand(&keyword.value);

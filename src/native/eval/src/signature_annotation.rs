@@ -286,12 +286,6 @@ fn parse_rust(raw: &str) -> Option<RustType> {
         }
         let args = parts
             .into_iter()
-            .map(str::trim)
-            .filter(|s| {
-                !s.strip_prefix('\'').is_some_and(|id| {
-                    !id.is_empty() && id.chars().all(|c| c.is_alphanumeric() || c == '_')
-                })
-            })
             .map(parse_rust)
             .collect::<Option<Vec<_>>>()?;
         return Some(RustType::Path(segments, args));

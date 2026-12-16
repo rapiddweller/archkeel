@@ -307,6 +307,8 @@ fn implicit_type_checks_and_subscriptions_can_expose_imported_objects() {
         ("issubclass(lib, Check)", true),
         ("receiver[lib]", true),
         ("class Wrapped(lib, metaclass=replace): pass", true),
+        ("class Wrapped(lib, receiver): pass", true),
+        ("class Wrapped(receiver, lib): pass", true),
         ("receiver[1, lib]", true),
         ("def use(x: receiver[lib]): pass", true),
     ] {
