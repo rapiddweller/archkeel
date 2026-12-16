@@ -1,0 +1,321 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-exchange",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Exchange requests and checked frames with the native core.",
+    "Read explicit optional system module part provenance and retain unknowns when it is absent or conflicting. Continue to accept valid older unqualified topology frames and partly unknown provenance; validate every published identity and preserve cross-part edges, counts, source evidence and the stored verdict. Never infer ownership from names or paths.",
+    "Read joined component-edge aggregates without assigning a single part to mixed or unknown origins. Preserve aggregate IDs, counts, pagination and source evidence; accept valid older unqualified frames and reject conflicting identities. Missing or truncated provenance stays unknown.",
+    "Treat incomplete or conflicting part provenance as unknown, including omitted facts under a bounded topology. Do not treat a partial frame as complete or invent, discard or merge its evidence, identities or counts. Validate the existing frame and preserve valid older unqualified frames.",
+    "Read the optional topology target_holds field as typed references to the existing Core locations map, without parsing gap text. Validate all identities, explicit parts and bounds; preserve distinct occurrences and missing or truncated evidence as unknown. Make a source link only when the hold and evidence both name the same valid explicit part and that evidence ID has one known matching location. Missing, duplicate or conflicting Part or Evidence identity never yields a source link, even when locations contains that ID. Older frames without the field stay readable. Do not infer a target, verdict, proof or source location."
+  ],
+  "forbidden_responsibilities": [
+    "Launch Studio, route queries or publish snapshots.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "exchange",
+  "provides": [
+    {
+      "id": "commands",
+      "operations": [
+        {"name": "command_of", "binding": "archkeel.exchange.core_arguments:command_of"},
+        {"name": "output_mode", "binding": "archkeel.exchange.core_arguments:output_mode"},
+        {"name": "parse", "binding": "archkeel.exchange.core_arguments:parse"},
+        {"name": "help_for", "binding": "archkeel.exchange.core_help:help_for"},
+        {"name": "run", "binding": "archkeel.exchange.core_contract:run"},
+        {"name": "catalog_output", "binding": "archkeel.exchange.core_catalog:catalog_output"}
+      ]
+    },
+    {
+      "id": "scan",
+      "operations": [
+        {"name": "exchange_scan", "binding": "archkeel.exchange.scan:exchange_scan"},
+        {"name": "explorer_scan", "binding": "archkeel.exchange.scan:explorer_scan"},
+        {"name": "use_discovery", "binding": "archkeel.exchange.scan:use_discovery"}
+      ]
+    },
+    {
+      "id": "process",
+      "operations": [
+        {"name": "cancel_on_shutdown", "binding": "archkeel.exchange.native_scan:cancel_on_shutdown"},
+        {"name": "exchange", "binding": "archkeel.exchange.native_scan:exchange"},
+        {"name": "prepare_disposable_git", "binding": "archkeel.exchange.native_scan:prepare_disposable_git"},
+        {"name": "read_git", "binding": "archkeel.exchange.native_scan:read_git"},
+        {"name": "tracked_and_unignored", "binding": "archkeel.exchange.native_scan:tracked_and_unignored"},
+        {"name": "tracked_at", "binding": "archkeel.exchange.native_scan:tracked_at"},
+        {"name": "ask_story_model", "binding": "archkeel.exchange.story_model:ask_story_model"},
+        {"name": "confirm", "binding": "archkeel.exchange.core_binary:confirm"},
+        {"name": "installed_version", "binding": "archkeel.exchange.core_binary:installed_version"},
+        {"name": "locate_core", "binding": "archkeel.exchange.core_binary:locate_core"}
+      ]
+    },
+    {
+      "id": "project",
+      "operations": [
+        {"name": "parse_scan_toml", "binding": "archkeel.exchange.core_binding:parse_scan_toml"},
+        {"name": "resolve_root", "binding": "archkeel.exchange.core_binding:resolve_root"},
+        {"name": "discovery_test_path", "binding": "archkeel.exchange.source_paths:discovery_test_path"},
+        {"name": "matches_test_path", "binding": "archkeel.exchange.source_paths:matches_test_path"},
+        {"name": "build_allowed", "binding": "archkeel.exchange.core_explorer_identity:build_allowed"},
+        {"name": "current_identity", "binding": "archkeel.exchange.core_explorer_identity:current_identity"},
+        {"name": "fingerprint", "binding": "archkeel.exchange.core_explorer_identity:fingerprint"},
+        {"name": "settled", "binding": "archkeel.exchange.core_explorer_identity:settled"},
+        {"name": "snapshot_identity", "binding": "archkeel.exchange.core_explorer_identity:snapshot_identity"},
+        {"name": "stamp", "binding": "archkeel.exchange.core_explorer_identity:stamp"},
+        {"name": "unpack_fingerprint", "binding": "archkeel.exchange.core_explorer_identity:unpack_fingerprint"}
+      ]
+    },
+    {
+      "id": "contract",
+      "operations": [
+        {"name": "read_tree", "binding": "archkeel.exchange.core_contract:read_tree"},
+        {"name": "rule_catalog", "binding": "archkeel.exchange.core_catalog:rule_catalog"},
+        {"name": "run_edit", "binding": "archkeel.exchange.core_contract:run_edit"},
+        {"name": "could_not_run", "binding": "archkeel.exchange.core_contract:could_not_run"},
+        {"name": "contract_edit_schema_summary", "binding": "archkeel.exchange.core_contract:contract_edit_schema_summary"},
+        {"name": "contract_version", "binding": "archkeel.exchange.core_schema:contract_version"},
+        {"name": "contract_edit_schema", "binding": "archkeel.exchange.core_edit_schema:contract_edit_schema"},
+        {"name": "contract_operations", "binding": "archkeel.exchange.core_help:contract_operations"}
+      ]
+    },
+    {
+      "id": "frame",
+      "operations": [
+        {"name": "as_count", "binding": "archkeel.exchange.core_json:as_count"},
+        {"name": "as_object", "binding": "archkeel.exchange.core_json:as_object"},
+        {"name": "as_text", "binding": "archkeel.exchange.core_json:as_text"},
+        {"name": "as_text_list", "binding": "archkeel.exchange.core_json:as_text_list"},
+        {"name": "as_texts", "binding": "archkeel.exchange.core_json:as_texts"},
+        {"name": "unique_fields", "binding": "archkeel.exchange.core_json:unique_fields"},
+        {"name": "frame_topology", "binding": "archkeel.exchange.core_topology:frame_topology"},
+        {"name": "frame_variants", "binding": "archkeel.exchange.core_schema:frame_variants"},
+        {"name": "is_problem", "binding": "archkeel.exchange.core_frame_gaps:is_problem"},
+        {"name": "read_details", "binding": "archkeel.exchange.core_evidence:read_details"}
+      ]
+    },
+    {
+      "id": "delivery",
+      "operations": [
+        {"name": "read_timings", "binding": "archkeel.exchange.core_output:read_timings"},
+        {"name": "write_new", "binding": "archkeel.exchange.core_output:write_new"},
+        {"name": "write_new_at", "binding": "archkeel.exchange.core_output:write_new_at"},
+        {"name": "write_output", "binding": "archkeel.exchange.core_output:write_output"},
+        {"name": "call_lines", "binding": "archkeel.exchange.core_evidence:call_lines"},
+        {"name": "envelope", "binding": "archkeel.exchange.core_exit:envelope"},
+        {"name": "exit_for", "binding": "archkeel.exchange.core_exit:exit_for"},
+        {"name": "outcome_of", "binding": "archkeel.exchange.core_exit:outcome_of"},
+        {"name": "rule_views", "binding": "archkeel.exchange.core_exit:rule_views"},
+        {"name": "verdict_view", "binding": "archkeel.exchange.core_exit:verdict_view"},
+        {"name": "word_of", "binding": "archkeel.exchange.core_exit:word_of"},
+        {"name": "contract_fix", "binding": "archkeel.exchange.words:contract_fix"},
+        {"name": "file_limit", "binding": "archkeel.exchange.words:file_limit"},
+        {"name": "fix_for", "binding": "archkeel.exchange.words:fix_for"},
+        {"name": "gap_action", "binding": "archkeel.exchange.words:gap_action"},
+        {"name": "kind_label", "binding": "archkeel.exchange.words:kind_label"},
+        {"name": "plain", "binding": "archkeel.exchange.words:plain"},
+        {"name": "readable", "binding": "archkeel.exchange.words:readable"},
+        {"name": "unknown_cause", "binding": "archkeel.exchange.words:unknown_cause"}
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "CollectionGap",
+      "binding": "archkeel.exchange.core_evidence:CollectionGap",
+      "fields": [
+        {"name": "kind", "type": "text"},
+        {"name": "subjects", "type": {"list": "text"}},
+        {"name": "reason", "type": "text"},
+        {"name": "evidence", "type": {"list": "text"}},
+        {"name": "id", "type": "text"},
+        {"name": "detail", "type": {"optional": "text"}},
+        {"name": "part", "type": {"optional": "text"}}
+      ]
+    },
+    {"kind": "opaque", "name": "CoreBinaryNotFound", "binding": "archkeel.exchange.core_binary:CoreBinaryNotFound"},
+    {
+      "kind": "enumeration",
+      "name": "CoreCommand",
+      "binding": "archkeel.exchange.core_frame:CoreCommand",
+      "values": ["VALIDATE", "REPORT", "RULES", "SKILL", "CHECK", "EXPLORE", "INIT", "STUDIO"]
+    },
+    {"kind": "opaque", "name": "CoreError", "binding": "archkeel.exchange.core_json:CoreError"},
+    {"kind": "opaque", "name": "CoreFrame", "binding": "archkeel.exchange.core_frame:CoreFrame"},
+    {"kind": "opaque", "name": "CoreRefused", "binding": "archkeel.exchange.core_json:CoreRefused"},
+    {"kind": "opaque", "name": "EditInput", "binding": "archkeel.exchange.core_edit_schema:EditInput"},
+    {"kind": "alias", "name": "FingerprintResult", "binding": "archkeel.exchange.core_explorer_identity:FingerprintResult"},
+    {"kind": "opaque", "name": "Gap", "binding": "archkeel.exchange.core_json:Gap"},
+    {
+      "kind": "enumeration",
+      "name": "GapKind",
+      "binding": "archkeel.exchange.gap_kind:GapKind",
+      "values": [
+        "PRODUCER_NOT_VERIFIED",
+        "IMPLICIT_TEST_EXCLUSION",
+        "REPLY_REFUSED",
+        "REPLY_ABSENT",
+        "MISSING_SOURCE",
+        "RULE_KIND_NOT_PORTED",
+        "BASE",
+        "TREE_SCOPE",
+        "SCOPE_PROOF",
+        "CONTRACT_REFUSED",
+        "SECTION",
+        "REPORT",
+        "OTHER",
+        "PYTHON_INCOMPLETE",
+        "REPLIES",
+        "EXTERNAL_COLLECTOR",
+        "NO_DECIDED_RULE",
+        "COLLECT",
+        "REQUEST_DIFFERS",
+        "PARSE_WORK_LIMIT",
+        "REFERENCE_PROVENANCE",
+        "REFERENCE_NAMESPACE",
+        "REFERENCE_PUBLIC_OWNER",
+        "REFERENCE_PUBLIC_UNDERSCORE",
+        "REFERENCE_DIRECTORY_UNSCANNED",
+        "CLOSED_WORLD_OBSERVED_FORBIDDEN",
+        "CLOSED_WORLD_DUPLICATE",
+        "DECISION_CONFLICT",
+        "RATIONALE_PLACEHOLDER",
+        "RATIONALE_REPEATED",
+        "RESPONSIBILITY_MISSING",
+        "API_SURFACE_MISSING",
+        "SIGNATURE_UNMEASURED",
+        "INTERFACE_UNDECLARED",
+        "INTERFACE_USAGE_UNKNOWN",
+        "INTERFACE_PLANNED_BUILT",
+        "LIFECYCLE_PLANNED_BUILT",
+        "LIFECYCLE_PLANNED_REFERENCED",
+        "BOUNDARY_TYPE_POSITION",
+        "BOUNDARY_TYPE_ALLOWANCE_STALE",
+        "UNUSED_ALLOWANCE",
+        "UNUSED_PUBLIC_UNDECIDED",
+        "UNUSED_PUBLIC_MISSING_ITEM",
+        "TROJAN_HORSE_REACH_UNMATCHED",
+        "TROJAN_HORSE_REACH_AMBIGUOUS",
+        "TROJAN_HORSE_REACH_REPEATED",
+        "TROJAN_HORSE_REACH_INVALID",
+        "TROJAN_HORSE_REACH_INSIDE",
+        "CONTRACT_HYGIENE_NOT_PORTED",
+        "CONTRACT_HYGIENE_NOT_READ",
+        "HYGIENE_NOT_PORTED",
+        "HYGIENE_NOT_READ"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Location",
+      "binding": "archkeel.exchange.core_evidence:Location",
+      "fields": [{"name": "path", "type": "text"}, {"name": "line", "type": "integer"}]
+    },
+    {"kind": "opaque", "name": "NotOnThisLine", "binding": "archkeel.exchange.core_arguments:NotOnThisLine"},
+    {"kind": "opaque", "name": "Options", "binding": "archkeel.exchange.core_arguments:Options"},
+    {
+      "kind": "enumeration",
+      "name": "Outcome",
+      "binding": "archkeel.exchange.core_exit:Outcome",
+      "values": ["VERDICT", "COMMAND_REFUSED", "DELIVERY_FAILED", "COMPLETED"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "OutputMode",
+      "binding": "archkeel.exchange.core_arguments:OutputMode",
+      "values": ["JSON", "TEXT", "SUMMARY"]
+    },
+    {"kind": "opaque", "name": "ProjectRoot", "binding": "archkeel.exchange.core_binding:ProjectRoot"},
+    {
+      "kind": "enumeration",
+      "name": "RefusalKind",
+      "binding": "archkeel.exchange.core_frame:RefusalKind",
+      "values": [
+        "CORE_ERROR",
+        "COLLECTION_REFUSED",
+        "REQUEST_MISMATCH",
+        "INVALID_INPUT",
+        "NOT_ON_THIS_LINE",
+        "CORE_BINARY_NOT_FOUND",
+        "IO_ERROR",
+        "INTERNAL_ERROR",
+        "PARSE_WORK_LIMIT"
+      ]
+    },
+    {"kind": "opaque", "name": "RequestMismatch", "binding": "archkeel.exchange.core_json:RequestMismatch"},
+    {"kind": "opaque", "name": "RevisionUnavailable", "binding": "archkeel.exchange.core_contract:RevisionUnavailable"},
+    {
+      "kind": "enumeration",
+      "name": "RootMode",
+      "binding": "archkeel.exchange.core_binding:RootMode",
+      "values": ["EXPLICIT", "CONFIG", "WORK_TREE", "CURRENT"]
+    },
+    {"kind": "alias", "name": "Stamp", "binding": "archkeel.exchange.core_explorer_identity:Stamp"},
+    {
+      "kind": "enumeration",
+      "name": "Status",
+      "binding": "archkeel.exchange.core_frame:Status",
+      "values": ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"]
+    },
+    {
+      "kind": "record",
+      "name": "TargetEvidence",
+      "binding": "archkeel.exchange.core_topology:TargetEvidence",
+      "fields": [
+        {"name": "id", "type": "text"},
+        {"name": "part", "type": {"optional": "text"}},
+        {"name": "location", "type": {"optional": "Location"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "TargetHold",
+      "binding": "archkeel.exchange.core_topology:TargetHold",
+      "fields": [
+        {"name": "fact_id", "type": "text"},
+        {"name": "source", "type": "text"},
+        {"name": "part", "type": {"optional": "text"}},
+        {"name": "evidence", "type": {"list": "TargetEvidence"}},
+        {"name": "evidence_total", "type": "integer"},
+        {"name": "evidence_truncated", "type": "bool"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "TargetHolds",
+      "binding": "archkeel.exchange.core_topology:TargetHolds",
+      "fields": [
+        {"name": "items", "type": {"list": "TargetHold"}},
+        {"name": "total", "type": "integer"},
+        {"name": "truncated", "type": "bool"}
+      ]
+    },
+    {"kind": "opaque", "name": "Topology", "binding": "archkeel.exchange.core_topology:Topology"}
+  ],
+  "constants": [
+    {"name": "AUTHORIZATION", "type": "text", "binding": "archkeel.exchange.core_contract:AUTHORIZATION"},
+    {"name": "CARGO_LOCK", "type": "text", "binding": "archkeel.exchange.core_explorer_identity:CARGO_LOCK"},
+    {"name": "CARGO_MANIFEST", "type": "text", "binding": "archkeel.exchange.core_explorer_identity:CARGO_MANIFEST"},
+    {"name": "CONNECTORS", "type": "text", "binding": "archkeel.exchange.core_explorer_identity:CONNECTORS"},
+    {"name": "CONTRACT_FILE", "type": "text", "binding": "archkeel.exchange.core_binding:CONTRACT_FILE"},
+    {"name": "INITIAL_REVISION", "type": "text", "binding": "archkeel.exchange.core_contract:INITIAL_REVISION"},
+    {"name": "MAX_EDIT_BYTES", "type": "integer", "binding": "archkeel.exchange.core_contract:MAX_EDIT_BYTES"},
+    {"name": "OUTCOME_TABLE", "type": "text", "binding": "archkeel.exchange.core_contract:OUTCOME_TABLE"},
+    {"name": "SCAN_PROTOCOL", "type": "text", "binding": "archkeel.exchange.native_scan:SCAN_PROTOCOL"}
+  ],
+  "requires": [
+    {
+      "component": "native-core",
+      "rationale": "Cross-process JSON-over-stdio protocol boundary (archkeel-core-scan-2): the Python shell launches archkeel-core via subprocess for scans, contract reads, contract edits, and rule catalog queries; never a static source import.",
+      "decided_by": "agent",
+      "through": ["core-protocol.scan", "core-protocol.contract", "core-protocol.contract_edit", "core-protocol.rules"]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Check the identity of the pinned snapshot; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["snapshots.open_snapshot", "snapshots.read_snapshot_context"],
+      "types": ["SnapshotIdentity"]
+    }
+  ]
+}

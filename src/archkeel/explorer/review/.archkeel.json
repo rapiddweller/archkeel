@@ -1,0 +1,119 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-review",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Compare declared boundaries with snapshot evidence.",
+    "For each in-scope declared interface operation, expose its existing snapshot definition evidence through the relationship_review query. Reuse the one full binding, unique definition, provider and observed FILE identity check; return the matching definition ID when established. Use only snapshot contract declarations, or live documents when their complete Core architecture revision exactly matches the evaluated revision and the read has no issues. An import, unresolved reexport, wrong provider, absent binding, duplicate definition or missing identity cannot establish a match. Missing or incomplete evidence is unknown, not proof of absence. Keep definition evidence separate from source location: publish a source reference only when the definition publishes one, and use the existing digest-checked source query to open it. A missing source reference does not erase the definition evidence. Do not infer a runtime implementation, coverage or an Eval verdict. Preserve bounded scope and incomplete-result notices.",
+    "Allow an exact provider and declared interface operation selector on relationship_review so bounded results can be completed without guessing; return the same snapshot definition evidence and preserve existing access pagination."
+  ],
+  "forbidden_responsibilities": [
+    "Infer a runtime implementation or authorize a grant.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "reviews",
+  "provides": [
+    {
+      "id": "reviews",
+      "operations": [
+        {"name": "read_engineering_review", "binding": "archkeel.explorer.review.engineering:read_engineering_review"},
+        {"name": "relationship_review", "binding": "archkeel.explorer.review.relationships:relationship_review"}
+      ]
+    }
+  ],
+  "types": [
+    {"kind": "opaque", "name": "EngineeringPages", "binding": "archkeel.explorer.review.engineering:EngineeringPages"},
+    {
+      "kind": "enumeration",
+      "name": "EngineeringView",
+      "binding": "archkeel.explorer.review.engineering:EngineeringView",
+      "values": ["CATALOG", "CONTRACT", "FINDINGS", "COUPLING", "SURFACE", "DEPENDENCIES"]
+    }
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Read live declarations only for an exact matching revision; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["contract.read_tree", "process.locate_core"],
+      "types": ["CoreError"]
+    },
+    {
+      "component": "shell-map",
+      "rationale": "Compare the declared and observed boundaries of a selected scope; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "boundary.collect_grants",
+        "boundary.collect_planned",
+        "boundary.component_boundary",
+        "boundary.module_hierarchy",
+        "boundary.scope_clauses"
+      ],
+      "types": ["Metric"],
+      "uses": [{"type": "RelationKind", "members": ["IMPORT", "IMPORT_SITE", "REQUIRES"]}, {"type": "StructuralKind", "members": ["SYSTEM"]}],
+      "constants": ["LINE_LIMIT"]
+    },
+    {
+      "component": "shell-records",
+      "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "evidence.component_catalog",
+        "evidence.definition_evidence",
+        "evidence.element_owners",
+        "evidence.indexed_location_reference",
+        "evidence.owned_elements",
+        "evidence.site_locations",
+        "index.declared_docs",
+        "index.has_table",
+        "index.partial_scope",
+        "index.record_key",
+        "index.record_object",
+        "index.row_iter",
+        "index.strings",
+        "selection.bool_arg",
+        "selection.bounded",
+        "selection.cursor_scope",
+        "selection.detail_page",
+        "selection.fit_page",
+        "selection.hide_test_paths",
+        "selection.number_arg",
+        "selection.parse_cursor",
+        "selection.require_component",
+        "selection.require_rule",
+        "selection.text_arg"
+      ],
+      "uses": [
+        {"type": "ArtifactKind", "members": ["DISCOVERY", "TARGET", "VERIFICATION"]},
+        {"type": "Direction", "members": ["BOTH", "INBOUND", "OUTBOUND"]},
+        {"type": "ImportResolution", "members": ["LOCAL"]},
+        {"type": "Row", "members": []}
+      ],
+      "constants": ["ANSWER_BYTES"]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [],
+      "types": ["SnapshotIdentity"]
+    },
+    {
+      "component": "shell-verification",
+      "rationale": "Read published findings and coverage without changing verdicts; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "findings.dict_list",
+        "findings.finding_where",
+        "findings.is_sha256_text",
+        "findings.present_finding",
+        "findings.scoped_gaps",
+        "findings.str_list",
+        "findings.with_source_references",
+        "history.snapshot_freshness"
+      ],
+      "uses": [{"type": "Freshness", "members": ["FRESH", "STALE", "UNKNOWN"]}],
+      "constants": ["COVERED", "UNDECIDED", "WINDOWS_ACCEPTED"]
+    }
+  ]
+}

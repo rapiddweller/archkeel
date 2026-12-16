@@ -1,0 +1,70 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Serve Studio routes on the local HTTP server.",
+    "Studio reads the revision through the contract operation. The HTTP handler runs a rescan with the publisher installed by the snapshot owner."
+  ],
+  "forbidden_responsibilities": [
+    "Implement query semantics or bypass the Contract Writer.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "studio-http",
+      "operations": [
+        {"name": "query", "binding": "archkeel.explorer.http.server:query_response"},
+        {"name": "contract", "binding": "archkeel.explorer.http.server:contract_response"},
+        {"name": "contract_edit", "binding": "archkeel.explorer.http.server:edit_response"},
+        {"name": "rescan", "binding": "archkeel.explorer.http.server:run_rescan"},
+        {"name": "stories", "binding": "archkeel.explorer.http.server:stories_response"},
+        {"name": "story", "binding": "archkeel.explorer.http.server:story_response"}
+      ]
+    },
+    {
+      "id": "studio-server",
+      "operations": [
+        {"name": "claim", "binding": "archkeel.explorer.http.instance:claim"},
+        {"name": "forget", "binding": "archkeel.explorer.http.instance:forget"},
+        {"name": "new_token", "binding": "archkeel.explorer.http.instance:new_token"},
+        {"name": "record", "binding": "archkeel.explorer.http.instance:record"},
+        {"name": "stop_running", "binding": "archkeel.explorer.http.instance:stop_running"},
+        {"name": "open_server", "binding": "archkeel.explorer.http.server:open_server"}
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Read and edit contracts through the one Writer; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["contract.could_not_run", "contract.read_tree", "contract.run_edit"],
+      "types": ["CoreError"],
+      "uses": [{"type": "FingerprintResult", "members": []}],
+      "constants": ["MAX_EDIT_BYTES"]
+    },
+    {
+      "component": "shell-query",
+      "rationale": "Serve pages and progress from the selected generation; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["pages.query", "presence.activity"],
+      "uses": [{"type": "ScanState", "members": ["PENDING"]}],
+      "types": ["SnapshotSession"]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Read the selected run and its publication time; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [],
+      "uses": [{"type": "Run", "members": ["at", "path"]}]
+    },
+    {
+      "component": "shell-stories",
+      "rationale": "Use the checked story operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["stories.create_story", "stories.list_stories", "stories.read_story"]
+    }
+  ]
+}

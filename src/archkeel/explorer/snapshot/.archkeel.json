@@ -1,6 +1,7 @@
 {
   "schema": "archkeel-contract-6",
   "id": "shell-snapshot",
+  "layer": "storage",
   "responsibilities": [
     "Publish, lease and read immutable Explorer snapshots with their identity and coverage.",
     "Own snapshot metadata, the optional system edge table and the existing shared rescan history: keep current and previous leases and release dropped or failed runs. Callers own their projection schema and transport state.",

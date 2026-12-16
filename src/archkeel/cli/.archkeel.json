@@ -1,0 +1,143 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-cli",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Start commands and Studio and deliver their output and exit codes.",
+    "Deliver the result of one command to the person or tool that ran it: read the command line, hand one typed request to the Core, check the answer and print it as text or JSON.",
+    "Use the exit table in exchange.core_exit for verdicts and refusals. Add no judgment."
+  ],
+  "forbidden_responsibilities": [
+    "Implement snapshot queries or the HTTP protocol.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "commands",
+  "provides": [
+    {"id": "command", "operations": [{"name": "main", "binding": "archkeel.cli:main"}]}
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "commands.catalog_output",
+        "commands.command_of",
+        "commands.help_for",
+        "commands.output_mode",
+        "commands.parse",
+        "commands.run",
+        "contract.run_edit",
+        "delivery.call_lines",
+        "delivery.contract_fix",
+        "delivery.envelope",
+        "delivery.exit_for",
+        "delivery.file_limit",
+        "delivery.fix_for",
+        "delivery.gap_action",
+        "delivery.kind_label",
+        "delivery.outcome_of",
+        "delivery.plain",
+        "delivery.read_timings",
+        "delivery.readable",
+        "delivery.unknown_cause",
+        "delivery.word_of",
+        "delivery.write_new",
+        "delivery.write_output",
+        "frame.as_object",
+        "frame.is_problem",
+        "frame.read_details",
+        "process.installed_version",
+        "process.locate_core",
+        "process.tracked_and_unignored",
+        "process.tracked_at",
+        "project.matches_test_path",
+        "project.resolve_root",
+        "project.snapshot_identity",
+        "scan.exchange_scan",
+        "scan.explorer_scan",
+        "scan.use_discovery"
+      ],
+      "types": [
+        "CoreBinaryNotFound",
+        "CoreError",
+        "CoreFrame",
+        "CoreRefused",
+        "Gap",
+        "NotOnThisLine",
+        "Options",
+        "ProjectRoot",
+        "RequestMismatch",
+        "Topology"
+      ],
+      "uses": [
+        {"type": "CoreCommand", "members": ["EXPLORE", "INIT", "RULES", "SKILL", "STUDIO"]},
+        {
+          "type": "GapKind",
+          "members": ["COLLECT", "CONTRACT_REFUSED", "PARSE_WORK_LIMIT", "REPLY_ABSENT", "REPLY_REFUSED", "REPORT", "REQUEST_DIFFERS", "SECTION"]
+        },
+        {"type": "Location", "members": ["path", "line"]},
+        {"type": "Outcome", "members": ["COMMAND_REFUSED", "COMPLETED", "DELIVERY_FAILED", "VERDICT"]},
+        {"type": "OutputMode", "members": ["JSON"]},
+        {
+          "type": "RefusalKind",
+          "members": [
+            "COLLECTION_REFUSED",
+            "CORE_BINARY_NOT_FOUND",
+            "CORE_ERROR",
+            "INTERNAL_ERROR",
+            "INVALID_INPUT",
+            "IO_ERROR",
+            "NOT_ON_THIS_LINE",
+            "PARSE_WORK_LIMIT",
+            "REQUEST_MISMATCH"
+          ]
+        },
+        {"type": "RootMode", "members": ["CONFIG", "CURRENT", "EXPLICIT", "WORK_TREE"]},
+        {"type": "Status", "members": ["PASS"]}
+      ],
+      "constants": ["CONTRACT_FILE"]
+    },
+    {
+      "component": "shell",
+      "rationale": "Start and manage the local Studio server; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "studio-server.claim",
+        "studio-server.forget",
+        "studio-server.new_token",
+        "studio-server.open_server",
+        "studio-server.record",
+        "studio-server.stop_running"
+      ]
+    },
+    {
+      "component": "shell-publish",
+      "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["prepare.prepare_snapshot", "prepare.prepare_target"],
+      "types": ["TargetRefused"]
+    },
+    {
+      "component": "shell-query",
+      "rationale": "Use Discovery queries for initialization and track Studio startup; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["pages.query"],
+      "types": ["SnapshotSession"]
+    },
+    {
+      "component": "shell-records",
+      "rationale": "Read the artifact kind and import resolution for initialization; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["index.import_resolution", "index.read_artifact"],
+      "uses": [{"type": "ArtifactKind", "members": ["TARGET"]}, {"type": "ImportResolution", "members": ["BUILTIN", "EXTERNAL", "LOCAL"]}]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["snapshots.attach_rescan", "snapshots.open_snapshot"],
+      "uses": [{"type": "SnapshotIdentity", "members": ["contract", "revision", "source"]}]
+    }
+  ]
+}

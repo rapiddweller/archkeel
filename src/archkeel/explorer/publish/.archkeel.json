@@ -1,0 +1,94 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-publish",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Publish checked frames and declared targets as Explorer snapshots."
+  ],
+  "forbidden_responsibilities": [
+    "Serve a transport, change a finding or manage the SQLite lease protocol.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "clients",
+  "provides": [
+    {
+      "id": "prepare",
+      "operations": [
+        {"name": "prepare_snapshot", "binding": "archkeel.explorer.publish.prepare:prepare_snapshot"},
+        {"name": "prepare_target", "binding": "archkeel.explorer.publish.prepare:prepare_target"}
+      ]
+    }
+  ],
+  "types": [
+    {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.target:TargetRefused"}
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "contract.contract_version",
+        "delivery.exit_for",
+        "delivery.rule_views",
+        "delivery.verdict_view",
+        "frame.as_count",
+        "frame.as_object",
+        "frame.as_text",
+        "frame.as_text_list",
+        "frame.as_texts",
+        "frame.unique_fields",
+        "process.confirm",
+        "process.exchange",
+        "process.locate_core",
+        "project.fingerprint"
+      ],
+      "types": ["CoreError", "CoreFrame", "ProjectRoot"],
+      "uses": [
+        {"type": "CollectionGap", "members": ["kind", "subjects", "reason", "evidence", "id", "detail", "part"]},
+        {"type": "Location", "members": ["path", "line"]},
+        {"type": "Outcome", "members": ["VERDICT"]},
+        {"type": "Status", "members": ["FAIL", "UNKNOWN"]}
+      ],
+      "constants": ["SCAN_PROTOCOL"]
+    },
+    {
+      "component": "shell-query",
+      "rationale": "Populate a snapshot and report its publication phase; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["publication.populate", "publication.system_map_edges"],
+      "uses": [{"type": "ScanPhase", "members": ["PUBLISH", "SCAN"]}],
+      "types": ["SnapshotSession"]
+    },
+    {
+      "component": "shell-records",
+      "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [],
+      "types": ["ContractRevision"],
+      "uses": [{"type": "Row", "members": []}],
+      "constants": ["ANSWER_BYTES"]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["snapshots.cache_path", "snapshots.publish_snapshot", "snapshots.repository_writer", "snapshots.snapshot_lease"],
+      "types": ["SnapshotIdentity"]
+    },
+    {
+      "component": "shell-verification",
+      "rationale": "Project canonical finding rows from the checked frame; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "findings.canonical_finding_fields",
+        "findings.finding_at",
+        "findings.finding_basis",
+        "findings.finding_components",
+        "findings.finding_subject",
+        "findings.unknown_rule_row"
+      ],
+      "types": ["Finding", "Unknown", "VerdictRows"]
+    }
+  ]
+}

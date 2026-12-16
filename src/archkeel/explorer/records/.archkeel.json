@@ -1,0 +1,123 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-records",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Read snapshot records and bound result pages."
+  ],
+  "forbidden_responsibilities": [
+    "Dispatch operations, infer missing evidence or decide freshness.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "records",
+  "provides": [
+    {
+      "id": "selection",
+      "operations": [
+        {"name": "bool_arg", "binding": "archkeel.explorer.records.filters:bool_arg"},
+        {"name": "hide_test_paths", "binding": "archkeel.explorer.records.filters:hide_test_paths"},
+        {"name": "number_arg", "binding": "archkeel.explorer.records.filters:number_arg"},
+        {"name": "require_component", "binding": "archkeel.explorer.records.filters:require_component"},
+        {"name": "require_rule", "binding": "archkeel.explorer.records.filters:require_rule"},
+        {"name": "require_window_cursor", "binding": "archkeel.explorer.records.filters:require_window_cursor"},
+        {"name": "text_arg", "binding": "archkeel.explorer.records.filters:text_arg"},
+        {"name": "bounded", "binding": "archkeel.explorer.records.pages:bounded"},
+        {"name": "cursor_scope", "binding": "archkeel.explorer.records.pages:cursor_scope"},
+        {"name": "detail_page", "binding": "archkeel.explorer.records.pages:detail_page"},
+        {"name": "fit_page", "binding": "archkeel.explorer.records.pages:fit_page"},
+        {"name": "parse_cursor", "binding": "archkeel.explorer.records.pages:parse_cursor"}
+      ]
+    },
+    {
+      "id": "evidence",
+      "operations": [
+        {"name": "definition_evidence", "binding": "archkeel.explorer.records.definitions:definition_evidence"},
+        {"name": "indexed_location_reference", "binding": "archkeel.explorer.records.locations:indexed_location_reference"},
+        {"name": "location_reference", "binding": "archkeel.explorer.records.locations:location_reference"},
+        {"name": "relation_evidence", "binding": "archkeel.explorer.records.locations:relation_evidence"},
+        {"name": "source_excerpt", "binding": "archkeel.explorer.records.locations:source_excerpt"},
+        {"name": "source_path", "binding": "archkeel.explorer.records.locations:source_path"},
+        {"name": "origin_locations", "binding": "archkeel.explorer.records.origin:origin_locations"},
+        {"name": "component_catalog", "binding": "archkeel.explorer.records.ownership:component_catalog"},
+        {"name": "element_owners", "binding": "archkeel.explorer.records.ownership:element_owners"},
+        {"name": "owned_elements", "binding": "archkeel.explorer.records.ownership:owned_elements"},
+        {"name": "site_locations", "binding": "archkeel.explorer.records.rows:site_locations"}
+      ]
+    },
+    {
+      "id": "index",
+      "operations": [
+        {"name": "call_records", "binding": "archkeel.explorer.records.rows:call_records"},
+        {"name": "containing_module", "binding": "archkeel.explorer.records.rows:containing_module"},
+        {"name": "declared_docs", "binding": "archkeel.explorer.records.rows:declared_docs"},
+        {"name": "endpoint", "binding": "archkeel.explorer.records.rows:endpoint"},
+        {"name": "frame_summary", "binding": "archkeel.explorer.records.rows:frame_summary"},
+        {"name": "has_table", "binding": "archkeel.explorer.records.rows:has_table"},
+        {"name": "import_records", "binding": "archkeel.explorer.records.rows:import_records"},
+        {"name": "import_resolution", "binding": "archkeel.explorer.records.rows:import_resolution"},
+        {"name": "row_iter", "binding": "archkeel.explorer.records.rows:row_iter"},
+        {"name": "module_endpoint", "binding": "archkeel.explorer.records.rows:module_endpoint"},
+        {"name": "partial_scope", "binding": "archkeel.explorer.records.rows:partial_scope"},
+        {"name": "read_artifact", "binding": "archkeel.explorer.records.rows:read_artifact"},
+        {"name": "record_key", "binding": "archkeel.explorer.records.rows:record_key"},
+        {"name": "record_object", "binding": "archkeel.explorer.records.rows:record_object"},
+        {"name": "snapshot_identity", "binding": "archkeel.explorer.records.rows:snapshot_identity"},
+        {"name": "source_call_records", "binding": "archkeel.explorer.records.rows:source_call_records"},
+        {"name": "store_coverage", "binding": "archkeel.explorer.records.rows:store_coverage"},
+        {"name": "store_target_metadata", "binding": "archkeel.explorer.records.rows:store_target_metadata"},
+        {"name": "story_step", "binding": "archkeel.explorer.records.rows:story_step"},
+        {"name": "strings", "binding": "archkeel.explorer.records.rows:strings"},
+        {"name": "target_overview", "binding": "archkeel.explorer.records.rows:target_overview"},
+        {"name": "unmeasured_nodes", "binding": "archkeel.explorer.records.rows:unmeasured_nodes"}
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "ArtifactKind",
+      "binding": "archkeel.explorer.records.rows:ArtifactKind",
+      "values": ["VERIFICATION", "DISCOVERY", "TARGET"]
+    },
+    {"kind": "opaque", "name": "ContractRevision", "binding": "archkeel.explorer.records.rows:ContractRevision"},
+    {
+      "kind": "enumeration",
+      "name": "Direction",
+      "binding": "archkeel.explorer.records.locations:Direction",
+      "values": ["BOTH", "INBOUND", "OUTBOUND"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "FindingFilter",
+      "binding": "archkeel.explorer.records.filters:FindingFilter",
+      "values": ["MATCH", "GROUP_BY", "BINDING"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "FindingGroup",
+      "binding": "archkeel.explorer.records.filters:FindingGroup",
+      "values": ["PAIR_CAUSE", "PAIR_BINDING"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "ImportResolution",
+      "binding": "archkeel.explorer.records.rows:ImportResolution",
+      "values": ["EXTERNAL", "BUILTIN", "UNRESOLVED", "UNKNOWN", "LOCAL"]
+    },
+    {"kind": "alias", "name": "Row", "binding": "archkeel.explorer.records.locations:Row"}
+  ],
+  "constants": [
+    {"name": "ANSWER_BYTES", "type": "integer", "binding": "archkeel.explorer.records.pages:ANSWER_BYTES"},
+    {"name": "COMPLETE", "type": "text", "binding": "archkeel.explorer.records.rows:COMPLETE"},
+    {"name": "OPEN_MODULE", "type": "text", "binding": "archkeel.explorer.records.rows:OPEN_MODULE"},
+    {"name": "OVERSIZED", "type": "text", "binding": "archkeel.explorer.records.pages:OVERSIZED"}
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Apply the same Discovery test path policy as project setup; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["project.discovery_test_path"]
+    }
+  ]
+}
