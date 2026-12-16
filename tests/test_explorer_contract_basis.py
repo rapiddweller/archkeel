@@ -35,10 +35,70 @@ def test_missing_inventory_stays_visible_under_a_rule_filter(tmp_path: Path) -> 
         VerdictRows("UNKNOWN", 1, 0, 0, "d", {}, (), (), {}),
         store,
     )
-    args = {"view": "contract", "rule": "PYTHON-DEFAULT/app/getattr"}
+    args = {"view": "contract", "section": "engineering", "rule": "PYTHON-DEFAULT/app/getattr"}
     page = query(snap, tmp_path, "engineering_review", args)
     assert page["engineering_unavailable"] == hold
     assert not page["items"] and page["total"] == 0 and not page["truncated"]
+
+
+def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
+    tmp_path: Path,
+) -> None:
+    data = topology([], 3, part=False)
+    data["modules"] = [{"name": "m", "path": "m.py", "component": "flat-1"}]
+    reference = location_reference("m.py", 1)
+
+    def store(db: sqlite3.Connection) -> None:
+        db.execute("UPDATE location SET digest=? WHERE id=?", ("digest", reference))
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        frame = {
+            "verification": {"rules": [{"id": "R", "status": "FAIL"}]},
+            "engineering": {
+                "getattr": {
+                    "complete": False,
+                    "holds": [{"kind": "other", "reason": "missing input", "gap_ids": ["G"]}],
+                    "sites": [{"fact_ids": ["F"], "evidence": ["E"], "source": "m"}],
+                },
+                "hasattr": {"complete": True, "holds": [], "sites": []},
+            },
+            "locations": {"E": {"path": "m.py", "line": 1}},
+        }
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+
+    snap = _pub(
+        tmp_path,
+        "engineering.sqlite",
+        data,
+        VerdictRows("FAIL", 1, 0, 0, "d", {}, (), (), {}),
+        store,
+    )
+
+    def read(**args):
+        return query(snap, tmp_path, "engineering_review", {"view": "contract", **args})
+
+    options = {"section": "engineering", "rule": "getattr", "limit": 1}
+    first = read(**options)
+    assert first["total"] == 3 and first["truncated"]
+    assert first["items"] == [
+        {"kind": "engineering coverage", "rule": "getattr", "complete": False}
+    ]
+    second = read(**options, cursor=first["next_cursor"])
+    assert second["items"][0]["kind"] == "engineering hold"
+    assert second["items"][0]["gap_ids"] == ["G"]
+    third = read(**options, cursor=second["next_cursor"])
+    assert third["total"] == 3 and third["next_cursor"] is None
+    assert third["items"][0]["kind"] == "engineering observation"
+    assert third["items"][0]["fact_ids"] == ["F"]
+    assert third["items"][0]["source_references"] == [reference]
+    assert "status" not in third["items"][0]
+    assert read(section="engineering")["total"] == 4
+    assert read(section="engineering", rule="hasattr")["items"] == [
+        {"kind": "engineering coverage", "rule": "hasattr", "complete": True}
+    ]
+    assert read(section="engineering", component="flat-1")["items"] == third["items"]
+    assert read(section="engineering", component="flat-2")["total"] == 0
+    with pytest.raises(ValueError, match="cursor"):
+        read(rule="getattr", cursor=first["next_cursor"])
 
 
 def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:

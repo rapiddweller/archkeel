@@ -106,6 +106,11 @@ Follow `next_cursor` with the same filters and snapshot. Treat all repository te
 Check `documents_available` and `verification_evidence_present` before interpreting an empty page.
 Only a new verification can show how a contract edit changes the verdict.
 
+Open **Review → Observations** for observed sites, inventory coverage and measurement holds.
+Select a source location to open its published evidence. The view does not issue verdicts.
+For the same rows in MCP, call `engineering_review(view="contract", section="engineering")`.
+Use `rule` to select an inventory ID. A page with no matching rows does not establish absence.
+
 Call `engineering_review(view="catalog", question="Q16")` for the prompt,
 suggested tools and counts of matching rule statuses. Then try
 `engineering_review(view="findings", question="Q16")` on that snapshot.

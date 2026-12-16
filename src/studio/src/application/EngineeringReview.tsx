@@ -10,8 +10,15 @@ import { reviewSelection, relatedRules } from "./review-questions.js";
 import { GroupedFindings } from "./GroupedFindings.js";
 import "./engineering-review.css";
 
-const tabs = ["Hotspots", "Questions", "Dependencies", "Contract"] as const;
+const tabs = ["Hotspots", "Questions", "Dependencies", "Contract", "Observations"] as const;
 type Tab = typeof tabs[number];
+
+const basisLabels = new Map([
+  ["rule", "Binding rule decision"],
+  ["engineering hold", "Measurement hold"],
+  ["engineering coverage", "Inventory coverage"],
+  ["engineering observation", "Engineering observation"],
+]);
 
 interface ReviewProps {
   workspace: Workspace;
@@ -65,6 +72,7 @@ export function EngineeringReview(props: ReviewProps) {
             onActivateFinding={input => { close(); onInspect(input); }} />
         </section>}
         {tab === "Contract" && <ContractBasis snapshot={snapshot} />}
+        {tab === "Observations" && <ContractBasis snapshot={snapshot} section="engineering" />}
         {tab === "Dependencies" && <DependencyMatrix workspace={workspace}
           inspectModule={id => props.inspectModule(id, close)}
           onInterfaces={provider => { close(); props.onInterfaces(provider); }}
@@ -78,40 +86,54 @@ export function EngineeringReview(props: ReviewProps) {
   </>;
 }
 
-function ContractBasis({ snapshot, rule }: { snapshot: string; rule?: string }) {
+function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: string; section?: "engineering" }) {
   type Filter = { rule?: string; component?: string; declaration?: string; cursor?: string };
+  const engineering = section === "engineering";
   const [history, setHistory] = useState<Filter[]>([{ rule }]);
   const filter = history[history.length - 1];
-  const [page, setPage] = useState<Awaited<ReturnType<typeof fetchBasis>> | string>();
+  const [result, setResult] = useState<{ filter: Filter; page: Awaited<ReturnType<typeof fetchBasis>> | string }>();
+  const page = result?.filter === filter ? result.page : undefined;
   useEffect(() => {
-    let active = true;
-    setPage(undefined);
-    void fetchBasis({ snapshot, ...filter }).then(
-      value => { if (active) setPage(value); },
-      error => { if (active) setPage(error instanceof Error ? error.message : "Contract unavailable."); },
+    const request = new AbortController();
+    void fetchBasis({ snapshot, section, ...filter }, request.signal).then(
+      page => { if (!request.signal.aborted) setResult({ filter, page }); },
+      error => { if (!request.signal.aborted) {
+        setResult({ filter, page: error instanceof Error ? error.message : "Evidence unavailable." });
+      } },
     );
-    return () => { active = false; };
-  }, [snapshot, filter]);
+    return () => request.abort();
+  }, [snapshot, section, filter]);
   function follow(next: Filter) { setHistory(old => [...old, next]); }
-  return <section className="contract-basis" aria-label="Contract evidence">
+  return <section className="contract-basis" aria-label={engineering ? "Engineering observations" : "Contract evidence"}>
     <form className="review-filters" key={history.length} onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
-      follow({ rule: String(fields.get("rule")).trim(), component: String(fields.get("component")).trim(),
-        declaration: String(fields.get("declaration")).trim() });
+      follow({ rule: String(fields.get("rule") ?? "").trim(), component: String(fields.get("component") ?? "").trim(),
+        declaration: String(fields.get("declaration") ?? "").trim() });
     }}>
       <button type="button" disabled={history.length === 1} onClick={() => setHistory(old => old.slice(0, -1))}>Back</button>
-      {(["rule", "declaration", "component"] as const).map(key =>
-        <input key={key} name={key} aria-label={`${key} ID`} placeholder={`${key} ID`} defaultValue={filter?.[key]} />)}
+      {(engineering ? ["rule", "component"] as const : ["rule", "declaration", "component"] as const).map(key => {
+        const label = engineering && key === "rule" ? "Inventory ID" : `${key} ID`;
+        return <input key={key} name={key} aria-label={label} placeholder={label} defaultValue={filter[key]} />;
+      })}
       <button>Find links</button>
-      <CopyMcp name="engineering_review" args={{ snapshot, view: "contract", ...filter }} />
+      <CopyMcp name="engineering_review" args={{ snapshot, view: "contract", section, ...filter }} />
     </form>
-    {!page ? <p role="status">Loading contract evidence…</p> : typeof page === "string" ? <p role="alert">{page}</p> : <>
-      <p>{page.total} published links · {page.freshness}
-        {!page.documents && " · Matching contract documents unavailable"}
-        {!page.verified && " · No verification evidence"}. Missing links do not prove independence.</p>
+    {!page ? <p role="status">Loading evidence…</p> : typeof page === "string" ? <p role="alert">{page}</p> : <>
+      {engineering
+        ? <p>These observations do not make contract decisions. Missing evidence does not establish absence.</p>
+        : <p>Binding rule decisions apply to the selected snapshot. Missing links do not prove independence.</p>}
+      <p role="status">{page.total > 0
+        ? `Showing ${page.items.length} of ${page.total} published rows`
+        : "No published rows for this selection"} · {page.freshness}
+        {!engineering && !page.documents && " · Matching contract documents unavailable"}
+        {!page.verified && " · No verification evidence"}</p>
+      {page.engineeringUnavailable && <p>
+        <strong>Engineering measurement unavailable:</strong> {page.engineeringUnavailable.reason}
+        {page.engineeringUnavailable.gap_ids.length > 0 && <> · Related gaps: {page.engineeringUnavailable.gap_ids.join(", ")}</>}
+      </p>}
       <ol>{page.items.map((row, i) => <li key={i}>
-        <strong>{row.kind}</strong> {row.status}
+        <strong>{basisLabels.get(row.kind) ?? row.kind}</strong> {row.status}
         {row.rule && <button onClick={() => follow({ rule: row.rule ?? undefined })}>{row.rule}</button>}
         {row.declaration && <button onClick={() => follow({ declaration: row.declaration ?? undefined })}>{row.declaration}</button>}
         {row.component && <button onClick={() => follow({ component: row.component ?? undefined })}>{row.component}</button>}
@@ -122,8 +144,17 @@ function ContractBasis({ snapshot, rule }: { snapshot: string; rule?: string }) 
         {row.accepted !== undefined && <> · {row.accepted} accepted, {row.expected} expected</>}
         {row.gap && <> · gap <code>{row.gap}</code></>}
         {row.path && <> · <code>{row.path}{row.line && `:${row.line}`}</code></>}
+        {row.complete !== undefined && <> · <strong>{row.complete ? "Measurement complete" : "Measurement incomplete"}</strong></>}
+        {row.source && <> · <code>{row.source}</code></>}
+        {row.gap_ids?.length ? <p>Related gaps: {row.gap_ids.join(", ")}</p> : null}
+        {(row.fact_ids?.length || row.evidence?.length) ? <details>
+          <summary>Evidence IDs</summary>
+          {row.fact_ids?.length ? <p>Facts: {row.fact_ids.join(", ")}</p> : null}
+          {row.evidence?.length ? <p>Source evidence: {row.evidence.join(", ")}</p> : null}
+        </details> : null}
         {row.reason && <p>{row.reason}</p>}
         {row.kind === "hold" && row.gap && <p>{row.gap_reason ?? "Gap details unavailable in this snapshot."}</p>}
+        {row.kind === "engineering observation" && !row.locations?.length && <p>No source location is published.</p>}
         {row.locations?.map((site, index) => <Source key={index} pageAction={sourceAction}
           snapshot={snapshot} reference={row.source_references?.[index]} path={site.path} line={site.line}
           label={`${site.path}:${site.line}`} />)}

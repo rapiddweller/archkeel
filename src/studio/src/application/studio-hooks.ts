@@ -5,7 +5,7 @@ import type { VerdictWord } from "../model/verification-model.js";
 import type { Workspace } from "../workspace/contracts.js";
 import { NewComponent, PendingComponents } from "./ContractEditor.js";
 import type { ContractDraft } from "./useContractDraft.js";
-import { offeredSelectors } from "../model/contract-edit-model.js";
+import { describeGrantPermissions, offeredSelectors } from "../model/contract-edit-model.js";
 
 export function useDesignAuthoring(
   contractDraft: ContractDraft,
@@ -31,7 +31,9 @@ export function useDesignAuthoring(
         const doc = documents.find(candidate => candidate.id === consumerContractId);
         const found = doc?.requires?.find(entry => entry.component === providerContractId);
         if (!found) return null;
-        return { through: found.through ?? [], rationale: found.rationale ?? "", planned: found.lifecycle === "planned" };
+        const { types, uses } = found;
+        return { through: found.through ?? [], rationale: found.rationale ?? "", planned: found.lifecycle === "planned",
+          otherPermissions: types?.length || uses?.length ? describeGrantPermissions({ types, uses }) : undefined };
       },
       pendingComponents: createElement(PendingComponents, { edits: contractDraft.draft, showChanges }),
       renderComponentForm(parentId, close) {

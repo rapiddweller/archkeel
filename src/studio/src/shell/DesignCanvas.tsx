@@ -9,6 +9,7 @@ interface ExistingGrantInfo {
   readonly through: readonly string[];
   readonly rationale: string;
   readonly planned?: boolean;
+  readonly otherPermissions?: string;
 }
 
 export interface DesignAuthoringProps {
@@ -53,8 +54,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
   const [connectTarget, setConnectTarget] = useState<StudioItem | null>(null);
   const [selectedOps, setSelectedOps] = useState<readonly string[]>([]);
   const [grantRationale, setGrantRationale] = useState("");
-  const [grantExists, setGrantExists] = useState(false);
-  const [grantPlanned, setGrantPlanned] = useState(false);
+  const [currentGrant, setCurrentGrant] = useState<ExistingGrantInfo | null>(null);
 
   const canAuthor = authoring?.available === true;
 
@@ -63,8 +63,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
     setConnectTarget(null);
     setSelectedOps([]);
     setGrantRationale("");
-    setGrantExists(false);
-    setGrantPlanned(false);
+    setCurrentGrant(null);
     setTool("select");
   }
 
@@ -96,8 +95,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
       setConnectTarget(item);
       setSelectedOps(existing ? [...existing.through] : []);
       setGrantRationale(existing?.rationale ?? "");
-      setGrantExists(existing !== null);
-      setGrantPlanned(existing?.planned === true);
+      setCurrentGrant(existing);
     },
   } : board;
 
@@ -156,12 +154,13 @@ export function DesignCanvas({ board, dropped, authoring }: {
           providerId: contractIdOf(connectTarget),
           through: selectedOps,
           rationale: grantRationale.trim(),
-          existing: grantExists,
+           existing: currentGrant !== null,
         });
         cancelConnect();
       }}>
-      <h3>{grantExists ? "Update grant" : "Add grant"}: {connectSource.display_name ?? connectSource.name} → {connectTarget.display_name ?? connectTarget.name}</h3>
-      {grantPlanned ? <p>This grant is planned and is not active.</p> : null}
+      <h3>{currentGrant ? "Update grant" : "Add grant"}: {connectSource.display_name ?? connectSource.name} → {connectTarget.display_name ?? connectTarget.name}</h3>
+      {currentGrant?.planned ? <p>This grant is planned and is not active.</p> : null}
+      {currentGrant?.otherPermissions && <p>{currentGrant.otherPermissions}</p>}
       <fieldset className="studio-author-ops">
         <legend>Provider interfaces and operations</legend>
         <p>Whole interfaces include future active operations.</p>
@@ -184,7 +183,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
           onChange={event => setGrantRationale(event.currentTarget.value)} required />
       </label>
       <div className="studio-author-actions">
-        <button type="submit" id="design-connect-submit">{grantExists ? "Stage grant update" : "Stage grant"}</button>
+        <button type="submit" id="design-connect-submit">{currentGrant ? "Stage grant update" : "Stage grant"}</button>
         <button type="button" onClick={cancelConnect}>Cancel</button>
       </div>
     </form> : null}

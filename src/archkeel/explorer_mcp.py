@@ -12,7 +12,7 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 from .cli.core_binary import installed_version, locate_core
 from .cli.core_binding import ProjectRoot
@@ -150,11 +150,13 @@ def _verdict_tools(
         cursor: str = "",
         limit: int = 8,
         hide_tests: bool = False,
+        section: Literal["", "engineering"] = "",
     ) -> Row:
         """Find prompts and tools via view=catalog with principle=SPOT or question=Q11.
         In Discovery use view=coupling for imports and children for observed declarations.
         Surface and dependencies need components. Filter view=findings by question or rule.
         Use view=contract with rule, declaration or component to follow published evidence.
+        Select section=engineering to read only observations, coverage and holds.
         Finding links cite the published contract reference, not proof that the declaration exists.
         verified identifies the scan type. Read check_status_counts even for zero files.
         Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25."""
@@ -167,6 +169,7 @@ def _verdict_tools(
             principle=principle,
             rule=rule,
             declaration=declaration,
+            section=section,
             hide_tests=hide_tests,
             cursor=cursor,
             limit=limit,

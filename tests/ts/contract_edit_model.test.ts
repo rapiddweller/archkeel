@@ -101,10 +101,13 @@ test("the editor stages exact identities and edits only explicit alias uses", ()
   assert.deepEqual(alias, { kind: "alias", name: "Element", binding: "pkg.xml:Element" });
   assert.deepEqual(external, { kind: "external", name: "Random", reference: "random:Random" });
   assert.match(describeEdit({ op: "add_type", component: "app", data_type: external }), /random:Random/);
-  const previous = { component: "api", rationale: "Use XML.", through: [], constants: ["VERSION"] };
+  const previous = { component: "api", rationale: "Use XML.", through: [], constants: ["VERSION"], types: ["Token"] };
   const use = { type: "Document", members: ["read"] };
   const changed = setAliasBindings({ ...previous, uses: [use] }, ["Element", "Other"], ["Element"]);
   assert.deepEqual(changed.uses, [use, { type: "Element", members: [] }]);
   assert.deepEqual(setAliasBindings(changed, ["Element"], []), { ...previous, uses: [use] });
   assert.deepEqual(setAliasBindings({ ...previous, uses: [{ type: "Element", members: [] }] }, ["Element"], []), previous);
+  const summary = describeEdit({ op: "set_grant", component: "app", grant: changed });
+  assert.match(summary, /transport only \(no field rights\): Token/);
+  assert.match(summary, /explicit uses: Document \(read\), Element/);
 });

@@ -34,6 +34,7 @@ type GrantPermissions = {
   through?: readonly string[];
   constants?: readonly string[];
   lifecycle?: "planned";
+  types?: readonly string[];
   uses?: readonly MemberUse[];
 };
 export interface GrantInput extends GrantPermissions { component: string; rationale: string; through: readonly string[] }
@@ -104,8 +105,10 @@ export function setAliasBindings(grant: GrantInput, offered: readonly string[], 
 export function describeGrantPermissions(grant: GrantPermissions): string {
   const operations = grant.through?.join(", ");
   const constants = grant.constants?.join(", ");
+  const types = grant.types?.join(", ");
   const uses = grant.uses?.map(entry => entry.members.length ? `${entry.type} (${entry.members.join(", ")})` : entry.type).join(", ");
-  return [operations, constants && `constants ${constants}`, uses && `types ${uses}`].filter(Boolean).join(" and ") || "no operations listed";
+  return [operations, constants && `constants ${constants}`, types && `transport only (no field rights): ${types}`,
+    uses && `explicit uses: ${uses}`].filter(Boolean).join(" · ") || "no operations listed";
 }
 
 // One line for the Changes view. It restates the edit, it does not predict the Contract.

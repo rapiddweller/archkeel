@@ -21,33 +21,34 @@ from .explorer_source import Row
 _SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
 
 
-def _links(
-    db: sqlite3.Connection, frame: Row, docs: dict[str, Row], owners: dict[str, str]
+def _engineering_links(
+    frame: Row, locations: Row, owners: dict[str, str], rule: str
 ) -> Iterator[Row]:
-    verification = record_object(frame.get("verification") or {})
-    for verdict in _records(verification.get("rules")):
-        yield {"kind": "rule", "rule": verdict["id"], "status": verdict["status"]}
-    locations = record_object(frame.get("locations") or {})
     for key, raw in record_object(frame.get("engineering") or {}).items():
+        if rule and key != rule:
+            continue
         inventory = record_object(raw)
         basis = {"rule": key, "complete": inventory["complete"]}
         yield {"kind": "engineering coverage", **basis}
         for hold in _records(inventory["holds"]):
             yield {**hold, "kind": "engineering hold", "hold_kind": hold["kind"], **basis}
         for observation in _records(inventory["sites"]):
-            places = [
-                record_object(locations[e])
-                for e in strings(observation, "evidence")
-                if e in locations
-            ]
-            path = text_arg(places[0], "path", "") if places else ""
+            first = next(
+                (locations[e] for e in strings(observation, "evidence") if e in locations), {}
+            )
+            path = text_arg(record_object(first), "path", "")
             yield {
                 **basis,
                 **observation,
                 "kind": "engineering observation",
-                "locations": places,
                 "component": owners.get(path),
             }
+
+
+def _links(
+    db: sqlite3.Connection, frame: Row, docs: dict[str, Row], owners: dict[str, str]
+) -> Iterator[Row]:
+    verification = record_object(frame.get("verification") or {})
     for component, doc in docs.items():
         for group, entries in record_object(doc.get("declarations") or {}).items():
             if not isinstance(entries, list):
@@ -234,6 +235,10 @@ def contract_basis(
     """Return one page of published links. Missing links do not establish independence."""
     if text_arg(args, "question", "") or text_arg(args, "principle", ""):
         raise ValueError("the contract view accepts rule, declaration and component filters")
+    section = text_arg(args, "section", "")
+    if section not in ("", "engineering"):
+        raise ValueError("the contract view accepts only the engineering section filter")
+    engineering_only = section == "engineering"
     rule = text_arg(args, "rule", "")
     declaration = text_arg(args, "declaration", "")
     component = text_arg(args, "component", "")
@@ -248,12 +253,16 @@ def contract_basis(
                'engineering_unavailable',document->'engineering_unavailable',
                'locations',CASE WHEN document->'engineering' IS NOT NULL
                                 THEN document->'locations' END,
-               'window_patterns',document->'window_patterns','rule_holds',document->'rule_holds',
-               'fail_from_declared_reach',document->'fail_from_declared_reach',
-               'rule_windows',document->'rule_windows',
-               'verification',json_object('rules',document->'$.verification.rules',
-               'windows',document->'$.verification.windows','gaps',document->'$.verification.gaps'))
-               FROM frame"""
+                'window_patterns',CASE WHEN :all_links THEN document->'window_patterns' END,
+                'rule_holds',CASE WHEN :all_links THEN document->'rule_holds' END,
+                'fail_from_declared_reach',
+                    CASE WHEN :all_links THEN document->'fail_from_declared_reach' END,
+                'rule_windows',CASE WHEN :all_links THEN document->'rule_windows' END,
+                'verification',CASE WHEN :all_links THEN json_object(
+                    'rules',document->'$.verification.rules','windows',document->'$.verification.windows',
+                    'gaps',document->'$.verification.gaps') END)
+                FROM frame""",
+            {"all_links": not engineering_only},
         ).fetchone()
         if row:
             frame = json.loads(row[0])
@@ -268,21 +277,31 @@ def contract_basis(
         if parent.startswith("component:")
     }
     scope = owned_elements(db, [f"component:{component}"]) if component else set()
-    links = list(_links(db, frame, docs, owners))
-    for grant in collect_grants(db, docs, "", "", "", None, False):
-        links.append(
-            {"kind": "grant", "component": grant["consumer"], "declaration": grant["declaration"]}
-        )
+    locations = record_object(frame.get("locations") or {})
+    verification = record_object(frame.get("verification") or {})
+    links: list[Row] = [
+        {"kind": "rule", "rule": verdict["id"], "status": verdict["status"]}
+        for verdict in _records(verification.get("rules"))
+    ]
+    links.extend(_engineering_links(frame, locations, owners, rule))
     ids: list[str] = []
-    if kind is ArtifactKind.VERIFICATION:
-        ids = _finding_ids(db, rule, declaration, scope)
-        for source, key, check in db.execute(
-            """SELECT DISTINCT source_component,json_extract(body,'$.contract_declaration'),
-                      json_extract(body,'$.rule') FROM access_conformance
-               WHERE json_extract(body,'$.contract_declaration') IS NOT NULL ORDER BY 1,2,3"""
-        ):
-            links.append({"kind": "access", "component": source, "declaration": key, "rule": check})
-    links.extend(_windows(frame, owners))
+    if not engineering_only:
+        links.extend(_links(db, frame, docs, owners))
+        links.extend(
+            {"kind": "grant", "component": grant["consumer"], "declaration": grant["declaration"]}
+            for grant in collect_grants(db, docs, "", "", "", None, False)
+        )
+        if kind is ArtifactKind.VERIFICATION:
+            ids = _finding_ids(db, rule, declaration, scope)
+            for source, key, check in db.execute(
+                """SELECT DISTINCT source_component,json_extract(body,'$.contract_declaration'),
+                          json_extract(body,'$.rule') FROM access_conformance
+                   WHERE json_extract(body,'$.contract_declaration') IS NOT NULL ORDER BY 1,2,3"""
+            ):
+                links.append(
+                    {"kind": "access", "component": source, "declaration": key, "rule": check}
+                )
+        links.extend(_windows(frame, owners))
     patterns = {
         r["declaration"]
         for r in links
@@ -301,7 +320,9 @@ def contract_basis(
             or (not r.get("component") and r.get("declaration") in patterns)
         )
     ]
-    token = cursor_scope(snapshot, "contract", identity, bool(docs), rule, declaration, component)
+    token = cursor_scope(
+        snapshot, "contract", identity, bool(docs), rule, declaration, component, section
+    )
     total = len(items) + len(ids)
     start = parse_cursor(text_arg(args, "cursor", ""), token, total, "contract")
     stop = start + limit
@@ -309,6 +330,9 @@ def contract_basis(
     selected = items[start:stop]
     if page_ids:
         selected = [*selected, *_finding_links(db, page_ids)]
+    for item in selected:
+        if item["kind"] == "engineering observation":
+            item["locations"] = [locations[e] for e in strings(item, "evidence") if e in locations]
     page = [with_source_references(db, item) for item in selected]
 
     def render(size: int) -> Row:

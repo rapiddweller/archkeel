@@ -132,6 +132,78 @@ def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> N
 
 
 @pytest.mark.usefixtures("studio_assets")
+def test_observations_page_without_verdicts_and_open_published_source(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, topology([], 2, part=False), verified=False)
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""{
+              const request = window.fetch;
+              window.observationRequests = [];
+              window.fetch = (input, ...args) => {
+                const {pathname, searchParams} = new URL(input, location.href);
+                const snapshot = searchParams.get('snapshot');
+                if (pathname === '/api/v1/source' && searchParams.get('reference') === 'source:E') {
+                  window.sourceSnapshot = snapshot;
+                  return Promise.resolve(Response.json({
+                    path: 'example.py', line: 1, start: 1, lines: ['getattr(obj, name)']
+                  }));
+                }
+                if (pathname !== '/api/v1/engineering_review'
+                    || searchParams.get('view') !== 'contract') return request(input, ...args);
+                const reply = value => Promise.resolve(Response.json(value));
+                const base = {snapshot, view: 'contract', untrusted: true,
+                  documents_available: true, verification_evidence_present: true,
+                  freshness: 'fresh',
+                  truncated: false, next_cursor: null, total: 1};
+                if (searchParams.get('section') !== 'engineering') return reply({
+                  ...base, items: [{kind: 'rule', rule: 'BINDING', status: 'FAIL'}]
+                });
+                const cursor = searchParams.get('cursor');
+                window.observationRequests.push(cursor);
+                const inventory = {rule: 'getattr', complete: false};
+                if (searchParams.get('rule') === 'unavailable') return reply({
+                  ...base, total: 0, items: [],
+                  engineering_unavailable: {kind: 'reply_refused', reason: 'Missing input.',
+                    gap_ids: []}
+                });
+                if (cursor === 'next') return reply({
+                  ...base, total: 2, items: [{...inventory, kind: 'engineering observation',
+                    locations: [{path: 'example.py', line: 1}], source_references: ['source:E']}]
+                });
+                return reply({
+                  ...base, total: 2, truncated: true, next_cursor: 'next',
+                  items: [{...inventory, kind: 'engineering coverage'}]
+                });
+              };
+            }""",
+        )
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Contract]').click()")
+        review = "document.querySelector('.contract-basis')"
+        page.wait(f"{review}?.innerText.includes('Binding rule decision FAIL')")
+        page.evaluate("document.querySelector('[data-review-tab=Observations]').click()")
+        page.wait(f"{review}?.innerText.includes('Measurement incomplete')")
+        assert page.evaluate("window.observationRequests") == [None]
+        assert "Showing 1 of 2 published rows" in page.evaluate(f"{review}.innerText")
+        assert "FAIL" not in page.evaluate(f"{review}.innerText")
+        page.evaluate(f"{review}.querySelector(':scope > button').click()")
+        source = f"{review}.querySelector('[aria-label=\"Open source at example.py:1\"]')"
+        page.wait(f"{source} !== null")
+        page.evaluate(f"{source}.click()")
+        page.wait(f"{review}.querySelector('.marked')?.textContent.includes('getattr(obj, name)')")
+        assert page.evaluate("window.sourceSnapshot") == snapshot.stem
+        assert page.evaluate("window.observationRequests") == [None, "next"]
+        page.evaluate(f"""{review}.querySelector('[name=rule]').value = 'unavailable';
+            {review}.querySelector('form').requestSubmit();""")
+        page.wait(
+            f"{review}?.innerText.includes('Engineering measurement unavailable: Missing input.')"
+        )
+        assert "No published rows for this selection" in page.evaluate(f"{review}.innerText")
+
+
+@pytest.mark.usefixtures("studio_assets")
 def test_first_verification_error_can_be_retried(broken: Scan) -> None:
     with studio(broken.root, broken.snapshot) as (page, url):
         page.send(

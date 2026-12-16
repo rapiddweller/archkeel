@@ -311,6 +311,8 @@ def read_engineering_review(
     """Return one ordered page. Cursors bind to the scan, unit and active filters."""
     if view is EngineeringView.CONTRACT:
         return contract_basis(db, root, args, snapshot, current, digests, kind)
+    if text_arg(args, "section", ""):
+        raise ValueError("section requires the contract view")
     if text_arg(args, "declaration", ""):
         raise ValueError("declaration requires the contract view")
     if view is EngineeringView.CATALOG:

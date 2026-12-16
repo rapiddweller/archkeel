@@ -55,8 +55,11 @@ async function request(
 
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
 
-export async function fetchBasis(args: { snapshot: string; rule?: string; component?: string; declaration?: string; cursor?: string }) {
-  return decodeBasis(await request("engineering_review", { ...args, view: "contract" }), args.snapshot);
+export async function fetchBasis(args: {
+  snapshot: string; rule?: string; component?: string; declaration?: string; cursor?: string; section?: "engineering";
+}, signal?: AbortSignal) {
+  return decodeBasis(await request("engineering_review", { ...args, view: "contract" }, undefined, signal),
+    args.snapshot, args.section);
 }
 
 export type { AtlasMetric } from "./studio-api-records.js";

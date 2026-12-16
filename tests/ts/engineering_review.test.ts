@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { reviewSelection, relatedRules } from "../../src/studio/src/application/review-questions.js";
 
-import { decodeQuestions, decodeHotspots } from "../../src/studio/src/api/studio-api-engineering.js";
+import { decodeBasis, decodeQuestions, decodeHotspots } from "../../src/studio/src/api/studio-api-engineering.js";
 
 const compare = { id: "Q02", title: "Dual authority", view: "Explore", principles: ["DRY"],
   method: "Review", evidence: "Both policies",
@@ -33,7 +33,6 @@ test("only file findings can carry a source reference and an unlocated count", (
     target: "store", question_ids: ["Q09"], source_reference: "L12"};
   const result = {snapshot: "s", view: "findings", verified: true, partial_scope: false, capped_evidence: false,
     freshness: "fresh", total: 1, truncated: false, next_cursor: null, unlocated: 1, unavailable: null,
-    check_status_counts: {UNKNOWN: 2, FAIL: 1},
     check_status_counts: {FAIL: 1}, items: [file]};
   assert.deepEqual(decodeHotspots(result, "s", "findings"), result);
   assert.throws(() => decodeHotspots({...result, check_status_counts: {UNKNOWN: -1}}, "s", "findings"));
@@ -83,4 +82,28 @@ test("An unavailable measurement is distinct from an empty page or a stale respo
   const absent = { snapshot: "s", status: "not_available", reason: "no component ownership" };
   assert.deepEqual(decodeHotspots(absent, "s", "surface"), { reason: absent.reason });
   assert.throws(() => decodeHotspots(absent, "other", "surface"));
+});
+
+test("contract evidence keeps engineering holds, coverage and source references without a verdict", () => {
+  const unavailable = { kind: "reply_refused", reason: "Missing input.", gap_ids: [] };
+  const response = { snapshot: "s", view: "contract", untrusted: true, documents_available: false,
+    freshness: "unknown", verification_evidence_present: true, items: [], total: 0,
+    truncated: false, next_cursor: null };
+  assert.equal(decodeBasis(response, "s").engineeringUnavailable, undefined);
+  assert.deepEqual(decodeBasis({ ...response, engineering_unavailable: unavailable }, "s").engineeringUnavailable, unavailable);
+  const coverage = { kind: "engineering coverage", rule: "getattr", complete: false };
+  const hold = { ...coverage, kind: "engineering hold", hold_kind: "other", reason: "Missing input.", gap_ids: ["G"] };
+  const site = { ...coverage, kind: "engineering observation", locations: [{ path: "m.py", line: 1 }],
+    source_references: ["L1"], fact_ids: ["F"], evidence: ["E"] };
+  const page = { ...response, items: [coverage, hold, site], total: 4, truncated: true, next_cursor: "page2" };
+  const decoded = decodeBasis(page, "s", "engineering");
+  assert.deepEqual(decoded.items, [coverage, hold, site]);
+  assert.equal(decoded.next, "page2");
+  assert.equal(decoded.total, 4);
+  assert.throws(() => decodeBasis({ ...page, items: [] }, "s", "engineering"));
+  assert.throws(() => decodeBasis({ ...response, total: 4 }, "s", "engineering"));
+  assert.throws(() => decodeBasis({ ...page, items: [{ ...site, locations: [] }] }, "s"));
+  assert.throws(() => decodeBasis({ ...page, items: [{ ...site, status: "PASS" }] }, "s"));
+  assert.throws(() => decodeBasis({ ...page, items: [{ ...coverage, complete: undefined }] }, "s"));
+  assert.throws(() => decodeBasis({ ...page, items: [{ kind: "rule", rule: "R", status: "FAIL" }] }, "s", "engineering"));
 });

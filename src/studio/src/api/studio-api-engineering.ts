@@ -11,7 +11,20 @@ type ContractLink = {
   open?: boolean; gap?: string | null; path?: string; line?: number | null;
   gap_reason?: string; locations?: ReviewLocation[]; source_references?: (string | null)[];
   accepted?: number; expected?: number; declared_in?: string;
+  complete?: boolean; hold_kind?: string; gap_ids?: string[];
+  source?: string; fact_ids?: string[]; evidence?: string[];
 };
+
+const engineeringKinds = ["engineering coverage", "engineering hold", "engineering observation"] as const;
+
+function isEngineeringKind(value: unknown) {
+  return engineeringKinds.some(kind => value === kind);
+}
+
+function isEngineeringHold(value: unknown): value is { kind: string; reason: string; gap_ids: string[] } {
+  return isRecord(value) && typeof value.kind === "string" && typeof value.reason === "string" &&
+    isStringList(value.gap_ids);
+}
 
 function isContractLink(row: unknown): row is ContractLink {
   return isRecord(row) && typeof row.kind === "string" &&
@@ -21,19 +34,31 @@ function isContractLink(row: unknown): row is ContractLink {
       row.source_references.length === row.locations.length && row.source_references.every(v => v === null || typeof v === "string"))) &&
     [row.rule, row.declaration, row.component, row.premise, row.reason, row.gap, row.premise_kind].every(
       v => v == null || typeof v === "string") &&
-    [row.status, row.window, row.path, row.declared_in, row.subject, row.window_rule].every(v => v === undefined || typeof v === "string") &&
+    [row.status, row.window, row.path, row.declared_in, row.subject, row.window_rule, row.hold_kind, row.source].every(
+      v => v === undefined || typeof v === "string") &&
     (row.line == null || isLineNumber(row.line)) && (row.open === undefined || typeof row.open === "boolean") &&
-    [row.accepted, row.expected].every(v => v === undefined || isCount(v));
+    [row.accepted, row.expected].every(v => v === undefined || isCount(v)) &&
+    [row.gap_ids, row.fact_ids, row.evidence].every(v => v === undefined || isStringList(v)) &&
+    (isEngineeringKind(row.kind)
+      ? typeof row.rule === "string" && typeof row.complete === "boolean" && row.status === undefined &&
+        (row.kind !== "engineering hold" || (typeof row.reason === "string" &&
+          typeof row.hold_kind === "string" && isStringList(row.gap_ids)))
+      : row.complete === undefined);
 }
 
-export function decodeBasis(data: unknown, snapshot: string) {
+export function decodeBasis(data: unknown, snapshot: string, section?: "engineering") {
   if (!isRecord(data) || data.snapshot !== snapshot || data.view !== "contract" || data.untrusted !== true ||
       typeof data.documents_available !== "boolean" || typeof data.freshness !== "string" ||
       !Array.isArray(data.items) || !data.items.every(isContractLink) || !isCount(data.total) ||
-      !(data.next_cursor === null || typeof data.next_cursor === "string") ||
+      data.items.length > data.total || (data.total > 0 && data.items.length === 0) ||
+      (section === "engineering" && !data.items.every(row => isEngineeringKind(row.kind))) ||
+      (data.engineering_unavailable !== undefined && !isEngineeringHold(data.engineering_unavailable)) ||
+      !(data.next_cursor === null || (typeof data.next_cursor === "string" && data.next_cursor &&
+        data.items.length < data.total)) ||
       data.truncated !== (data.next_cursor !== null)) throw new Error("Invalid contract evidence page.");
   return { items: data.items, total: data.total, next: data.next_cursor, documents: data.documents_available,
-    freshness: data.freshness, verified: data.verification_evidence_present === true };
+    freshness: data.freshness, verified: data.verification_evidence_present === true,
+    engineeringUnavailable: data.engineering_unavailable };
 }
 
 interface FileFinding {
