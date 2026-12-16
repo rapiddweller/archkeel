@@ -11,7 +11,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# AD-359 as amended by AD-363: the model uses the contract, the store and the typed facts of the
+# AD-359 as amended by AD-363: the model uses the contract, admission and the typed facts of the
 # reply; it names no language.
 [package.metadata.archkeel]
 test-features = ["test-support"]

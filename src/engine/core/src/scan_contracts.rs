@@ -8,16 +8,16 @@
 use std::cell::Cell;
 use std::cell::RefCell;
 
-use archkeel_collect::migration::MIGRATION_HINT;
-use archkeel_collect::{
-    ContractDirectories, ContractFiles, Identity, LanguagePrepared, PhaseClock, PrepareError,
-    Refusal, RefusalKind, Scanned,
-};
 use archkeel_contract::policy::{
     assemble_directory_tree, ReadFailure, TreeError, TreeReader, NODE_FILE,
 };
 use archkeel_contract::{Rule, ScanScope};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
+use archkeel_runner::migration::MIGRATION_HINT;
+use archkeel_runner::{
+    ContractDirectories, ContractFiles, Identity, LanguagePrepared, PhaseClock, PrepareError,
+    Refusal, RefusalKind, Scanned,
+};
 
 use crate::contract::{self, Usable};
 use crate::contract_operation::RepositoryReader;
@@ -162,7 +162,7 @@ pub(crate) fn bind_part_capabilities(
     Ok(())
 }
 
-/// Convert a contract `ScanScope` into the primitive tuple expected by `archkeel-collect`.
+/// Convert a contract `ScanScope` into the primitive tuple expected by `archkeel-runner`.
 pub(crate) fn scan_tuple(scan: &ScanScope) -> (&str, &[String], &str, Option<&str>) {
     (
         scan.language().as_str(),
@@ -387,7 +387,7 @@ mod contract_file_tests {
     #[test]
     fn the_collector_and_the_contract_crate_name_one_root_node() {
         assert_eq!(
-            archkeel_collect::LanguagePrepared::contract_file(),
+            archkeel_runner::LanguagePrepared::contract_file(),
             archkeel_contract::policy::NODE_FILE
         );
     }

@@ -31,7 +31,6 @@
       "components": [
         "native-admission",
         "native-build-support",
-        "native-collect",
         "native-contract",
         "native-core",
         "native-dart",
@@ -41,6 +40,7 @@
         "native-model",
         "native-python",
         "native-report",
+        "native-runner",
         "native-rust",
         "native-source",
         "native-text",
@@ -105,11 +105,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-RUSTIX",
-      "rationale": "Only native-collect owns POSIX directory-handle operations (O_NOFOLLOW, flock, openat, renameat) for safe repository traversal and contract writes on Unix.",
+      "rationale": "Only native-runner owns POSIX directory-handle operations (O_NOFOLLOW, flock, openat, renameat) for safe repository traversal and contract writes on Unix.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "rustix",
-      "allowed_sources": ["native.archkeel_collect"]
+      "allowed_sources": ["native.archkeel_runner"]
     },
     {
       "kind": "external_dependency_scope",
@@ -138,7 +138,7 @@
       "dependency": "serde",
       "allowed_sources": [
         "native.archkeel_admission",
-        "native.archkeel_collect",
+        "native.archkeel_runner",
         "native.archkeel_contract",
         "native.archkeel_core",
         "native.archkeel_dart_collector",
@@ -160,7 +160,7 @@
       "dependency": "serde_json",
       "allowed_sources": [
         "native.archkeel_admission",
-        "native.archkeel_collect",
+        "native.archkeel_runner",
         "native.archkeel_contract",
         "native.archkeel_core",
         "native.archkeel_dart_collector",
@@ -193,11 +193,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TOML",
-      "rationale": "Only native-collect (scan configuration) and native-python (pyproject.toml discovery) own TOML parsing.",
+      "rationale": "Only native-runner (scan configuration) and native-python (pyproject.toml discovery) own TOML parsing.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "toml",
-      "allowed_sources": ["native.archkeel_collect", "native.archkeel_python_collector"]
+      "allowed_sources": ["native.archkeel_runner", "native.archkeel_python_collector"]
     },
     {
       "kind": "external_dependency_scope",

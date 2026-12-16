@@ -7,7 +7,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_admission::Ingested;
-use archkeel_collect::Scanned;
 use archkeel_facts::envelope::{Adapter, Input, ScopeStates};
 use archkeel_facts::identity::{evidence_id, sha256_hex};
 use archkeel_facts::ids::FactId;
@@ -16,6 +15,7 @@ use archkeel_facts::page_load::PageLoad;
 use archkeel_facts::request::Snapshot;
 use archkeel_facts::{GapFact, Record, Section};
 use archkeel_model::Settings;
+use archkeel_runner::Scanned;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -301,7 +301,7 @@ pub(crate) struct Discovered {
 pub(crate) fn discovered(
     scans: &[(String, Scanned)],
     system: bool,
-    failures: Vec<archkeel_collect::ProjectFailure>,
+    failures: Vec<archkeel_runner::ProjectFailure>,
 ) -> Result<Answered, String> {
     let mut frame = Discovered {
         protocol: "archkeel-core-frame-2",

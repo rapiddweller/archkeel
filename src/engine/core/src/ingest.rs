@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The `Ingest` request: the store validates the collector reply once.
+//! The `Ingest` request: admission validates the collector reply once.
 
 use archkeel_admission::Ingested;
 
@@ -11,12 +11,12 @@ use archkeel_admission::Ingested;
 pub(crate) enum ReplyState {
     /// Valid: its file count.
     Ingested(usize),
-    /// The store refused the reply.
+    /// Admission refused the reply.
     Refused(String),
 }
 
-/// The state of a reply that the store validated or refused: the bytes of a request, or the
-/// typed reply of the collector in the core process (AD-406). Both doors of the store run the
+/// The state of a reply that admission validated or refused: the bytes of a request, or the
+/// typed reply of the collector in the core process (AD-406). Both admission paths run the
 /// same validation, so the two give the same state for the same facts.
 pub(crate) fn collected(validated: Result<Ingested, String>) -> (ReplyState, Option<Ingested>) {
     match validated {

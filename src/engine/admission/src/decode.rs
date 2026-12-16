@@ -19,7 +19,7 @@ const ZLIB_CMF: u8 = 0x78;
 pub(crate) fn reply(payload: &[u8], limit: u64) -> Result<Reply, String> {
     if payload.first() != Some(&ZLIB_CMF) {
         return Err(
-            "the store reads only the compressed replies of supported protocols".to_owned(),
+            "admission reads only the compressed replies of supported protocols".to_owned(),
         );
     }
     let mut decoder = ZlibDecoder::new(payload);

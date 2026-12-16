@@ -55,7 +55,7 @@ pub(super) fn public_reply(request: &[u8]) -> archkeel_admission::Ingested {
 
 fn equal(request: &[u8]) {
     let binary = public_reply(request);
-    // The bytes of the real writer, read by the real store reader: Facts 15, with no compiler facts.
+    // The bytes of the real writer, read by the real admission reader: Facts 15, with no compiler facts.
     assert_eq!(
         binary.reply().protocol_version,
         archkeel_facts::envelope::ProtocolVersion::V15
@@ -80,7 +80,7 @@ fn equal(request: &[u8]) {
     assert_eq!(
         serde_json::to_vec(&stated).unwrap(),
         serde_json::to_vec(binary.reply()).unwrap(),
-        "both store doors must keep byte-equal canonical facts"
+        "both admission paths must keep byte-equal canonical facts"
     );
 }
 
@@ -213,9 +213,9 @@ fn the_native_workspace_collects_without_a_shell_reply() {
 }
 
 #[test]
-fn the_rust_corpus_uses_byte_equal_facts_through_both_store_doors() {
+fn the_rust_corpus_uses_byte_equal_facts_through_both_admission_paths() {
     // The Python corpus test keeps every materialized repository alive during this test.
-    let Some(manifest) = std::env::var_os("ARCHKEEL_COLLECT_RUST_REQUESTS") else {
+    let Some(manifest) = std::env::var_os("ARCHKEEL_RUNNER_RUST_REQUESTS") else {
         return;
     };
     let cases: Vec<(String, Value)> = serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();

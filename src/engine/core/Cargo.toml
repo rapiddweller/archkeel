@@ -27,7 +27,7 @@ harness = []
 
 [dependencies]
 archkeel-build-support.workspace = true
-archkeel-collect = { path = "../collection/runner" }
+archkeel-runner = { path = "../collection/runner" }
 archkeel-contract = { path = "../contract" }
 archkeel-eval = { path = "../eval" }
 archkeel-facts.workspace = true
@@ -42,7 +42,7 @@ serde_json.workspace = true
 archkeel-build-support.workspace = true
 
 [dev-dependencies]
-archkeel-collect = { path = "../collection/runner", features = ["test-phase-clock", "test-prep-count"] }
+archkeel-runner = { path = "../collection/runner", features = ["test-phase-clock", "test-prep-count"] }
 archkeel-contract = { path = "../contract", features = ["test-parse-count", "test-support"] }
 archkeel-eval = { path = "../eval", features = ["test-rule-count"] }
 archkeel-rust-collector = { path = "../collection/collectors/rust" }

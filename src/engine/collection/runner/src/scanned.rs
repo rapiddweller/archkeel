@@ -28,7 +28,7 @@ pub struct Scanned {
     pub contract: Option<(String, Vec<u8>)>,
     /// The typed collection request that ran.
     pub request: Request,
-    /// The reply of the linked collector, validated once by the store.
+    /// The reply of the linked collector, validated once by admission.
     pub reply: Ingested,
     /// The time of the configuration, the Git state and the survey, before the collector (#659).
     pub prepared: Duration,
@@ -36,7 +36,7 @@ pub struct Scanned {
     pub producer_prepared: Duration,
     /// The time of the linked collector, on its own thread.
     pub collected: Duration,
-    /// The time of the one validation of the reply by the store, with the checks of its profile.
+    /// The time of the one validation of the reply by admission, with the checks of its profile.
     pub validated: Duration,
     /// The Explorer default left test sources out because the config states no scope (AD-1119).
     pub(crate) implicit_test_exclusion: bool,

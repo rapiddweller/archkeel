@@ -447,7 +447,7 @@ mod build;
 #[path = "envelope_tests.rs"]
 mod tests;
 
-/// The test features of a linked collector, refused by `archkeel-collect` (AD-406).
+/// The test features of a linked collector, refused by `archkeel-runner` (AD-406).
 pub const fn test_features(dump: bool) -> &'static [&'static str] {
     match dump {
         true => &["dump"],

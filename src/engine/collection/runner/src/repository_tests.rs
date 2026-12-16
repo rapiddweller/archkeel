@@ -67,7 +67,7 @@ pub(crate) fn scratch(name: &str) -> Scratch {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut path = Scratch(std::env::temp_dir().join(format!(
-        "archkeel-collect-{name}-{}-{next}",
+        "archkeel-runner-{name}-{}-{next}",
         std::process::id()
     )));
     let _ = fs::remove_dir_all(&path);

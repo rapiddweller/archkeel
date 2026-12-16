@@ -14,9 +14,9 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
-use archkeel_collect::{PhaseClock, Scanned};
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
+use archkeel_runner::{PhaseClock, Scanned};
 
 use crate::contract::{RunTree, Usable};
 use crate::dual_run::{self, Answered, ReplyInput, Run, RunTrust};
@@ -124,7 +124,7 @@ fn shares_checkout(
         && files == contract_files
 }
 
-/// The run of a scan that `archkeel-collect` completed. `joined` names the primary part of a
+/// The run of a scan that `archkeel-runner` completed. `joined` names the primary part of a
 /// system run and its further parts; `shared_file_sizes` supplies a pre-measured batch inventory
 /// when the system run already measured file sizes once for all parts.
 pub(super) fn decide(
@@ -247,14 +247,14 @@ pub(super) fn refused(request: &ScanRequest, reason: &str) -> Result<Answered, S
 #[test]
 fn system_reviews_require_the_same_linked_checkout_and_contract_for_each_part() {
     let root = super::tests::repository("review-snapshot");
-    let identity = archkeel_collect::Identity {
+    let identity = archkeel_runner::Identity {
         root: root.to_str().unwrap(),
         config: "archkeel.toml",
         discover_root: false,
         git_head: None,
         dirty: None,
     };
-    let scan = archkeel_collect::LanguagePrepared::prepare(&identity, None, None, false)
+    let scan = archkeel_runner::LanguagePrepared::prepare(&identity, None, None, false)
         .unwrap()
         .collect(None, false)
         .unwrap();

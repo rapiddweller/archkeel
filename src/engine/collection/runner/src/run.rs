@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use crate::phase_clock::PhaseClock;
 use crate::refusal::{refused, Refusal, RefusalKind};
-use archkeel_admission::{Ingested, StoreFacts};
+use archkeel_admission::{AdmittedFacts, Ingested};
 #[cfg(test)]
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply, Source};
@@ -61,7 +61,7 @@ impl CollectRequest<archkeel_facts::request::SourceScope>
     }
 }
 
-pub(crate) trait CollectedFacts: archkeel_admission::StoreFacts {
+pub(crate) trait CollectedFacts: archkeel_admission::AdmittedFacts {
     fn source(&self) -> &Source;
     fn scope_paths(&self) -> impl Iterator<Item = &str>;
 }
@@ -173,7 +173,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
 }
 
 /// The typed reply, and the time of the collector and of the validation of its reply (#659).
-pub(crate) fn collect_timed<F: StoreFacts + Send>(
+pub(crate) fn collect_timed<F: AdmittedFacts + Send>(
     clock: Option<&PhaseClock>,
     produce: impl FnOnce() -> Result<Reply<F>, Refusal> + Send,
     check: impl FnOnce(&F) -> Result<(), String> + Send,
@@ -184,22 +184,18 @@ pub(crate) fn collect_timed<F: StoreFacts + Send>(
     crate::progress::step();
     let collected = PhaseClock::elapsed(clock, started);
     let validating = clock.map(PhaseClock::now);
-    let ingested = archkeel_admission::ingest_typed(reply).map_err(|reason| {
+    let refusal = |reason: String| {
         refused(
             "collector",
-            format!("the store refuses the reply of the collector: {reason}"),
+            format!("admission refuses the reply of the collector: {reason}"),
         )
-    })?;
+    };
+    let ingested = archkeel_admission::ingest_typed(reply).map_err(refusal)?;
     let ingested = isolated(move || {
         check(ingested.facts())?;
         Ok::<_, String>(ingested)
     })?
-    .map_err(|reason| {
-        refused(
-            "collector",
-            format!("the store refuses the reply of the collector: {reason}"),
-        )
-    })?;
+    .map_err(refusal)?;
     Ok((ingested, collected, PhaseClock::elapsed(clock, validating)))
 }
 
@@ -208,7 +204,7 @@ pub(crate) fn collect_timed<F: StoreFacts + Send>(
 pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Refusal> {
     std::thread::scope(|scope| {
         let handle = std::thread::Builder::new()
-            .name("archkeel-collect".to_owned())
+            .name("archkeel-runner".to_owned())
             .stack_size(STACK_BYTES)
             .spawn_scoped(scope, move || archkeel_source::work::bounded(work))
             .map_err(|error| {
@@ -273,7 +269,7 @@ mod source_port_tests {
         .unwrap();
         reject_other_snapshot_and_scope(&request, &reply);
         check_resolution_evidence(&request, &reply);
-        check_store_and_partial_scope(request, reply);
+        check_admission_and_partial_scope(request, reply);
     }
 
     fn reject_other_snapshot_and_scope(
@@ -351,7 +347,7 @@ mod source_port_tests {
             .expect("resolution evidence within the scope must remain usable");
     }
 
-    fn check_store_and_partial_scope(
+    fn check_admission_and_partial_scope(
         request: Request<SourceKind, SourceScope>,
         reply: Reply<EvidenceFacts>,
     ) {
@@ -362,17 +358,20 @@ mod source_port_tests {
             .err()
             .unwrap();
         assert_eq!(refusal.part, "collector");
+        assert!(refusal
+            .reason
+            .starts_with("admission refuses the reply of the collector: "));
         assert!(refusal.reason.contains("entity needs an observed source"));
-        let (stored, _, _) = Prepared::new(request.clone())
+        let (admitted, _, _) = Prepared::new(request.clone())
             .collect(None, move |_| Ok(reply), |_| Ok(()))
             .unwrap();
-        assert!(stored.linked());
-        assert_eq!(stored.facts().sources.len(), 1);
+        assert!(admitted.linked());
+        assert_eq!(admitted.facts().sources.len(), 1);
         assert_eq!(
-            stored.facts().entities[0].source_id.as_str(),
+            admitted.facts().entities[0].source_id.as_str(),
             "FILE-manifest"
         );
-        let mut partial = stored.reply().clone();
+        let mut partial = admitted.reply().clone();
         partial
             .facts
             .coverage

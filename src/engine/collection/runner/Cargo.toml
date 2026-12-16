@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 [package]
-name = "archkeel-collect"
+name = "archkeel-runner"
 description = "The composition of Archkeel between the core and the collectors: the one crate that names a language (AD-406)"
 version.workspace = true
 edition.workspace = true
@@ -17,12 +17,12 @@ test-features = ["test-prep-count", "test-phase-clock"]
 [features]
 # Test-only execution counters for `archkeel-core` tests (never enabled in default/release builds).
 test-prep-count = []
-# Deterministic phase times for Collect and Core tests.
+# Deterministic phase times for Runner and Core tests.
 test-phase-clock = []
 
 # AD-406: this crate selects a linked collector. It reads
 # the configuration of the repository, derives the collection request, runs the collector
-# and gives the store its typed reply. Each other profile and a configured collector are refused by
+# and gives admission its typed reply. Each other profile and a configured collector are refused by
 # name.
 [dependencies]
 archkeel-facts.workspace = true

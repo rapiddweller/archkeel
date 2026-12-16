@@ -247,7 +247,7 @@ pub(crate) fn construct_rule(
 /// One change of a reply.
 type Probe = Box<dyn FnOnce(&mut Value)>;
 
-/// No decided rule passes: the store refuses the reply, or each rule is not PASS.
+/// No decided rule passes: admission refuses the reply, or each rule is not PASS.
 fn no_pass(reply_change: impl FnOnce(&mut Value)) -> bool {
     match decided(unchanged, reply_change, shop_settings()) {
         None => true,
@@ -258,7 +258,7 @@ fn no_pass(reply_change: impl FnOnce(&mut Value)) -> bool {
 #[test]
 fn a_capability_set_that_is_not_registered_reaches_no_pass() {
     // Lead decision L-35a: `evaluate_source` refuses each of these replies
-    // (`evaluate.py:1006-1056`). The store refuses them today; this test also holds if a later
+    // (`evaluate.py:1006-1056`). Admission refuses them today; this test also holds if a later
     // store change accepts one, because then no decided rule may pass.
     let features = |r: &mut Value| -> Option<Vec<Value>> {
         r["facts"]["capabilities"]["resolution_features"]

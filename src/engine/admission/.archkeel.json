@@ -60,8 +60,8 @@
     },
     {
       "kind": "opaque",
-      "name": "StoreFacts",
-      "binding": "native.archkeel_admission:StoreFacts",
+      "name": "AdmittedFacts",
+      "binding": "native.archkeel_admission:AdmittedFacts",
       "methods": [
         {
           "name": "admit"

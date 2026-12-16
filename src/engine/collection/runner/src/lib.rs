@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! archkeel-collect: the composition between the core and the collectors (AD-406, #1095).
+//! archkeel-runner: the composition between the core and the collectors (AD-406, #1095).
 //!
 //! It is the only crate that names a language. The core gives it the scan identity: the
 //! repository root, the location of the configuration, and the Git head and dirty state that the

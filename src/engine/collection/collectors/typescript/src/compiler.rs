@@ -116,7 +116,7 @@ fn inspect(mut request: Request) -> Result<Output> {
     let facts = declarations::collect(&project, &mut gaps)?;
     let pages = pages::collect(&project, &request.scope, &mut gaps)?;
     // A resolver can establish a path from file existence alone. Bind those local
-    // targets to the same snapshot before the store checks the import witnesses.
+    // targets to the same snapshot before admission checks the import witnesses.
     for import in files.iter().flat_map(|file| &file.imports) {
         if let crate::imports::Resolution::Local {
             file,

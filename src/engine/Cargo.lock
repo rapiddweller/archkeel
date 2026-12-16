@@ -35,25 +35,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "archkeel-collect"
-version = "0.0.0"
-dependencies = [
- "archkeel-admission",
- "archkeel-dart-collector",
- "archkeel-facts",
- "archkeel-python-collector",
- "archkeel-rust-collector",
- "archkeel-source",
- "archkeel-text",
- "archkeel-typescript-collector",
- "flate2",
- "rustix",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
 name = "archkeel-contract"
 version = "0.0.0"
 dependencies = [
@@ -70,12 +51,12 @@ version = "0.0.0"
 dependencies = [
  "archkeel-admission",
  "archkeel-build-support",
- "archkeel-collect",
  "archkeel-contract",
  "archkeel-eval",
  "archkeel-facts",
  "archkeel-model",
  "archkeel-report",
+ "archkeel-runner",
  "archkeel-rust-collector",
  "flate2",
  "schemars",
@@ -178,6 +159,25 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "archkeel-runner"
+version = "0.0.0"
+dependencies = [
+ "archkeel-admission",
+ "archkeel-dart-collector",
+ "archkeel-facts",
+ "archkeel-python-collector",
+ "archkeel-rust-collector",
+ "archkeel-source",
+ "archkeel-text",
+ "archkeel-typescript-collector",
+ "flate2",
+ "rustix",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

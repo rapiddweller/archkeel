@@ -423,29 +423,29 @@ fn three_part_size_repo(name: &str) -> super::tests::Scratch {
 #[test]
 fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
     let root = three_part_size_repo("system-three-parts-counters");
-    let (frame, deltas) = archkeel_collect::LanguagePrepared::with_prep_counts(|| {
+    let (frame, deltas) = archkeel_runner::LanguagePrepared::with_prep_counts(|| {
         let before = (
             archkeel_contract::testing::parse_count(),
             crate::part::part_discovery_count(),
             crate::scan_contracts::root_contract_read_count(),
-            archkeel_collect::LanguagePrepared::root_resolution_count(),
-            archkeel_collect::LanguagePrepared::survey_count(),
-            archkeel_collect::LanguagePrepared::git_head_count(),
-            archkeel_collect::LanguagePrepared::git_dirty_count(),
-            archkeel_collect::Scanned::file_size_listing_count(),
-            archkeel_collect::Scanned::file_size_read_count(),
+            archkeel_runner::LanguagePrepared::root_resolution_count(),
+            archkeel_runner::LanguagePrepared::survey_count(),
+            archkeel_runner::LanguagePrepared::git_head_count(),
+            archkeel_runner::LanguagePrepared::git_dirty_count(),
+            archkeel_runner::Scanned::file_size_listing_count(),
+            archkeel_runner::Scanned::file_size_read_count(),
         );
         let frame = system(&root);
         let deltas = (
             archkeel_contract::testing::parse_count() - before.0,
             crate::part::part_discovery_count() - before.1,
             crate::scan_contracts::root_contract_read_count() - before.2,
-            archkeel_collect::LanguagePrepared::root_resolution_count() - before.3,
-            archkeel_collect::LanguagePrepared::survey_count() - before.4,
-            archkeel_collect::LanguagePrepared::git_head_count() - before.5,
-            archkeel_collect::LanguagePrepared::git_dirty_count() - before.6,
-            archkeel_collect::Scanned::file_size_listing_count() - before.7,
-            archkeel_collect::Scanned::file_size_read_count() - before.8,
+            archkeel_runner::LanguagePrepared::root_resolution_count() - before.3,
+            archkeel_runner::LanguagePrepared::survey_count() - before.4,
+            archkeel_runner::LanguagePrepared::git_head_count() - before.5,
+            archkeel_runner::LanguagePrepared::git_dirty_count() - before.6,
+            archkeel_runner::Scanned::file_size_listing_count() - before.7,
+            archkeel_runner::Scanned::file_size_read_count() - before.8,
         );
         (frame, deltas)
     });

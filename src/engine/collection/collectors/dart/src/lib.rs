@@ -5,7 +5,7 @@
 //! The native Dart collector of Archkeel as a library (#880, AD-454).
 //!
 //! `typed_reply` assembles the survey with symbols, imports and unknowns. The binary
-//! `archkeel-dart-collector` decodes a request and still writes no reply. `archkeel-collect`
+//! `archkeel-dart-collector` decodes a request and still writes no reply. `archkeel-runner`
 //! links this crate and runs `typed_reply` in the process of the core (AD-468).
 
 #![forbid(unsafe_code)]
@@ -32,7 +32,7 @@ pub use import_survey::reply::decode;
 pub use import_survey::reply::typed_reply;
 pub use pubspec::package_name;
 
-/// The test features of this build. A build with one of them is refused by `archkeel-collect`
+/// The test features of this build. A build with one of them is refused by `archkeel-runner`
 /// (AD-406). The release build has none.
 pub const TEST_FEATURES: &[&str] = &[];
 

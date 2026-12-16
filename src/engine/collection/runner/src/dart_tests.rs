@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: `scan` binds a Dart reply to the snapshot, and the store accepts only a complete and
+// Consumer: `scan` binds a Dart reply to the snapshot, and admission accepts only a complete and
 // consistent import survey (AD-468). Each planted claim refuses the reply.
 
 use std::fs;
@@ -42,11 +42,11 @@ fn reply(tree: &Tree) -> Reply {
     crate::run::reply_of(Profile::Dart, request.to_string().as_bytes()).unwrap()
 }
 
-/// The refusal by the store or the check of the collector (AD-688).
+/// The refusal by admission or the check of the collector (AD-688).
 fn refused(reply: Reply) -> String {
     archkeel_admission::ingest_typed(reply)
         .and_then(|ingested| crate::check(ingested.facts()))
-        .expect_err("the store or the collector must refuse the claim")
+        .expect_err("admission or the collector must refuse the claim")
 }
 
 fn imports(reply: &mut Reply) -> &mut Vec<archkeel_facts::Record<ImportFact>> {
@@ -62,7 +62,7 @@ fn imports(reply: &mut Reply) -> &mut Vec<archkeel_facts::Record<ImportFact>> {
 }
 
 #[test]
-fn the_store_accepts_the_survey_with_its_part_owner() {
+fn admission_accepts_the_survey_with_its_part_owner() {
     let tree = project();
     let reply = reply(&tree);
     assert_eq!(reply.facts.files.len(), 2);
@@ -144,7 +144,7 @@ fn a_part_without_an_owner_or_a_wrong_owner_is_refused() {
 #[test]
 fn a_target_that_breaks_the_dart_uri_rules_is_refused() {
     let tree = project();
-    // AD-688: the store refuses the planted target first (its record checks run before the
+    // AD-688: admission refuses the planted target first (its record checks run before the
     // check of the collector); the check of the collector alone names the Dart rule.
     let edit = |change: &dyn Fn(&mut Target)| {
         let mut reply = reply(&tree);
@@ -255,7 +255,7 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
 }
 
 #[test]
-fn the_store_accepts_physical_part_symbol_evidence_and_rejects_foreign_sites() {
+fn admission_accepts_physical_part_symbol_evidence_and_rejects_foreign_sites() {
     let tree = project();
     fs::write(
         tree.root.join("lib/p.dart"),

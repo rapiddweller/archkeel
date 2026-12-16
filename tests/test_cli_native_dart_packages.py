@@ -236,7 +236,7 @@ def test_an_app_inside_a_workspace_is_the_package_of_its_scan(
 def test_a_module_name_of_another_package_is_a_gap_and_never_a_refusal(
     release_core: Path, tmp_path: Path, namespace: str, files: dict[str, str]
 ) -> None:
-    # #1706: the store refused the whole reply ("observed local module cannot be an external
+    # #1706: admission refused the whole reply ("observed local module cannot be an external
     # target"). A valid project is never refused: the import is a gap that names the module.
     assign = {**RULE, "id": "ASSIGN", "kind": "complete_assignment", "source": namespace}
     root = tree(tmp_path, files, [assign], namespace=namespace)
@@ -249,7 +249,7 @@ def test_a_class_under_an_unsupported_sdk_constraint_is_never_a_refusal(
     release_core: Path, tmp_path: Path
 ) -> None:
     # #1706, dart-lang/tools `pkgs/boring` (`sdk: ^3.13.3`): the collector dropped the member
-    # inventories of each class under an SDK that it does not support, and the store refused the
+    # inventories of each class under an SDK that it does not support, and admission refused the
     # reply ("missing field `member_inventories`"). They stay, as partial.
     files = {
         "pubspec.yaml": "name: shop\nenvironment:\n  sdk: ^3.13.3\n",

@@ -6,7 +6,7 @@
 //!
 //! The core process answers a rule catalog request without a scan. For a scan request
 //! (`archkeel-core scan`, AD-406): the core runs the linked collector in its own process through
-//! `archkeel-collect` and takes no reply bytes. The kinds `dual-run` (AD-360) and `check` (AD-390)
+//! `archkeel-runner` and takes no reply bytes. The kinds `dual-run` (AD-360) and `check` (AD-390)
 //! carry a collector reply and trust it, so they exist in test builds and with the feature
 //! `harness` only (#1095). The core decides the rule kinds of the contract and writes their
 //! `violations` rows; each part that no slice has ported answers with its name.
@@ -53,7 +53,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use archkeel_collect::PhaseClock;
+use archkeel_runner::PhaseClock;
 
 // The request kinds that carry a reply (#1095): test builds and the feature `harness` only.
 #[cfg(any(test, feature = "harness"))]
@@ -62,7 +62,7 @@ mod check;
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments == ["prepare-rustc-facts"] {
-        return match archkeel_collect::prepare_rustc_facts() {
+        return match archkeel_runner::prepare_rustc_facts() {
             Ok(digest) => {
                 println!("{digest}");
                 ExitCode::SUCCESS
@@ -239,9 +239,9 @@ mod heartbeat {
     fn beat(wait: &Receiver<()>) {
         // The first line says that the request reached the core and began.
         eprintln!("{LINE}");
-        let mut seen = archkeel_collect::steps();
+        let mut seen = archkeel_runner::steps();
         while wait.recv_timeout(EVERY) == Err(RecvTimeoutError::Timeout) {
-            let now = archkeel_collect::steps();
+            let now = archkeel_runner::steps();
             if now != seen {
                 seen = now;
                 eprintln!("{LINE}");

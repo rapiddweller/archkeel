@@ -204,7 +204,7 @@ jobs:
 
       - name: Check disk path components and real Windows containment
         working-directory: src/engine
-        run: cargo test --locked -p archkeel-collect disk_
+        run: cargo test --locked -p archkeel-runner disk_
 
       - name: Check disk roots through the release core and shell
         run: uv run --locked python -m pytest -q -n 0 tests/test_cli_windows_root.py

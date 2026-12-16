@@ -88,7 +88,7 @@ Rule for every crossing below: decide by intent. EITHER the item is an intended 
 | `native.archkeel_model:Authority` | `native/eval/src/scope_order.rs:405` |
 | `native.archkeel_model:Authority` | `native/eval/src/scope_order.rs:407` |
 
-### native-collect -> native-facts (1 crossings)
+### native-runner -> native-facts (1 crossings)
 
 | Target item | Site |
 |---|---|

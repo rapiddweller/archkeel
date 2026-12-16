@@ -104,12 +104,12 @@ mod sealed {
 }
 
 /// The two fact shapes that Admission accepts in a typed reply.
-pub trait StoreFacts: sealed::Sealed {
-    /// Validate the shape and links before storing the reply.
+pub trait AdmittedFacts: sealed::Sealed {
+    /// Validate the shape and links before admitting the reply.
     fn admit(&self) -> Result<(), String>;
 }
 
-impl StoreFacts for Facts {
+impl AdmittedFacts for Facts {
     fn admit(&self) -> Result<(), String> {
         validate::invariants(self)?;
         let index = validate::envelope(self)?;
@@ -120,7 +120,7 @@ impl StoreFacts for Facts {
     }
 }
 
-impl StoreFacts for EvidenceFacts {
+impl AdmittedFacts for EvidenceFacts {
     fn admit(&self) -> Result<(), String> {
         validate::source(self)
     }
@@ -129,13 +129,13 @@ impl StoreFacts for EvidenceFacts {
 /// Validate one typed reply of a collector that runs in the process of the core (AD-406). It is
 /// the second front door of the same validation: `validated` runs every check that a decoded
 /// reply gets, and nothing else makes an `Ingested`.
-pub fn ingest_typed<F: StoreFacts>(reply: Reply<F>) -> Result<Ingested<F>, String> {
+pub fn ingest_typed<F: AdmittedFacts>(reply: Reply<F>) -> Result<Ingested<F>, String> {
     validated(reply, true)
 }
 
 /// The one validation of a reply after its decode: the version, the envelope, the registered
 /// sets, the records and their bindings. Both front doors (`ingest_reply`, `ingest_typed`) end here.
-fn validated<F: StoreFacts>(reply: Reply<F>, linked: bool) -> Result<Ingested<F>, String> {
+fn validated<F: AdmittedFacts>(reply: Reply<F>, linked: bool) -> Result<Ingested<F>, String> {
     reply.observations().admit()?;
     Ok(Ingested { reply, linked })
 }

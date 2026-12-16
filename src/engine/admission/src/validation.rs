@@ -68,7 +68,7 @@ fn minimum(facts: &Facts, block: &Validation) -> Result<(), String> {
         .flat_map(|set: &Registered| set.named_features());
     if let Some(feature) = named.into_iter().find(|feature| !known_feature(feature)) {
         return Err(format!(
-            "the store does not check the resolution feature {feature} yet"
+            "admission does not check the resolution feature {feature} yet"
         ));
     }
     let key = block.standard_library.as_str();
@@ -82,7 +82,7 @@ fn minimum(facts: &Facts, block: &Validation) -> Result<(), String> {
     if let InterfaceNeed::Feature(feature) = &block.interface {
         if !known_feature(feature) {
             return Err(format!(
-                "the store does not check the resolution feature {feature} yet"
+                "admission does not check the resolution feature {feature} yet"
             ));
         }
     }

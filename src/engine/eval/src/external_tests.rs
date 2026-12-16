@@ -256,7 +256,7 @@ fn a_relative_import_is_never_undeclared() {
         }
     };
     let outcomes = run(|_| {}, relative, shop_settings());
-    assert_eq!(outcomes.len(), 2, "the store accepts the relative import");
+    assert_eq!(outcomes.len(), 2, "admission accepts the relative import");
     assert!(of(&outcomes, "EXTERNAL-COMPLETE").is_empty());
 }
 

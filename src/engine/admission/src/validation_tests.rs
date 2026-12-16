@@ -86,18 +86,18 @@ fn the_capabilities_must_be_one_registered_set_of_the_block() {
 /// The plant of the owner decision: a block cannot widen what Admission checks. A registered set
 /// that names a feature Admission does not check is refused, whatever the reply states.
 #[test]
-fn a_block_cannot_add_a_feature_that_the_store_does_not_check() {
+fn a_block_cannot_add_a_feature_that_admission_does_not_check() {
     let mut value = eleven();
     value["facts"]["validation"]["registered"][0]["optional_features"] = json!(["eval-v1"]);
     assert_eq!(
         refusal(&value),
-        "the store does not check the resolution feature eval-v1 yet"
+        "admission does not check the resolution feature eval-v1 yet"
     );
     let mut interface = eleven();
     interface["facts"]["validation"]["interface"] = json!({"feature": "eval-v1"});
     assert_eq!(
         refusal(&interface),
-        "the store does not check the resolution feature eval-v1 yet"
+        "admission does not check the resolution feature eval-v1 yet"
     );
 }
 

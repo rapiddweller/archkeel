@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use archkeel_collect::PhaseClock;
+use archkeel_runner::PhaseClock;
 
 use super::*;
 
@@ -163,7 +163,7 @@ fn a_system_run_aggregates_all_parts_and_join_without_double_counting() {
     assert!(stepped.timings_asked);
     let stepped_phases = stepped.timings.expect("stepped system run was measured");
     assert!(sum_phases(&stepped_phases) <= stepped_phases.wall);
-    // Two parts collected (1 tick each) and validated (store+check + python::bound per part),
+    // Two parts collected (1 tick each) and validated (admission+check + python::bound per part),
     // plus both `join_parts` and `Graph::join` (2 ticks), plus prepare, evaluate, and render.
     assert!(stepped_phases.prepare > Duration::ZERO);
     assert_eq!(stepped_phases.collect, Duration::from_millis(2));

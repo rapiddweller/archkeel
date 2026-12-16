@@ -16,7 +16,7 @@ fn a_section_named_twice_has_its_rows_built_once() {
 }
 
 #[test]
-fn a_reply_that_is_not_compressed_is_refused_by_the_store() {
+fn a_reply_that_is_not_compressed_is_refused_by_admission() {
     let mut engine = Engine::default();
     let answer = engine.answer(Request::Ingest {
         reply: b"{}".to_vec(),

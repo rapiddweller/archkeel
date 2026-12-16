@@ -9,10 +9,10 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_collect::PhaseClock;
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 #[cfg(any(test, feature = "harness"))]
 use archkeel_model::{Producer, Settings};
+use archkeel_runner::PhaseClock;
 #[cfg(any(test, feature = "harness"))]
 use serde::Deserialize;
 

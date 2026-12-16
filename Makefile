@@ -214,10 +214,10 @@ rustc-facts-driver:
 
 # AD-1047: the producer tests that run the real toolchain need the pinned channel with `rustc-dev`. They are
 # ignored in `cargo test`; run `make type-reach-setup` first. One thread: the tests share one driver build.
-# The collect tests produce the facts and write descriptors; the reader tests of the Rust collector read them.
+# The runner tests produce the facts and write descriptors; the reader tests of the Rust collector read them.
 rustc-facts-e2e:
 	rm -rf src/engine/target/e2e-facts && mkdir -p src/engine/target/e2e-facts
-	cd src/engine && ARCHKEEL_E2E_OUT=$(CURDIR)/src/engine/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-collect --lib -- --ignored --test-threads=1 --nocapture rustc_facts
+	cd src/engine && ARCHKEEL_E2E_OUT=$(CURDIR)/src/engine/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-runner --lib -- --ignored --test-threads=1 --nocapture rustc_facts
 	cd src/engine && ARCHKEEL_E2E_OUT=$(CURDIR)/src/engine/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-rust-collector --lib -- --ignored --test-threads=1 --nocapture type_reach::real_tests
 
 # AD-1047: the driver is outside the workspace, so `native-check` does not lint it. Needs `rustc-dev`.
@@ -228,10 +228,10 @@ rustc-facts-clippy:
 # `ARCHKEEL_ALLOW_BUILD=1`: `native-test-compiler` runs them in their own CI job with its own timeout, so the
 # 15-minute budget of `native-check` stays. `native-test` runs the other packages.
 native-test:
-	cd src/engine && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
+	cd src/engine && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-runner
 
 native-test-compiler:
-	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-collect
+	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-runner
 	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-core
 
 # AD-754: the gate builds the core with a fast profile: no LTO, 16 codegen units, opt-level 1. The verdicts do not depend

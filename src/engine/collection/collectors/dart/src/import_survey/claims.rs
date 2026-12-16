@@ -4,8 +4,8 @@
 
 //! The checks of a Dart import survey that only this collector knows (AD-468, AD-688): typed
 //! targets that agree with the Dart URI rules, imports and exports with no specifier, and a
-//! complete account of each selected input. The core runs them through `archkeel-collect` after
-//! the store has validated the reply with its language-free minimum and the validation block (the
+//! complete account of each selected input. The core runs them through `archkeel-runner` after
+//! admission has validated the reply with its language-free minimum and the validation block (the
 //! sections `imports` and `unknowns`), so they can only add rules.
 
 use std::collections::HashSet;
@@ -90,7 +90,7 @@ fn statement(fact: &ImportFact) -> Result<(), String> {
 }
 
 /// Each selected input is the file of a module, a part with a named owner, or the file of a gap.
-/// The store checks the owned files themselves (its minimum, AD-688).
+/// Admission checks the owned files themselves (its minimum, AD-688).
 fn accounted(facts: &Facts) -> Result<(), String> {
     let owned: HashSet<&str> = facts
         .owned_files

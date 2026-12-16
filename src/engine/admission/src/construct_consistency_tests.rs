@@ -222,7 +222,7 @@ fn agreeing_kinds_and_payloads_keep_the_existing_proof_refusals() {
     }
     for (kind, construct) in CONSTRUCTS {
         let expected = if kind == "construct_selector" {
-            Err("the store does not check construct_selector records yet".to_owned())
+            Err("admission does not check construct_selector records yet".to_owned())
         } else {
             Ok(())
         };
@@ -248,7 +248,7 @@ fn numeric_form_and_operation_still_need_the_numeric_proof() {
                 "operation": operation, "proof": "known", "subject": null, "value": 1});
             let valid = *form == ConstructForm::Binary && *operation == Operation::Modulo;
             let expected = if valid {
-                "the store does not check numeric_operand records yet"
+                "admission does not check numeric_operand records yet"
             } else {
                 "numeric operand disagrees with its form or operation"
             };

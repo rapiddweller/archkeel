@@ -9,10 +9,10 @@
 use std::time::Duration;
 
 use archkeel_admission::Ingested;
-use archkeel_collect::PhaseClock;
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, Input, JoinRefusal, Model, Needs, Reason, Settings};
+use archkeel_runner::PhaseClock;
 
 use crate::contract::{ContractState, Usable};
 use crate::ingest::ReplyState;
@@ -199,7 +199,7 @@ impl Engine {
         let contract = crate::contract::load(nodes).and_then(|contract| {
             if let Some(reply) = self.reply() {
                 let intent = contract.collection_intent();
-                let producer = archkeel_collect::LanguagePrepared::language_of(reply);
+                let producer = archkeel_runner::LanguagePrepared::language_of(reply);
                 crate::capability::Capability::requirements(producer, &intent, "")
                     .map_err(ContractState::Refused)?;
             }
@@ -295,7 +295,7 @@ impl Engine {
     #[cfg(any(test, feature = "harness"))]
     pub(crate) fn validate_reply(reply: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
         archkeel_admission::ingest_reply(reply, inflate_limit)
-            .and_then(|ingested| archkeel_collect::check(ingested.facts()).map(|()| ingested))
+            .and_then(|ingested| archkeel_runner::check(ingested.facts()).map(|()| ingested))
     }
 
     /// Derive the model for the accepted commit and return only its availability.

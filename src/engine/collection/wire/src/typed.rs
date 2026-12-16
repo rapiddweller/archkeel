@@ -9,7 +9,7 @@
 //! `Reply` that Admission decodes from those bytes. Both take the capabilities, the coverage, the
 //! source and the protocol version from the same functions of `stream.rs`, and the same order
 //! check of the declared sections, so the two forms of one collection say the same thing. The
-//! byte comparison of the two forms is in `typed_tests.rs` and in the tests of `archkeel-collect`.
+//! byte comparison of the two forms is in `typed_tests.rs` and in the tests of `archkeel-runner`.
 
 use std::io;
 

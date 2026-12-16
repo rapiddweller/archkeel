@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The one text of the 4.x migration step. Collect and Core both put it into a refusal.
+//! The one text of the 4.x migration step. Runner and Core both put it into a refusal.
 
 /// What a 4.x repository needs to read when the 5.0 contract is missing or its key is retired.
 pub const MIGRATION_HINT: &str =

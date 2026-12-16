@@ -104,7 +104,7 @@ pub(super) struct CollectionGap {
 }
 
 impl CollectionGap {
-    pub(super) fn project(failure: archkeel_collect::ProjectFailure) -> Self {
+    pub(super) fn project(failure: archkeel_runner::ProjectFailure) -> Self {
         use archkeel_facts::identity::{stable_id, Part};
         let key = stable_id(
             "COVERAGE",
@@ -273,9 +273,9 @@ pub(crate) enum StopKind {
     Unsupported,
 }
 
-impl From<archkeel_collect::RefusalKind> for StopKind {
-    fn from(kind: archkeel_collect::RefusalKind) -> Self {
-        use archkeel_collect::RefusalKind;
+impl From<archkeel_runner::RefusalKind> for StopKind {
+    fn from(kind: archkeel_runner::RefusalKind) -> Self {
+        use archkeel_runner::RefusalKind;
         match kind {
             RefusalKind::ParseWork => Self::ParseWorkLimit,
             RefusalKind::Project | RefusalKind::Unsupported | RefusalKind::Contract => {

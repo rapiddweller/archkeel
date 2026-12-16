@@ -86,8 +86,8 @@ fn records<'a>(value: &'a mut Value, name: &str) -> &'a mut Value {
 
 #[test]
 fn the_frozen_reply_passes() -> Result<(), String> {
-    let store = ingest_reply(&compressed(&reply()), LIMIT)?;
-    assert!(!store.facts().sections.is_empty());
+    let admitted = ingest_reply(&compressed(&reply()), LIMIT)?;
+    assert!(!admitted.facts().sections.is_empty());
     Ok(())
 }
 
@@ -223,7 +223,7 @@ fn a_duplicate_record_id_names_the_places_of_both_records() {
 }
 
 #[test]
-fn the_store_reads_only_a_complete_compressed_reply() {
+fn admission_reads_only_a_complete_compressed_reply() {
     let plain = reply().to_string().into_bytes();
     let error = ingest_reply(&plain, LIMIT).err().unwrap_or_default();
     assert!(error.contains("only the compressed replies"), "{error}");

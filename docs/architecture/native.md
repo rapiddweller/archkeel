@@ -55,12 +55,12 @@ Eval and Report also use Admission in tests only.
 | `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-rust-collector` | Measure Rust evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
 | `archkeel-typescript-collector` | Measure TypeScript evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
-| `archkeel-collect` | Run one collector and submit its typed reply to Admission (AD-406). | `archkeel-admission`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, the four collectors |
+| `archkeel-runner` | Run one collector and submit its typed reply to Admission (AD-406). | `archkeel-admission`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, the four collectors |
 | `archkeel-admission` | Validate replies and provide pinned standard library names (AD-346). | `archkeel-facts` |
 | `archkeel-model` | Derive ownership, relationships and measures from admitted facts. | `archkeel-admission`, `archkeel-contract`, `archkeel-facts` |
 | `archkeel-eval` | Decide rule outcomes. | `archkeel-contract`, `archkeel-facts`, `archkeel-model` |
 | `archkeel-report` | Publish the ruling and its evidence. | `archkeel-contract`, `archkeel-eval`, `archkeel-facts`, `archkeel-model` |
-| `archkeel-core` | Coordinate the run and deliver the frame. | `archkeel-admission`, `archkeel-build-support`, `archkeel-collect`, `archkeel-contract`, `archkeel-eval`, `archkeel-facts`, `archkeel-model`, `archkeel-report` |
+| `archkeel-core` | Coordinate the run and deliver the frame. | `archkeel-admission`, `archkeel-build-support`, `archkeel-runner`, `archkeel-contract`, `archkeel-eval`, `archkeel-facts`, `archkeel-model`, `archkeel-report` |
 
 `archkeel_source::Snapshot` reads the input tree. The shell's `shell-snapshot` instead
 keeps the result of a completed run for Explorer.
@@ -252,7 +252,7 @@ of `report` changes no verdict, so the request has no baseline field.
 `archkeel-core scan` is the request kind for which the core runs the collector itself
 ([AD-406](decisions/ad-406-the-core-runs-the-typescript-collector-in-its-own-process.md)).
 It carries the repository root, the configuration file, and the Git head and dirty state of the
-shell, and no reply. `archkeel-collect` reads the configuration and the contract and derives the
+shell, and no reply. `archkeel-runner` reads the configuration and the contract and derives the
 typed collection request. All collectors run on a bounded thread in the core with a 256 MiB stack.
 The TypeScript collector starts Node with the permitted compiler and verifies input digests before admission.
 Admission validates the typed reply. The core checks the producer identity and code digest.

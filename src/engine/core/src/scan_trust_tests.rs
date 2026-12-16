@@ -23,14 +23,14 @@ fn ours(value: &mut Value) {
 #[test]
 fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
     let root = super::attribute_repository("saved-rust-inventory");
-    let identity = archkeel_collect::Identity {
+    let identity = archkeel_runner::Identity {
         root: root.to_str().unwrap(),
         config: "archkeel.toml",
         discover_root: false,
         git_head: None,
         dirty: None,
     };
-    let scanned = archkeel_collect::LanguagePrepared::prepare(&identity, None, None, false)
+    let scanned = archkeel_runner::LanguagePrepared::prepare(&identity, None, None, false)
         .unwrap()
         .collect(None, false)
         .unwrap();
@@ -267,7 +267,7 @@ fn the_in_process_trust_needs_the_profile_the_adapter_and_the_digest_of_this_bui
 }
 
 /// AD-406 review F2: a reply of another profile that names the adapter of the profile that ran
-/// and the code digest of this build. The store accepts it (it holds the registered Rust set), so
+/// and the code digest of this build. Admission accepts it (it holds the registered Rust set), so
 /// the profile compare of `in_process` is the only check that refuses it.
 #[test]
 fn the_in_process_trust_refuses_a_reply_of_another_profile_with_the_adapter_of_this_one() {

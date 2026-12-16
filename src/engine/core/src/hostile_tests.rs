@@ -130,7 +130,7 @@ fn a_request_with_a_pin_in_any_spelling_or_nesting_is_refused() {
 }
 
 /// L-35c: reply bytes that claim a pin or the digest of this core give no trust either. A reply
-/// with a field that the store does not know is refused; a reply that names the bundled adapter
+/// with a field that admission does not know is refused; a reply that names the bundled adapter
 /// with this core's digest is still the reply of an external collector.
 #[test]
 fn a_planted_reply_that_claims_a_pin_is_not_trusted() {

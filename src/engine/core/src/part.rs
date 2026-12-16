@@ -74,13 +74,13 @@ fn scan_covers_dir(scan: &ScanScope, dir: &str) -> bool {
 }
 
 /// Delegate standalone project-manifest detection to the single authoritative resolver in
-/// `archkeel-collect` so Core never hardcodes languages or duplicates manifest rules (OD-4).
+/// `archkeel-runner` so Core never hardcodes languages or duplicates manifest rules (OD-4).
 fn standalone_project_roots(
     reader: &impl TreeReader,
     dir: &str,
     id: &str,
 ) -> Result<Option<Vec<String>>, String> {
-    archkeel_collect::LanguagePrepared::standalone_project_roots(
+    archkeel_runner::LanguagePrepared::standalone_project_roots(
         dir,
         id,
         |path| read_file(reader, path),
@@ -173,7 +173,7 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
         root_has_toml = toml_bytes.is_some();
         let has_part_toml = toml_bytes
             .as_deref()
-            .is_some_and(|bytes| !archkeel_collect::LanguagePrepared::is_empty_scan_stub(bytes));
+            .is_some_and(|bytes| !archkeel_runner::LanguagePrepared::is_empty_scan_stub(bytes));
         root_scan = root.scan().clone();
         if root_scan.is_some() || has_part_toml {
             parts.push(Part {

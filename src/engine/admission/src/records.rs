@@ -251,12 +251,12 @@ impl Visitor for Pass<'_> {
         envelope_class(section, view.evidence_class)?;
         if UNCHECKED_KINDS.contains(&view.kind) {
             return Err(format!(
-                "the store does not check {} records yet",
+                "admission does not check {} records yet",
                 view.kind
             ));
         }
         if let Some(field) = view.unchecked() {
-            return Err(format!("the store does not check the field {field} yet"));
+            return Err(format!("admission does not check the field {field} yet"));
         }
         self.construct(&view)?;
         base_declarations(&view, section)?;

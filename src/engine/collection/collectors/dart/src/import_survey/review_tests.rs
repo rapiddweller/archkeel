@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the wiring of Dart into `archkeel-collect` (#880). The plants of the proof review of
+// Consumer: the wiring of Dart into `archkeel-runner` (#880). The plants of the proof review of
 // AD-454: a package configuration that moves a package, `Isolate.spawnUri` and the parse bounds.
 
 use std::collections::BTreeMap;

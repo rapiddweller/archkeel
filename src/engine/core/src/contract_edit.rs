@@ -8,10 +8,10 @@
 //! protected Git review of the revision (O1, O2), a separate decision. A caller that sends an edit, an agent
 //! included, authorizes nothing. Studio, the command
 //! line and MCP send the same request; the writer in `archkeel-contract` decides, the repository boundary of
-//! `archkeel-collect` writes.
+//! `archkeel-runner` writes.
 
-use archkeel_collect::{ContractFiles, Identity};
 use archkeel_contract::{edit_contract, ContractStore, WriteError, WriteFailure};
+use archkeel_runner::{ContractFiles, Identity};
 use serde::Serialize;
 
 use crate::contract_operation::RepositoryReader;
@@ -26,13 +26,13 @@ impl ContractStore for RepositoryReader {
     }
 }
 
-fn failure(error: archkeel_collect::DirectoryReadError) -> WriteFailure {
+fn failure(error: archkeel_runner::DirectoryReadError) -> WriteFailure {
     match error {
-        archkeel_collect::DirectoryReadError::Escape => WriteFailure::Escape,
-        archkeel_collect::DirectoryReadError::Changed => WriteFailure::Changed,
-        archkeel_collect::DirectoryReadError::Residue => WriteFailure::Residue,
-        archkeel_collect::DirectoryReadError::Misplaced => WriteFailure::Misplaced,
-        archkeel_collect::DirectoryReadError::Leftover => WriteFailure::Leftover,
+        archkeel_runner::DirectoryReadError::Escape => WriteFailure::Escape,
+        archkeel_runner::DirectoryReadError::Changed => WriteFailure::Changed,
+        archkeel_runner::DirectoryReadError::Residue => WriteFailure::Residue,
+        archkeel_runner::DirectoryReadError::Misplaced => WriteFailure::Misplaced,
+        archkeel_runner::DirectoryReadError::Leftover => WriteFailure::Leftover,
         _ => WriteFailure::Unwritable,
     }
 }

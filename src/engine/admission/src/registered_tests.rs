@@ -97,7 +97,7 @@ fn the_legacy_typescript_set_needs_the_native_import_features() {
 /// configured collector writes its own name. The trust of each request kind owns the claim
 /// (`scan::in_process`, `check::stage_one_shell_trust`), also for the standard library key.
 #[test]
-fn the_store_accepts_a_reply_whose_adapter_is_not_its_profile() {
+fn admission_accepts_a_reply_whose_adapter_is_not_its_profile() {
     assert_eq!(
         error_after(|v| v["facts"]["adapter"]["name"] = json!("archkeel-rust-imports")),
         ""

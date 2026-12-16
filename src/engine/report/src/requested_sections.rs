@@ -122,7 +122,7 @@ impl Section {
             | Section::TypingSignals
             | Section::Constructs
             | Section::Evidence
-            | Section::Imports => "the store writes it; the core does not yet",
+            | Section::Imports => "the core does not write this section yet",
             Section::Packages | Section::Modules | Section::DependencyEdges | Section::Cycles => "slice S3 ports it",
             Section::Contexts | Section::ContextEvidence => "slice S15 ports it",
             Section::Violations | Section::Unknowns => "the slice of each rule family ports it",

@@ -84,8 +84,8 @@ fn a_base_of_another_adapter_holds_the_comparison() {
 }
 
 #[test]
-fn a_base_that_the_store_refuses_holds_the_comparison_without_hiding_a_failure() {
-    assert_base_gap(&request(Some(b"not a reply")), "the store refuses it");
+fn a_base_that_admission_refuses_holds_the_comparison_without_hiding_a_failure() {
+    assert_base_gap(&request(Some(b"not a reply")), "admission refuses it");
     let mut broken = request(Some(b"not a reply"));
     broken["contracts"] = node_texts(&forbidden_contract());
     let (got, _, _) = frame(&broken);
@@ -98,7 +98,7 @@ fn a_base_that_the_store_refuses_holds_the_comparison_without_hiding_a_failure()
         .any(|gap| gap["kind"] == "base"));
 }
 
-/// The store refuses a reply that only changes its profile, so the compare is tested alone.
+/// Admission refuses a reply that only changes its profile, so the compare is tested alone.
 #[test]
 fn a_base_of_another_profile_is_a_gap() {
     let (one, other) = (Some("profile-a"), Some("profile-b"));

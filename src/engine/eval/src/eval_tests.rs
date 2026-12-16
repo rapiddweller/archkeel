@@ -62,12 +62,12 @@ pub(crate) const ALL_RULES: [&str; 9] = [
     "EXTERNAL-SHOP",
 ];
 
-/// The H-typescript reply after `change`, as the store accepts it.
+/// The H-typescript reply after `change`, as admission accepts it.
 pub(crate) fn reply(change: impl FnOnce(&mut Value)) -> Option<archkeel_admission::Ingested> {
     reply_or_refusal(change).ok()
 }
 
-/// The H-typescript reply after `change`, or the refusal of the store.
+/// The H-typescript reply after `change`, or the refusal of admission.
 pub(crate) fn reply_or_refusal(
     change: impl FnOnce(&mut Value),
 ) -> Result<archkeel_admission::Ingested, String> {
@@ -342,7 +342,7 @@ fn with_gap(reply: &mut Value) {
 #[test]
 fn a_gap_of_the_reply_gives_unknown_and_a_violation_still_fails() {
     let refusal = reply_or_refusal(with_gap).err();
-    assert_eq!(refusal, None, "the store accepts a reply with a gap");
+    assert_eq!(refusal, None, "admission accepts a reply with a gap");
     let clean = run(unchanged, with_gap);
     let expected = Decision::unknown(Reason::Incomplete(Incomplete::CoverageGaps {
         whole: 1,

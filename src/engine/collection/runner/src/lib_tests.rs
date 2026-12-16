@@ -414,7 +414,7 @@ fn the_profile_refuses_a_request_for_another_resolver() {
     assert!(error.contains("Python resolver"), "{error}");
 }
 
-/// AD-688: a reply that names another profile keeps the block of its collector, so the store
+/// AD-688: a reply that names another profile keeps the block of its collector, so admission
 /// accepts it; the check of the profile that it names refuses its records, and the trust of the
 /// core names the profile (`scan::in_process`).
 #[test]

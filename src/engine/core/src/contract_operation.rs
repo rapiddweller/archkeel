@@ -4,11 +4,11 @@
 
 //! Read declared architecture through the repository boundary without starting a collector.
 
-use archkeel_collect::{ContractDirectories, ContractFiles, DirectoryReadError, Identity};
 use archkeel_contract::policy::{
     assemble_directory_tree, ContractTree, ReadFailure, TreeError, TreeReader, NODE_FILE,
 };
 use archkeel_contract::{head_of, kind_of, rule_components, Lifecycle, Rule, Selector};
+use archkeel_runner::{ContractDirectories, ContractFiles, DirectoryReadError, Identity};
 
 use crate::contract_result::{
     Component, ContractResult, DeclarationSummary, HoldRow, Issue, IssueKind, LayerOrder, Outcome,

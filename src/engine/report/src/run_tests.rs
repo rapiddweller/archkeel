@@ -46,7 +46,7 @@ pub(crate) fn parsed(keep: &[&str], extra: Vec<Value>) -> Option<Contract> {
         .map(|tree| tree.comparison().clone())
 }
 
-/// The H-typescript reply as the store accepts it.
+/// The H-typescript reply as admission accepts it.
 pub(crate) fn reply() -> archkeel_admission::Ingested {
     reply_with(|_| {})
 }

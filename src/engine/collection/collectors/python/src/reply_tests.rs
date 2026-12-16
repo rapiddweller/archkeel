@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the host decodes this reply (`facts_codec.decode_response`) and refuses 10.0.0; the
-// store refuses it too. `tests/test_collector_native_python_reply.py` compares it with Python.
+// Consumer: the host decodes this reply (`facts_codec.decode_response`) and refuses 10.0.0.
+// Admission refuses it too. `tests/test_collector_native_python_reply.py` compares it with Python.
 
 use std::io::Read;
 
