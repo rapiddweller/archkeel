@@ -99,7 +99,7 @@ const MAX_MODULE_DEPTH: usize = 64;
 
 #[cfg(test)]
 pub(crate) fn walk(source: &mut Snapshot, workspace: &Workspace, exclude_tests: bool) -> Walked {
-    walk_sources(source, workspace, exclude_tests, false)
+    walk_sources(source, workspace, exclude_tests, false, &BTreeMap::new())
 }
 
 pub(crate) fn walk_sources(
@@ -107,6 +107,7 @@ pub(crate) fn walk_sources(
     workspace: &Workspace,
     exclude_tests: bool,
     code_index: bool,
+    test_features: &BTreeMap<String, BTreeSet<String>>,
 ) -> Walked {
     let mut walked = Walked {
         modules: Vec::new(),
@@ -122,15 +123,27 @@ pub(crate) fn walk_sources(
     // as a shared build script, then belongs to the crate that holds it and is walked once.
     for inside in [true, false] {
         for (index, krate) in workspace.crates.iter().enumerate() {
+            let checked = test_features.get(&krate.dir);
+            if inside
+                && exclude_tests
+                && !code_index
+                && krate.manifest.declares_test_features
+                && checked.is_none()
+            {
+                let file = join(&krate.dir, "Cargo.toml");
+                let reason = format!("Missing production proof for package.metadata.archkeel.test-features in {file}");
+                walked.problems.push(Problem { file, reason });
+            }
             for root in krate
                 .roots
                 .iter()
                 .filter(|root| krate.holds(root) == inside)
             {
-                walked.start(source, index, krate, root);
+                walked.start(source, index, krate, root, checked);
             }
         }
     }
+    walked.claimed.extend(walked.tests.iter().cloned());
     let mut parents = BTreeSet::new();
     for module in &walked.modules {
         let mut name = module.module.as_str();
@@ -146,13 +159,21 @@ pub(crate) fn walk_sources(
 }
 
 impl Walked {
-    fn start(&mut self, source: &mut Snapshot, index: usize, krate: &Crate, root: &Root) {
+    fn start(
+        &mut self,
+        source: &mut Snapshot,
+        index: usize,
+        krate: &Crate,
+        root: &Root,
+        test_features: Option<&BTreeSet<String>>,
+    ) {
         if !self.claimed.insert(root.rel.clone()) {
             let reason = format!("The file {} is the file of two crates", root.rel);
             self.both(&reason, &root.rel, &join(&krate.dir, "Cargo.toml"));
             return;
         }
         self.names.insert(root.module.clone());
+        self.tests.remove(&root.rel);
         if self.exclude_tests && !root.test && in_test_directory(&root.rel) {
             self.hidden(&root.rel, &root.rel);
         }
@@ -165,7 +186,7 @@ impl Walked {
             gated: false,
             gates: Some(Vec::new()),
         };
-        self.crate_tree(source, (index, &root.module), krate, first);
+        self.crate_tree(source, (index, &root.module), krate, first, test_features);
     }
 
     /// A module id that no other file has. Rust refuses two modules of one name in one parent,
@@ -199,13 +220,17 @@ impl Walked {
         (index, target): (usize, &str),
         krate: &Crate,
         first: Pending,
+        test_features: Option<&BTreeSet<String>>,
     ) {
         let mut queue = VecDeque::from([first]);
         while let Some(mut file) = queue.pop_front() {
+            if file.test && file.depth > 0 && self.claimed.contains(&file.rel) {
+                continue;
+            }
             let Some(text) = self.read(source, &file) else {
                 continue;
             };
-            let scanned = self.scanned(&file, &text, krate);
+            let scanned = self.scanned(&file, &text, krate, test_features);
             file.test |= scanned.test_only;
             file.gated |= scanned.gated_file;
             if scanned.gated_file {
@@ -277,7 +302,13 @@ impl Walked {
     }
 
     /// The scan of one file. A file that is too deep or has a syntax error gives no facts.
-    fn scanned(&mut self, file: &Pending, text: &str, krate: &Crate) -> Scan {
+    fn scanned(
+        &mut self,
+        file: &Pending,
+        text: &str,
+        krate: &Crate,
+        test_features: Option<&BTreeSet<String>>,
+    ) -> Scan {
         let failure = if too_deep(text) {
             Some(format!(
                 "Brackets nest deeper than {MAX_NESTING} in {}",
@@ -288,8 +319,7 @@ impl Walked {
             match crate::scan::scan_sources(
                 text,
                 &krate.manifest.features,
-                production,
-                self.code_index,
+                crate::attrs::Scope::new(production, self.code_index, test_features),
             ) {
                 Ok(scanned) => return scanned,
                 Err(error) => Some(format!("Syntax error in {}: {error}", file.rel)),
@@ -333,16 +363,17 @@ impl Walked {
             return;
         }
         let test = self.test_scope(parent, child, &rel);
-        let taken = !self.claimed.insert(rel.clone());
-        if taken && test {
-            // A test target that the request leaves out is no second owner of a file that
-            // another module loaded: nothing of it enters the reply.
-            return;
-        }
-        if taken {
+        // A test declaration cannot reserve the file or module name of a production alternative.
+        if test {
+            if self.claimed.contains(&rel) || !self.tests.insert(rel.clone()) {
+                return;
+            }
+        } else if !self.claimed.insert(rel.clone()) {
             let reason = format!("The file {rel} is the file of two modules");
             self.both(&reason, &rel, &parent.rel);
             return;
+        } else {
+            self.tests.remove(&rel);
         }
         let depth = parent.depth + 1 + child.inline.len();
         if depth > MAX_MODULE_DEPTH {
@@ -357,7 +388,7 @@ impl Walked {
         for part in child.inline.iter().map(String::as_str).chain([name]) {
             module = format!("{module}.{}", part.trim_start_matches("r#"));
         }
-        let module = self.distinct(module);
+        let module = if test { module } else { self.distinct(module) };
         // A file that a `path` attribute loads owns its directory, as a `mod.rs` does.
         let mod_rs = path_loaded || rel.ends_with("/mod.rs") || rel == "mod.rs";
         let stem = rel.rsplit('/').next().unwrap_or("").trim_end_matches(".rs");

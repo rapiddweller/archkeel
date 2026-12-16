@@ -34,10 +34,67 @@ fn the_count_leaves_out_what_the_scan_leaves_out_of_a_test_build() {
         fn f() {\n#[cfg(test)]\nh::i();\nj::k();\n}\n";
     let (expected, read) = counted(text, true);
     assert_eq!(expected, read);
-    assert_eq!(expected, 3);
+    assert_eq!(expected, 2);
     let (all, read) = counted(text, false);
     assert_eq!(all, read);
     assert_eq!(all, expected);
+}
+
+#[test]
+fn every_syntax_walk_uses_the_same_member_scope() {
+    let text = r#"
+        #[cfg(any(test, feature = "probe"))] use dev::Hidden;
+        struct S { #[cfg(feature = "probe")] field: dev::Field }
+        impl S { #[cfg(feature = "probe")] fn hidden() { dev::method(); } }
+        trait T { #[cfg(feature = "probe")] fn hidden() { dev::default(); } }
+        fn run() {
+            #[cfg(feature = "probe")] let _ = dev::local();
+            #[cfg(feature = "probe")] dev::call();
+            #[cfg(feature = "probe")] dev::bind!();
+            #[cfg(any(feature = "probe", feature = "live"))] real::call();
+        }
+    "#;
+    let features = BTreeSet::from(["probe".to_owned(), "live".to_owned()]);
+    let checked = BTreeSet::from(["probe".to_owned()]);
+    let read = |production, index| {
+        super::super::scan_sources(
+            text,
+            &features,
+            crate::attrs::Scope::new(production, index, Some(&checked)),
+        )
+        .unwrap()
+    };
+    let found = read(true, false);
+    assert_eq!(found.tally.expected, 1);
+    assert_eq!(found.references.len(), 1);
+    assert_eq!(found.references[0].path, "real::call");
+    assert_eq!(found.call_sites().len(), 1);
+    assert_eq!(found.call_sites()[0].expression, "real::call");
+    assert!(!found.conditional_use && !found.placed_macros);
+    assert!(!found.names.contains("Hidden"));
+    for full in [read(false, false), read(true, true)] {
+        assert_eq!(full.call_sites().len(), 6);
+        assert!(full.conditional_use && full.placed_macros);
+        assert!(full.names.contains("Hidden"));
+        assert_eq!(
+            full.tally.expected,
+            full.references.len() + full.macro_calls.len() - full.tally.unseen
+        );
+    }
+}
+
+#[test]
+fn a_feature_filter_cannot_create_a_call_witness_that_source_alone_cannot_replay() {
+    let text = r#"fn run() { #[cfg(feature = "probe")] debug(); live(); }"#;
+    let features = BTreeSet::from(["probe".to_owned()]);
+    let scope = crate::attrs::Scope::new(true, false, Some(&features));
+    let found = super::super::scan_sources(text, &features, scope).unwrap();
+    let replay = super::super::written_calls(text, &[text], true, false).unwrap();
+    assert_eq!(found.call_sites().len(), 1);
+    let live = &found.call_sites()[0];
+    assert_eq!(live.expression, "live");
+    assert!(live.reason.is_some());
+    assert_eq!(live.reason, replay[1].reason);
 }
 
 #[test]

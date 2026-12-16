@@ -117,12 +117,20 @@ pub(crate) struct Manifest {
     /// What the reader does not know in the dependency tables: each one makes the crate UNKNOWN.
     pub unknown: Vec<String>,
     pub features: BTreeSet<String>,
+    /// Only Cargo evidence can identify which features the production scan can omit.
+    pub declares_test_features: bool,
     /// `package.edition`; `None` for `edition.workspace = true` until the workspace gives it.
     pub edition: Option<String>,
     pub proc_macro: bool,
 }
 
 impl Manifest {
+    pub(crate) fn scoped_dependencies(&self, production: bool) -> impl Iterator<Item = &Declared> {
+        self.declared
+            .iter()
+            .filter(move |entry| !production || entry.kind != Kind::Dev)
+    }
+
     /// Edition 2015, also when the manifest names no edition or one that is not known: a `use`
     /// path or a `::` path starts at the crate root there.
     pub(crate) fn legacy(&self) -> bool {
@@ -211,6 +219,8 @@ pub(crate) fn read(table: &Table, workspace: &Table) -> Option<Manifest> {
         remote: remote.difference(&local).cloned().collect(),
         unknown,
         features,
+        declares_test_features: get(table, &["package", "metadata", "archkeel", "test-features"])
+            .is_some(),
         edition: text(table, &["package", "edition"]).map(str::to_owned),
         proc_macro: get(table, &["lib", "proc-macro"]) == Some(&Value::Boolean(true)),
     })

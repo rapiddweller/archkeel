@@ -118,6 +118,7 @@ fn struct_fields(
             let fields = named
                 .named
                 .iter()
+                .filter(|field| !walker.scope.excludes(&field.attrs))
                 .filter_map(|field| {
                     let ident = field.ident.as_ref()?;
                     let ty = crate::site::Site::exact(field.ty.span()).map(|s| s.excerpt);
@@ -155,6 +156,9 @@ fn enum_variants(
     let mut partial = None;
     let mut variants = Vec::with_capacity(item.variants.len());
     for variant in &item.variants {
+        if walker.scope.excludes(&variant.attrs) {
+            continue;
+        }
         if partial.is_none() && !inert(&variant.attrs) {
             partial = Some("A variant attribute may gate or rewrite variants");
         }
@@ -233,6 +237,12 @@ pub(super) fn definition(
 /// The functions and statics of an `extern` block are items of the module (#1450).
 fn foreign_items(walker: &mut Walker<'_>, block: &syn::ItemForeignMod) {
     for item in &block.items {
+        if walker
+            .scope
+            .excludes(crate::attrs::foreign_attributes(item))
+        {
+            continue;
+        }
         let (form, ident, vis) = match item {
             syn::ForeignItem::Fn(f) => (Form::Function, &f.sig.ident, &f.vis),
             syn::ForeignItem::Static(s) => (Form::Static, &s.ident, &s.vis),

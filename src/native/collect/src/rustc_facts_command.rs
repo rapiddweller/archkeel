@@ -154,7 +154,7 @@ pub(super) fn check_json(
     release: bool,
 ) -> Option<String> {
     let mut cmd = sealed_cargo("check", root);
-    cmd.args(["--message-format=json", "--all-targets"])
+    cmd.arg("--message-format=json")
         .args(release.then_some("--release"))
         .env("CARGO_TARGET_DIR", target);
     for id in ids {

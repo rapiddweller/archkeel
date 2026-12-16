@@ -14,10 +14,11 @@ use archkeel_facts::type_reach::{CompilerReceipts, Config};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-/// Discovery asks for written facts (`Some`); Verification does not (`None`).
+/// Compare written and analysis-only requests with the same production scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     Discovery,
+    IncludeTests,
     Verification,
 }
 
@@ -105,7 +106,11 @@ impl Workspace {
         let manifest = self.dir.join("Cargo.toml");
         let published = crate::rustc_facts_cache::receipt_dir(&self.cache).unwrap();
         let mut metadata = WorkspaceMetadata::new(&tools.rustup, channel());
-        let written = (mode == Mode::Discovery).then_some(false);
+        let written = match mode {
+            Mode::Discovery => Some(true),
+            Mode::IncludeTests => Some(false),
+            Mode::Verification => None,
+        };
         let (receipts, failure) = produce_for_scan(
             &tools,
             &self.dir,
@@ -159,24 +164,15 @@ fn stamps(base: &Path) -> Vec<(String, Option<std::time::SystemTime>)> {
 /// receipt file keeps its name and time, and Cargo started no compiler (no `Checking` line; Cargo
 /// replays the stored output of a fresh unit, so a `completed unit` line proves nothing).
 fn step(label: &str, workspace: &Workspace, mode: Mode, before: &str) -> (bool, usize) {
-    let earlier = std::fs::read_dir(workspace.cache.join("work-v2"))
-        .map(|_| ())
-        .ok()
-        .and_then(|()| work_dirs(&workspace.cache).pop())
-        .map(|_| stamps(&workspace.analysis()));
+    let work = workspace.cache.join(crate::rustc_facts_cache::WORK_DIR);
+    let earlier = work.is_dir().then(|| stamps(&workspace.analysis()));
     let started = Instant::now();
     let made = workspace.produce(mode).unwrap();
     let seconds = started.elapsed().as_secs_f64();
     let base = workspace.analysis();
     let compiled = count(&base, "Checking ") + count(&base, "Compiling ");
-    let (complete, listed) = {
-        let run = made
-            .analysis
-            .runs
-            .iter()
-            .find(|run| run.run.config == Config::Default);
-        run.map_or((false, 0), |run| (run.complete, run.run.units.len()))
-    };
+    let (complete, units) = default_run(&made);
+    let listed = units.len();
     let same = earlier.is_some_and(|old| !old.is_empty() && old == stamps(&base));
     let reused = same && compiled == 0;
     eprintln!(
@@ -224,13 +220,29 @@ fn cache_sequence_verification_then_verification() {
 
 #[test]
 #[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
-fn cache_sequence_mode_change() {
+fn cache_sequence_separates_test_inclusive_receipts() {
     let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
-    let reused = run_sequence(
-        "dvd",
-        &[Mode::Discovery, Mode::Verification, Mode::Discovery],
-    );
-    eprintln!("SEQ dvd reused: {reused:?}");
+    let workspace = Workspace::new("scope");
+    let with_tests = workspace.produce(Mode::IncludeTests).unwrap();
+    let production = workspace.produce(Mode::Discovery).unwrap();
+    assert_eq!(work_dirs(&workspace.cache).len(), 2);
+    let has_tests = |receipts: &CompilerReceipts| {
+        receipts
+            .runs
+            .iter()
+            .flat_map(|run| &run.units)
+            .any(|unit| unit.ends_with("-test"))
+    };
+    assert!(has_tests(&with_tests));
+    assert!(!production.runs.is_empty() && !has_tests(&production));
+}
+
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
+fn cache_sequence_mode_change() {
+    use Mode::{Discovery, Verification};
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let reused = run_sequence("dvd", &[Discovery, Verification, Discovery]);
     // One run of written facts serves the Verification step and the next Discovery step.
     assert_eq!(reused, [false, true, true]);
 }
@@ -238,12 +250,9 @@ fn cache_sequence_mode_change() {
 #[test]
 #[ignore = "needs the pinned toolchain with rustc-dev; run `make rustc-facts-e2e`"]
 fn cache_sequence_verification_then_discovery() {
+    use Mode::{Discovery, Verification};
     let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
-    let reused = run_sequence(
-        "vd",
-        &[Mode::Verification, Mode::Discovery, Mode::Verification],
-    );
-    eprintln!("SEQ vd reused: {reused:?}");
+    let reused = run_sequence("vd", &[Verification, Discovery, Verification]);
     // Receipts without written facts do not cover Discovery; the new receipts then serve both modes.
     assert_eq!(reused, [false, false, true]);
 }

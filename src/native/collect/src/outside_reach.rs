@@ -25,6 +25,7 @@ use crate::rustc_facts_command::check_json;
 
 /// The canonical directory of each member (a key of `dirs`) and the package name of each member.
 struct Cx<'a> {
+    production: bool,
     dirs: &'a BTreeMap<String, BTreeSet<String>>,
     names: &'a BTreeSet<String>,
     build: bool,
@@ -38,8 +39,14 @@ pub(crate) fn dependents(
     names: &BTreeSet<String>,
     resolved: Option<(&Path, Value)>,
     build: bool,
+    production: bool,
 ) -> BTreeSet<String> {
-    let cx = Cx { dirs, names, build };
+    let cx = Cx {
+        dirs,
+        names,
+        build,
+        production,
+    };
     match resolved {
         Some((root, full)) if consistent_members(meta, &full, ids) => by_graph(&full, root, &cx),
         Some(_) => dirs.keys().cloned().collect(),
@@ -104,7 +111,8 @@ struct Pkg {
     declared: Vec<(String, bool)>,
 }
 
-fn packages(full: &Value, names: &BTreeSet<String>) -> BTreeMap<String, Pkg> {
+fn packages(full: &Value, cx: &Cx) -> BTreeMap<String, Pkg> {
+    let names = cx.names;
     let mut found = BTreeMap::new();
     for package in array(full, "packages") {
         let Some(id) = text(package, "id") else {
@@ -121,6 +129,7 @@ fn packages(full: &Value, names: &BTreeSet<String>) -> BTreeMap<String, Pkg> {
                 .into_iter()
                 .any(|k| k == "proc-macro" || k == "custom-build");
         let declared = array(package, "dependencies")
+            .filter(|d| !cx.production || text(d, "kind") != Some("dev"))
             .filter_map(|d| {
                 Some((
                     text(d, "name")?.to_owned(),
@@ -146,18 +155,34 @@ fn packages(full: &Value, names: &BTreeSet<String>) -> BTreeMap<String, Pkg> {
     found
 }
 
-fn edges(full: &Value) -> BTreeMap<&str, Vec<&str>> {
+fn production_edge(dep: &Value) -> bool {
+    !dep.get("dep_kinds")
+        .and_then(Value::as_array)
+        .is_some_and(|kinds| {
+            !kinds.is_empty() && kinds.iter().all(|kind| text(kind, "kind") == Some("dev"))
+        })
+}
+
+fn edges(full: &Value, production: bool) -> BTreeMap<&str, Vec<&str>> {
     let nodes = full.pointer("/resolve/nodes").and_then(Value::as_array);
     let mut found = BTreeMap::new();
     for node in nodes.into_iter().flatten() {
-        let deps = array(node, "deps").filter_map(|d| text(d, "pkg")).collect();
+        let deps = array(node, "deps")
+            .filter(|d| !production || production_edge(d))
+            .filter_map(|d| text(d, "pkg"))
+            .collect();
         found.insert(text(node, "id").unwrap_or_default(), deps);
     }
     found
 }
 
 /// Every reachable Cargo node and dependency must have an unambiguous resolved identity.
-fn reachable_complete<'a>(member: &'a str, full: &'a Value, pkgs: &BTreeMap<String, Pkg>) -> bool {
+fn reachable_complete<'a>(
+    member: &'a str,
+    full: &'a Value,
+    pkgs: &BTreeMap<String, Pkg>,
+    production: bool,
+) -> bool {
     let Some(nodes) = full.pointer("/resolve/nodes").and_then(Value::as_array) else {
         return false;
     };
@@ -177,7 +202,7 @@ fn reachable_complete<'a>(member: &'a str, full: &'a Value, pkgs: &BTreeMap<Stri
         let Some(deps) = node.get("deps").and_then(Value::as_array) else {
             return false;
         };
-        for dep in deps {
+        for dep in deps.iter().filter(|d| !production || production_edge(d)) {
             let Some(dep_id) = text(dep, "pkg") else {
                 return false;
             };
@@ -196,8 +221,8 @@ fn reachable_complete<'a>(member: &'a str, full: &'a Value, pkgs: &BTreeMap<Stri
 
 /// The graph analysis (point 1 and 2 above).
 fn by_graph(full: &Value, root: &Path, cx: &Cx) -> BTreeSet<String> {
-    let pkgs = packages(full, cx.names);
-    let graph = edges(full);
+    let pkgs = packages(full, cx);
+    let graph = edges(full, cx.production);
     // A workspace member that no scan root holds is code outside the scan: it is no member here.
     let scanned = |id: &&str| {
         let dir = pkgs.get(*id).and_then(|p| p.dir.as_ref());
@@ -214,7 +239,7 @@ fn by_graph(full: &Value, root: &Path, cx: &Cx) -> BTreeSet<String> {
             continue;
         };
         let (route, local) = walk(member, &members, &graph, &pkgs);
-        let complete = reachable_complete(member, full, &pkgs);
+        let complete = reachable_complete(member, full, &pkgs, cx.production);
         // The resolved identity must prove that every matching dependency is a scanned member.
         let patched = pkgs[member].declared.iter().any(|(name, path)| {
             if *path || !cx.names.contains(name) {
@@ -427,7 +452,10 @@ fn by_direct_facts(meta: &Value, ids: &BTreeSet<&str>, cx: &Cx) -> BTreeSet<Stri
         if !cx.dirs.contains_key(&dir) {
             continue;
         }
-        if array(package, "dependencies").any(|d| leads_outside(d, patched.as_deref(), cx)) {
+        if array(package, "dependencies").any(|d| {
+            (!cx.production || text(d, "kind") != Some("dev"))
+                && leads_outside(d, patched.as_deref(), cx)
+        }) {
             found.insert(dir);
         }
     }

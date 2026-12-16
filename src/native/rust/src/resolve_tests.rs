@@ -27,6 +27,7 @@ fn krate() -> Crate {
         remote: BTreeSet::from(["registry_dep".to_owned()]),
         unknown: Vec::new(),
         features: BTreeSet::new(),
+        declares_test_features: false,
         edition: Some("2021".to_owned()),
         proc_macro: false,
     };

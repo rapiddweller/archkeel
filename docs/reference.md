@@ -70,6 +70,19 @@ nested file cannot produce PASS. See [nested intent](rules.md#nested-and-indepen
 
 Verification excludes recognized test sources in `report`, `validate`, Studio and MCP.
 Remove `exclude_test_sources = false` before verification. Use Discovery to inspect tests.
+
+For Rust, declare test-only Cargo features in the owning package:
+
+```toml
+[package.metadata.archkeel]
+test-features = ["fixture"]
+```
+
+The `all-features` configuration covers all features in the selected scope.
+Verification checks Cargo's production artifacts in both profiles. A test feature
+enabled by a production dependency or a default feature invalidates the exclusion.
+Without compiler evidence the declaration cannot prove that the source is test-only.
+
 The result names the excluded paths for Python, TypeScript and Dart.
 The rules use test naming conventions, not proof that each file is a test. Check the named paths
 before relying on the verdict. An import from production code into an excluded test source stays

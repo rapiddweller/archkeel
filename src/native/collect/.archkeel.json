@@ -787,7 +787,7 @@
     },
     {
       "component": "native-rust",
-      "rationale": "Run the Rust collector of a scan: build its typed reply, name its provenance and check its claims (AD-406). DRAFT by intent; the architect decides.",
+      "rationale": "Run the Rust collector and check its claims (AD-406). Pass the checked test features of each Cargo member to the syntax walk (AD-4100).",
       "decided_by": "architect",
       "through": [
         "public.typed_reply",
@@ -797,7 +797,9 @@
       "uses": [
         {
           "type": "WorkspaceMembers",
-          "members": []
+          "members": [
+            "test_features"
+          ]
         }
       ]
     },

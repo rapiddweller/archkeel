@@ -12,7 +12,6 @@ use archkeel_snapshot::Snapshot;
 
 use crate::builder::{Builder, Form, Origin};
 use crate::crates::{Crate, Workspace};
-use crate::manifest::Kind;
 use crate::resolve::Named;
 use crate::scan::{Reference, Site};
 
@@ -51,10 +50,8 @@ impl Builder {
         let exclude = self.exclude_tests;
         let others = krate
             .manifest
-            .declared
-            .iter()
-            .filter(|dependency| dependency.package != krate.ident)
-            .filter(|dependency| !(exclude && dependency.kind == Kind::Dev));
+            .scoped_dependencies(exclude)
+            .filter(|dependency| dependency.package != krate.ident);
         for dependency in others {
             let (line, excerpt) = krate.lines.find(dependency.kind, &dependency.key);
             let reference = Reference {

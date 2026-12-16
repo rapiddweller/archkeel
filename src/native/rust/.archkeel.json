@@ -488,6 +488,17 @@
           }
         },
         {
+          "name": "test_features",
+          "type": {
+            "map": [
+              "text",
+              {
+                "set": "text"
+              }
+            ]
+          }
+        },
+        {
           "name": "test_targets",
           "type": {
             "map": [

@@ -11,6 +11,9 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.archkeel]
+test-features = ["test-prep-count", "test-phase-clock"]
+
 [features]
 # Test-only execution counters for `archkeel-core` tests (never enabled in default/release builds).
 test-prep-count = []

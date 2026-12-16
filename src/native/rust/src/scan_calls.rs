@@ -12,23 +12,17 @@ use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
 
 use super::gates::{exact_path, inert, kind_of, module_inert, test_call_inert};
-use crate::attrs::{is_test_attributes, item_attributes, statement_attributes};
+use crate::attrs::{item_attributes, statement_attributes, Scope};
 use crate::definitions::{Call, Calls, SelfKind, SelfMethod};
 use crate::site::{Site, MAX_CALL_LINE_BYTES};
 use crate::tokens::plain;
 
-pub(super) fn read(
-    lines: &[&str],
-    exclude_tests: bool,
-    code_index: bool,
-    file: &syn::File,
-) -> Calls {
+pub(super) fn read(lines: &[&str], filter: Scope<'_>, file: &syn::File) -> Calls {
     let mut reader = Reader {
         lines,
-        exclude_tests,
-        code_index,
+        filter,
         scope: Vec::new(),
-        gated: !module_inert(&file.attrs, code_index),
+        gated: !module_inert(&file.attrs, filter.code_index),
         out: Calls::default(),
     };
     reader.items(&file.items);
@@ -37,8 +31,7 @@ pub(super) fn read(
 
 struct Reader<'a, 'text> {
     lines: &'a [&'text str],
-    exclude_tests: bool,
-    code_index: bool,
+    filter: Scope<'a>,
     scope: Vec<String>,
     gated: bool,
     out: Calls,
@@ -53,7 +46,7 @@ impl Reader<'_, '_> {
 
     fn item(&mut self, item: &Item) {
         let attrs = item_attributes(item);
-        if !self.code_index && is_test_attributes(attrs, self.exclude_tests) {
+        if self.filter.excludes(attrs) {
             return;
         }
         if let Item::Mod(module) = item {
@@ -63,9 +56,8 @@ impl Reader<'_, '_> {
             return;
         }
         let mut body = Body {
-            exclude_tests: self.exclude_tests,
-            code_index: self.code_index,
-            gated: self.gated || !test_call_inert(attrs, self.code_index),
+            filter: self.filter,
+            gated: self.gated || !test_call_inert(attrs, self.filter.code_index),
             ..Body::default()
         };
         let owner = match item {
@@ -107,8 +99,7 @@ impl Reader<'_, '_> {
         };
         for member in &item.items {
             let mut body = Body {
-                exclude_tests: self.exclude_tests,
-                code_index: self.code_index,
+                filter: self.filter,
                 impl_member: true,
                 ..Body::default()
             };
@@ -126,7 +117,7 @@ impl Reader<'_, '_> {
 
     fn emit(
         &mut self,
-        body: &Body,
+        body: &Body<'_>,
         owner: Option<String>,
         inherent: Option<(&str, &syn::ImplItemFn, SelfKind, &syn::ItemImpl)>,
     ) {
@@ -170,7 +161,7 @@ impl Reader<'_, '_> {
             return;
         };
         let outer = self.gated;
-        self.gated |= !module_inert(&module.attrs, self.code_index);
+        self.gated |= !module_inert(&module.attrs, self.filter.code_index);
         self.scope.push(plain(&module.ident));
         self.items(items);
         self.scope.pop();
@@ -242,18 +233,24 @@ impl Written {
 }
 
 #[derive(Default)]
-struct Body {
+struct Body<'a> {
     sites: Vec<Written>,
     names: BTreeSet<String>,
     local_items: bool,
     impl_member: bool,
     gated: bool,
     deferred: bool,
-    exclude_tests: bool,
-    code_index: bool,
+    filter: Scope<'a>,
 }
 
-impl Body {
+impl Body<'_> {
+    fn excludes(&mut self, attrs: &[syn::Attribute]) -> bool {
+        let excluded = self.filter.excludes(attrs);
+        // A direct-call witness must replay from source alone, without Cargo's feature proof.
+        self.gated |= excluded && !self.filter.without_features().excludes(attrs);
+        excluded
+    }
+
     fn limit(&self, has_owner: bool, path: &[String]) -> Option<&'static str> {
         if self.gated {
             return Some("An attribute can remove or change the call");
@@ -292,9 +289,29 @@ impl Body {
     }
 }
 
-impl<'ast> Visit<'ast> for Body {
+impl<'ast> Visit<'ast> for Body<'_> {
+    scoped_nodes!(excludes);
+
+    fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
+        if !self.excludes(crate::attrs::foreign_attributes(item)) {
+            visit::visit_foreign_item(self, item);
+        }
+    }
+
+    fn visit_impl_item(&mut self, item: &'ast ImplItem) {
+        if !self.excludes(crate::attrs::impl_item_attributes(item)) {
+            visit::visit_impl_item(self, item);
+        }
+    }
+
+    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
+        if !self.excludes(crate::attrs::trait_item_attributes(item)) {
+            visit::visit_trait_item(self, item);
+        }
+    }
+
     fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
-        self.gated |= !test_call_inert(std::slice::from_ref(attr), self.code_index);
+        self.gated |= !test_call_inert(std::slice::from_ref(attr), self.filter.code_index);
     }
 
     fn visit_pat_ident(&mut self, pat: &'ast syn::PatIdent) {
@@ -313,7 +330,7 @@ impl<'ast> Visit<'ast> for Body {
     }
 
     fn visit_item(&mut self, item: &'ast Item) {
-        if !self.code_index && is_test_attributes(item_attributes(item), self.exclude_tests) {
+        if self.excludes(item_attributes(item)) {
             return;
         }
         self.local_items = true;
@@ -323,7 +340,7 @@ impl<'ast> Visit<'ast> for Body {
     }
 
     fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
-        if !self.code_index && is_test_attributes(statement_attributes(stmt), self.exclude_tests) {
+        if self.excludes(statement_attributes(stmt)) {
             return;
         }
         self.local_items |= matches!(stmt, syn::Stmt::Macro(_));

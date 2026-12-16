@@ -15,6 +15,9 @@ publish.workspace = true
 archkeel-facts.workspace = true
 archkeel-pytext.workspace = true
 
+[package.metadata.archkeel]
+test-features = ["test-tree"]
+
 [features]
 # Test only: a temporary source tree for the unit tests of the crates that read a snapshot.
 test-tree = []

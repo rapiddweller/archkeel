@@ -26,10 +26,9 @@ pub(super) struct Safety {
     pub placed_macros: bool,
 }
 
-pub(super) fn read(file: &syn::File, exclude_tests: bool, code_index: bool) -> Safety {
+pub(super) fn read(file: &syn::File, scope: crate::attrs::Scope<'_>) -> Safety {
     let mut found = Names {
-        exclude_tests,
-        code_index,
+        scope,
         ..Names::default()
     };
     found.visit_file(file);
@@ -55,7 +54,7 @@ pub(super) fn read(file: &syn::File, exclude_tests: bool, code_index: bool) -> S
 }
 
 #[derive(Default)]
-struct Names {
+struct Names<'a> {
     generics: BTreeSet<String>,
     /// The place of each expression path and its first name; no name when a name before the last
     /// has generic arguments (`G::<u8>::m`): the arguments choose the `impl` block.
@@ -68,11 +67,10 @@ struct Names {
     conditional_globs: BTreeSet<(i64, i64)>,
     restricted_bindings: BTreeSet<String>,
     gated: bool,
-    exclude_tests: bool,
-    code_index: bool,
+    scope: crate::attrs::Scope<'a>,
 }
 
-impl Names {
+impl Names<'_> {
     /// Whether the macro can give a name: each one but a silent macro of `std` by its plain name.
     fn binds(&mut self, mac: &syn::Macro) -> bool {
         if mac.path.is_ident("macro_rules") {
@@ -115,14 +113,35 @@ impl Names {
     }
 }
 
-impl<'ast> Visit<'ast> for Names {
-    fn visit_item(&mut self, node: &'ast syn::Item) {
-        if !self.code_index
-            && crate::attrs::is_test_attributes(
-                crate::attrs::item_attributes(node),
-                self.exclude_tests,
-            )
+impl<'ast> Visit<'ast> for Names<'_> {
+    scoped_nodes!(scope.excludes);
+
+    fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
+        if !self.scope.excludes(crate::attrs::foreign_attributes(item)) {
+            visit::visit_foreign_item(self, item);
+        }
+    }
+
+    fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
+        if !self
+            .scope
+            .excludes(crate::attrs::impl_item_attributes(item))
         {
+            visit::visit_impl_item(self, item);
+        }
+    }
+
+    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
+        if !self
+            .scope
+            .excludes(crate::attrs::trait_item_attributes(item))
+        {
+            visit::visit_trait_item(self, item);
+        }
+    }
+
+    fn visit_item(&mut self, node: &'ast syn::Item) {
+        if self.scope.excludes(crate::attrs::item_attributes(node)) {
             return;
         }
         if let syn::Item::Macro(item) = node {
@@ -132,6 +151,12 @@ impl<'ast> Visit<'ast> for Names {
     }
 
     fn visit_stmt(&mut self, node: &'ast syn::Stmt) {
+        if self
+            .scope
+            .excludes(crate::attrs::statement_attributes(node))
+        {
+            return;
+        }
         if let syn::Stmt::Macro(stmt) = node {
             self.body_macros |= self.binds(&stmt.mac);
         }
@@ -141,7 +166,7 @@ impl<'ast> Visit<'ast> for Names {
     fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
         let was_gated = self.gated;
         if node.content.is_some() {
-            let gated = !super::gates::module_inert(&node.attrs, self.code_index);
+            let gated = !super::gates::module_inert(&node.attrs, self.scope.code_index);
             self.conditional_use |= gated;
             self.gated |= gated;
         }
@@ -205,7 +230,7 @@ mod tests {
              #[cfg(any())] pub use a::Conditional;",
         )
         .unwrap();
-        let facts = super::read(&file, false, false);
+        let facts = super::read(&file, crate::attrs::Scope::default());
         assert_eq!(
             facts.restricted_bindings.into_iter().collect::<Vec<_>>(),
             ["Alias", "Hidden"]

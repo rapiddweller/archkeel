@@ -13,11 +13,12 @@ fn patch_needs_a_unique_resolved_scanned_member() {
     ]);
     let names = BTreeSet::from(["base".to_owned()]);
     let cx = Cx {
+        production: true,
         dirs: &dirs,
         names: &names,
         build: false,
     };
-    let mut full = json!({
+    let full = json!({
         "workspace_members": ["app", "base"],
         "packages": [
             {"id":"app", "name":"app", "manifest_path":app.join("Cargo.toml"),
@@ -29,47 +30,69 @@ fn patch_needs_a_unique_resolved_scanned_member() {
     });
     let held = |metadata: &Value| by_graph(metadata, &app, &cx);
     assert!(!held(&full).contains(&app_dir));
-    let original = full.clone();
+    check_registry_route(full.clone(), &app, &app_dir, &cx);
+    check_missing_nodes(full, &app_dir, held);
+}
+
+fn check_registry_route(mut full: Value, app: &Path, app_dir: &str, cx: &Cx) {
+    let held = |metadata: &Value| by_graph(metadata, app, cx);
     full["packages"]
         .as_array_mut()
         .unwrap()
         .push(json!({"id":"ext", "name":"ext", "source":"registry+test"}));
     full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}, {"pkg":"ext"}]);
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
     full["resolve"]["nodes"]
         .as_array_mut()
         .unwrap()
         .push(json!({"id":"ext", "deps":[]}));
-    assert!(!held(&full).contains(&app_dir));
-    full = original;
+    assert!(!held(&full).contains(app_dir));
+    full["resolve"]["nodes"][2]["deps"] = json!([{"pkg":"base"}]);
+    assert!(held(&full).contains(app_dir));
+    full["resolve"]["nodes"][0]["deps"][1]["dep_kinds"] = json!([{"kind":"dev"}]);
+    assert!(!held(&full).contains(app_dir));
+    assert!(by_graph(
+        &full,
+        app,
+        &Cx {
+            production: false,
+            ..*cx
+        }
+    )
+    .contains(app_dir));
+    full["resolve"]["nodes"][0]["deps"][1]["dep_kinds"] = json!([{"kind":"dev"},{"kind":null}]);
+    assert!(held(&full).contains(app_dir));
+}
+
+fn check_missing_nodes(mut full: Value, app_dir: &str, held: impl Fn(&Value) -> BTreeSet<String>) {
     let node = full["resolve"]["nodes"][0].clone();
     full["resolve"]["nodes"].as_array_mut().unwrap().push(node);
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
     full["resolve"]["nodes"].as_array_mut().unwrap().pop();
     full["resolve"]["nodes"][0]
         .as_object_mut()
         .unwrap()
         .remove("deps");
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
     full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}, {}]);
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
     full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}, {"pkg":"unnamed"}]);
     full["packages"]
         .as_array_mut()
         .unwrap()
         .push(json!({"id":"unnamed"}));
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
     full["packages"][0]["dependencies"][0]["path"] = Value::Null;
     full["resolve"]["nodes"][0]["deps"] = json!([]);
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
     full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"other"}]);
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
     full["resolve"]["nodes"][0]["deps"] = json!([{"pkg":"base"}]);
     full["workspace_members"] = json!(["app"]);
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
     full["workspace_members"] = json!(["app", "base"]);
     full["packages"][0]["dependencies"] = json!([{"name":"base"}, {"name":"base"}]);
-    assert!(held(&full).contains(&app_dir));
+    assert!(held(&full).contains(app_dir));
 }
 
 #[test]
@@ -95,6 +118,7 @@ fn missing_workspace_member_holds_scanned_roots() {
         &BTreeSet::new(),
         Some((Path::new("."), resolved)),
         false,
+        true,
     );
     assert!(held.contains(&dir));
     resolved = metadata.clone();

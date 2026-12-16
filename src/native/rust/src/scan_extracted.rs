@@ -12,8 +12,7 @@ use syn::visit::{self, Visit};
 use syn::{ImplItem, Item, ItemExternCrate, ItemMacro, ItemUse, Macro, TraitItem, UseTree};
 
 use crate::attrs::{
-    impl_item_attributes, is_test_attributes, item_attributes, statement_attributes,
-    trait_item_attributes,
+    impl_item_attributes, item_attributes, statement_attributes, trait_item_attributes, Scope,
 };
 use crate::tokens::LINTS;
 
@@ -31,11 +30,8 @@ pub(crate) struct Tally {
 
 impl Tally {
     /// The count of the nodes of the tree that must end as an outcome.
-    pub(crate) fn of(file: &syn::File, exclude_tests: bool) -> Self {
-        let mut nodes = Nodes {
-            exclude_tests,
-            found: 0,
-        };
+    pub(crate) fn of(file: &syn::File, scope: Scope<'_>) -> Self {
+        let mut nodes = Nodes { scope, found: 0 };
         nodes.visit_file(file);
         Self {
             expected: nodes.found,
@@ -44,16 +40,9 @@ impl Tally {
     }
 }
 
-struct Nodes {
-    exclude_tests: bool,
+struct Nodes<'a> {
+    scope: Scope<'a>,
     found: usize,
-}
-
-impl Nodes {
-    /// The scan leaves out an item that only a test build compiles, when it excludes tests.
-    fn hidden(&self, attrs: &[syn::Attribute]) -> bool {
-        is_test_attributes(attrs, self.exclude_tests)
-    }
 }
 
 /// The leaves of a `use` tree: a name, a rename or a glob. A leaf with no segment at all
@@ -69,27 +58,35 @@ fn leaves(tree: &UseTree, prefixed: bool) -> usize {
     }
 }
 
-impl<'ast> Visit<'ast> for Nodes {
+impl<'ast> Visit<'ast> for Nodes<'_> {
+    scoped_nodes!(scope.excludes);
+
+    fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
+        if !self.scope.excludes(crate::attrs::foreign_attributes(item)) {
+            visit::visit_foreign_item(self, item);
+        }
+    }
+
     fn visit_item(&mut self, item: &'ast Item) {
-        if !self.hidden(item_attributes(item)) {
+        if !self.scope.excludes(item_attributes(item)) {
             visit::visit_item(self, item);
         }
     }
 
     fn visit_impl_item(&mut self, item: &'ast ImplItem) {
-        if !self.hidden(impl_item_attributes(item)) {
+        if !self.scope.excludes(impl_item_attributes(item)) {
             visit::visit_impl_item(self, item);
         }
     }
 
     fn visit_trait_item(&mut self, item: &'ast TraitItem) {
-        if !self.hidden(trait_item_attributes(item)) {
+        if !self.scope.excludes(trait_item_attributes(item)) {
             visit::visit_trait_item(self, item);
         }
     }
 
     fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
-        if !self.hidden(statement_attributes(stmt)) {
+        if !self.scope.excludes(statement_attributes(stmt)) {
             visit::visit_stmt(self, stmt);
         }
     }

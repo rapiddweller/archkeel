@@ -31,7 +31,8 @@ fn code(
     metadata: &mut WorkspaceMetadata<'_>,
 ) -> Facts {
     let roots = vec!["src".to_owned()];
-    let (members, _) = crate::rustc_facts_members::for_scan(root, &roots, true, metadata).unwrap();
+    let (members, _) =
+        crate::rustc_facts_members::for_scan(root, &roots, true, false, metadata).unwrap();
     let request = RustRequest {
         protocol_version: Version::V8,
         snapshot: Snapshot {
@@ -112,6 +113,16 @@ fn production_receipts_do_not_build_test_targets() {
     let dir = scratch("production-targets");
     let cache = scratch("production-targets-cache");
     write_fixture(&dir);
+    let manifest = dir.join("Cargo.toml");
+    let base = std::fs::read_to_string(&manifest).unwrap();
+    let scoped = format!("{base}\n[package.metadata.archkeel]\ntest-features = [\"fixture\"]\n[features]\nfixture = []\ntest_named_product = []\n");
+    write(&dir, "Cargo.toml", &scoped);
+    write(
+        &dir,
+        "src/lib.rs",
+        "#[cfg(feature = \"fixture\")] compile_error!(\"test feature\");\npub fn run() {}\n",
+    );
+    write(&dir, "build.rs", "fn main() {}\n");
     write(
         &dir,
         "tests/integration.rs",
@@ -130,11 +141,39 @@ fn production_receipts_do_not_build_test_targets() {
     .map_err(|why| why.describe())
     .unwrap();
     assert_eq!(failure.map(|why| why.describe()), None);
-    assert!(!receipts.runs.is_empty());
+    assert_eq!(receipts.runs.len(), 4);
+    assert_eq!(
+        receipts.runs[3].config.cfg_name(),
+        "feature:toy/test_named_product"
+    );
+    assert_eq!(receipts.analysis.runs.len(), 4);
+    assert!(receipts.analysis.runs.iter().all(|run| run.complete));
     for run in receipts.runs {
         assert!(!run.units.is_empty());
         assert!(run.units.iter().all(|unit| !unit.ends_with("-test")));
     }
+    // A successful build still contradicts the declaration when Cargo activates the test feature.
+    write(&dir, "src/lib.rs", "pub fn run() {}\n");
+    write(
+        &dir,
+        "Cargo.toml",
+        &format!("{scoped}default = [\"fixture\"]\n"),
+    );
+    let mut metadata = WorkspaceMetadata::new(&tools.rustup, channel());
+    let (receipts, failure) = produce_for_scan(
+        &tools,
+        &dir,
+        &manifest,
+        &cache,
+        &receipt_dir(&cache).unwrap(),
+        (Some(true), false),
+        &mut metadata,
+    )
+    .map_err(|why| why.describe())
+    .unwrap();
+    assert!(failure.is_some());
+    assert!(receipts.runs.is_empty());
+    assert!(receipts.analysis.runs.iter().any(|run| !run.complete));
 }
 
 #[test]

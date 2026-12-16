@@ -18,8 +18,8 @@ use syn::{
 
 use crate::attrs::model::KNOWN;
 use crate::attrs::{
-    impl_item_attributes, is_test_attributes, item_attributes, path_literal, statement_attributes,
-    trait_item_attributes,
+    impl_item_attributes, item_attributes, path_literal, statement_attributes,
+    trait_item_attributes, Scope,
 };
 use crate::definitions::Holder;
 use crate::net;
@@ -40,22 +40,20 @@ pub(crate) fn scan(
     features: &BTreeSet<String>,
     exclude_tests: bool,
 ) -> Result<Scan, String> {
-    scan_sources(text, features, exclude_tests, false)
+    scan_sources(text, features, Scope::new(exclude_tests, false, None))
 }
 
 pub(crate) fn scan_sources(
     text: &str,
     features: &BTreeSet<String>,
-    exclude_tests: bool,
-    code_index: bool,
+    scope: Scope<'_>,
 ) -> Result<Scan, String> {
     let file = parse(text)?;
     let mut visitor = Visitor {
         walker: Walker {
             lines: text.split('\n').collect(),
             features,
-            exclude_tests,
-            code_index,
+            scope,
             inline: Vec::new(),
             absolute_use: false,
             public_use: false,
@@ -67,15 +65,15 @@ pub(crate) fn scan_sources(
             tools: !crate::attrs::kinds::no_tools(&file.attrs),
             derives: Vec::new(),
             out: Scan {
-                tally: Tally::of(&file, exclude_tests),
+                tally: Tally::of(&file, scope),
                 ..Scan::default()
             },
         },
     };
-    visitor.walker.out.test_only = !code_index && is_test_attributes(&file.attrs, false);
-    visitor.walker.out.gated_file = !gates::module_inert(&file.attrs, code_index);
-    visitor.walker.out.calls = calls::read(&visitor.walker.lines, exclude_tests, code_index, &file);
-    let safety = path_safety::read(&file, exclude_tests, code_index);
+    visitor.walker.out.test_only = scope.excludes_file(&file.attrs);
+    visitor.walker.out.gated_file = !gates::module_inert(&file.attrs, scope.code_index);
+    visitor.walker.out.calls = calls::read(&visitor.walker.lines, scope, &file);
+    let safety = path_safety::read(&file, scope);
     visitor.walker.out.generic_paths = safety.generic_paths;
     visitor.walker.out.conditional_use = safety.conditional_use;
     visitor.walker.out.conditional_bindings = safety.conditional_bindings;
@@ -108,7 +106,57 @@ pub(crate) fn written_calls(
     if crate::nesting::too_deep(text) {
         return Err("Rust call source exceeds the syntax nesting limit".to_owned());
     }
-    Ok(calls::read(lines, exclude_tests, code_index, &parse(text)?).sites)
+    Ok(calls::read(
+        lines,
+        Scope::new(exclude_tests, code_index, None),
+        &parse(text)?,
+    )
+    .sites)
+}
+
+// All four walks must stop at the same nested cfg boundaries.
+macro_rules! scoped_nodes {
+    ($($scope:ident).+) => {
+        fn visit_expr(&mut self, node: &'ast syn::Expr) {
+            if !self.$($scope).+(crate::attrs::expression_attributes(node)) {
+                visit::visit_expr(self, node);
+            }
+        }
+
+        fn visit_arm(&mut self, node: &'ast syn::Arm) {
+            if !self.$($scope).+(&node.attrs) {
+                visit::visit_arm(self, node);
+            }
+        }
+
+        fn visit_field(&mut self, node: &'ast syn::Field) {
+            if !self.$($scope).+(&node.attrs) {
+                visit::visit_field(self, node);
+            }
+        }
+
+        fn visit_field_value(&mut self, node: &'ast syn::FieldValue) {
+            if !self.$($scope).+(&node.attrs) {
+                visit::visit_field_value(self, node);
+            }
+        }
+
+        fn visit_variant(&mut self, node: &'ast syn::Variant) {
+            if !self.$($scope).+(&node.attrs) {
+                visit::visit_variant(self, node);
+            }
+        }
+
+        fn visit_fn_arg(&mut self, node: &'ast syn::FnArg) {
+            let attrs = match node {
+                syn::FnArg::Receiver(arg) => &arg.attrs,
+                syn::FnArg::Typed(arg) => &arg.attrs,
+            };
+            if !self.$($scope).+(attrs) {
+                visit::visit_fn_arg(self, node);
+            }
+        }
+    };
 }
 
 #[path = "scan_path_safety.rs"]
@@ -121,7 +169,7 @@ struct Visitor<'a> {
 
 impl Visitor<'_> {
     fn excludes(&self, attributes: &[Attribute]) -> bool {
-        !self.walker.code_index && is_test_attributes(attributes, self.walker.exclude_tests)
+        self.walker.scope.excludes(attributes)
     }
 
     /// An attribute holds paths in its name, its tokens and its strings.
@@ -131,7 +179,10 @@ impl Visitor<'_> {
         // The text of a doc comment is no code. A `doc` with an expression is read below.
         let text =
             matches!(&attr.meta, Meta::NameValue(pair) if matches!(pair.value, Expr::Lit(_)));
-        if path.is_ident("doc") && text {
+        // A cfg predicate names configuration values, never Rust paths.
+        if (path.is_ident("cfg") && matches!(attr.meta, Meta::List(_)))
+            || (path.is_ident("doc") && text)
+        {
             return;
         }
         let names: Vec<String> = path.segments.iter().map(|s| plain(&s.ident)).collect();
@@ -197,6 +248,8 @@ impl Visitor<'_> {
 }
 
 impl<'ast> Visit<'ast> for Visitor<'_> {
+    scoped_nodes!(excludes);
+
     fn visit_item(&mut self, item: &'ast Item) {
         if self.excludes(item_attributes(item)) {
             // Keep only the files of `mod x;` below: the tree must claim them as test scope.
@@ -263,6 +316,9 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
+        if self.excludes(crate::attrs::foreign_attributes(item)) {
+            return;
+        }
         if let Some(name) = foreign_name(item) {
             bind(&mut self.walker, name);
         }
@@ -348,7 +404,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                         path,
                         inline,
                         test: self.excludes(&node.attrs),
-                        gated: !gates::module_inert(&node.attrs, self.walker.code_index)
+                        gated: !gates::module_inert(&node.attrs, self.walker.scope.code_index)
                             || self.walker.gates.gated(),
                         gates: (!self.walker.gates.gated())
                             .then(|| gates::module_cfg(&node.attrs))
@@ -371,7 +427,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         self.walker.out.inlines.push(self.walker.inline.clone());
         self.walker
             .gates
-            .enter_module(&node.attrs, self.walker.code_index);
+            .enter_module(&node.attrs, self.walker.scope.code_index);
         if let Some((_, items)) = &node.content {
             for item in items {
                 self.visit_item(item);

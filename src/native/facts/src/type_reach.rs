@@ -18,7 +18,7 @@ pub enum Config {
     Default,
     /// `--no-default-features`.
     NoDefaultFeatures,
-    /// `--all-features`.
+    /// All features in scope. Production builds omit declared test features.
     AllFeatures,
     /// `--no-default-features --features <package>/<feature>`: one feature alone.
     Feature {

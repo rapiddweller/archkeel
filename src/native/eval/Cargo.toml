@@ -11,6 +11,9 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.archkeel]
+test-features = ["test-rule-count", "test-support"]
+
 [features]
 test-rule-count = []
 # Test builders for types whose fields are private.
