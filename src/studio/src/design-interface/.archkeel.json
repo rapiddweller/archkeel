@@ -8,9 +8,43 @@
     "Request data, own the selected scope or add an interface that is not published."
   ],
   "layer": "foundation",
-  "modules": [
-    "studio.src.studio.src.design_x2d_interface.declared_x2d_v6_x2e_ts",
-    "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts"
+  "provides": [
+    {
+      "id": "projection",
+      "operations": [
+        {
+          "name": "contractExport",
+          "binding": "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:contractExport"
+        },
+        {
+          "name": "interfacesForScope",
+          "binding": "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:interfacesForScope"
+        },
+        {
+          "name": "projectSystemContainerDependencies",
+          "binding": "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:projectSystemContainerDependencies"
+        },
+        {
+          "name": "relationsFromContracts",
+          "binding": "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:relationsFromContracts"
+        },
+        {
+          "name": "scopeFromPublished",
+          "binding": "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:scopeFromPublished"
+        },
+        {
+          "name": "withDeclaredGrantConstants",
+          "binding": "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:withDeclaredGrantConstants"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "PublishedScope",
+      "binding": "studio.src.studio.src.design_x2d_interface.design_x2d_scope_x2e_ts:PublishedScope"
+    }
   ],
   "requires": [
     {

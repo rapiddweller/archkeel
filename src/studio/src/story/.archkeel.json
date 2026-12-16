@@ -8,13 +8,20 @@
     "Decide architecture rules or collect source facts."
   ],
   "layer": "presentation",
-  "modules": [
-    "studio.src.studio.src.story.StepDetails_x2e_tsx",
-    "studio.src.studio.src.story.StoryBoard_x2e_tsx",
-    "studio.src.studio.src.story.StoryChat_x2e_tsx",
-    "studio.src.studio.src.story.StoryScreen_x2e_tsx",
-    "studio.src.studio.src.story.proof_x2e_ts",
-    "studio.src.studio.src.story.use_x2d_story_x2e_ts"
+  "provides": [
+    {
+      "id": "screen",
+      "operations": [
+        {
+          "name": "StoryScreen",
+          "binding": "studio.src.studio.src.story.StoryScreen_x2e_tsx:StoryScreen"
+        },
+        {
+          "name": "useStory",
+          "binding": "studio.src.studio.src.story.use_x2d_story_x2e_ts:useStory"
+        }
+      ]
+    }
   ],
   "requires": [
     {

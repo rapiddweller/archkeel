@@ -58,6 +58,41 @@ Rules for ownership:
 
 The Story is a component of its own in the layer `presentation`; the Application, in the layer `startup`, reads its public interface. It shows checked stories, their evidence and source. The shell (`shell/`) is also a component of its own, `studio-shell`, in `presentation`: page chrome and the Design board host.
 
+## Published interfaces
+
+Each provider publishes the exact symbols that other components import ([AD-4139](../../docs/architecture/decisions/ad-4139-studio-components-publish-exact-symbols.md)).
+The contract node of the provider is the authority: `provides` holds the callable symbols in interfaces,
+`types` the bound types, enumerations, classes, contexts and tables, and `constants` the primitive values.
+A provider declares no `modules` port. An import of a symbol that no node publishes fails `INTERFACE-BOUNDARY`.
+
+| Provider | Interfaces (callable symbols) |
+| --- | --- |
+| `api` | `snapshot`, `map`, `source`, `verification`, `review`, `stories`, `contract` |
+| `atlas` | `atlas-view` |
+| `design-inspector` | `design-views` |
+| `design-interface` | `projection` |
+| `design-model` | `reading` |
+| `inspector` | `selection`, `evidence`, `source-text` |
+| `model` | `map-records`, `contract-edits`, `verification-views`, `type-shape` |
+| `story` | `screen` |
+| `studio-shell` | `chrome` |
+| `uml` | `board`, `declared`, `layout-engine` |
+| `whiteboard` | `map` |
+| `workspace` | `session`, `navigation`, `persistence` |
+
+The Application is the composition root and publishes nothing.
+
+A consumer lists the modules it imports in `requires.modules`. It cannot select an interface with `through`:
+the TypeScript collector states `dependency_symbols: Unsupported`, so a symbol selector gives `REQUIRES` UNKNOWN
+("the profile cannot decide ..."). A `types` or `uses` entry on a grant gives UNKNOWN as well. The module grant
+decides which providers a component can reach. The published symbols decide which names it can import from them.
+When the collector supports symbol grants, a consumer selects its interfaces and drops its module list.
+
+A binding names the module that the consumer imports. For example, `api` publishes through its facade
+`studio-api.ts`, and `workspace` through `workspace.ts` and `contracts.ts`. A symbol moves to its owner when two
+modules offer it: the type `JsonValue` is imported from `model`, `ArchitectureTree` from `workspace/contracts.ts`
+and `SourcePage` from `api`.
+
 ## One UML board
 
 Discovery, Design and Verification draw UML on one board in `uml/`. The board takes a drawing:

@@ -8,17 +8,73 @@
     "Request data, edit contracts or decide a verdict."
   ],
   "layer": "presentation",
-  "modules": [
-    "studio.src.studio.src.uml.EntityCard_x2e_tsx",
-    "studio.src.studio.src.uml.UmlBoard_x2e_tsx",
-    "studio.src.studio.src.uml.board_x2d_actions_x2e_ts",
-    "studio.src.studio.src.uml.declared_x2d_drawing_x2e_ts",
-    "studio.src.studio.src.uml.layout_x2d_engine_x2e_ts",
-    "studio.src.studio.src.uml.placement_x2e_ts",
-    "studio.src.studio.src.uml.uml_x2d_elements_x2e_tsx",
-    "studio.src.studio.src.uml.uml_x2d_geometry_x2e_ts",
-    "studio.src.studio.src.uml.uml_x2d_layout_x2e_ts",
-    "studio.src.studio.src.uml.use_x2d_placement_x2e_ts"
+  "provides": [
+    {
+      "id": "board",
+      "operations": [
+        {
+          "name": "UmlBoard",
+          "binding": "studio.src.studio.src.uml.UmlBoard_x2e_tsx:UmlBoard"
+        },
+        {
+          "name": "PlacedBoard",
+          "binding": "studio.src.studio.src.uml.UmlBoard_x2e_tsx:PlacedBoard"
+        },
+        {
+          "name": "usePlacement",
+          "binding": "studio.src.studio.src.uml.use_x2d_placement_x2e_ts:usePlacement"
+        }
+      ]
+    },
+    {
+      "id": "declared",
+      "operations": [
+        {
+          "name": "declaredDrawing",
+          "binding": "studio.src.studio.src.uml.declared_x2d_drawing_x2e_ts:declaredDrawing"
+        },
+        {
+          "name": "hasDeclaredCards",
+          "binding": "studio.src.studio.src.uml.declared_x2d_drawing_x2e_ts:hasDeclaredCards"
+        }
+      ]
+    },
+    {
+      "id": "layout-engine",
+      "operations": [
+        {
+          "name": "layoutGraph",
+          "binding": "studio.src.studio.src.uml.layout_x2d_engine_x2e_ts:layoutGraph"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "DeclaredView",
+      "binding": "studio.src.studio.src.uml.declared_x2d_drawing_x2e_ts:DeclaredView"
+    },
+    {
+      "kind": "opaque",
+      "name": "LayoutContext",
+      "binding": "studio.src.studio.src.uml.use_x2d_placement_x2e_ts:LayoutContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "LayoutPort",
+      "binding": "studio.src.studio.src.uml.use_x2d_placement_x2e_ts:LayoutPort"
+    },
+    {
+      "kind": "opaque",
+      "name": "Placement",
+      "binding": "studio.src.studio.src.uml.placement_x2e_ts:Placement"
+    },
+    {
+      "kind": "opaque",
+      "name": "Route",
+      "binding": "studio.src.studio.src.uml.placement_x2e_ts:Route"
+    }
   ],
   "requires": [
     {
