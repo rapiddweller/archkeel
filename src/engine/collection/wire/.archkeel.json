@@ -59,7 +59,7 @@
         },
         {
           "type": "Provenance",
-          "members": ["adapter", "profile", "runtime"]
+          "projection": true
         },
         {
           "type": "Reply",

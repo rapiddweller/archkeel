@@ -156,7 +156,7 @@
       "uses": [
         {
           "type": "Snapshot",
-          "members": ["root", "git_head", "dirty"]
+          "projection": true
         },
         {
           "type": "Input",
@@ -170,7 +170,8 @@
       "uses": [
         {
           "type": "Evidence",
-          "members": ["id", "file", "line", "end_line", "column", "excerpt", "at"]
+          "projection": true,
+          "members": ["at"]
         },
         {
           "type": "Coverage",
@@ -194,11 +195,11 @@
       "uses": [
         {
           "type": "Parameter",
-          "members": ["annotation", "annotation_evidence_id", "position_evidence_id", "default", "default_known", "kind", "name", "shape"]
+          "projection": true
         },
         {
           "type": "PropertyBinding",
-          "members": ["line", "operation", "source", "source_line"]
+          "projection": true
         }
       ]
     },
@@ -212,7 +213,7 @@
         },
         {
           "type": "WrittenCallTarget",
-          "members": ["definition_id", "expression_evidence_id", "source_root", "operation"]
+          "projection": true
         }
       ]
     },
@@ -222,11 +223,11 @@
       "uses": [
         {
           "type": "MemberInventory",
-          "members": ["definition_ids", "kind", "reason", "schema_version", "status"]
+          "projection": true
         },
         {
           "type": "EntityFact",
-          "members": ["id", "kind", "source_id", "evidence_id"]
+          "projection": true
         }
       ]
     },
@@ -236,35 +237,15 @@
       "uses": [
         {
           "type": "AnalysisCapabilities",
-          "members": [
-            "layout",
-            "cycle_scope",
-            "language",
-            "display_name",
-            "namespaces",
-            "symbol_facts",
-            "public_symbols",
-            "signatures_need_public_types",
-            "symbol_sites",
-            "live_call_facts",
-            "written_sites_required",
-            "construct_facts",
-            "construct_defaults",
-            "namespace_uses",
-            "import_call_names_namespace",
-            "explicit_item_route_end",
-            "pair_gap_drop",
-            "target_marks",
-            "static_facade_reexports"
-          ]
+          "projection": true
         },
         {
           "type": "ConstructCapability",
-          "members": ["name", "status"]
+          "projection": true
         },
         {
           "type": "ProfileLimits",
-          "members": ["dependency_symbols", "interface_boundary", "publication_surface"]
+          "projection": true
         }
       ]
     },
@@ -278,15 +259,16 @@
         },
         {
           "type": "Registered",
-          "members": ["sections", "optional_sections", "features", "optional_features", "constructs", "named_features", "with_construct", "with_optional_features", "with_optional_sections"]
+          "projection": true,
+          "members": ["named_features", "with_construct", "with_optional_features", "with_optional_sections"]
         },
         {
           "type": "RegisteredConstruct",
-          "members": ["name", "statuses"]
+          "projection": true
         },
         {
           "type": "Configuration",
-          "members": ["name", "bindings", "sites"]
+          "projection": true
         }
       ]
     },
@@ -296,7 +278,7 @@
       "uses": [
         {
           "type": "Scope",
-          "members": ["roots", "namespace", "exclude_test_sources"]
+          "projection": true
         },
         {
           "type": "GapFact",
@@ -310,7 +292,8 @@
       "uses": [
         {
           "type": "RuntimeSite",
-          "members": ["path", "caller", "witness", "ambiguous", "mark_copies", "exact"]
+          "projection": true,
+          "members": ["mark_copies", "exact"]
         }
       ]
     },
@@ -320,20 +303,7 @@
       "uses": [
         {
           "type": "SelectorData",
-          "members": [
-            "construct",
-            "literal",
-            "member",
-            "operation",
-            "owner",
-            "receiver_binding",
-            "receiver_parameter",
-            "receiver_parameter_owner",
-            "receiver_parameter_scopes",
-            "receiver_type",
-            "selector_role",
-            "status"
-          ]
+          "projection": true
         },
         {
           "type": "Signal",
@@ -341,7 +311,7 @@
         },
         {
           "type": "SignalData",
-          "members": ["annotation", "expression", "line", "owner", "positions", "qualified_name", "signal", "statement", "tag"]
+          "projection": true
         }
       ]
     },
@@ -355,11 +325,11 @@
         },
         {
           "type": "ExcludedSource",
-          "members": ["path", "module"]
+          "projection": true
         },
         {
           "type": "FileSizes",
-          "members": ["max_lines", "lines", "unreadable", "listing_error"]
+          "projection": true
         }
       ]
     },
@@ -373,15 +343,16 @@
         },
         {
           "type": "Runtime",
-          "members": ["name", "required", "requirement_state", "version", "target_source", "target_description", "carries_scope_proof"]
+          "projection": true,
+          "members": ["carries_scope_proof"]
         },
         {
           "type": "Validation",
-          "members": ["registered", "interface", "standard_library"]
+          "projection": true
         },
         {
           "type": "Adapter",
-          "members": ["code_digest", "name", "version"]
+          "projection": true
         }
       ]
     },
@@ -391,19 +362,19 @@
       "uses": [
         {
           "type": "AnalysisReceipts",
-          "members": ["runs", "complete", "milliseconds"]
+          "projection": true
         },
         {
           "type": "AnalysisRun",
-          "members": ["run", "complete"]
+          "projection": true
         },
         {
           "type": "CompilerReceipts",
-          "members": ["rustc", "target_triple", "driver_sha256", "cargo_lock_sha256", "members", "runs", "analysis"]
+          "projection": true
         },
         {
           "type": "CompilerRun",
-          "members": ["config", "dir", "units"]
+          "projection": true
         },
         {
           "type": "Config",
@@ -427,11 +398,11 @@
         },
         {
           "type": "WrittenSites",
-          "members": ["unavailable", "complete", "configurations", "platform_coverage"]
+          "projection": true
         },
         {
           "type": "Site",
-          "members": ["source", "target_kind", "other_crate", "evidence", "identity", "used"]
+          "projection": true
         }
       ]
     },
@@ -441,15 +412,16 @@
       "uses": [
         {
           "type": "IndirectCall",
-          "members": ["site", "module", "kinds", "operations", "witness", "runtime_site"]
+          "projection": true
         },
         {
           "type": "IndirectCalls",
-          "members": ["provenance", "complete", "milliseconds", "sites"]
+          "projection": true
         },
         {
           "type": "IndirectSite",
-          "members": ["caller", "owner_file", "file", "line", "col", "end_line", "end_col", "digest"]
+          "projection": true,
+          "members": ["digest"]
         }
       ]
     },
@@ -459,15 +431,15 @@
       "uses": [
         {
           "type": "HttpGet",
-          "members": ["source", "call", "import", "url"]
+          "projection": true
         },
         {
           "type": "HttpGetRoute",
-          "members": ["app", "route", "handler", "decorator", "definition", "registration"]
+          "projection": true
         },
         {
           "type": "ProcessLaunch",
-          "members": ["source", "call", "import", "executable"]
+          "projection": true
         }
       ]
     },
@@ -477,15 +449,15 @@
       "uses": [
         {
           "type": "EntryPoint",
-          "members": ["kind", "basis", "name", "target", "evidence"]
+          "projection": true
         },
         {
           "type": "EntryPoints",
-          "members": ["entries", "unread", "manifest_digests"]
+          "projection": true
         },
         {
           "type": "EntryEvidence",
-          "members": ["path", "key"]
+          "projection": true
         }
       ]
     },
@@ -509,7 +481,7 @@
       "uses": [
         {
           "type": "Interpreter",
-          "members": ["version", "stdlib_module_names", "builtin_module_names"]
+          "projection": true
         },
         {
           "type": "PyMinor",
@@ -517,7 +489,7 @@
         },
         {
           "type": "PythonSettings",
-          "members": ["phase", "import_roots_ambiguous", "python", "interpreter", "code_index"]
+          "projection": true
         },
         {
           "type": "PythonVersion",
@@ -531,11 +503,11 @@
       "uses": [
         {
           "type": "TypeScriptAssembly",
-          "members": ["manifest", "page"]
+          "projection": true
         },
         {
           "type": "TypeScriptSettings",
-          "members": ["tsconfig", "bundler", "assembly", "test_sources"]
+          "projection": true
         }
       ]
     },
@@ -545,7 +517,7 @@
       "uses": [
         {
           "type": "RustSettings",
-          "members": ["code_index"]
+          "projection": true
         }
       ]
     },
@@ -555,25 +527,11 @@
       "uses": [
         {
           "type": "ConstructData",
-          "members": ["construct", "form", "handled", "owner"]
+          "projection": true
         },
         {
           "type": "NumericOperandData",
-          "members": [
-            "binding_scopes",
-            "column",
-            "derivation",
-            "end_column",
-            "end_line",
-            "form",
-            "line",
-            "module",
-            "operation",
-            "owner",
-            "proof",
-            "subject",
-            "value"
-          ]
+          "projection": true
         },
         {
           "type": "SymbolCategory",
@@ -587,11 +545,11 @@
       "uses": [
         {
           "type": "OwnedFile",
-          "members": ["rel_path", "module", "owner"]
+          "projection": true
         },
         {
           "type": "ScopeStates",
-          "members": ["source", "windows", "source_calls"]
+          "projection": true
         }
       ]
     },
@@ -601,26 +559,11 @@
       "uses": [
         {
           "type": "FileMeasures",
-          "members": [
-            "file",
-            "module",
-            "calls_total",
-            "calls_resolved",
-            "calls_partial",
-            "calls_builtin",
-            "calls_external",
-            "calls_unresolved",
-            "unresolved_self",
-            "unresolved_attribute",
-            "unresolved_name",
-            "unresolved_dynamic",
-            "typing_positions",
-            "untyped_private_accesses"
-          ]
+          "projection": true
         },
         {
           "type": "Provenance",
-          "members": ["profile", "adapter", "runtime"]
+          "projection": true
         }
       ]
     },
@@ -630,7 +573,7 @@
       "uses": [
         {
           "type": "PlatformGap",
-          "members": ["file", "line", "cfg"]
+          "projection": true
         },
         {
           "type": "TypeShape",
@@ -662,7 +605,7 @@
       "uses": [
         {
           "type": "VisibilityDetail",
-          "members": ["basis", "kind", "spelling"]
+          "projection": true
         }
       ]
     },
@@ -672,15 +615,15 @@
       "uses": [
         {
           "type": "PageLoad",
-          "members": ["page", "source", "line", "url", "target"]
+          "projection": true
         },
         {
           "type": "PageWrite",
-          "members": ["id", "line", "site"]
+          "projection": true
         },
         {
           "type": "SourceScope",
-          "members": ["roots"]
+          "projection": true
         },
         {
           "type": "Version",
@@ -704,7 +647,7 @@
       "uses": [
         {
           "type": "Construction",
-          "members": ["candidates_truncated", "reason", "status", "targets"]
+          "projection": true
         },
         {
           "type": "RefusalCause",
@@ -722,7 +665,7 @@
       "uses": [
         {
           "type": "TrojanHorseSite",
-          "members": ["form", "site_name", "line", "line_only", "scope", "statement", "binding", "exposed_to"]
+          "projection": true
         },
         {
           "type": "InheritanceKind",
@@ -736,7 +679,7 @@
       "uses": [
         {
           "type": "EvidenceFacts",
-          "members": ["source", "inputs", "coverage", "evidence", "sources", "entities"]
+          "projection": true
         }
       ]
     },
@@ -746,22 +689,7 @@
       "uses": [
         {
           "type": "FileMeasures",
-          "members": [
-            "file",
-            "module",
-            "calls_total",
-            "calls_resolved",
-            "calls_partial",
-            "calls_builtin",
-            "calls_external",
-            "calls_unresolved",
-            "unresolved_self",
-            "unresolved_attribute",
-            "unresolved_name",
-            "unresolved_dynamic",
-            "typing_positions",
-            "untyped_private_accesses"
-          ]
+          "projection": true
         }
       ]
     },
@@ -771,15 +699,15 @@
       "uses": [
         {
           "type": "Construction",
-          "members": ["candidates_truncated", "reason", "status", "targets"]
+          "projection": true
         },
         {
           "type": "PlainConstructData",
-          "members": ["construct", "owner"]
+          "projection": true
         },
         {
           "type": "ResultBinding",
-          "members": ["annotation", "inferred_type", "definition_contexts", "evidence_ids", "id", "initializer", "name", "target_kind"]
+          "projection": true
         }
       ]
     },
@@ -937,7 +865,7 @@
       "uses": [
         {
           "type": "SourceCallCandidate",
-          "members": ["source_module", "target_module", "target", "expression", "call_evidence", "declaration_evidence", "call_id", "declaration_id", "binding", "trust"]
+          "projection": true
         }
       ]
     },
@@ -1515,141 +1443,25 @@
       "kind": "record",
       "name": "Adapter",
       "binding": "native.archkeel_facts.envelope:Adapter",
-      "fields": [
-        {
-          "name": "code_digest",
-          "type": "text"
-        },
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "version",
-          "type": "text"
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "record",
       "name": "AnalysisCapabilities",
       "binding": "native.archkeel_facts.profile_traits:AnalysisCapabilities",
-      "fields": [
-        {
-          "name": "layout",
-          "type": "Layout"
-        },
-        {
-          "name": "cycle_scope",
-          "type": "bool"
-        },
-        {
-          "name": "language",
-          "type": "text"
-        },
-        {
-          "name": "display_name",
-          "type": "text"
-        },
-        {
-          "name": "namespaces",
-          "type": "bool"
-        },
-        {
-          "name": "symbol_facts",
-          "type": "bool"
-        },
-        {
-          "name": "public_symbols",
-          "type": "bool"
-        },
-        {
-          "name": "signatures_need_public_types",
-          "type": "bool"
-        },
-        {
-          "name": "symbol_sites",
-          "type": "bool"
-        },
-        {
-          "name": "live_call_facts",
-          "type": "bool"
-        },
-        {
-          "name": "written_sites_required",
-          "type": "bool"
-        },
-        {
-          "name": "construct_facts",
-          "type": "bool"
-        },
-        {
-          "name": "construct_defaults",
-          "type": "bool"
-        },
-        {
-          "name": "namespace_uses",
-          "type": "bool"
-        },
-        {
-          "name": "import_call_names_namespace",
-          "type": "bool"
-        },
-        {
-          "name": "explicit_item_route_end",
-          "type": "bool"
-        },
-        {
-          "name": "pair_gap_drop",
-          "type": "PairGapDrop"
-        },
-        {
-          "name": "target_marks",
-          "type": "TargetMarks"
-        },
-        {
-          "name": "static_facade_reexports",
-          "type": "bool"
-        }
-      ]
+      "projection": ["Layout", "PairGapDrop", "TargetMarks"]
     },
     {
       "kind": "record",
       "name": "AnalysisReceipts",
       "binding": "native.archkeel_facts.type_reach:AnalysisReceipts",
-      "fields": [
-        {
-          "name": "runs",
-          "type": {
-            "list": "AnalysisRun"
-          }
-        },
-        {
-          "name": "complete",
-          "type": "bool"
-        },
-        {
-          "name": "milliseconds",
-          "type": {
-            "optional": "integer"
-          }
-        }
-      ]
+      "projection": ["AnalysisRun"]
     },
     {
       "kind": "record",
       "name": "AnalysisRun",
       "binding": "native.archkeel_facts.type_reach:AnalysisRun",
-      "fields": [
-        {
-          "name": "run",
-          "type": "CompilerRun"
-        },
-        {
-          "name": "complete",
-          "type": "bool"
-        }
-      ]
+      "projection": ["CompilerRun"]
     },
     {
       "kind": "opaque",
@@ -2970,61 +2782,13 @@
       "kind": "record",
       "name": "CompilerReceipts",
       "binding": "native.archkeel_facts.type_reach:CompilerReceipts",
-      "fields": [
-        {
-          "name": "rustc",
-          "type": "text"
-        },
-        {
-          "name": "target_triple",
-          "type": "text"
-        },
-        {
-          "name": "driver_sha256",
-          "type": "text"
-        },
-        {
-          "name": "cargo_lock_sha256",
-          "type": "text"
-        },
-        {
-          "name": "members",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "runs",
-          "type": {
-            "list": "CompilerRun"
-          }
-        },
-        {
-          "name": "analysis",
-          "type": "AnalysisReceipts"
-        }
-      ]
+      "projection": ["AnalysisReceipts", "CompilerRun"]
     },
     {
       "kind": "record",
       "name": "CompilerRun",
       "binding": "native.archkeel_facts.type_reach:CompilerRun",
-      "fields": [
-        {
-          "name": "config",
-          "type": "Config"
-        },
-        {
-          "name": "dir",
-          "type": "text"
-        },
-        {
-          "name": "units",
-          "type": {
-            "list": "text"
-          }
-        }
-      ]
+      "projection": ["Config"]
     },
     {
       "kind": "record",
@@ -3083,68 +2847,19 @@
       "kind": "record",
       "name": "Configuration",
       "binding": "native.archkeel_facts.door:Configuration",
-      "fields": [
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "bindings",
-          "type": {
-            "list": "Binding"
-          }
-        },
-        {
-          "name": "sites",
-          "type": {
-            "list": "Site"
-          }
-        }
-      ]
+      "projection": ["Binding", "Site"]
     },
     {
       "kind": "record",
       "name": "ConstructCapability",
       "binding": "native.archkeel_facts.envelope:ConstructCapability",
-      "fields": [
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "status",
-          "type": "ConstructSupport"
-        }
-      ]
+      "projection": ["ConstructSupport"]
     },
     {
       "kind": "record",
       "name": "ConstructData",
       "binding": "native.archkeel_facts.data:ConstructData",
-      "fields": [
-        {
-          "name": "construct",
-          "type": "text"
-        },
-        {
-          "name": "form",
-          "type": {
-            "optional": "ConstructForm"
-          }
-        },
-        {
-          "name": "handled",
-          "type": {
-            "optional": {
-              "list": "text"
-            }
-          }
-        },
-        {
-          "name": "owner",
-          "type": "text"
-        }
-      ]
+      "projection": ["ConstructForm"]
     },
     {
       "kind": "enumeration",
@@ -3284,26 +2999,7 @@
       "kind": "record",
       "name": "Construction",
       "binding": "native.archkeel_facts.nested:Construction",
-      "fields": [
-        {
-          "name": "candidates_truncated",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "type": "text"
-        },
-        {
-          "name": "status",
-          "type": "Status"
-        },
-        {
-          "name": "targets",
-          "type": {
-            "list": "text"
-          }
-        }
-      ]
+      "projection": ["Status"]
     },
     {
       "kind": "record",
@@ -3589,24 +3285,7 @@
       "kind": "record",
       "name": "EntityFact",
       "binding": "native.archkeel_facts.envelope:EntityFact",
-      "fields": [
-        {
-          "name": "id",
-          "type": "FactId"
-        },
-        {
-          "name": "kind",
-          "type": "EntityKind"
-        },
-        {
-          "name": "source_id",
-          "type": "FactId"
-        },
-        {
-          "name": "evidence_id",
-          "type": "EvidenceId"
-        }
-      ]
+      "projection": ["EntityKind", "EvidenceId", "FactId"]
     },
     {
       "kind": "enumeration",
@@ -3624,18 +3303,7 @@
       "kind": "record",
       "name": "EntryEvidence",
       "binding": "native.archkeel_facts.data.entry_points:EntryEvidence",
-      "fields": [
-        {
-          "name": "path",
-          "type": "text"
-        },
-        {
-          "name": "key",
-          "type": {
-            "optional": "text"
-          }
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "enumeration",
@@ -3647,86 +3315,19 @@
       "kind": "record",
       "name": "EntryPoint",
       "binding": "native.archkeel_facts.data.entry_points:EntryPoint",
-      "fields": [
-        {
-          "name": "kind",
-          "type": "EntryKind"
-        },
-        {
-          "name": "basis",
-          "type": "EntryBasis"
-        },
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "target",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "evidence",
-          "type": "EntryEvidence"
-        }
-      ]
+      "projection": ["EntryBasis", "EntryEvidence", "EntryKind"]
     },
     {
       "kind": "record",
       "name": "EntryPoints",
       "binding": "native.archkeel_facts.data.entry_points:EntryPoints",
-      "fields": [
-        {
-          "name": "entries",
-          "type": {
-            "list": "EntryPoint"
-          }
-        },
-        {
-          "name": "unread",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "manifest_digests",
-          "type": {
-            "map": ["text", "text"]
-          }
-        }
-      ]
+      "projection": ["EntryPoint"]
     },
     {
       "kind": "record",
       "name": "Evidence",
       "binding": "native.archkeel_facts.envelope:Evidence",
-      "fields": [
-        {
-          "name": "id",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "file",
-          "type": "text"
-        },
-        {
-          "name": "line",
-          "type": "integer"
-        },
-        {
-          "name": "end_line",
-          "type": "integer"
-        },
-        {
-          "name": "column",
-          "type": "integer"
-        },
-        {
-          "name": "excerpt",
-          "type": "text"
-        }
-      ],
+      "projection": ["EvidenceId"],
       "methods": [
         {
           "name": "at"
@@ -3742,40 +3343,7 @@
       "kind": "record",
       "name": "EvidenceFacts",
       "binding": "native.archkeel_facts.envelope:EvidenceFacts",
-      "fields": [
-        {
-          "name": "source",
-          "type": "Source"
-        },
-        {
-          "name": "inputs",
-          "type": {
-            "list": "Input"
-          }
-        },
-        {
-          "name": "coverage",
-          "type": "Coverage"
-        },
-        {
-          "name": "evidence",
-          "type": {
-            "list": "Evidence"
-          }
-        },
-        {
-          "name": "sources",
-          "type": {
-            "list": "SourceFileFact"
-          }
-        },
-        {
-          "name": "entities",
-          "type": {
-            "list": "EntityFact"
-          }
-        }
-      ]
+      "projection": ["Coverage", "EntityFact", "Evidence", "Input", "Source", "SourceFileFact"]
     },
     {
       "kind": "opaque",
@@ -3801,18 +3369,7 @@
       "kind": "record",
       "name": "ExcludedSource",
       "binding": "native.archkeel_facts.envelope:ExcludedSource",
-      "fields": [
-        {
-          "name": "path",
-          "type": "text"
-        },
-        {
-          "name": "module",
-          "type": {
-            "optional": "ModuleName"
-          }
-        }
-      ]
+      "projection": ["ModuleName"]
     },
     {
       "kind": "opaque",
@@ -4344,64 +3901,7 @@
       "kind": "record",
       "name": "FileMeasures",
       "binding": "native.archkeel_facts.measures:FileMeasures",
-      "fields": [
-        {
-          "name": "file",
-          "type": "text"
-        },
-        {
-          "name": "module",
-          "type": "ModuleName"
-        },
-        {
-          "name": "calls_total",
-          "type": "integer"
-        },
-        {
-          "name": "calls_resolved",
-          "type": "integer"
-        },
-        {
-          "name": "calls_partial",
-          "type": "integer"
-        },
-        {
-          "name": "calls_builtin",
-          "type": "integer"
-        },
-        {
-          "name": "calls_external",
-          "type": "integer"
-        },
-        {
-          "name": "calls_unresolved",
-          "type": "integer"
-        },
-        {
-          "name": "unresolved_self",
-          "type": "integer"
-        },
-        {
-          "name": "unresolved_attribute",
-          "type": "integer"
-        },
-        {
-          "name": "unresolved_name",
-          "type": "integer"
-        },
-        {
-          "name": "unresolved_dynamic",
-          "type": "integer"
-        },
-        {
-          "name": "typing_positions",
-          "type": "integer"
-        },
-        {
-          "name": "untyped_private_accesses",
-          "type": "integer"
-        }
-      ]
+      "projection": ["ModuleName"]
     },
     {
       "kind": "opaque",
@@ -4412,30 +3912,7 @@
       "kind": "record",
       "name": "FileSizes",
       "binding": "native.archkeel_facts.data.file_sizes:FileSizes",
-      "fields": [
-        {
-          "name": "max_lines",
-          "type": "integer"
-        },
-        {
-          "name": "lines",
-          "type": {
-            "map": ["text", "integer"]
-          }
-        },
-        {
-          "name": "unreadable",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "listing_error",
-          "type": {
-            "optional": "text"
-          }
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "record",
@@ -5110,71 +4587,13 @@
       "kind": "record",
       "name": "IndirectCall",
       "binding": "native.archkeel_facts.indirect_calls:IndirectCall",
-      "fields": [
-        {
-          "name": "site",
-          "type": "IndirectSite"
-        },
-        {
-          "name": "module",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "kinds",
-          "type": {
-            "set": "IndirectKind"
-          }
-        },
-        {
-          "name": "operations",
-          "type": {
-            "set": "CompilerOperation"
-          }
-        },
-        {
-          "name": "witness",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "runtime_site",
-          "type": {
-            "optional": "RuntimeSite"
-          }
-        }
-      ]
+      "projection": ["CompilerOperation", "IndirectKind", "IndirectSite", "RuntimeSite"]
     },
     {
       "kind": "record",
       "name": "IndirectCalls",
       "binding": "native.archkeel_facts.indirect_calls:IndirectCalls",
-      "fields": [
-        {
-          "name": "provenance",
-          "type": {
-            "optional": "CompilerProvenance"
-          }
-        },
-        {
-          "name": "complete",
-          "type": "bool"
-        },
-        {
-          "name": "milliseconds",
-          "type": {
-            "optional": "integer"
-          }
-        },
-        {
-          "name": "sites",
-          "type": {
-            "list": "IndirectCall"
-          }
-        }
-      ]
+      "projection": ["CompilerProvenance", "IndirectCall"]
     },
     {
       "kind": "enumeration",
@@ -5186,36 +4605,7 @@
       "kind": "record",
       "name": "IndirectSite",
       "binding": "native.archkeel_facts.indirect_calls:IndirectSite",
-      "fields": [
-        {
-          "name": "caller",
-          "type": "text"
-        },
-        {
-          "name": "owner_file",
-          "type": "text"
-        },
-        {
-          "name": "file",
-          "type": "text"
-        },
-        {
-          "name": "line",
-          "type": "integer"
-        },
-        {
-          "name": "col",
-          "type": "integer"
-        },
-        {
-          "name": "end_line",
-          "type": "integer"
-        },
-        {
-          "name": "end_col",
-          "type": "integer"
-        }
-      ],
+      "projection": [],
       "methods": [
         {
           "name": "digest"
@@ -5263,24 +4653,7 @@
       "kind": "record",
       "name": "Interpreter",
       "binding": "native.archkeel_facts.request:Interpreter",
-      "fields": [
-        {
-          "name": "version",
-          "type": "PythonVersion"
-        },
-        {
-          "name": "stdlib_module_names",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "builtin_module_names",
-          "type": {
-            "list": "text"
-          }
-        }
-      ]
+      "projection": ["PythonVersion"]
     },
     {
       "kind": "opaque",
@@ -5389,32 +4762,7 @@
       "kind": "record",
       "name": "MemberInventory",
       "binding": "native.archkeel_facts.nested:MemberInventory",
-      "fields": [
-        {
-          "name": "definition_ids",
-          "type": {
-            "list": "FactId"
-          }
-        },
-        {
-          "name": "kind",
-          "type": "MemberKind"
-        },
-        {
-          "name": "reason",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "schema_version",
-          "type": "text"
-        },
-        {
-          "name": "status",
-          "type": "InventoryStatus"
-        }
-      ]
+      "projection": ["FactId", "InventoryStatus", "MemberKind"]
     },
     {
       "kind": "opaque",
@@ -5526,68 +4874,7 @@
       "kind": "record",
       "name": "NumericOperandData",
       "binding": "native.archkeel_facts.data:NumericOperandData",
-      "fields": [
-        {
-          "name": "binding_scopes",
-          "type": {
-            "list": "BindingScope"
-          }
-        },
-        {
-          "name": "column",
-          "type": "integer"
-        },
-        {
-          "name": "derivation",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "end_column",
-          "type": "integer"
-        },
-        {
-          "name": "end_line",
-          "type": "integer"
-        },
-        {
-          "name": "form",
-          "type": "ConstructForm"
-        },
-        {
-          "name": "line",
-          "type": "integer"
-        },
-        {
-          "name": "module",
-          "type": "ModuleName"
-        },
-        {
-          "name": "operation",
-          "type": "Operation"
-        },
-        {
-          "name": "owner",
-          "type": "text"
-        },
-        {
-          "name": "proof",
-          "type": "Proof"
-        },
-        {
-          "name": "subject",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "value",
-          "type": {
-            "optional": "integer"
-          }
-        }
-      ]
+      "projection": ["BindingScope", "ConstructForm", "ModuleName", "Operation", "Proof"]
     },
     {
       "kind": "opaque",
@@ -5608,20 +4895,7 @@
       "kind": "record",
       "name": "OwnedFile",
       "binding": "native.archkeel_facts.envelope:OwnedFile",
-      "fields": [
-        {
-          "name": "rel_path",
-          "type": "text"
-        },
-        {
-          "name": "module",
-          "type": "ModuleName"
-        },
-        {
-          "name": "owner",
-          "type": "ModuleName"
-        }
-      ]
+      "projection": ["ModuleName"]
     },
     {
       "kind": "opaque",
@@ -5637,30 +4911,7 @@
       "kind": "record",
       "name": "PageLoad",
       "binding": "native.archkeel_facts.page_load:PageLoad",
-      "fields": [
-        {
-          "name": "page",
-          "type": "text"
-        },
-        {
-          "name": "source",
-          "type": "text"
-        },
-        {
-          "name": "line",
-          "type": "integer"
-        },
-        {
-          "name": "url",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "target",
-          "type": "PageLoadTarget"
-        }
-      ]
+      "projection": ["PageLoadTarget"]
     },
     {
       "kind": "enumeration",
@@ -5708,22 +4959,7 @@
       "kind": "record",
       "name": "PageWrite",
       "binding": "native.archkeel_facts.page_load:PageWrite",
-      "fields": [
-        {
-          "name": "id",
-          "type": "text"
-        },
-        {
-          "name": "line",
-          "type": "integer"
-        },
-        {
-          "name": "site",
-          "type": {
-            "optional": "RuntimeSite"
-          }
-        }
-      ]
+      "projection": ["RuntimeSite"]
     },
     {
       "kind": "enumeration",
@@ -5735,50 +4971,7 @@
       "kind": "record",
       "name": "Parameter",
       "binding": "native.archkeel_facts.nested:Parameter",
-      "fields": [
-        {
-          "name": "annotation",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "annotation_evidence_id",
-          "type": {
-            "optional": "EvidenceId"
-          }
-        },
-        {
-          "name": "position_evidence_id",
-          "type": {
-            "optional": "EvidenceId"
-          }
-        },
-        {
-          "name": "default",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "default_known",
-          "type": "bool"
-        },
-        {
-          "name": "kind",
-          "type": "text"
-        },
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "shape",
-          "type": {
-            "optional": "TypeShape"
-          }
-        }
-      ]
+      "projection": ["EvidenceId", "TypeShape"]
     },
     {
       "kind": "enumeration",
@@ -5843,35 +5036,13 @@
       "kind": "record",
       "name": "PlainConstructData",
       "binding": "native.archkeel_facts.data:PlainConstructData",
-      "fields": [
-        {
-          "name": "construct",
-          "type": "text"
-        },
-        {
-          "name": "owner",
-          "type": "text"
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "record",
       "name": "PlatformGap",
       "binding": "native.archkeel_facts.door:PlatformGap",
-      "fields": [
-        {
-          "name": "file",
-          "type": "text"
-        },
-        {
-          "name": "line",
-          "type": "integer"
-        },
-        {
-          "name": "cfg",
-          "type": "text"
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "enumeration",
@@ -5888,20 +5059,7 @@
       "kind": "record",
       "name": "ProfileLimits",
       "binding": "native.archkeel_facts.envelope:ProfileLimits",
-      "fields": [
-        {
-          "name": "dependency_symbols",
-          "type": "LimitSupport"
-        },
-        {
-          "name": "interface_boundary",
-          "type": "LimitSupport"
-        },
-        {
-          "name": "publication_surface",
-          "type": "LimitSupport"
-        }
-      ]
+      "projection": ["LimitSupport"]
     },
     {
       "kind": "opaque",
@@ -5912,24 +5070,7 @@
       "kind": "record",
       "name": "PropertyBinding",
       "binding": "native.archkeel_facts.nested:PropertyBinding",
-      "fields": [
-        {
-          "name": "line",
-          "type": "integer"
-        },
-        {
-          "name": "operation",
-          "type": "text"
-        },
-        {
-          "name": "source",
-          "type": "text"
-        },
-        {
-          "name": "source_line",
-          "type": "integer"
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "opaque",
@@ -5945,20 +5086,7 @@
       "kind": "record",
       "name": "Provenance",
       "binding": "native.archkeel_facts.envelope:Provenance",
-      "fields": [
-        {
-          "name": "profile",
-          "type": "Profile"
-        },
-        {
-          "name": "adapter",
-          "type": "Adapter"
-        },
-        {
-          "name": "runtime",
-          "type": "Runtime"
-        }
-      ]
+      "projection": ["Adapter", "Profile", "Runtime"]
     },
     {
       "kind": "enumeration",
@@ -6008,32 +5136,7 @@
       "kind": "record",
       "name": "PythonSettings",
       "binding": "native.archkeel_facts.request:PythonSettings",
-      "fields": [
-        {
-          "name": "phase",
-          "type": "PythonPhase"
-        },
-        {
-          "name": "import_roots_ambiguous",
-          "type": "bool"
-        },
-        {
-          "name": "python",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "interpreter",
-          "type": {
-            "optional": "Interpreter"
-          }
-        },
-        {
-          "name": "code_index",
-          "type": "bool"
-        }
-      ]
+      "projection": ["Interpreter", "PythonPhase"]
     },
     {
       "kind": "opaque",
@@ -6376,38 +5479,7 @@
       "kind": "record",
       "name": "Registered",
       "binding": "native.archkeel_facts.envelope.validation:Registered",
-      "fields": [
-        {
-          "name": "sections",
-          "type": {
-            "list": "SectionName"
-          }
-        },
-        {
-          "name": "optional_sections",
-          "type": {
-            "list": "SectionName"
-          }
-        },
-        {
-          "name": "features",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "optional_features",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "constructs",
-          "type": {
-            "list": "RegisteredConstruct"
-          }
-        }
-      ],
+      "projection": ["RegisteredConstruct", "SectionName"],
       "methods": [
         {
           "name": "named_features"
@@ -6427,18 +5499,7 @@
       "kind": "record",
       "name": "RegisteredConstruct",
       "binding": "native.archkeel_facts.envelope.validation:RegisteredConstruct",
-      "fields": [
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "statuses",
-          "type": {
-            "list": "ConstructSupport"
-          }
-        }
-      ]
+      "projection": ["ConstructSupport"]
     },
     {
       "kind": "opaque",
@@ -6580,48 +5641,7 @@
       "kind": "record",
       "name": "ResultBinding",
       "binding": "native.archkeel_facts.nested:ResultBinding",
-      "fields": [
-        {
-          "name": "annotation",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "inferred_type",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "definition_contexts",
-          "type": {
-            "list": "DefinitionContext"
-          }
-        },
-        {
-          "name": "evidence_ids",
-          "type": {
-            "list": "EvidenceId"
-          }
-        },
-        {
-          "name": "id",
-          "type": "FactId"
-        },
-        {
-          "name": "initializer",
-          "type": "text"
-        },
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "target_kind",
-          "type": "text"
-        }
-      ]
+      "projection": ["DefinitionContext", "EvidenceId", "FactId"]
     },
     {
       "kind": "opaque",
@@ -6642,38 +5662,7 @@
       "kind": "record",
       "name": "Runtime",
       "binding": "native.archkeel_facts.envelope:Runtime",
-      "fields": [
-        {
-          "name": "name",
-          "type": "text"
-        },
-        {
-          "name": "required",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "requirement_state",
-          "type": "RequirementState"
-        },
-        {
-          "name": "version",
-          "type": "text"
-        },
-        {
-          "name": "target_source",
-          "type": {
-            "optional": "TargetSource"
-          }
-        },
-        {
-          "name": "target_description",
-          "type": {
-            "optional": "text"
-          }
-        }
-      ],
+      "projection": ["RequirementState", "TargetSource"],
       "methods": [
         {
           "name": "carries_scope_proof"
@@ -6692,24 +5681,7 @@
           "name": "exact"
         }
       ],
-      "fields": [
-        {
-          "name": "path",
-          "type": "text"
-        },
-        {
-          "name": "caller",
-          "type": "text"
-        },
-        {
-          "name": "witness",
-          "type": "RuntimeWitness"
-        },
-        {
-          "name": "ambiguous",
-          "type": "bool"
-        }
-      ]
+      "projection": ["RuntimeWitness"]
     },
     {
       "kind": "enumeration",
@@ -6788,54 +5760,19 @@
       "kind": "record",
       "name": "RustSettings",
       "binding": "native.archkeel_facts.request:RustSettings",
-      "fields": [
-        {
-          "name": "code_index",
-          "type": "bool"
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "record",
       "name": "Scope",
       "binding": "native.archkeel_facts.request:Scope",
-      "fields": [
-        {
-          "name": "roots",
-          "type": {
-            "list": "text"
-          }
-        },
-        {
-          "name": "namespace",
-          "type": "text"
-        },
-        {
-          "name": "exclude_test_sources",
-          "type": {
-            "optional": "bool"
-          }
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "record",
       "name": "ScopeStates",
       "binding": "native.archkeel_facts.envelope:ScopeStates",
-      "fields": [
-        {
-          "name": "source",
-          "type": "CollectionState"
-        },
-        {
-          "name": "windows",
-          "type": "CollectionState"
-        },
-        {
-          "name": "source_calls",
-          "type": "CollectionState"
-        }
-      ]
+      "projection": ["CollectionState"]
     },
     {
       "kind": "enumeration",
@@ -6976,72 +5913,7 @@
       "kind": "record",
       "name": "SelectorData",
       "binding": "native.archkeel_facts.data:SelectorData",
-      "fields": [
-        {
-          "name": "construct",
-          "type": "text"
-        },
-        {
-          "name": "literal",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "member",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "operation",
-          "type": "Operation"
-        },
-        {
-          "name": "owner",
-          "type": "text"
-        },
-        {
-          "name": "receiver_binding",
-          "type": {
-            "optional": "ReceiverBinding"
-          }
-        },
-        {
-          "name": "receiver_parameter",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "receiver_parameter_owner",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "receiver_parameter_scopes",
-          "type": {
-            "optional": {
-              "list": "BindingScope"
-            }
-          }
-        },
-        {
-          "name": "receiver_type",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "selector_role",
-          "type": "SelectorRole"
-        },
-        {
-          "name": "status",
-          "type": "Status"
-        }
-      ]
+      "projection": ["BindingScope", "Operation", "ReceiverBinding", "SelectorRole", "Status"]
     },
     {
       "kind": "opaque",
@@ -7083,60 +5955,7 @@
       "kind": "record",
       "name": "SignalData",
       "binding": "native.archkeel_facts.data:SignalData",
-      "fields": [
-        {
-          "name": "annotation",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "expression",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "line",
-          "type": {
-            "optional": "integer"
-          }
-        },
-        {
-          "name": "owner",
-          "type": "text"
-        },
-        {
-          "name": "positions",
-          "type": {
-            "optional": {
-              "list": "text"
-            }
-          }
-        },
-        {
-          "name": "qualified_name",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "signal",
-          "type": "Signal"
-        },
-        {
-          "name": "statement",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "tag",
-          "type": {
-            "optional": "text"
-          }
-        }
-      ]
+      "projection": ["Signal"]
     },
     {
       "kind": "enumeration",
@@ -7262,36 +6081,7 @@
       "kind": "record",
       "name": "Site",
       "binding": "native.archkeel_facts.door:Site",
-      "fields": [
-        {
-          "name": "source",
-          "type": "text"
-        },
-        {
-          "name": "target_kind",
-          "type": {
-            "optional": "SourceTarget"
-          }
-        },
-        {
-          "name": "other_crate",
-          "type": "bool"
-        },
-        {
-          "name": "evidence",
-          "type": "text"
-        },
-        {
-          "name": "identity",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "used",
-          "type": "Use"
-        }
-      ]
+      "projection": ["SourceTarget", "Use"]
     },
     {
       "kind": "opaque",
@@ -7302,20 +6092,7 @@
       "kind": "record",
       "name": "Snapshot",
       "binding": "native.archkeel_facts.request:Snapshot",
-      "fields": [
-        {
-          "name": "root",
-          "type": "text"
-        },
-        {
-          "name": "git_head",
-          "type": "text"
-        },
-        {
-          "name": "dirty",
-          "type": "Dirty"
-        }
-      ]
+      "projection": ["Dirty"]
     },
     {
       "kind": "record",
@@ -7351,48 +6128,7 @@
       "kind": "record",
       "name": "SourceCallCandidate",
       "binding": "native.archkeel_facts.envelope:SourceCallCandidate",
-      "fields": [
-        {
-          "name": "source_module",
-          "type": "text"
-        },
-        {
-          "name": "target_module",
-          "type": "text"
-        },
-        {
-          "name": "target",
-          "type": "text"
-        },
-        {
-          "name": "expression",
-          "type": "text"
-        },
-        {
-          "name": "call_evidence",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "declaration_evidence",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "call_id",
-          "type": "FactId"
-        },
-        {
-          "name": "declaration_id",
-          "type": "FactId"
-        },
-        {
-          "name": "binding",
-          "type": "NavigationBinding"
-        },
-        {
-          "name": "trust",
-          "type": "NavigationTrust"
-        }
-      ]
+      "projection": ["EvidenceId", "FactId", "NavigationBinding", "NavigationTrust"]
     },
     {
       "kind": "record",
@@ -7518,14 +6254,7 @@
       "kind": "record",
       "name": "SourceScope",
       "binding": "native.archkeel_facts.request:SourceScope",
-      "fields": [
-        {
-          "name": "roots",
-          "type": {
-            "list": "text"
-          }
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "enumeration",
@@ -7816,67 +6545,13 @@
       "kind": "record",
       "name": "TrojanHorseSite",
       "binding": "native.archkeel_facts.data:TrojanHorseSite",
-      "fields": [
-        {
-          "name": "form",
-          "type": {
-            "optional": "TrojanHorseForm"
-          }
-        },
-        {
-          "name": "site_name",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "line",
-          "type": "integer"
-        },
-        {
-          "name": "line_only",
-          "type": "bool"
-        },
-        {
-          "name": "scope",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "statement",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "binding",
-          "type": {
-            "optional": "text"
-          }
-        },
-        {
-          "name": "exposed_to",
-          "type": {
-            "list": "text"
-          }
-        }
-      ]
+      "projection": ["TrojanHorseForm"]
     },
     {
       "kind": "record",
       "name": "TypeScriptAssembly",
       "binding": "native.archkeel_facts.request:TypeScriptAssembly",
-      "fields": [
-        {
-          "name": "manifest",
-          "type": "text"
-        },
-        {
-          "name": "page",
-          "type": "text"
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "record",
@@ -7910,30 +6585,7 @@
       "kind": "record",
       "name": "TypeScriptSettings",
       "binding": "native.archkeel_facts.request:TypeScriptSettings",
-      "fields": [
-        {
-          "name": "tsconfig",
-          "type": "text"
-        },
-        {
-          "name": "bundler",
-          "type": "bool"
-        },
-        {
-          "name": "assembly",
-          "type": {
-            "optional": "TypeScriptAssembly"
-          }
-        },
-        {
-          "name": "test_sources",
-          "type": {
-            "optional": {
-              "list": "text"
-            }
-          }
-        }
-      ]
+      "projection": ["TypeScriptAssembly"]
     },
     {
       "kind": "enumeration",
@@ -8371,22 +7023,7 @@
       "kind": "record",
       "name": "Validation",
       "binding": "native.archkeel_facts.envelope:Validation",
-      "fields": [
-        {
-          "name": "registered",
-          "type": {
-            "list": "Registered"
-          }
-        },
-        {
-          "name": "interface",
-          "type": "InterfaceNeed"
-        },
-        {
-          "name": "standard_library",
-          "type": "text"
-        }
-      ]
+      "projection": ["InterfaceNeed", "Registered"]
     },
     {
       "kind": "record",
@@ -8580,72 +7217,19 @@
       "kind": "record",
       "name": "VisibilityDetail",
       "binding": "native.archkeel_facts.nested:VisibilityDetail",
-      "fields": [
-        {
-          "name": "basis",
-          "type": "text"
-        },
-        {
-          "name": "kind",
-          "type": "text"
-        },
-        {
-          "name": "spelling",
-          "type": "text"
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "record",
       "name": "WrittenCallTarget",
       "binding": "native.archkeel_facts.nested:WrittenCallTarget",
-      "fields": [
-        {
-          "name": "definition_id",
-          "type": "FactId"
-        },
-        {
-          "name": "expression_evidence_id",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "source_root",
-          "type": "ModuleName"
-        },
-        {
-          "name": "operation",
-          "type": "CallOperation"
-        }
-      ]
+      "projection": ["CallOperation", "EvidenceId", "FactId", "ModuleName"]
     },
     {
       "kind": "record",
       "name": "WrittenSites",
       "binding": "native.archkeel_facts.door:WrittenSites",
-      "fields": [
-        {
-          "name": "unavailable",
-          "type": {
-            "optional": "Unavailability"
-          }
-        },
-        {
-          "name": "complete",
-          "type": "bool"
-        },
-        {
-          "name": "configurations",
-          "type": {
-            "list": "Configuration"
-          }
-        },
-        {
-          "name": "platform_coverage",
-          "type": {
-            "list": "PlatformGap"
-          }
-        }
-      ]
+      "projection": ["Configuration", "PlatformGap", "Unavailability"]
     },
     {
       "kind": "record",
@@ -8666,86 +7250,19 @@
       "kind": "record",
       "name": "ProcessLaunch",
       "binding": "native.archkeel_facts.envelope:ProcessLaunch",
-      "fields": [
-        {
-          "name": "source",
-          "type": {
-            "optional": "FactId"
-          }
-        },
-        {
-          "name": "call",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "import",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "executable",
-          "type": {
-            "optional": "text"
-          }
-        }
-      ]
+      "projection": ["EvidenceId", "FactId"]
     },
     {
       "kind": "record",
       "name": "HttpGetRoute",
       "binding": "native.archkeel_facts.envelope:HttpGetRoute",
-      "fields": [
-        {
-          "name": "app",
-          "type": "text"
-        },
-        {
-          "name": "route",
-          "type": "text"
-        },
-        {
-          "name": "handler",
-          "type": "FactId"
-        },
-        {
-          "name": "decorator",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "definition",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "registration",
-          "type": {
-            "tuple": ["EvidenceId", "EvidenceId"]
-          }
-        }
-      ]
+      "projection": ["EvidenceId", "FactId"]
     },
     {
       "name": "HttpGet",
       "kind": "record",
       "binding": "native.archkeel_facts.envelope:HttpGet",
-      "fields": [
-        {
-          "name": "source",
-          "type": "FactId"
-        },
-        {
-          "name": "call",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "import",
-          "type": "EvidenceId"
-        },
-        {
-          "name": "url",
-          "type": {
-            "optional": "text"
-          }
-        }
-      ]
+      "projection": ["EvidenceId", "FactId"]
     }
   ],
   "constants": [
