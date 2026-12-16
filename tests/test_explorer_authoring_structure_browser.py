@@ -24,6 +24,28 @@ B = "src/app/b/.archkeel.json"
 C = "src/app/c/.archkeel.json"
 
 
+@pytest.mark.usefixtures("studio_assets")
+def test_interface_members_form_stages_and_clears_stale_component(
+    release_core: Path, tmp_path: Path
+) -> None:
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
+        with studio_editor(scan, release_core, tmp_path / "profile") as editor:
+            editor.fill("ce-component", "b")
+            editor.fill("ce-members-interface", "api")
+            editor.press("ce-members-load")
+            editor.fill("ce-members-uses", "FactId: as_str")
+            editor.press("ce-members-set")
+            assert "1 pending" in editor.text("ce-pending")
+            editor.fill("ce-component", "a")
+            assert editor.page.locator("#ce-members-uses").count() == 0
+            editor.fill("ce-members-new-interface", "identifiers")
+            editor.press("ce-members-load")
+            assert editor.page.locator("#ce-members-set").is_disabled()
+            editor.fill("ce-members-uses", "EvidenceId: as_str")
+            editor.press("ce-members-set")
+            assert "2 pending" in editor.text("ce-pending")
+
+
 def _node(root: Path, name: str) -> dict:
     return json.loads((root / name).read_text(encoding="utf-8"))
 

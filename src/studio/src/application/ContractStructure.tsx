@@ -18,6 +18,11 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
   const [parameters, setParameters] = useState("");
   const [returns, setReturns] = useState("");
   const [errors, setErrors] = useState("");
+  const [memberFace, setMemberFace] = useState("");
+  const [memberNewFace, setMemberNewFace] = useState("");
+  const [memberDraft, setMemberDraft] = useState<{
+    component: string; interface: string; baseline: string; text: string;
+  } | null>(null);
   // The written operation that is being changed. The change starts from this complete record.
   const [base, setBase] = useState<WrittenOperation | null>(null);
   const form = base ? operationFields(base) : null;
@@ -29,6 +34,20 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
     grant.component === component && grant.lifecycle !== "planned" && grant.through?.includes(face)));
   const planned = all.filter(candidate => candidate.requires?.some(grant =>
     grant.component === component && grant.lifecycle === "planned" && grant.through?.includes(face)));
+  const memberTarget = memberFace || memberNewFace.trim();
+  const memberInterface = faces.find(entry => entry.id === memberTarget);
+  const memberBaseline = JSON.stringify(memberInterface ?? null);
+  const memberCurrent = memberDraft !== null && memberDraft.component === component &&
+    memberDraft.interface === memberTarget && memberDraft.baseline === memberBaseline;
+  const memberLines = (memberDraft?.text ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+  const memberRows = memberLines.map(line => {
+    const parts = line.split(":");
+    return { type: parts[0].trim(), members: (parts[1] ?? "").split(",").map(value => value.trim()).filter(Boolean),
+      valid: parts.length === 2 && parts[0].trim().length > 0 &&
+        (parts[1].trim() === "" || parts[1].split(",").every(value => value.trim().length > 0)) };
+  });
+  const memberAffected = all.filter(candidate => candidate.requires?.some(grant =>
+    grant.component === component && grant.lifecycle !== "planned" && grant.through?.includes(memberTarget)));
   const operation = () => mergeOperation({ name: name.trim() }, { binding, parameters, returns, errors });
   // Switching component clears the edited operation so a prior component's base is never reused.
   useEffect(() => {
@@ -42,6 +61,9 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
     setReturns("");
     setErrors("");
     setBase(null);
+    setMemberFace("");
+    setMemberNewFace("");
+    setMemberDraft(null);
   }, [component]);
   // Clear a stale base when the operation was removed or changed on disk by a save or reload.
   useEffect(() => {
@@ -95,6 +117,31 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
     <button type="button" id="ce-if-add"
       onClick={() => { stage({ op: "add_interface", component, id: newFace.trim(), operation: operation() }); setBase(null); }}>
       Add new interface with this operation</button>
+
+    <h3>Interface type members</h3>
+    <Choose id="ce-members-interface" label="Existing interface" value={memberFace} options={faces.map(entry => entry.id)}
+      onChange={setMemberFace} />
+    {!memberFace ? <Field id="ce-members-new-interface" label="New interface id" value={memberNewFace}
+      onChange={setMemberNewFace} /> : null}
+    <button type="button" id="ce-members-load" disabled={!memberTarget}
+      onClick={() => setMemberDraft({
+        component, interface: memberTarget, baseline: memberBaseline,
+        text: (memberInterface?.uses ?? []).map(use => `${use.type}: ${use.members.join(", ")}`).join("\n"),
+      })}>Load members</button>
+    {memberDraft && !memberCurrent ? <p role="status">The interface or component changed. Load members again.</p> : null}
+    {memberCurrent && memberDraft ? <>
+      <Field id="ce-members-uses" label="Members (type: member, member per line)" value={memberDraft.text}
+        onChange={text => setMemberDraft({ ...memberDraft, text })} multiline />
+      <p className="ce-note">An empty list removes all member groups. The Writer keeps existing operations.</p>
+      {memberAffected.length ? <p className="ce-note" id="ce-members-affected">
+        Changes affect active whole-interface grants to: {memberAffected.map(entry => entry.id).join(", ")}.
+      </p> : null}
+      <button type="button" id="ce-members-set"
+        disabled={memberRows.some(row => !row.valid) || (!memberInterface && memberRows.length === 0)}
+        onClick={() => stage({ op: "set_interface_members", component, interface: memberTarget,
+          uses: memberRows.map(({ type, members }) => ({ type, members })) })}>
+        Stage interface members</button>
+    </> : null}
 
     <h3>Data types</h3>
     <ul id="ce-types">{(document.types ?? []).map(type => {
