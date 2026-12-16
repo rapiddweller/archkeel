@@ -1,6 +1,7 @@
 {
   "schema": "archkeel-contract-6",
   "id": "native-storage",
+  "owns": [],
   "decided_by": "agent",
   "responsibilities": [
     "Keep snapshot identity and validated fact storage separate from rule evaluation."
