@@ -141,7 +141,22 @@ pub(crate) struct Engineering {
 }
 
 impl Engineering {
-    pub(crate) fn of(group: &archkeel_eval::EngineeringObservation<'_>) -> Self {
+    pub(crate) fn publish(
+        inventory: Result<&[archkeel_eval::EngineeringObservation<'_>], &archkeel_model::Reason>,
+    ) -> (BTreeMap<String, Self>, Option<RuleHold>) {
+        match inventory {
+            Ok(groups) => (
+                groups
+                    .iter()
+                    .map(|group| (group.id.to_owned(), Self::of(group)))
+                    .collect(),
+                None,
+            ),
+            Err(reason) => (BTreeMap::new(), Some(RuleHold::of(reason))),
+        }
+    }
+
+    fn of(group: &archkeel_eval::EngineeringObservation<'_>) -> Self {
         Self {
             complete: group.complete(),
             holds: group.holds.iter().map(RuleHold::of).collect(),

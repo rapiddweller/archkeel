@@ -1,7 +1,6 @@
 import { CopyMcp, sourceAction } from "./CopyMcp.js";
 import { useEffect, useState } from "react";
 import { fetchCanonicalFindings, fetchFindingDetail, fetchGroupedFindings } from "../api/studio-api.js";
-import { decodeFindingDetail } from "../api/studio-api-review.js";
 import type { CanonicalFindingsPage, GroupedFindingRow, GroupedFindingsPage, ReviewFinding } from "../model/review-model.js";
 import type { Workspace } from "../workspace/contracts.js";
 import { Source } from "../inspector/index.js";
@@ -154,34 +153,14 @@ function FindingDetail({ snapshot, row, onActivateFinding }: {
   const [state, setState] = useState<DetailState>({ status: "idle" });
   useEffect(() => {
     if (state.status !== "loading" || !row.finding_row) return;
-    let active = true;
-    const rowId = row.finding_row;
-    async function load() {
-      let text = "", cursor: string | undefined, total: number | undefined;
-      const cursors = new Set<string>();
-      do {
-        const page = await fetchFindingDetail(snapshot, rowId, cursor);
-        if (!active) return;
-        if (page.offset !== text.length || (total !== undefined && total !== page.total) ||
-            (!page.next_cursor && page.offset + page.text.length !== page.total) ||
-            (page.next_cursor !== null && (!page.text || cursors.has(page.next_cursor)))) {
-          throw new Error("Inconsistent finding detail. Refresh Studio.");
-        }
-        text += page.text;
-        total = page.total;
-        cursor = page.next_cursor ?? undefined;
-        if (cursor) cursors.add(cursor);
-      } while (cursor);
-      const finding = decodeFindingDetail(JSON.parse(text));
-      const cut = row.summary_truncated_fields ?? [];
-      if ((!cut.includes("id") && finding.id !== row.id) ||
-          (!cut.includes("rule") && finding.rule !== row.rule)) throw new Error("Finding detail changed.");
-      if (active) setState({ status: "ready", finding, text });
-    }
-    void load().catch((reason: unknown) => {
-      if (active) setState({ status: "error", message: reason instanceof Error ? reason.message : "Could not load finding detail." });
-    });
-    return () => { active = false; };
+    const request = new AbortController();
+    void fetchFindingDetail(snapshot, row, request.signal).then(
+      detail => { if (!request.signal.aborted) setState({ status: "ready", ...detail }); },
+      (reason: unknown) => {
+        if (!request.signal.aborted) setState({ status: "error", message: reason instanceof Error ? reason.message : "Could not load finding detail." });
+      },
+    );
+    return () => request.abort();
   }, [state.status, snapshot, row]);
   const finding = state.status === "ready" ? state.finding : null;
   return <div>

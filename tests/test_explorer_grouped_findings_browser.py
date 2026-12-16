@@ -166,13 +166,15 @@ const finding = {id:'F1', rule:'R', source:'a', target:null, cause:'cycle',
 try { decodeFindingDetail({...finding, evidence:[null]}); window.badAccepted = true; }
 catch { window.badAccepted = false; }
 const text = JSON.stringify(finding);
-window.fetch = async path => {
+window.fetch = async (path, {signal}) => {
   const p = new URL(path, location.href).searchParams;
   const snapshot = p.get('snapshot');
   if (p.has('detail_row')) {
     window.parts++;
-    if (window.hold && snapshot === 'two')
+    if (window.hold && snapshot === 'two') {
+      window.pending = signal;
       await new Promise(resolve => { window.release = resolve; });
+    }
     const offset = p.has('detail_cursor') ? 30 : 0;
     return Response.json({snapshot, detail_row:'00000000', offset,
       text: text.slice(offset, offset ? undefined : 30), total:text.length,
@@ -224,6 +226,8 @@ createRoot(document.body).render(createElement(App));
             "document.querySelector('.verification-canonical-item button').click()"
         )
         page.wait("typeof window.release === 'function'", timeout=5)
-        page.evaluate("window.changeSnapshot('three'); window.release()")
+        page.evaluate("window.changeSnapshot('three')")
+        page.wait("window.pending.aborted", timeout=5)
+        page.evaluate("window.release()")
         page.wait("!!document.querySelector('[aria-expanded=false]')", timeout=5)
         assert not page.evaluate("document.body.innerText.includes('Break the cycle.')")
