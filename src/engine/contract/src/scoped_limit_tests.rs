@@ -19,7 +19,7 @@ fn scoped_file_limits_round_trip_and_refuse_invalid_applications() {
         node["rules"][0]["effect"] = json!(effect);
         let parsed = parse_node6(node.to_string().as_bytes(), true).unwrap();
         let projected = crate::node6_projection::project(&parsed).unwrap();
-        assert_eq!(projected.rules[0].binding(), effect == "enforce");
+        assert_eq!(crate::is_binding(&projected.rules[0]), effect == "enforce");
         let written = serde_json::to_value(crate::node_write::Rules(&projected.rules)).unwrap();
         assert_eq!(written, node["rules"]);
     }

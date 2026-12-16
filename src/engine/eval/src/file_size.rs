@@ -6,12 +6,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::{FileSize, LimitScope, Rule, RuleEffect};
+use archkeel_contract::{FileSize, LimitScope, RuleEffect};
 use archkeel_facts::data::file_sizes::FileSizes;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::{Model, Reason};
 
-use crate::scope_order::{read_rule, AssessedHolds};
 use crate::violation::{Check, Violation};
 
 /// A measured file and the effective ceiling, shared by findings and observations.
@@ -221,44 +220,4 @@ pub(crate) fn assess(
     }
     result.files.sort_by(|a, b| a.id.cmp(&b.id));
     result
-}
-
-pub(crate) fn observations<'m>(
-    model: &'m Model,
-    scope: &crate::proof::Scope,
-    tree_hold: Option<&Reason>,
-) -> Vec<crate::EngineeringObservation<'m>> {
-    let mut groups = Vec::new();
-    for rule in model
-        .contract()
-        .rules()
-        .iter()
-        .filter(|rule| !rule.binding())
-    {
-        let Rule::FileSize(spec) = rule else { continue };
-        let assessment = assess(
-            spec,
-            model.file_size(spec.head().id().as_text()),
-            Some(model),
-        );
-        let mut holds = read_rule(
-            model,
-            rule,
-            true,
-            scope,
-            AssessedHolds {
-                assessed: Some(assessment.holds),
-                written: None,
-            },
-        );
-        holds.extend(tree_hold.cloned());
-        groups.push(crate::EngineeringObservation {
-            id: spec.head().id().as_text(),
-            effect: *spec.effect(),
-            sites: Vec::new(),
-            files: assessment.files,
-            holds,
-        });
-    }
-    groups
 }

@@ -6,82 +6,12 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_contract::{ForbiddenConstruct, Rule};
+use archkeel_contract::ForbiddenConstruct;
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_model::{Cause, ConstructSite, Model, Reason};
+use archkeel_model::Reason;
 
 use crate::construct_match::ConstructMatch;
-use crate::proof::Scope;
-use crate::scope_order::{read_rule, AssessedHolds};
 use crate::violation::{Check, ConstructViolation, Violation};
-
-/// One automatic construct inventory, with its coverage but no verdict.
-pub struct EngineeringObservation<'m> {
-    /// The identity of the automatic check.
-    pub id: &'m str,
-    /// Explicit nonbinding effect for user-declared observations.
-    pub effect: Option<archkeel_contract::RuleEffect>,
-    /// The original Model observations, including sites covered by a declared exception.
-    pub sites: Vec<&'m ConstructSite>,
-    /// Non-binding file readings or warning sites selected by Eval.
-    pub files: Vec<crate::FileReading>,
-    /// Every reason the inventory can be incomplete.
-    pub holds: Vec<Reason>,
-}
-
-impl EngineeringObservation<'_> {
-    /// Whether the scan established coverage of this construct in its namespace.
-    pub fn complete(&self) -> bool {
-        self.holds.is_empty()
-    }
-}
-
-pub(crate) fn observations<'m>(
-    model: &'m Model,
-    scope: &Scope,
-    tree_hold: Option<&Reason>,
-    test_scope: Option<&Reason>,
-) -> Vec<EngineeringObservation<'m>> {
-    let mut groups = crate::file_size::observations(model, scope, tree_hold);
-    if !crate::selection::structural(model.contract()) {
-        return groups;
-    }
-    for rule in model.default_rules() {
-        let Rule::ForbiddenConstruct(spec) = rule else {
-            continue;
-        };
-        let assessment = crate::construct_match::assess(model, spec);
-        let mut holds = read_rule(
-            model,
-            rule,
-            true,
-            scope,
-            AssessedHolds {
-                assessed: Some(assessment.holds),
-                written: None,
-            },
-        );
-        holds.extend(assessment.matching_hold);
-        holds.extend(tree_hold.cloned());
-        holds.extend(
-            test_scope
-                .filter(|_| crate::gap_effects::reads_excluded_sources(model, rule))
-                .cloned(),
-        );
-        let sites: Vec<_> = assessment.matched.into_iter().map(|m| m.site).collect();
-        if sites.iter().any(|site| site.evidence.is_empty()) {
-            holds.push(Cause::Receipt("a construct has no source evidence").into());
-        }
-        groups.push(EngineeringObservation {
-            id: spec.head().id().as_text(),
-            effect: None,
-            files: Vec::new(),
-            sites,
-            holds,
-        });
-    }
-    groups
-}
 
 pub(crate) fn check(
     id: &str,

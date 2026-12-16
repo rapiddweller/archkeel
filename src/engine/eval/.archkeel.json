@@ -1590,7 +1590,7 @@
       "component": "native-contract",
       "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of. Eval compares a written access with the corresponding Requirement. Eval compares declared types, constants and signatures with observations. It checks member grants and matches reviewed sites to window evidence.",
       "decided_by": "agent",
-      "through": ["public.declared_premise_id", "public.head_of", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "provenance", "contract-queries"],
+      "through": ["public.declared_premise_id", "public.head_of", "public.is_binding", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "provenance", "contract-queries"],
       "types": [
         "CompletenessMode",
         "CycleLevel",

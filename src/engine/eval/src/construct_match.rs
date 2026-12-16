@@ -152,7 +152,7 @@ pub(crate) fn rules(model: &Model) -> impl Iterator<Item = &Rule> {
     });
     written
         .iter()
-        .filter(|rule| rule.binding())
+        .filter(|rule| archkeel_contract::is_binding(rule))
         .chain(remaining)
 }
 

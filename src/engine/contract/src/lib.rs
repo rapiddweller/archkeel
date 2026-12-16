@@ -115,7 +115,7 @@ pub use model_uml::{
     VisibilityKind,
 };
 pub use premises::{premise_word, PremiseName};
-pub use rule::{head_of, kind_of, rule_components, Rule};
+pub use rule::{head_of, is_binding, kind_of, rule_components, Rule};
 pub use trojan_horse_reach::TrojanHorseReach;
 pub use uml_merge::merge_targets;
 pub use unused_public::{PublicItemKind, UnusedPublic};

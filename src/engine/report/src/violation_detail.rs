@@ -472,16 +472,12 @@ impl ViolationDetail {
             },
         };
         row.id = Some(violation.id().to_owned());
-        row.attach_refs(violation);
-        row
-    }
-
-    fn attach_refs(&mut self, violation: &Violation) {
-        (self.observed_binding, self.contract_declaration) = refs::of(
+        (row.observed_binding, row.contract_declaration) = refs::of(
             violation,
-            self.source_component.as_deref(),
-            self.target_component.as_deref(),
+            row.source_component.as_deref(),
+            row.target_component.as_deref(),
         );
+        row
     }
 
     pub(crate) fn fact_ids(&self) -> &[String] {

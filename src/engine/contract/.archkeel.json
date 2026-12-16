@@ -35,6 +35,10 @@
           "binding": "native.archkeel_contract:edit_contract"
         },
         {
+          "name": "is_binding",
+          "binding": "native.archkeel_contract:is_binding"
+        },
+        {
           "name": "head_of",
           "binding": "native.archkeel_contract:head_of"
         },
@@ -1670,9 +1674,6 @@
         }
       ],
       "methods": [
-        {
-          "name": "binding"
-        },
         {
           "name": "kind_of"
         },

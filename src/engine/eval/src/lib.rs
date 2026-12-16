@@ -70,6 +70,7 @@ mod decide;
 mod dependency_match;
 mod direction;
 mod dropped_gaps;
+mod engineering;
 mod external;
 mod file_size;
 mod gap_effects;
@@ -136,8 +137,8 @@ use archkeel_model::{ComponentCycle, Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
 pub use cited::Cited;
-pub use constructs::EngineeringObservation;
 pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
+pub use engineering::EngineeringObservation;
 pub use file_size::FileReading;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
@@ -240,14 +241,10 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         scope.record_inventory(model, inventory.complete);
     }
     let engineering = match &derived {
-        Ok((model, scope)) => Ok(constructs::observations(
+        Ok((model, scope)) => Ok(engineering::observations(
             model, scope, tree_hold, test_scope,
         )),
-        Err((why, Some((root, _))))
-            if selection::structural(root) || root.rules().iter().any(|rule| !rule.binding()) =>
-        {
-            Err((*why).clone())
-        }
+        Err((why, Some((root, _)))) if engineering::requested(root) => Err((*why).clone()),
         Err(_) => Ok(Vec::new()),
     };
     let scoped = derived.as_ref().map_err(|(reason, _)| *reason);
@@ -263,7 +260,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         Err((reason, Some((contract, sizes)))) => contract
             .rules()
             .iter()
-            .filter(|rule| rule.binding())
+            .filter(|rule| archkeel_contract::is_binding(rule))
             .map(|rule| {
                 let found = match rule {
                     Rule::FileSize(spec) => {
@@ -402,19 +399,15 @@ fn outcome(
 mod tests;
 
 #[cfg(test)]
-#[path = "external_tests.rs"]
 mod external_tests;
 
 #[cfg(test)]
-#[path = "graph_tests.rs"]
 mod graph_tests;
 
 #[cfg(test)]
-#[path = "scope_tests.rs"]
 mod scope_tests;
 
 #[cfg(test)]
-#[path = "profile_limit_tests.rs"]
 mod profile_limit_tests;
 
 #[cfg(test)]

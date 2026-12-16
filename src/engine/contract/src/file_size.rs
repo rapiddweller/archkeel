@@ -4,6 +4,9 @@
 
 //! The file size limit and its repository-relative path selector (AD-1870).
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use crate::error::{invalid, Parsed};
 use crate::json::Json;
 use crate::model::{RuleHead, RuleKind};
@@ -38,7 +41,7 @@ closed_enum!(
 );
 
 /// An exact identity from the component contract or the measured module graph.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LimitScope {
     /// Stable contract component ID.

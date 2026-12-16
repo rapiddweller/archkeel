@@ -273,7 +273,7 @@ pub fn decide_run<'m>(
             .contract()
             .rules()
             .iter()
-            .any(archkeel_contract::Rule::binding)
+            .any(archkeel_contract::is_binding)
             && !model.contract().needs_conformity()
     }) && !contract_gap
         && !rows.has_uml()
