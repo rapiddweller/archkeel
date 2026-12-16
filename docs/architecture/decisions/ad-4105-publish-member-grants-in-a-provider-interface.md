@@ -3,6 +3,8 @@
 Both the contract result and the verification topology publish `effective_uses`
 from the projected requirement. An empty list means no effective members.
 Relationship review uses that list even if a live document states something else.
+Only the first page carries grants. Keep the last grant with the first site when
+both fit. If they exceed the response limit, report the omitted grant count.
 The shell checks `if`, `then` and `contains` in the generated grammar with the
 existing validator. The test oracle checks the conditional list constraint.
 
