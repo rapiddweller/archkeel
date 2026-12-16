@@ -325,6 +325,7 @@ impl Outcome {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct RuleEvidence {
     pub(crate) exceptions: std::collections::BTreeSet<String>,
     pub(crate) holds: Vec<Reason>,
@@ -333,7 +334,7 @@ pub(crate) struct RuleEvidence {
 }
 
 pub(crate) fn decide(
-    model: &Model,
+    model: Result<&Model, &Reason>,
     rule: &Rule,
     found: Check,
     tree_hold: Option<&Reason>,
@@ -345,13 +346,15 @@ pub(crate) fn decide(
     let primary = found.holds.first().or(evidence.holds.first());
     let mut result = if !found.violations.is_empty() {
         RuleResult::new(Conformity::Fail)
-    } else if primary.is_some() {
-        RuleResult::new(Conformity::Unknown)
-    } else {
+    } else if let (Ok(model), None) = (model, primary) {
         RuleResult::pass(model, id)
+    } else {
+        RuleResult::new(Conformity::Unknown)
     };
-    let gap = (matches!(primary, Some(Reason::Unsupported(_))) && found.violations.is_empty())
+    let gap = ((model.is_err() || matches!(primary, Some(Reason::Unsupported(_))))
+        && found.violations.is_empty())
         || (result.can_pass() && tree_hold.is_some());
+    result.add_holds(model.err().cloned());
     result.add_holds(found.holds);
     result.add_holds(evidence.holds);
     result.add_holds(tree_hold.cloned());
@@ -371,8 +374,13 @@ pub(crate) fn decide(
             result.premises.push(RulePremise::ExactSource(owner));
         }
     }
-    let declared_reach =
-        crate::premises::declared_reach(&found.violations, model.graph().trojan_horses().applied());
+    let declared_reach = match model {
+        Ok(model) => crate::premises::declared_reach(
+            &found.violations,
+            model.graph().trojan_horses().applied(),
+        ),
+        Err(_) => Vec::new(),
+    };
     Outcome {
         rule: id.to_owned(),
         kind: kind_of(rule),

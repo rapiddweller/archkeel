@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
+use archkeel_facts::data::file_sizes::FileSizes;
 use archkeel_model::{Cause, Model, Reason, UmlTarget, Unsupported};
 
 use crate::builtin::{Inventory, RuntimeLoad};
@@ -143,7 +144,7 @@ fn run_verdict(
 /// The rule results that the core collects for the run decision.
 pub struct RunRows<'m> {
     pub(crate) engineering: Result<Vec<crate::EngineeringObservation<'m>>, Reason>,
-    pub(crate) rules: Vec<(&'m Model, Vec<Outcome>)>,
+    pub(crate) rules: Vec<Outcome>,
     pub(crate) uml: Option<(String, Result<UmlResult, Reason>)>,
     pub(crate) builtins: Option<(Inventory, RuntimeLoad<'m>)>,
     pub(crate) approvals: BTreeMap<u64, WindowApprovals>,
@@ -156,8 +157,8 @@ impl<'m> RunRows<'m> {
         self.engineering.as_deref()
     }
 
-    /// The outcomes of the evaluated model.
-    pub fn rules(&self) -> &[(&'m Model, Vec<Outcome>)] {
+    /// The rule outcomes, including independent findings when the model is missing.
+    pub fn rules(&self) -> &[Outcome] {
         &self.rules
     }
 
@@ -204,10 +205,15 @@ impl<'m> Evaluated<'m> {
     }
 }
 
+type CheckedScan<'a> = (
+    &'a archkeel_contract::Contract,
+    &'a BTreeMap<String, FileSizes>,
+);
+
 /// Inputs for evaluating declared rules, UML comparison, and built-in checks.
 pub struct VerificationRequest<'m, 'a> {
-    /// A failed derivation can still have a contract that requests observations.
-    pub model: Result<&'m Model, (&'a Reason, Option<&'a archkeel_contract::Contract>)>,
+    /// A failed derivation retains the contract and its independent measurements by rule ID.
+    pub model: Result<&'m Model, (&'a Reason, Option<CheckedScan<'a>>)>,
     /// A tree-level hold that prevents rules from passing.
     pub tree_hold: Option<&'a Reason>,
     /// A hold for excluded test sources, when active.
@@ -262,15 +268,12 @@ pub fn decide_run<'m>(
     } = request;
     let (scope, holds, holds_complete) = run_scope(model, test_scope, &rows);
     let complete = matches!(scope, RunScope::Complete);
-    let no_rules = (model.is_ok()
-        && !contract_gap
-        && rows.rules.iter().all(|(model, _)| {
-            model.contract().rules().is_empty() && !model.contract().needs_conformity()
-        })
+    let no_rules = (model.is_ok_and(|model| {
+        model.contract().rules().is_empty() && !model.contract().needs_conformity()
+    }) && !contract_gap
         && !rows.has_uml()
         && named_checks.is_empty())
     .then_some(Reason::Unsupported(Unsupported::NoRules));
-    let outcomes = || rows.rules.iter().flat_map(|(_, outcomes)| outcomes);
     let uml = rows.uml.iter().map(|(_, outcome)| {
         outcome
             .as_ref()
@@ -281,7 +284,9 @@ pub fn decide_run<'m>(
         .iter()
         .flat_map(|(inventory, load)| [&inventory.result, &load.result])
         .map(RuleResult::conformity);
-    let rules = outcomes()
+    let rules = rows
+        .rules
+        .iter()
         .map(Outcome::result)
         .map(RuleResult::conformity)
         .chain(uml)
@@ -293,7 +298,7 @@ pub fn decide_run<'m>(
     );
     let pass = match status {
         Conformity::Pass | Conformity::ConditionalPass => {
-            let results = outcomes().map(Outcome::result);
+            let results = rows.rules.iter().map(Outcome::result);
             Some(pass_run(model.map_err(|_| None)?, results).map_err(Some)?)
         }
         Conformity::Unknown | Conformity::Fail => None,

@@ -24,7 +24,7 @@ fn publish_finding(rule: &str, kind: &str, violation: &archkeel_eval::Violation)
         .insert(rule.to_owned(), (kind.to_owned(), Conformity::Fail));
     publication.details.insert(
         rule.to_owned(),
-        vec![ViolationDetail::of(violation, &model)],
+        vec![ViolationDetail::of(violation, Some(&model))],
     );
     let parts = Map::from_iter([("mode".into(), json!("verification"))]);
     let run = Run {

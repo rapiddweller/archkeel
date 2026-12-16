@@ -264,6 +264,7 @@ pub fn render_ruling(
         .map(FixedRuntimeLoadRule::windows_id);
     let edge_links = collect_rules(
         &mut rows,
+        observed,
         eval_rows.rules(),
         &mut gaps,
         &mut doors,
@@ -396,20 +397,21 @@ fn scope_holds(
 
 fn collect_rules(
     rows: &mut Rows,
-    evaluated: &[(&Model, Vec<Outcome>)],
+    model: Option<&Model>,
+    evaluated: &[Outcome],
     gaps: &mut BTreeMap<String, Reason>,
     doors: &mut BTreeMap<String, String>,
     keep_links: bool,
 ) -> Result<crate::edge_links::Links, BuildError> {
     let mut edge_links = crate::edge_links::Links::new();
-    for (model, outcomes) in evaluated {
-        for outcome in outcomes {
+    for outcome in evaluated {
+        if let Some(model) = model {
             rows.explain.rule(outcome, model);
-            rows.add(outcome, model, gaps)?;
-            collect_holds(rows, outcome, doors);
-            if keep_links {
-                crate::edge_links::add(&mut edge_links, outcome);
-            }
+        }
+        rows.add(outcome, model, gaps)?;
+        collect_holds(rows, outcome, doors);
+        if keep_links {
+            crate::edge_links::add(&mut edge_links, outcome);
         }
     }
     Ok(edge_links)

@@ -120,6 +120,10 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
     let id = archkeel_contract::head_of(rule).id().as_text();
     let scope = Scope::of(model);
     let precomputed = match rule {
+        Rule::FileSize(r) => AssessedHolds {
+            assessed: Some(crate::file_size::check(r, model.file_size(id)).holds),
+            written: None,
+        },
         Rule::ForbiddenConstruct(r) => AssessedHolds {
             assessed: Some(crate::construct_match::assess(model, r).holds),
             written: None,
@@ -431,10 +435,10 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
                 .extend(receipts::cycle(model, cycle, &evidence, roots()))
         }
         Rule::InterfaceBoundary(_) => carry.holds.extend(receipts::interface(model, roots())),
-        Rule::FileSize(rule) => carry
-            .holds
-            .extend(crate::scope_receipt::file_size_receipt(model, rule)),
-        Rule::CompleteRequires(_) | Rule::ForbiddenConstruct(_) | Rule::ForbiddenDependency(_) => {
+        Rule::FileSize(_)
+        | Rule::CompleteRequires(_)
+        | Rule::ForbiddenConstruct(_)
+        | Rule::ForbiddenDependency(_) => {
             carry.holds.extend(
                 carry.assessed_holds.take().unwrap_or_else(|| {
                     vec![Cause::Receipt("the rule assessment is missing").into()]

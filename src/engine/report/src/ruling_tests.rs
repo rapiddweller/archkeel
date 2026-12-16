@@ -37,7 +37,6 @@ fn a_foreign_pass_cannot_change_the_live_ruling() {
     let passes: Vec<_> = binding
         .rules()
         .iter()
-        .flat_map(|(_, outcomes)| outcomes)
         .filter(|outcome| outcome.rule() == "EXTERNAL-COMPLETE")
         .map(|outcome| outcome.result())
         .collect();
@@ -52,18 +51,16 @@ fn a_repeated_outcome_is_refused_before_a_frame_can_be_made() {
     let model = model(&contract(&["ASSIGNMENT", "COMPONENT-CYCLES"]), true);
     let rows =
         archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest::for_model(&model));
-    for (_, outcomes) in rows.rules() {
-        for outcome in outcomes {
-            let mut rows = super::Rows::default();
-            let mut gaps = Default::default();
-            rows.add(outcome, &model, &mut gaps).unwrap();
-            assert_eq!(
-                rows.add(outcome, &model, &mut gaps),
-                Err(BuildError::DuplicateRule {
-                    rule: outcome.rule().to_owned()
-                })
-            );
-        }
+    for outcome in rows.rules() {
+        let mut rows = super::Rows::default();
+        let mut gaps = Default::default();
+        rows.add(outcome, Some(&model), &mut gaps).unwrap();
+        assert_eq!(
+            rows.add(outcome, Some(&model), &mut gaps),
+            Err(BuildError::DuplicateRule {
+                rule: outcome.rule().to_owned()
+            })
+        );
     }
 }
 

@@ -5,9 +5,8 @@
 
 The Core joins the parts into one namespace. A module name that two parts hold would blur their
 identity scopes, so the join refuses it (`JoinRefusal::DuplicateModule`, `distinct_modules` in
-`native/model/src/graph_join.rs`). The run reads UNKNOWN (exit 3): every rule is held
-with the named refusal and
-none reads PASS.
+`src/engine/model/src/graph_join.rs`). The refusal holds every rule open. An independent
+file size violation still gives FAIL.
 """
 
 from __future__ import annotations
@@ -50,13 +49,11 @@ def _validate(
     return code, json.loads(output.getvalue())
 
 
-# One rule of each class that reads the joined graph: dependency, interface, structure,
-# ownership, content (public names, file sizes) and external dependency.
+# Include the independent file selection alongside rules that need the joined graph.
 CLASSES = [
     {
         "id": "SIZE",
         "kind": "file_size",
-        "max_lines": 1000,
         "source": {"include": ["alpha/**/*.py", "beta/**/*.py"]},
     },
     {"id": "ASSIGN", "kind": "complete_assignment", "source": "a"},
@@ -86,12 +83,14 @@ CLASSES = [
 ]
 
 
-def _with_every_class(root: Path) -> None:
+def _with_every_class(root: Path, limit: int) -> None:
     node = root / ".archkeel.json"
     document = json.loads(node.read_text())
-    for rule in CLASSES:
-        rule.update(rationale="Plant.", provenance=["docs/target.md"], decided_by="architect")
-    document["rules"] += CLASSES
+    for spec in CLASSES:
+        rule = dict(spec, rationale="Plant.", provenance=["docs/target.md"], decided_by="architect")
+        if rule["kind"] == "file_size":
+            rule["max_lines"] = limit
+        document["rules"].append(rule)
     node.write_text(json.dumps(document))
     commit_tree(root)
 
@@ -130,17 +129,26 @@ def test_two_parts_with_distinct_module_names_run_and_the_edge_resolves(
     assert [(row["source"], row["target"]) for row in rows] == [("b.y", "a.x")]
 
 
+@pytest.mark.parametrize(("limit", "status", "exit_code"), [(2, "UNKNOWN", 3), (1, "FAIL", 1)])
 def test_two_parts_that_hold_the_same_module_name_are_refused_by_name(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    release_core: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int,
+    status: str,
+    exit_code: int,
 ) -> None:
     root = _repo(tmp_path)
     _same_module_in_beta(root)
-    _with_every_class(root)
+    _with_every_class(root, limit)
     code, document = _validate(root, release_core, monkeypatch, "report", "--topology")
-    # A refusal by name: the run is UNKNOWN (exit 3) and no rule reads PASS.
-    assert (code, document["status"], document["exit_code"]) == (3, "UNKNOWN", 3)
+    assert (code, document["status"], document["exit_code"]) == (exit_code, status, exit_code)
     frame = document["frame"]
-    assert "PASS" not in {verdict for _, verdict in frame["rules"].values()}
+    assert frame["status"] == status
+    assert frame["file_sizes"]["SIZE"]["lines"]["beta/src/a/x.py"] == 2
+    assert all(
+        verdict == "UNKNOWN" for key, (_, verdict) in frame["rules"].items() if key != "SIZE"
+    )
     # (1) The refusal names the module and each part that holds it, by namespace and scan roots.
     refusal = (
         "the parts of the system cannot be joined: "
@@ -150,8 +158,19 @@ def test_two_parts_that_hold_the_same_module_name_are_refused_by_name(
     )
     gaps = frame["gaps"]
     held = {gap["subject"]: gap["reason"] for gap in gaps if gap["kind"] == "tree_scope"}
-    # (3) Each rule that reads the joined graph is held with the refusal: none reads PASS.
-    assert set(held) == {"CYCLES", "REQUIRES", *(rule["id"] for rule in CLASSES)}
+    assert [hold["reason"] for hold in frame["rule_holds"]["SIZE"]] == [refusal]
+    expected = {"CYCLES", "REQUIRES", *(rule["id"] for rule in CLASSES)}
+    if status == "FAIL":
+        expected.remove("SIZE")
+        assert frame["rules"]["SIZE"] == ["file_size", "FAIL"]
+        assert {row["source"]: row["line_count"] for row in frame["details"]["SIZE"]} == {
+            "alpha/src/a/x.py": 2,
+            "beta/src/a/x.py": 2,
+        }
+    else:
+        assert "SIZE" not in frame["rules"]
+        assert "SIZE" not in frame["details"]
+    assert set(held) == expected
     assert set(held.values()) == {refusal}
     # (2) The topology of the ambiguous join is empty and says that it is incomplete.
     topology = frame["topology"]

@@ -245,7 +245,7 @@ fn check_execution_outcome(rows: &crate::run::RunRows<'_>, run: &crate::run::Run
     );
     assert!(matches!(run.scope(), crate::RunScope::Open(_)));
     assert_eq!(run.status(), crate::Conformity::Fail);
-    let outcomes = &rows.rules[0].1;
+    let outcomes = rows.rules();
     let requires = outcomes
         .iter()
         .find(|row| row.rule() == "REQUIRES")

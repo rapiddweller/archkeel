@@ -22,7 +22,7 @@ pub type SectionAnswer = (Section, Result<Vec<Value>, String>);
 /// Project the sections requested by the harness from the available derivation.
 pub fn answer_sections(
     (graph, model): (Result<&Graph, Reason>, Result<&Model, Reason>),
-    outcomes: &[(&Model, Vec<Outcome>)],
+    outcomes: &[Outcome],
     sections: &[Section],
 ) -> Vec<SectionAnswer> {
     // Each section has its rows built one time, also when a caller names it again.
@@ -41,7 +41,11 @@ pub fn answer_sections(
             let rows = match (graph_rows, model.clone()) {
                 (Ok(Some(rows)), _) => Ok(rows),
                 (Err(reason), _) if section.is_topology() => Err(reason.to_string()),
-                (_, Ok(_)) if section == Section::Violations => Ok(violation_rows(outcomes)),
+                _ if section == Section::Violations
+                    && (model.is_ok() || outcomes.iter().any(|o| !o.violations().is_empty())) =>
+                {
+                    Ok(violation_rows(outcomes))
+                }
                 (_, Ok(_)) => Err(section.unavailable()),
                 (_, Err(reason)) => Err(reason.to_string()),
             };
@@ -70,10 +74,9 @@ pub fn split_sections(
     }
     (rows, reasons)
 }
-fn violation_rows(outcomes: &[(&Model, Vec<Outcome>)]) -> Vec<Value> {
+fn violation_rows(outcomes: &[Outcome]) -> Vec<Value> {
     let mut violations: Vec<&Violation> = outcomes
         .iter()
-        .flat_map(|(_, outcomes)| outcomes)
         .flat_map(|outcome| outcome.violations())
         .collect();
     violations.sort_by(|a, b| a.id().cmp(b.id()));

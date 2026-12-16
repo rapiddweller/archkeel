@@ -226,8 +226,8 @@ fn cycle_finding_publishes_directed_path_order_not_sorted_members() {
     publication.details.insert(
         "CYCLES".to_owned(),
         vec![
-            ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), &model),
-            ViolationDetail::of(&Violation::Cycle(Box::new(empty_path_cycle)), &model),
+            ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), Some(&model)),
+            ViolationDetail::of(&Violation::Cycle(Box::new(empty_path_cycle)), Some(&model)),
         ],
     );
     let parts = Map::from_iter([("mode".into(), json!("verification"))]);

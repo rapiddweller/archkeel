@@ -18,7 +18,7 @@ type Finding = (GapKind, String, String, String);
 /// What the hygiene of a run adds to the gaps of the core.
 #[derive(Debug, Default)]
 pub(crate) struct Found {
-    pub(crate) allowance_paths: Vec<String>,
+    pub(crate) allowance_path: Option<String>,
     pub(crate) rules: BTreeMap<String, Reason>,
     pub(crate) notes: BTreeMap<&'static str, String>,
 }
@@ -112,7 +112,7 @@ pub(crate) fn check(
     }
     // An allowance inspection needs the same model as its rule (AD-1070).
     if model.is_some() {
-        found.allowance_paths.push(path.to_owned());
+        found.allowance_path = Some(path.to_owned());
     }
     found
 }
@@ -147,22 +147,24 @@ fn text(bytes: &[u8]) -> Option<&str> {
 
 /// Render Eval's allowance rows without reassessing a rule (AD-1070).
 pub(crate) fn rule_allowances(
-    paths: &[String],
+    place: &str,
+    contract: &Contract,
     rows: &archkeel_eval::RunRows<'_>,
 ) -> BTreeMap<String, Reason> {
     let mut found = Found::default();
-    for (place, (model, outcomes)) in paths.iter().zip(rows.rules()) {
-        for (position, (rule, outcome)) in model.contract().rules().iter().zip(outcomes).enumerate()
-        {
-            let id = archkeel_contract::head_of(rule).id().as_text();
-            for (field, index, entry) in outcome.unused_allowances() {
-                found.defect(place, (
+    for (position, (rule, outcome)) in contract.rules().iter().zip(rows.rules()).enumerate() {
+        let id = archkeel_contract::head_of(rule).id().as_text();
+        for (field, index, entry) in outcome.unused_allowances() {
+            found.defect(
+                place,
+                (
                     GapKind::UnusedAllowance,
                     format!("/rules/{position}/{field}/{index}"),
                     format!("{id} {field} \"{entry}\""),
                     "matches nothing: no subject of the rule uses this exception; delete it or correct it".to_owned(),
-                ), None);
-            }
+                ),
+                None,
+            );
         }
     }
     found.rules

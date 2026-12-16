@@ -311,7 +311,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     let holds = crate::rules::Holds {
         base,
         window_reviews: run.window_reviews,
-        allowance_paths: hygiene.allowance_paths,
+        allowance_path: hygiene.allowance_path,
         excluded_tests: run.scope_hold.map(|why| (None, why)),
     };
     named.rules.extend(hygiene.rules);
@@ -321,7 +321,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
         links,
         sections,
     } = engine
-        .rule(named, holds, run.topology, &run.sections)
+        .rule(named, &file_sizes, holds, run.topology, &run.sections)
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
     let topology = run.topology.then(|| {
         let facts: Vec<_> = engine

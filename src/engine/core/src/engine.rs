@@ -138,20 +138,24 @@ impl Engine {
         &self.others
     }
 
-    /// The ruling and section rows from one evaluation of the model.
+    /// The ruling and section rows from one evaluation of the scan.
     pub(crate) fn rule(
         &mut self,
         mut inputs: crate::rules::CoreInputs,
+        file_sizes: &archkeel_facts::data::file_sizes::FileSizeInventory,
         holds: crate::rules::Holds,
         keep_links: bool,
         sections: &[Section],
     ) -> Result<crate::rules::Ruled, String> {
         let (contract, derived) = self.derived();
         let models = derived.models();
-        let core = crate::rules::named(contract, models.clone());
-        inputs.rules.extend(core.rules);
+        if contract.is_none() && inputs.contract.is_none() {
+            let missing = Reason::MissingInput(Input::Contract);
+            inputs.contract = Some((missing.to_string(), archkeel_model::gap_kind(&missing)));
+        }
         if let Some(reason) = models.as_ref().err().filter(|reason| {
             inputs.rules.is_empty()
+                && contract.is_none_or(|root| root.rules().is_empty())
                 && matches!(
                     reason,
                     Reason::NotComplete(Cause::InputHold(GapKind::ProducerNotVerified, _))
@@ -159,13 +163,8 @@ impl Engine {
         }) {
             inputs.rules.insert("producer".to_owned(), reason.clone());
         }
-        inputs.notes.extend(core.notes);
-        inputs.hold = inputs.hold.or(core.hold);
-        if inputs.contract.is_none() {
-            inputs.contract = core.contract;
-        }
         crate::rules::ruling(
-            contract,
+            contract.map(|root| (root, file_sizes)),
             models.as_ref().map(|models| *models),
             derived.graph(),
             inputs,

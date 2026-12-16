@@ -55,7 +55,7 @@ fn a_cycle_names_its_closed_path_in_import_order_and_its_sorted_members() {
         ],
     };
     let model = crate::run_tests::model(&crate::run_tests::contract(&[]), true);
-    let detail = ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), &model);
+    let detail = ViolationDetail::of(&Violation::Cycle(Box::new(cycle)), Some(&model));
     assert_eq!(
         detail.source,
         "argument_markers -> build_tools -> root -> tools"
@@ -84,7 +84,7 @@ fn a_cycle_names_its_closed_path_in_import_order_and_its_sorted_members() {
             ("root", "argument_markers", Some("E1"), 1),
         ]
     );
-    assert!(ViolationDetail::of(&private_import(None), &model)
+    assert!(ViolationDetail::of(&private_import(None), Some(&model))
         .path
         .is_none());
 }
@@ -92,7 +92,7 @@ fn a_cycle_names_its_closed_path_in_import_order_and_its_sorted_members() {
 #[test]
 fn a_private_import_names_its_source_target_symbol_and_evidence() {
     let model = crate::run_tests::model(&crate::run_tests::contract(&[]), true);
-    let named = ViolationDetail::of(&private_import(Some("Secret")), &model);
+    let named = ViolationDetail::of(&private_import(Some("Secret")), Some(&model));
     assert_eq!(named.components(), (Some("shop"), None));
     assert_eq!(named.id.as_deref(), Some("VIO-1"));
     assert_eq!(named.fact_ids, ["IMP-1"]);
@@ -100,6 +100,6 @@ fn a_private_import_names_its_source_target_symbol_and_evidence() {
     assert_eq!(named.target.as_deref(), Some("app.impl:Secret"));
     assert_eq!(named.cause, "missing provider publication");
     assert_eq!(named.evidence, ["EVD-1"]);
-    let module = ViolationDetail::of(&private_import(None), &model);
+    let module = ViolationDetail::of(&private_import(None), Some(&model));
     assert_eq!(module.target.as_deref(), Some("app.impl"));
 }

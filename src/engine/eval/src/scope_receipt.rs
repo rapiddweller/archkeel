@@ -235,28 +235,6 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
     holds
 }
 
-pub(crate) fn file_size_receipt(model: &Model, rule: &archkeel_contract::FileSize) -> Vec<Reason> {
-    let Some(sizes) = model.file_size(rule.head().id().as_text()) else {
-        return vec![Reason::MissingSource("no file size inventory".to_owned())];
-    };
-    let mut holds: Vec<_> = sizes
-        .listing_error
-        .iter()
-        .cloned()
-        .map(Reason::MissingSource)
-        .chain(
-            sizes
-                .unreadable
-                .iter()
-                .map(|path| Reason::MissingSource(format!("read {path} as UTF-8"))),
-        )
-        .collect();
-    if holds.is_empty() && sizes.lines.is_empty() {
-        holds.push(Reason::NoSubjects);
-    }
-    holds
-}
-
 /// Whether unresolved dynamic imports can reach a rule kind.
 pub(crate) fn reads_dynamic_imports(kind: RuleKind) -> bool {
     !matches!(

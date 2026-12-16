@@ -84,19 +84,20 @@ impl Rows {
     pub(super) fn add(
         &mut self,
         outcome: &Outcome,
-        model: &Model,
+        model: Option<&Model>,
         gaps: &mut BTreeMap<String, Reason>,
     ) -> Result<(), BuildError> {
         let id = outcome.rule().to_owned();
         if !self.seen.insert(id.clone()) {
             return Err(BuildError::DuplicateRule { rule: id });
         }
-        if model
-            .contract()
-            .rules()
-            .iter()
-            .any(|rule| archkeel_contract::head_of(rule).id().as_text() == id)
-        {
+        if model.is_none_or(|model| {
+            model
+                .contract()
+                .rules()
+                .iter()
+                .any(|rule| archkeel_contract::head_of(rule).id().as_text() == id)
+        }) {
             self.declared_rules.insert(id.clone());
         } else {
             self.builtin_checks.insert(id.clone());

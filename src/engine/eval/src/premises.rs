@@ -412,8 +412,8 @@ fn only_an_exact_review_of_a_relied_on_external_user_can_qualify_a_pass() {
             fixed: None,
             window_reviews: Some(review),
         });
-        let result = rows.rules()[0]
-            .1
+        let result = rows
+            .rules()
             .iter()
             .find(|r| r.rule() == "PY-UNUSED")
             .unwrap()

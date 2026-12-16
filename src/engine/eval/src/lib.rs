@@ -131,15 +131,13 @@ mod layout_citation_tests;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
-use archkeel_contract::{head_of, FileSize, Rule};
-use archkeel_facts::identity::{stable_id, Part as IdentityPart};
+use archkeel_contract::{head_of, Rule};
 use archkeel_model::{ComponentCycle, Model, Reason};
 
 pub use builtin::{Inventory, RuntimeLoad};
 pub use cited::Cited;
 pub use constructs::EngineeringObservation;
 pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
-pub use file_size::OversizedFile;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
 pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
@@ -155,8 +153,8 @@ pub use uml_assessment::UmlDiff;
 #[cfg(test)]
 pub(crate) use verdict::{Decision, Verdict};
 pub use violation::{
-    ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
-    Violation,
+    ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, OversizedFile, Published,
+    UnusedItem, Violation,
 };
 pub use window_approval::{
     ApprovalRejection, ClassDelta, ClassDraft, RejectedApproval, WindowApprovals,
@@ -244,22 +242,35 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         Ok((model, scope)) => Ok(constructs::observations(
             model, scope, tree_hold, test_scope,
         )),
-        Err((why, Some(root))) if selection::structural(root) => Err((*why).clone()),
+        Err((why, Some((root, _)))) if selection::structural(root) => Err((*why).clone()),
         Err(_) => Ok(Vec::new()),
     };
     let scoped = derived.as_ref().map_err(|(reason, _)| *reason);
-    let rules = scoped
-        .ok()
-        .into_iter()
-        .map(|(model, scope)| {
+    let rules = match &derived {
+        Ok((model, scope)) => {
             let rows = evaluate_scanned(model, tree_hold, test_scope, root, scope);
             coverage.insert(
                 model.serial(),
                 scope_order::run_causes(model, scope_order::RunCoverage::All, scope),
             );
-            (*model, rows)
-        })
-        .collect();
+            rows
+        }
+        Err((reason, Some((contract, sizes)))) => contract
+            .rules()
+            .iter()
+            .map(|rule| {
+                let found = match rule {
+                    Rule::FileSize(spec) => {
+                        file_size::check(spec, sizes.get(spec.head().id().as_text()))
+                    }
+                    _ => violation::Check::default(),
+                };
+                let evidence = decide::RuleEvidence::default();
+                decide::decide(Err(reason), rule, found, tree_hold, None, root, evidence)
+            })
+            .collect(),
+        Err((_, None)) => Vec::new(),
+    };
     let uml = uml.map(|(id, target)| {
         let comparison =
             scoped.map(|(model, scope)| uml::decide_uml(model, target, test_scope, root, scope));
@@ -297,7 +308,11 @@ fn outcome(
     let mut unused_allowances = Vec::new();
     let mut access_decisions = Vec::new();
     let found = match rule {
-        Rule::FileSize(rule) => file_size_violations(id, rule, model).into(),
+        Rule::FileSize(rule) => {
+            let check = file_size::check(rule, model.file_size(id));
+            assessed_holds = Some(check.holds);
+            check.violations.into()
+        }
         Rule::SignatureConformity(_) => signature_conformity::check(id, model),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
@@ -362,32 +377,17 @@ fn outcome(
         premises: premises::for_rule(model, rule, public.stated_users),
     };
     let mut outcome = decide::decide(
-        model, rule, found, tree_hold, test_scope, approvals, evidence,
+        Ok(model),
+        rule,
+        found,
+        tree_hold,
+        test_scope,
+        approvals,
+        evidence,
     );
     outcome.unused_allowances = unused_allowances;
     outcome.access_decisions = access_decisions;
     outcome
-}
-
-fn file_size_violations(id: &str, rule: &FileSize, model: &Model) -> Vec<Violation> {
-    let Some(sizes) = model.file_size(id) else {
-        return Vec::new();
-    };
-    let mut found: Vec<_> = sizes
-        .lines
-        .iter()
-        .filter(|(_, lines)| *lines > rule.max_lines())
-        .map(|(path, &lines)| {
-            Violation::FileSize(Box::new(OversizedFile {
-                id: stable_id("VIO", &[IdentityPart::Text(id), IdentityPart::Text(path)]),
-                rule: id.to_owned(),
-                path: path.clone(),
-                lines,
-            }))
-        })
-        .collect();
-    found.sort_by(|a, b| a.id().cmp(b.id()));
-    found
 }
 
 #[cfg(test)]

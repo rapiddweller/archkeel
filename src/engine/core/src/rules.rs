@@ -6,7 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::{head_of, Contract};
+use archkeel_contract::Contract;
+use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, Model, Reason, UmlTarget};
 use archkeel_report::{answer_sections, Named, Ruling, Section, SectionAnswer};
@@ -36,11 +37,11 @@ pub(crate) struct Holds {
     pub(crate) window_reviews: Option<archkeel_eval::WindowReviews>,
     pub(crate) base: Option<String>,
     pub(crate) excluded_tests: Option<(Option<String>, String)>,
-    pub(crate) allowance_paths: Vec<String>,
+    pub(crate) allowance_path: Option<String>,
 }
 
 pub(crate) fn ruling(
-    contract: Option<&Contract>,
+    scan: Option<(&Contract, &FileSizeInventory)>,
     model: Result<&Model, &Reason>,
     graph: Result<&Graph, Reason>,
     mut inputs: CoreInputs,
@@ -65,17 +66,20 @@ pub(crate) fn ruling(
     });
     let uml = inputs.uml.take();
     let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
-        model: model.map_err(|reason| (reason, contract)),
+        model: model.map_err(|reason| (reason, scan)),
         tree_hold: inputs.hold.as_ref(),
         test_scope: test_scope.as_ref(),
         uml: uml.as_ref().map(|(id, target)| (id.clone(), target)),
         fixed: inputs.fixed_runtime_load.as_ref(),
         window_reviews: holds.window_reviews.as_ref(),
     });
-    inputs.rules.extend(crate::hygiene::rule_allowances(
-        &holds.allowance_paths,
-        &rows,
-    ));
+    if let (Ok(model), Some(path)) = (model, holds.allowance_path.as_deref()) {
+        inputs.rules.extend(crate::hygiene::rule_allowances(
+            path,
+            model.contract(),
+            &rows,
+        ));
+    }
     let evaluated = archkeel_eval::decide_run(archkeel_eval::RunDecisionRequest {
         rows,
         model,
@@ -102,34 +106,4 @@ pub(crate) fn ruling(
         links,
         sections,
     })
-}
-
-/// The gaps of the run: without a model the reason of each rule of the contract. Without a contract, the
-/// contract is the gap.
-pub(crate) fn named(contract: Option<&Contract>, model: Result<&Model, Reason>) -> CoreInputs {
-    let Some(contract) = contract else {
-        let missing = Reason::MissingInput(archkeel_model::Input::Contract);
-        return CoreInputs {
-            contract: Some((missing.to_string(), archkeel_model::gap_kind(&missing))),
-            ..CoreInputs::default()
-        };
-    };
-    let mut rules: BTreeMap<String, Reason> = BTreeMap::new();
-    if let Err(reason) = model {
-        let root = contract
-            .rules()
-            .iter()
-            .map(|rule| head_of(rule).id().as_text());
-        for id in root {
-            rules.insert(id.to_owned(), reason.clone());
-        }
-        return CoreInputs {
-            rules,
-            ..CoreInputs::default()
-        };
-    }
-    CoreInputs {
-        rules,
-        ..CoreInputs::default()
-    }
 }

@@ -157,7 +157,8 @@ impl PathStep {
     }
 }
 
-fn component_id(model: &Model, label: &str) -> Option<String> {
+fn component_id(model: Option<&Model>, label: &str) -> Option<String> {
+    let model = model?;
     let component = model.component_by_id(model.component(label)?)?;
     Some(component.id().as_text().to_owned())
 }
@@ -277,7 +278,7 @@ impl ViolationDetail {
         }
     }
 
-    fn signature(row: &archkeel_eval::MismatchedSignature, model: &Model) -> Self {
+    fn signature(row: &archkeel_eval::MismatchedSignature, model: Option<&Model>) -> Self {
         let owner = component_id(model, &row.component).unwrap_or_else(|| row.component.clone());
         let cause = if row.place == "definition" && row.observed == "missing" {
             "declared binding has no observed definition in the scanned module"
@@ -300,7 +301,7 @@ impl ViolationDetail {
         }
     }
 
-    fn layer(layer: &archkeel_eval::Layered, model: &Model) -> Self {
+    fn layer(layer: &archkeel_eval::Layered, model: Option<&Model>) -> Self {
         Self {
             receipt_id: Some(layer.receipt.clone()),
             source_component: component_id(model, &layer.source_component),
@@ -320,7 +321,7 @@ impl ViolationDetail {
         cited: &Cited,
         symbol: Option<&str>,
         [src, dst]: [&str; 2],
-        model: &Model,
+        model: Option<&Model>,
     ) -> Self {
         let mut row = Self::cited(cause, cited);
         row.source_component = component_id(model, src);
@@ -337,7 +338,7 @@ impl ViolationDetail {
         cited: &Cited,
         symbol: Option<&str>,
         [src, dst]: [&str; 2],
-        model: &Model,
+        model: Option<&Model>,
     ) -> Self {
         Self {
             requires_cause: Some(cause.clone()),
@@ -366,7 +367,7 @@ impl ViolationDetail {
         }
     }
 
-    pub(crate) fn of(violation: &Violation, model: &Model) -> Self {
+    pub(crate) fn of(violation: &Violation, model: Option<&Model>) -> Self {
         let mut row = match violation {
             Violation::FileSize(row) => Self {
                 line_count: Some(row.lines),
