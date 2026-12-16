@@ -1,12 +1,17 @@
 # AD-4114: Publish a record projection
 
-Status: Draft for architect decision
+Status: Approved by the architect, December 2026
 
-## Decision requested
+## Decision
 
-May a provider publish all current and future public fields of one record as a unit?
-I propose yes, only with an explicit grant. This amends SM15 for that case.
-It does not authorize a change to any existing grant.
+A provider may publish all current and future public fields of one record as a unit.
+The consumer needs an explicit grant. This amends SM15 for that case.
+
+Introduce a projection only for a class B record (a shared data view).
+Every consumer with any field right on that record must already have all its public fields.
+The migration must add no permission. Keep the existing FACTS interfaces and methods.
+This decision covers the 59 measured FACTS records at `138b4f49a`.
+Each further record needs a new measurement and an architect decision.
 
 ## Reason
 
@@ -16,7 +21,7 @@ Today the provider must list the fields and the grants must repeat their names.
 Conversely, TypeScript has permission to access only `ImportData.binding`.
 Publishing all 36 fields there would give TypeScript 35 more permissions.
 
-## Proposed contract
+## Contract
 
 Give a record one alternative to `fields`: `projection`, a list of local transport types.
 An empty list means no further type transport. Keep the existing binding and method declarations.
@@ -62,7 +67,7 @@ Granting fields through transport would expose nested state. A wildcard over dec
 Removing fields without preserving their type references would silently remove transport rights.
 Keep those references once at the provider, not once per consumer.
 
-## Required counterexamples before adoption
+## Required counterexamples
 
 - Add a public field. A projection grantee can access it. A transport-only caller cannot.
 - Deny a private field, a same-name method, a different owner and a nested member without its own grant.
