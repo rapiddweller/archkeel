@@ -344,22 +344,12 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
             .into_iter()
             .next()
             .ok_or("dependency outcome")?;
-        let expected_windows = if is_linked {
-            &["WINDOW-effect"][..]
-        } else {
-            &[]
-        };
-        assert_eq!(
-            outcome.result().conformity(),
-            if runtime_hazard {
-                crate::Conformity::Pass
-            } else {
-                crate::Conformity::Unknown
-            },
-            "{:?}",
-            outcome.result().holds()
-        );
-        assert_eq!(outcome.result().windows(), expected_windows);
+        use crate::Conformity::{Pass, Unknown};
+        let result = outcome.result();
+        let expected = if runtime_hazard { Pass } else { Unknown };
+        assert_eq!(result.conformity(), expected, "{:?}", result.holds());
+        let expected_windows = is_linked.then_some("WINDOW-effect");
+        assert_eq!(result.windows(), expected_windows.as_slice());
         assert_eq!(model.window("WINDOW-effect").is_some(), runtime_hazard);
         check_effect_scope(&model, runtime_hazard && !is_linked);
         if !runtime_hazard {

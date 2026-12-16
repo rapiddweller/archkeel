@@ -1,14 +1,9 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""One renderer of the published verification result, in three styles.
+"""Render Core's verification result as plain text, ANSI or GitHub Markdown.
 
-Input: `verification` in the core frame (`src/native/report/src/verification.rs`). This module
-reads it and decides nothing: it counts nothing, groups nothing and never maps a status. The core
-published the counters, the findings, the gaps, the unknown rules and the premises.
-
-Styles: `PLAIN` (no escape code; the default), `ANSI` (a terminal that allows colour) and
-`MARKDOWN` (the GitHub job summary). A status is always a text label; colour only adds to it.
+Core owns verdicts, counts and crossing identities. Keep all status labels in plain text.
 """
 
 from __future__ import annotations
@@ -88,9 +83,7 @@ def _path_lines(steps: list[Mapping[str, object]]) -> list[str]:
 
 
 def _place(places: object) -> str:
-    if not isinstance(places, Sequence) or not places:
-        return "no source location"
-    first = places[0]
+    first = places[0] if isinstance(places, Sequence) and places else None
     if not isinstance(first, Mapping):
         return "no source location"
     column = first.get("column")
@@ -264,8 +257,7 @@ class _Writer:
         by_rule: dict[str, list[Mapping[str, object]]] = {}
         for row in rows:
             by_rule.setdefault(str(row.get("rule") or ""), []).append(row)
-        # WHY: render rules that own concrete window sites first so summary truncation never hides
-        # actionable site lines behind dozens of rule-level window counters.
+        # Show sites before counters when the summary is truncated.
         ordered = sorted(rules, key=lambda r: 0 if by_rule.get(str(r.get("rule") or "")) else 1)
         shown_rules, more_rules = self.cut(ordered)
         for rule in shown_rules:
@@ -296,8 +288,7 @@ class _Writer:
                 for h in _items(row.get("holds"))
                 if isinstance(h, Mapping)
             ]
-            # WHY: omit a single hold line when it repeats `missing` verbatim; keep multi-hold lists
-            # intact so `--all` truncation counts match Core's published hold count.
+            # Keep every hold unless the only one repeats the summary.
             if len(holds) == 1 and holds[0] == f"hold: {missing_text}":
                 holds = []
             shown_holds = holds if self.limit is None else holds[:HOLDS_SHOWN]
@@ -452,7 +443,6 @@ def _finding_group_key(row: Mapping[str, object]) -> tuple[str, str, str]:
 
 
 def _action(code: str) -> str:
-    """The words of a gap action that the core named, or the code when the shell has none."""
     return next((words for known, words in GAP_ACTIONS.items() if str(known) == code), code)
 
 

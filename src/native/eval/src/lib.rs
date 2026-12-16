@@ -8,16 +8,8 @@
 //!
 //! A violation can prove FAIL even in an incomplete scope. Missing proof gives UNKNOWN.
 //!
-//! Slice S2 decides `external_dependency_scope` and `complete_external_scope`: they read only the
-//! resolved imports with their typed targets, the modules and the owners (AD-372).
-//!
-//! An inside-contract tree (AD-385): each contract of the tree has its own model with the source
-//! domain of its mount, and each rule reads the model of its own contract (`evaluate_verification`).
-//!
-//! Slice S5 decides the direction kinds (AD-380): `forbidden_dependency`, `sibling_isolation`,
-//! `complete_requires` and `layer_order`.
-//!
-//! Slice S7 decides `no_component_cycles` at component and module level (AD-384).
+//! Each model uses its own contract and source domain (AD-385).
+//! Eval checks external scope, dependency direction and cycles (AD-372, AD-380, AD-384).
 //!
 //! # The barrier of the evaluator (AD-381)
 //!
