@@ -4,6 +4,13 @@ Thank you for helping. This page lists what a pull request needs to pass the loc
 CI runs on pull requests, on each push to `main`, nightly and by hand
 ([AD-2240](docs/architecture/decisions/ad-2240-restore-automatic-ci.md)).
 
+## Before changing a language analyzer
+
+Follow the [structural decision](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md).
+Name the affected boundary, binding rule, missing fact and a runnable counterexample.
+Use existing compiler evidence first. If more precision cannot change a binding decision, keep the
+observation and stop. After two failed approaches, reassess the need before another experiment.
+
 ## Set up
 
 Install [uv](https://docs.astral.sh/uv/), then:

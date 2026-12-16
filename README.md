@@ -1,12 +1,14 @@
 <h1><img src="docs/assets/archkeel-mark.svg" alt="" height="28" align="absmiddle"> ArchKeel</h1>
 
-**Architecture verification and compiler-backed code intelligence for coding agents and developers.**
-ArchKeel checks source code against your architecture contract. It shows which line crosses a boundary
-and where the evidence stops. It never claims more than it can prove.
+**Build software that holds together.**
+
+**Measure deeply. Govern structurally.** Your architecture contract names owners, boundaries
+and interfaces. ArchKeel checks the implementation against that plan. It shows which line crosses
+a boundary, which permission is missing and where the evidence stops.
 
 <a href="https://archkeel.com/studio/"><img src="docs/assets/archkeel-vessel.webp" alt="A cutaway of a container ship shows orange dependency paths connecting containers on deck to software modules inside the hull." width="100%"></a>
 
-**Build software that holds together.** Follow one connection from the
+Follow one connection from the
 [ship’s plan to the code](docs/architecture/boundaries-interfaces-evidence.md).
 
 **[Open the live Studio demo](https://archkeel.com/studio/)** · [Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
@@ -57,7 +59,24 @@ The wheel in `dist/` includes the native core and Studio.
 An architecture contract states which component owns each module, what it publishes and who may use it.
 Permission to use a component does not grant access to its internals.
 
-### Doors and windows
+### Boundaries, interfaces and evidence
+
+The provider publishes a named interface. A consumer selects it in `requires.through`.
+Select `interface.operation` to limit the dependency to one operation. Passing a value
+does not grant access to its fields. A private refactoring that preserves the interface
+and all other commitments needs no contract change.
+
+Use the same evidence for three questions:
+
+- **Enforcement:** Does the dependency cross a boundary without permission?
+- **Architecture intelligence:** Which consumers depend on this interface?
+- **Engineering quality:** Which implementation choices deserve inspection?
+
+New contracts created with `init_contract` use `contract_mode: structural`. The five automatic
+Python construct checks produce observations with coverage. Explicit rules remain binding.
+Existing contracts without a mode keep their previous checks.
+
+### Reading the evidence
 
 | What the scan finds | Example | What to check |
 | --- | --- | --- |

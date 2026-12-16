@@ -259,8 +259,12 @@ fn initialize(
             "init_contract expects the revision {NO_CONTRACT_REVISION:?}"
         )));
     }
-    let bytes =
-        pretty(&json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": responsibilities}))?;
+    let bytes = pretty(&json!({
+        "schema": NODE6_SCHEMA,
+        "id": id,
+        "responsibilities": responsibilities,
+        "contract_mode": crate::ContractMode::Structural,
+    }))?;
     commit(store, expected, NODE_FILE.to_owned(), bytes)
 }
 
