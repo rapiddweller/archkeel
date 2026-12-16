@@ -6,6 +6,7 @@ this checkout. The Python engine documentation is at the
 
 | Task | Start here |
 |---|---|
+| Map architecture intent to code and responsibilities | [Boundaries, interfaces and evidence](architecture/boundaries-interfaces-evidence.md) |
 | Draft a first contract | [Onboard a project](onboarding.md) |
 | Open the architecture map and play stories | [Studio guide](explorer.md) |
 | Connect an agent to a Studio snapshot | [MCP setup](explorer.md#connect-an-agent) |

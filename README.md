@@ -90,8 +90,8 @@ Use the same environment for MCP and run `rescan` after review.
 
 </details>
 
-See the [doors and windows model](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md)
-and the [contract rules](docs/rules.md).
+Start with [boundaries, interfaces and evidence](docs/architecture/boundaries-interfaces-evidence.md).
+See the [contract rules](docs/rules.md) and the [doors and windows decision](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md).
 
 ### What do the four verdicts mean?
 
