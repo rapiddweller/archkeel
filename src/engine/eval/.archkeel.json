@@ -700,7 +700,7 @@
     {
       "kind": "record",
       "name": "FileCoverage",
-      "binding": "native.archkeel_eval.measured_limit:FileCoverage",
+      "binding": "native.archkeel_eval.limit_check:FileCoverage",
       "fields": [
         {"name": "selected", "type": "integer"},
         {"name": "read", "type": "integer"},

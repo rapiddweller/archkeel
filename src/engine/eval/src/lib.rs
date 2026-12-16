@@ -81,8 +81,8 @@ mod interface_lifecycle;
 mod interface_written;
 mod layout;
 mod lifecycle_conformity;
+mod limit_check;
 mod limits;
-mod measured_limit;
 mod needed;
 mod pair_reads;
 mod premises;
@@ -141,7 +141,7 @@ pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult}
 pub use engineering::EngineeringObservation;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
-pub use measured_limit::FileReading;
+pub use limit_check::FileReading;
 pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
 pub use requires_cause::RequiresCause;
 pub use run::{
@@ -264,7 +264,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
             .map(|rule| {
                 let found = match rule {
                     Rule::Limit(spec) => {
-                        measured_limit::assess(spec, sizes.get(spec.head().id().as_text()), None)
+                        limit_check::assess(spec, sizes.get(spec.head().id().as_text()), None)
                             .into()
                     }
                     _ => violation::Check::default(),
@@ -313,11 +313,8 @@ fn outcome(
     let mut access_decisions = Vec::new();
     let found = match rule {
         Rule::Limit(rule) => {
-            let check = violation::Check::from(measured_limit::assess(
-                rule,
-                model.file_size(id),
-                Some(model),
-            ));
+            let check =
+                violation::Check::from(limit_check::assess(rule, model.file_size(id), Some(model)));
             assessed_holds = Some(check.holds);
             check.violations.into()
         }

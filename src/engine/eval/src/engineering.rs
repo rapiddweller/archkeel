@@ -21,7 +21,7 @@ pub struct EngineeringObservation<'m> {
     /// Non-binding file readings or warning sites selected by Eval.
     pub files: Vec<crate::FileReading>,
     /// The files that a file rule selected and read, counted before the warning filter.
-    pub coverage: Option<crate::measured_limit::FileCoverage>,
+    pub coverage: Option<crate::limit_check::FileCoverage>,
     /// Every reason the inventory can be incomplete.
     pub holds: Vec<Reason>,
 }
@@ -103,7 +103,7 @@ fn file_observations<'m>(
     {
         let Rule::Limit(spec) = rule else { continue };
         let id = spec.head().id().as_text();
-        let assessment = crate::measured_limit::assess(spec, model.file_size(id), Some(model));
+        let assessment = crate::limit_check::assess(spec, model.file_size(id), Some(model));
         let mut holds = read_rule(
             model,
             rule,

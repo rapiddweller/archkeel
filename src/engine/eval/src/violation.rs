@@ -23,8 +23,8 @@ impl From<Vec<Violation>> for Check {
     }
 }
 
-impl From<crate::measured_limit::Assessment> for Check {
-    fn from(assessment: crate::measured_limit::Assessment) -> Self {
+impl From<crate::limit_check::Assessment> for Check {
+    fn from(assessment: crate::limit_check::Assessment) -> Self {
         Self {
             violations: assessment
                 .files
@@ -40,7 +40,7 @@ impl From<crate::measured_limit::Assessment> for Check {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Violation {
     /// `limit`: a measured value over its maximum.
-    Limit(Box<crate::measured_limit::FileReading>),
+    Limit(Box<crate::limit_check::FileReading>),
     /// `signature_conformity`: a declared signature that differs from the measured signature text.
     SignatureMismatch(Box<crate::signature_annotation::MismatchedSignature>),
     /// `complete_assignment`: a module below `source` with zero or many owners.
