@@ -237,43 +237,12 @@
         "SDK_LIBRARIES",
         "STANDARD_LIBRARY"
       ],
+      "types": [
+        "CommonData",
+        "EvidenceFacts",
+        "IntoSection"
+      ],
       "uses": [
-        {
-          "type": "CallData",
-          "members": []
-        },
-        {
-          "type": "CallFact",
-          "members": []
-        },
-        {
-          "type": "CallableData",
-          "members": []
-        },
-        {
-          "type": "ClassData",
-          "members": []
-        },
-        {
-          "type": "CollectionState",
-          "members": []
-        },
-        {
-          "type": "CommonData",
-          "members": []
-        },
-        {
-          "type": "ConstructData",
-          "members": []
-        },
-        {
-          "type": "ConstructFact",
-          "members": []
-        },
-        {
-          "type": "ConstructForm",
-          "members": []
-        },
         {
           "type": "Coverage",
           "members": [
@@ -287,10 +256,6 @@
           ]
         },
         {
-          "type": "DirectCall",
-          "members": []
-        },
-        {
           "type": "Evidence",
           "members": [
             "column",
@@ -300,22 +265,6 @@
             "id",
             "line"
           ]
-        },
-        {
-          "type": "EvidenceFacts",
-          "members": []
-        },
-        {
-          "type": "FactData",
-          "members": []
-        },
-        {
-          "type": "Facts",
-          "members": []
-        },
-        {
-          "type": "Fields",
-          "members": []
         },
         {
           "type": "FileFact",
@@ -328,26 +277,6 @@
           ]
         },
         {
-          "type": "GapData",
-          "members": []
-        },
-        {
-          "type": "GapEffect",
-          "members": []
-        },
-        {
-          "type": "GapFact",
-          "members": []
-        },
-        {
-          "type": "ImportData",
-          "members": []
-        },
-        {
-          "type": "ImportFact",
-          "members": []
-        },
-        {
           "type": "Input",
           "members": [
             "digest",
@@ -356,48 +285,16 @@
           ]
         },
         {
-          "type": "IntoSection",
-          "members": []
-        },
-        {
-          "type": "Kind",
-          "members": []
-        },
-        {
           "type": "ModuleName",
           "members": [
             "as_str"
           ]
         },
         {
-          "type": "Named",
-          "members": []
-        },
-        {
-          "type": "NavigationTrust",
-          "members": []
-        },
-        {
-          "type": "Nullable",
-          "members": []
-        },
-        {
-          "type": "NumericOperandData",
-          "members": []
-        },
-        {
-          "type": "Operation",
-          "members": []
-        },
-        {
           "type": "PackageName",
           "members": [
             "as_str"
           ]
-        },
-        {
-          "type": "Parameter",
-          "members": []
         },
         {
           "type": "Part",
@@ -421,24 +318,12 @@
           ]
         },
         {
-          "type": "ReferenceData",
-          "members": []
-        },
-        {
-          "type": "ReferenceFact",
-          "members": []
-        },
-        {
           "type": "Reply",
           "members": [
             "collection_mut",
             "observations",
             "protocol_version"
           ]
-        },
-        {
-          "type": "ResolutionDimension",
-          "members": []
         },
         {
           "type": "Section",
@@ -448,56 +333,12 @@
           ]
         },
         {
-          "type": "SelectorData",
-          "members": []
-        },
-        {
-          "type": "SelectorRole",
-          "members": []
-        },
-        {
-          "type": "Signal",
-          "members": []
-        },
-        {
-          "type": "SignalData",
-          "members": []
-        },
-        {
-          "type": "SignalFact",
-          "members": []
-        },
-        {
           "type": "SourceFileFact",
           "members": [
             "evidence_id",
             "id",
             "rel_path"
           ]
-        },
-        {
-          "type": "SourceRoleData",
-          "members": []
-        },
-        {
-          "type": "SymbolCategory",
-          "members": []
-        },
-        {
-          "type": "SymbolFact",
-          "members": []
-        },
-        {
-          "type": "Use_vocab",
-          "members": []
-        },
-        {
-          "type": "Validation",
-          "members": []
-        },
-        {
-          "type": "WrittenCallTarget",
-          "members": []
         }
       ]
     }

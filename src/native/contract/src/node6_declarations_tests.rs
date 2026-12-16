@@ -34,6 +34,76 @@ fn requirement_of<'a>(
         .expect("provider requirement")
 }
 
+#[test]
+fn transport_preserves_member_denials_and_rejects_ambiguous_grants() {
+    let mut provider = node("provider");
+    provider["types"] = json!([
+        {"kind":"opaque","name":"Token","binding":"app.provider:Token"},
+        {"kind":"record","name":"Row","binding":"app.provider:Row",
+         "fields":[{"name":"token","type":"Token"}]},
+        {"kind":"alias","name":"Link","binding":"app.provider:Link"},
+        {"kind":"opaque","name":"Future","binding":"app.provider:Future","lifecycle":"planned"},
+        {"kind":"opaque","name":"Unbound"},
+        {"kind":"external","name":"Other","reference":"app.other:Other"}
+    ]);
+    provider["provides"] = json!([{"id":"read","operations":[],
+        "uses":[{"type":"Row","members":["token"]}]}]);
+    let build = |provider: &serde_json::Value, grant| {
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([grant]);
+        tree(&[
+            ("", node("root")),
+            ("provider", provider.clone()),
+            ("consumer", consumer),
+        ])
+    };
+    let mut grant =
+        json!({"component":"provider","rationale":"Pass rows.","through":[],"types":["Row"]});
+    let built = build(&provider, grant.clone()).unwrap();
+    let req = requirement_of(built.comparison(), "consumer", "provider");
+    assert!(req.through().is_empty());
+    assert_eq!(
+        req.type_bindings(),
+        &["app.provider:Token", "app.provider:Row"]
+    );
+    assert_eq!(req.uses().len(), 1);
+    assert_eq!(req.uses()[0].type_name, "Row");
+    assert!(req.uses()[0].members.is_empty());
+    for bad in [
+        json!([]),
+        json!(null),
+        json!(["Row", "Row"]),
+        json!(["Missing"]),
+        json!(["Unbound"]),
+        json!(["Other"]),
+        json!(["Future"]),
+        json!(["Link"]),
+    ] {
+        grant["types"] = bad;
+        assert!(build(&provider, grant.clone()).is_err(), "{grant}");
+    }
+    grant["types"] = json!(["Row"]);
+    let mut ambiguous = provider.clone();
+    ambiguous.as_object_mut().unwrap().remove("provides");
+    ambiguous["types"][0]["binding"] = json!("app.provider:Row");
+    assert!(build(&ambiguous, grant.clone()).is_err());
+    let mut operation = provider.clone();
+    operation["provides"] = json!([{"id":"read","operations":[
+        {"name":"row","binding":"app.provider:Row"}]}]);
+    grant["through"] = json!(["read"]);
+    assert!(build(&operation, grant.clone()).is_err());
+    assert!(build(&provider, grant.clone()).is_err());
+    grant["through"] = json!([]);
+    grant["uses"] = json!([{"type":"Row","members":["token"]}]);
+    assert!(build(&provider, grant.clone()).is_err());
+    grant["types"] = json!(["Token"]);
+    let mixed = build(&provider, grant).unwrap();
+    let req = requirement_of(mixed.comparison(), "consumer", "provider");
+    assert_eq!(req.uses()[0].members, ["token"]);
+    assert_eq!(req.uses()[1].type_name, "Token");
+    assert!(req.uses()[1].members.is_empty());
+}
+
 fn f2_fixture_tree() -> crate::policy::ContractTree {
     let mut provider = node("provider");
     provider["provides"] = json!([{

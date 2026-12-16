@@ -221,64 +221,19 @@
         "public.owner_table_rows",
         "standard-library.pinned_names"
       ],
+      "types": [
+        "Construction",
+        "IntoSection",
+        "Provenance",
+        "PythonRequest",
+        "Sha256Stream"
+      ],
       "uses": [
-        {
-          "type": "AttributeDeclaration",
-          "members": []
-        },
-        {
-          "type": "BaseDeclaration",
-          "members": []
-        },
-        {
-          "type": "Binding",
-          "members": []
-        },
-        {
-          "type": "CallData",
-          "members": []
-        },
-        {
-          "type": "CallFact",
-          "members": []
-        },
         {
           "type": "CallableData",
           "members": [
             "console_scripts"
           ]
-        },
-        {
-          "type": "ClassData",
-          "members": []
-        },
-        {
-          "type": "ClassKind",
-          "members": []
-        },
-        {
-          "type": "ConstructData",
-          "members": []
-        },
-        {
-          "type": "ConstructFact",
-          "members": []
-        },
-        {
-          "type": "ConstructForm",
-          "members": []
-        },
-        {
-          "type": "Construction",
-          "members": []
-        },
-        {
-          "type": "Declared",
-          "members": []
-        },
-        {
-          "type": "ExceptionName",
-          "members": []
         },
         {
           "type": "Facts",
@@ -300,22 +255,10 @@
           ]
         },
         {
-          "type": "Family",
-          "members": []
-        },
-        {
-          "type": "Fields",
-          "members": []
-        },
-        {
           "type": "GapData",
           "members": [
             "own_state_write"
           ]
-        },
-        {
-          "type": "GapEffect",
-          "members": []
         },
         {
           "type": "GapFact",
@@ -324,70 +267,10 @@
           ]
         },
         {
-          "type": "ImportData",
-          "members": []
-        },
-        {
           "type": "ImportFact",
           "members": [
             "data"
           ]
-        },
-        {
-          "type": "IntoSection",
-          "members": []
-        },
-        {
-          "type": "InventoryStatus",
-          "members": []
-        },
-        {
-          "type": "MemberInventory",
-          "members": []
-        },
-        {
-          "type": "MemberKind",
-          "members": []
-        },
-        {
-          "type": "MethodKind",
-          "members": []
-        },
-        {
-          "type": "Nullable",
-          "members": []
-        },
-        {
-          "type": "OperationAnchor",
-          "members": []
-        },
-        {
-          "type": "Parameter",
-          "members": []
-        },
-        {
-          "type": "PlaceholderData",
-          "members": []
-        },
-        {
-          "type": "PlaceholderForm",
-          "members": []
-        },
-        {
-          "type": "PlainConstructData",
-          "members": []
-        },
-        {
-          "type": "Provenance",
-          "members": []
-        },
-        {
-          "type": "PyMinor",
-          "members": []
-        },
-        {
-          "type": "PythonRequest",
-          "members": []
         },
         {
           "type": "Record",
@@ -408,120 +291,16 @@
           ]
         },
         {
-          "type": "ReferenceContext",
-          "members": []
-        },
-        {
-          "type": "ReferenceData",
-          "members": []
-        },
-        {
-          "type": "ReferenceFact",
-          "members": []
-        },
-        {
-          "type": "RelationshipKind",
-          "members": []
-        },
-        {
           "type": "Reply",
           "members": [
             "collection_mut"
           ]
         },
         {
-          "type": "ResolutionDimension",
-          "members": []
-        },
-        {
-          "type": "ResultBinding",
-          "members": []
-        },
-        {
-          "type": "RouteWithheld",
-          "members": []
-        },
-        {
-          "type": "RuntimeSiteKind",
-          "members": []
-        },
-        {
-          "type": "Section",
-          "members": []
-        },
-        {
-          "type": "Sha256Stream",
-          "members": []
-        },
-        {
-          "type": "Signal",
-          "members": []
-        },
-        {
-          "type": "SignalData",
-          "members": []
-        },
-        {
-          "type": "SignalFact",
-          "members": []
-        },
-        {
-          "type": "SiteNamespace",
-          "members": []
-        },
-        {
-          "type": "Status",
-          "members": []
-        },
-        {
-          "type": "SymbolCategory",
-          "members": []
-        },
-        {
-          "type": "SymbolFact",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseForm",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseSite",
-          "members": []
-        },
-        {
-          "type": "TypeShape",
-          "members": []
-        },
-        {
-          "type": "Unproven",
-          "members": []
-        },
-        {
-          "type": "Unreadable",
-          "members": []
-        },
-        {
-          "type": "Use_vocab",
-          "members": []
-        },
-        {
           "type": "ValueData",
           "members": [
             "declared"
           ]
-        },
-        {
-          "type": "VisibilityDetail",
-          "members": []
-        },
-        {
-          "type": "ProcessLaunch",
-          "members": []
-        },
-        {
-          "type": "HttpGetRoute",
-          "members": []
         },
         {
           "type": "FactData",
@@ -581,23 +360,9 @@
         "public.decode_python",
         "public.encode_stream"
       ],
-      "uses": [
-        {
-          "type": "Head",
-          "members": []
-        },
-        {
-          "type": "RecordWriter",
-          "members": []
-        },
-        {
-          "type": "SectionSink",
-          "members": []
-        },
-        {
-          "type": "Tail",
-          "members": []
-        }
+      "types": [
+        "SectionSink",
+        "Tail"
       ]
     }
   ]

@@ -3631,84 +3631,21 @@
         "public.merge_targets",
         "public.premise_word"
       ],
+      "types": [
+        "Contract",
+        "ModifierKind",
+        "ParameterKind",
+        "RelationshipKind",
+        "ResolutionKind",
+        "VisibilityBasis",
+        "VisibilityKind"
+      ],
       "uses": [
-        {
-          "type": "Component",
-          "members": []
-        },
-        {
-          "type": "Contract",
-          "members": []
-        },
-        {
-          "type": "DeclaredConstant",
-          "members": []
-        },
-        {
-          "type": "DeclaredSignature",
-          "members": []
-        },
-        {
-          "type": "DeclaredTypeSpec",
-          "members": []
-        },
-        {
-          "type": "Entity",
-          "members": []
-        },
-        {
-          "type": "EntityKind",
-          "members": []
-        },
-        {
-          "type": "ModifierKind",
-          "members": []
-        },
-        {
-          "type": "ParameterKind",
-          "members": []
-        },
-        {
-          "type": "PresenceKind",
-          "members": []
-        },
-        {
-          "type": "PublicItemKind",
-          "members": []
-        },
-        {
-          "type": "RelationshipKind",
-          "members": []
-        },
-        {
-          "type": "ResolutionKind",
-          "members": []
-        },
         {
           "type": "Rule",
           "members": [
             "construct_defaults"
           ]
-        },
-        {
-          "type": "RuleKind",
-          "members": []
-        },
-        {
-          "type": "Target",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseReach",
-          "members": []
-        },
-        {
-          "type": "VisibilityBasis",
-          "members": []
-        },
-        {
-          "type": "VisibilityKind",
-          "members": []
         }
       ]
     },
@@ -3723,20 +3660,23 @@
         "public.stable_id",
         "standard-library.pinned_types"
       ],
+      "types": [
+        "CommonData",
+        "Construction",
+        "FactsRefusal",
+        "FileSizeInventory",
+        "FileSizes",
+        "GapKind",
+        "IntoSection",
+        "Reply",
+        "Scope"
+      ],
       "uses": [
         {
           "type": "AnalysisCapabilities",
           "members": [
             "construct_defaults"
           ]
-        },
-        {
-          "type": "AttributeDeclaration",
-          "members": []
-        },
-        {
-          "type": "BaseDeclaration",
-          "members": []
         },
         {
           "type": "Binding",
@@ -3749,18 +3689,10 @@
           ]
         },
         {
-          "type": "Unproven",
-          "members": []
-        },
-        {
           "type": "CallData",
           "members": [
             "reason"
           ]
-        },
-        {
-          "type": "CallFact",
-          "members": []
         },
         {
           "type": "CallableData",
@@ -3769,106 +3701,10 @@
           ]
         },
         {
-          "type": "ClassData",
-          "members": []
-        },
-        {
-          "type": "ClassKind",
-          "members": []
-        },
-        {
-          "type": "CommonData",
-          "members": []
-        },
-        {
-          "type": "ConstructFact",
-          "members": []
-        },
-        {
-          "type": "Construction",
-          "members": []
-        },
-        {
-          "type": "DefinitionContext",
-          "members": []
-        },
-        {
-          "type": "EntryEvidence",
-          "members": []
-        },
-        {
-          "type": "FactData",
-          "members": []
-        },
-        {
-          "type": "Facts",
-          "members": []
-        },
-        {
-          "type": "FactsRefusal",
-          "members": []
-        },
-        {
-          "type": "Fields",
-          "members": []
-        },
-        {
-          "type": "FileSizeInventory",
-          "members": []
-        },
-        {
-          "type": "FileSizes",
-          "members": []
-        },
-        {
           "type": "GapData",
           "members": [
             "own_state_write"
           ]
-        },
-        {
-          "type": "GapEffect",
-          "members": []
-        },
-        {
-          "type": "GapFact",
-          "members": []
-        },
-        {
-          "type": "GapKind",
-          "members": []
-        },
-        {
-          "type": "ImportData",
-          "members": []
-        },
-        {
-          "type": "ImportFact",
-          "members": []
-        },
-        {
-          "type": "IntoSection",
-          "members": []
-        },
-        {
-          "type": "InventoryStatus",
-          "members": []
-        },
-        {
-          "type": "Kind",
-          "members": []
-        },
-        {
-          "type": "MemberInventory",
-          "members": []
-        },
-        {
-          "type": "MemberKind",
-          "members": []
-        },
-        {
-          "type": "MethodKind",
-          "members": []
         },
         {
           "type": "ModuleName",
@@ -3877,22 +3713,10 @@
           ]
         },
         {
-          "type": "Nullable",
-          "members": []
-        },
-        {
           "type": "PackageName",
           "members": [
             "as_str"
           ]
-        },
-        {
-          "type": "Parameter",
-          "members": []
-        },
-        {
-          "type": "PlainConstructData",
-          "members": []
         },
         {
           "type": "Record",
@@ -3907,102 +3731,6 @@
           "members": [
             "reason"
           ]
-        },
-        {
-          "type": "ReferenceFact",
-          "members": []
-        },
-        {
-          "type": "RefusalCause",
-          "members": []
-        },
-        {
-          "type": "RelationshipKind",
-          "members": []
-        },
-        {
-          "type": "Reply",
-          "members": []
-        },
-        {
-          "type": "ResolutionDimension",
-          "members": []
-        },
-        {
-          "type": "ResultBinding",
-          "members": []
-        },
-        {
-          "type": "RouteWithheld",
-          "members": []
-        },
-        {
-          "type": "Scope",
-          "members": []
-        },
-        {
-          "type": "Section",
-          "members": []
-        },
-        {
-          "type": "SelectorData",
-          "members": []
-        },
-        {
-          "type": "SignalData",
-          "members": []
-        },
-        {
-          "type": "SignalFact",
-          "members": []
-        },
-        {
-          "type": "SiteNamespace",
-          "members": []
-        },
-        {
-          "type": "SourceRoleData",
-          "members": []
-        },
-        {
-          "type": "Status",
-          "members": []
-        },
-        {
-          "type": "SymbolCategory",
-          "members": []
-        },
-        {
-          "type": "SymbolFact",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseForm",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseSite",
-          "members": []
-        },
-        {
-          "type": "UnresolvedCause",
-          "members": []
-        },
-        {
-          "type": "Use_vocab",
-          "members": []
-        },
-        {
-          "type": "ValueData",
-          "members": []
-        },
-        {
-          "type": "VisibilityDetail",
-          "members": []
-        },
-        {
-          "type": "Target",
-          "members": []
         }
       ]
     },

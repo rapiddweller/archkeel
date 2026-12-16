@@ -231,7 +231,7 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
         holds.field("Grant.obligation", grant.obligation.is_some(), &item);
         holds.field(
             "Grant.uses",
-            grant.uses.is_some(),
+            grant.uses.is_some() || grant.types.is_some(),
             &format!("uses of {}", grant.component.as_str()),
         );
     }

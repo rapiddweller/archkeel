@@ -41,39 +41,12 @@
         "public.stable_id"
       ],
       "decided_by": "agent",
+      "types": [
+        "DartRequest",
+        "Provenance",
+        "Reply"
+      ],
       "uses": [
-        {
-          "type": "DartRequest",
-          "members": []
-        },
-        {
-          "type": "ExceptionName",
-          "members": []
-        },
-        {
-          "type": "Facts",
-          "members": []
-        },
-        {
-          "type": "GapData",
-          "members": []
-        },
-        {
-          "type": "GapEffect",
-          "members": []
-        },
-        {
-          "type": "GapFact",
-          "members": []
-        },
-        {
-          "type": "ImportData",
-          "members": []
-        },
-        {
-          "type": "ImportFact",
-          "members": []
-        },
         {
           "type": "ModuleName",
           "members": [
@@ -81,18 +54,10 @@
           ]
         },
         {
-          "type": "OperationAnchor",
-          "members": []
-        },
-        {
           "type": "PackageName",
           "members": [
             "as_str"
           ]
-        },
-        {
-          "type": "Provenance",
-          "members": []
         },
         {
           "type": "Record",
@@ -102,60 +67,16 @@
           ]
         },
         {
-          "type": "Reply",
-          "members": []
-        },
-        {
-          "type": "RuntimeSiteKind",
-          "members": []
-        },
-        {
-          "type": "Version",
-          "members": []
-        },
-        {
-          "type": "AttributeDeclaration",
-          "members": []
-        },
-        {
-          "type": "ClassData",
-          "members": []
-        },
-        {
           "type": "ClassKind",
           "members": [
             "Mixin"
           ]
         },
         {
-          "type": "Declared",
-          "members": []
-        },
-        {
-          "type": "InventoryStatus",
-          "members": []
-        },
-        {
-          "type": "MemberInventory",
-          "members": []
-        },
-        {
-          "type": "MemberKind",
-          "members": []
-        },
-        {
-          "type": "Nullable",
-          "members": []
-        },
-        {
           "type": "SymbolFact",
           "members": [
             "TypeAlias"
           ]
-        },
-        {
-          "type": "VisibilityDetail",
-          "members": []
         },
         {
           "type": "SymbolCategory",
@@ -193,14 +114,6 @@
       "decided_by": "architect",
       "uses": [
         {
-          "type": "Entry",
-          "members": []
-        },
-        {
-          "type": "RootCheck",
-          "members": []
-        },
-        {
           "type": "Snapshot",
           "members": [
             "measure_files",
@@ -223,23 +136,9 @@
         "public.decode_dart"
       ],
       "decided_by": "agent",
-      "uses": [
-        {
-          "type": "Head",
-          "members": []
-        },
-        {
-          "type": "RecordWriter",
-          "members": []
-        },
-        {
-          "type": "SectionSink",
-          "members": []
-        },
-        {
-          "type": "Tail",
-          "members": []
-        }
+      "types": [
+        "SectionSink",
+        "Tail"
       ]
     }
   ],

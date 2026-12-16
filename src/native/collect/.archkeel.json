@@ -484,184 +484,28 @@
         "public.inventory_written",
         "public.matrix"
       ],
+      "types": [
+        "CommonData",
+        "CompilerReceipts",
+        "EntryPoints",
+        "EvidenceFacts",
+        "FactsRefusal",
+        "FileSizeInventory",
+        "FileSizes",
+        "IntoSection",
+        "Language",
+        "Provenance",
+        "PyMinor",
+        "Request",
+        "SourceScope",
+        "Unavailable"
+      ],
       "uses": [
-        {
-          "type": "AttributeDeclaration",
-          "members": []
-        },
-        {
-          "type": "CallData",
-          "members": []
-        },
-        {
-          "type": "CallFact",
-          "members": []
-        },
-        {
-          "type": "CallableData",
-          "members": []
-        },
-        {
-          "type": "ClassData",
-          "members": []
-        },
-        {
-          "type": "ClassKind",
-          "members": []
-        },
-        {
-          "type": "CommonData",
-          "members": []
-        },
-        {
-          "type": "CompilerOperation",
-          "members": []
-        },
-        {
-          "type": "CompilerProvenance",
-          "members": []
-        },
-        {
-          "type": "CompilerReceipts",
-          "members": []
-        },
-        {
-          "type": "Config",
-          "members": []
-        },
-        {
-          "type": "DartRequest",
-          "members": []
-        },
-        {
-          "type": "Declared",
-          "members": []
-        },
-        {
-          "type": "EntryPoint",
-          "members": []
-        },
-        {
-          "type": "EntryPoints",
-          "members": []
-        },
-        {
-          "type": "EvidenceFacts",
-          "members": []
-        },
-        {
-          "type": "Facts",
-          "members": []
-        },
-        {
-          "type": "FactsRefusal",
-          "members": []
-        },
-        {
-          "type": "Field",
-          "members": []
-        },
-        {
-          "type": "FileSizeInventory",
-          "members": []
-        },
-        {
-          "type": "FileSizes",
-          "members": []
-        },
-        {
-          "type": "GapData",
-          "members": []
-        },
-        {
-          "type": "GapFact",
-          "members": []
-        },
-        {
-          "type": "IndirectCalls",
-          "members": []
-        },
-        {
-          "type": "IndirectSite",
-          "members": []
-        },
-        {
-          "type": "Input",
-          "members": []
-        },
-        {
-          "type": "IntoSection",
-          "members": []
-        },
-        {
-          "type": "InventoryStatus",
-          "members": []
-        },
-        {
-          "type": "Language",
-          "members": []
-        },
-        {
-          "type": "MemberInventory",
-          "members": []
-        },
-        {
-          "type": "MemberKind",
-          "members": []
-        },
         {
           "type": "ModuleName",
           "members": [
             "as_str"
           ]
-        },
-        {
-          "type": "Nullable",
-          "members": []
-        },
-        {
-          "type": "OperationAnchor",
-          "members": []
-        },
-        {
-          "type": "PackageName",
-          "members": []
-        },
-        {
-          "type": "PageLoad",
-          "members": []
-        },
-        {
-          "type": "Parameter",
-          "members": []
-        },
-        {
-          "type": "Part",
-          "members": []
-        },
-        {
-          "type": "PlatformGap",
-          "members": []
-        },
-        {
-          "type": "Profile",
-          "members": []
-        },
-        {
-          "type": "ProtocolVersion",
-          "members": []
-        },
-        {
-          "type": "Provenance",
-          "members": []
-        },
-        {
-          "type": "PyMinor",
-          "members": []
-        },
-        {
-          "type": "PythonRequest",
-          "members": []
         },
         {
           "type": "Record",
@@ -672,75 +516,11 @@
           ]
         },
         {
-          "type": "RefusalCause",
-          "members": []
-        },
-        {
           "type": "Reply",
           "members": [
             "collection_mut",
             "observations"
           ]
-        },
-        {
-          "type": "Request",
-          "members": []
-        },
-        {
-          "type": "RustRequest",
-          "members": []
-        },
-        {
-          "type": "Scope",
-          "members": []
-        },
-        {
-          "type": "SourceKind",
-          "members": []
-        },
-        {
-          "type": "SourceScope",
-          "members": []
-        },
-        {
-          "type": "SymbolCategory",
-          "members": []
-        },
-        {
-          "type": "SymbolFact",
-          "members": []
-        },
-        {
-          "type": "TypeScriptRequest",
-          "members": []
-        },
-        {
-          "type": "TypeShape",
-          "members": []
-        },
-        {
-          "type": "Unavailability",
-          "members": []
-        },
-        {
-          "type": "Unavailable",
-          "members": []
-        },
-        {
-          "type": "Unproven",
-          "members": []
-        },
-        {
-          "type": "ValueData",
-          "members": []
-        },
-        {
-          "type": "Version",
-          "members": []
-        },
-        {
-          "type": "VisibilityDetail",
-          "members": []
         }
       ]
     },
@@ -763,15 +543,9 @@
         "public.python_source",
         "public.is_test_source"
       ],
-      "uses": [
-        {
-          "type": "Script",
-          "members": []
-        },
-        {
-          "type": "ScriptTable",
-          "members": []
-        }
+      "types": [
+        "Script",
+        "ScriptTable"
       ]
     },
     {
@@ -808,6 +582,9 @@
       "through": [
         "public.ingest_typed"
       ],
+      "types": [
+        "StoreFacts"
+      ],
       "uses": [
         {
           "type": "Ingested",
@@ -815,10 +592,6 @@
             "facts",
             "reply"
           ]
-        },
-        {
-          "type": "StoreFacts",
-          "members": []
         }
       ]
     },

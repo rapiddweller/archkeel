@@ -1920,27 +1920,22 @@
         "public.head_of",
         "public.kind_of"
       ],
+      "types": [
+        "CompletenessMode",
+        "CycleLevel",
+        "Hold",
+        "ModifierKind",
+        "ModuleObjectGrant",
+        "ParameterKind",
+        "RelationshipKind",
+        "ResolutionKind",
+        "ScanScope",
+        "SelectorMatch",
+        "TargetKind",
+        "VisibilityBasis",
+        "VisibilityKind"
+      ],
       "uses": [
-        {
-          "type": "CompleteRequires",
-          "members": []
-        },
-        {
-          "type": "CompletenessMode",
-          "members": []
-        },
-        {
-          "type": "Component",
-          "members": []
-        },
-        {
-          "type": "ConstructKind",
-          "members": []
-        },
-        {
-          "type": "ConstructSelector",
-          "members": []
-        },
         {
           "type": "Contract",
           "members": [
@@ -1952,10 +1947,6 @@
           "members": [
             "Structural"
           ]
-        },
-        {
-          "type": "CycleLevel",
-          "members": []
         },
         {
           "type": "DeclaredConstant",
@@ -1997,14 +1988,6 @@
           ]
         },
         {
-          "type": "DeclaredType",
-          "members": []
-        },
-        {
-          "type": "DeclaredTypeKind",
-          "members": []
-        },
-        {
           "type": "DeclaredTypeSpec",
           "members": [
             "binding",
@@ -2025,160 +2008,12 @@
           ]
         },
         {
-          "type": "Entity",
-          "members": []
-        },
-        {
-          "type": "EntityKind",
-          "members": []
-        },
-        {
-          "type": "ExternalDependencyScope",
-          "members": []
-        },
-        {
-          "type": "FileSize",
-          "members": []
-        },
-        {
-          "type": "FixedRuntimeLoadRule",
-          "members": []
-        },
-        {
-          "type": "ForbiddenConstruct",
-          "members": []
-        },
-        {
-          "type": "ForbiddenDependency",
-          "members": []
-        },
-        {
-          "type": "Hold",
-          "members": []
-        },
-        {
-          "type": "InterfaceBoundary",
-          "members": []
-        },
-        {
-          "type": "LayerOrder",
-          "members": []
-        },
-        {
-          "type": "Lifecycle",
-          "members": []
-        },
-        {
           "type": "MemberUse",
           "members": [
             "members",
             "type_binding",
             "type_name"
           ]
-        },
-        {
-          "type": "ModifierKind",
-          "members": []
-        },
-        {
-          "type": "ModuleObjectGrant",
-          "members": []
-        },
-        {
-          "type": "NoComponentCycles",
-          "members": []
-        },
-        {
-          "type": "OperationWitness",
-          "members": []
-        },
-        {
-          "type": "ParameterKind",
-          "members": []
-        },
-        {
-          "type": "PremiseName",
-          "members": []
-        },
-        {
-          "type": "RelationshipKind",
-          "members": []
-        },
-        {
-          "type": "Requirement",
-          "members": []
-        },
-        {
-          "type": "ResolutionKind",
-          "members": []
-        },
-        {
-          "type": "RootLayout",
-          "members": []
-        },
-        {
-          "type": "Rule",
-          "members": []
-        },
-        {
-          "type": "RuleKind",
-          "members": []
-        },
-        {
-          "type": "ScanScope",
-          "members": []
-        },
-        {
-          "type": "Selector",
-          "members": []
-        },
-        {
-          "type": "SelectorMatch",
-          "members": []
-        },
-        {
-          "type": "SiblingIsolation",
-          "members": []
-        },
-        {
-          "type": "Signature",
-          "members": []
-        },
-        {
-          "type": "SourceRule",
-          "members": []
-        },
-        {
-          "type": "Target",
-          "members": []
-        },
-        {
-          "type": "TargetKind",
-          "members": []
-        },
-        {
-          "type": "TargetScope",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseReach",
-          "members": []
-        },
-        {
-          "type": "UnusedPublic",
-          "members": []
-        },
-        {
-          "type": "VisibilityBasis",
-          "members": []
-        },
-        {
-          "type": "VisibilityKind",
-          "members": []
-        },
-        {
-          "type": "WindowKind",
-          "members": []
         },
         {
           "type": "WindowPattern",
@@ -2198,14 +2033,6 @@
             "path",
             "witness"
           ]
-        },
-        {
-          "type": "ReviewScope",
-          "members": []
-        },
-        {
-          "type": "WindowCause",
-          "members": []
         },
         {
           "type": "WindowClass",
@@ -2228,47 +2055,12 @@
         "public.stable_id",
         "public.sha256_hex"
       ],
+      "types": [
+        "Facts",
+        "FileSizes",
+        "GapKind"
+      ],
       "uses": [
-        {
-          "type": "AnalysisCapabilities",
-          "members": []
-        },
-        {
-          "type": "Binding",
-          "members": []
-        },
-        {
-          "type": "ConstructSupport",
-          "members": []
-        },
-        {
-          "type": "EvidenceId",
-          "members": []
-        },
-        {
-          "type": "FactId",
-          "members": []
-        },
-        {
-          "type": "Facts",
-          "members": []
-        },
-        {
-          "type": "FileSizes",
-          "members": []
-        },
-        {
-          "type": "GapEffect",
-          "members": []
-        },
-        {
-          "type": "GapKind",
-          "members": []
-        },
-        {
-          "type": "LimitSupport",
-          "members": []
-        },
         {
           "type": "ModuleName",
           "members": [
@@ -2276,62 +2068,10 @@
           ]
         },
         {
-          "type": "PairGapDrop",
-          "members": []
-        },
-        {
-          "type": "Profile",
-          "members": []
-        },
-        {
-          "type": "RuntimeSiteKind",
-          "members": []
-        },
-        {
-          "type": "SelectorData",
-          "members": []
-        },
-        {
-          "type": "SelectorRole",
-          "members": []
-        },
-        {
-          "type": "Signal",
-          "members": []
-        },
-        {
-          "type": "SignalData",
-          "members": []
-        },
-        {
-          "type": "Site",
-          "members": []
-        },
-        {
-          "type": "SiteNamespace",
-          "members": []
-        },
-        {
-          "type": "Status",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseForm",
-          "members": []
-        },
-        {
-          "type": "UnresolvedCause",
-          "members": []
-        },
-        {
           "type": "Unproven",
           "members": [
             "as_str"
           ]
-        },
-        {
-          "type": "Use",
-          "members": []
         }
       ]
     },
@@ -2350,31 +2090,20 @@
         "evidence.withheld_hops",
         "uml"
       ],
+      "types": [
+        "Authority",
+        "Doubt",
+        "Need",
+        "ReachEvidence",
+        "Resolved",
+        "Roots",
+        "SymbolSignature",
+        "SymbolVisibility",
+        "UmlFacts",
+        "UmlTarget",
+        "UsedPremise"
+      ],
       "uses": [
-        {
-          "type": "Applied",
-          "members": []
-        },
-        {
-          "type": "Authority",
-          "members": []
-        },
-        {
-          "type": "Cause",
-          "members": []
-        },
-        {
-          "type": "ComponentCycle",
-          "members": []
-        },
-        {
-          "type": "ComponentId",
-          "members": []
-        },
-        {
-          "type": "ConstructSite",
-          "members": []
-        },
         {
           "type": "Constructs",
           "members": [
@@ -2384,71 +2113,11 @@
           ]
         },
         {
-          "type": "CoverageGap",
-          "members": []
-        },
-        {
-          "type": "Cycle",
-          "members": []
-        },
-        {
-          "type": "DoorInventory",
-          "members": []
-        },
-        {
-          "type": "Doubt",
-          "members": []
-        },
-        {
-          "type": "Edge",
-          "members": []
-        },
-        {
-          "type": "FixedRuntimeLoad",
-          "members": []
-        },
-        {
           "type": "Graph",
           "members": [
             "declared",
             "imported_standard_types"
           ]
-        },
-        {
-          "type": "Held",
-          "members": []
-        },
-        {
-          "type": "HeldImport",
-          "members": []
-        },
-        {
-          "type": "Hygiene",
-          "members": []
-        },
-        {
-          "type": "Import",
-          "members": []
-        },
-        {
-          "type": "Incomplete",
-          "members": []
-        },
-        {
-          "type": "Input",
-          "members": []
-        },
-        {
-          "type": "InterfaceGap",
-          "members": []
-        },
-        {
-          "type": "InterfaceHold",
-          "members": []
-        },
-        {
-          "type": "Level",
-          "members": []
         },
         {
           "type": "Model",
@@ -2461,36 +2130,12 @@
           ]
         },
         {
-          "type": "Module",
-          "members": []
-        },
-        {
-          "type": "ModuleId",
-          "members": []
-        },
-        {
           "type": "ModuleSelection",
           "members": [
             "Exact",
             "Prefix",
             "matches"
           ]
-        },
-        {
-          "type": "Need",
-          "members": []
-        },
-        {
-          "type": "Needs",
-          "members": []
-        },
-        {
-          "type": "Observed",
-          "members": []
-        },
-        {
-          "type": "OwnedImport",
-          "members": []
         },
         {
           "type": "PairGap",
@@ -2510,30 +2155,10 @@
           ]
         },
         {
-          "type": "PairOrigin",
-          "members": []
-        },
-        {
-          "type": "Part",
-          "members": []
-        },
-        {
-          "type": "Producer",
-          "members": []
-        },
-        {
           "type": "PublicItem",
           "members": [
             "console_scripts"
           ]
-        },
-        {
-          "type": "ReachEvidence",
-          "members": []
-        },
-        {
-          "type": "Reason",
-          "members": []
         },
         {
           "type": "RelatedSignature",
@@ -2541,26 +2166,6 @@
             "declared",
             "relation"
           ]
-        },
-        {
-          "type": "Resolved",
-          "members": []
-        },
-        {
-          "type": "Roots",
-          "members": []
-        },
-        {
-          "type": "RuntimeObservation",
-          "members": []
-        },
-        {
-          "type": "Scoped",
-          "members": []
-        },
-        {
-          "type": "Settings",
-          "members": []
         },
         {
           "type": "SignatureRelation",
@@ -2575,70 +2180,10 @@
           ]
         },
         {
-          "type": "SymbolEntity",
-          "members": []
-        },
-        {
-          "type": "SymbolParam",
-          "members": []
-        },
-        {
-          "type": "SymbolReceiver",
-          "members": []
-        },
-        {
-          "type": "SymbolSignature",
-          "members": []
-        },
-        {
-          "type": "SymbolVisibility",
-          "members": []
-        },
-        {
-          "type": "Symbols",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseProblem",
-          "members": []
-        },
-        {
-          "type": "UmlFacts",
-          "members": []
-        },
-        {
-          "type": "UmlGap",
-          "members": []
-        },
-        {
-          "type": "UmlTarget",
-          "members": []
-        },
-        {
-          "type": "Unsupported",
-          "members": []
-        },
-        {
-          "type": "UsedPremise",
-          "members": []
-        },
-        {
           "type": "Window",
           "members": [
             "own_state_write"
           ]
-        },
-        {
-          "type": "WrittenCrossing",
-          "members": []
-        },
-        {
-          "type": "WrittenRoute",
-          "members": []
-        },
-        {
-          "type": "WindowComponent",
-          "members": []
         }
       ]
     }

@@ -548,59 +548,10 @@
       "through": [
         "public.head_of"
       ],
+      "types": [
+        "Contract"
+      ],
       "uses": [
-        {
-          "type": "Component",
-          "members": []
-        },
-        {
-          "type": "ComponentLabel",
-          "members": []
-        },
-        {
-          "type": "Contract",
-          "members": []
-        },
-        {
-          "type": "ContractDigest",
-          "members": []
-        },
-        {
-          "type": "Declarations",
-          "members": []
-        },
-        {
-          "type": "FixedRuntimeLoadRule",
-          "members": []
-        },
-        {
-          "type": "ItemId",
-          "members": []
-        },
-        {
-          "type": "Lifecycle",
-          "members": []
-        },
-        {
-          "type": "Package",
-          "members": []
-        },
-        {
-          "type": "Requirement",
-          "members": []
-        },
-        {
-          "type": "Rule",
-          "members": []
-        },
-        {
-          "type": "RuleKind",
-          "members": []
-        },
-        {
-          "type": "Selector",
-          "members": []
-        },
         {
           "type": "WindowPattern",
           "members": [
@@ -616,15 +567,14 @@
       "through": [
         "metadata.shape"
       ],
+      "types": [
+        "Evaluated",
+        "EvidenceOrigin",
+        "Inventory",
+        "RejectedApproval",
+        "RuntimeLoad"
+      ],
       "uses": [
-        {
-          "type": "AccessDecision",
-          "members": []
-        },
-        {
-          "type": "AccessVerdict",
-          "members": []
-        },
         {
           "type": "Cited",
           "members": [
@@ -638,22 +588,6 @@
           ]
         },
         {
-          "type": "Conformity",
-          "members": []
-        },
-        {
-          "type": "ConstructViolation",
-          "members": []
-        },
-        {
-          "type": "CycleStep",
-          "members": []
-        },
-        {
-          "type": "Cyclic",
-          "members": []
-        },
-        {
           "type": "EngineeringObservation",
           "members": [
             "complete",
@@ -663,38 +597,10 @@
           ]
         },
         {
-          "type": "Evaluated",
-          "members": []
-        },
-        {
-          "type": "EvidenceOrigin",
-          "members": []
-        },
-        {
-          "type": "Inventory",
-          "members": []
-        },
-        {
-          "type": "Layered",
-          "members": []
-        },
-        {
           "type": "MismatchedSignature",
           "members": [
             "declaration"
           ]
-        },
-        {
-          "type": "Outcome",
-          "members": []
-        },
-        {
-          "type": "Published",
-          "members": []
-        },
-        {
-          "type": "RejectedApproval",
-          "members": []
         },
         {
           "type": "RequiresCause",
@@ -711,42 +617,10 @@
           ]
         },
         {
-          "type": "RuleResult",
-          "members": []
-        },
-        {
           "type": "RunRows",
           "members": [
             "engineering"
           ]
-        },
-        {
-          "type": "RunScope",
-          "members": []
-        },
-        {
-          "type": "RuntimeLoad",
-          "members": []
-        },
-        {
-          "type": "Shape",
-          "members": []
-        },
-        {
-          "type": "UmlDiff",
-          "members": []
-        },
-        {
-          "type": "UmlOutcome",
-          "members": []
-        },
-        {
-          "type": "UmlResult",
-          "members": []
-        },
-        {
-          "type": "Violation",
-          "members": []
         },
         {
           "type": "WindowApprovals",
@@ -754,18 +628,6 @@
             "classes",
             "delta"
           ]
-        },
-        {
-          "type": "WindowDecision",
-          "members": []
-        },
-        {
-          "type": "ClassDelta",
-          "members": []
-        },
-        {
-          "type": "ClassDraft",
-          "members": []
         }
       ]
     },
@@ -777,100 +639,18 @@
         "identifiers",
         "public.stable_id"
       ],
+      "types": [
+        "CommonData",
+        "EntryPoints",
+        "Facts",
+        "GapKind"
+      ],
       "uses": [
-        {
-          "type": "AttributeDeclaration",
-          "members": []
-        },
-        {
-          "type": "CallData",
-          "members": []
-        },
-        {
-          "type": "CallFact",
-          "members": []
-        },
-        {
-          "type": "CallOperation",
-          "members": []
-        },
-        {
-          "type": "CallableData",
-          "members": []
-        },
-        {
-          "type": "ClassData",
-          "members": []
-        },
-        {
-          "type": "ClassKind",
-          "members": []
-        },
-        {
-          "type": "CommonData",
-          "members": []
-        },
-        {
-          "type": "DirectCall",
-          "members": []
-        },
-        {
-          "type": "EntryPoint",
-          "members": []
-        },
-        {
-          "type": "EntryPoints",
-          "members": []
-        },
-        {
-          "type": "Facts",
-          "members": []
-        },
-        {
-          "type": "Fields",
-          "members": []
-        },
         {
           "type": "FileFact",
           "members": [
             "physical_lines"
           ]
-        },
-        {
-          "type": "FileMeasures",
-          "members": []
-        },
-        {
-          "type": "GapKind",
-          "members": []
-        },
-        {
-          "type": "ImportData",
-          "members": []
-        },
-        {
-          "type": "ImportFact",
-          "members": []
-        },
-        {
-          "type": "IndirectSite",
-          "members": []
-        },
-        {
-          "type": "InventoryStatus",
-          "members": []
-        },
-        {
-          "type": "MemberInventory",
-          "members": []
-        },
-        {
-          "type": "MemberKind",
-          "members": []
-        },
-        {
-          "type": "MethodKind",
-          "members": []
         },
         {
           "type": "ModuleName",
@@ -879,26 +659,10 @@
           ]
         },
         {
-          "type": "Nullable",
-          "members": []
-        },
-        {
           "type": "PackageName",
           "members": [
             "as_str"
           ]
-        },
-        {
-          "type": "PageLoad",
-          "members": []
-        },
-        {
-          "type": "Parameter",
-          "members": []
-        },
-        {
-          "type": "PropertyBinding",
-          "members": []
         },
         {
           "type": "Record",
@@ -906,42 +670,6 @@
             "fact_id",
             "payload"
           ]
-        },
-        {
-          "type": "RouteWithheld",
-          "members": []
-        },
-        {
-          "type": "Site",
-          "members": []
-        },
-        {
-          "type": "Status",
-          "members": []
-        },
-        {
-          "type": "SymbolFact",
-          "members": []
-        },
-        {
-          "type": "TypeShape",
-          "members": []
-        },
-        {
-          "type": "ValueData",
-          "members": []
-        },
-        {
-          "type": "VisibilityDetail",
-          "members": []
-        },
-        {
-          "type": "WrittenCallTarget",
-          "members": []
-        },
-        {
-          "type": "Target",
-          "members": []
         }
       ]
     },
@@ -955,23 +683,12 @@
         "evidence.indirect_anchor",
         "evidence.kind_word"
       ],
+      "types": [
+        "PairOrigin",
+        "Resolved",
+        "UsedPremise"
+      ],
       "uses": [
-        {
-          "type": "AbsentSymbol",
-          "members": []
-        },
-        {
-          "type": "Applied",
-          "members": []
-        },
-        {
-          "type": "Cause",
-          "members": []
-        },
-        {
-          "type": "ComponentRelationship",
-          "members": []
-        },
         {
           "type": "ConstructSite",
           "members": [
@@ -979,22 +696,6 @@
             "id",
             "owner"
           ]
-        },
-        {
-          "type": "CoverageGap",
-          "members": []
-        },
-        {
-          "type": "Cycle",
-          "members": []
-        },
-        {
-          "type": "Edge",
-          "members": []
-        },
-        {
-          "type": "FixedRuntimeLoad",
-          "members": []
         },
         {
           "type": "Graph",
@@ -1012,66 +713,10 @@
           ]
         },
         {
-          "type": "Incomplete",
-          "members": []
-        },
-        {
-          "type": "InterfaceHold",
-          "members": []
-        },
-        {
-          "type": "Level",
-          "members": []
-        },
-        {
           "type": "Model",
           "members": [
             "default_rules"
           ]
-        },
-        {
-          "type": "PairOrigin",
-          "members": []
-        },
-        {
-          "type": "PremiseKind",
-          "members": []
-        },
-        {
-          "type": "Reason",
-          "members": []
-        },
-        {
-          "type": "Resolved",
-          "members": []
-        },
-        {
-          "type": "UmlGap",
-          "members": []
-        },
-        {
-          "type": "UnresolvedImport",
-          "members": []
-        },
-        {
-          "type": "Unsupported",
-          "members": []
-        },
-        {
-          "type": "UsedPremise",
-          "members": []
-        },
-        {
-          "type": "Window",
-          "members": []
-        },
-        {
-          "type": "WindowComponent",
-          "members": []
-        },
-        {
-          "type": "WindowOrigin",
-          "members": []
         }
       ]
     }

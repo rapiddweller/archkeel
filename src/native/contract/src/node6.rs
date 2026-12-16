@@ -2,19 +2,15 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The marker-6 node grammar (`archkeel-contract-6`) as Rust types: the reader and the source of the
-//! generated schema. Rust is the grammar authority; the schema is generated from these types and is not
-//! a second definition. The rules and the declarations are the typed catalog that the contract crate
-//! already owns (13 rule kinds, window approvals, premises, budgets), read by its own readers.
-
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+//! The marker-6 grammar. The reader and the generated schema use these Rust types.
 
 use crate::node6_names::{
     present, ItemBinding, ModulePath, Name, OperationRef, RootPath, SafePath, Seq, Slug, Text,
     TypeName,
 };
 use crate::node6_rules::{Declarations, Rules};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
@@ -358,6 +354,14 @@ pub(crate) struct Grant {
     )]
     #[schemars(with = "Seq<ModulePath, 1, true>")]
     pub(crate) modules: Option<Seq<ModulePath, 1, true>>,
+    /// Transport these provider types without granting any members.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Seq<Name, 1, true>")]
+    pub(crate) types: Option<Seq<Name, 1, true>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

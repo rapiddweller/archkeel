@@ -92,50 +92,19 @@
         "public.prepare_rustc_facts",
         "public.steps"
       ],
+      "types": [
+        "DirectoryReadError",
+        "LanguagePrepared",
+        "Over"
+      ],
       "uses": [
         {
-          "type": "ContractDirectories",
-          "members": []
-        },
-        {
-          "type": "ContractFiles",
-          "members": []
-        },
-        {
-          "type": "DirectoryReadError",
-          "members": []
-        },
-        {
-          "type": "Identity",
-          "members": []
-        },
-        {
-          "type": "LanguagePrepared",
-          "members": []
-        },
-        {
-          "type": "Over",
-          "members": []
-        },
-        {
           "type": "PhaseClock",
-          "members": ["monotonic", "now", "elapsed"]
-        },
-        {
-          "type": "PrepareError",
-          "members": []
-        },
-        {
-          "type": "Refusal",
-          "members": []
-        },
-        {
-          "type": "RefusalKind",
-          "members": []
-        },
-        {
-          "type": "Scanned",
-          "members": []
+          "members": [
+            "monotonic",
+            "now",
+            "elapsed"
+          ]
         }
       ]
     },
@@ -155,48 +124,20 @@
         "public.tree_revision",
         "public.uml_target_id"
       ],
+      "types": [
+        "FileSource",
+        "Hold",
+        "PremiseName",
+        "RelationshipKind",
+        "ScanScope",
+        "WriteFailure"
+      ],
       "uses": [
-        {
-          "type": "Component",
-          "members": []
-        },
         {
           "type": "Contract",
           "members": [
             "default_conformity"
           ]
-        },
-        {
-          "type": "ContractDigest",
-          "members": []
-        },
-        {
-          "type": "ContractRevision",
-          "members": []
-        },
-        {
-          "type": "ContractStore",
-          "members": []
-        },
-        {
-          "type": "ContractTree",
-          "members": []
-        },
-        {
-          "type": "DecidedBy",
-          "members": []
-        },
-        {
-          "type": "DeclarationForm",
-          "members": []
-        },
-        {
-          "type": "Declarations",
-          "members": []
-        },
-        {
-          "type": "DeclaredPremise",
-          "members": []
         },
         {
           "type": "DeclaredTypeKind",
@@ -210,102 +151,6 @@
             "kind",
             "lifecycle"
           ]
-        },
-        {
-          "type": "EntityKind",
-          "members": []
-        },
-        {
-          "type": "FileSize",
-          "members": []
-        },
-        {
-          "type": "FileSource",
-          "members": []
-        },
-        {
-          "type": "FixedRuntimeLoadRule",
-          "members": []
-        },
-        {
-          "type": "Hold",
-          "members": []
-        },
-        {
-          "type": "InsideMount",
-          "members": []
-        },
-        {
-          "type": "ItemId",
-          "members": []
-        },
-        {
-          "type": "Lifecycle",
-          "members": []
-        },
-        {
-          "type": "PremiseName",
-          "members": []
-        },
-        {
-          "type": "ReadFailure",
-          "members": []
-        },
-        {
-          "type": "Receipt",
-          "members": []
-        },
-        {
-          "type": "RelationshipKind",
-          "members": []
-        },
-        {
-          "type": "Requirement",
-          "members": []
-        },
-        {
-          "type": "Rule",
-          "members": []
-        },
-        {
-          "type": "RuleForm",
-          "members": []
-        },
-        {
-          "type": "RuleHead",
-          "members": []
-        },
-        {
-          "type": "RuleKind",
-          "members": []
-        },
-        {
-          "type": "ScanScope",
-          "members": []
-        },
-        {
-          "type": "Selector",
-          "members": []
-        },
-        {
-          "type": "Target",
-          "members": []
-        },
-        {
-          "type": "TreeError",
-          "members": []
-        },
-        {
-          "type": "TreeReader",
-          "members": []
-        },
-        {
-          "type": "WriteError",
-          "members": []
-        },
-        {
-          "type": "WriteFailure",
-          "members": []
         }
       ]
     },
@@ -322,26 +167,6 @@
         "metadata.rule_window_kinds"
       ],
       "uses": [
-        {
-          "type": "Owners",
-          "members": []
-        },
-        {
-          "type": "RunDecisionRequest",
-          "members": []
-        },
-        {
-          "type": "RunRows",
-          "members": []
-        },
-        {
-          "type": "VerificationRequest",
-          "members": []
-        },
-        {
-          "type": "WindowKind",
-          "members": []
-        },
         {
           "type": "WindowReviews",
           "members": [
@@ -360,63 +185,18 @@
         "public.library_family",
         "public.sha256_hex"
       ],
+      "types": [
+        "EntryPoints",
+        "FileSizeInventory",
+        "FileSizes",
+        "GapKind",
+        "Language",
+        "Reply",
+        "Request",
+        "SourceFileFact",
+        "HttpGet"
+      ],
       "uses": [
-        {
-          "type": "EntryPoint",
-          "members": []
-        },
-        {
-          "type": "EntryPoints",
-          "members": []
-        },
-        {
-          "type": "Facts",
-          "members": []
-        },
-        {
-          "type": "FileSizeInventory",
-          "members": []
-        },
-        {
-          "type": "FileSizes",
-          "members": []
-        },
-        {
-          "type": "GapData",
-          "members": []
-        },
-        {
-          "type": "GapEffect",
-          "members": []
-        },
-        {
-          "type": "GapFact",
-          "members": []
-        },
-        {
-          "type": "GapKind",
-          "members": []
-        },
-        {
-          "type": "IndirectSite",
-          "members": []
-        },
-        {
-          "type": "Kind",
-          "members": []
-        },
-        {
-          "type": "Language",
-          "members": []
-        },
-        {
-          "type": "PageLoad",
-          "members": []
-        },
-        {
-          "type": "Profile",
-          "members": []
-        },
         {
           "type": "Record",
           "members": [
@@ -424,46 +204,6 @@
             "kind",
             "payload"
           ]
-        },
-        {
-          "type": "Reply",
-          "members": []
-        },
-        {
-          "type": "Request",
-          "members": []
-        },
-        {
-          "type": "Role",
-          "members": []
-        },
-        {
-          "type": "Site",
-          "members": []
-        },
-        {
-          "type": "Snapshot",
-          "members": []
-        },
-        {
-          "type": "SourceFileFact",
-          "members": []
-        },
-        {
-          "type": "Validation",
-          "members": []
-        },
-        {
-          "type": "ProcessLaunch",
-          "members": []
-        },
-        {
-          "type": "HttpGetRoute",
-          "members": []
-        },
-        {
-          "type": "HttpGet",
-          "members": []
         }
       ]
     },
@@ -476,80 +216,17 @@
         "topology.measure_facts",
         "evidence.gap_kind"
       ],
+      "types": [
+        "JoinRefusal",
+        "Need",
+        "UmlTarget"
+      ],
       "uses": [
-        {
-          "type": "Cause",
-          "members": []
-        },
         {
           "type": "Graph",
           "members": [
             "with_part"
           ]
-        },
-        {
-          "type": "Hygiene",
-          "members": []
-        },
-        {
-          "type": "Input",
-          "members": []
-        },
-        {
-          "type": "JoinRefusal",
-          "members": []
-        },
-        {
-          "type": "Measures",
-          "members": []
-        },
-        {
-          "type": "Model",
-          "members": []
-        },
-        {
-          "type": "Need",
-          "members": []
-        },
-        {
-          "type": "Needs",
-          "members": []
-        },
-        {
-          "type": "Producer",
-          "members": []
-        },
-        {
-          "type": "Reason",
-          "members": []
-        },
-        {
-          "type": "Settings",
-          "members": []
-        },
-        {
-          "type": "UmlDeclared",
-          "members": []
-        },
-        {
-          "type": "UmlGap",
-          "members": []
-        },
-        {
-          "type": "UmlPart",
-          "members": []
-        },
-        {
-          "type": "UmlTarget",
-          "members": []
-        },
-        {
-          "type": "Unsupported",
-          "members": []
-        },
-        {
-          "type": "WindowDiagnosis",
-          "members": []
         }
       ]
     },
@@ -564,47 +241,9 @@
         "public.render_ruling",
         "public.split_sections"
       ],
-      "uses": [
-        {
-          "type": "Explain",
-          "members": []
-        },
-        {
-          "type": "ExplorerPart",
-          "members": []
-        },
-        {
-          "type": "Named",
-          "members": []
-        },
-        {
-          "type": "ObservedFile",
-          "members": []
-        },
-        {
-          "type": "RuleReasons",
-          "members": []
-        },
-        {
-          "type": "Ruling",
-          "members": []
-        },
-        {
-          "type": "Section",
-          "members": []
-        },
-        {
-          "type": "SectionAnswer",
-          "members": []
-        },
-        {
-          "type": "Topology",
-          "members": []
-        },
-        {
-          "type": "Verification",
-          "members": []
-        }
+      "types": [
+        "ObservedFile",
+        "Verification"
       ]
     },
     {

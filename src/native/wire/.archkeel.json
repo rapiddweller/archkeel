@@ -27,14 +27,6 @@
           ]
         },
         {
-          "type": "DartRequest",
-          "members": []
-        },
-        {
-          "type": "Evidence",
-          "members": []
-        },
-        {
           "type": "Facts",
           "members": [
             "adapter",
@@ -67,35 +59,11 @@
           ]
         },
         {
-          "type": "FileFact",
-          "members": []
-        },
-        {
-          "type": "FileMeasures",
-          "members": []
-        },
-        {
-          "type": "GapFact",
-          "members": []
-        },
-        {
-          "type": "Input",
-          "members": []
-        },
-        {
           "type": "IntoSection",
           "members": [
             "section",
             "section_name"
           ]
-        },
-        {
-          "type": "NoEntries",
-          "members": []
-        },
-        {
-          "type": "Profile",
-          "members": []
         },
         {
           "type": "ProtocolVersion",
@@ -110,14 +78,6 @@
             "profile",
             "runtime"
           ]
-        },
-        {
-          "type": "PythonRequest",
-          "members": []
-        },
-        {
-          "type": "Record",
-          "members": []
         },
         {
           "type": "Reply",
@@ -138,35 +98,11 @@
           ]
         },
         {
-          "type": "RustRequest",
-          "members": []
-        },
-        {
-          "type": "Section",
-          "members": []
-        },
-        {
           "type": "Source",
           "members": [
             "of",
             "source_digest"
           ]
-        },
-        {
-          "type": "State",
-          "members": []
-        },
-        {
-          "type": "Target",
-          "members": []
-        },
-        {
-          "type": "TypeScriptRequest",
-          "members": []
-        },
-        {
-          "type": "Validation",
-          "members": []
         },
         {
           "type": "Version",

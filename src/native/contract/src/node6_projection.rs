@@ -124,6 +124,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("Grant.obligation", Fate::Held("X9 obligation")),
     ("Grant.rationale", Fate::Projected),
     ("Grant.through", Fate::Projected),
+    ("Grant.types", Fate::Projected),
     ("Grant.uses", MEMBER),
     ("Use.members", MEMBER),
     ("Use.type", MEMBER),

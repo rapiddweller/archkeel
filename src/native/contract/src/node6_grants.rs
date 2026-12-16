@@ -6,7 +6,7 @@
 //!
 //! A grant with selected operations receives only the provider type bindings referenced (directly
 //! or transitively) by those operations' signatures and errors, plus the provider types named in
-//! the grant's direct and inherited `uses`. `grant.constants` grants only written constant bindings. Their types do not add
+//! `types` and direct and inherited `uses`. `grant.constants` grants only written constant bindings. Their types do not add
 //! any grants. An omitted permission never blanket-grants provider types.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -325,11 +325,26 @@ fn project_uses(
     selected: Vec<&Use>,
     operations: &BTreeSet<&str>,
 ) -> Result<Vec<MemberUse>, ParseError> {
-    let composed = !selected.is_empty();
+    let composed = !selected.is_empty() || grant.types.is_some();
+    if grant.types.is_some() && provider.planned_component {
+        return Err(invalid(
+            "SM15 cannot transport types from a planned component",
+        ));
+    }
     let mut bindings = BTreeSet::new();
     let mut uses = Vec::new();
-    for used in grant.uses.iter().flat_map(|list| &list.0).chain(selected) {
-        let name = used.ty.as_str();
+    let direct = grant
+        .uses
+        .iter()
+        .flat_map(|list| &list.0)
+        .chain(selected)
+        .map(|used| (used.ty.as_str(), used.members.0.as_slice()));
+    let transport = grant
+        .types
+        .iter()
+        .flat_map(|list| &list.0)
+        .map(|name| (name.as_str(), &[][..]));
+    for (name, members) in direct.chain(transport) {
         let Some(data) = provider
             .types
             .iter()
@@ -339,9 +354,7 @@ fn project_uses(
             continue;
         };
         let binding = data.binding().map(|binding| binding.as_str());
-        let members: Vec<_> = used
-            .members
-            .0
+        let members: Vec<_> = members
             .iter()
             .map(|member| member.as_str())
             .filter(|member| !planned_member(data, member))

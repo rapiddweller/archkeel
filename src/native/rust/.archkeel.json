@@ -34,11 +34,15 @@
         "public.test_features"
       ],
       "decided_by": "architect",
+      "types": [
+        "CommonData",
+        "CompilerReceipts",
+        "FactsRefusal",
+        "IntoSection",
+        "RustRequest",
+        "Unavailable"
+      ],
       "uses": [
-        {
-          "type": "AttributeDeclaration",
-          "members": []
-        },
         {
           "type": "Binding",
           "members": [
@@ -47,118 +51,10 @@
           ]
         },
         {
-          "type": "CallData",
-          "members": []
-        },
-        {
-          "type": "CallFact",
-          "members": []
-        },
-        {
-          "type": "CallableData",
-          "members": []
-        },
-        {
-          "type": "ClassData",
-          "members": []
-        },
-        {
-          "type": "ClassKind",
-          "members": []
-        },
-        {
-          "type": "CommonData",
-          "members": []
-        },
-        {
-          "type": "CompilerReceipts",
-          "members": []
-        },
-        {
-          "type": "Config",
-          "members": []
-        },
-        {
-          "type": "Declared",
-          "members": []
-        },
-        {
-          "type": "FactData",
-          "members": []
-        },
-        {
-          "type": "Facts",
-          "members": []
-        },
-        {
-          "type": "FactsRefusal",
-          "members": []
-        },
-        {
-          "type": "Field",
-          "members": []
-        },
-        {
-          "type": "Fields",
-          "members": []
-        },
-        {
-          "type": "GapData",
-          "members": []
-        },
-        {
-          "type": "GapEffect",
-          "members": []
-        },
-        {
-          "type": "GapFact",
-          "members": []
-        },
-        {
-          "type": "ImportData",
-          "members": []
-        },
-        {
-          "type": "ImportFact",
-          "members": []
-        },
-        {
-          "type": "IntoSection",
-          "members": []
-        },
-        {
-          "type": "InventoryStatus",
-          "members": []
-        },
-        {
-          "type": "MemberInventory",
-          "members": []
-        },
-        {
-          "type": "MemberKind",
-          "members": []
-        },
-        {
-          "type": "MethodKind",
-          "members": []
-        },
-        {
           "type": "ModuleName",
           "members": [
             "as_str"
           ]
-        },
-        {
-          "type": "Nullable",
-          "members": []
-        },
-        {
-          "type": "Parameter",
-          "members": []
-        },
-        {
-          "type": "Provenance",
-          "members": []
         },
         {
           "type": "Record",
@@ -170,22 +66,10 @@
           ]
         },
         {
-          "type": "RefusalCause",
-          "members": []
-        },
-        {
           "type": "Reply",
           "members": [
             "collection_mut"
           ]
-        },
-        {
-          "type": "ResolutionDimension",
-          "members": []
-        },
-        {
-          "type": "RouteWithheld",
-          "members": []
         },
         {
           "type": "OperationAnchor",
@@ -204,50 +88,6 @@
           "members": [
             "RustDispatch"
           ]
-        },
-        {
-          "type": "RustRequest",
-          "members": []
-        },
-        {
-          "type": "Status",
-          "members": []
-        },
-        {
-          "type": "SymbolCategory",
-          "members": []
-        },
-        {
-          "type": "SymbolFact",
-          "members": []
-        },
-        {
-          "type": "TypeShape",
-          "members": []
-        },
-        {
-          "type": "Unavailable",
-          "members": []
-        },
-        {
-          "type": "Unproven",
-          "members": []
-        },
-        {
-          "type": "ValueData",
-          "members": []
-        },
-        {
-          "type": "Version",
-          "members": []
-        },
-        {
-          "type": "VisibilityDetail",
-          "members": []
-        },
-        {
-          "type": "WrittenCallTarget",
-          "members": []
         }
       ]
     },
@@ -289,23 +129,9 @@
         "public.encode_stream"
       ],
       "decided_by": "agent",
-      "uses": [
-        {
-          "type": "Head",
-          "members": []
-        },
-        {
-          "type": "RecordWriter",
-          "members": []
-        },
-        {
-          "type": "SectionSink",
-          "members": []
-        },
-        {
-          "type": "Tail",
-          "members": []
-        }
+      "types": [
+        "SectionSink",
+        "Tail"
       ]
     }
   ],

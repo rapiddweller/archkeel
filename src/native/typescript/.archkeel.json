@@ -153,11 +153,13 @@
         "public.stable_id",
         "public.test_features"
       ],
+      "types": [
+        "CommonData",
+        "IntoSection",
+        "TypeScriptRequest",
+        "HttpGet"
+      ],
       "uses": [
-        {
-          "type": "AttributeDeclaration",
-          "members": []
-        },
         {
           "type": "CallableData",
           "members": [
@@ -180,24 +182,12 @@
           ]
         },
         {
-          "type": "ClassKind",
-          "members": []
-        },
-        {
-          "type": "CommonData",
-          "members": []
-        },
-        {
           "type": "Declared",
           "members": [
             "module",
             "qualified_name",
             "visibility"
           ]
-        },
-        {
-          "type": "FactData",
-          "members": []
         },
         {
           "type": "Facts",
@@ -210,18 +200,10 @@
           ]
         },
         {
-          "type": "Fields",
-          "members": []
-        },
-        {
           "type": "GapData",
           "members": [
             "message"
           ]
-        },
-        {
-          "type": "GapEffect",
-          "members": []
         },
         {
           "type": "GapFact",
@@ -236,64 +218,16 @@
           ]
         },
         {
-          "type": "ImportFact",
-          "members": []
-        },
-        {
-          "type": "IntoSection",
-          "members": []
-        },
-        {
-          "type": "InventoryStatus",
-          "members": []
-        },
-        {
-          "type": "Kind",
-          "members": []
-        },
-        {
-          "type": "MemberInventory",
-          "members": []
-        },
-        {
-          "type": "MemberKind",
-          "members": []
-        },
-        {
-          "type": "MethodKind",
-          "members": []
-        },
-        {
           "type": "ModuleName",
           "members": [
             "as_str"
           ]
         },
         {
-          "type": "Nullable",
-          "members": []
-        },
-        {
-          "type": "OperationAnchor",
-          "members": []
-        },
-        {
           "type": "PackageName",
           "members": [
             "as_str"
           ]
-        },
-        {
-          "type": "PageWrite",
-          "members": []
-        },
-        {
-          "type": "Parameter",
-          "members": []
-        },
-        {
-          "type": "Provenance",
-          "members": []
         },
         {
           "type": "Record",
@@ -310,51 +244,11 @@
           ]
         },
         {
-          "type": "RuntimeSiteKind",
-          "members": []
-        },
-        {
-          "type": "SymbolCategory",
-          "members": []
-        },
-        {
-          "type": "SymbolFact",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseForm",
-          "members": []
-        },
-        {
-          "type": "TrojanHorseSite",
-          "members": []
-        },
-        {
-          "type": "TypeScriptAssembly",
-          "members": []
-        },
-        {
-          "type": "TypeScriptRequest",
-          "members": []
-        },
-        {
           "type": "ValueData",
           "members": [
             "alias",
             "annotation"
           ]
-        },
-        {
-          "type": "Version",
-          "members": []
-        },
-        {
-          "type": "VisibilityDetail",
-          "members": []
-        },
-        {
-          "type": "HttpGet",
-          "members": []
         },
         {
           "type": "CallData",
@@ -405,10 +299,6 @@
       ],
       "uses": [
         {
-          "type": "Hidden",
-          "members": []
-        },
-        {
           "type": "Snapshot",
           "members": [
             "measure_files",
@@ -438,23 +328,9 @@
         "public.assemble",
         "public.encode_stream"
       ],
-      "uses": [
-        {
-          "type": "Head",
-          "members": []
-        },
-        {
-          "type": "RecordWriter",
-          "members": []
-        },
-        {
-          "type": "SectionSink",
-          "members": []
-        },
-        {
-          "type": "Tail",
-          "members": []
-        }
+      "types": [
+        "SectionSink",
+        "Tail"
       ]
     }
   ]

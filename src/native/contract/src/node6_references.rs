@@ -278,13 +278,26 @@ pub(crate) fn overlaps_operation<'a>(
 /// SM15 for `uses` entries on grants and provider interfaces.
 fn uses(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> {
     for grant in parts.requires {
+        if grant.uses.is_none() && grant.types.is_none() {
+            continue;
+        }
+        let provider = grant.component.as_str();
+        let at = format!("uses of {provider:?} in component {:?}", parts.id);
+        let types = declared
+            .get(provider)
+            .ok_or_else(|| format!("SM15 {at} has no provider"))?;
         if let Some(uses) = &grant.uses {
-            let provider = grant.component.as_str();
-            let at = format!("uses of {provider:?} in component {:?}", parts.id);
-            let types = declared
-                .get(provider)
-                .ok_or_else(|| format!("SM15 {at} has no provider"))?;
             check_uses(&uses.0, types, &at, None)?;
+        }
+        for name in grant.types.iter().flat_map(|list| &list.0) {
+            let name = name.as_str();
+            let declared = types
+                .get(name)
+                .ok_or_else(|| format!("SM15 {at} names undeclared type {name:?}"))?;
+            if matches!(declared.data, DataType::Alias { .. }) {
+                return Err(format!("SM15 {at}: alias {name:?} requires explicit uses"));
+            }
+            interface_type_binding(types, declared.data, &at)?;
         }
     }
     let types = declared
