@@ -230,10 +230,14 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             }
             _ => None,
         };
+        if outer.is_some() {
+            self.walker.gates.enter_item(item_attributes(item));
+        }
         visit::visit_item(self, item);
         self.walker.helpers = helpers;
         self.walker.tools = tools;
         if let Some(holder) = outer {
+            self.walker.gates.leave();
             self.walker.holder = holder;
         }
     }
@@ -373,7 +377,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                 self.visit_item(item);
             }
         }
-        self.walker.gates.leave_module();
+        self.walker.gates.leave();
         self.walker.inline.pop();
     }
 }

@@ -237,7 +237,10 @@ impl Builder {
                 unique: counts.get(at.qualified.as_str()) == Some(&1),
                 visibility: detail(def),
             };
-            let signature = def.signature.as_ref().filter(|_| header.unique);
+            let signature = def
+                .signature
+                .as_ref()
+                .filter(|_| header.unique && !module.gated);
             let evidence = self.cite(&module.rel, &def.site);
             let attributes = self.struct_attributes(module, &at.qualified, def);
             let mut data = fact(

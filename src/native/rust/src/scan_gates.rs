@@ -11,6 +11,7 @@ use syn::{
     PathArguments, ReceiverKind, Signature, Type,
 };
 
+use crate::attrs::kinds;
 use crate::definitions::SelfKind;
 use crate::tokens::{plain, LINTS};
 
@@ -29,7 +30,7 @@ const INERT_BESIDES_LINTS: [&str; 7] = [
 ];
 
 /// The extra attributes that a `mod` item may have and stay in every configuration.
-const MODULE: [&str; 2] = ["path", "macro_use"];
+const MODULE: [&str; 3] = ["path", "macro_use", "no_std"];
 
 /// The extra attributes of a struct or an enum that keep its type as written. A derive only adds
 /// items; a derived inherent member `m` beside a read one would be two members `m` (E0592).
@@ -73,6 +74,15 @@ fn conditional_lints(attr: &Attribute) -> bool {
 /// Whether each attribute is inert or a tool attribute such as `rustfmt::skip`.
 pub(super) fn inert(attrs: &[Attribute]) -> bool {
     only(attrs, &[], false)
+}
+
+/// A linkage attribute changes the linker name, not the written Rust signature.
+pub(super) fn signature_inert(attrs: &[Attribute]) -> bool {
+    attrs.iter().all(|attr| match kinds::kind(attr.path()) {
+        Some(kinds::Kind::Inert) => true,
+        Some(kinds::Kind::Conditional) => conditional_lints(attr),
+        _ => false,
+    })
 }
 
 /// Whether these attributes preserve the module in the selected code scope.
@@ -126,7 +136,7 @@ pub(super) struct Gates {
 }
 
 impl Gates {
-    /// Whether an enclosing inline module of the walk is not in every configuration.
+    /// An enclosing scope can disappear or change before compilation.
     pub(super) fn gated(&self) -> bool {
         self.gated.iter().any(|gated| *gated)
     }
@@ -135,7 +145,11 @@ impl Gates {
         self.gated.push(!module_inert(attrs, code_index));
     }
 
-    pub(super) fn leave_module(&mut self) {
+    pub(super) fn enter_item(&mut self, attrs: &[Attribute]) {
+        self.gated.push(!signature_inert(attrs));
+    }
+
+    pub(super) fn leave(&mut self) {
         self.gated.pop();
     }
 }

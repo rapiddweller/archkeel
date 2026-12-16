@@ -44,6 +44,45 @@ def test_plain_variants_require_zero_measured_fields(
         assert "partial" in frame["rule_holds"]["SIG"][0]["reason"]
 
 
+@pytest.mark.parametrize(
+    ("outer", "inner", "expected"),
+    [
+        ("#[cfg(any())]", "", "UNKNOWN"),
+        ("", "#[cfg(any())]", "UNKNOWN"),
+        ("", "#[cfg_attr(all(), cfg(any()))]", "UNKNOWN"),
+        ("#[allow(dead_code)]", "#[inline]", "PASS"),
+    ],
+)
+def test_operation_needs_an_unconditional_method(
+    core_binary: Path, tmp_path: Path, outer: str, inner: str, expected: str
+) -> None:
+    source = (
+        "pub fn make() {}\npub struct State;\n"
+        f"{outer} impl State {{ {inner} pub fn read(&self) -> i32 {{ 2 }} }}\n"
+    )
+    parts = (component("base", "base_crate"), component("app", "app", ("base",)))
+    repository(
+        tmp_path,
+        core_binary,
+        {"crates/base/src/lib.rs": source},
+        parts,
+        (rule("SIG", "signature_conformity"),),
+    )
+    path = tmp_path / "crates/base/.archkeel.json"
+    node = json.loads(path.read_text())
+    operation = {
+        "name": "read",
+        "binding": "native.base_crate.State:read",
+        "signature": {"parameters": [], "returns": "integer"},
+    }
+    node.setdefault("provides", []).append({"id": "state", "operations": [operation]})
+    path.write_text(json.dumps(node))
+    frame = validate(tmp_path)["frame"]
+    assert frame["rules"]["SIG"][1] == expected, frame["details"]
+    if expected == "UNKNOWN":
+        assert "state.read" in frame["rule_holds"]["SIG"][0]["reason"]
+
+
 def test_signature_findings_identify_the_declaring_surface(
     core_binary: Path, tmp_path: Path
 ) -> None:

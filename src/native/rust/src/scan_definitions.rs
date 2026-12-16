@@ -101,9 +101,7 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
             found.is_async = f.sig.asyncness.is_some();
             found.is_test = crate::attrs::test_entry(&f.attrs);
             found.body_end_line = i64::try_from(f.block.span().end().line).ok();
-            found.signature = super::signature::read(&f.sig);
-            // An attribute that is not inert can rewrite the signature (#1571).
-            if inert(&f.attrs) {}
+            found.signature = super::signature::read(&f.sig, &f.attrs, &walker.gates);
         }
         _ => {}
     }
@@ -243,7 +241,10 @@ fn foreign_items(walker: &mut Walker<'_>, block: &syn::ItemForeignMod) {
         };
         let mut found = definition(walker, form, ident, access(vis));
         if let syn::ForeignItem::Fn(function) = item {
-            found.signature = super::signature::read(&function.sig);
+            if super::gates::signature_inert(&block.attrs) {
+                found.signature =
+                    super::signature::read(&function.sig, &function.attrs, &walker.gates);
+            }
         }
         walker.out.definitions.push(found);
     }
@@ -354,7 +355,13 @@ pub(super) fn define_impl_item(walker: &mut Walker<'_>, item: &syn::ImplItem) {
     }
     let owner = Owner::Impl(ty);
     match item {
-        syn::ImplItem::Fn(f) => member(walker, &f.sig, (access(&f.vis), owner), Some(&f.block)),
+        syn::ImplItem::Fn(f) => member(
+            walker,
+            &f.sig,
+            &f.attrs,
+            (access(&f.vis), owner),
+            Some(&f.block),
+        ),
         syn::ImplItem::Const(c) => {
             let mut found = definition(walker, Form::Constant, &c.ident, access(&c.vis));
             found.owner = owner;
@@ -374,7 +381,13 @@ pub(super) fn define_trait_item(walker: &mut Walker<'_>, item: &syn::TraitItem) 
     }
     let owner = Owner::Trait(name);
     match item {
-        syn::TraitItem::Fn(f) => member(walker, &f.sig, (access, owner), f.default.as_ref()),
+        syn::TraitItem::Fn(f) => member(
+            walker,
+            &f.sig,
+            &f.attrs,
+            (access, owner),
+            f.default.as_ref(),
+        ),
         syn::TraitItem::Const(c) => {
             let mut found = definition(walker, Form::Constant, &c.ident, access);
             found.owner = owner;
@@ -386,9 +399,10 @@ pub(super) fn define_trait_item(walker: &mut Walker<'_>, item: &syn::TraitItem) 
 }
 
 /// A `fn` of an `impl` or a `trait`: static unless it has a `self` parameter.
-pub(super) fn member(
+fn member(
     walker: &mut Walker<'_>,
     sig: &Signature,
+    attrs: &[syn::Attribute],
     (access, owner): (Access, Owner),
     body: Option<&syn::Block>,
 ) {
@@ -396,7 +410,7 @@ pub(super) fn member(
     found.owner = owner;
     found.receiver = sig.receiver().is_some();
     found.is_async = sig.asyncness.is_some();
-    found.signature = super::signature::read(sig);
+    found.signature = super::signature::read(sig, attrs, &walker.gates);
     found.body_end_line = body.and_then(|block| i64::try_from(block.span().end().line).ok());
     walker.out.definitions.push(found);
 }
