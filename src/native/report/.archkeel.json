@@ -654,6 +654,15 @@
           "members": []
         },
         {
+          "type": "EngineeringObservation",
+          "members": [
+            "complete",
+            "holds",
+            "id",
+            "sites"
+          ]
+        },
+        {
           "type": "Evaluated",
           "members": []
         },
@@ -704,6 +713,12 @@
         {
           "type": "RuleResult",
           "members": []
+        },
+        {
+          "type": "RunRows",
+          "members": [
+            "engineering"
+          ]
         },
         {
           "type": "RunScope",
@@ -956,6 +971,14 @@
         {
           "type": "ComponentRelationship",
           "members": []
+        },
+        {
+          "type": "ConstructSite",
+          "members": [
+            "evidence",
+            "id",
+            "owner"
+          ]
         },
         {
           "type": "CoverageGap",

@@ -528,6 +528,43 @@
       ]
     },
     {
+      "kind": "record",
+      "name": "EngineeringObservation",
+      "binding": "native.archkeel_eval:EngineeringObservation",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "sites",
+          "type": {
+            "list": "native-model.ConstructSite"
+          }
+        },
+        {
+          "name": "holds",
+          "type": {
+            "list": "native-model.Reason"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "complete",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "EngineeringObservation"
+              }
+            ],
+            "returns": "bool"
+          }
+        }
+      ]
+    },
+    {
       "kind": "opaque",
       "name": "Evaluated",
       "binding": "native.archkeel_eval:Evaluated",
@@ -1057,6 +1094,25 @@
       "name": "RunRows",
       "binding": "native.archkeel_eval:RunRows",
       "methods": [
+        {
+          "name": "engineering",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "RunRows"
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "list": "EngineeringObservation"
+                },
+                "native-model.Reason"
+              ]
+            }
+          }
+        },
         {
           "name": "rules",
           "signature": {
@@ -1755,7 +1811,14 @@
           "type": {
             "result": [
               "native-model.Model",
-              "native-model.Reason"
+              {
+                "tuple": [
+                  "native-model.Reason",
+                  {
+                    "optional": "native-contract.Contract"
+                  }
+                ]
+              }
             ]
           }
         },
@@ -1880,7 +1943,15 @@
         },
         {
           "type": "Contract",
-          "members": []
+          "members": [
+            "contract_mode"
+          ]
+        },
+        {
+          "type": "ContractMode",
+          "members": [
+            "Structural"
+          ]
         },
         {
           "type": "CycleLevel",

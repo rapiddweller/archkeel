@@ -487,6 +487,20 @@
               "list": "DeclaredConstant"
             }
           }
+        },
+        {
+          "name": "contract_mode",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Contract"
+              }
+            ],
+            "returns": {
+              "optional": "ContractMode"
+            }
+          }
         }
       ]
     },
@@ -494,6 +508,14 @@
       "kind": "opaque",
       "name": "ContractDigest",
       "binding": "native.archkeel_contract.model:ContractDigest"
+    },
+    {
+      "kind": "enumeration",
+      "name": "ContractMode",
+      "binding": "native.archkeel_contract:ContractMode",
+      "values": [
+        "Structural"
+      ]
     },
     {
       "kind": "opaque",
