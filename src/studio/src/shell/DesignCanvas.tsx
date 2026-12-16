@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { DesignBoardProps } from "../design-model/contracts.js";
+import { memberLabels, type DesignBoardProps, type MemberUse } from "../design-model/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
 
@@ -15,7 +15,7 @@ interface ExistingGrantInfo {
 export interface DesignAuthoringProps {
   readonly available: boolean;
   providerOperations(providerContractId: string): readonly string[];
-  providerInterfaces(providerContractId: string): readonly { id: string; uses?: readonly { type: string; members: readonly string[] }[] }[];
+  providerInterfaces(providerContractId: string): readonly { id: string; uses?: readonly MemberUse[] }[];
   existingGrant(consumerContractId: string, providerContractId: string): ExistingGrantInfo | null;
   renderComponentForm(parentId: string, close: () => void): ReactNode;
   readonly pendingComponents: ReactNode;
@@ -174,7 +174,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
         </label>)}
         {providerInterfaces.filter(face => selectedOps.includes(face.id)).flatMap(face =>
           (face.uses ?? []).map(use => <p key={`${face.id}:${use.type}`}>
-            {face.id} includes {use.type}: {use.members.join(", ")}.
+            {face.id} includes {use.type}: {memberLabels(use).join(", ")}.
           </p>))}
       </fieldset>
       <label>Rationale

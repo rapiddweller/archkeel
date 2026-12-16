@@ -1,5 +1,6 @@
 import type { DataType, Grant, Interface, Operation, TypeExpr, Use } from "./contract-6.js";
 import { validateDataType, validateGrant, validateInterface } from "./contract-validate.js";
+import { memberLabels } from "../design-model/contracts.js";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignInterface, DesignOperation,
 } from "../design-model/contracts.js";
@@ -75,7 +76,8 @@ function dataTypeOf(type: DataType, interfaceId: string, referencedBy: readonly 
     ...identity, planned: type.lifecycle === "planned",
     methods: type.methods?.map(method => operationOf(id, method)),
   };
-  if (type.kind === "record") return { ...base, kind: "record", fields: fieldsOf(type.fields) };
+  if (type.kind === "record") return { ...base, kind: "record",
+    ...(type.fields ? { fields: fieldsOf(type.fields) } : { projection: type.projection }) };
   if (type.kind === "enumeration") {
     return { ...base, kind: "enumeration", values: type.values.map(value =>
       typeof value === "string" ? { name: value, fields: [] } : { name: value.name, fields: fieldsOf(value.fields) }) };
@@ -173,7 +175,7 @@ function declaredConsumers(
         const byConsumer = consumers.get(key) ?? new Map<string, DesignConsumer>();
         const previous = byConsumer.get(consumer.componentId);
         const members = operationName === undefined
-          ? found[0].uses?.flatMap(use => use.members.map(member => `${use.type}.${member}`)) ?? [] : [];
+          ? found[0].uses?.flatMap(use => memberLabels(use).map(member => `${use.type}.${member}`)) ?? [] : [];
         byConsumer.set(consumer.componentId, {
           componentId: consumer.componentId, basis: "declared",
           ...(grant.lifecycle === "planned" ? { planned: true } : {}),

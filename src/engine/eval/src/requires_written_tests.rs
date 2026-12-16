@@ -173,6 +173,7 @@ fn facade_reply(item: &str) -> archkeel_facts::envelope::Reply {
             owner: Some(format!("ID-{item}")),
             member: None,
             field: false,
+            field_public: None,
             callable: "HASH-call".to_owned(),
             nominal: true,
             implementation: None,

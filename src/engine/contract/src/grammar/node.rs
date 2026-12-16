@@ -123,28 +123,10 @@ pub(crate) struct Operation {
     #[schemars(with = "Seq<TypeExpr, 1, false>")]
     pub(crate) errors: Option<Seq<TypeExpr, 1, false>>,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(extend(
-    "if" = serde_json::json!({"properties": {"operations": {"maxItems": 0}}}),
-    "then" = serde_json::json!({
-        "required": ["uses"],
-        "properties": {"uses": {"contains": {"properties": {"members": {"minItems": 1}}}}}
-    })
-))]
-pub(crate) struct Interface {
-    pub(crate) id: Slug,
-    /// An empty list requires at least one member grant in `uses`.
-    pub(crate) operations: Seq<Operation, 0, false>,
-    /// Explicit member grants on types of this component. Only a whole-interface selector grants them.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    #[schemars(with = "Seq<Use, 1, false>")]
-    pub(crate) uses: Option<Seq<Use, 1, false>>,
-}
+
+#[path = "interface.rs"]
+mod interface;
+pub(crate) use interface::{Interface, Use};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -180,6 +162,11 @@ pub(crate) struct Variant {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum DataType {
+    #[schemars(extend(
+        "if" = serde_json::json!({"required":["projection"]}),
+        "then" = serde_json::json!({"required":["binding"],"not":{"anyOf":[{"required":["fields"]},{"required":["lifecycle"]}]}}),
+        "else" = serde_json::json!({"required":["fields"]})
+    ))]
     Record {
         name: Name,
         #[serde(
@@ -203,7 +190,21 @@ pub(crate) enum DataType {
         )]
         #[schemars(with = "Seq<Operation, 1, false>")]
         methods: Option<Seq<Operation, 1, false>>,
-        fields: Seq<Field, 1, false>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "present"
+        )]
+        #[schemars(with = "Seq<Field, 1, false>")]
+        fields: Option<Seq<Field, 1, false>>,
+        /// Local transport references of an open public field surface.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "present"
+        )]
+        #[schemars(with = "Seq<Name, 0, true>")]
+        projection: Option<Seq<Name, 0, true>>,
     },
     Enumeration {
         name: Name,
@@ -306,15 +307,6 @@ pub(crate) enum Obligation {
 pub(crate) enum DecidedBy {
     Architect,
     Agent,
-}
-
-/// The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Use {
-    #[serde(rename = "type")]
-    pub(crate) ty: Name,
-    pub(crate) members: Seq<Name, 0, true>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

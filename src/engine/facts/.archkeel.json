@@ -8325,6 +8325,12 @@
               "type": "bool"
             },
             {
+              "name": "field_public",
+              "type": {
+                "optional": "bool"
+              }
+            },
+            {
               "name": "nominal",
               "type": "bool"
             },

@@ -54,6 +54,16 @@ fn eval_profile_requires(
     static_structure: bool,
     build: impl FnOnce(&mut Reply),
 ) -> Vec<crate::Outcome> {
+    evaluate_provider(profile, consumer_requires, static_structure, |_| {}, build)
+}
+
+fn evaluate_provider(
+    profile: Profile,
+    consumer_requires: Value,
+    static_structure: bool,
+    configure: impl FnOnce(&mut Value),
+    build: impl FnOnce(&mut Reply),
+) -> Vec<crate::Outcome> {
     let mut root = node("sys");
     if static_structure {
         root["contract_mode"] = json!("static_structure");
@@ -91,6 +101,7 @@ fn eval_profile_requires(
             "uses": [{"type": "Order", "members": ["total"]}]
         }
     ]);
+    configure(&mut provider);
     let mut consumer = node("consumer");
     consumer["requires"] = consumer_requires;
     let root_bytes = root.to_string().into_bytes();
@@ -446,6 +457,9 @@ fn grant_uses_and_opaque_member_checks_pass_fail_and_unknown() {
 
 #[path = "requires_written_uses_tests.rs"]
 mod written_uses_tests;
+
+#[path = "requires_projection_tests.rs"]
+mod projection_tests;
 
 #[test]
 fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_uses() {

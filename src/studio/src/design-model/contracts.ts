@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { ReviewResponse } from "../model/review-model.js";
+import type { MemberUse, ReviewResponse } from "../model/review-model.js";
+export { memberLabels, type MemberUse } from "../model/review-model.js";
 import type { ArtifactKind, CardPositions, JsonValue, MapEdge, MapResponse, Point, StudioItem } from "../model/studio-model.js";
 
 // The four UML diagrams of the owner mock. Each reads one DesignScope.
@@ -97,6 +98,7 @@ export interface DesignDataType {
   referencedBy: readonly string[];
   /** The fields of a record, as declared. Absent: not stated. */
   fields?: readonly DesignField[];
+  projection?: readonly string[];
   /** The values of an enumeration, as declared. A value may carry fields (a sum type). */
   values?: readonly DesignEnumValue[];
   /** The methods of the type, as declared. They reuse the operation model. */
@@ -136,7 +138,7 @@ export interface DesignInterface {
   providerId: string | null;
   consumers: readonly DesignConsumer[];
   operations: readonly DesignOperation[];
-  uses?: readonly { type: string; members: readonly string[] }[];
+  uses?: readonly MemberUse[];
   dataTypes: readonly DesignDataType[];
   /** True when the contract marks the interface as planned: a modelling proposal, not an observed fact. */
   proposal: boolean;
@@ -276,6 +278,7 @@ export function typePresentation(type: DesignDataType) {
   const field = (entry: { name: string; type: string; omittable: boolean }) =>
     `${entry.name}${entry.omittable ? "?" : ""}: ${entry.type}`;
   const members = [
+    ...(type.projection ? ["All public fields", `Transport: ${type.projection.join(", ") || "none"}`] : []),
     ...(type.fields ?? []).map(field),
     ...(type.values ?? []).map(value => value.fields.length ? `${value.name}(${value.fields.map(field).join(", ")})` : value.name),
     ...(type.methods ?? []).map(signatureLine),

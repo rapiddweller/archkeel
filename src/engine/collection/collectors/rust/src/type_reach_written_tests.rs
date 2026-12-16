@@ -334,6 +334,7 @@ fn indexed_fields_keep_their_meaning_and_refuse_invalid_indices() {
                 callable: "compiler-id".into(),
                 member: Some("written".into()),
                 field: false,
+                field_public: None,
                 nominal: true,
                 implementation: Some("impl".into()),
             },
@@ -380,6 +381,14 @@ fn operation_requires_the_compiler_field_discriminant() {
         None
     );
     row.as_array_mut().unwrap().push(json!(true));
+    for public in [true, false] {
+        let mut proven = row.clone();
+        proven.as_array_mut().unwrap().push(json!(public));
+        let used = read_use(&proven, None, &names).unwrap();
+        assert!(
+            matches!(used, Use::Operation { field_public: Some(value), .. } if value == public)
+        );
+    }
     let used = read_use(&row, None, &names).unwrap();
     let bound = bind(&used, &BTreeMap::from([("module", "app.provider".into())])).unwrap();
     assert_eq!(

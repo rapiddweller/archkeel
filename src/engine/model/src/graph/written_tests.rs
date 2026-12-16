@@ -205,6 +205,7 @@ fn a_written_operation_uses_its_compiler_owner() {
                     owner: Some("type".to_owned()),
                     member: None,
                     field: false,
+                    field_public: None,
                     callable: "field".to_owned(),
                     nominal: true,
                     implementation: None,

@@ -424,6 +424,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "projection": {
+          "description": "The provider grants all public fields of this record.",
+          "type": "boolean"
         }
       },
       "required": [

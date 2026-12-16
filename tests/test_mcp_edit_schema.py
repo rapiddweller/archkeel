@@ -131,6 +131,35 @@ def test_interface_members_edit_uses_the_generated_member_schema() -> None:
     assert not validator.is_valid(edit)
     validator.validate({**edit, "uses": []})
     validator.validate({**edit, "uses": [{"type": "Item", "members": ["key"]}]})
+    validator.validate({**edit, "uses": [{"type": "Item", "projection": True}]})
+    assert not validator.is_valid({**edit, "uses": [{"type": "Item", "projection": False}]})
+
+
+def test_record_projection_schema_and_writer_round_trip(tmp_path: Path, release_core: Path) -> None:
+    record = {"kind": "record", "name": "Item", "binding": "db:Item", "projection": []}
+    use = {"type": "Item", "projection": True}
+    edit = {"op": "add_type", "component": "app", "data_type": record}
+    validator = Draft202012Validator(contract_edit_schema("add_type"))
+    validator.validate(edit)
+    for invalid in (
+        {**record, "fields": [{"name": "id", "type": "text"}]},
+        {**record, "lifecycle": "planned"},
+        {**record, "kind": "opaque"},
+        {**record, "projection": ["Id", "Id"]},
+    ):
+        assert not validator.is_valid({**edit, "data_type": invalid})
+    revision = INITIAL_REVISION
+    for request in (
+        {"op": "init_contract", "id": "app", "responsibilities": ["Run."]},
+        edit,
+        {"op": "set_interface_members", "component": "app", "interface": "items", "uses": [use]},
+    ):
+        result = run_edit(tmp_path, release_core, revision, request)
+        assert result.applied, (request, result)
+        revision = result.revision
+    document = json.loads((tmp_path / ".archkeel.json").read_bytes())
+    assert document["types"] == [record]
+    assert document["provides"] == [{"id": "items", "operations": [], "uses": [use]}]
 
 
 def test_interface_members_edit_preserves_operations_and_refuses_invalid_changes(

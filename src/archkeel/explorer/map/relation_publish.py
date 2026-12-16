@@ -194,7 +194,11 @@ def store_relations(
             )
             if section is _Section.REQUIRES and "effective_uses" in row:
                 body["uses"] = [
-                    {"type": entry["type_name"], "members": entry["members"]}
+                    {
+                        "type": entry["type_name"],
+                        "members": entry["members"],
+                        **({"projection": True} if entry.get("projection") is True else {}),
+                    }
                     for entry in row_iter(body.pop("effective_uses"))
                 ]
             if incomplete:

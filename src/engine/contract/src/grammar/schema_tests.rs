@@ -13,7 +13,7 @@ use crate::grammar::schema::grammar_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.
 const FROZEN_GRAMMAR_DIGEST: &str =
-    "9dc227aca67da5ef13fd98a0af5c0e1117ba53847926ebf1279da2bb00e091c5";
+    "c0f028a1489da4e012350253a21d1574882b8d32a368fffae95cdfd13d5d10ba";
 
 pub(super) fn canonical(value: &Value) -> String {
     match value {
@@ -45,7 +45,7 @@ pub(super) fn canonical(value: &Value) -> String {
 /// OD-4 `ChildScan` on `ChildNode`) and explicit ownership (AD-3927) and class reviews (AD-2695).
 pub(super) const FROZEN_FILE: &str =
     include_str!("../../../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "248c7c1b4f7544249bf502a9bc2e99c05e0c37a7353e7b22df1c126298883dc1";
+const FROZEN_FILE_SHA256: &str = "a1a7e225b8b4c1196b55f4a6d454e634fc8ce324170e00dfc27449dad0b51eb8";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {

@@ -41,6 +41,7 @@ fn kind_site(member: &str) -> Site {
             owner: Some("ID-Kind".into()),
             member: Some(member.into()),
             field: false,
+            field_public: None,
             callable: format!("HASH-{member}"),
             nominal: true,
             implementation: None,

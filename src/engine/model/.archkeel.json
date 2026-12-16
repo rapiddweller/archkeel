@@ -3028,6 +3028,12 @@
               "type": "bool"
             },
             {
+              "name": "field_public",
+              "type": {
+                "optional": "bool"
+              }
+            },
+            {
               "name": "through_impl",
               "type": "bool"
             }

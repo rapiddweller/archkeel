@@ -48,7 +48,11 @@ pub(crate) fn declared<'a>(all: &[(&'a str, Parts<'a>)]) -> Declared<'a> {
 fn members(data: &DataType) -> BTreeMap<&str, usize> {
     let own = data.methods().iter().map(|method| method.name.as_str());
     let more: Vec<&str> = match data {
-        DataType::Record { fields, .. } => fields.0.iter().map(|f| f.name.as_str()).collect(),
+        DataType::Record { fields, .. } => fields
+            .iter()
+            .flat_map(|list| &list.0)
+            .map(|f| f.name.as_str())
+            .collect(),
         DataType::Enumeration { values, .. } => values
             .0
             .iter()
@@ -101,6 +105,35 @@ fn operation_names<'a>(operation: &'a Operation, place: &str, out: &mut Vec<(Str
     );
 }
 
+/// Validation and transport must follow the same record and variant references.
+pub(crate) fn data_names(data: &DataType) -> Vec<&str> {
+    let mut found = Vec::new();
+    match data {
+        DataType::Record {
+            fields, projection, ..
+        } => {
+            for field in fields.iter().flat_map(|list| &list.0) {
+                names(&field.ty, &mut found);
+            }
+            if let Some(list) = projection {
+                found.extend(list.0.iter().map(|name| name.as_str()));
+            }
+        }
+        DataType::Enumeration { values, .. } => {
+            for value in &values.0 {
+                let EnumValue::Carrying(variant) = value else {
+                    continue;
+                };
+                for field in &variant.fields.0 {
+                    names(&field.ty, &mut found);
+                }
+            }
+        }
+        DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => {}
+    }
+    found
+}
+
 /// Every type name that a component writes, each with its place.
 fn written<'a>(parts: &Parts<'a>) -> Vec<(String, &'a str)> {
     let mut out = Vec::new();
@@ -111,33 +144,14 @@ fn written<'a>(parts: &Parts<'a>) -> Vec<(String, &'a str)> {
     }
     for data in parts.types {
         let place = data.name();
-        let mut found = Vec::new();
         for method in data.methods() {
             operation_names(method, place, &mut out);
         }
-        match data {
-            DataType::Record { fields, .. } => {
-                fields
-                    .0
-                    .iter()
-                    .for_each(|field| names(&field.ty, &mut found));
-            }
-            DataType::Enumeration { values, .. } => {
-                let carried = values.0.iter().filter_map(|value| match value {
-                    EnumValue::Carrying(variant) => Some(variant),
-                    _ => None,
-                });
-                for variant in carried {
-                    variant
-                        .fields
-                        .0
-                        .iter()
-                        .for_each(|f| names(&f.ty, &mut found));
-                }
-            }
-            DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => {}
-        }
-        out.extend(found.into_iter().map(|name| (place.to_owned(), name)));
+        out.extend(
+            data_names(data)
+                .into_iter()
+                .map(|name| (place.to_owned(), name)),
+        );
     }
     for constant in parts.constants {
         let mut found = Vec::new();
@@ -198,23 +212,39 @@ fn check_uses(
         if !seen.insert(name) {
             return Err(format!("SM15 {at} names the type {name:?} twice"));
         }
+        if used.projection == Some(false) || (used.members.is_none() && used.projection.is_none()) {
+            return Err(format!(
+                "SM15 {at}: {name:?} needs members or projection: true"
+            ));
+        }
+        if used.projection.is_some()
+            && !matches!(
+                declared.data,
+                DataType::Record {
+                    projection: Some(_),
+                    ..
+                }
+            )
+        {
+            return Err(format!("SM15 {at}: {name:?} publishes no projection"));
+        }
         if let Some(operations) = interface_operations {
             let binding = interface_type_binding(types, declared.data, at)?;
             if overlaps_operation(
                 operations,
                 declared.data,
                 binding,
-                used.members.0.iter().map(|member| member.as_str()),
+                used.members().iter().map(|member| member.as_str()),
             ) {
                 return Err(format!("SM15 {at} overlaps an operation for type {name:?}"));
             }
         }
-        for member in &used.members.0 {
+        for member in used.members() {
             let member = member.as_str();
             let Some(count) = declared.members.get(member) else {
                 return Err(format!("SM15 {at}: {name:?} declares no member {member:?}"));
             };
-            if interface_operations.is_some()
+            if (interface_operations.is_some() || used.projection.is_some())
                 && (*count > 1 || planned_member(declared.data, member))
             {
                 return Err(format!(
@@ -275,6 +305,17 @@ pub(crate) fn overlaps_operation<'a>(
         })
 }
 
+fn transport(types: &Types<'_>, name: &str, at: &str) -> Result<(), String> {
+    let declared = types
+        .get(name)
+        .ok_or_else(|| format!("SM15 {at} names undeclared type {name:?}"))?;
+    if matches!(declared.data, DataType::Alias { .. }) {
+        return Err(format!("SM15 {at}: alias {name:?} requires explicit uses"));
+    }
+    interface_type_binding(types, declared.data, at)?;
+    Ok(())
+}
+
 /// SM15 for `uses` entries on grants and provider interfaces.
 fn uses(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> {
     for grant in parts.requires {
@@ -290,19 +331,36 @@ fn uses(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> {
             check_uses(&uses.0, types, &at, None)?;
         }
         for name in grant.types.iter().flat_map(|list| &list.0) {
-            let name = name.as_str();
-            let declared = types
-                .get(name)
-                .ok_or_else(|| format!("SM15 {at} names undeclared type {name:?}"))?;
-            if matches!(declared.data, DataType::Alias { .. }) {
-                return Err(format!("SM15 {at}: alias {name:?} requires explicit uses"));
-            }
-            interface_type_binding(types, declared.data, &at)?;
+            transport(types, name.as_str(), &at)?;
         }
     }
     let types = declared
         .get(parts.id)
         .ok_or_else(|| format!("SM15 no types indexed for {:?}", parts.id))?;
+    for data in parts.types {
+        let DataType::Record {
+            fields, projection, ..
+        } = data
+        else {
+            continue;
+        };
+        if fields.is_some() == projection.is_some() {
+            return Err(format!(
+                "SM15 record {:?} requires either fields or projection",
+                data.name()
+            ));
+        }
+        if let Some(list) = projection {
+            let at = format!("projection of {:?} in {:?}", data.name(), parts.id);
+            if parts.lifecycle.is_some() {
+                return Err(format!("SM15 {at} requires an active provider"));
+            }
+            interface_type_binding(types, data, &at)?;
+            for name in &list.0 {
+                transport(types, name.as_str(), &at)?;
+            }
+        }
+    }
     for interface in parts.provides {
         let uses = interface.uses.as_ref().map_or(&[][..], |list| &list.0);
         let at = format!(
@@ -310,7 +368,10 @@ fn uses(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> {
             interface.id.as_str(),
             parts.id
         );
-        if interface.operations.0.is_empty() && !uses.iter().any(|used| !used.members.0.is_empty())
+        if interface.operations.0.is_empty()
+            && !uses
+                .iter()
+                .any(|used| used.projection == Some(true) || !used.members().is_empty())
         {
             return Err(format!(
                 "SM15 {at} must name at least one member when operations is empty"

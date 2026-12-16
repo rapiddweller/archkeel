@@ -183,11 +183,13 @@ fn f2_projects_grant_uses_and_obligation_onto_requirement() {
         req.uses(),
         &[
             MemberUse {
+                projection: false,
                 type_name: "Order".to_owned(),
                 type_binding: Some("app.provider:Order".to_owned()),
                 members: vec!["id".to_owned(), "total".to_owned()],
             },
             MemberUse {
+                projection: false,
                 type_name: "UnboundNote".to_owned(),
                 type_binding: None,
                 members: vec!["body".to_owned()],

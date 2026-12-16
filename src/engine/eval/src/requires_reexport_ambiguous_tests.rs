@@ -44,7 +44,10 @@ fn add_export_session_id_attr_and_ref(reply: &mut archkeel_facts::envelope::Repl
                 literal_value: None,
                 name: "id".to_owned(),
                 is_static: None,
-                visibility: lang_vis("id"),
+                visibility: archkeel_facts::nested::VisibilityDetail {
+                    kind: "public".into(),
+                    ..lang_vis("id")
+                },
             });
             if let Some(inv) = cls.member_inventories.first_mut() {
                 inv.definition_ids.push(attr_id);
@@ -110,6 +113,46 @@ fn ambiguous_defining_entity_holds_member_use_match_unknown() {
         },
     );
     assert_eq!(verdict(&outcome, "REQUIRES").0, "UNKNOWN");
+}
+
+#[test]
+fn projection_requires_a_proven_reexport_and_never_grants_a_method() {
+    for (complete, call, expected) in [
+        (true, false, "PASS"),
+        (false, false, "UNKNOWN"),
+        (true, true, "FAIL"),
+    ] {
+        let out = eval_reexport_scenario(
+            Profile::Python,
+            "app",
+            Some(json!([{"kind":"record","name":"ExportSession",
+                "binding":"app.io.api:ExportSession","projection":[],
+                "methods":[{"name":"create_tables"}]}])),
+            json!([]),
+            json!([{"type":"ExportSession","projection":true}]),
+            |reply| {
+                add_local_import(
+                    reply,
+                    "IMP-session",
+                    ("app/io/api.py", "app.io.api"),
+                    ("app/io/exporters/session.py", "app.io.exporters.session"),
+                    "ExportSession",
+                    vec![],
+                    (true, complete),
+                );
+                add_export_session_id_attr_and_ref(reply);
+                if call {
+                    add_ref_edge(
+                        reply,
+                        "REF-method",
+                        "app.io.exporters.session.ExportSession.create_tables",
+                    );
+                }
+            },
+        );
+        let (actual, reason) = verdict(&out, "REQUIRES");
+        assert_eq!(actual, expected, "{complete} {call}: {reason:?}");
+    }
 }
 
 #[test]

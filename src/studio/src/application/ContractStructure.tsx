@@ -5,6 +5,7 @@ import {
 } from "../model/contract-edit-model.js";
 import { typeKindExplanation } from "../model/studio-model.js";
 import { Choose, Field } from "./ContractFields.js";
+import { memberLabels } from "../model/review-model.js";
 
 interface Props { component: string; document: NodeDocument; ids: readonly string[]; all: readonly NodeDocument[];
   stage(edit: ContractEdit): void }
@@ -42,7 +43,9 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
   const memberLines = (memberDraft?.text ?? "").split("\n").map(line => line.trim()).filter(Boolean);
   const memberRows = memberLines.map(line => {
     const parts = line.split(":");
-    return { type: parts[0].trim(), members: (parts[1] ?? "").split(",").map(value => value.trim()).filter(Boolean),
+    const members = (parts[1] ?? "").split(",").map(value => value.trim()).filter(Boolean);
+    const projection = members[0] === "*";
+    return { type: parts[0].trim(), members: projection ? members.slice(1) : members, projection,
       valid: parts.length === 2 && parts[0].trim().length > 0 &&
         (parts[1].trim() === "" || parts[1].split(",").every(value => value.trim().length > 0)) };
   });
@@ -83,7 +86,7 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
           Edit {op.name}</button>{" "}
         <button type="button" onClick={() => stage({ op: "remove_operation", component, interface: entry.id, name: op.name })}>
           Remove {op.name}</button>{" "}</span>)}
-      {(entry.uses ?? []).map(use => <span key={use.type}> {use.type}: {use.members.join(", ")} </span>)}
+      {(entry.uses ?? []).map(use => <span key={use.type}> {use.type}: {memberLabels(use).join(", ")} </span>)}
       <button type="button" onClick={() => stage({ op: "remove_interface", component, id: entry.id })}>
         Remove interface {entry.id}</button></li>)}</ul>
     {faces.length === 0 ? <p className="ce-note">No interface: this component publishes no operation to a consumer.</p> : null}
@@ -126,20 +129,23 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
     <button type="button" id="ce-members-load" disabled={!memberTarget}
       onClick={() => setMemberDraft({
         component, interface: memberTarget, baseline: memberBaseline,
-        text: (memberInterface?.uses ?? []).map(use => `${use.type}: ${use.members.join(", ")}`).join("\n"),
+        text: (memberInterface?.uses ?? []).map(use =>
+          `${use.type}: ${[...(use.projection ? ["*"] : []), ...use.members ?? []].join(", ")}`).join("\n"),
       })}>Load members</button>
     {memberDraft && !memberCurrent ? <p role="status">The interface or component changed. Load members again.</p> : null}
     {memberCurrent && memberDraft ? <>
       <Field id="ce-members-uses" label="Members (type: member, member per line)" value={memberDraft.text}
         onChange={text => setMemberDraft({ ...memberDraft, text })} multiline />
-      <p className="ce-note">An empty list removes all member groups. The Writer keeps existing operations.</p>
+      <p className="ce-note">Use * first for all current and future public fields of a projected record. List methods separately.
+        An empty list removes all member groups. The Writer keeps existing operations.</p>
       {memberAffected.length ? <p className="ce-note" id="ce-members-affected">
         Changes affect active whole-interface grants to: {memberAffected.map(entry => entry.id).join(", ")}.
       </p> : null}
       <button type="button" id="ce-members-set"
         disabled={memberRows.some(row => !row.valid) || (!memberInterface && memberRows.length === 0)}
         onClick={() => stage({ op: "set_interface_members", component, interface: memberTarget,
-          uses: memberRows.map(({ type, members }) => ({ type, members })) })}>
+          uses: memberRows.map(({ type, members, projection }) => projection
+            ? { type, projection: true, ...(members.length ? { members } : {}) } : { type, members }) })}>
         Stage interface members</button>
     </> : null}
 
@@ -149,6 +155,7 @@ export function InterfaceEditor({ component, document, all, stage, enforcement }
       return <li key={type.name}>{type.name}{" "}
         <span title={help?.summary}>({help?.title ?? type.kind})</span>{" "}
         <code>{type.reference ?? type.binding}</code>{" "}
+        {type.projection && <span>Public fields · transport: {type.projection.join(", ") || "none"}</span>}
         <button type="button" onClick={() => stage({ op: "remove_type", component, name: type.name })}>
           Remove {type.name}</button></li>;
     })}</ul>
@@ -214,7 +221,7 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
           <option key={operation} value={operation}>{operation}</option>)}</select></label>
     {target?.provides?.filter(face => through.includes(face.id)).flatMap(face =>
       (face.uses ?? []).map(use => <p className="ce-note" key={`${face.id}:${use.type}`}>
-        {face.id} includes {use.type}: {use.members.join(", ")}.
+        {face.id} includes {use.type}: {memberLabels(use).join(", ")}.
       </p>))}
     {aliases.length > 0 && <label className="ce-field">Alias bindings
       <select id="ce-grant-aliases" multiple value={grant.uses?.map(entry => entry.type) ?? []}

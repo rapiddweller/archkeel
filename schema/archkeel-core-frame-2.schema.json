@@ -5359,6 +5359,10 @@
             "type": "string"
           },
           "description": "The provider type members (fields, variants, or methods) that the consumer may use."
+        },
+        "projection": {
+          "type": "boolean",
+          "description": "The provider grants all public fields of this record."
         }
       },
       "required": [

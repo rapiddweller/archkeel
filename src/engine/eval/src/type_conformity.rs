@@ -300,7 +300,7 @@ fn check_type(
             }
         }
         DeclaredTypeKind::Opaque if written => check_opaque(entity, symbols, &mut found),
-        DeclaredTypeKind::Opaque => {}
+        DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection => {}
         DeclaredTypeKind::Record => check_record(language, spec, entity, symbols, &mut found),
         DeclaredTypeKind::Enumeration => {
             let outcome =

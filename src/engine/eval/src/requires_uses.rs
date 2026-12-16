@@ -15,6 +15,8 @@ use archkeel_model::{Cause, Model, Reason, SymbolEdge, SymbolEntity, Symbols};
 
 #[path = "requires_uses_audit.rs"]
 pub(super) mod audit;
+#[path = "requires_projection.rs"]
+mod projection;
 
 use crate::cited::Cited;
 use crate::requires::requires_aliases::ReexportAliases;
@@ -171,6 +173,7 @@ fn check_symbol_edges(
             target_comp,
             opaque_types,
             &aliases,
+            (model, symbols),
         ) {
             Permission::Allowed => audit.record_member(
                 rule_id,
@@ -186,7 +189,8 @@ fn check_symbol_edges(
                 ),
             ),
             Permission::Ambiguous => {
-                let reason = "ambiguous re-export alias cannot verify grant.uses";
+                let reason =
+                    "member owner, publication route or visibility cannot verify grant.uses";
                 if emitted.insert((source_comp.id(), reason)) {
                     holds.push(Cause::Receipt(reason).into());
                 }
@@ -203,12 +207,7 @@ fn check_symbol_edges(
                 violations.push(symbol_edge_violation(
                     rule_id,
                     symbols,
-                    (
-                        &edge.source,
-                        target_id,
-                        &edge.evidence,
-                        edge.fact_id.as_deref(),
-                    ),
+                    edge,
                     (source_comp, target_comp),
                     (member, reason_sym, cause),
                 ));
@@ -240,12 +239,6 @@ enum Permission {
     Denied(String, RequiresCause),
 }
 
-enum UseMatch {
-    Matched,
-    Ambiguous,
-    Mismatch,
-}
-
 fn check_member_permission(
     requirement: Option<&Requirement>,
     member: &SymbolEntity,
@@ -253,6 +246,7 @@ fn check_member_permission(
     target: &Component,
     opaque_types: &HashMap<&str, Vec<String>>,
     aliases: &ReexportAliases,
+    evidence: (&Model, &Symbols),
 ) -> Permission {
     // Without a `requires` entry the whole dependency is undeclared, not one port.
     let unlisted = if requirement.is_some() {
@@ -280,17 +274,25 @@ fn check_member_permission(
             Some(false) => {}
         }
     }
-    if let Some(permission) = requirement
-        .and_then(|grant| declared_member_permission(grant, member, owner_entity, aliases))
-    {
+    if let Some(permission) = requirement.and_then(|grant| {
+        declared_member_permission(grant, member, owner_entity, aliases, target, evidence)
+    }) {
         return permission;
+    }
+    // An unrelated operation or module grant does not select a record projection.
+    match projection::owner(evidence.0, target, owner_entity, aliases) {
+        Some(true) => {
+            return Permission::Denied(format!("uses:{owner_short}.{member_short}"), unlisted)
+        }
+        None => return Permission::Ambiguous,
+        Some(false) => {}
     }
     if member.kind == EntityKind::Attribute {
         let opaque_bindings = opaque_types
             .get(target.label().as_text())
             .into_iter()
             .flatten();
-        return match any_equivalent(aliases, opaque_bindings, &owner_entity.name) {
+        return match aliases.any_equivalent(opaque_bindings, &owner_entity.name) {
             Some(true) => {
                 Permission::Denied(format!("opaque:{owner_short}.{member_short}"), unlisted)
             }
@@ -306,10 +308,11 @@ fn declared_member_permission(
     member: &SymbolEntity,
     owner: &SymbolEntity,
     aliases: &ReexportAliases,
+    target: &Component,
+    (model, symbols): (&Model, &Symbols),
 ) -> Option<Permission> {
     let restricted = if grant.uses().is_empty() {
-        any_equivalent(
-            aliases,
+        aliases.any_equivalent(
             grant
                 .type_bindings()
                 .iter()
@@ -319,21 +322,31 @@ fn declared_member_permission(
     } else {
         Some(true)
     };
-    if restricted == Some(false) {
-        return None;
-    }
-
     let member_name = short_name_of(&member.name);
     let mut ambiguous = restricted.is_none();
-    for used in grant
-        .uses()
-        .iter()
-        .filter(|used| used.members.iter().any(|m| m == member_name))
-    {
-        match member_use_matches(used, owner, aliases) {
-            UseMatch::Matched => return Some(Permission::Allowed),
-            UseMatch::Ambiguous => ambiguous = true,
-            UseMatch::Mismatch => {}
+    for used in grant.uses() {
+        let projected = member.kind == EntityKind::Attribute && used.projection;
+        if !projected && !used.members.iter().any(|m| m == member_name) {
+            continue;
+        }
+        let permitted = match member_use_matches(used, owner, aliases) {
+            Some(true) if projected => {
+                projection::public_field(model, symbols, aliases, target, used, owner, member)
+            }
+            // A named grant on a projected record can only be a method.
+            Some(true) if member.kind != EntityKind::Method => {
+                Some(!model.declared_types().iter().any(|ty| {
+                    ty.component == target.label().as_text()
+                        && ty.name == used.type_name
+                        && ty.kind == DeclaredTypeKind::Projection
+                }))
+            }
+            other => other,
+        };
+        match permitted {
+            Some(true) => return Some(Permission::Allowed),
+            None => ambiguous = true,
+            Some(false) => {}
         }
     }
     if member.kind == EntityKind::Method {
@@ -348,6 +361,9 @@ fn declared_member_permission(
             None => ambiguous = true,
             Some(false) => {}
         }
+    }
+    if restricted == Some(false) {
+        return None;
     }
     if ambiguous {
         return Some(Permission::Ambiguous);
@@ -365,14 +381,14 @@ fn declared_member_permission(
 fn symbol_edge_violation(
     rule_id: &str,
     symbols: &Symbols,
-    (src_id, dst_id, ev, fact_id): (&str, &str, &[String], Option<&str>),
+    edge: &SymbolEdge,
     (source_comp, target_comp): (&Component, &Component),
     (member, symbol, cause): (&SymbolEntity, String, RequiresCause),
 ) -> Violation {
     let src_mod =
-        entity_module_of(symbols, src_id).unwrap_or_else(|| source_comp.label().as_text());
+        entity_module_of(symbols, &edge.source).unwrap_or_else(|| source_comp.label().as_text());
     let dst_mod =
-        entity_module_of(symbols, dst_id).unwrap_or_else(|| target_comp.label().as_text());
+        entity_module_of(symbols, &member.id).unwrap_or_else(|| target_comp.label().as_text());
     Violation::Unrequired {
         id: stable_id(
             "VIO",
@@ -381,18 +397,18 @@ fn symbol_edge_violation(
                 Part::Text(source_comp.label().as_text()),
                 Part::Text(target_comp.label().as_text()),
                 Part::Text(&member.name),
-                Part::Text(fact_id.unwrap_or_default()),
+                Part::Text(edge.fact_id.as_deref().unwrap_or_default()),
             ],
         ),
         rule: rule_id.to_owned(),
         cited: Cited {
             possible: false,
-            import: fact_id.map(str::to_owned),
+            import: edge.fact_id.clone(),
             source_module: src_mod.to_owned(),
             target_module: dst_mod.to_owned(),
             source_component: Some(source_comp.label().as_text().to_owned()),
             target_component: Some(target_comp.label().as_text().to_owned()),
-            evidence: ev.to_vec(),
+            evidence: edge.evidence.clone(),
         },
         source_component: source_comp.label().as_text().to_owned(),
         target_component: target_comp.label().as_text().to_owned(),
@@ -405,39 +421,13 @@ fn member_use_matches(
     used: &MemberUse,
     owner_entity: &SymbolEntity,
     aliases: &ReexportAliases,
-) -> UseMatch {
+) -> Option<bool> {
     if let Some(binding) = used.type_binding.as_deref() {
         let bound = binding.replacen(':', ".", 1);
-        return match aliases.equivalent(&bound, &owner_entity.name) {
-            Some(true) => UseMatch::Matched,
-            None => UseMatch::Ambiguous,
-            Some(false) => UseMatch::Mismatch,
-        };
+        return aliases.equivalent(&bound, &owner_entity.name);
     }
-    if aliases.is_ambiguous(&owner_entity.name) {
-        return UseMatch::Ambiguous;
-    }
-    if short_name_of(&owner_entity.name) == used.type_name {
-        UseMatch::Matched
-    } else {
-        UseMatch::Mismatch
-    }
-}
-
-fn any_equivalent(
-    aliases: &ReexportAliases,
-    candidates: impl IntoIterator<Item = impl AsRef<str>>,
-    target: &str,
-) -> Option<bool> {
-    let mut ambiguous = false;
-    for candidate in candidates {
-        match aliases.equivalent(candidate.as_ref(), target) {
-            Some(true) => return Some(true),
-            None => ambiguous = true,
-            Some(false) => {}
-        }
-    }
-    (!ambiguous).then_some(false)
+    (!aliases.is_ambiguous(&owner_entity.name))
+        .then(|| short_name_of(&owner_entity.name) == used.type_name)
 }
 
 fn method_matches<'a>(
@@ -457,5 +447,5 @@ fn method_matches<'a>(
             owners.push(owner.to_owned());
         }
     }
-    any_equivalent(aliases, owners, &owner_entity.name)
+    aliases.any_equivalent(owners, &owner_entity.name)
 }

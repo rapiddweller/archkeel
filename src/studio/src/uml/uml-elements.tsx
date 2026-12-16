@@ -5,7 +5,7 @@ import { CardActions } from "./board-actions.js";
 import { EntityCard } from "./EntityCard.js";
 import { UML_CARD_METRICS, conciseSummary, type Rectangle } from "./uml-geometry.js";
 import { verificationLabel } from "../design-model/contracts.js";
-import { typePresentation } from "../design-model/contracts.js";
+import { memberLabels, typePresentation } from "../design-model/contracts.js";
 import { typeKindExplanation } from "../model/studio-model.js";
 import { cardName, type UmlCard, type UmlLine } from "./uml-layout.js";
 
@@ -104,7 +104,7 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
             </span>;
           })}
           {(card.definition.uses ?? []).map(use => <span className="ak-uml-operation" key={use.type}>
-            <code>{use.type}: {use.members.join(", ")}</code>
+            <code>{use.type}: {memberLabels(use).join(", ")}</code>
           </span>)}
           {card.omittedTypeCount > 0 && (
             <small className="ak-uml-types-note">

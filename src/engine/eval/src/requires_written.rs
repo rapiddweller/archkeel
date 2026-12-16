@@ -14,12 +14,12 @@ use crate::crossing::{
     has_grants, permits_written, published_path, publishes_nothing, Crossing, Permission,
 };
 
-pub(super) const MISSING_MEMBER: &str =
-    "written site does not identify accessed member for grant.uses";
+const MISSING_MEMBER: Permission<'static> =
+    Permission::MissingMember("written site does not identify accessed member for grant.uses");
 
 pub(super) fn undecided_reason(c: &Crossing<'_>) -> &'static str {
     match c.permission {
-        Permission::MissingMember => MISSING_MEMBER,
+        Permission::MissingMember(reason) => reason,
         Permission::UnprovenRoute => {
             "a grant matches another type path, but the written route is unproven"
         }
@@ -61,7 +61,7 @@ fn member_permission<'m>(
                 return permission;
             };
             if types.next().is_some() {
-                return Permission::MissingMember;
+                return MISSING_MEMBER;
             }
             let Some(member) = member else {
                 // A direct nominal reference with no selected member establishes
@@ -74,7 +74,7 @@ fn member_permission<'m>(
                 {
                     return permission;
                 }
-                return Permission::MissingMember;
+                return MISSING_MEMBER;
             };
             let operation = format!("{}:{member}", binding.replacen(':', ".", 1));
             if let Some((_, name)) = grant
@@ -133,7 +133,7 @@ fn member_permission<'m>(
     });
     match (declarations.next(), declarations.next()) {
         (Some(ty), None) => Permission::DeniedMember(provider, &ty.name, member),
-        _ => Permission::MissingMember,
+        _ => MISSING_MEMBER,
     }
 }
 
@@ -145,9 +145,9 @@ pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<C
         .filter_map(|site| crossing(model, &site))
         .filter(|site| match site.permission {
             // Access decisions are deduplicated with their complete grant provenance.
-            Permission::Granted(..) | Permission::GrantedMember(..) | Permission::MissingMember => {
-                true
-            }
+            Permission::Granted(..)
+            | Permission::GrantedMember(..)
+            | Permission::MissingMember(_) => true,
             Permission::Checked(_) | Permission::UnprovenRoute => checked.insert((
                 site.import.id(),
                 site.permission.verdict(),
@@ -193,11 +193,12 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
         ),
         WrittenRoute::Operation {
             field: true,
+            field_public,
             bindings,
             member,
             ..
         } => (
-            field_permission(model, source, target, bindings, member),
+            field_permission(model, source, target, bindings, member, field_public),
             None,
         ),
         WrittenRoute::Operation {
@@ -240,6 +241,7 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
                 bindings,
                 through_impl,
                 field: false,
+                field_public: None,
                 facade: if nominal.is_some() { external } else { facade },
                 member,
             };
@@ -263,6 +265,7 @@ fn field_permission<'m>(
     provider: &'m Component,
     bindings: &[Binding],
     member: Option<&'m str>,
+    public: Option<bool>,
 ) -> Permission<'m> {
     if publishes_nothing(provider)
         || !caller
@@ -274,7 +277,7 @@ fn field_permission<'m>(
         return Permission::Checked(Some(false));
     }
     let Some(member) = member else {
-        return Permission::MissingMember;
+        return MISSING_MEMBER;
     };
     let published = bindings.iter().filter(|b| {
         owner_of(model, &b.module).and_then(|id| model.component_by_id(id)) == Some(provider)
@@ -289,7 +292,7 @@ fn field_permission<'m>(
                 r.component() == provider.label()
                     && r.uses()
                         .iter()
-                        .any(|u| u.members.iter().any(|m| m == member))
+                        .any(|u| u.projection || u.members.iter().any(|m| m == member))
             }) =>
         {
             return Permission::Checked(Some(false))
@@ -315,19 +318,24 @@ fn field_permission<'m>(
                 == Some((&binding.module, &binding.name))
     });
     let (Some(ty), None) = (types.next(), types.next()) else {
-        return Permission::MissingMember;
+        return MISSING_MEMBER;
     };
-    if ty.fields.iter().any(|f| f.name == member) {
-        if let Some(port) = grant
-            .uses()
-            .iter()
-            .find(|u| {
-                u.type_binding == ty.binding
-                    && u.type_name == ty.name
-                    && u.members.iter().any(|m| m == member)
-            })
-            .and_then(|u| u.type_binding.as_deref())
-        {
+    if let Some(used) = grant
+        .uses()
+        .iter()
+        .find(|u| u.type_binding == ty.binding && u.type_name == ty.name)
+    {
+        let allowed = if used.projection {
+            let Some(public) = public else {
+                return Permission::MissingMember(
+                    "field visibility is missing; collect compiler evidence for the projection",
+                );
+            };
+            public
+        } else {
+            ty.fields.iter().any(|f| f.name == member) && used.members.iter().any(|m| m == member)
+        };
+        if let Some(port) = used.type_binding.as_deref().filter(|_| allowed) {
             return Permission::GrantedMember(provider, port, &ty.name, member);
         }
     }

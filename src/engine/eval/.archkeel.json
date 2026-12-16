@@ -1655,7 +1655,7 @@
         },
         {
           "type": "MemberUse",
-          "members": ["members", "type_binding", "type_name"]
+          "members": ["members", "projection", "type_binding", "type_name"]
         },
         {
           "type": "ReviewedSite",
