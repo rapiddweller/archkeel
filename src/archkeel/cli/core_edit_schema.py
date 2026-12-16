@@ -25,6 +25,7 @@ class _Field:
 
 
 _INIT = "init_contract"
+_SET_INTERFACE_MEMBERS = "set_interface_members"
 _COMPONENT = _Field("component", "Slug")
 _ID = _Field("id", "Slug")
 _INTERFACE = _Field("interface", "Slug")
@@ -45,6 +46,7 @@ EDIT_FIELDS: Final[dict[str, tuple[_Field, ...]]] = {
     "add_forbidden_responsibility": (_COMPONENT, _TEXT),
     "remove_forbidden_responsibility": (_COMPONENT, _TEXT),
     "add_interface": (_COMPONENT, _ID, _OPERATION),
+    _SET_INTERFACE_MEMBERS: (_COMPONENT, _INTERFACE, _Field("uses", "Use", array=True)),
     "remove_interface": (_COMPONENT, _ID),
     "add_operation": (_COMPONENT, _INTERFACE, _OPERATION),
     "set_operation": (_COMPONENT, _INTERFACE, _OPERATION),
@@ -119,6 +121,12 @@ def edit_operations(initial_revision: str) -> list[dict[str, str]]:
         row = {"op": op, "shape": shape}
         if op == _INIT:
             row["note"] = f'(expected_revision: "{initial_revision}")'
+        elif op == _SET_INTERFACE_MEMBERS:
+            row["note"] = (
+                "Replace the interface's uses and keep its operations. "
+                "A nonempty uses list creates a missing interface with operations: []. "
+                "An empty list clears uses on an existing interface if the contract stays valid."
+            )
         operations.append(row)
     return operations
 

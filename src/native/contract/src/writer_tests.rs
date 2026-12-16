@@ -195,7 +195,7 @@ fn an_invalid_edit_writes_nothing() {
         json!({"op": "remove_operation", "component": "eval", "interface": "verdicts", "name": "ghost"}),
         json!({"op": "set_layer", "component": "eval", "layer": "  "}),
         json!({"op": "set_operation", "component": "eval", "interface": "verdicts", "operation": {"name": "ghost"}}),
-        // The last operation of an interface cannot go: an interface holds one operation at least.
+        // Removing the last operation would leave this interface empty.
         json!({"op": "remove_operation", "component": "eval", "interface": "verdicts", "name": "decide"}),
         json!({"op": "set_lifecycle", "component": "eval", "lifecycle": "retired"}),
         // An unknown operation of the writer.

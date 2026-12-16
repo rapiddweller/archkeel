@@ -139,6 +139,14 @@ Contract Writer and never auto-approves observed dependencies. Authorization hap
 review. For non-MCP shell scripts, `archkeel contract revision` and `archkeel contract edit` send
 the same typed operations (`add_responsibility`, `add_grant`, `add_rule`, `set_layer`, etc.).
 
+Use `set_interface_members` to replace the `uses` of a provider interface. The Writer keeps its
+operations. A nonempty `uses` list creates the interface with `operations: []` if the id is new.
+An empty list clears `uses` on an existing interface only if the resulting contract is valid.
+
+```json
+{"op":"set_interface_members","component":"orders","interface":"identifiers","uses":[{"type":"OrderId","members":["as_str"]}]}
+```
+
 1. Replace each `TODO` in `responsibilities` (`add_responsibility` / `remove_responsibility`) with
    one sentence: what the component owns.
 2. Replace each `TODO` in a rule `rationale` (`set_rule`) with the reason for the rule.

@@ -102,6 +102,8 @@ def test_contract_help_lists_typed_edit_operations_and_identifier_formats(
         "init_contract",
         "add_component",
         "add_interface",
+        "set_interface_members",
+        "A nonempty uses list creates a missing interface with operations: []",
         "add_operation",
         "set_operation",
         "add_grant",

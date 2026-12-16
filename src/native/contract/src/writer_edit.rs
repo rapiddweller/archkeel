@@ -2,6 +2,7 @@
 //! changes the node document of its component. The typed reader checks the result afterwards.
 
 use super::types::WriteError;
+use crate::node6::Use;
 use crate::window_patterns::{ReviewScope, WindowClass, WindowKind, WindowPattern};
 use crate::{DecidedBy, ItemId};
 use serde::Deserialize;
@@ -42,6 +43,12 @@ pub(super) enum Edit {
         component: String,
         id: String,
         operation: Value,
+    },
+    /// Replace the member groups, or create a missing interface with just those groups.
+    SetInterfaceMembers {
+        component: String,
+        interface: String,
+        uses: Vec<Use>,
     },
     AddOperation {
         component: String,
@@ -160,10 +167,40 @@ fn interface_of<'a>(
     component: &str,
     interface: &str,
 ) -> Result<&'a mut Value, WriteError> {
-    list(document, "provides")?
-        .iter_mut()
-        .find(|item| item["id"] == interface)
-        .ok_or_else(|| WriteError::Invalid(format!("{component:?} has no interface {interface:?}")))
+    find_interface(list(document, "provides")?, interface)
+        .ok_or_else(|| missing_interface(component, interface))
+}
+
+fn find_interface<'a>(interfaces: &'a mut [Value], id: &str) -> Option<&'a mut Value> {
+    interfaces.iter_mut().find(|item| item["id"] == id)
+}
+
+fn missing_interface(component: &str, interface: &str) -> WriteError {
+    WriteError::Invalid(format!("{component:?} has no interface {interface:?}"))
+}
+
+fn set_interface_members(
+    document: &mut Value,
+    component: &str,
+    interface: &str,
+    uses: &[Use],
+) -> Result<(), WriteError> {
+    let interfaces = list(document, "provides")?;
+    if let Some(found) = find_interface(interfaces, interface) {
+        let fields = found
+            .as_object_mut()
+            .ok_or_else(|| WriteError::Invalid("an interface is an object".to_owned()))?;
+        if uses.is_empty() {
+            fields.remove("uses");
+        } else {
+            fields.insert("uses".to_owned(), json!(uses));
+        }
+    } else if uses.is_empty() {
+        return Err(missing_interface(component, interface));
+    } else {
+        interfaces.push(json!({"id": interface, "operations": [], "uses": uses}));
+    }
+    Ok(())
 }
 
 /// Remove the one item of a list that `matches`; a list that holds no such item is refused.
@@ -181,8 +218,7 @@ fn remove_from(
             "{component:?} has no such entry in {key}"
         )));
     }
-    // An optional list that becomes empty leaves the document. A required list stays, so that the
-    // typed reader refuses an interface with no operation.
+    // Keep required lists so the reader can check the interface even after its last operation goes.
     if items.is_empty() && OPTIONAL_LISTS.contains(&key) {
         if let Some(object) = document.as_object_mut() {
             object.remove(key);
@@ -233,6 +269,7 @@ impl Edit {
             Edit::AddResponsibility { component, .. }
             | Edit::RemoveResponsibility { component, .. }
             | Edit::AddInterface { component, .. }
+            | Edit::SetInterfaceMembers { component, .. }
             | Edit::AddOperation { component, .. }
             | Edit::AddType { component, .. }
             | Edit::SetType { component, .. }
@@ -333,6 +370,11 @@ impl Edit {
             Edit::AddInterface { id, operation, .. } => {
                 list(document, "provides")?.push(json!({"id": id, "operations": [operation]}));
             }
+            Edit::SetInterfaceMembers {
+                component,
+                interface,
+                uses,
+            } => set_interface_members(document, &component, &interface, &uses)?,
             Edit::AddOperation {
                 component,
                 interface,

@@ -14,8 +14,9 @@ export const CAUSES: readonly EditCause[] = ["stale", "invalid", "unsafe", "stor
 // The form supplies explicit nulls to clear optional fields. It edits an existing
 // draft and does not author rules, propose window classes or replace a type.
 type Position = { id: string; x: number; y: number };
+type MemberUse = { type: string; members: readonly string[] };
 export type ContractEdit = Exclude<
-  WriterEdit<OperationInput, DataTypeInput, GrantInput, never, Position, never>,
+  WriterEdit<OperationInput, DataTypeInput, GrantInput, never, Position, never, MemberUse>,
   { op: "init_contract" | "set_type" | "add_rule" | "set_rule" | "remove_rule" | "add_window_class" }
 >;
 
@@ -32,8 +33,8 @@ type DataTypeInput =
 type GrantPermissions = {
   through?: readonly string[];
   constants?: readonly string[];
-  uses?: readonly { type: string; members: readonly string[] }[];
   lifecycle?: "planned";
+  uses?: readonly MemberUse[];
 };
 export interface GrantInput extends GrantPermissions { component: string; rationale: string; through: readonly string[] }
 
@@ -63,7 +64,7 @@ export type NodeDocument = {
   forbidden_responsibilities?: readonly string[];
   layer?: string;
   lifecycle?: string;
-  provides?: readonly { id: string; operations: readonly WrittenOperation[]; uses?: readonly { type: string; members: readonly string[] }[] }[];
+  provides?: readonly { id: string; operations: readonly WrittenOperation[]; uses?: readonly MemberUse[] }[];
   requires?: readonly (GrantPermissions & { component: string; rationale?: string })[];
   types?: readonly { name: string; kind: string; binding?: string; reference?: string }[];
 };
@@ -114,6 +115,7 @@ export function describeEdit(edit: ContractEdit): string {
     case "add_responsibility": return `${edit.component}: add responsibility “${edit.text}”`;
     case "remove_responsibility": return `${edit.component}: remove responsibility “${edit.text}”`;
     case "add_interface": return `${edit.component}: add interface ${edit.id} with operation ${edit.operation.name}`;
+    case "set_interface_members": return `${edit.component}: set member groups of ${edit.interface} (${edit.uses.length})`;
     case "add_operation": return `${edit.component}: add operation ${edit.operation.name} to ${edit.interface}`;
     case "add_type": {
       const type = edit.data_type;
