@@ -71,7 +71,7 @@ pub(crate) fn collect_with(
             crate::test_scope::include_code_manifests(&mut listed, members);
         }
     }
-    let (files, foreign, test_features) =
+    let (files, foreign, mut test_features) =
         workspace_files(listed.clone(), &mut source, &mut builder, members);
     let overrides = crate::registry_overrides::configs(&mut source);
     let mut workspace = discover(&mut source, &files, &request.scope.namespace);
@@ -88,7 +88,7 @@ pub(crate) fn collect_with(
         &mut source,
         &workspace,
         listed,
-        test_features,
+        &mut test_features,
         announce,
     );
     builder.facts_missing = missing_facts(&announced);
@@ -119,7 +119,7 @@ pub(crate) fn collect_with(
         builder_ref.code_index_calls(&walked.modules);
     }
     let (mut written_sites, mut platform) =
-        builder_ref.written_sites(&modules_index, &walked.modules, &orphans);
+        builder_ref.written_sites(&modules_index, &walked.modules, &orphans, &test_features);
     written_sites.complete &= !workspace.unlisted_root;
     if !written_sites.complete {
         platform = crate::builder::PlatformSites::default();
@@ -162,11 +162,12 @@ fn walk_with_evidence(
     source: &mut Snapshot,
     workspace: &Workspace,
     mut listed: Vec<String>,
-    mut test_features: BTreeMap<String, BTreeSet<String>>,
+    test_features: &mut BTreeMap<String, BTreeSet<String>>,
     announce: impl FnOnce(&mut Snapshot, &[String]) -> Announced,
 ) -> (Walked, Announced) {
     // Navigation needs the additional files claimed by the walk. It never narrows feature scope.
     if request.resolver.code_index {
+        test_features.clear();
         let walked = walk_sources(source, workspace, false, true, &BTreeMap::new());
         listed.extend(walked.claimed.iter().cloned());
         listed.sort();
@@ -175,7 +176,9 @@ fn walk_with_evidence(
     }
     // Only the debug receipts checked against this snapshot can authorize syntax exclusions.
     let announced = announce(source, &listed);
-    if !matches!(&announced, Some(Ok((facts, _))) if !facts.is_empty()) {
+    if !request.excludes_test_sources()
+        || !matches!(&announced, Some(Ok((facts, _))) if !facts.is_empty())
+    {
         test_features.clear();
     }
     let walked = walk_sources(
@@ -183,7 +186,7 @@ fn walk_with_evidence(
         workspace,
         request.excludes_test_sources(),
         false,
-        &test_features,
+        test_features,
     );
     (walked, announced)
 }

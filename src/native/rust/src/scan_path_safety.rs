@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use syn::visit::{self, Visit};
 use syn::{ExprPath, GenericParam};
 
+use crate::attrs::scoped_nodes;
 use crate::std_macros;
 use crate::tokens::plain;
 

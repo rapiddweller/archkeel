@@ -21,6 +21,7 @@ use crate::{items, json};
 use rustc_middle::ty::TyCtxt;
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::path::Path;
 
 /// The schema number. The reader refuses any other number.
 const SCHEMA: u32 = 1;
@@ -32,6 +33,7 @@ pub(crate) struct Unit {
     pub(crate) navigation_calls: bool,
     pub(crate) analysis_written: bool,
     pub(crate) root: String,
+    member_dir: Option<String>,
     target_source: Option<String>,
     target_role: TargetRole,
     file: String,
@@ -125,6 +127,10 @@ impl Unit {
         let file = real(&items::absolute(root_file))?;
         let role = *self.members.get(&dir)?.get(&file)?;
         self.target_role = if self.test { TargetRole::Test } else { role };
+        self.member_dir = Path::new(&dir)
+            .strip_prefix(&self.root)
+            .ok()
+            .map(|path| path.to_string_lossy().replace('\\', "/"));
         self.target_source = file.strip_prefix(&self.root).map(str::to_owned);
         if matches!(role, TargetRole::Binary | TargetRole::BuildScript) {
             st.names.binary_root = Some(self.target_source.clone()?);
@@ -181,6 +187,7 @@ impl Unit {
                         })
                 }),
             root: canonical_root(&env("AK_FACTS_ROOT")?),
+            member_dir: None,
             target_source: None,
             target_role: TargetRole::Other,
             file: format!("{dir}/{stem}.jsonl"),
@@ -214,8 +221,12 @@ fn build_line(u: &Unit, files: &[(String, String)], artifact_sources: &str) -> S
     } else {
         SCHEMA
     };
+    let member = u
+        .member_dir
+        .as_deref()
+        .map_or_else(|| "null".to_owned(), json::text);
     format!(
-        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"test\":{},\"target_kind\":{},\"exclude_test_registrations\":{},\"navigation_calls\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
+        "{{\"k\":\"build\",\"schema\":{schema},\"crate\":{},\"unit\":{},\"member_dir\":{member},\"test\":{},\"target_kind\":{},\"exclude_test_registrations\":{},\"navigation_calls\":{},\"crate_types\":{},\"rustc\":{},\"driver_sha256\":{},\"target_triple\":{},\"cfg\":{},\"cfg_args\":{},\"cargo_lock_sha256\":{},\"files\":[{}],\"artifact_sources\":{artifact_sources}}}",
         json::text(&u.krate),
         json::text(&u.stem),
         u.test,

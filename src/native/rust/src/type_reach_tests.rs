@@ -82,6 +82,14 @@ fn a_matching_receipt_can_name_a_generated_file_and_omit_a_scanned_file() {
 }
 
 #[test]
+fn a_receipt_member_must_be_in_the_checked_workspace() {
+    let files = [file("a-1", |v| v["member_dir"] = json!("a"))];
+    assert_eq!(check(&["a-1"], &files), "matched");
+    let files = [file("a-1", |v| v["member_dir"] = json!("outside"))];
+    assert_eq!(check(&["a-1"], &files), "non_member:outside");
+}
+
+#[test]
 fn a_scanned_file_with_another_hash_names_its_path() {
     let files = [file("a-1", |v| v["files"][0][1] = json!("h-old"))];
     assert_eq!(check(&["a-1"], &files), "source_file:a/src/lib.rs");

@@ -29,9 +29,42 @@ pub(crate) struct Members {
     pub(crate) dirs: Vec<String>,
     /// The features of the members, `default` excluded: each one alone is a configuration.
     features: Vec<(String, String)>,
-    test_features: BTreeMap<String, (String, BTreeSet<String>)>,
+    test_features: features::TestFeatures,
     /// The package name of each member.
     pub(crate) names: BTreeSet<String>,
+}
+
+impl Members {
+    pub(crate) fn requires_feature_proof(&self) -> bool {
+        !self.test_features.is_empty()
+    }
+
+    /// `None` rejects incomplete evidence. `Some(false)` skips a non-member or a progress message.
+    pub(crate) fn workspace_artifact(&self, row: &Value) -> Option<bool> {
+        let reason = row.get("reason")?.as_str()?;
+        if !matches!(reason, "compiler-artifact" | "build-script-executed") {
+            return Some(false);
+        }
+        let scope = if self.test_features.is_empty() {
+            None
+        } else {
+            self.test_features.get(row.get("package_id")?.as_str()?)
+        };
+        if reason == "build-script-executed" {
+            // A script can inject a feature without changing Cargo's feature list.
+            if scope.is_some() {
+                features::script_preserves_features(row)?;
+            }
+            return Some(false);
+        }
+        let manifest = row.get("manifest_path")?.as_str()?;
+        if scope.is_some_and(|(path, tests)| {
+            manifest != path || !features::disjoint(&row["features"], tests)
+        }) {
+            return None;
+        }
+        Some(self.manifests.contains(manifest))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,7 +213,7 @@ fn members_from_value(
         return Err(Unavailable::MetadataFailed);
     }
     if !found.test_features.is_empty() {
-        features::check_dependencies(meta, &found)?;
+        features::check_dependencies(meta, &found.test_features)?;
     }
     found.features.sort();
     Ok(found)

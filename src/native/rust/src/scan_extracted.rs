@@ -12,7 +12,8 @@ use syn::visit::{self, Visit};
 use syn::{ImplItem, Item, ItemExternCrate, ItemMacro, ItemUse, Macro, TraitItem, UseTree};
 
 use crate::attrs::{
-    impl_item_attributes, item_attributes, statement_attributes, trait_item_attributes, Scope,
+    impl_item_attributes, item_attributes, scoped_nodes, statement_attributes,
+    trait_item_attributes, Scope,
 };
 use crate::tokens::LINTS;
 

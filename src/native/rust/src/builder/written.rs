@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::door::{SourceTarget, Unavailability, UnresolvedCause, Use, WrittenSites};
 use archkeel_facts::envelope::Evidence;
@@ -23,6 +23,7 @@ impl Builder {
         index: &Index<'_>,
         modules: &[Module],
         orphans: &[String],
+        test_features: &BTreeMap<String, BTreeSet<String>>,
     ) -> (WrittenSites, PlatformSites) {
         let selected = modules.iter().map(|module| module.rel.as_str()).collect();
         let mut facts = std::mem::take(&mut self.type_reach);
@@ -59,7 +60,14 @@ impl Builder {
         }
         // An item that no configuration builds was not examined (AD-2406): a platform condition is
         // listed, test code is outside the scope, any other condition holds the rules over its module.
-        let (platform, other) = Written::unbuilt(&parsed);
+        let complete = result.complete;
+        let no_features = BTreeMap::new();
+        let checked_features = if complete {
+            test_features
+        } else {
+            &no_features
+        };
+        let (platform, other) = Written::unbuilt(&parsed, checked_features);
         let mut sites = PlatformSites::default();
         for written in &parsed {
             sites.built.extend(written.built_platform());
@@ -68,7 +76,7 @@ impl Builder {
             .into_iter()
             .filter(|(gap, _)| selected.contains(gap.file.as_str()))
         {
-            if result.complete {
+            if complete {
                 sites.excluded.insert((gap.file.clone(), gap.line, column));
             }
             result.platform_coverage.push(gap);

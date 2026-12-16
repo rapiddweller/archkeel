@@ -65,6 +65,7 @@ fn unresolved_sites_keep_distinct_compiler_and_missing_module_causes() {
             &json!({"key": 0, "m": 1, "file": 2, "bindings": []}),
             &names,
             None,
+            None,
         )
         .unwrap();
     written
@@ -74,6 +75,7 @@ fn unresolved_sites_keep_distinct_compiler_and_missing_module_causes() {
                 "end_line": 2, "site": null, "cause": "generic_or_virtual"}),
             &names,
             Some(SourceTarget::Bin),
+            None,
         )
         .unwrap();
     written
@@ -83,6 +85,7 @@ fn unresolved_sites_keep_distinct_compiler_and_missing_module_causes() {
                 "end_line": 3, "site": [0, 3, 4, 5, 6, false, null]}),
             &names,
             Some(SourceTarget::Bin),
+            None,
         )
         .unwrap();
     let mut records = BTreeMap::new();
@@ -118,13 +121,13 @@ fn the_callback_marker_is_live_and_does_not_replace_the_cause() {
     let mut written = Written::default();
     let bindings = json!({"key": 0, "m": 1, "file": 2, "bindings": []});
     written
-        .read("door_bindings", &bindings, &names, None)
+        .read("door_bindings", &bindings, &names, None, None)
         .unwrap();
     let mut row = json!({"from": 0, "file": 2, "line": 2, "col": 4,
         "end_line": 2, "site": null, "cause": "generic_or_virtual", "bound_callback": true});
-    written.read("door_site", &row, &names, None).unwrap();
+    written.read("door_site", &row, &names, None, None).unwrap();
     row["cause"] = json!("unresolved_operation");
-    written.read("door_site", &row, &names, None).unwrap();
+    written.read("door_site", &row, &names, None, None).unwrap();
     let (config, complete) = resolve(&written, &mut BTreeMap::new());
     assert!(complete);
     assert_eq!(config.sites.len(), 2);
@@ -166,7 +169,7 @@ fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
     for (key, module, file) in [(0, 1, 2), (3, 4, 5)] {
         let record = json!({"key": key, "m": module, "file": file, "bindings": []});
         written
-            .read("door_bindings", &record, &names, None)
+            .read("door_bindings", &record, &names, None, None)
             .unwrap();
     }
     written
@@ -175,6 +178,7 @@ fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
             &json!({"from": 0, "owner": 0, "ordinal": 1}),
             &names,
             None,
+            None,
         )
         .unwrap();
     written
@@ -182,6 +186,7 @@ fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
             "door_unlocated",
             &json!({"from": 0, "owner": 0, "ordinal": 2}),
             &names,
+            None,
             None,
         )
         .unwrap();
@@ -204,6 +209,47 @@ fn unlocated_sites_are_separate_rows_and_not_a_whole_hold() {
     assert_eq!(row.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
     assert_eq!(other.used, Use::Unresolved(UnresolvedCause::UnlocatedSpan));
     assert_ne!(row.identity, other.identity);
+}
+
+#[test]
+fn an_unbuilt_gate_needs_matching_member_proof_in_each_receipt() {
+    let features = BTreeMap::from([("app".to_owned(), BTreeSet::from(["probe".to_owned()]))]);
+    let gate = |cfg: &str, members: &[Option<&str>]| {
+        let names = [APP_FILE.to_owned(), cfg.to_owned()];
+        let record = json!({"file": 0, "line": 2, "col": 4, "end_line": 2, "end_col": 17,
+            "platform": false, "test": false, "built": false, "cfg": 1});
+        let mut written = Written::default();
+        for member in members {
+            written
+                .read("cfg_gate", &record, &names, None, *member)
+                .unwrap();
+        }
+        written
+    };
+    let probe = r#"cfg(all(unix, feature = "probe"))"#;
+    assert!(Written::unbuilt(&[gate(probe, &[Some("app")])], &features)
+        .1
+        .is_empty());
+    for member in [None, Some("other")] {
+        let combined = gate(probe, &[Some("app"), member]);
+        assert_eq!(Written::unbuilt(&[combined], &features).1.len(), 1);
+        let separate = [gate(probe, &[Some("app")]), gate(probe, &[member])];
+        assert_eq!(Written::unbuilt(&separate, &features).1.len(), 1);
+    }
+    for unproven in [
+        r#"cfg(any(unix, feature = "probe"))"#,
+        r#"cfg(not(feature = "probe"))"#,
+        r#"cfg_attr(unix, cfg(feature = "probe"))"#,
+        r#"cfg(feature = "probe""#,
+    ] {
+        assert_eq!(
+            Written::unbuilt(&[gate(unproven, &[Some("app")])], &features)
+                .1
+                .len(),
+            1,
+            "{unproven}",
+        );
+    }
 }
 
 #[test]

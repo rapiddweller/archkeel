@@ -12,7 +12,7 @@ use syn::visit::{self, Visit};
 use syn::{Expr, ImplItem, Item, PathArguments};
 
 use super::gates::{exact_path, inert, kind_of, module_inert, test_call_inert};
-use crate::attrs::{item_attributes, statement_attributes, Scope};
+use crate::attrs::{item_attributes, scoped_nodes, statement_attributes, Scope};
 use crate::definitions::{Call, Calls, SelfKind, SelfMethod};
 use crate::site::{Site, MAX_CALL_LINE_BYTES};
 use crate::tokens::plain;

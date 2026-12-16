@@ -222,6 +222,16 @@ fn check_unit(
     if build.get("test").and_then(Value::as_bool) != Some(test) {
         return Err(mismatch(Field::Build));
     }
+    if let Some(member) = build.get("member_dir").filter(|value| !value.is_null()) {
+        let member = member.as_str().ok_or_else(|| mismatch(Field::Build))?;
+        if !want
+            .members
+            .iter()
+            .any(|dir| dir.trim_end_matches('/') == member)
+        {
+            return Err(mismatch(Field::NonMember(member.to_owned())));
+        }
+    }
     let files = build
         .get("files")
         .and_then(Value::as_array)

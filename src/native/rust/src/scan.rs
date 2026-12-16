@@ -18,7 +18,7 @@ use syn::{
 
 use crate::attrs::model::KNOWN;
 use crate::attrs::{
-    impl_item_attributes, item_attributes, path_literal, statement_attributes,
+    impl_item_attributes, item_attributes, path_literal, scoped_nodes, statement_attributes,
     trait_item_attributes, Scope,
 };
 use crate::definitions::Holder;
@@ -112,51 +112,6 @@ pub(crate) fn written_calls(
         &parse(text)?,
     )
     .sites)
-}
-
-// All four walks must stop at the same nested cfg boundaries.
-macro_rules! scoped_nodes {
-    ($($scope:ident).+) => {
-        fn visit_expr(&mut self, node: &'ast syn::Expr) {
-            if !self.$($scope).+(crate::attrs::expression_attributes(node)) {
-                visit::visit_expr(self, node);
-            }
-        }
-
-        fn visit_arm(&mut self, node: &'ast syn::Arm) {
-            if !self.$($scope).+(&node.attrs) {
-                visit::visit_arm(self, node);
-            }
-        }
-
-        fn visit_field(&mut self, node: &'ast syn::Field) {
-            if !self.$($scope).+(&node.attrs) {
-                visit::visit_field(self, node);
-            }
-        }
-
-        fn visit_field_value(&mut self, node: &'ast syn::FieldValue) {
-            if !self.$($scope).+(&node.attrs) {
-                visit::visit_field_value(self, node);
-            }
-        }
-
-        fn visit_variant(&mut self, node: &'ast syn::Variant) {
-            if !self.$($scope).+(&node.attrs) {
-                visit::visit_variant(self, node);
-            }
-        }
-
-        fn visit_fn_arg(&mut self, node: &'ast syn::FnArg) {
-            let attrs = match node {
-                syn::FnArg::Receiver(arg) => &arg.attrs,
-                syn::FnArg::Typed(arg) => &arg.attrs,
-            };
-            if !self.$($scope).+(attrs) {
-                visit::visit_fn_arg(self, node);
-            }
-        }
-    };
 }
 
 #[path = "scan_path_safety.rs"]

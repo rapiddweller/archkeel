@@ -4,17 +4,22 @@
 
 //! Cargo owns feature activation. Check its effective features on each workspace artifact.
 
-use super::{BTreeMap, BTreeSet, Members, Unavailable, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+use archkeel_facts::type_reach::Unavailable;
+use serde_json::Value;
+
+pub(super) type TestFeatures = BTreeMap<String, (String, BTreeSet<String>)>;
 
 // Host builds do not activate dependencies for other target platforms.
-pub(super) fn check_dependencies(meta: &Value, members: &Members) -> Result<(), Unavailable> {
+pub(super) fn check_dependencies(meta: &Value, features: &TestFeatures) -> Result<(), Unavailable> {
     let packages = meta["packages"]
         .as_array()
         .ok_or(Unavailable::MetadataFailed)?;
     let mut scoped = BTreeMap::new();
     for package in packages {
         let id = package["id"].as_str().ok_or(Unavailable::MetadataFailed)?;
-        if let Some((_, tests)) = members.test_features.get(id) {
+        if let Some((_, tests)) = features.get(id) {
             let name = package["name"]
                 .as_str()
                 .ok_or(Unavailable::MetadataFailed)?;
@@ -31,7 +36,7 @@ pub(super) fn check_dependencies(meta: &Value, members: &Members) -> Result<(), 
                 continue;
             };
             let alias = dep["rename"].as_str().unwrap_or(name);
-            if !disjoint(&dep["features"], tests) || forwards(package, alias, tests, members)? {
+            if !disjoint(&dep["features"], tests) || forwards(package, alias, tests, features)? {
                 return Err(Unavailable::MetadataFailed);
             }
         }
@@ -43,11 +48,9 @@ fn forwards(
     package: &Value,
     alias: &str,
     tests: &BTreeSet<String>,
-    members: &Members,
+    features: &TestFeatures,
 ) -> Result<bool, Unavailable> {
-    let own = members
-        .test_features
-        .get(package["id"].as_str().ok_or(Unavailable::MetadataFailed)?);
+    let own = features.get(package["id"].as_str().ok_or(Unavailable::MetadataFailed)?);
     for (name, values) in package["features"]
         .as_object()
         .ok_or(Unavailable::MetadataFailed)?
@@ -102,7 +105,7 @@ pub(super) fn declared(package: &Value) -> Result<BTreeSet<String>, Unavailable>
     Ok(tests)
 }
 
-fn disjoint(features: &Value, tests: &BTreeSet<String>) -> bool {
+pub(super) fn disjoint(features: &Value, tests: &BTreeSet<String>) -> bool {
     features.as_array().is_some_and(|items| {
         items
             .iter()
@@ -110,7 +113,7 @@ fn disjoint(features: &Value, tests: &BTreeSet<String>) -> bool {
     })
 }
 
-fn script_preserves_features(row: &Value) -> Option<()> {
+pub(super) fn script_preserves_features(row: &Value) -> Option<()> {
     for cfg in row.get("cfgs")?.as_array()? {
         if cfg.as_str()?.split('=').next()?.trim() == "feature" {
             return None;
@@ -119,40 +122,9 @@ fn script_preserves_features(row: &Value) -> Option<()> {
     Some(())
 }
 
-impl Members {
-    pub(crate) fn requires_feature_proof(&self) -> bool {
-        !self.test_features.is_empty()
-    }
-
-    /// `None` rejects incomplete evidence. `Some(false)` skips a non-member or a progress message.
-    pub(crate) fn workspace_artifact(&self, row: &Value) -> Option<bool> {
-        let reason = row.get("reason")?.as_str()?;
-        if !matches!(reason, "compiler-artifact" | "build-script-executed") {
-            return Some(false);
-        }
-        let scope = if self.test_features.is_empty() {
-            None
-        } else {
-            self.test_features.get(row.get("package_id")?.as_str()?)
-        };
-        if reason == "build-script-executed" {
-            // A script can inject a feature without changing Cargo's feature list.
-            if scope.is_some() {
-                script_preserves_features(row)?;
-            }
-            return Some(false);
-        }
-        let manifest = row.get("manifest_path")?.as_str()?;
-        if scope.is_some_and(|(path, tests)| manifest != path || !disjoint(&row["features"], tests))
-        {
-            return None;
-        }
-        Some(self.manifests.contains(manifest))
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::Members;
     use super::*;
     use serde_json::json;
 
@@ -167,13 +139,13 @@ mod tests {
             {"id":"a","name":"lib","dependencies":[]},
             {"id":"b","features":{},"dependencies":[{"name":"lib","rename":"dep","kind":"dev","target":"cfg(windows)","features":["fixture"]}]}
         ]});
-        assert!(check_dependencies(&meta, &members).is_ok());
+        assert!(check_dependencies(&meta, &members.test_features).is_ok());
         meta["packages"][1]["dependencies"][0]["kind"] = json!("build");
-        assert!(check_dependencies(&meta, &members).is_err());
+        assert!(check_dependencies(&meta, &members.test_features).is_err());
         meta["packages"][1]["dependencies"][0]["kind"] = Value::Null;
         meta["packages"][1]["dependencies"][0]["features"] = json!([]);
         meta["packages"][1]["features"] = json!({"product":["dep?/fixture"]});
-        assert!(check_dependencies(&meta, &members).is_err());
+        assert!(check_dependencies(&meta, &members.test_features).is_err());
     }
 
     #[test]

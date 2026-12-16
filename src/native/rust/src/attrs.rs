@@ -117,6 +117,20 @@ impl Cfg<'_> {
     }
 }
 
+/// Whether the compiler's written attribute list requires a checked test feature or test cfg.
+pub(crate) fn gate_needs_test(text: &str, features: &BTreeSet<String>) -> bool {
+    use syn::parse::Parser;
+
+    Conditions::parse_terminated
+        .parse_str(text)
+        .is_ok_and(|parts| {
+            parts.iter().any(|part| {
+                matches!(part, Meta::List(list) if list.path.is_ident("cfg")
+                && Cfg::NeedsTest(Some(features)).matches(list))
+            })
+        })
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Scope<'a> {
     pub(crate) code_index: bool,
@@ -308,6 +322,52 @@ pub(crate) fn path_literal(attrs: &[Attribute]) -> Result<Option<String>, String
         _ => Err("A path attribute is not a string literal".to_owned()),
     }
 }
+
+// All four walks must stop at the same nested cfg boundaries.
+macro_rules! scoped_nodes {
+    ($($scope:ident).+) => {
+        fn visit_expr(&mut self, node: &'ast syn::Expr) {
+            if !self.$($scope).+(crate::attrs::expression_attributes(node)) {
+                visit::visit_expr(self, node);
+            }
+        }
+
+        fn visit_arm(&mut self, node: &'ast syn::Arm) {
+            if !self.$($scope).+(&node.attrs) {
+                visit::visit_arm(self, node);
+            }
+        }
+
+        fn visit_field(&mut self, node: &'ast syn::Field) {
+            if !self.$($scope).+(&node.attrs) {
+                visit::visit_field(self, node);
+            }
+        }
+
+        fn visit_field_value(&mut self, node: &'ast syn::FieldValue) {
+            if !self.$($scope).+(&node.attrs) {
+                visit::visit_field_value(self, node);
+            }
+        }
+
+        fn visit_variant(&mut self, node: &'ast syn::Variant) {
+            if !self.$($scope).+(&node.attrs) {
+                visit::visit_variant(self, node);
+            }
+        }
+
+        fn visit_fn_arg(&mut self, node: &'ast syn::FnArg) {
+            let attrs = match node {
+                syn::FnArg::Receiver(arg) => &arg.attrs,
+                syn::FnArg::Typed(arg) => &arg.attrs,
+            };
+            if !self.$($scope).+(attrs) {
+                visit::visit_fn_arg(self, node);
+            }
+        }
+    };
+}
+pub(crate) use scoped_nodes;
 
 #[cfg(test)]
 #[path = "attrs_tests.rs"]

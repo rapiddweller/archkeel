@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::attrs::gate_needs_test;
 use crate::modules::Index;
 use crate::site::Site;
 use archkeel_facts::door::{
@@ -102,6 +103,26 @@ struct Gate {
     test: bool,
     cfg: String,
     built: bool,
+    members: BTreeSet<Option<String>>,
+}
+
+impl Gate {
+    fn merge(&mut self, other: &Self) {
+        self.built |= other.built;
+        if self.cfg != other.cfg {
+            self.members.insert(None);
+        }
+        self.members.extend(other.members.iter().cloned());
+    }
+
+    fn outside_production(&self, test_features: &BTreeMap<String, BTreeSet<String>>) -> bool {
+        self.members.iter().all(|member| {
+            member
+                .as_ref()
+                .and_then(|dir| test_features.get(dir))
+                .is_some_and(|features| gate_needs_test(&self.cfg, features))
+        })
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -144,6 +165,7 @@ impl Written {
         record: &Value,
         names: &[String],
         target_kind: Option<SourceTarget>,
+        member: Option<&str>,
     ) -> Option<()> {
         let field = |key| indexed_name(record.get(key)?, names);
         match kind {
@@ -194,10 +216,11 @@ impl Written {
                     test: flag("test")?,
                     cfg: field("cfg")?,
                     built: flag("built")?,
+                    members: BTreeSet::from([member.map(str::to_owned)]),
                 };
                 self.gates
                     .entry(key)
-                    .and_modify(|known| known.built |= gate.built)
+                    .and_modify(|known| known.merge(&gate))
                     .or_insert(gate);
             }
             "door_unlocated" => {
@@ -226,18 +249,25 @@ impl Written {
     #[allow(clippy::type_complexity)]
     pub(crate) fn unbuilt(
         all: &[Written],
+        test_features: &BTreeMap<String, BTreeSet<String>>,
     ) -> (
         Vec<(PlatformGap, i64)>,
         Vec<(String, i64, i64, i64, String)>,
     ) {
-        let mut seen: BTreeMap<&GateKey, (&Gate, bool)> = BTreeMap::new();
-        for gate in all.iter().flat_map(|written| written.gates.iter()) {
-            let known = seen.entry(gate.0).or_insert((gate.1, false));
-            known.1 |= gate.1.built;
+        let mut seen: BTreeMap<&GateKey, Vec<&Gate>> = BTreeMap::new();
+        for (key, gate) in all.iter().flat_map(|written| &written.gates) {
+            seen.entry(key).or_default().push(gate);
         }
         let (mut platform, mut other) = (Vec::new(), Vec::new());
-        for (key, (gate, built)) in seen {
-            if built || gate.test {
+        for (key, gates) in seen {
+            let Some(gate) = gates.first() else {
+                continue;
+            };
+            if gates.iter().any(|gate| gate.built)
+                || gates
+                    .iter()
+                    .all(|gate| gate.test || gate.outside_production(test_features))
+            {
                 continue;
             }
             if gate.platform {

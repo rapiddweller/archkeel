@@ -44,13 +44,14 @@ impl Facts {
             return None;
         }
         let names: Vec<String> = serde_json::from_value(table.get_mut("v")?.take()).ok()?;
+        let member = build.get("member_dir").and_then(Value::as_str);
         while let Some(line) = lines.next() {
             let record: Value = serde_json::from_str(line).ok()?;
             if record["k"] == "compiler_call" && navigation {
                 self.compiler_calls
                     .push(CompilerCall::read(&record, &names)?);
             } else if written {
-                self.read_record(&record, &names, target_kind, lines.peek().is_none())?;
+                self.read_record(&record, &names, target_kind, member, lines.peek().is_none())?;
             }
         }
         Some(())
@@ -61,13 +62,15 @@ impl Facts {
         record: &Value,
         names: &[String],
         target_kind: Option<SourceTarget>,
+        member: Option<&str>,
         last: bool,
     ) -> Option<()> {
         let kind = record.get("k")?.as_str()?;
         match kind {
             "door_site" | "door_bindings" | "door_unlocated" | "cfg_gate" => {
                 if !record.get("test").map_or(Some(false), Value::as_bool)? {
-                    self.written.read(kind, record, names, target_kind)?;
+                    self.written
+                        .read(kind, record, names, target_kind, member)?;
                 }
             }
             "signature_type" => {
