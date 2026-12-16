@@ -1,7 +1,6 @@
 # AD-92645: Use one effect for every rule kind
 
-**Grammar status:** Approved by the architect, December 2026.
-The interface changes below are a draft for review.
+**Status:** Approved by the architect, December 2026.
 
 The limit rule and the root mode used different tests for the same decision.
 Put `effect` on `RuleHead`. Omission means `enforce`. Only `limit` produces

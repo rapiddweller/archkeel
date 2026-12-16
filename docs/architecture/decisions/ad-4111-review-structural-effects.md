@@ -1,6 +1,6 @@
 # AD-4111 Review structural effects at the boundary
 
-Draft for architect review. This amends AD-4104 and AD-4110 for structural roots.
+Status: Approved by the architect, December 2026. This amends AD-4104 and AD-4110 for structural roots.
 Roots without a mode retain the global approval rule.
 
 ## Decisions

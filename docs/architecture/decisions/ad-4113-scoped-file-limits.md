@@ -1,6 +1,6 @@
 # AD-4113 Apply local file limits within one root rule
 
-Proposed for architect review. This extends the file selection in AD-1870. The rule kind is `limit`: it replaces the
+Status: Approved by the architect, December 2026. This extends the file selection in AD-1870. The rule kind is `limit`: it replaces the
 unreleased kind `file_size` without an alias.
 It preserves the distinction between observations and decisions in AD-4107.
 

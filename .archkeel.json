@@ -327,9 +327,9 @@
     {
       "kind": "limit",
       "id": "NATIVE-FILE-SIZE",
-      "rationale": "AGENTS.md promises at most 500 lines in each source file. Warn so that the budget stays visible while the architect decides whether it binds.",
+      "rationale": "AGENTS.md promises at most 500 lines in each source file. The architect made the budget binding in December 2026 (AGENTS.md), so a file over the limit fails the gate.",
       "provenance": ["AGENTS.md", "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
-      "decided_by": "agent",
+      "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "file",
       "max": 500,
@@ -339,14 +339,14 @@
           "tools/rustc-facts/**/*.rs"
         ]
       },
-      "effect": "warn"
+      "effect": "enforce"
     },
     {
       "kind": "limit",
       "id": "SHELL-FILE-SIZE",
-      "rationale": "AGENTS.md promises at most 500 lines in each source file. Warn so that the budget stays visible while the architect decides whether it binds.",
+      "rationale": "AGENTS.md promises at most 500 lines in each source file. The architect made the budget binding in December 2026 (AGENTS.md), so a file over the limit fails the gate.",
       "provenance": ["AGENTS.md", "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
-      "decided_by": "agent",
+      "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "file",
       "max": 500,
@@ -377,14 +377,14 @@
           "tools/rustc-facts/**"
         ]
       },
-      "effect": "warn"
+      "effect": "enforce"
     },
     {
       "kind": "limit",
       "id": "STUDIO-FILE-SIZE",
-      "rationale": "AGENTS.md promises at most 500 lines in each source file. Warn so that the budget stays visible while the architect decides whether it binds.",
+      "rationale": "AGENTS.md promises at most 500 lines in each source file. The architect made the budget binding in December 2026 (AGENTS.md), so a file over the limit fails the gate.",
       "provenance": ["AGENTS.md", "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
-      "decided_by": "agent",
+      "decided_by": "architect",
       "metric": "physical_lines",
       "unit": "file",
       "max": 500,
@@ -399,7 +399,7 @@
           "src/studio/src/**/*.css"
         ]
       },
-      "effect": "warn"
+      "effect": "enforce"
     },
     {
       "kind": "complete_assignment",
