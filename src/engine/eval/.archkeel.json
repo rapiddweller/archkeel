@@ -129,8 +129,8 @@
           "members": ["id", "rule", "component", "operation", "declaration", "binding", "place", "declared", "observed", "evidence"]
         },
         {
-          "type": "OversizedFile",
-          "members": ["id", "rule", "path", "lines"]
+          "type": "FileReading",
+          "members": ["id", "rule", "path", "lines", "max_lines", "limit_scope", "cause"]
         },
         {
           "type": "Published",
@@ -455,6 +455,8 @@
       "name": "EngineeringObservation",
       "binding": "native.archkeel_eval:EngineeringObservation",
       "fields": [
+        {"name": "effect", "type": {"optional": "native-contract.RuleEffect"}},
+        {"name": "files", "type": {"list": "FileReading"}},
         {
           "name": "id",
           "type": "text"
@@ -692,8 +694,8 @@
     },
     {
       "kind": "record",
-      "name": "OversizedFile",
-      "binding": "native.archkeel_eval:OversizedFile",
+      "name": "FileReading",
+      "binding": "native.archkeel_eval:FileReading",
       "fields": [
         {
           "name": "id",
@@ -710,7 +712,10 @@
         {
           "name": "lines",
           "type": "integer"
-        }
+        },
+        {"name": "max_lines", "type": "integer"},
+        {"name": "limit_scope", "type": "text"},
+        {"name": "cause", "type": "text"}
       ]
     },
     {
@@ -1085,7 +1090,7 @@
           "fields": [
             {
               "name": "value",
-              "type": "OversizedFile"
+              "type": "FileReading"
             }
           ]
         },

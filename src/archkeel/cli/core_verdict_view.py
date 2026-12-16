@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, TextIO
 
-from .core_words import GAP_ACTIONS, kind_label, plain, readable, unknown_cause
+from .core_words import GAP_ACTIONS, file_limit, kind_label, plain, readable, unknown_cause
 
 LABELS: Final = {
     "PASS": "PASS",
@@ -93,9 +93,7 @@ def _place(places: object) -> str:
 
 def _ends(row: Mapping[str, object]) -> str:
     source, target = row.get("source_component"), row.get("target_component")
-    if source and target:
-        return f"{source} -> {target}"
-    return str(source or target or "-")
+    return f"{source} -> {target}" if source and target else str(source or target or "-")
 
 
 def render(
@@ -204,6 +202,7 @@ class _Writer:
             self.tag("FAIL"),
             f"{row.get('rule')}  {_ends(row)}  {_place(site)}",
             source_line,
+            file_limit(row),
             f"reason: {_text(row.get('cause'))}",
             observed,
             f"declaration: {_text(decl)}" if decl else "",

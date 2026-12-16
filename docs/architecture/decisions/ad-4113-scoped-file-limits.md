@@ -1,0 +1,56 @@
+# AD-4113 Apply local file limits within one root rule
+
+Proposed for architect review. This extends the file selection in AD-1870.
+It preserves the distinction between observations and decisions in AD-4107.
+
+## Contract
+
+The root owns the rule ID, purpose, source and effect. Keep local ceilings
+inside the same rule. A component uses its contract ID. A module uses its
+exact name from the graph. Use the same names that ArchKeel publishes.
+
+```json
+{
+  "id": "SIZE",
+  "kind": "file_size",
+  "source": {"include": ["src/**/*.ts"]},
+  "max_lines": 500,
+  "applications": [
+    {"scope": {"component": "a"}, "max_lines": 450},
+    {"scope": {"module": "app.src.a.a_x2e_ts"}, "max_lines": 400}
+  ],
+  "effect": "warn",
+  "rationale": "Keep the application entry point small.",
+  "provenance": ["README.md"],
+  "decided_by": "architect"
+}
+```
+
+Omit applications to use the global ceiling alone. Local limits must be
+positive, unique by scope and lower than the global limit. The reader rejects
+unknown components. Eval holds a module limit above the component limit.
+The component ceiling still applies. Order has no effect.
+
+## Evidence and decision
+
+Collection measures the original file selection. Model supplies the measured
+modules and their owners. Eval joins by file and keeps the lowest applicable
+ceiling. A selected file with no module evidence holds a scoped rule. A
+component limit also needs an unambiguous owner. A missing target or ambiguous
+module holds the check. Keep proven excesses alongside incomplete coverage.
+A global rule alone can cover files outside the module graph.
+
+The default effect is enforce. With full coverage the example in enforce
+mode passes at 399 and 400 physical lines and fails at 401. Measure publishes
+all readings. Warn publishes excesses. Both publish coverage separately from
+binding checks. A run with only observations cannot prove conformity.
+
+Report publishes the observed lines, effective maximum and scope. CLI, MCP
+and Studio consume these fields. No client chooses a threshold. See
+`tests/test_scoped_file_limits.py` for the real TypeScript fixture.
+
+## Limits
+
+This proposal covers physical lines only. It adds no automatic thresholds,
+new language resolver, rule suppression or baseline. Further metrics need
+their own counting unit and coverage proof before reuse of the scope policy.

@@ -19,8 +19,12 @@ use crate::violation::{Check, ConstructViolation, Violation};
 pub struct EngineeringObservation<'m> {
     /// The identity of the automatic check.
     pub id: &'m str,
+    /// Explicit nonbinding effect for user-declared observations.
+    pub effect: Option<archkeel_contract::RuleEffect>,
     /// The original Model observations, including sites covered by a declared exception.
     pub sites: Vec<&'m ConstructSite>,
+    /// Non-binding file readings or warning sites selected by Eval.
+    pub files: Vec<crate::FileReading>,
     /// Every reason the inventory can be incomplete.
     pub holds: Vec<Reason>,
 }
@@ -38,10 +42,10 @@ pub(crate) fn observations<'m>(
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
 ) -> Vec<EngineeringObservation<'m>> {
+    let mut groups = crate::file_size::observations(model, scope, tree_hold);
     if !crate::selection::structural(model.contract()) {
-        return Vec::new();
+        return groups;
     }
-    let mut groups = Vec::new();
     for rule in model.default_rules() {
         let Rule::ForbiddenConstruct(spec) = rule else {
             continue;
@@ -70,6 +74,8 @@ pub(crate) fn observations<'m>(
         }
         groups.push(EngineeringObservation {
             id: spec.head().id().as_text(),
+            effect: None,
+            files: Vec::new(),
             sites,
             holds,
         });

@@ -209,7 +209,19 @@
         },
         {
           "type": "FileSize",
-          "members": ["head", "max_lines"]
+          "members": ["head", "max_lines", "applications", "effect"]
+        },
+        {
+          "type": "LineLimit",
+          "members": ["scope", "max_lines"]
+        },
+        {
+          "type": "RuleEffect",
+          "members": ["Warn", "Measure"]
+        },
+        {
+          "type": "LimitScope",
+          "members": ["Component", "Module"]
         },
         {
           "type": "ForbiddenConstruct",
@@ -991,6 +1003,8 @@
       "name": "FileSize",
       "binding": "native.archkeel_contract:FileSize",
       "methods": [
+        {"name": "applications"},
+        {"name": "effect"},
         {
           "name": "head"
         },
@@ -1001,6 +1015,24 @@
           "name": "source"
         }
       ]
+    },
+    {
+      "kind": "opaque",
+      "name": "LineLimit",
+      "binding": "native.archkeel_contract:LineLimit",
+      "methods": [{"name": "scope"}, {"name": "max_lines"}]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RuleEffect",
+      "binding": "native.archkeel_contract:RuleEffect",
+      "values": ["Enforce", "Warn", "Measure"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "LimitScope",
+      "binding": "native.archkeel_contract:LimitScope",
+      "values": ["Component", "Module"]
     },
     {
       "kind": "opaque",
@@ -1638,6 +1670,9 @@
         }
       ],
       "methods": [
+        {
+          "name": "binding"
+        },
         {
           "name": "kind_of"
         },

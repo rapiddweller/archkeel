@@ -784,6 +784,18 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0
+        },
+        "applications": {
+          "description": "Tighten the base ceiling for selected owners or modules.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LineLimit"
+          },
+          "minItems": 1
+        },
+        "effect": {
+          "description": "Omission preserves the original binding rule.",
+          "$ref": "#/$defs/RuleEffect"
         }
       },
       "required": [
@@ -816,6 +828,77 @@
       },
       "required": [
         "include"
+      ]
+    },
+    "LineLimit": {
+      "description": "A local ceiling inside the rule's original file selection.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "description": "The exact target of the application.",
+          "$ref": "#/$defs/LimitScope"
+        },
+        "max_lines": {
+          "description": "Local maximum, inclusive.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "scope",
+        "max_lines"
+      ]
+    },
+    "LimitScope": {
+      "description": "An exact identity from the component contract or the measured module graph.",
+      "oneOf": [
+        {
+          "description": "Stable contract component ID.",
+          "type": "object",
+          "properties": {
+            "component": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "component"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Qualified module identity.",
+          "type": "object",
+          "properties": {
+            "module": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "module"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RuleEffect": {
+      "description": "How an explicitly configured check contributes to verification.",
+      "oneOf": [
+        {
+          "description": "Publish every measurement without a decision.",
+          "type": "string",
+          "const": "measure"
+        },
+        {
+          "description": "Publish excesses as observations.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "Bind the rule to the run verdict.",
+          "type": "string",
+          "const": "enforce"
+        }
       ]
     },
     "ForbiddenDependency": {

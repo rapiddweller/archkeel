@@ -150,7 +150,10 @@ pub(crate) fn rules(model: &Model) -> impl Iterator<Item = &Rule> {
                 |r| matches!(r, Rule::ForbiddenConstruct(spec) if covers(model, spec, default)),
             )
     });
-    written.iter().chain(remaining)
+    written
+        .iter()
+        .filter(|rule| rule.binding())
+        .chain(remaining)
 }
 
 struct Work(usize);

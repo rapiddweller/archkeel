@@ -12,6 +12,14 @@ function nonNegInt(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+export function validFileLimit(row: Record<string, unknown>): boolean {
+  if (row.max_lines === undefined && row.limit_scope === undefined) {
+    return row.line_count === undefined || nonNegInt(row.line_count);
+  }
+  return nonNegInt(row.line_count) && nonNegInt(row.max_lines) && row.max_lines > 0 &&
+    typeof row.limit_scope === "string";
+}
+
 function rows(value: unknown, check: (row: Record<string, unknown>) => boolean): boolean {
   return Array.isArray(value) && value.every(row => isRecord(row) && check(row));
 }
@@ -97,7 +105,7 @@ function isVerification(value: unknown): value is Verification {
     rows(value.findings, row => typeof row.rule === "string" && row.status === "FAIL" &&
       nullableText(row.id) && nullableText(row.source_component) && nullableText(row.target_component) && nullableText(row.source_element) &&
       nullableText(row.target_element) && nullableText(row.source_module_element) &&
-      typeof row.source === "string" && nullableText(row.target) && typeof row.cause === "string" &&
+      typeof row.source === "string" && nullableText(row.target) && typeof row.cause === "string" && validFileLimit(row) &&
       (row.path === undefined || rows(row.path, step => typeof step.from === "string" && typeof step.to === "string" &&
         (step.possible === undefined || typeof step.possible === "boolean") &&
         (step.imports === undefined || nonNegInt(step.imports)) && (step.locations === undefined || locatedRow(step)))) &&

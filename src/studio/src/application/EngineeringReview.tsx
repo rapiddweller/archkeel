@@ -1,3 +1,4 @@
+import { fileLimitLabel } from "../model/verification-model.js";
 import { CopyMcp, sourceAction } from "./CopyMcp.js";
 import { Source } from "../inspector/index.js";
 import { Hotspots } from "./Hotspots.js";
@@ -150,7 +151,8 @@ function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: s
         {row.gap && <> · gap <code>{row.gap}</code></>}
         {row.path && <> · <code>{row.path}{row.line && `:${row.line}`}</code></>}
         {row.complete !== undefined && <> · <strong>{row.complete ? "Measurement complete" : "Measurement incomplete"}</strong></>}
-        {row.source && <> · <code>{row.source}</code></>}
+        {row.effect && <> · {row.effect}</>}
+        {row.source && <> · <code>{row.source}</code>{fileLimitLabel(row)}</>}
         {row.gap_ids?.length ? <p>Related gaps: {row.gap_ids.join(", ")}</p> : null}
         {(row.fact_ids?.length || row.evidence?.length) ? <details>
           <summary>Evidence IDs</summary>
@@ -159,7 +161,7 @@ function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: s
         </details> : null}
         {row.reason && <p>{row.reason}</p>}
         {row.kind === "hold" && row.gap && <p>{row.gap_reason ?? "Gap details unavailable in this snapshot."}</p>}
-        {row.kind === "engineering observation" && !row.locations?.length && <p>No source location is published.</p>}
+        {row.kind === "engineering observation" && !row.max_lines && !row.locations?.length && <p>No source location is published.</p>}
         {row.locations?.map((site, index) => <Source key={index} pageAction={sourceAction}
           snapshot={snapshot} reference={row.source_references?.[index]} path={site.path} line={site.line}
           label={`${site.path}:${site.line}`} />)}

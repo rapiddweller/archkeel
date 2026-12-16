@@ -90,6 +90,11 @@ pub fn rule_components(rule: &Rule) -> Option<&[ComponentLabel]> {
 }
 
 impl Rule {
+    /// Whether this declaration participates in verification.
+    pub fn binding(&self) -> bool {
+        !matches!(self, Rule::FileSize(spec) if !spec.binding())
+    }
+
     /// The five fixed construct checks for a namespace of a profile with construct defaults.
     pub fn construct_defaults(source: &str, profile: &str) -> Vec<Self> {
         use crate::fixed_runtime_load::PYTHON_POLICY;

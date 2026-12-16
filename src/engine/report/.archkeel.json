@@ -292,6 +292,7 @@
         "PresenceKind",
         "PublicItemKind",
         "Relationship",
+        "RuleEffect",
         "Rule",
         "RuleKind",
         "SelectorRole",
@@ -353,7 +354,7 @@
         },
         {
           "type": "EngineeringObservation",
-          "members": ["complete", "holds", "id", "sites"]
+          "members": ["complete", "holds", "id", "sites", "files", "effect"]
         },
         {
           "type": "RequiresCause",

@@ -100,7 +100,7 @@ fn row(violation: &Violation) -> Value {
             &[],
             ["source", "file_size"],
             &[&found.path],
-            json!({"path": found.path, "line_count": found.lines}),
+            json!({"path": found.path, "line_count": found.lines, "max_lines": found.max_lines, "limit_scope": found.limit_scope}),
         ),
         Violation::Unassigned {
             id,

@@ -27,7 +27,7 @@ impl From<Vec<Violation>> for Check {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Violation {
     /// `file_size`: a selected file over the limit.
-    FileSize(Box<OversizedFile>),
+    FileSize(Box<crate::file_size::FileReading>),
     /// `signature_conformity`: a declared signature that differs from the measured signature text.
     SignatureMismatch(Box<crate::signature_annotation::MismatchedSignature>),
     /// `complete_assignment`: a module below `source` with zero or many owners.
@@ -181,19 +181,6 @@ pub struct UnusedItem {
     pub fact_id: String,
     /// The evidence rows of its definition.
     pub evidence: Vec<String>,
-}
-
-/// A file whose physical line count exceeds the rule limit.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OversizedFile {
-    /// The stable id of this violation.
-    pub id: String,
-    /// The rule that the file breaks.
-    pub rule: String,
-    /// The repository-relative path.
-    pub path: String,
-    /// The observed count.
-    pub lines: u64,
 }
 
 /// A name that a re-export publishes outside its package, unlisted in `public` (AD-608).

@@ -187,10 +187,7 @@ impl Serialize for RuleDocument<'_> {
                     map.serialize_entry("components", components)?;
                 }
             }
-            Rule::FileSize(rule) => {
-                map.serialize_entry("source", &FileSource(&rule.source))?;
-                map.serialize_entry("max_lines", &rule.max_lines)?;
-            }
+            Rule::FileSize(rule) => file_size(&mut map, rule)?,
             Rule::UnusedPublic(rule) => {
                 map.serialize_entry("source", &rule.source)?;
                 if !rule.item_kinds.is_empty() {
@@ -229,6 +226,18 @@ impl Serialize for RuleDocument<'_> {
         }
         map.end()
     }
+}
+
+fn file_size<M: SerializeMap>(map: &mut M, rule: &crate::FileSize) -> Result<(), M::Error> {
+    map.serialize_entry("source", &FileSource(&rule.source))?;
+    map.serialize_entry("max_lines", &rule.max_lines)?;
+    if !rule.applications.is_empty() {
+        map.serialize_entry("applications", &rule.applications)?;
+    }
+    if let Some(effect) = rule.effect {
+        map.serialize_entry("effect", &effect)?;
+    }
+    Ok(())
 }
 
 fn forbidden_dependency<M: SerializeMap>(

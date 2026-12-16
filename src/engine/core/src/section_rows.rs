@@ -82,6 +82,10 @@ enum Body {
 struct FileSize {
     path: String,
     line_count: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_lines: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit_scope: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

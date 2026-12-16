@@ -152,8 +152,17 @@ pub(crate) fn rule_allowances(
     rows: &archkeel_eval::RunRows<'_>,
 ) -> BTreeMap<String, Reason> {
     let mut found = Found::default();
-    for (position, (rule, outcome)) in contract.rules().iter().zip(rows.rules()).enumerate() {
-        let id = archkeel_contract::head_of(rule).id().as_text();
+    let positions: BTreeMap<_, _> = contract
+        .rules()
+        .iter()
+        .enumerate()
+        .map(|(index, rule)| (archkeel_contract::head_of(rule).id().as_text(), index))
+        .collect();
+    for outcome in rows.rules() {
+        let id = outcome.rule();
+        let Some(position) = positions.get(id) else {
+            continue;
+        };
         for (field, index, entry) in outcome.unused_allowances() {
             found.defect(
                 place,

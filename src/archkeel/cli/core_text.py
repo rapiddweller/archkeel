@@ -20,7 +20,7 @@ from .core_frame_gaps import PROBLEM_KINDS
 from .core_json import Gap, as_object
 from .core_verdict_view import LABELS, Style, render_rules
 from .core_verdict_view import render as render_verdict
-from .core_words import contract_fix, kind_label, plain, readable
+from .core_words import contract_fix, file_limit, kind_label, plain, readable
 
 
 def _contract_files(document: Mapping[str, object]) -> list[str]:
@@ -104,14 +104,15 @@ def _engineering(frame: CoreFrame, show_all: bool) -> list[str]:
     lines = ["Engineering observations (outside the verdict):"]
     for key, raw in groups.items():
         group = as_object(raw, key)
-        lines.append(f"  {key} · complete: {group['complete']}")
+        effect = f" · {group['effect']}" if "effect" in group else ""
+        lines.append(f"  {key}{effect} · complete: {group['complete']}")
         holds = group["holds"]
         if isinstance(holds, list):
             lines.extend(f"    {as_object(h, key)['reason']}" for h in holds)
         for site in read_details({key: group["sites"]})[key]:
             places = [frame.locations[e] for e in site.evidence if e in frame.locations]
             where = ", ".join(f"{p.path}:{p.line}" for p in places)
-            lines.append(f"    {site.source} {where}")
+            lines.append(f"    {site.source} {file_limit(site.published or {}) or where}")
             if not show_all:
                 lines.append("    Use --all for all sites.")
                 break

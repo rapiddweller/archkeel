@@ -66,6 +66,8 @@
       "NodeDocumentGraphSchemaVersion",
       "NodeDocumentItemId",
       "NodeDocumentLifetime",
+      "NodeDocumentLimitScope",
+      "NodeDocumentLineLimit",
       "NodeDocumentModifierKind",
       "NodeDocumentModuleObjectGrant",
       "NodeDocumentOperationWitness",
@@ -80,6 +82,7 @@
       "NodeDocumentResolutionKind",
       "NodeDocumentReviewScope",
       "NodeDocumentReviewedSite",
+      "NodeDocumentRuleEffect",
       "NodeDocumentScanScope",
       "NodeDocumentSelector",
       "NodeDocumentSelectorMatch",
@@ -2961,6 +2964,18 @@
                     "format": "uint64",
                     "minimum": 1
                   },
+                  "applications": {
+                    "description": "Tighten the base ceiling for selected owners or modules.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/NodeDocumentLineLimit"
+                    },
+                    "minItems": 1
+                  },
+                  "effect": {
+                    "description": "Omission preserves the original binding rule.",
+                    "$ref": "#/$defs/NodeDocumentRuleEffect"
+                  },
                   "kind": {
                     "type": "string",
                     "const": "file_size"
@@ -3812,6 +3827,78 @@
           "description": "Verify static component boundaries. Explicit signature and construct rules remain binding.",
           "type": "string",
           "const": "static_structure"
+        }
+      ]
+    },
+    "NodeDocumentLineLimit": {
+      "description": "A local ceiling inside the rule's original file selection.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "description": "The exact target of the application.",
+          "$ref": "#/$defs/NodeDocumentLimitScope"
+        },
+        "max_lines": {
+          "description": "Local maximum, inclusive.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "scope",
+        "max_lines"
+      ],
+      "additionalProperties": false
+    },
+    "NodeDocumentLimitScope": {
+      "description": "An exact identity from the component contract or the measured module graph.",
+      "oneOf": [
+        {
+          "description": "Stable contract component ID.",
+          "type": "object",
+          "properties": {
+            "component": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "component"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Qualified module identity.",
+          "type": "object",
+          "properties": {
+            "module": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "module"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NodeDocumentRuleEffect": {
+      "description": "How an explicitly configured check contributes to verification.",
+      "oneOf": [
+        {
+          "description": "Publish every measurement without a decision.",
+          "type": "string",
+          "const": "measure"
+        },
+        {
+          "description": "Publish excesses as observations.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "Bind the rule to the run verdict.",
+          "type": "string",
+          "const": "enforce"
         }
       ]
     }

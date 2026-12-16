@@ -36,7 +36,11 @@ pub(crate) struct ViolationDetail {
     evidence: Vec<String>,
     /// The physical line count of a file size violation.
     #[serde(skip_serializing_if = "Option::is_none")]
-    line_count: Option<u64>,
+    pub(super) line_count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) max_lines: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) limit_scope: Option<String>,
     /// True for a possible dependency supplied by a declaration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     possible: bool,
@@ -367,18 +371,19 @@ impl ViolationDetail {
         }
     }
 
+    pub(crate) fn file_reading(row: &archkeel_eval::FileReading) -> Self {
+        Self {
+            id: Some(row.id.clone()),
+            line_count: Some(row.lines),
+            max_lines: Some(row.max_lines),
+            limit_scope: Some(row.limit_scope.clone()),
+            ..Self::observed_fact(vec![], row.path.clone(), None, row.cause, &[])
+        }
+    }
+
     pub(crate) fn of(violation: &Violation, model: Option<&Model>) -> Self {
         let mut row = match violation {
-            Violation::FileSize(row) => Self {
-                line_count: Some(row.lines),
-                ..Self::observed_fact(
-                    vec![],
-                    row.path.clone(),
-                    None,
-                    "file exceeds its line limit",
-                    &[],
-                )
-            },
+            Violation::FileSize(row) => Self::file_reading(row),
             Violation::SignatureMismatch(row) => Self::signature(row, model),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),

@@ -2,9 +2,11 @@ import { type AtlasMetric, isAtlasMetric, isCount, isRecord, isStringList } from
 import { isLineNumber } from "./studio-api-source.js";
 import { isReviewLocation } from "./studio-api-review.js";
 import type { ReviewLocation } from "../model/review-model.js";
-import { verdictWords, type VerdictWord } from "../model/verification-model.js";
+import { validFileLimit } from "./studio-api-verification.js";
+import { type FileLimit, verdictWords, type VerdictWord } from "../model/verification-model.js";
 
-type ContractLink = {
+type ContractLink = FileLimit & {
+  effect?: "measure" | "warn";
   premise_kind?: string | null; subject?: string; window_rule?: string;
   kind: string; rule?: string | null; declaration?: string | null; component?: string | null;
   premise?: string | null; reason?: string | null; status?: string; window?: string;
@@ -34,7 +36,8 @@ function isContractLink(row: unknown): row is ContractLink {
       (row.id === undefined || typeof row.id === "string") &&
       (row.rule === undefined || typeof row.rule === "string");
   }
-  return isRecord(row) && typeof row.kind === "string" &&
+  return isRecord(row) && typeof row.kind === "string" && validFileLimit(row) &&
+    (row.effect === undefined || row.effect === "measure" || row.effect === "warn") &&
     (row.gap_reason === undefined || typeof row.gap_reason === "string") &&
     (row.locations === undefined || (Array.isArray(row.locations) && row.locations.every(isReviewLocation))) &&
     (row.source_references === undefined || (Array.isArray(row.source_references) && Array.isArray(row.locations) &&

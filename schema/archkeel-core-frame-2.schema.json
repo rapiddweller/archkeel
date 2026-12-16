@@ -401,6 +401,16 @@
     "Engineering": {
       "type": "object",
       "properties": {
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleEffect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "complete": {
           "type": "boolean"
         },
@@ -423,6 +433,26 @@
         "sites"
       ],
       "additionalProperties": false
+    },
+    "RuleEffect": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "measure",
+          "description": "Publish every measurement without a decision."
+        },
+        {
+          "type": "string",
+          "const": "warn",
+          "description": "Publish excesses as observations."
+        },
+        {
+          "type": "string",
+          "const": "enforce",
+          "description": "Bind the rule to the run verdict."
+        }
+      ],
+      "description": "How an explicitly configured check contributes to verification."
     },
     "RuleHold": {
       "type": "object",
@@ -578,6 +608,20 @@
           "format": "uint64",
           "minimum": 0,
           "description": "The physical line count of a file size violation."
+        },
+        "max_lines": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limit_scope": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "possible": {
           "type": "boolean",
@@ -8216,6 +8260,20 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0
+        },
+        "max_lines": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limit_scope": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -18177,6 +18235,28 @@
     "Finding": {
       "type": "object",
       "properties": {
+        "line_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "max_lines": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "limit_scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "type": [
             "string",

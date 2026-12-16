@@ -27,7 +27,7 @@ mod dependency;
 mod document;
 mod error;
 mod file_size;
-pub use file_size::{FileSize, FileSource};
+pub use file_size::{FileSize, FileSource, LimitScope, LineLimit, RuleEffect};
 pub mod fixed_runtime_load;
 mod graph;
 mod graph_check;
@@ -73,6 +73,8 @@ mod node_uml;
 #[cfg(test)]
 mod node_uml_tests;
 mod node_write;
+#[cfg(test)]
+mod scoped_limit_tests;
 mod writer;
 pub use writer::{edit_contract, tree_revision, ContractStore, Receipt, WriteError, WriteFailure};
 mod paths;

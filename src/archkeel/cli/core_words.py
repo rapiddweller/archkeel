@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -341,3 +342,10 @@ def plain(text: str, typed_root: Path | None = None, resolved_root: Path | None 
     if typed_root is not None and resolved_root is not None:
         text = text.replace(str(resolved_root), str(typed_root))
     return text
+
+
+def file_limit(row: Mapping[str, object]) -> str:
+    """Show the ceiling and its origin exactly as published by Core."""
+    if "max_lines" not in row:
+        return ""
+    return f"{row['line_count']} lines · limit {row['max_lines']} ({row['limit_scope']})"

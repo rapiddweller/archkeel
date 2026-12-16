@@ -137,6 +137,8 @@ impl AccessConformanceRow {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct Engineering {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effect: Option<archkeel_contract::RuleEffect>,
     complete: bool,
     holds: Vec<RuleHold>,
     pub(crate) sites: Vec<ViolationDetail>,
@@ -160,6 +162,7 @@ impl Engineering {
 
     fn of(group: &archkeel_eval::EngineeringObservation<'_>) -> Self {
         Self {
+            effect: group.effect,
             complete: group.complete(),
             holds: group.holds.iter().map(RuleHold::of).collect(),
             sites: group
@@ -174,6 +177,7 @@ impl Engineering {
                         &site.evidence,
                     )
                 })
+                .chain(group.files.iter().map(ViolationDetail::file_reading))
                 .collect(),
         }
     }

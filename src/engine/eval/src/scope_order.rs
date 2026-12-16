@@ -121,7 +121,7 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
     let scope = Scope::of(model);
     let precomputed = match rule {
         Rule::FileSize(r) => AssessedHolds {
-            assessed: Some(crate::file_size::check(r, model.file_size(id)).holds),
+            assessed: Some(crate::file_size::assess(r, model.file_size(id), Some(model)).holds),
             written: None,
         },
         Rule::ForbiddenConstruct(r) => AssessedHolds {

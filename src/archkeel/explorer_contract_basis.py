@@ -36,6 +36,8 @@ def _engineering_links(
             continue
         inventory = record_object(raw)
         basis = {"rule": key, "complete": inventory["complete"]}
+        if "effect" in inventory:
+            basis["effect"] = inventory["effect"]
         yield {"kind": "engineering coverage", **basis}
         for hold in _records(inventory["holds"]):
             for gap in _hold_gaps(hold):
@@ -51,6 +53,8 @@ def _engineering_links(
                 (locations[e] for e in strings(observation, "evidence") if e in locations), {}
             )
             path = text_arg(record_object(first), "path", "")
+            if "max_lines" in observation:
+                path = text_arg(observation, "source", "")
             yield {
                 **basis,
                 **observation,

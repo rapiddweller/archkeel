@@ -269,7 +269,12 @@ pub fn decide_run<'m>(
     let (scope, holds, holds_complete) = run_scope(model, test_scope, &rows);
     let complete = matches!(scope, RunScope::Complete);
     let no_rules = (model.is_ok_and(|model| {
-        model.contract().rules().is_empty() && !model.contract().needs_conformity()
+        !model
+            .contract()
+            .rules()
+            .iter()
+            .any(archkeel_contract::Rule::binding)
+            && !model.contract().needs_conformity()
     }) && !contract_gap
         && !rows.has_uml()
         && named_checks.is_empty())

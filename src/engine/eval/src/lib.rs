@@ -138,6 +138,7 @@ pub use builtin::{Inventory, RuntimeLoad};
 pub use cited::Cited;
 pub use constructs::EngineeringObservation;
 pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
+pub use file_size::FileReading;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
 pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
@@ -153,8 +154,8 @@ pub use uml_assessment::UmlDiff;
 #[cfg(test)]
 pub(crate) use verdict::{Decision, Verdict};
 pub use violation::{
-    ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, OversizedFile, Published,
-    UnusedItem, Violation,
+    ConstructViolation, CycleStep, Cyclic, EvidenceOrigin, Layered, Published, UnusedItem,
+    Violation,
 };
 pub use window_approval::{
     ApprovalRejection, ClassDelta, ClassDraft, RejectedApproval, WindowApprovals,
@@ -242,7 +243,11 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         Ok((model, scope)) => Ok(constructs::observations(
             model, scope, tree_hold, test_scope,
         )),
-        Err((why, Some((root, _)))) if selection::structural(root) => Err((*why).clone()),
+        Err((why, Some((root, _))))
+            if selection::structural(root) || root.rules().iter().any(|rule| !rule.binding()) =>
+        {
+            Err((*why).clone())
+        }
         Err(_) => Ok(Vec::new()),
     };
     let scoped = derived.as_ref().map_err(|(reason, _)| *reason);
@@ -258,10 +263,12 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         Err((reason, Some((contract, sizes)))) => contract
             .rules()
             .iter()
+            .filter(|rule| rule.binding())
             .map(|rule| {
                 let found = match rule {
                     Rule::FileSize(spec) => {
-                        file_size::check(spec, sizes.get(spec.head().id().as_text()))
+                        file_size::assess(spec, sizes.get(spec.head().id().as_text()), None)
+                            .into_check()
                     }
                     _ => violation::Check::default(),
                 };
@@ -309,7 +316,7 @@ fn outcome(
     let mut access_decisions = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => {
-            let check = file_size::check(rule, model.file_size(id));
+            let check = file_size::assess(rule, model.file_size(id), Some(model)).into_check();
             assessed_holds = Some(check.holds);
             check.violations.into()
         }

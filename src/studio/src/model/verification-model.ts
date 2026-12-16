@@ -14,8 +14,18 @@ export interface Located {
   end_line: number | null;
 }
 
+export interface FileLimit {
+  line_count?: number;
+  max_lines?: number;
+  limit_scope?: string;
+}
+
+export function fileLimitLabel(row: FileLimit): string {
+  return row.max_lines === undefined ? "" : ` · ${row.line_count} lines · limit ${row.max_lines} (${row.limit_scope})`;
+}
+
 // A proven violation.
-export interface VerificationFinding {
+export interface VerificationFinding extends FileLimit {
   id: string | null;
   rule: string;
   status: "FAIL";

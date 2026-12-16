@@ -186,7 +186,7 @@ pub(crate) fn rule_fields(
 ) -> (&'static [&'static str], &'static [&'static str]) {
     use crate::model::RuleKind as K;
     match kind {
-        K::FileSize => (&["source", "max_lines"], &[]),
+        K::FileSize => (&["source", "max_lines"], &["applications", "effect"]),
         K::ForbiddenDependency => (
             &["source", "target", "include_type_checking"],
             &[
