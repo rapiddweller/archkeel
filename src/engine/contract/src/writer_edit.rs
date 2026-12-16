@@ -2,9 +2,9 @@
 //! changes the node document of its component. The typed reader checks the result afterwards.
 
 use super::types::WriteError;
-use crate::node6::Use;
+use crate::grammar::node::Use;
+use crate::model::{DecidedBy, ItemId};
 use crate::window_patterns::{ReviewScope, WindowClass, WindowKind, WindowPattern};
-use crate::{DecidedBy, ItemId};
 use serde::Deserialize;
 use serde_json::{json, Value};
 

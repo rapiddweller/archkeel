@@ -5,10 +5,10 @@
 //! The whole parsed contract.
 
 use crate::effect::{construct_effect, ContractMode, RuleEffect};
+use crate::grammar::declarations::{DeclaredConstant, DeclaredTypeSpec};
+use crate::grammar::signatures::DeclaredSignature;
 use crate::model::{Component, ContractDigest};
 use crate::model_declarations::Declarations;
-use crate::node6_declarations::{DeclaredConstant, DeclaredTypeSpec};
-use crate::node6_signatures::DeclaredSignature;
 use crate::premises::PremiseName;
 use crate::rule::{is_binding, Rule};
 

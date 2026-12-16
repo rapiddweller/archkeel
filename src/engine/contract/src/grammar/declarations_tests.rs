@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 
 use serde_json::json;
 
-use crate::model::Lifecycle;
-use crate::node6_declarations::{
+use crate::grammar::declarations::{
     DeclaredConstant, DeclaredField, DeclaredTypeKind, DeclaredTypeSpec, DeclaredVariant, MemberUse,
 };
-use crate::node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
+use crate::grammar::signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
+use crate::model::Lifecycle;
 use crate::testing::{node, tree};
 
 fn requirement_of<'a>(

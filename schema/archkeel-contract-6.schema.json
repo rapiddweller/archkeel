@@ -27,7 +27,7 @@
     "SM11 a declared type name is not a builtin name (bool integer number text bytes unit)."
   ],
   "x-generated": {
-    "from": "src/engine/contract/src/node6_schema.rs",
+    "from": "src/engine/contract/src/grammar/schema.rs",
     "tool": "schemars =1.2.3",
     "defs": [
       "ChildScan",

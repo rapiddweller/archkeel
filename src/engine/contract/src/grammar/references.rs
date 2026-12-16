@@ -9,9 +9,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::node6::{DataType, EnumValue, Operation, TypeExpr, Use};
-use crate::node6_names::is_builtin;
-use crate::node6_parts::Parts;
+use crate::grammar::names::is_builtin;
+use crate::grammar::node::{DataType, EnumValue, Operation, TypeExpr, Use};
+use crate::grammar::parts::Parts;
 
 pub(crate) struct DeclaredType<'a> {
     data: &'a DataType,

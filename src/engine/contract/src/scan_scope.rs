@@ -21,7 +21,7 @@ record!(
 
 #[cfg(test)]
 mod tests {
-    use crate::node6_parse::parse_node6;
+    use crate::grammar::parse::parse_node6;
     use crate::NODE6_SCHEMA;
 
     fn node(scan: &str) -> String {

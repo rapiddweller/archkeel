@@ -30,6 +30,7 @@ mod error;
 mod limit;
 pub use limit::{FileSource, Limit, LimitScope, LocalLimit, Metric, Unit};
 pub mod fixed_runtime_load;
+mod grammar;
 mod graph;
 mod graph_check;
 mod graph_link;
@@ -40,34 +41,13 @@ mod model_declarations;
 mod model_uml;
 mod names;
 mod node;
-mod node6;
-mod node6_declarations;
-mod node6_grants;
-mod node6_names;
-mod node6_parse;
-mod node6_parts;
-mod node6_projection;
-mod node6_references;
-mod node6_rules;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "S3 calls the schema when Core reports the grammar"
-    )
-)]
-mod node6_schema;
-mod node6_semantic;
-mod node6_signatures;
-pub use node6_declarations::{
+pub use grammar::declarations::{
     DeclaredConstant, DeclaredField, DeclaredTypeKind, DeclaredTypeSpec, DeclaredVariant, MemberUse,
 };
-pub use node6_parse::NODE6_SCHEMA;
-pub use node6_projection::SIGNATURE_CAPABILITY;
-pub use node6_semantic::Hold;
-pub use node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
-#[cfg(test)]
-mod node6_tests;
+pub use grammar::parse::NODE6_SCHEMA;
+pub use grammar::projection::SIGNATURE_CAPABILITY;
+pub use grammar::semantic::Hold;
+pub use grammar::signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
 mod node_parse;
 mod node_schema;
 mod node_uml;

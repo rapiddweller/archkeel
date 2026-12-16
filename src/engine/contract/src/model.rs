@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 pub(crate) use crate::macros::{wrap_all, Wrap};
 use crate::node::FieldPresence;
-use crate::{MemberUse, RuleEffect, ScanScope};
+use crate::{effect::RuleEffect, grammar::declarations::MemberUse, scan_scope::ScanScope};
 
 text_type!(
     pub(crate),
@@ -54,7 +54,7 @@ closed_enum!(
     }
 );
 
-pub use crate::node6_declarations::Lifecycle;
+pub use crate::grammar::declarations::Lifecycle;
 
 record!(
     pub(crate),

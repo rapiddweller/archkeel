@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde_json::{json, Map, Value};
 
-use crate::{rule_forms, Contract, RuleKind};
+use crate::catalog::rule_forms;
+use crate::document::Contract;
+use crate::model::RuleKind;
 
 fn properties(value: &mut Value) -> Option<&mut Map<String, Value>> {
     value
@@ -94,7 +96,7 @@ fn rule_text(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
 fn rule_bounds(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
     rule_text(fields, kind)?;
     if !kind.measures() {
-        use crate::RuleEffect::{Enforce, Warn};
+        use crate::effect::RuleEffect::{Enforce, Warn};
         fields.insert("effect".into(), json!({"enum": [Warn, Enforce]}));
     }
     let constrained: &[(&str, u64)] = match kind {

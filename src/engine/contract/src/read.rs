@@ -281,7 +281,7 @@ pub(crate) fn rule_record<'a>(
                 .ok_or_else(|| invalid(format!("{label}.effect must be measure, warn or enforce")))
         })
         .transpose()?;
-    if effect == Some(crate::RuleEffect::Measure) && !kind.measures() {
+    if effect == Some(crate::effect::RuleEffect::Measure) && !kind.measures() {
         return Err(invalid(format!(
             "{label}.effect measure requires kind limit"
         )));

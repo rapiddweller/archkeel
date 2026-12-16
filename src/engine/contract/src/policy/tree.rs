@@ -76,7 +76,7 @@ impl InsideMount {
 
 /// A root contract and every inside contract that it mounts, checked as one value.
 // Written as a plain struct rather than `record!` so the scan reads `serde_json::Value` and
-// `crate::node6_*` paths directly without a macro-body gap.
+// grammar paths directly without a macro-body gap.
 #[derive(Clone, Debug, PartialEq, Eq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub struct ContractTree {
     /// The root contract.
@@ -99,16 +99,16 @@ pub struct ContractTree {
     pub(crate) documents: BTreeMap<String, serde_json::Value>,
     /// What a marker-6 contract declares and this build cannot check, so a verdict must not rest on it.
     #[serde(skip)]
-    pub(crate) holds: Vec<crate::node6_semantic::Hold>,
+    pub(crate) holds: Vec<crate::grammar::semantic::Hold>,
     /// The signatures that the marker-6 nodes declare (the interface to the conformity of Eval).
     #[serde(skip)]
-    pub(crate) signatures: Vec<crate::node6_signatures::DeclaredSignature>,
+    pub(crate) signatures: Vec<crate::grammar::signatures::DeclaredSignature>,
     /// The data types that the marker-6 nodes declare, projected for Eval.
     #[serde(skip)]
-    pub(crate) declared_types: Vec<crate::node6_declarations::DeclaredTypeSpec>,
+    pub(crate) declared_types: Vec<crate::grammar::declarations::DeclaredTypeSpec>,
     /// The constants that the marker-6 nodes declare, projected for Eval.
     #[serde(skip)]
-    pub(crate) declared_constants: Vec<crate::node6_declarations::DeclaredConstant>,
+    pub(crate) declared_constants: Vec<crate::grammar::declarations::DeclaredConstant>,
     /// The directories that the root `scan.exclude` takes out of the node walk, sorted.
     #[serde(skip)]
     pub(crate) excluded: Vec<String>,
@@ -151,19 +151,19 @@ impl ContractTree {
         &self.documents
     }
     /// What a marker-6 contract declares and this build cannot check, so a verdict must not rest on it.
-    pub fn holds(&self) -> &Vec<crate::node6_semantic::Hold> {
+    pub fn holds(&self) -> &Vec<crate::grammar::semantic::Hold> {
         &self.holds
     }
     /// The signatures that the marker-6 nodes declare (the interface to the conformity of Eval).
-    pub fn signatures(&self) -> &Vec<crate::node6_signatures::DeclaredSignature> {
+    pub fn signatures(&self) -> &Vec<crate::grammar::signatures::DeclaredSignature> {
         &self.signatures
     }
     /// The data types that the marker-6 nodes declare, projected for Eval.
-    pub fn declared_types(&self) -> &Vec<crate::node6_declarations::DeclaredTypeSpec> {
+    pub fn declared_types(&self) -> &Vec<crate::grammar::declarations::DeclaredTypeSpec> {
         &self.declared_types
     }
     /// The constants that the marker-6 nodes declare, projected for Eval.
-    pub fn declared_constants(&self) -> &Vec<crate::node6_declarations::DeclaredConstant> {
+    pub fn declared_constants(&self) -> &Vec<crate::grammar::declarations::DeclaredConstant> {
         &self.declared_constants
     }
     /// The directories that the root `scan.exclude` takes out of the node walk, sorted.

@@ -5,11 +5,11 @@
 //! The marker-6 grammar. The reader and the generated schema use these Rust types.
 
 use crate::effect::ContractMode;
-use crate::node6_names::{
+use crate::grammar::names::{
     present, ItemBinding, ModulePath, Name, OperationRef, RootPath, SafePath, Seq, Slug, Text,
     TypeName,
 };
-use crate::node6_rules::{Declarations, Rules};
+use crate::grammar::rules::{Declarations, Rules};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -232,7 +232,7 @@ pub(crate) enum DataType {
     },
     External {
         name: Name,
-        #[serde(deserialize_with = "crate::node6_names::external_reference")]
+        #[serde(deserialize_with = "crate::grammar::names::external_reference")]
         #[schemars(with = "ItemBinding")]
         reference: ItemBinding,
     },
@@ -462,7 +462,7 @@ macro_rules! node {
             pub(crate) layer: Option<Text>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Vec<Interface>")]
             pub(crate) provides: Option<Vec<Interface>>,
-            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::node6_names::present_types")] #[schemars(with = "Vec<DataType>")]
+            #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::grammar::names::present_types")] #[schemars(with = "Vec<DataType>")]
             pub(crate) types: Option<Vec<DataType>>,
             #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Vec<Constant>")]
             pub(crate) constants: Option<Vec<Constant>>,

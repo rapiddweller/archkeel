@@ -10,12 +10,12 @@ use crate::canonical::canonical_digest;
 use crate::contract::{check_rule_components, rule_declaration_ids};
 use crate::document::Contract;
 use crate::error::{invalid, ParseError, Parsed};
+use crate::grammar::parse::{parse_node6, Node6};
+use crate::grammar::projection::{grants, project, surface, NodeRead, Surface};
+use crate::grammar::semantic::{check, holds, parts, Entry};
 use crate::graph::check_declared_graph;
 use crate::model::{Component, ContractDigest, ItemId};
 use crate::node::NODE_FILE;
-use crate::node6_parse::{parse_node6, Node6};
-use crate::node6_projection::{grants, project, surface, NodeRead, Surface};
-use crate::node6_semantic::{check, holds, parts, Entry};
 use crate::policy::reference::safe;
 use crate::policy::scope::{provenance_paths, scope_key};
 use crate::policy::tree::{finish, ContractTree, InsideMount, MAX_DEPTH, MAX_DIRECTORY_FILES};
@@ -96,9 +96,9 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .map(|(file, node, _)| Entry { file, node })
         .collect();
     tree.holds = holds(&entries);
-    tree.signatures = crate::node6_projection::declared_signatures(&entries);
-    tree.declared_types = crate::node6_projection::declared_types(&entries);
-    tree.declared_constants = crate::node6_projection::declared_constants(&entries);
+    tree.signatures = crate::grammar::projection::declared_signatures(&entries);
+    tree.declared_types = crate::grammar::projection::declared_types(&entries);
+    tree.declared_constants = crate::grammar::projection::declared_constants(&entries);
     // The contract that Eval reads carries them, so the Model can relate them.
     tree.comparison.signatures.clone_from(&tree.signatures);
     tree.comparison

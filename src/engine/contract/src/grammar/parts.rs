@@ -4,9 +4,9 @@
 
 //! The common structural view of a parsed marker-6 root or child node.
 
-use crate::node6::{Constant, DataType, DecidedBy, Grant, Interface, Lifecycle};
-use crate::node6_names::{ModulePath, SafePath, Text};
-use crate::node6_parse::Node6;
+use crate::grammar::names::{ModulePath, SafePath, Text};
+use crate::grammar::node::{Constant, DataType, DecidedBy, Grant, Interface, Lifecycle};
+use crate::grammar::parse::Node6;
 
 /// One node of the tree and the file that holds it.
 pub(crate) struct Entry<'a> {

@@ -9,7 +9,7 @@ use super::*;
 fn write_the_contract_schema() {
     let path = std::env::var_os("ARCHKEEL_CONTRACT_SCHEMA_OUT").expect("output path");
     let mut published: Value = serde_json::from_str(FROZEN_FILE).expect("published schema");
-    let schema = node6_schema().expect("generated schema");
+    let schema = grammar_schema().expect("generated schema");
     published["$id"] = schema["$id"].clone();
     published["title"] = schema["title"].clone();
     published["description"] = schema["description"].clone();
@@ -208,7 +208,7 @@ fn ownership_respects_segments_and_can_narrow_an_implicit_directory() {
 /// Review of #2494 (P2): a marker-6 root that declares `uml` must serialize back, with its presence kept.
 #[test]
 fn a_root_with_uml_declarations_serializes_back_to_the_same_document() {
-    let text = include_str!("../../../../fixtures/target-uml/.archkeel.json");
+    let text = include_str!("../../../../../fixtures/target-uml/.archkeel.json");
     let node = parse_node6(text.as_bytes(), true).expect("the root reads");
     let written = serde_json::to_value(&node).expect("the root serializes");
     let read: Value = serde_json::from_str(text).expect("json");

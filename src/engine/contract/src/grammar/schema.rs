@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The schema of the marker-6 node, generated from the Rust grammar types of `node6.rs`. The rule and
+//! The schema of the marker-6 node, generated from the Rust grammar types of `node.rs`. The rule and
 //! declaration definitions are the ones that the contract crate already generates for its own node
 //! (`node_schema.rs`): they are taken as generated, not copied. The semantic rules cannot be stated
 //! in JSON Schema; their text travels in `x-semantic`.
@@ -10,8 +10,8 @@
 use schemars::generate::SchemaSettings;
 use serde_json::{json, Map, Value};
 
-use crate::node6::{ChildNode, RootNode};
-use crate::node6_parse::LayoutFile;
+use crate::grammar::node::{ChildNode, RootNode};
+use crate::grammar::parse::LayoutFile;
 use crate::node_schema::RuleGrammar;
 
 /// The semantic rules of the grammar (frozen text). Two numbers are retired and keep their place.
@@ -83,7 +83,7 @@ fn existing_property(existing: &Value, key: &str) -> Option<Value> {
 }
 
 /// The schema of the marker-6 grammar: entry points `RootNode`, `ChildNode` and `LayoutFile`.
-pub(crate) fn node6_schema() -> Option<Value> {
+pub(crate) fn grammar_schema() -> Option<Value> {
     let existing = root_schema::<RuleGrammar>()?;
     let mut defs = Map::new();
     let mut entries = Vec::new();
@@ -127,7 +127,7 @@ pub(crate) fn node6_schema() -> Option<Value> {
         "$id": "urn:archkeel:contract:contract-6.schema.json",
         "title": "ArchKeel 5.0 contract grammar input schema",
         "description": "Entry points are RootNode, ChildNode and LayoutFile. The file path selects the entry point. Semantic rules need checks beyond JSON Schema.",
-        "x-generated": {"from": "src/engine/contract/src/node6_schema.rs"},
+        "x-generated": {"from": "src/engine/contract/src/grammar/schema.rs"},
         "$ref": "#/$defs/ChildNode",
         "$defs": defs,
         "x-semantic": SEMANTIC

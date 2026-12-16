@@ -9,9 +9,9 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::error::ErrorKind;
-use crate::node6_parse::{parse_layout6, parse_node6, Node6};
-use crate::node6_projection::{Fate, FIELDS};
-use crate::node6_schema::node6_schema;
+use crate::grammar::parse::{parse_layout6, parse_node6, Node6};
+use crate::grammar::projection::{project, Fate, FIELDS};
+use crate::grammar::schema::grammar_schema;
 
 /// The sha256 of the canonical JSON of `$defs` and `x-semantic` of the frozen schema.
 const FROZEN_GRAMMAR_DIGEST: &str =
@@ -187,7 +187,7 @@ fn projected_components_keep_the_node_text_in_order() {
     for (mut document, is_root) in [(root(), true), (child(), false)] {
         let project = |node: &Value| {
             let parsed = parse_node6(node.to_string().as_bytes(), is_root).unwrap();
-            crate::node6_projection::project(&parsed).unwrap().component
+            project(&parsed).unwrap().component
         };
         let absent = project(&document);
         assert!(absent.forbidden_responsibilities().is_empty());
@@ -228,7 +228,7 @@ fn a_child_node_accepts_and_projects_valid_scan_and_refuses_invalid_scan() {
         "tsconfig": "child/tsconfig.json"
     });
     let parsed = read_child(&valid).expect("valid child scan is accepted");
-    let projected = crate::node6_projection::project(&parsed).expect("child scan projects");
+    let projected = project(&parsed).expect("child scan projects");
     let scope = projected
         .component
         .scan()
@@ -315,8 +315,8 @@ fn canonical(value: &Value) -> String {
 /// The frozen schema file of the review freeze `068c980f8` with the recorded updates in AD-3405
 /// (AD-3423/AD-3426 removals, AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and
 /// OD-4 `ChildScan` on `ChildNode`) and explicit ownership (AD-3927) and class reviews (AD-2695).
-const FROZEN_FILE: &str = include_str!("../../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "ab2ca33c0c090d901b31a28084d6352cf7df40e39a016ff8841d9abf0eba8dcf";
+const FROZEN_FILE: &str = include_str!("../../../../../schema/archkeel-contract-6.schema.json");
+const FROZEN_FILE_SHA256: &str = "248c7c1b4f7544249bf502a9bc2e99c05e0c37a7353e7b22df1c126298883dc1";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {
@@ -325,7 +325,7 @@ fn the_generated_schema_is_the_frozen_grammar() {
         FROZEN_FILE_SHA256
     );
     let frozen: Value = serde_json::from_str(FROZEN_FILE).expect("the frozen file is JSON");
-    let schema = node6_schema().expect("the schema is generated");
+    let schema = grammar_schema().expect("the schema is generated");
     let grammar = json!({"$defs": schema["$defs"], "x-semantic": schema["x-semantic"]});
     let digest = format!("{:x}", Sha256::digest(canonical(&grammar).as_bytes()));
     assert_eq!(digest, FROZEN_GRAMMAR_DIGEST);
@@ -471,13 +471,13 @@ fn unmapped(schema: &serde_json::Value, table: &[(&str, Fate)]) -> Vec<String> {
 
 #[test]
 fn every_field_of_the_types_is_projected_or_held() {
-    let schema = node6_schema().expect("the schema is generated");
+    let schema = grammar_schema().expect("the schema is generated");
     assert_eq!(unmapped(&schema, FIELDS), Vec::<String>::new());
 }
 
 #[test]
 fn mutation_a_field_without_an_entry_fails_the_control() {
-    let schema = node6_schema().expect("the schema is generated");
+    let schema = grammar_schema().expect("the schema is generated");
     let without: Vec<(&str, Fate)> = FIELDS
         .iter()
         .filter(|(name, _)| *name != "Operation.async")
@@ -504,5 +504,5 @@ fn mutation_a_field_without_an_entry_fails_the_control() {
     );
 }
 
-#[path = "node6_shape_tests.rs"]
+#[path = "shape_tests.rs"]
 mod shape_tests;

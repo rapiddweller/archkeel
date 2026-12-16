@@ -5,7 +5,7 @@
 //! The declared data types, constants, and grant member-use entries of a marker-6 tree, projected
 //! as typed data for Eval. The Contract owns what is declared; Eval decides conformity.
 
-use crate::node6_signatures::DeclaredType;
+use crate::grammar::signatures::DeclaredType;
 
 closed_enum!(
     /// A planned component or declaration owns no module yet.
@@ -86,7 +86,7 @@ pub struct DeclaredTypeSpec {
 impl DeclaredTypeSpec {
     /// Match the declaration path of an active method in a contract hold.
     pub fn declares_method(&self, item: &str) -> bool {
-        let owner = crate::node6_signatures::Owner::Type(&self.name);
+        let owner = crate::grammar::signatures::Owner::Type(&self.name);
         self.lifecycle.is_none()
             && self
                 .methods
@@ -120,5 +120,5 @@ pub struct DeclaredConstant {
 }
 
 #[cfg(test)]
-#[path = "node6_declarations_tests.rs"]
+#[path = "declarations_tests.rs"]
 mod tests;

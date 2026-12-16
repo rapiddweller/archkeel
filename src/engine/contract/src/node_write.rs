@@ -8,7 +8,7 @@ use serde::ser::{Error, SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
 
 use crate::node::FieldPresence;
-use crate::Rule;
+use crate::rule::Rule;
 
 fn optional<M: SerializeMap, T: Serialize + ?Sized>(
     map: &mut M,
@@ -128,8 +128,8 @@ impl Serialize for Rules<'_> {
         let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
         for rule in self.0 {
             sequence.serialize_element(&RuleDocument {
-                kind: crate::kind_of(rule),
-                head: crate::head_of(rule),
+                kind: crate::rule::kind_of(rule),
+                head: crate::rule::head_of(rule),
                 fields: RuleFields(rule),
             })?;
         }
@@ -139,7 +139,7 @@ impl Serialize for Rules<'_> {
 
 #[derive(Serialize)]
 struct RuleDocument<'a> {
-    kind: crate::RuleKind,
+    kind: crate::model::RuleKind,
     #[serde(flatten)]
     head: &'a crate::model::RuleHead,
     #[serde(flatten)]
@@ -235,7 +235,7 @@ impl Serialize for RuleFields<'_> {
     }
 }
 
-fn limit<M: SerializeMap>(map: &mut M, rule: &crate::Limit) -> Result<(), M::Error> {
+fn limit<M: SerializeMap>(map: &mut M, rule: &crate::limit::Limit) -> Result<(), M::Error> {
     map.serialize_entry("metric", &rule.metric)?;
     map.serialize_entry("unit", &rule.unit)?;
     map.serialize_entry("max", &rule.max)?;

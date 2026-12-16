@@ -73,8 +73,8 @@ pub(crate) fn check_rule_components(components: &[Component], rules: &[Rule]) ->
                 .applications()
                 .iter()
                 .filter_map(|limit| match limit.scope() {
-                    crate::LimitScope::Component(id) => Some(id.as_str()),
-                    crate::LimitScope::Module(_) => None,
+                    crate::limit::LimitScope::Component(id) => Some(id.as_str()),
+                    crate::limit::LimitScope::Module(_) => None,
                 });
             if let Some(id) = ids.find(|id| !components.iter().any(|c| c.label.as_text() == *id)) {
                 return Err(invalid(format!(

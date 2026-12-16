@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use crate::node6_parse::parse_node6;
+use crate::grammar::parse::parse_node6;
 use serde_json::json;
 
 #[test]
@@ -20,7 +20,7 @@ fn scoped_limits_round_trip_and_refuse_invalid_applications() {
     for effect in ["measure", "warn", "enforce"] {
         node["rules"][0]["effect"] = json!(effect);
         let parsed = parse_node6(node.to_string().as_bytes(), true).unwrap();
-        let projected = crate::node6_projection::project(&parsed).unwrap();
+        let projected = crate::grammar::projection::project(&parsed).unwrap();
         assert_eq!(crate::is_binding(&projected.rules[0]), effect == "enforce");
         let written = serde_json::to_value(crate::node_write::Rules(&projected.rules)).unwrap();
         assert_eq!(written, node["rules"]);
