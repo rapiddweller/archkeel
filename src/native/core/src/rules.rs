@@ -40,6 +40,7 @@ pub(crate) struct Holds {
 }
 
 pub(crate) fn ruling(
+    contract: Option<&Contract>,
     model: Result<&Model, &Reason>,
     graph: Result<&Graph, Reason>,
     mut inputs: CoreInputs,
@@ -64,7 +65,7 @@ pub(crate) fn ruling(
     });
     let uml = inputs.uml.take();
     let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
-        model,
+        model: model.map_err(|reason| (reason, contract)),
         tree_hold: inputs.hold.as_ref(),
         test_scope: test_scope.as_ref(),
         uml: uml.as_ref().map(|(id, target)| (id.clone(), target)),

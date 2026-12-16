@@ -167,6 +167,8 @@ impl Engineering {
 pub(crate) struct RulePublication {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) engineering: BTreeMap<String, Engineering>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) engineering_unavailable: Option<RuleHold>,
     #[serde(skip)]
     pub(crate) declared_rules: BTreeSet<String>,
     #[serde(skip)]

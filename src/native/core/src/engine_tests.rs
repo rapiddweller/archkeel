@@ -256,6 +256,30 @@ fn ingest(engine: &mut Engine) -> Answer {
 }
 
 #[test]
+fn missing_reply_holds_only_a_structural_inventory_without_inventing_a_namespace() {
+    for structural in [false, true] {
+        let mut engine = Engine::default();
+        let contract = shop_nodes(|nodes| {
+            if structural {
+                nodes[0].1["contract_mode"] = json!("structural");
+            }
+        });
+        engine.answer(Request::Contract(contract));
+        let (frame, _) = ruled(&mut engine, CoreInputs::default());
+        assert_eq!(frame["status"], "UNKNOWN");
+        assert!(frame.get("engineering").is_none());
+        if structural {
+            assert_eq!(
+                frame["engineering_unavailable"]["reason"],
+                Reason::MissingInput(Input::Reply).to_string()
+            );
+        } else {
+            assert!(frame.get("engineering_unavailable").is_none());
+        }
+    }
+}
+
+#[test]
 fn the_engine_reads_the_rules_of_a_structural_contract() {
     let mut engine = Engine::default();
     let answer = engine.answer(Request::Contract(native_contract()));

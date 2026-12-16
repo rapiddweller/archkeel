@@ -95,6 +95,9 @@ def _errors(frame: CoreFrame, contract_files: Sequence[str]) -> list[str]:
 
 
 def _engineering(frame: CoreFrame, show_all: bool) -> list[str]:
+    if (hold := frame.document.get("engineering_unavailable")) is not None:
+        reason = as_object(hold, "engineering_unavailable")["reason"]
+        return [f"Engineering observations unavailable: {reason}"]
     groups = as_object(frame.document.get("engineering", {}), "engineering")
     if not groups:
         return []

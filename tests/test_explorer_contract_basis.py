@@ -16,6 +16,31 @@ from archkeel.explorer_queries import query
 from archkeel.explorer_source import location_reference
 
 
+def test_missing_inventory_stays_visible_under_a_rule_filter(tmp_path: Path) -> None:
+    hold = {
+        "kind": "reply_refused",
+        "reason": "missing input: no valid collector reply",
+        "gap_ids": [],
+    }
+
+    def store(db: sqlite3.Connection) -> None:
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        frame = {"engineering_unavailable": hold, "verification": {"rules": [], "gaps": []}}
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+
+    snap = _pub(
+        tmp_path,
+        "missing.sqlite",
+        topology([], 3, part=False),
+        VerdictRows("UNKNOWN", 1, 0, 0, "d", {}, (), (), {}),
+        store,
+    )
+    args = {"view": "contract", "rule": "PYTHON-DEFAULT/app/getattr"}
+    page = query(snap, tmp_path, "engineering_review", args)
+    assert page["engineering_unavailable"] == hold
+    assert not page["items"] and page["total"] == 0 and not page["truncated"]
+
+
 def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
     data = topology([], 3, part=False)
     data["modules"] = [{"name": "m", "path": "m.py", "component": "flat-1"}]

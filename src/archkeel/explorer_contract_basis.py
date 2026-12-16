@@ -245,6 +245,7 @@ def contract_basis(
         row = db.execute(
             """SELECT json_object('premises',document->'premises',
                'engineering',document->'engineering',
+               'engineering_unavailable',document->'engineering_unavailable',
                'locations',CASE WHEN document->'engineering' IS NOT NULL
                                 THEN document->'locations' END,
                'window_patterns',document->'window_patterns','rule_holds',document->'rule_holds',
@@ -256,6 +257,8 @@ def contract_basis(
         ).fetchone()
         if row:
             frame = json.loads(row[0])
+    if (hold := frame.get("engineering_unavailable")) is not None:
+        identity["engineering_unavailable"] = hold
     owners = {
         path: parent.removeprefix("component:")
         for path, parent in db.execute(

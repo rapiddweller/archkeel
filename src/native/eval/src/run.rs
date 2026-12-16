@@ -142,7 +142,7 @@ fn run_verdict(
 
 /// The rule results that the core collects for the run decision.
 pub struct RunRows<'m> {
-    pub(crate) engineering: Vec<crate::EngineeringObservation<'m>>,
+    pub(crate) engineering: Result<Vec<crate::EngineeringObservation<'m>>, Reason>,
     pub(crate) rules: Vec<(&'m Model, Vec<Outcome>)>,
     pub(crate) uml: Option<(String, Result<UmlResult, Reason>)>,
     pub(crate) builtins: Option<(Inventory, RuntimeLoad<'m>)>,
@@ -152,8 +152,8 @@ pub struct RunRows<'m> {
 
 impl<'m> RunRows<'m> {
     /// Automatic observations outside the run verdict and its proof.
-    pub fn engineering(&self) -> &[crate::EngineeringObservation<'m>] {
-        &self.engineering
+    pub fn engineering(&self) -> Result<&[crate::EngineeringObservation<'m>], &Reason> {
+        self.engineering.as_deref()
     }
 
     /// The outcomes of the evaluated model.
@@ -206,8 +206,8 @@ impl<'m> Evaluated<'m> {
 
 /// Inputs for evaluating declared rules, UML comparison, and built-in checks.
 pub struct VerificationRequest<'m, 'a> {
-    /// The derived model, or the reason it could not be derived.
-    pub model: Result<&'m Model, &'a Reason>,
+    /// A failed derivation can still have a contract that requests observations.
+    pub model: Result<&'m Model, (&'a Reason, Option<&'a archkeel_contract::Contract>)>,
     /// A tree-level hold that prevents rules from passing.
     pub tree_hold: Option<&'a Reason>,
     /// A hold for excluded test sources, when active.
@@ -319,13 +319,14 @@ mod tests {
         let missing = Reason::MissingInput(archkeel_model::Input::Reply);
         let test = Reason::NotComplete(Cause::Runtime);
         let rows = crate::evaluate_verification(VerificationRequest {
-            model: Err(&missing),
+            model: Err((&missing, None)),
             tree_hold: None,
             test_scope: Some(&test),
             uml: None,
             fixed: None,
             window_reviews: None,
         });
+        assert!(rows.engineering().is_ok_and(|groups| groups.is_empty()));
         let (scope, holds, complete) = run_scope(Err(&missing), Some(&test), &rows);
         assert_eq!(scope, RunScope::Open(missing.clone()));
         assert_eq!(holds, [missing, test]);

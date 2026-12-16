@@ -32,7 +32,7 @@ use crate::{
     engine_frame::{EngineFrame, FrameError},
     head::Status,
     rule_publication::{Engineering, PublishedWindow, RulePublication},
-    run_scope::{link_door, ScopeHolds},
+    run_scope::{link_door, RuleHold, ScopeHolds},
 };
 
 /// The gaps that the core supplies to the report after evaluation. No field holds a verdict: each gap
@@ -302,15 +302,22 @@ pub fn render_ruling(
     let rust_indirect_calls = observed
         .and_then(Model::rust_indirect_calls)
         .map(|inventory| IndirectReport::of(inventory, &rows.windows));
+    let (engineering, engineering_unavailable) = match eval_rows.engineering() {
+        Ok(groups) => (
+            groups
+                .iter()
+                .map(|group| (group.id.to_owned(), Engineering::of(group)))
+                .collect(),
+            None,
+        ),
+        Err(reason) => (BTreeMap::new(), Some(RuleHold::of(reason))),
+    };
     let ruling = Ruling {
         protocol: "archkeel-core-frame-2",
         status: run.status(),
         publication: RulePublication {
-            engineering: eval_rows
-                .engineering()
-                .iter()
-                .map(|group| (group.id.to_owned(), Engineering::of(group)))
-                .collect(),
+            engineering,
+            engineering_unavailable,
             declared_rules: rows.declared_rules,
             builtin_checks: rows.builtin_checks,
             access_decisions: rows.access_decisions,

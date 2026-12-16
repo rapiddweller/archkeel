@@ -14,8 +14,11 @@ Observations alone cannot establish a passing run.
 Do not filter violations in the CLI or grant exceptions for these sites.
 Either approach changes the meaning of the evidence. The `engineering`
 map in the frame keeps the automatic IDs, sites, fact IDs, evidence IDs,
-coverage and holds. An incomplete inventory cannot prove absence. A missing
-inventory gives no evidence. Use `validate --all` or `validate --json`.
+coverage and holds. An incomplete inventory cannot prove absence. If the
+model is unavailable, Eval keeps the reason for structural contracts.
+The frame and Explorer publish `engineering_unavailable` without inventing
+a namespace. This hold applies even to filtered pages with zero matches.
+Use `validate --all` or `validate --json`.
 Explorer exposes the same rows in `engineering_review`, view `contract`.
 
 The marker-6 shape tests check the root choice. `scan_parts_language_tests`

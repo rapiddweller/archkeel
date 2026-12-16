@@ -38,7 +38,7 @@ pub(crate) fn observations<'m>(
     tree_hold: Option<&Reason>,
     test_scope: Option<&Reason>,
 ) -> Vec<EngineeringObservation<'m>> {
-    if !crate::construct_match::observational(model) {
+    if !crate::construct_match::observational(model.contract()) {
         return Vec::new();
     }
     let mut groups = Vec::new();

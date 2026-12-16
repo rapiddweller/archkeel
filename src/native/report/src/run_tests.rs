@@ -146,7 +146,7 @@ pub(crate) fn rule_with(
     named: Named,
 ) -> Result<Ruling, BuildError> {
     let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
-        model,
+        model: model.map_err(|reason| (reason, None)),
         tree_hold: hold,
         test_scope: None,
         uml: uml.as_ref().map(|(id, target)| (id.clone(), target)),

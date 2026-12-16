@@ -6,10 +6,7 @@
 //!
 //! Only binding rules produce an `Outcome`. A PASS requires the model's scope proof (AD-363).
 //!
-//! Slice S1 decides `complete_assignment` and `root_layout`: they read only the modules, the
-//! packages and the owners of the model. A violation is a fact also in an incomplete scope, so
-//! FAIL needs no proof. Each other verdict comes from the scope proof of the model (slice S4,
-//! AD-378): PASS with the proof, else UNKNOWN with its reason.
+//! A violation can prove FAIL even in an incomplete scope. Missing proof gives UNKNOWN.
 //!
 //! Slice S2 decides `external_dependency_scope` and `complete_external_scope`: they read only the
 //! resolved imports with their typed targets, the modules and the owners (AD-372).
@@ -238,7 +235,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         .ok()
         .and_then(|model| approvals.get(&model.serial()))
         .unwrap_or(&no_approvals);
-    let scoped = derived.as_ref().map_err(|reason| *reason);
+    let scoped = derived.as_ref().map_err(|(reason, _)| *reason);
     let builtins = fixed.map(|rule| {
         (
             builtin::windows_accepted(scoped, rule, test_scope, root, inventory_holds),
@@ -248,11 +245,14 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
     if let (Ok((model, scope)), Some((inventory, _))) = (&mut derived, &builtins) {
         scope.record_inventory(model, inventory.complete);
     }
-    let scoped = derived.as_ref().map_err(|reason| *reason);
-    let engineering = scoped.map_or_else(
-        |_| Vec::new(),
-        |(model, scope)| constructs::observations(model, scope, tree_hold, test_scope),
-    );
+    let engineering = match &derived {
+        Ok((model, scope)) => Ok(constructs::observations(
+            model, scope, tree_hold, test_scope,
+        )),
+        Err((why, Some(root))) if construct_match::observational(root) => Err((*why).clone()),
+        Err(_) => Ok(Vec::new()),
+    };
+    let scoped = derived.as_ref().map_err(|(reason, _)| *reason);
     let rules = scoped
         .ok()
         .into_iter()

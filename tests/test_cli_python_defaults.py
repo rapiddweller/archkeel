@@ -128,6 +128,12 @@ def test_structural_observations_reach_cli_and_explorer(
     assert frame["verification"]["builtin_checks_count"] == 2
     assert not frame["verification"]["findings"]
     assert frame["engineering"].keys() == PYTHON_DEFAULTS.keys()
+    assert "engineering_unavailable" not in frame
+    assert frame["engineering"]["PYTHON-DEFAULT/app/getattr"] == {
+        "complete": True,
+        "holds": [],
+        "sites": [],
+    }
     group = frame["engineering"][LITERALS]
     assert group["complete"] and not group["holds"]
     (site,) = group["sites"]

@@ -165,6 +165,7 @@ impl Engine {
             inputs.contract = core.contract;
         }
         crate::rules::ruling(
+            contract,
             models.as_ref().map(|models| *models),
             derived.graph(),
             inputs,
