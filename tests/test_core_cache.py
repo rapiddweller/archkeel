@@ -116,14 +116,19 @@ def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) ->
             }
             """)
     )
-    support = (ROOT / "src" / "engine" / "build-support").as_posix()
+    support = native / "build-support"
+    shutil.copytree(ROOT / "src" / "engine" / "build-support" / "src", support / "src")
+    (support / "Cargo.toml").write_text(
+        '[package]\nname = "archkeel-build-support"\nversion = "0.0.0"\nedition = "2021"\n'
+        '[dependencies]\nsha2 = "0.10"\n'
+    )
     package = native / "archkeel-core"
     package.mkdir()
     (package / "Cargo.toml").write_text(
         '[package]\nname = "archkeel-core"\nversion = "0.0.0"\nedition = "2021"\n'
         '[[bin]]\nname = "archkeel-core"\npath = "../probe.rs"\n'
-        f'[dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
-        f'[build-dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
+        '[dependencies]\narchkeel-build-support = { path = "../build-support" }\n'
+        '[build-dependencies]\narchkeel-build-support = { path = "../build-support" }\n'
     )
     (package / "build.rs").write_text("fn main() { archkeel_build_support::emit(); }\n")
     env = {

@@ -352,7 +352,7 @@ def test_records_enums_opaque_fields_and_grant_uses_honest_verdict(
         rules=[rule("REQ", "complete_requires")],
         nodes={"src/provider": provider, "src/consumer": consumer},
     )
-    # native/typescript/src/records.rs states dependency_symbols: Unsupported, so REQ stays UNKNOWN.
+    # The TypeScript collector marks dependency_symbols Unsupported, so REQ stays UNKNOWN.
     assert code == 3, uses_run
     assert uses_run["frame"]["rules"]["REQ"] == ["complete_requires", "UNKNOWN"]
     assert uses_run["frame"]["rule_holds"].get("REQ"), uses_run["frame"]["rule_holds"]
