@@ -1,5 +1,5 @@
 // Generated from core_edit_schema.py by tools/studio_ui.py.
-export type WriterEdit<Operation, DataType, Grant, Rule, Position, NodeDocumentWindowClass> =
+export type WriterEdit<Operation, DataType, Grant, Rule, Position, NodeDocumentWindowClass, Use> =
   | { op: "init_contract"; id: string; responsibilities: ReadonlyArray<string> }
   | { op: "add_component"; directory: string; id: string; responsibilities: ReadonlyArray<string> }
   | { op: "add_responsibility"; component: string; text: string }
@@ -7,6 +7,7 @@ export type WriterEdit<Operation, DataType, Grant, Rule, Position, NodeDocumentW
   | { op: "add_forbidden_responsibility"; component: string; text: string }
   | { op: "remove_forbidden_responsibility"; component: string; text: string }
   | { op: "add_interface"; component: string; id: string; operation: Operation }
+  | { op: "set_interface_members"; component: string; interface: string; uses: ReadonlyArray<Use> }
   | { op: "remove_interface"; component: string; id: string }
   | { op: "add_operation"; component: string; interface: string; operation: Operation }
   | { op: "set_operation"; component: string; interface: string; operation: Operation }

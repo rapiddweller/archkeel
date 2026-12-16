@@ -184,7 +184,9 @@ window kinds, built-in rules and declaration forms.
 """
 IDENTIFIER_FORMATS: Final = {
     "ItemBinding (`binding`)": "module.path:Symbol (example: app.orders:create_order)",
-    "Grant selector (`through[]`)": "interface or interface.operation (e.g. ownership or topology.cycle_path)",
+    "Grant selector (`through[]`)": (
+        "interface or interface.operation (e.g. ownership or topology.cycle_path)"
+    ),
 }
 
 

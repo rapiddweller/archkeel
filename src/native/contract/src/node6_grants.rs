@@ -285,9 +285,8 @@ fn select<'a>(grant: &Grant, provider: &'a Surface<'_>) -> Result<Selected<'a>, 
                 .get_key_value(name)
                 .ok_or_else(unknown)?]
         } else {
-            selected
-                .uses
-                .extend(*provider.interfaces.get(name).ok_or_else(unknown)?);
+            let uses = *provider.interfaces.get(name).ok_or_else(unknown)?;
+            selected.uses.extend(uses);
             let prefix = format!("{name}.");
             let mut members: Vec<_> = provider
                 .operations
@@ -295,6 +294,15 @@ fn select<'a>(grant: &Grant, provider: &'a Surface<'_>) -> Result<Selected<'a>, 
                 .take_while(|(key, _)| key.starts_with(&prefix))
                 .collect();
             members.sort_unstable_by_key(|(_, op)| op.position);
+            if uses.is_empty()
+                && !members
+                    .iter()
+                    .any(|(_, op)| !op.planned && op.binding.is_some())
+            {
+                return Err(invalid(format!(
+                    "SM3 interface {name:?} has no active bound operation or member grant"
+                )));
+            }
             members
         };
         for (key, op) in operations {

@@ -10,7 +10,8 @@
 use schemars::generate::SchemaSettings;
 use serde_json::{json, Map, Value};
 
-use crate::node6::{ChildNode, LayoutFile, RootNode};
+use crate::node6::{ChildNode, RootNode};
+use crate::node6_parse::LayoutFile;
 use crate::node_schema::RuleGrammar;
 
 /// The semantic rules of the grammar (frozen text). Two numbers are retired and keep their place.

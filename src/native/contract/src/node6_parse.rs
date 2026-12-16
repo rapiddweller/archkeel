@@ -7,14 +7,38 @@
 
 use crate::error::{invalid, ErrorKind, ParseError};
 use crate::json::{field, read, Json};
-use crate::node6::{ChildNode, DataType, Interface, LayoutFile, Operation, RootNode, TypeExpr};
-use crate::node6_names::ItemBinding;
+use crate::node6::{ChildNode, DataType, Interface, Operation, RootNode, TypeExpr};
+use crate::node6_names::{ItemBinding, Slug};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 /// The marker of a marker-6 node.
 pub const NODE6_SCHEMA: &str = "archkeel-contract-6";
 
 /// The marker of a layout file.
 pub(crate) const LAYOUT6_SCHEMA: &str = "archkeel-layout-1";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(crate) enum LayoutMarker {
+    #[serde(rename = "archkeel-layout-1")]
+    V1,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Position {
+    pub(crate) id: Slug,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+}
+
+/// Layout only, in its own file `.archkeel.layout.json` beside the node: outside the revision digest of the contract.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LayoutFile {
+    pub(crate) schema: LayoutMarker,
+    pub(crate) positions: Vec<Position>,
+}
 
 /// One parsed node: the root of the repository or a node below it.
 #[derive(Clone, Debug, PartialEq, ::serde::Serialize)]

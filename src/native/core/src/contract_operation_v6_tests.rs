@@ -301,7 +301,9 @@ fn whole_interface_selectors_refuse_unknown_duplicate_and_overlapping_entries() 
                     {"name":"future","binding":"app.provider:future","lifecycle":"planned"},
                     {"name":"unbound"}
                 ]},
-                {"id":"other","operations":[{"name":"synonym","binding":"app.provider:read"}]}
+                {"id":"other","operations":[{"name":"synonym","binding":"app.provider:read"}]},
+                {"id":"later","operations":[{"name":"future","binding":"app.provider:future","lifecycle":"planned"}]},
+                {"id":"unbound","operations":[{"name":"unknown"}]}
             ]
         },
         "consumer": {
@@ -317,6 +319,8 @@ fn whole_interface_selectors_refuse_unknown_duplicate_and_overlapping_entries() 
         (json!(["api.read", "api"]), "overlaps"),
         (json!(["api", "api.future"]), "overlaps"),
         (json!(["api.unbound"]), "SM14"),
+        (json!(["later"]), "no active bound operation"),
+        (json!(["unbound"]), "no active bound operation"),
         (json!(["api", "other.synonym"]), "repeats the binding"),
     ]
     .into_iter()

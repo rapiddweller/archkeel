@@ -8,7 +8,7 @@
     "SM21 Explicit ownership paths must be disjoint. They can narrow an implicit directory but cannot contain one.",
     "SM1 names are unique: component ids in the tree; interface ids, type names and constant names in one component; operation names in one interface; parameter names in one signature; field names in one record.",
     "SM2 requires.component and required_interfaces.provider name a declared component; no self-require; one grant for each provider.",
-    "SM3 requires.through[i] = interface.operation resolves to an operation that the provider declares. requires.constants names only active provider constants with explicit bindings.",
+    "SM3 Each requires.through entry names a provider interface or an interface.operation. A whole interface selects its active operations with explicit bindings and its declared member uses. Selectors must not overlap. requires.constants names only active provider constants with explicit bindings.",
     "SM4 (retired) the need list is removed: it restated the provider. ALLOWED access is the grant; a REQUIRED use is the grant's `obligation`; observed use is a fact, derived by the reader, and is neither.",
     "SM5 (retired) see SM4.",
     "SM6 An external type names a reference (module:Name). It grants no local binding or member. Every type name is a builtin or resolves to a declared type: `Name` in this component, `component.Name` in another.",
@@ -18,7 +18,7 @@
     "SM10 an operation without a signature is a coverage gap. Core's contract-only test gives no verdict word; Eval reports UNKNOWN (missing evidence), never PASS.",
     "SM13 an explicit binding names an item (`module.path:Name`), never a module path; no two declarations of one tree share a binding. (Structural part: ItemBinding.)",
     "SM14 CORE ONLY, needs collected facts, not run by the reference model: without a binding the derived binding must be unique (Rust: one Cargo package in the directory, the name unique in the crate root); a binding equal to the derived one is refused (SPOT); every binding and every module port names a public item or module that the collector sees.",
-    "SM15 each `uses` entry of a grant names a type that the provider declares, once, and lists members (methods, fields or variants) that the type declares. An alias requires an explicit uses entry with an empty members list. Its target is not granted.",
+    "SM15 Each uses entry names a provider type once and lists its declared members. Interface uses name active, explicitly bound local types and active, unambiguous members. An interface with no operations must list at least one member. Whole-interface grants cannot repeat a type use or overlap an operation binding. An alias requires an explicit uses entry with an empty members list. Its target is not granted.",
     "SM16 a grant lists only module ports that the provider declares. A port is open only when the grant lists it in `modules`; there is no default. An observed import of a closed port is a violation measured by Eval (S6).",
     "SM17 a planned component (`lifecycle: planned`) declares only planned items and no module port (component.rs:57-65). One declaration carries one lifecycle state; there is no second list.",
     "SM18 an `obligation: required` grant must reach something: an operation in `through`, a listed port or a provider type.",
@@ -32,6 +32,7 @@
     "defs": [
       "ChildScan",
       "Constant",
+      "ContractMode",
       "DataType",
       "DecidedBy",
       "EnumValue",
@@ -139,9 +140,17 @@
           "$ref": "#/$defs/Slug"
         },
         "operations": {
+          "description": "An empty list requires at least one member grant in `uses`.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Operation"
+          }
+        },
+        "uses": {
+          "description": "Explicit member grants on types of this component. Only a whole-interface selector grants them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Use"
           },
           "minItems": 1
         }
@@ -150,7 +159,30 @@
       "required": [
         "id",
         "operations"
-      ]
+      ],
+      "if": {
+        "properties": {
+          "operations": {
+            "maxItems": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "uses": {
+            "contains": {
+              "properties": {
+                "members": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "uses"
+        ]
+      }
     },
     "Operation": {
       "type": "object",
@@ -626,7 +658,7 @@
           "$ref": "#/$defs/Lifecycle"
         },
         "through": {
-          "description": "REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` grants no operation.",
+          "description": "Required. Select an entire `interface` or one `interface.operation`. An entire interface grants its active operations with explicit bindings and its declared member uses. `[]` grants neither.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/OperationRef"
@@ -671,7 +703,7 @@
     },
     "OperationRef": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
+      "pattern": "^[a-z0-9][a-z0-9_-]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$(?!\\n)"
     },
     "Obligation": {
       "description": "A positive architectural obligation on a grant: the consumer MUST use the provider by design. Absent: the grant only ALLOWS access.",
@@ -2871,6 +2903,10 @@
           },
           "x-tag": "today"
         },
+        "contract_mode": {
+          "$ref": "#/$defs/ContractMode",
+          "x-tag": "today"
+        },
         "scan": {
           "$ref": "#/$defs/Scan",
           "x-tag": "today"
@@ -3754,6 +3790,16 @@
         }
       },
       "additionalProperties": false
+    },
+    "ContractMode": {
+      "description": "An explicit root policy. Omission keeps all automatic checks binding.",
+      "oneOf": [
+        {
+          "description": "Publish automatic Python constructs as engineering observations.",
+          "type": "string",
+          "const": "structural"
+        }
+      ]
     }
   }
 }

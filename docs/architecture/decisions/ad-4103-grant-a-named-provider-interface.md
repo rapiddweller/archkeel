@@ -10,7 +10,8 @@ An interface selector includes each active operation that has an explicit bindin
 future authorized additions. An operation selector continues to select only the named operation.
 `through` stays required, and `through: []` stays empty. Existing grants do not change automatically.
 
-The Contract rejects unknown or duplicate selectors. It rejects a whole interface and any explicit
+The Contract rejects unknown or duplicate selectors. A whole selector must reach an active bound
+operation or a declared member grant. It rejects a whole interface and any explicit
 operation in that interface in the same list. It also rejects selected operations with the same binding.
 It expands selectors in list order and whole interfaces in provider declaration order. The existing grant
 projection sends the resulting operation names, bindings and signature type bindings to Eval.

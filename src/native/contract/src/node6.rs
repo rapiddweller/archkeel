@@ -441,11 +441,6 @@ pub(crate) enum Marker {
     #[serde(rename = "archkeel-contract-6")]
     V6,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub(crate) enum LayoutMarker {
-    #[serde(rename = "archkeel-layout-1")]
-    V1,
-}
 
 macro_rules! node {
     ($(#[$m:meta])* $name:ident { $($extra:tt)* }) => {
@@ -499,18 +494,3 @@ RootNode {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Declarations")]
     pub(crate) declarations: Option<Declarations>,
 });
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Position {
-    pub(crate) id: Slug,
-    pub(crate) x: f64,
-    pub(crate) y: f64,
-}
-/// Layout only, in its own file `.archkeel.layout.json` beside the node: outside the revision digest of the contract.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct LayoutFile {
-    pub(crate) schema: LayoutMarker,
-    pub(crate) positions: Vec<Position>,
-}

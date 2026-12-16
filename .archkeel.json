@@ -1,6 +1,7 @@
 {
   "schema": "archkeel-contract-6",
   "id": "archkeel",
+  "contract_mode": "structural",
   "responsibilities": [
     "Hold the shell, the Rust core and Studio as one system."
   ],
