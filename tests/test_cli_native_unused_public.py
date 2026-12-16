@@ -26,6 +26,7 @@ from typing import Any
 import pytest
 from core_support import run
 from corpus_support import commit_tree
+from discovery_support import discover
 from rust_repository import APP as APP_MANIFEST
 from rust_repository import component, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
@@ -186,6 +187,13 @@ def test_a_build_script_counts_but_a_test_target_does_not(
     result = validate(root)
     assert statuses(result)["UNUSED"] == "FAIL"
     assert _targets(result) == ["native.base_crate:test_only"]
+    assert not list(cache.glob("work-v2/*/*/raw/consumer-*.jsonl"))
+    [script] = cache.glob("work-v2/*/default/raw/build_script_build-*.jsonl")
+    assert json.loads(script.read_text().splitlines()[0])["target_kind"] == "build_script"
+
+    # AD-4099: only the code index requests the test target.
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    discover(root, release_core, code_index=True)
     [receipt] = cache.glob("work-v2/*/default/raw/consumer-*-test.jsonl")
     build, table, *records = map(json.loads, receipt.read_text().splitlines())
     assert build["target_kind"] == "test"
