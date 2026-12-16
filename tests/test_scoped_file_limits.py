@@ -57,7 +57,10 @@ def test_file_limits_and_observations(release_core: Path) -> None:
         finding = next(f for f in frame["verification"]["findings"] if f["rule"] == "SIZE-ENFORCE")
         assert finding["max_lines"] == 400
         assert finding["limit_scope"] == "module:app.src.a.a_x2e_ts"
-        assert "401 lines · limit 400" in command(release_core, root, "--text").stdout
+        text = command(release_core, root, "--text").stdout
+        assert "401 lines · limit 400" in text
+        assert "3 files selected, 3 read" in text
+        assert "Rationale: Limit physical lines." in text
 
 
 def test_partial_module_coverage_is_visible(release_core: Path) -> None:

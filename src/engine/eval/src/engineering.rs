@@ -20,6 +20,8 @@ pub struct EngineeringObservation<'m> {
     pub sites: Vec<&'m ConstructSite>,
     /// Non-binding file readings or warning sites selected by Eval.
     pub files: Vec<crate::FileReading>,
+    /// The files that a file rule selected and read, counted before the warning filter.
+    pub coverage: Option<crate::file_size::FileCoverage>,
     /// Every reason the inventory can be incomplete.
     pub holds: Vec<Reason>,
 }
@@ -79,6 +81,7 @@ pub(crate) fn observations<'m>(
             id: spec.head().id().as_text(),
             effect: None,
             files: Vec::new(),
+            coverage: None,
             sites,
             holds,
         });
@@ -117,6 +120,7 @@ fn file_observations<'m>(
             effect: *spec.effect(),
             sites: Vec::new(),
             files: assessment.files,
+            coverage: assessment.coverage,
             holds,
         });
     }

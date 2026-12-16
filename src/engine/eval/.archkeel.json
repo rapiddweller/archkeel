@@ -133,6 +133,10 @@
           "members": ["id", "rule", "path", "lines", "max_lines", "limit_scope", "cause"]
         },
         {
+          "type": "FileCoverage",
+          "members": ["selected", "read", "by_component"]
+        },
+        {
           "type": "Published",
           "members": ["id", "rule", "cited", "name", "component"]
         },
@@ -457,6 +461,7 @@
       "fields": [
         {"name": "effect", "type": {"optional": "native-contract.RuleEffect"}},
         {"name": "files", "type": {"list": "FileReading"}},
+        {"name": "coverage", "type": {"optional": "FileCoverage"}},
         {
           "name": "id",
           "type": "text"
@@ -690,6 +695,16 @@
         {
           "name": "unused_allowances"
         }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "FileCoverage",
+      "binding": "native.archkeel_eval.file_size:FileCoverage",
+      "fields": [
+        {"name": "selected", "type": "integer"},
+        {"name": "read", "type": "integer"},
+        {"name": "by_component", "type": {"map": ["text", "integer"]}}
       ]
     },
     {

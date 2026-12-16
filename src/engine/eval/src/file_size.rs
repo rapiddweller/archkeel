@@ -32,9 +32,24 @@ pub struct FileReading {
     pub cause: &'static str,
 }
 
+/// The files that one rule selected, counted before any warning filter (Q20).
+///
+/// Zero hits in a component are only a result when this denominator is published beside them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileCoverage {
+    /// Selected files: the read ones and the ones that could not be read.
+    pub selected: usize,
+    /// Files that the scan read as UTF-8.
+    pub read: usize,
+    /// Read files by the label of their unique owning component. A file without one owner is absent.
+    pub by_component: BTreeMap<String, usize>,
+}
+
 pub(crate) struct Assessment {
     pub(crate) files: Vec<FileReading>,
     pub(crate) holds: Vec<Reason>,
+    /// `None` when the rule has no measured inventory.
+    pub(crate) coverage: Option<FileCoverage>,
 }
 
 impl Assessment {
@@ -162,6 +177,38 @@ fn local_limits<'a>(
     limits
 }
 
+fn coverage(model: &Model, selected: &BTreeMap<String, u64>, unreadable: usize) -> FileCoverage {
+    let mut owners: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (id, module) in model.graph().module_rows() {
+        let path = module.file();
+        if !selected.contains_key(path) {
+            continue;
+        }
+        let names = owners.entry(path).or_default();
+        // A module without an owner makes the file's owner unknown, so it must block a unique count.
+        match model
+            .owner(id)
+            .and_then(|owner| model.component_by_id(owner))
+        {
+            Some(component) => names.insert(component.label().as_text()),
+            None => names.insert(""),
+        };
+    }
+    let mut by_component = BTreeMap::new();
+    for names in owners.values() {
+        if let (1, Some(&name)) = (names.len(), names.first()) {
+            if !name.is_empty() {
+                *by_component.entry(name.to_owned()).or_insert(0) += 1;
+            }
+        }
+    }
+    FileCoverage {
+        selected: selected.len() + unreadable,
+        read: selected.len(),
+        by_component,
+    }
+}
+
 pub(crate) fn assess(
     spec: &FileSize,
     sizes: Option<&FileSizes>,
@@ -171,6 +218,7 @@ pub(crate) fn assess(
     let mut result = Assessment {
         files: Vec::new(),
         holds: Vec::new(),
+        coverage: None,
     };
     let Some(sizes) = sizes else {
         result
@@ -196,7 +244,10 @@ pub(crate) fn assess(
     }
     // Without a model, only the global ceiling is proven. Decide retains the model hold.
     let mut local = match model {
-        Some(model) => local_limits(spec, model, &sizes.lines, &mut result.holds),
+        Some(model) => {
+            result.coverage = Some(coverage(model, &sizes.lines, sizes.unreadable.len()));
+            local_limits(spec, model, &sizes.lines, &mut result.holds)
+        }
         None => Limits::new(),
     };
     for (path, &lines) in &sizes.lines {

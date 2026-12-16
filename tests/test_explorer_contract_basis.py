@@ -123,13 +123,19 @@ def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
         db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         frame = {
             "verification": {"rules": [{"id": "R", "status": "FAIL"}]},
+            "rule_rationales": {"getattr": "Avoid dynamic access.", "R": "Unrelated."},
             "engineering": {
                 "getattr": {
                     "complete": False,
                     "holds": [{"kind": "other", "reason": "missing input", "gap_ids": ["G"]}],
                     "sites": [{"fact_ids": ["F"], "evidence": ["E"], "source": "m"}],
                 },
-                "hasattr": {"complete": True, "holds": [], "sites": []},
+                "hasattr": {
+                    "complete": True,
+                    "holds": [],
+                    "sites": [],
+                    "files": {"selected": 3, "read": 3, "by_component": {"flat-1": 2}},
+                },
             },
             "locations": {"E": {"path": "m.py", "line": 1}},
         }
@@ -162,11 +168,29 @@ def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
     assert third["items"][0]["source_references"] == [reference]
     assert "status" not in third["items"][0]
     assert read(section="engineering")["total"] == 4
-    assert read(section="engineering", rule="hasattr")["items"] == [
-        {"kind": "engineering coverage", "rule": "hasattr", "complete": True}
+    assert first["rationales"] == {"getattr": "Avoid dynamic access."}
+    assert third["rationales"] == {"getattr": "Avoid dynamic access."}
+    covered = {
+        "kind": "engineering coverage",
+        "rule": "hasattr",
+        "complete": True,
+        "files_selected": 3,
+        "files_read": 3,
+    }
+    assert read(section="engineering", rule="hasattr")["items"] == [covered]
+    # The filter keeps each rule's coverage and holds, so zero hits differ from no measurement.
+    in_one = read(section="engineering", component="flat-1")["items"]
+    assert [i["kind"] for i in in_one] == [
+        "engineering coverage",
+        "engineering hold",
+        "engineering observation",
+        "engineering coverage",
     ]
-    assert read(section="engineering", component="flat-1")["items"] == third["items"]
-    assert read(section="engineering", component="flat-2")["total"] == 0
+    assert in_one[2] == third["items"][0]
+    assert in_one[3] == covered | {"component_files": 2}
+    empty = read(section="engineering", rule="hasattr", component="flat-2")
+    assert empty["items"] == [covered | {"component_files": 0}]
+    assert read(section="engineering", component="flat-2")["total"] == 3
     with pytest.raises(ValueError, match="cursor"):
         read(rule="getattr", cursor=first["next_cursor"])
 

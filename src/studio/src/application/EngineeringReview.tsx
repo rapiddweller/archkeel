@@ -152,6 +152,8 @@ function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: s
         {row.path && <> · <code>{row.path}{row.line && `:${row.line}`}</code></>}
         {row.complete !== undefined && <> · <strong>{row.complete ? "Measurement complete" : "Measurement incomplete"}</strong></>}
         {row.effect && <> · {row.effect}</>}
+        {row.files_selected !== undefined && <> · {row.files_selected} files selected, {row.files_read} read
+          {row.component_files !== undefined && <>, {row.component_files} in {filter.component}</>}</>}
         {row.source && <> · <code>{row.source}</code>{fileLimitLabel(row)}</>}
         {row.gap_ids?.length ? <p>Related gaps: {row.gap_ids.join(", ")}</p> : null}
         {(row.fact_ids?.length || row.evidence?.length) ? <details>
@@ -159,6 +161,8 @@ function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: s
           {row.fact_ids?.length ? <p>Facts: {row.fact_ids.join(", ")}</p> : null}
           {row.evidence?.length ? <p>Source evidence: {row.evidence.join(", ")}</p> : null}
         </details> : null}
+        {row.kind === "engineering coverage" && row.rule && page.rationales[row.rule] &&
+          <p>Rationale: {page.rationales[row.rule]}</p>}
         {row.reason && <p>{row.reason}</p>}
         {row.kind === "hold" && row.gap && <p>{row.gap_reason ?? "Gap details unavailable in this snapshot."}</p>}
         {row.kind === "engineering observation" && !row.max_lines && !row.locations?.length && <p>No source location is published.</p>}

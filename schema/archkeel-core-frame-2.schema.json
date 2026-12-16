@@ -414,6 +414,17 @@
         "complete": {
           "type": "boolean"
         },
+        "files": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileCount"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The files that the rule selected and read. Zero hits mean something only beside this count."
+        },
         "holds": {
           "type": "array",
           "items": {
@@ -453,6 +464,36 @@
         }
       ],
       "description": "How an explicitly configured check contributes to verification."
+    },
+    "FileCount": {
+      "type": "object",
+      "properties": {
+        "selected": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "read": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "by_component": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "description": "Read files by owning component. A file without one owner is in no entry."
+        }
+      },
+      "required": [
+        "selected",
+        "read",
+        "by_component"
+      ],
+      "additionalProperties": false
     },
     "RuleHold": {
       "type": "object",

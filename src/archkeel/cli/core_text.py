@@ -101,11 +101,17 @@ def _engineering(frame: CoreFrame, show_all: bool) -> list[str]:
     groups = as_object(frame.document.get("engineering", {}), "engineering")
     if not groups:
         return []
+    rationales = as_object(frame.document.get("rule_rationales", {}), "rule_rationales")
     lines = ["Engineering observations (outside the verdict):"]
     for key, raw in groups.items():
         group = as_object(raw, key)
         effect = f" · {group['effect']}" if "effect" in group else ""
         lines.append(f"  {key}{effect} · complete: {group['complete']}")
+        if "files" in group:
+            files = as_object(group["files"], key)
+            lines.append(f"    {files['selected']} files selected, {files['read']} read")
+        if isinstance(rationale := rationales.get(key), str):
+            lines.append(f"    Rationale: {rationale}")
         holds = group["holds"]
         if isinstance(holds, list):
             lines.extend(f"    {as_object(h, key)['reason']}" for h in holds)

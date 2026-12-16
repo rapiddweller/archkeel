@@ -110,6 +110,10 @@ Open **Review → Observations** for observed sites, inventory coverage and meas
 Select a source location to open its published evidence. The view does not issue verdicts.
 For the same rows in MCP, call `engineering_review(view="contract", section="engineering")`.
 Use `rule` to select an inventory ID. A page with no matching rows does not establish absence.
+A `component` filter keeps the coverage and hold rows of each rule.
+A file rule shows `files_selected` and `files_read` (Eval counts them before the warning filter) and
+`component_files`, the read files of that component. Zero hits beside a complete count is a result.
+The page `rationales` hold the contract text of each rule that a row names.
 
 Call `engineering_review(view="catalog", question="Q16")` for the prompt,
 suggested tools and counts of matching rule statuses. Then try

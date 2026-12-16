@@ -19,6 +19,9 @@ from .explorer_review_identity import review_identity
 from .explorer_source import Row
 
 _SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
+# Rule-wide rows belong to no component. A component filter keeps them: they prove that the rule
+# measured the files, so an empty result there is not a missing measurement.
+_RULE_WIDE = frozenset({"engineering coverage", "engineering hold"})
 
 
 def _hold_gaps(hold: Row) -> Iterator[str | None]:
@@ -38,7 +41,15 @@ def _engineering_links(
         basis = {"rule": key, "complete": inventory["complete"]}
         if "effect" in inventory:
             basis["effect"] = inventory["effect"]
-        yield {"kind": "engineering coverage", **basis}
+        files = record_object(inventory.get("files") or {})
+        counts: Row = {}
+        if files:
+            counts = {
+                "files_selected": files["selected"],
+                "files_read": files["read"],
+                "files_by_component": record_object(files["by_component"]),
+            }
+        yield {"kind": "engineering coverage", **basis, **counts}
         for hold in _records(inventory["holds"]):
             for gap in _hold_gaps(hold):
                 yield {
@@ -269,6 +280,7 @@ def contract_basis(
             """SELECT json_object('premises',document->'premises',
                'engineering',document->'engineering',
                'engineering_unavailable',document->'engineering_unavailable',
+               'rule_rationales',document->'rule_rationales',
                'locations',CASE WHEN document->'engineering' IS NOT NULL
                                 THEN document->'locations' END,
                 'window_patterns',CASE WHEN :all_links THEN document->'window_patterns' END,
@@ -336,6 +348,7 @@ def contract_basis(
             or f"component:{r.get('component')}" in scope
             or r.get("declared_in") == component
             or (not r.get("component") and r.get("declaration") in patterns)
+            or (engineering_only and r["kind"] in _RULE_WIDE)
         )
     ]
     token = cursor_scope(
@@ -368,6 +381,11 @@ def contract_basis(
     for item in selected:
         if item["kind"] == "engineering observation":
             item["locations"] = [locations[e] for e in strings(item, "evidence") if e in locations]
+        # The count is Eval's. The Explorer only picks the requested component from it.
+        by_component = item.pop("files_by_component", None)
+        if by_component is not None and component:
+            item["component_files"] = record_object(by_component).get(component, 0)
+    stated = record_object(frame.get("rule_rationales") or {})
     page = [with_source_references(db, item) for item in selected]
     for index, item in enumerate(page):
         if len(json.dumps(item).encode()) > ANSWER_BYTES // 2:
@@ -386,10 +404,12 @@ def contract_basis(
 
     def render(size: int) -> Row:
         end = start + size
+        named = sorted({str(r["rule"]) for r in page[:size] if r.get("rule") in stated})
         return identity | {
             "view": "contract",
             "untrusted": True,
             "documents_available": bool(docs),
+            "rationales": {rule: stated[rule] for rule in named},
             "items": page[:size],
             "total": total,
             "truncated": end < total,

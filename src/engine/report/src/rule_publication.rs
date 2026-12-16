@@ -140,8 +140,19 @@ pub(crate) struct Engineering {
     #[serde(skip_serializing_if = "Option::is_none")]
     effect: Option<archkeel_contract::RuleEffect>,
     complete: bool,
+    /// The files that the rule selected and read. Zero hits mean something only beside this count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    files: Option<FileCount>,
     holds: Vec<RuleHold>,
     pub(crate) sites: Vec<ViolationDetail>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
+pub(crate) struct FileCount {
+    selected: usize,
+    read: usize,
+    /// Read files by owning component. A file without one owner is in no entry.
+    by_component: BTreeMap<String, usize>,
 }
 
 impl Engineering {
@@ -164,6 +175,11 @@ impl Engineering {
         Self {
             effect: group.effect,
             complete: group.complete(),
+            files: group.coverage.as_ref().map(|files| FileCount {
+                selected: files.selected,
+                read: files.read,
+                by_component: files.by_component.clone(),
+            }),
             holds: group.holds.iter().map(RuleHold::of).collect(),
             sites: group
                 .sites
