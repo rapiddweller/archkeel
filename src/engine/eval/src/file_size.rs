@@ -11,8 +11,6 @@ use archkeel_facts::data::file_sizes::FileSizes;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::{Model, Reason};
 
-use crate::violation::{Check, Violation};
-
 /// A measured file and the effective ceiling, shared by findings and observations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileReading {
@@ -77,19 +75,6 @@ pub(crate) struct Assessment {
     pub(crate) holds: Vec<Reason>,
     /// Coverage needs both a measured inventory and a model.
     pub(crate) coverage: Option<FileCoverage>,
-}
-
-impl Assessment {
-    pub(crate) fn into_check(self) -> Check {
-        Check {
-            violations: self
-                .files
-                .into_iter()
-                .map(|row| Violation::FileSize(Box::new(row)))
-                .collect(),
-            holds: self.holds,
-        }
-    }
 }
 
 type Limits<'a> = BTreeMap<&'a str, (u64, String)>;

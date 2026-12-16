@@ -23,6 +23,19 @@ impl From<Vec<Violation>> for Check {
     }
 }
 
+impl From<crate::file_size::Assessment> for Check {
+    fn from(assessment: crate::file_size::Assessment) -> Self {
+        Self {
+            violations: assessment
+                .files
+                .into_iter()
+                .map(|row| Violation::FileSize(Box::new(row)))
+                .collect(),
+            holds: assessment.holds,
+        }
+    }
+}
+
 /// One violation of a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Violation {

@@ -264,8 +264,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
             .map(|rule| {
                 let found = match rule {
                     Rule::FileSize(spec) => {
-                        file_size::assess(spec, sizes.get(spec.head().id().as_text()), None)
-                            .into_check()
+                        file_size::assess(spec, sizes.get(spec.head().id().as_text()), None).into()
                     }
                     _ => violation::Check::default(),
                 };
@@ -313,7 +312,8 @@ fn outcome(
     let mut access_decisions = Vec::new();
     let found = match rule {
         Rule::FileSize(rule) => {
-            let check = file_size::assess(rule, model.file_size(id), Some(model)).into_check();
+            let check =
+                violation::Check::from(file_size::assess(rule, model.file_size(id), Some(model)));
             assessed_holds = Some(check.holds);
             check.violations.into()
         }
