@@ -143,7 +143,7 @@ pub(super) fn parts_run(
         return stopped(request, "system: the contract tree holds no part");
     };
     let preparing_others = clock.map(PhaseClock::now);
-    // Measure all `file_size` rules once in batch and share via `Arc<FileSizeInventory>` across
+    // Measure all `limit` rules once in batch and share via `Arc<FileSizeInventory>` across
     // primary and extra parts (zero duplicate listings or file reads).
     let shared_file_sizes = Arc::new(scan_contracts::file_sizes(&primary, &usable, MAX_BYTES));
     let others: Vec<ExtraPart> = scans

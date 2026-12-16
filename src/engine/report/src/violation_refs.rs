@@ -81,9 +81,7 @@ pub(super) fn of(
                 dst_id(&layer.target_component)
             )),
         ),
-        Violation::FileSize(_) | Violation::Cycle(_) | Violation::Construct(_) => {
-            (None, rule_ref())
-        }
+        Violation::Limit(_) | Violation::Cycle(_) | Violation::Construct(_) => (None, rule_ref()),
     }
 }
 

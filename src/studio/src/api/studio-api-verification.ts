@@ -13,11 +13,11 @@ function nonNegInt(value: unknown): value is number {
 }
 
 export function validFileLimit(row: Record<string, unknown>): boolean {
-  if (row.max_lines === undefined && row.limit_scope === undefined) {
-    return row.line_count === undefined || nonNegInt(row.line_count);
+  if (row.max === undefined && row.limit_scope === undefined) {
+    return row.value === undefined || nonNegInt(row.value);
   }
-  return nonNegInt(row.line_count) && nonNegInt(row.max_lines) && row.max_lines > 0 &&
-    typeof row.limit_scope === "string";
+  return nonNegInt(row.value) && nonNegInt(row.max) && row.max > 0 &&
+    typeof row.metric === "string" && typeof row.unit === "string" && typeof row.limit_scope === "string";
 }
 
 function rows(value: unknown, check: (row: Record<string, unknown>) => boolean): boolean {

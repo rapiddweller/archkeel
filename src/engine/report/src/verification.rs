@@ -324,8 +324,10 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
     let (source, target) = finding_ends(row);
     Finding {
         id: row.id().map(str::to_owned),
-        line_count: row.line_count,
-        max_lines: row.max_lines,
+        metric: row.metric,
+        unit: row.unit,
+        value: row.value,
+        max: row.max,
         limit_scope: row.limit_scope.clone(),
         rule: rule.to_owned(),
         status: Conformity::Fail,

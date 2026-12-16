@@ -71,7 +71,7 @@ fn rule_text(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
             .as_object_mut()?
             .insert("pattern".into(), json!("\\S"));
     }
-    if kind != RuleKind::FileSize {
+    if kind != RuleKind::Limit {
         for name in ["source", "target", "dependency", "root"] {
             if let Some(value) = fields.get_mut(name) {
                 value
@@ -101,9 +101,9 @@ fn rule_bounds(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
         RuleKind::ForbiddenConstruct => &[("constructs", 1)],
         _ => &[],
     };
-    if kind == RuleKind::FileSize {
+    if kind == RuleKind::Limit {
         fields
-            .get_mut("max_lines")?
+            .get_mut("max")?
             .as_object_mut()?
             .insert("minimum".into(), json!(1));
     }

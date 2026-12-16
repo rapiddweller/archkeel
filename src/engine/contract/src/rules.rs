@@ -7,8 +7,8 @@
 use crate::construct::forbidden_construct;
 use crate::dependency::{external_dependency_scope, forbidden_dependency};
 use crate::error::{invalid, ErrorKind, ParseError, Parsed};
-use crate::file_size::parse as file_size;
 use crate::json::{field, Json};
+use crate::limit::parse as limit;
 use crate::model::RuleKind;
 use crate::read::object;
 use crate::rule::Rule;
@@ -40,6 +40,7 @@ pub(crate) fn rule_kind(raw: &Json, label: &str) -> Parsed<RuleKind> {
 
 fn retired_rule_hint(word: &str) -> Option<&'static str> {
     Some(match word {
+        "file_size" => "use kind limit with metric physical_lines, unit file and max",
         "allowed_dependency" => "declare written dependencies with requires and public",
         "symbol_placement" => {
             "use component packages and exact_modules to declare module ownership"
@@ -78,7 +79,7 @@ macro_rules! rule_parsers {
 
 rule_parsers! {
     raw, label, kind;
-    FileSize => file_size(raw, label),
+    Limit => limit(raw, label),
     ForbiddenDependency => forbidden_dependency(raw, label),
     ForbiddenConstruct => forbidden_construct(raw, label),
     ExternalDependencyScope => external_dependency_scope(raw, label),

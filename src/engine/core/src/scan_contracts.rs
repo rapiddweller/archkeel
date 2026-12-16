@@ -330,7 +330,7 @@ fn map_input_refusal(refusal: Refusal) -> Result<Preflight, Error> {
     }
 }
 
-/// Batch-measure every `file_size` rule of the validated contract once, sharing listings and file
+/// Batch-measure every `limit` rule of the validated contract once, sharing listings and file
 /// reads across overlapping rules.
 pub(crate) fn file_sizes(
     scanned: &Scanned,
@@ -342,11 +342,11 @@ pub(crate) fn file_sizes(
         .rules()
         .iter()
         .filter_map(|rule| match rule {
-            Rule::FileSize(rule) => Some((
+            Rule::Limit(rule) => Some((
                 rule.head().id().as_text(),
                 rule.source().include().as_slice(),
                 rule.source().exclude().as_slice(),
-                *rule.max_lines(),
+                *rule.max(),
             )),
             _ => None,
         })

@@ -60,7 +60,7 @@ A budget that the run does not measure gives the gap `budget.unmeasured`, exit 3
 
 The baseline file, its `unknowns` list and the measurement budgets (`declarations.measurement_budgets`)
 are retired in 5.0. A rising measure used to fail against the baseline; the replacement is the
-verdicts of the rules (the cycle rules, `file_size`, and the coupling and facade budgets). A numeric
+verdicts of the rules (the cycle rules, `limit`, and the coupling and facade budgets). A numeric
 ratchet is not carried into 5.0. Delete `--baseline` and `--write-baseline` from the gate script.
 
 ## 5. HTML report

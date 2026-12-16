@@ -130,7 +130,7 @@ fn rule_references(found: &mut Held, index: usize, rule: &Rule, sdk: &[String]) 
         }
         Rule::CompleteRequires(_)
         | Rule::SignatureConformity(_)
-        | Rule::FileSize(_)
+        | Rule::Limit(_)
         | Rule::LayerOrder(_)
         | Rule::NoComponentCycles(_)
         | Rule::RootLayout(_) => {}

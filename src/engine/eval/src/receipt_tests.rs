@@ -24,8 +24,8 @@ fn a_partial_file_listing_keeps_every_unread_file_and_a_measured_violation() {
 
     let contract = contract(|contract| {
         contract[0].1["rules"] = json!([{
-            "id": "SIZE", "kind": "file_size", "source": {"include": ["src/**"]},
-            "max_lines": 1, "rationale": "Limit the source file size.",
+            "id": "SIZE", "kind": "limit", "source": {"include": ["src/**"]},
+            "metric": "physical_lines", "unit": "file", "max": 1, "rationale": "Limit the source file size.",
             "provenance": ["docs/a.md"], "decided_by": "architect",
         }]);
     })

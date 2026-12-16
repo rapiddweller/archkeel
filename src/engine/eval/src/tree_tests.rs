@@ -29,7 +29,7 @@ pub(crate) fn verdict(outcomes: &[Outcome], rule: &str) -> (String, Option<Reaso
 /// The import or module that each violation of a rule cites.
 pub(crate) fn rows(outcomes: &[Outcome], rule: &str) -> Vec<String> {
     let cite = |violation: &Violation| match violation {
-        Violation::FileSize(row) => row.path.clone(),
+        Violation::Limit(row) => row.path.clone(),
         Violation::SignatureMismatch(row) => row.operation.clone(),
         Violation::Unassigned { name, .. } => name.clone(),
         Violation::NotAllowedChild { child, .. } => child.clone(),

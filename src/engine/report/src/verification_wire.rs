@@ -166,9 +166,13 @@ impl Located {
 #[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Finding {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) line_count: Option<u64>,
+    pub(super) metric: Option<archkeel_contract::Metric>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) max_lines: Option<u64>,
+    pub(super) unit: Option<archkeel_contract::Unit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) value: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) max: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) limit_scope: Option<String>,
     pub(super) id: Option<String>,

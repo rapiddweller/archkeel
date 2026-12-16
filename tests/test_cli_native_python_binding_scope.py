@@ -30,7 +30,14 @@ def test_local_evidence(release_core: Path, tmp_path: Path, bound: bool, extra: 
             dependency="requests",
             allowed_sources=["app.client"],
         ),
-        rule("SIZE", "file_size", source={"include": ["src/**"]}, max_lines=50),
+        rule(
+            "SIZE",
+            "limit",
+            metric="physical_lines",
+            unit="file",
+            source={"include": ["src/**"]},
+            max=50,
+        ),
         rule("ASSIGN", "complete_assignment", source="app"),
     ]
     project(

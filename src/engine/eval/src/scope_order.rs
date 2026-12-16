@@ -104,7 +104,7 @@ pub(crate) struct AssessedHolds {
 /// The sources of a subject, in order.
 fn order(subject: Subject<'_>) -> &'static [Source] {
     match subject {
-        Subject::Rule(Rule::FileSize(_)) => &[Source::Foreign, Source::Receipt],
+        Subject::Rule(Rule::Limit(_)) => &[Source::Foreign, Source::Receipt],
         Subject::Rule(_) => &RULE_ORDER,
         Subject::Run(..) => &RUN_ORDER,
     }
@@ -120,8 +120,10 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
     let id = archkeel_contract::head_of(rule).id().as_text();
     let scope = Scope::of(model);
     let precomputed = match rule {
-        Rule::FileSize(r) => AssessedHolds {
-            assessed: Some(crate::file_size::assess(r, model.file_size(id), Some(model)).holds),
+        Rule::Limit(r) => AssessedHolds {
+            assessed: Some(
+                crate::measured_limit::assess(r, model.file_size(id), Some(model)).holds,
+            ),
             written: None,
         },
         Rule::ForbiddenConstruct(r) => AssessedHolds {
@@ -435,7 +437,7 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
                 .extend(receipts::cycle(model, cycle, &evidence, roots()))
         }
         Rule::InterfaceBoundary(_) => carry.holds.extend(receipts::interface(model, roots())),
-        Rule::FileSize(_)
+        Rule::Limit(_)
         | Rule::CompleteRequires(_)
         | Rule::ForbiddenConstruct(_)
         | Rule::ForbiddenDependency(_) => {

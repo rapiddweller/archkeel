@@ -648,16 +648,36 @@
             "type": "string"
           }
         },
-        "line_count": {
+        "metric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The measured value of a limit violation, with its metric, unit and maximum."
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Unit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
           "type": [
             "integer",
             "null"
           ],
           "format": "uint64",
-          "minimum": 0,
-          "description": "The physical line count of a file size violation."
+          "minimum": 0
         },
-        "max_lines": {
+        "max": {
           "type": [
             "integer",
             "null"
@@ -726,6 +746,26 @@
         "declared",
         "unspecified"
       ]
+    },
+    "Metric": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "physical_lines",
+          "description": "The physical line count of one file."
+        }
+      ],
+      "description": "What a limit rule measures."
+    },
+    "Unit": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "file",
+          "description": "One repository file."
+        }
+      ],
+      "description": "The thing that a metric counts one value for."
     },
     "PathStep": {
       "type": "object",
@@ -7597,10 +7637,10 @@
             },
             "kind": {
               "type": "string",
-              "const": "file_size"
+              "const": "limit"
             },
             "data": {
-              "$ref": "#/$defs/FileSize"
+              "$ref": "#/$defs/Limit"
             }
           },
           "required": [
@@ -8297,19 +8337,25 @@
         "edges"
       ]
     },
-    "FileSize": {
+    "Limit": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string"
         },
-        "line_count": {
+        "metric": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
           "type": "integer",
           "format": "uint64",
           "minimum": 0
         },
-        "max_lines": {
+        "max": {
           "type": [
             "integer",
             "null"
@@ -8326,7 +8372,9 @@
       },
       "required": [
         "path",
-        "line_count"
+        "metric",
+        "unit",
+        "value"
       ]
     },
     "SignatureMismatch": {
@@ -18283,7 +18331,27 @@
     "Finding": {
       "type": "object",
       "properties": {
-        "line_count": {
+        "metric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Unit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
           "type": [
             "integer",
             "null"
@@ -18291,7 +18359,7 @@
           "format": "uint64",
           "minimum": 0
         },
-        "max_lines": {
+        "max": {
           "type": [
             "integer",
             "null"

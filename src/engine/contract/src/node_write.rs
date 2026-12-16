@@ -187,7 +187,7 @@ impl Serialize for RuleDocument<'_> {
                     map.serialize_entry("components", components)?;
                 }
             }
-            Rule::FileSize(rule) => file_size(&mut map, rule)?,
+            Rule::Limit(rule) => limit(&mut map, rule)?,
             Rule::UnusedPublic(rule) => {
                 map.serialize_entry("source", &rule.source)?;
                 if !rule.item_kinds.is_empty() {
@@ -228,9 +228,11 @@ impl Serialize for RuleDocument<'_> {
     }
 }
 
-fn file_size<M: SerializeMap>(map: &mut M, rule: &crate::FileSize) -> Result<(), M::Error> {
+fn limit<M: SerializeMap>(map: &mut M, rule: &crate::Limit) -> Result<(), M::Error> {
+    map.serialize_entry("metric", &rule.metric)?;
+    map.serialize_entry("unit", &rule.unit)?;
+    map.serialize_entry("max", &rule.max)?;
     map.serialize_entry("source", &FileSource(&rule.source))?;
-    map.serialize_entry("max_lines", &rule.max_lines)?;
     if !rule.applications.is_empty() {
         map.serialize_entry("applications", &rule.applications)?;
     }
@@ -275,7 +277,7 @@ fn forbidden_dependency<M: SerializeMap>(
     Ok(())
 }
 
-struct FileSource<'a>(&'a crate::file_size::FileSource);
+struct FileSource<'a>(&'a crate::limit::FileSource);
 
 impl Serialize for FileSource<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

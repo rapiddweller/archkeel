@@ -130,7 +130,7 @@
         },
         {
           "type": "FileReading",
-          "members": ["id", "rule", "path", "lines", "max_lines", "limit_scope", "cause"]
+          "members": ["id", "rule", "path", "metric", "unit", "value", "max", "limit_scope", "cause"]
         },
         {
           "type": "FileCoverage",
@@ -155,7 +155,7 @@
         {
           "type": "Violation",
           "members": [
-            "FileSize",
+            "Limit",
             "SignatureMismatch",
             "Unassigned",
             "NotAllowedChild",
@@ -700,7 +700,7 @@
     {
       "kind": "record",
       "name": "FileCoverage",
-      "binding": "native.archkeel_eval.file_size:FileCoverage",
+      "binding": "native.archkeel_eval.measured_limit:FileCoverage",
       "fields": [
         {"name": "selected", "type": "integer"},
         {"name": "read", "type": "integer"},
@@ -725,11 +725,13 @@
           "name": "path",
           "type": "text"
         },
+        {"name": "metric", "type": "native-contract.Metric"},
+        {"name": "unit", "type": "native-contract.Unit"},
         {
-          "name": "lines",
+          "name": "value",
           "type": "integer"
         },
-        {"name": "max_lines", "type": "integer"},
+        {"name": "max", "type": "integer"},
         {"name": "limit_scope", "type": "text"},
         {"name": "cause", "type": "text"}
       ]
@@ -1102,7 +1104,7 @@
       "binding": "native.archkeel_eval:Violation",
       "values": [
         {
-          "name": "FileSize",
+          "name": "Limit",
           "fields": [
             {
               "name": "value",

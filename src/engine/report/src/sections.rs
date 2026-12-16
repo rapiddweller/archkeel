@@ -94,13 +94,13 @@ fn row(violation: &Violation) -> Value {
             json!({"component": found.component, "operation": found.operation, "place": found.place,
                    "declared": found.declared, "observed": found.observed}),
         ),
-        Violation::FileSize(found) => record(
+        Violation::Limit(found) => record(
             [&found.id, &found.rule],
             Some(&found.id),
             &[],
-            ["source", "file_size"],
+            ["source", "limit"],
             &[&found.path],
-            json!({"path": found.path, "line_count": found.lines, "max_lines": found.max_lines, "limit_scope": found.limit_scope}),
+            json!({"path": found.path, "metric": found.metric, "unit": found.unit, "value": found.value, "max": found.max, "limit_scope": found.limit_scope}),
         ),
         Violation::Unassigned {
             id,

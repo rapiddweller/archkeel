@@ -310,7 +310,7 @@ fn selector_source(rule: &Rule) -> bool {
     let kind = archkeel_contract::kind_of(rule);
     match rule {
         // A file size and a signature rule read no module of the receipt scope: their own row holds them.
-        Rule::FileSize(_) | Rule::SignatureConformity(_) => false,
+        Rule::Limit(_) | Rule::SignatureConformity(_) => false,
         Rule::ForbiddenConstruct(rule) => rule.selector().is_some(),
         _ => !(EDGE_KINDS.contains(&kind) || MODULE_KINDS.contains(&kind)),
     }

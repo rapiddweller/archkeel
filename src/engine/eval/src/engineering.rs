@@ -21,7 +21,7 @@ pub struct EngineeringObservation<'m> {
     /// Non-binding file readings or warning sites selected by Eval.
     pub files: Vec<crate::FileReading>,
     /// The files that a file rule selected and read, counted before the warning filter.
-    pub coverage: Option<crate::file_size::FileCoverage>,
+    pub coverage: Option<crate::measured_limit::FileCoverage>,
     /// Every reason the inventory can be incomplete.
     pub holds: Vec<Reason>,
 }
@@ -101,9 +101,9 @@ fn file_observations<'m>(
         .iter()
         .filter(|rule| !archkeel_contract::is_binding(rule))
     {
-        let Rule::FileSize(spec) = rule else { continue };
+        let Rule::Limit(spec) = rule else { continue };
         let id = spec.head().id().as_text();
-        let assessment = crate::file_size::assess(spec, model.file_size(id), Some(model));
+        let assessment = crate::measured_limit::assess(spec, model.file_size(id), Some(model));
         let mut holds = read_rule(
             model,
             rule,

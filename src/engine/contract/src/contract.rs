@@ -68,7 +68,7 @@ pub(crate) fn parse_rules(rules_raw: &[Json]) -> Parsed<Vec<Rule>> {
 /// The `components` of a cycle rule or a layer rule name declared components.
 pub(crate) fn check_rule_components(components: &[Component], rules: &[Rule]) -> Parsed<()> {
     for (index, rule) in rules.iter().enumerate() {
-        if let Rule::FileSize(spec) = rule {
+        if let Rule::Limit(spec) = rule {
             let mut ids = spec
                 .applications()
                 .iter()

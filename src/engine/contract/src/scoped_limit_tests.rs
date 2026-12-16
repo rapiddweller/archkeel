@@ -6,14 +6,16 @@ use crate::node6_parse::parse_node6;
 use serde_json::json;
 
 #[test]
-fn scoped_file_limits_round_trip_and_refuse_invalid_applications() {
+fn scoped_limits_round_trip_and_refuse_invalid_applications() {
     let mut node = json!({"schema":"archkeel-contract-6","id":"app","responsibilities":["Check."],
         "rules":[{"id":"SIZE","rationale":"Limit size.","provenance":["README.md"],"decided_by":"architect"}]});
-    let local = json!({"scope":{"module":"app.a"},"max_lines":400});
+    let local = json!({"scope":{"module":"app.a"},"max":400});
     let row = &mut node["rules"][0];
-    row["kind"] = json!("file_size");
+    row["kind"] = json!("limit");
+    row["metric"] = json!("physical_lines");
+    row["unit"] = json!("file");
     row["source"] = json!({"include":["src/**/*.ts"]});
-    row["max_lines"] = json!(500);
+    row["max"] = json!(500);
     row["applications"] = json!([local]);
     for effect in ["measure", "warn", "enforce"] {
         node["rules"][0]["effect"] = json!(effect);
@@ -26,11 +28,59 @@ fn scoped_file_limits_round_trip_and_refuse_invalid_applications() {
     for bad in [
         json!([]),
         json!([local, local]),
-        json!([{"scope":{"module":"a","component":"b"},"max_lines":1}]),
-        json!([{"scope":{"component":"b"},"max_lines":501}]),
-        json!([{"scope":{"module":"x"},"max_lines":0}]),
+        json!([{"scope":{"module":"a","component":"b"},"max":1}]),
+        json!([{"scope":{"component":"b"},"max":501}]),
+        json!([{"scope":{"module":"x"},"max":0}]),
     ] {
         node["rules"][0]["applications"] = bad;
         assert!(parse_node6(node.to_string().as_bytes(), true).is_err());
+    }
+}
+
+fn limit_node() -> serde_json::Value {
+    json!({"schema":"archkeel-contract-6","id":"app","responsibilities":["Check."],
+        "rules":[{"id":"SIZE","kind":"limit","metric":"physical_lines","unit":"file","max":500,
+            "source":{"include":["src/**"]},"rationale":"Limit size.",
+            "provenance":["README.md"],"decided_by":"architect"}]})
+}
+
+fn refusal(node: &serde_json::Value) -> String {
+    parse_node6(node.to_string().as_bytes(), true)
+        .map(|_| String::new())
+        .unwrap_or_else(|error| error.to_string())
+}
+
+#[test]
+fn a_limit_accepts_its_one_metric_and_unit() {
+    assert_eq!(refusal(&limit_node()), "");
+}
+
+#[test]
+fn an_unknown_metric_is_refused() {
+    let mut node = limit_node();
+    node["rules"][0]["metric"] = json!("nesting_depth");
+    assert!(refusal(&node).contains("metric must be physical_lines"));
+}
+
+#[test]
+fn an_unknown_unit_is_refused() {
+    let mut node = limit_node();
+    node["rules"][0]["unit"] = json!("function");
+    assert!(refusal(&node).contains("unit must be file"));
+}
+
+#[test]
+fn the_retired_file_size_kind_names_limit() {
+    let mut node = limit_node();
+    node["rules"][0]["kind"] = json!("file_size");
+    assert!(refusal(&node).contains("use kind limit"));
+}
+
+#[test]
+fn an_application_at_or_above_the_rule_max_is_refused() {
+    for max in [500, 501] {
+        let mut node = limit_node();
+        node["rules"][0]["applications"] = json!([{"scope":{"module":"app.a"},"max":max}]);
+        assert!(refusal(&node).contains("must lower the rule max"), "{max}");
     }
 }

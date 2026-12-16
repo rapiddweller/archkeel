@@ -53,7 +53,9 @@ def _validate(
 CLASSES = [
     {
         "id": "SIZE",
-        "kind": "file_size",
+        "kind": "limit",
+        "metric": "physical_lines",
+        "unit": "file",
         "source": {"include": ["alpha/**/*.py", "beta/**/*.py"]},
     },
     {"id": "ASSIGN", "kind": "complete_assignment", "source": "a"},
@@ -88,8 +90,8 @@ def _with_every_class(root: Path, limit: int) -> None:
     document = json.loads(node.read_text())
     for spec in CLASSES:
         rule = dict(spec, rationale="Plant.", provenance=["docs/target.md"], decided_by="architect")
-        if rule["kind"] == "file_size":
-            rule["max_lines"] = limit
+        if rule["kind"] == "limit":
+            rule["max"] = limit
         document["rules"].append(rule)
     node.write_text(json.dumps(document))
     commit_tree(root)
@@ -162,8 +164,8 @@ def test_two_parts_that_hold_the_same_module_name_are_refused_by_name(
     expected = {"CYCLES", "REQUIRES", *(rule["id"] for rule in CLASSES)}
     if status == "FAIL":
         expected.remove("SIZE")
-        assert frame["rules"]["SIZE"] == ["file_size", "FAIL"]
-        assert {row["source"]: row["line_count"] for row in frame["details"]["SIZE"]} == {
+        assert frame["rules"]["SIZE"] == ["limit", "FAIL"]
+        assert {row["source"]: row["value"] for row in frame["details"]["SIZE"]} == {
             "alpha/src/a/x.py": 2,
             "beta/src/a/x.py": 2,
         }
@@ -216,16 +218,18 @@ def test_failed_join_proves_only_a_binding_global_excess(
     document = json.loads(node.read_text())
     rule: dict[str, Any] = {
         "id": "SIZE",
-        "kind": "file_size",
+        "kind": "limit",
+        "metric": "physical_lines",
+        "unit": "file",
         "source": {"include": [path]},
-        "max_lines": 500,
+        "max": 500,
         "effect": effect,
         "rationale": "Limit physical lines.",
         "provenance": ["docs/target.md"],
         "decided_by": "architect",
     }
     if effect == "enforce":
-        rule["applications"] = [{"scope": {"module": "a.x"}, "max_lines": 400}]
+        rule["applications"] = [{"scope": {"module": "a.x"}, "max": 400}]
     document["rules"].append(rule)
     node.write_text(json.dumps(document))
     commit_tree(root)
@@ -242,9 +246,9 @@ def test_failed_join_proves_only_a_binding_global_excess(
     else:
         assert "DuplicateModule" in frame["rule_holds"]["SIZE"][0]["reason"]
     if status == "FAIL":
-        assert frame["rules"]["SIZE"] == ["file_size", "FAIL"]
+        assert frame["rules"]["SIZE"] == ["limit", "FAIL"]
         (finding,) = frame["details"]["SIZE"]
-        assert (finding["max_lines"], finding["limit_scope"]) == (500, "global")
+        assert (finding["max"], finding["limit_scope"]) == (500, "global")
     else:
         assert "SIZE" not in frame["rules"]
         assert "SIZE" not in frame["details"]

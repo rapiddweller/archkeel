@@ -288,6 +288,7 @@
         "EntityKind",
         "ExternalUser",
         "MemberUse",
+        "Metric",
         "Parameter",
         "PresenceKind",
         "PublicItemKind",
@@ -300,6 +301,7 @@
         "Target",
         "TargetScope",
         "TypeIgnore",
+        "Unit",
         "Visibility"
       ],
       "uses": [

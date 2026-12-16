@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The file size limit and its repository-relative path selector (AD-1870).
+//! The measured limit rule and its repository-relative path selector (AD-1870, AD-4113).
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -29,6 +29,31 @@ record!(
 );
 
 closed_enum!(
+    /// What a limit rule measures.
+    Metric {
+        /// The physical line count of one file.
+        PhysicalLines,
+    }
+);
+
+closed_enum!(
+    /// The thing that a metric counts one value for.
+    Unit {
+        /// One repository file.
+        File,
+    }
+);
+
+impl Metric {
+    /// Whether the metric has a reading for the unit. No wildcard arm: a new metric must decide.
+    fn allows(self, unit: Unit) -> bool {
+        match self {
+            Metric::PhysicalLines => matches!(unit, Unit::File),
+        }
+    }
+}
+
+closed_enum!(
     /// How an explicitly configured check contributes to verification.
     RuleEffect {
         /// Publish every measurement without a decision.
@@ -53,30 +78,34 @@ pub enum LimitScope {
 record!(
     pub(crate),
     /// A local ceiling inside the rule's original file selection.
-    LineLimit {
+    LocalLimit {
         /// The exact target of the application.
         scope: LimitScope,
         /// Local maximum, inclusive.
         #[schemars(range(min = 1))]
-        max_lines: u64,
+        max: u64,
     }
 );
 
 record!(
     pub(crate),
-    /// A physical line limit for the selected files.
-    FileSize {
+    /// A ceiling for one metric of the selected files.
+    Limit {
         /// The common fields of a rule.
         #[serde(flatten)]
         head: RuleHead,
+        /// What the rule measures.
+        metric: Metric,
+        /// The thing that has one value.
+        unit: Unit,
+        /// The largest allowed value, inclusive.
+        max: u64,
         /// The paths to measure.
         source: FileSource,
-        /// The largest allowed line count.
-        max_lines: u64,
         /// Tighten the base ceiling for selected owners or modules.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[schemars(length(min = 1))]
-        applications: Vec<LineLimit>,
+        applications: Vec<LocalLimit>,
         /// Omission preserves the original binding rule.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[schemars(with = "RuleEffect")]
@@ -84,14 +113,14 @@ record!(
     }
 );
 
-impl FileSize {
+impl Limit {
     /// Resolve the default once for all consumers.
     pub(crate) fn binding(&self) -> bool {
         matches!(self.effect, None | Some(RuleEffect::Enforce))
     }
 }
 
-fn applications(raw: Option<&Json>, label: &str, base: u64) -> Parsed<Vec<LineLimit>> {
+fn applications(raw: Option<&Json>, label: &str, base: u64) -> Parsed<Vec<LocalLimit>> {
     use crate::read::{given, nonempty};
     let Some(raw) = raw else {
         return Ok(Vec::new());
@@ -106,7 +135,7 @@ fn applications(raw: Option<&Json>, label: &str, base: u64) -> Parsed<Vec<LineLi
     let mut limits = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         let at = format!("{label}.applications[{index}]");
-        let entry = fields(row, &["scope", "max_lines"], &[], &at)?;
+        let entry = fields(row, &["scope", "max"], &[], &at)?;
         let target = fields(
             present(entry, "scope", &at)?,
             &[],
@@ -125,21 +154,38 @@ fn applications(raw: Option<&Json>, label: &str, base: u64) -> Parsed<Vec<LineLi
         if !seen.insert(scope.clone()) {
             return Err(invalid(format!("{at} repeats a limit scope")));
         }
-        let max_lines = positive(present(entry, "max_lines", &at)?, &at)?;
-        if max_lines >= base {
-            return Err(invalid(format!("{at} must lower the global max_lines")));
+        let max = positive(present(entry, "max", &at)?, &at)?;
+        if max >= base {
+            return Err(invalid(format!("{at} must lower the rule max")));
         }
-        limits.push(LineLimit { scope, max_lines });
+        limits.push(LocalLimit { scope, max });
     }
     Ok(limits)
 }
 
-pub(crate) fn parse(raw: &Json, label: &str) -> Parsed<FileSize> {
-    let (item, head) = rule_record(raw, RuleKind::FileSize, label)?;
-    let max_lines = positive(
-        present(item, "max_lines", label)?,
-        &format!("{label}.max_lines"),
-    )?;
+fn word<T: serde::de::DeserializeOwned>(
+    item: &crate::json::Object,
+    field: &str,
+    label: &str,
+    allowed: &str,
+) -> Parsed<T> {
+    let text: String = crate::read::nonempty(present(item, field, label)?, label)?;
+    crate::words::value_of(&text)
+        .ok_or_else(|| invalid(format!("{label}.{field} must be {allowed}")))
+}
+
+pub(crate) fn parse(raw: &Json, label: &str) -> Parsed<Limit> {
+    let (item, head) = rule_record(raw, RuleKind::Limit, label)?;
+    let metric: Metric = word(item, "metric", label, "physical_lines")?;
+    let unit: Unit = word(item, "unit", label, "file")?;
+    if !metric.allows(unit) {
+        return Err(invalid(format!(
+            "{label}.metric {} cannot count the unit {}",
+            crate::words::spelling(&metric),
+            crate::words::spelling(&unit)
+        )));
+    }
+    let max = positive(present(item, "max", label)?, &format!("{label}.max"))?;
     let name = format!("{label}.source");
     let source = fields(
         present(item, "source", label)?,
@@ -169,15 +215,17 @@ pub(crate) fn parse(raw: &Json, label: &str) -> Parsed<FileSize> {
                 .ok_or_else(|| invalid(format!("{label}.effect must be measure, warn or enforce")))
         })
         .transpose()?;
-    Ok(FileSize {
+    Ok(Limit {
         effect,
-        applications: applications(crate::read::given(item, "applications"), label, max_lines)?,
+        applications: applications(crate::read::given(item, "applications"), label, max)?,
         head,
         source: FileSource {
             include,
             exclude,
             exclude_present: crate::json::has(source, "exclude"),
         },
-        max_lines,
+        metric,
+        unit,
+        max,
     })
 }

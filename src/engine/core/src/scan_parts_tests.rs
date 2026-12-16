@@ -242,16 +242,16 @@ fn a_typescript_import_across_the_parts_holds_the_run_by_its_named_gap() {
     );
 }
 
-/// A `file_size` rule at the root judges the files of every part: an oversized file of the second part is the FAIL.
+/// A `limit` rule at the root judges the files of every part: an oversized file of the second part is the FAIL.
 #[test]
-fn an_oversized_file_of_the_second_part_fails_the_file_size_rule_by_its_path() {
+fn an_oversized_file_of_the_second_part_fails_the_limit_rule_by_its_path() {
     let root = repo("system-size");
     let mut shop = node(&root, ".archkeel.json");
     shop["rules"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"id": "SIZE", "kind": "file_size",
-        "source": {"include": ["**/*.py"]}, "max_lines": 5, "rationale": "Keep files short.",
+        .push(json!({"id": "SIZE", "kind": "limit",
+        "source": {"include": ["**/*.py"]}, "metric": "physical_lines", "unit": "file", "max": 5, "rationale": "Keep files short.",
         "provenance": ["docs/target.md"], "decided_by": "architect"}));
     write(&root, ".archkeel.json", &shop);
     fs::write(root.join("beta/src/b/big.py"), "x = 1\n".repeat(9)).unwrap();
@@ -399,16 +399,16 @@ fn three_part_size_repo(name: &str) -> super::tests::Scratch {
 
     let mut shop = node(&root, ".archkeel.json");
     let rules = shop["rules"].as_array_mut().unwrap();
-    for (id, include, max_lines) in [
+    for (id, include, limit) in [
         ("SIZE-LENIENT", "**/*.py", 50),
         ("SIZE-STRICT", "**/*.py", 1),
         ("SIZE-ALPHA", "alpha/**/*.py", 50),
     ] {
         rules.push(json!({
             "id": id,
-            "kind": "file_size",
+            "kind": "limit",
             "source": {"include": [include]},
-            "max_lines": max_lines,
+            "metric": "physical_lines", "unit": "file", "max": limit,
             "rationale": "Keep files short.",
             "provenance": ["docs/target.md"],
             "decided_by": "architect"

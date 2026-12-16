@@ -110,7 +110,7 @@ pub(crate) fn non_written_evidence<'g>(model: &'g Model, rule: &Rule) -> Vec<&'g
 pub(crate) fn rule_evidence<'g>(model: &'g Model, rule: &Rule) -> Vec<&'g Graph> {
     let graph = model.graph();
     match rule {
-        Rule::FileSize(_) | Rule::LayerOrder(_) => Vec::new(),
+        Rule::Limit(_) | Rule::LayerOrder(_) => Vec::new(),
         Rule::CompleteAssignment(rule) | Rule::CompleteExternalScope(rule) => {
             graph.evidence_under(rule.source().as_text())
         }
@@ -262,7 +262,7 @@ fn reads(rule: &Rule) -> Reads {
         Rule::ForbiddenDependency(rule) if rule.target_symbol().is_some() => Reads::OwnSymbol,
         Rule::CompleteRequires(_) => Reads::Ports,
         Rule::UnusedPublic(_) => Reads::Published,
-        Rule::FileSize(_)
+        Rule::Limit(_)
         | Rule::SignatureConformity(_)
         | Rule::ForbiddenDependency(_)
         | Rule::ExternalDependencyScope(_)

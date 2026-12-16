@@ -345,7 +345,8 @@ def plain(text: str, typed_root: Path | None = None, resolved_root: Path | None 
 
 
 def file_limit(row: Mapping[str, object]) -> str:
-    """Show the ceiling and its origin exactly as published by Core."""
-    if "max_lines" not in row:
+    """Show the value, ceiling and origin exactly as published by Core."""
+    if "max" not in row:
         return ""
-    return f"{row['line_count']} lines · limit {row['max_lines']} ({row['limit_scope']})"
+    metric = str(row["metric"]).replace("_", " ")
+    return f"{row['value']} {metric} · limit {row['max']} ({row['limit_scope']})"

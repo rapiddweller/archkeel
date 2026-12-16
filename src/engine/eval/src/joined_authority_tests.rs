@@ -105,8 +105,8 @@ fn a_kind_that_reads_no_authority_is_not_touched() {
     let cases = [
         one("no_component_cycles", json!({})),
         one(
-            "file_size",
-            json!({"source": {"include": ["src/**"]}, "max_lines": 500}),
+            "limit",
+            json!({"source": {"include": ["src/**"]}, "metric": "physical_lines", "unit": "file", "max": 500}),
         ),
         one("complete_assignment", json!({"source": "shop.src.data"})),
         one(

@@ -167,8 +167,8 @@
           "members": ["kind"]
         },
         {
-          "type": "FileSize",
-          "members": ["head", "max_lines", "source"]
+          "type": "Limit",
+          "members": ["head", "max", "source"]
         },
         {
           "type": "FileSource",

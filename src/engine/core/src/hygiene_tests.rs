@@ -39,8 +39,8 @@ fn construct_hygiene_and_the_ruling_share_each_assessment() {
         0,
         rule(
             "SIZE",
-            "file_size",
-            json!({"source":{"include":["src/**/*.py"]},"effect":"measure","max_lines":400}),
+            "limit",
+            json!({"source":{"include":["src/**/*.py"]},"effect":"measure","metric": "physical_lines", "unit": "file", "max":400}),
         ),
     );
     fs::write(path, contract.to_string()).unwrap();
@@ -185,8 +185,8 @@ fn a_missing_model_holds_only_binding_declarations_in_verification() {
     let rules = vec![
         rule(
             "WARN",
-            "file_size",
-            json!({"effect":"warn","source":{"include":["src/**"]},"max_lines":100}),
+            "limit",
+            json!({"effect":"warn","source":{"include":["src/**"]},"metric": "physical_lines", "unit": "file", "max":100}),
         ),
         rule("REQ", "complete_requires", json!({})),
     ];

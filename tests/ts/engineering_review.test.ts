@@ -72,7 +72,7 @@ test("combine principle, topic and primary view", () => {
 test("use the published rule kind, never a project rule name or the absence of a match", () => {
   const cycle = reviewQuestions.find(row => row.id === "Q16")!;
   const actual = {kind: "no_component_cycles", id: "MY-CHECK", status: "UNKNOWN" as const, rationale: null};
-  const decoy = {...actual, kind: "file_size", id: "CYCLES", status: "FAIL" as const};
+  const decoy = {...actual, kind: "limit", id: "CYCLES", status: "FAIL" as const};
   assert.deepEqual(relatedRules(cycle, [decoy, actual]), [actual]);
   assert.deepEqual(relatedRules(cycle, []), []);
   assert.deepEqual(relatedRules(reviewQuestions.find(row => row.id === "Q02")!, [actual]), []);

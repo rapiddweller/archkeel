@@ -62,7 +62,7 @@ Limits on contract declarations:
 
 | Rule kind | Need | python | dart | typescript | rust | Decides doors | Windows | Other required fields | Optional fields |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `file_size` | Limit the physical line count of each selected file. | decided | decided | decided | decided | yes | — | `source`, `max_lines` | — |
+| `limit` | Limit one measured value of each selected file. | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
 | `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect` |
 | `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
 | `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources` |
@@ -95,8 +95,11 @@ Limits on contract declarations:
 
 ### Rule details
 
-`file_size` checks a project budget for physical lines in UTF-8 files, not a language norm.
-Set `max_lines` to a positive integer. It has no default.
+`limit` checks a project ceiling for one measured value of each selected file. Set `metric` to
+`physical_lines` and `unit` to `file`: the rule then counts the physical lines of UTF-8 files, a
+project budget and not a language norm. Set `max` to a positive integer. It has no default.
+`applications` lowers `max` for one component or module. `effect` is `measure`, `warn` or `enforce`.
+See [AD-4113](architecture/decisions/ad-4113-scoped-file-limits.md).
 
 Use `source.include` for repository-relative Git globs and `source.exclude` to subtract paths.
 For example, `"source": {"include": ["src/**/*.dart", "assets/**/*.css"]}` selects Dart and CSS files.

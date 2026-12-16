@@ -72,7 +72,6 @@ mod direction;
 mod dropped_gaps;
 mod engineering;
 mod external;
-mod file_size;
 mod gap_effects;
 mod hygiene;
 mod hygiene_pairs;
@@ -83,6 +82,7 @@ mod interface_written;
 mod layout;
 mod lifecycle_conformity;
 mod limits;
+mod measured_limit;
 mod needed;
 mod pair_reads;
 mod premises;
@@ -139,9 +139,9 @@ pub use builtin::{Inventory, RuntimeLoad};
 pub use cited::Cited;
 pub use decide::{AccessDecision, AccessVerdict, Conformity, Outcome, RuleResult};
 pub use engineering::EngineeringObservation;
-pub use file_size::FileReading;
 pub use gap_effects::WindowKind;
 pub use hygiene::{contract_hygiene, HygieneRows, Owners};
+pub use measured_limit::FileReading;
 pub use premises::{decide_reach, static_serving, RulePremise, WindowDecision, WindowReviews};
 pub use requires_cause::RequiresCause;
 pub use run::{
@@ -263,8 +263,9 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
             .filter(|rule| archkeel_contract::is_binding(rule))
             .map(|rule| {
                 let found = match rule {
-                    Rule::FileSize(spec) => {
-                        file_size::assess(spec, sizes.get(spec.head().id().as_text()), None).into()
+                    Rule::Limit(spec) => {
+                        measured_limit::assess(spec, sizes.get(spec.head().id().as_text()), None)
+                            .into()
                     }
                     _ => violation::Check::default(),
                 };
@@ -311,9 +312,12 @@ fn outcome(
     let mut unused_allowances = Vec::new();
     let mut access_decisions = Vec::new();
     let found = match rule {
-        Rule::FileSize(rule) => {
-            let check =
-                violation::Check::from(file_size::assess(rule, model.file_size(id), Some(model)));
+        Rule::Limit(rule) => {
+            let check = violation::Check::from(measured_limit::assess(
+                rule,
+                model.file_size(id),
+                Some(model),
+            ));
             assessed_holds = Some(check.holds);
             check.violations.into()
         }

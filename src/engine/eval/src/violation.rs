@@ -23,13 +23,13 @@ impl From<Vec<Violation>> for Check {
     }
 }
 
-impl From<crate::file_size::Assessment> for Check {
-    fn from(assessment: crate::file_size::Assessment) -> Self {
+impl From<crate::measured_limit::Assessment> for Check {
+    fn from(assessment: crate::measured_limit::Assessment) -> Self {
         Self {
             violations: assessment
                 .files
                 .into_iter()
-                .map(|row| Violation::FileSize(Box::new(row)))
+                .map(|row| Violation::Limit(Box::new(row)))
                 .collect(),
             holds: assessment.holds,
         }
@@ -39,8 +39,8 @@ impl From<crate::file_size::Assessment> for Check {
 /// One violation of a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Violation {
-    /// `file_size`: a selected file over the limit.
-    FileSize(Box<crate::file_size::FileReading>),
+    /// `limit`: a measured value over its maximum.
+    Limit(Box<crate::measured_limit::FileReading>),
     /// `signature_conformity`: a declared signature that differs from the measured signature text.
     SignatureMismatch(Box<crate::signature_annotation::MismatchedSignature>),
     /// `complete_assignment`: a module below `source` with zero or many owners.
@@ -446,7 +446,7 @@ impl Violation {
             | Violation::Peer { id, rule, .. }
             | Violation::Unrequired { id, rule, .. }
             | Violation::PrivateImport { id, rule, .. } => [id, rule],
-            Violation::FileSize(row) => [&row.id, &row.rule],
+            Violation::Limit(row) => [&row.id, &row.rule],
             Violation::SignatureMismatch(row) => [&row.id, &row.rule],
             Violation::Publication(found) => [&found.id, &found.rule],
             Violation::OuterLayer(layered) => [&layered.id, &layered.rule],

@@ -65,7 +65,7 @@ def _engineering_links(
                 (locations[e] for e in strings(observation, "evidence") if e in locations), {}
             )
             path = text_arg(record_object(first), "path", "")
-            if "max_lines" in observation:
+            if "max" in observation:
                 path = text_arg(observation, "source", "")
             yield {
                 **basis,

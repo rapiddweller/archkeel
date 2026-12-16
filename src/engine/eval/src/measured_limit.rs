@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_contract::{FileSize, LimitScope, RuleEffect};
+use archkeel_contract::{Limit, LimitScope, Metric, RuleEffect, Unit};
 use archkeel_facts::data::file_sizes::FileSizes;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_model::{Model, Reason};
@@ -20,10 +20,14 @@ pub struct FileReading {
     pub rule: String,
     /// Repository-relative file.
     pub path: String,
-    /// Observed physical lines.
-    pub lines: u64,
+    /// What the rule measures.
+    pub metric: Metric,
+    /// The thing that has one value.
+    pub unit: Unit,
+    /// The measured value.
+    pub value: u64,
     /// Inclusive limit.
-    pub max_lines: u64,
+    pub max: u64,
     /// Origin of the effective ceiling.
     pub limit_scope: String,
     /// Whether this row is a measurement, warning or violation.
@@ -81,7 +85,7 @@ type Limits<'a> = BTreeMap<&'a str, (u64, String)>;
 
 type Ceilings<'a> = BTreeMap<&'a str, u64>;
 
-fn ceilings(spec: &FileSize) -> (Ceilings<'_>, Ceilings<'_>) {
+fn ceilings(spec: &Limit) -> (Ceilings<'_>, Ceilings<'_>) {
     let mut components = BTreeMap::new();
     let mut modules = BTreeMap::new();
     for app in spec.applications() {
@@ -89,7 +93,7 @@ fn ceilings(spec: &FileSize) -> (Ceilings<'_>, Ceilings<'_>) {
             LimitScope::Component(name) => (&mut components, name),
             LimitScope::Module(name) => (&mut modules, name),
         };
-        map.insert(name.as_str(), *app.max_lines());
+        map.insert(name.as_str(), *app.max());
     }
     (components, modules)
 }
@@ -120,7 +124,7 @@ fn check_coverage(
 }
 
 fn local_limits<'a>(
-    spec: &FileSize,
+    spec: &Limit,
     model: &'a Model,
     rows: &[Placed<'a>],
     selected: &BTreeMap<String, u64>,
@@ -207,11 +211,7 @@ fn coverage(
     }
 }
 
-pub(crate) fn assess(
-    spec: &FileSize,
-    sizes: Option<&FileSizes>,
-    model: Option<&Model>,
-) -> Assessment {
+pub(crate) fn assess(spec: &Limit, sizes: Option<&FileSizes>, model: Option<&Model>) -> Assessment {
     let rule = spec.head().id().as_text();
     let mut result = Assessment {
         files: Vec::new(),
@@ -249,12 +249,16 @@ pub(crate) fn assess(
         }
         None => Limits::new(),
     };
-    for (path, &lines) in &sizes.lines {
+    // No wildcard arm: a new metric must name the inventory that holds its values.
+    let values = match spec.metric() {
+        Metric::PhysicalLines => &sizes.lines,
+    };
+    for (path, &value) in values {
         let limit = local.remove(path.as_str());
-        let max_lines = limit.as_ref().map_or(*spec.max_lines(), |(n, _)| *n);
+        let max = limit.as_ref().map_or(*spec.max(), |(n, _)| *n);
         let cause = match spec.effect() {
             Some(RuleEffect::Measure) => "file line measurement",
-            _ if lines <= max_lines => continue,
+            _ if value <= max => continue,
             Some(RuleEffect::Warn) => "file line limit warning",
             _ => "file exceeds its line limit",
         };
@@ -262,8 +266,10 @@ pub(crate) fn assess(
             id: stable_id("VIO", &[Part::Text(rule), Part::Text(path)]),
             rule: rule.to_owned(),
             path: path.clone(),
-            lines,
-            max_lines,
+            metric: *spec.metric(),
+            unit: *spec.unit(),
+            value,
+            max,
             limit_scope: limit.map_or_else(|| "global".to_owned(), |(_, source)| source),
             cause,
         });
@@ -318,8 +324,8 @@ mod tests {
         let mut nodes = crate::directory_tree_tests::authorized();
         nodes[0].1["rules"] = serde_json::json!([crate::rule_kind_tests::rule(
             "R",
-            "file_size",
-            serde_json::json!({"source": {"include": ["src/**"]}, "max_lines": 500})
+            "limit",
+            serde_json::json!({"metric": "physical_lines", "unit": "file", "source": {"include": ["src/**"]}, "max": 500})
         )]);
         let model = crate::directory_tree_tests::model_set(
             &nodes,
@@ -342,7 +348,7 @@ mod tests {
             .rules()
             .iter()
             .find_map(|rule| match rule {
-                Rule::FileSize(spec) => Some(spec),
+                Rule::Limit(spec) => Some(spec),
                 _ => None,
             })
             .expect("the contract has the file rule");

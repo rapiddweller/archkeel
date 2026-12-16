@@ -212,12 +212,20 @@
           "members": ["consumer", "rationale", "symbol"]
         },
         {
-          "type": "FileSize",
-          "members": ["head", "max_lines", "applications", "effect"]
+          "type": "Limit",
+          "members": ["head", "metric", "unit", "max", "applications", "effect"]
         },
         {
-          "type": "LineLimit",
-          "members": ["scope", "max_lines"]
+          "type": "LocalLimit",
+          "members": ["scope", "max"]
+        },
+        {
+          "type": "Metric",
+          "members": ["PhysicalLines"]
+        },
+        {
+          "type": "Unit",
+          "members": ["File"]
         },
         {
           "type": "RuleEffect",
@@ -1004,8 +1012,8 @@
     },
     {
       "kind": "opaque",
-      "name": "FileSize",
-      "binding": "native.archkeel_contract:FileSize",
+      "name": "Limit",
+      "binding": "native.archkeel_contract:Limit",
       "methods": [
         {"name": "applications"},
         {"name": "effect"},
@@ -1013,18 +1021,32 @@
           "name": "head"
         },
         {
-          "name": "max_lines"
+          "name": "max"
         },
+        {"name": "metric"},
         {
           "name": "source"
-        }
+        },
+        {"name": "unit"}
       ]
     },
     {
       "kind": "opaque",
-      "name": "LineLimit",
-      "binding": "native.archkeel_contract:LineLimit",
-      "methods": [{"name": "scope"}, {"name": "max_lines"}]
+      "name": "LocalLimit",
+      "binding": "native.archkeel_contract:LocalLimit",
+      "methods": [{"name": "scope"}, {"name": "max"}]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Metric",
+      "binding": "native.archkeel_contract:Metric",
+      "values": ["PhysicalLines"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Unit",
+      "binding": "native.archkeel_contract:Unit",
+      "values": ["File"]
     },
     {
       "kind": "enumeration",
@@ -1565,11 +1587,11 @@
           ]
         },
         {
-          "name": "FileSize",
+          "name": "Limit",
           "fields": [
             {
               "name": "value",
-              "type": "FileSize"
+              "type": "Limit"
             }
           ]
         },

@@ -15,13 +15,15 @@ export interface Located {
 }
 
 export interface FileLimit {
-  line_count?: number;
-  max_lines?: number;
+  metric?: string;
+  unit?: string;
+  value?: number;
+  max?: number;
   limit_scope?: string;
 }
 
 export function fileLimitLabel(row: FileLimit): string {
-  return row.max_lines === undefined ? "" : ` · ${row.line_count} lines · limit ${row.max_lines} (${row.limit_scope})`;
+  return row.max === undefined ? "" : ` · ${row.value} ${row.metric?.replaceAll("_", " ")} · limit ${row.max} (${row.limit_scope})`;
 }
 
 // A proven violation.

@@ -239,7 +239,7 @@ contract.
   responsibility, and no `forbidden_responsibilities` item of its component applies to it.
   Never widen a rule to make a check pass.
 - **Keep each selected source file within ArchKeel's 500-line budget.** `make self-check` reports
-  sizes while M7.4 splits the oversized files. The self-contracts adopt `file_size` when the last split
+  sizes while M7.4 splits the oversized files. The self-contracts adopt `limit` when the last split
   lands ([AD-1870](docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md)).
   Split source only at a real responsibility seam.
   Change generated files through their source or generator.

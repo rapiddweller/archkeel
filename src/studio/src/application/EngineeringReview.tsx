@@ -167,7 +167,7 @@ function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: s
           <p>Rationale: {page.rationales[row.rule]}</p>}
         {row.reason && <p>{row.reason}</p>}
         {row.kind === "hold" && row.gap && <p>{row.gap_reason ?? "Gap details unavailable in this snapshot."}</p>}
-        {row.kind === "engineering observation" && !row.max_lines && !row.locations?.length && <p>No source location is published.</p>}
+        {row.kind === "engineering observation" && row.max === undefined && !row.locations?.length && <p>No source location is published.</p>}
         {row.locations?.map((site, index) => <Source key={index} pageAction={sourceAction}
           snapshot={snapshot} reference={row.source_references?.[index]} path={site.path} line={site.line}
           label={`${site.path}:${site.line}`} />)}

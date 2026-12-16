@@ -170,14 +170,14 @@ fn coverage_is_not_proved_for_the_masked_kinds_but_never_reads_pass() {
     }
 }
 
-/// `file_size` is judged on the Git listing of its own globs, which the Core measures for the repository: it does
+/// `limit` is judged on the Git listing of its own globs, which the Core measures for the repository: it does
 /// not read the scan roots, so the roots change nothing. This is a written decision, not an omission.
 #[test]
-fn file_size_needs_no_scan_coverage_and_its_verdict_does_not_depend_on_the_roots() {
+fn limit_needs_no_scan_coverage_and_its_verdict_does_not_depend_on_the_roots() {
     let rules = json!([rule(
         "R",
-        "file_size",
-        json!({"source": {"include": ["src/**"]}, "max_lines": 500})
+        "limit",
+        json!({"source": {"include": ["src/**"]}, "metric": "physical_lines", "unit": "file", "max": 500})
     )]);
     let mut nodes = authorized();
     nodes[0].1["rules"] = rules;

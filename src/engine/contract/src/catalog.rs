@@ -26,7 +26,7 @@ pub struct RuleForm {
 fn need(kind: RuleKind) -> &'static str {
     use RuleKind as K;
     match kind {
-        K::FileSize => "Limit the physical line count of each selected file.",
+        K::Limit => "Limit one measured value of each selected file.",
         K::ForbiddenDependency => "Reject an import or an import chain across a selected boundary.",
         K::ForbiddenConstruct => "Reject selected source constructs.",
         K::ExternalDependencyScope => "Restrict where an external dependency can be imported.",

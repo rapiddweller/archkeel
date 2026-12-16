@@ -18,13 +18,15 @@ def configure(root: Path, module: str = "app.src.a.a_x2e_ts") -> None:
             0,
             {
                 "id": f"SIZE-{effect.upper()}",
-                "kind": "file_size",
+                "kind": "limit",
+                "metric": "physical_lines",
+                "unit": "file",
                 "effect": effect,
                 "source": {"include": ["src/**/*.ts", "extra/*.css"]},
-                "max_lines": 500,
+                "max": 500,
                 "applications": [
-                    {"scope": {"module": module}, "max_lines": 400},
-                    {"scope": {"component": "a"}, "max_lines": 450},
+                    {"scope": {"module": module}, "max": 400},
+                    {"scope": {"component": "a"}, "max": 450},
                 ],
                 "rationale": "Limit physical lines.",
                 "provenance": ["README.md"],
@@ -53,12 +55,12 @@ def test_file_limits_and_observations(release_core: Path) -> None:
             measured = {row["source"]: row for row in groups["SIZE-MEASURE"]["sites"]}
             assert measured["src/b/t.ts"]["limit_scope"] == "global"
             assert measured["src/a/other.ts"]["limit_scope"] == "component:a"
-            assert measured["src/a/a.ts"]["line_count"] == count
+            assert measured["src/a/a.ts"]["value"] == count
         finding = next(f for f in frame["verification"]["findings"] if f["rule"] == "SIZE-ENFORCE")
-        assert finding["max_lines"] == 400
+        assert finding["max"] == 400
         assert finding["limit_scope"] == "module:app.src.a.a_x2e_ts"
         text = command(release_core, root, "--text").stdout
-        assert "401 lines · limit 400" in text
+        assert "401 physical lines · limit 400" in text
         assert "3 files selected, 3 read" in text
         assert "Rationale: Limit physical lines." in text
 
@@ -73,6 +75,21 @@ def test_partial_module_coverage_is_visible(release_core: Path) -> None:
         warning = frame["engineering"]["SIZE-WARN"]
         assert not warning["complete"]
         assert "no module evidence for extra/style.css" in str(warning["holds"])
+
+
+def test_module_limit_cannot_relax_component_limit(release_core: Path) -> None:
+    with case_root(HONEST) as root:
+        configure(root)
+        path = root / ".archkeel.json"
+        contract = json.loads(path.read_text())
+        for rule in contract["rules"]:
+            if rule.get("id", "").startswith("SIZE-"):
+                rule["applications"][0]["max"] = 475
+        path.write_text(json.dumps(contract))
+        frame = json.loads(command(release_core, root, "--json").stdout)["frame"]
+        assert frame["rules"]["SIZE-ENFORCE"][1] == "UNKNOWN"
+        warning = frame["engineering"]["SIZE-WARN"]
+        assert "cannot relax its component limit" in str(warning["holds"])
 
 
 def test_observations_alone_cannot_prove_conformity(release_core: Path) -> None:

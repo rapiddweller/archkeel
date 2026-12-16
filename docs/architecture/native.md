@@ -127,7 +127,7 @@ A grammar crate links a vendored C parser and gives its language; only a grammar
 `tree-sitter-language` (rule `NATIVE-EXTERNAL-TREE-SITTER-LANGUAGE`).
 Clippy and `cargo deny` run outside the contract
 ([AD-327](decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md)).
-The three self-contracts use `file_size` to enforce the 500-line limit.
+The three self-contracts use `limit` rules to measure the 500-line limit.
 The self-check reports the rule's counts ([AD-1870](decisions/ad-1870-file-size-is-a-contract-rule.md)).
 
 ## The dual run

@@ -170,8 +170,8 @@ impl Component {
 closed_enum!(
     /// The rule kinds of the grammar (`ArchitectureRuleKind`).
     RuleKind {
-        /// A rule on the physical line count of a file.
-        FileSize,
+        /// A rule on a measured value of each selected file.
+        Limit,
         /// A rule on an import that is forbidden.
         ForbiddenDependency,
         /// A rule on a written construct that is forbidden.

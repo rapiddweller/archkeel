@@ -68,10 +68,14 @@ def test_file_observations_do_not_change_construct_decisions(
     source = "def parse(x):\n    return x == 'ready'\n"
     size = {
         "source": {"include": ["src/**/*.py"]},
-        "max_lines": 1,
+        "max": 1,
     }
-    enforced = rule("SIZE-ENFORCE", "file_size", effect="enforce", **size)
-    warning = rule("SIZE-WARN", "file_size", effect="warn", **size)
+    enforced = rule(
+        "SIZE-ENFORCE", "limit", metric="physical_lines", unit="file", effect="enforce", **size
+    )
+    warning = rule(
+        "SIZE-WARN", "limit", metric="physical_lines", unit="file", effect="warn", **size
+    )
     root = project(tmp_path, "python", {PAGE: source}, rules=[EXCEPTION, enforced])
     before = verdict(release_core, root)["frame"]
     edit_json(root, ".archkeel.json", lambda doc: doc["rules"].insert(0, warning))

@@ -222,7 +222,7 @@ pub(crate) fn receipt(model: &Model, rule: &Rule) -> Vec<Reason> {
             source_has_modules(model.graph(), rule.source().as_text())
         }
         other @ (Rule::CompleteRequires(_)
-        | Rule::FileSize(_)
+        | Rule::Limit(_)
         | Rule::NoComponentCycles(_)
         | Rule::ForbiddenConstruct(_)
         | Rule::ForbiddenDependency(_)) => {
@@ -240,7 +240,7 @@ pub(crate) fn reads_dynamic_imports(kind: RuleKind) -> bool {
     !matches!(
         kind,
         RuleKind::CompleteAssignment
-            | RuleKind::FileSize
+            | RuleKind::Limit
             | RuleKind::RootLayout
             | RuleKind::LayerOrder
             | RuleKind::ForbiddenConstruct

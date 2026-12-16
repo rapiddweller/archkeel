@@ -1,6 +1,7 @@
 # AD-4113 Apply local file limits within one root rule
 
-Proposed for architect review. This extends the file selection in AD-1870.
+Proposed for architect review. This extends the file selection in AD-1870. The rule kind is `limit`: it replaces the
+unreleased kind `file_size` without an alias.
 It preserves the distinction between observations and decisions in AD-4107.
 
 ## Contract
@@ -12,12 +13,14 @@ exact name from the graph. Use the same names that ArchKeel publishes.
 ```json
 {
   "id": "SIZE",
-  "kind": "file_size",
+  "kind": "limit",
+  "metric": "physical_lines",
+  "unit": "file",
+  "max": 500,
   "source": {"include": ["src/**/*.ts"]},
-  "max_lines": 500,
   "applications": [
-    {"scope": {"component": "a"}, "max_lines": 450},
-    {"scope": {"module": "app.src.a.a_x2e_ts"}, "max_lines": 400}
+    {"scope": {"component": "a"}, "max": 450},
+    {"scope": {"module": "app.src.a.a_x2e_ts"}, "max": 400}
   ],
   "effect": "warn",
   "rationale": "Keep the application entry point small.",
@@ -26,8 +29,11 @@ exact name from the graph. Use the same names that ArchKeel publishes.
 }
 ```
 
-Omit applications to use the global ceiling alone. Local limits must be
-positive, unique by scope and lower than the global limit. The reader rejects
+`metric` and `unit` are closed enums. Today `physical_lines` counts one `file`. The contract
+crate checks each pair with an exhaustive match, so a new metric must state its units.
+The reader refuses the retired kind `file_size` and names `limit`.
+Omit applications to use the rule `max` alone. Local limits must be
+positive, unique by scope and lower than the rule `max`. The reader rejects
 unknown components. Eval holds a module limit above the component limit.
 The component ceiling still applies. Order has no effect.
 
@@ -53,12 +59,13 @@ Each read file counts once, under one component or as unattributed.
 Explorer publishes the rationale once per page. An oversized rationale
 uses the detail route of its coverage or rule row (AD-4138).
 
-Report publishes the observed lines, effective maximum and scope. CLI, MCP
+Report publishes `metric`, `unit`, the measured `value`, the effective `max` and the scope. CLI, MCP
 and Studio consume these fields. No client chooses a threshold. See
 `tests/test_scoped_file_limits.py` for the real TypeScript fixture.
 
 ## Limits
 
-This proposal covers physical lines only. It adds no automatic thresholds,
+This proposal measures physical lines only. The grammar is generic, the evaluator is not:
+one metric has one code path. It adds no automatic thresholds,
 new language resolver, rule suppression or baseline. Further metrics need
 their own counting unit and coverage proof before reuse of the scope policy.

@@ -513,15 +513,15 @@
       "description": "One rule. Each variant holds the fields of its kind.",
       "oneOf": [
         {
-          "description": "A rule on the physical line count of a file.",
+          "description": "A rule on a measured value of each selected file.",
           "type": "object",
           "properties": {
             "kind": {
               "type": "string",
-              "const": "file_size"
+              "const": "limit"
             },
             "value": {
-              "$ref": "#/$defs/FileSize"
+              "$ref": "#/$defs/Limit"
             }
           },
           "required": [
@@ -752,8 +752,8 @@
         }
       ]
     },
-    "FileSize": {
-      "description": "A physical line limit for the selected files.",
+    "Limit": {
+      "description": "A ceiling for one metric of the selected files.",
       "type": "object",
       "properties": {
         "id": {
@@ -775,21 +775,29 @@
           "description": "Who decided it.",
           "$ref": "#/$defs/DecidedBy"
         },
-        "source": {
-          "description": "The paths to measure.",
-          "$ref": "#/$defs/FileSource"
+        "metric": {
+          "description": "What the rule measures.",
+          "$ref": "#/$defs/Metric"
         },
-        "max_lines": {
-          "description": "The largest allowed line count.",
+        "unit": {
+          "description": "The thing that has one value.",
+          "$ref": "#/$defs/Unit"
+        },
+        "max": {
+          "description": "The largest allowed value, inclusive.",
           "type": "integer",
           "format": "uint64",
           "minimum": 0
+        },
+        "source": {
+          "description": "The paths to measure.",
+          "$ref": "#/$defs/FileSource"
         },
         "applications": {
           "description": "Tighten the base ceiling for selected owners or modules.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/LineLimit"
+            "$ref": "#/$defs/LocalLimit"
           },
           "minItems": 1
         },
@@ -803,8 +811,30 @@
         "rationale",
         "provenance",
         "decided_by",
-        "source",
-        "max_lines"
+        "metric",
+        "unit",
+        "max",
+        "source"
+      ]
+    },
+    "Metric": {
+      "description": "What a limit rule measures.",
+      "oneOf": [
+        {
+          "description": "The physical line count of one file.",
+          "type": "string",
+          "const": "physical_lines"
+        }
+      ]
+    },
+    "Unit": {
+      "description": "The thing that a metric counts one value for.",
+      "oneOf": [
+        {
+          "description": "One repository file.",
+          "type": "string",
+          "const": "file"
+        }
       ]
     },
     "FileSource": {
@@ -830,7 +860,7 @@
         "include"
       ]
     },
-    "LineLimit": {
+    "LocalLimit": {
       "description": "A local ceiling inside the rule's original file selection.",
       "type": "object",
       "properties": {
@@ -838,7 +868,7 @@
           "description": "The exact target of the application.",
           "$ref": "#/$defs/LimitScope"
         },
-        "max_lines": {
+        "max": {
           "description": "Local maximum, inclusive.",
           "type": "integer",
           "format": "uint64",
@@ -847,7 +877,7 @@
       },
       "required": [
         "scope",
-        "max_lines"
+        "max"
       ]
     },
     "LimitScope": {

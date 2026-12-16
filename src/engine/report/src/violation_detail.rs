@@ -34,11 +34,15 @@ pub(crate) struct ViolationDetail {
     target: Option<String>,
     cause: &'static str,
     evidence: Vec<String>,
-    /// The physical line count of a file size violation.
+    /// The measured value of a limit violation, with its metric, unit and maximum.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) line_count: Option<u64>,
+    pub(super) metric: Option<archkeel_contract::Metric>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) max_lines: Option<u64>,
+    pub(super) unit: Option<archkeel_contract::Unit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) value: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) max: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) limit_scope: Option<String>,
     /// True for a possible dependency supplied by a declaration.
@@ -374,8 +378,10 @@ impl ViolationDetail {
     pub(crate) fn file_reading(row: &archkeel_eval::FileReading) -> Self {
         Self {
             id: Some(row.id.clone()),
-            line_count: Some(row.lines),
-            max_lines: Some(row.max_lines),
+            metric: Some(row.metric),
+            unit: Some(row.unit),
+            value: Some(row.value),
+            max: Some(row.max),
             limit_scope: Some(row.limit_scope.clone()),
             ..Self::observed_fact(vec![], row.path.clone(), None, row.cause, &[])
         }
@@ -383,7 +389,7 @@ impl ViolationDetail {
 
     pub(crate) fn of(violation: &Violation, model: Option<&Model>) -> Self {
         let mut row = match violation {
-            Violation::FileSize(row) => Self::file_reading(row),
+            Violation::Limit(row) => Self::file_reading(row),
             Violation::SignatureMismatch(row) => Self::signature(row, model),
             Violation::Forbidden { cited, chain, .. } => Self::forbidden(cited, chain),
             Violation::OutsideScope { cited, .. } => Self::cited("dependency outside scope", cited),

@@ -58,7 +58,7 @@ fn head_position(kind: RuleKind) -> usize {
         | K::LayerOrder
         | K::SiblingIsolation
         | K::UnusedPublic => 1,
-        K::FileSize | K::ForbiddenConstruct | K::ExternalDependencyScope | K::RootLayout => 2,
+        K::Limit | K::ForbiddenConstruct | K::ExternalDependencyScope | K::RootLayout => 2,
         K::ForbiddenDependency => 3,
     }
 }

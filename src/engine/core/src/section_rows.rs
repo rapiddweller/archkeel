@@ -71,7 +71,7 @@ enum Body {
     LayerOrder(LayerOrder),
     NoComponentCycles(ComponentCycle),
     ModuleCycle(ModuleCycle),
-    FileSize(FileSize),
+    Limit(Limit),
     SignatureMismatch(SignatureMismatch),
     UnusedPublic(UnusedPublic),
     ForbiddenConstruct(ConstructData),
@@ -79,11 +79,14 @@ enum Body {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct FileSize {
+struct Limit {
     path: String,
-    line_count: u64,
+    // Words of the contract enums: the Core has no grant on their types, the report owns them.
+    metric: String,
+    unit: String,
+    value: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    max_lines: Option<u64>,
+    max: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     limit_scope: Option<String>,
 }
