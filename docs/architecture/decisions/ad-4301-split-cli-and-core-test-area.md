@@ -4,7 +4,9 @@
 
 **Decision.** `CLI Rust` owns `test_cli_native_rust*.py`, after earlier specific areas.
 `CLI, core and explorer` owns the other files of the former `CLI and core` area.
-Both areas observe the core and use a 20-minute PR timeout. The Full timeout stays unchanged.
+Both areas observe the core. The PR timeout is 20 minutes for `CLI Rust` and 30 minutes for
+`CLI, core and explorer`, because hosted runs of the former area varied by 3.5 minutes.
+The Full timeout stays unchanged.
 
 **Reason.** Hosted run 49850913132 took about 18 minutes for the former area.
 On a local four-worker run with Studio assets and Chrome, the Rust CLI files used 25.46
