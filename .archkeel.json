@@ -325,6 +325,83 @@
       "source": "native"
     },
     {
+      "kind": "limit",
+      "id": "NATIVE-FILE-SIZE",
+      "rationale": "AGENTS.md promises at most 500 lines in each source file. Warn so that the budget stays visible while the architect decides whether it binds.",
+      "provenance": ["AGENTS.md", "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
+      "decided_by": "agent",
+      "metric": "physical_lines",
+      "unit": "file",
+      "max": 500,
+      "source": {
+        "include": [
+          "src/engine/**/*.rs",
+          "tools/rustc-facts/**/*.rs"
+        ]
+      },
+      "effect": "warn"
+    },
+    {
+      "kind": "limit",
+      "id": "SHELL-FILE-SIZE",
+      "rationale": "AGENTS.md promises at most 500 lines in each source file. Warn so that the budget stays visible while the architect decides whether it binds.",
+      "provenance": ["AGENTS.md", "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
+      "decided_by": "agent",
+      "metric": "physical_lines",
+      "unit": "file",
+      "max": 500,
+      "source": {
+        "include": [
+          "src/**/*.py",
+          "src/**/*.cjs",
+          "src/**/*.mjs",
+          "src/**/*.js",
+          "src/**/*.ts",
+          "src/**/*.tsx",
+          "src/**/*.css",
+          "tools/**/*.py",
+          "tools/**/*.cjs",
+          "tools/**/*.mjs",
+          "tools/**/*.js",
+          "tests/*.py",
+          "tests/*.cjs",
+          "tests/*.mjs",
+          "tests/*.js",
+          "fixtures/*.py",
+          "fixtures/*.cjs",
+          "fixtures/*.mjs",
+          "fixtures/*.js"
+        ],
+        "exclude": [
+          "tools/**/node_modules/**",
+          "tools/rustc-facts/**"
+        ]
+      },
+      "effect": "warn"
+    },
+    {
+      "kind": "limit",
+      "id": "STUDIO-FILE-SIZE",
+      "rationale": "AGENTS.md promises at most 500 lines in each source file. Warn so that the budget stays visible while the architect decides whether it binds.",
+      "provenance": ["AGENTS.md", "docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md"],
+      "decided_by": "agent",
+      "metric": "physical_lines",
+      "unit": "file",
+      "max": 500,
+      "source": {
+        "include": [
+          "src/studio/src/**/*.py",
+          "src/studio/src/**/*.cjs",
+          "src/studio/src/**/*.mjs",
+          "src/studio/src/**/*.js",
+          "src/studio/src/**/*.ts",
+          "src/studio/src/**/*.tsx",
+          "src/studio/src/**/*.css"
+        ]
+      },
+      "effect": "warn"
+    },
+    {
       "kind": "complete_assignment",
       "id": "NATIVE-ASSIGNMENT-COMPLETE",
       "rationale": "A module that no component owns escapes every rule below.",
