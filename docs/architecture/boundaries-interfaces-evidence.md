@@ -8,36 +8,63 @@ Use this page as the shared vocabulary for design, implementation and review.
 The [authorized contract tree](../../.archkeel.json) owns the decisions. This guide grants no access.
 The design recommendations below do not change the grammar or the verdicts.
 
-## One campus, three views
+## One ship, one change
 
-Think of a campus with several buildings. Each building has a purpose and offers services at a public desk.
-The campus plan specifies which teams may use which services. It need not describe every room.
+The keel runs along the bottom of a ship and forms part of its structural backbone.
+ArchKeel takes its name from that idea: teams need a common structure even when they work on separate parts.
 
-| View | City planning | Campus | ArchKeel |
-|---|---|---|---|
-| Intent | Approved development plan | Site plan and building mandates | Contract: boundaries, responsibilities, interfaces and rules |
-| Implementation | City as built | Buildings, desks and internal rooms | Source: modules, exports, types and actual dependencies |
-| Evidence | Survey and inspection records | Inspected connections and areas the survey missed | Facts, source locations, compiler identities and coverage |
+![A ship in section with highlighted connections between the deck and the machinery below.](../assets/archkeel-vessel.webp)
 
-A floor plan alone explains containment but says little about responsibility. A team chart explains
-responsibility but hides physical boundaries. Use the campus for both. Use city planning when discussing
-system-wide effects such as concentrated traffic. Use technical terms in the contract and diagnostics.
+The engine room team replaces a cooling pump. The new pump fits the same connections and meets the
+agreed flow and pressure requirements. The team updates the equipment records. The ship’s general
+arrangement plan stays the same.
+
+Now suppose the new pump needs a pipe through a watertight bulkhead. The pump may work perfectly.
+The new opening still needs review. It changes a boundary that protects another compartment.
+
+That distinction guides an architecture review. A private implementation can change behind a stable
+interface. A new dependency across a protected boundary needs a decision. A working system alone
+does not prove that the connection was authorized.
+
+| View | Shipbuilding | ArchKeel |
+|---|---|---|
+| Design | General arrangement plan and specifications for critical connections | The contract states who owns each part and which connections are allowed. |
+| Construction | The ship as built, including the actual pipe route | Source code defines the implementation. Model derives relationships from collected facts. |
+| Inspection | Survey records, measurements and inaccessible areas | Evidence identifies source sites and coverage gaps. Eval checks the applicable rules. |
+
+Use shipbuilding for the design of one system. Use city planning for a landscape of systems:
+districts have different purposes, share infrastructure and depend on routes between them.
+Keep technical names in the contract, APIs and diagnostics.
 
 ## From the plan to the code
 
 Read each row from left to right. The last column names who owns the decision or measurement.
 
-| City / campus concept | Contract today | Implementation and evidence | Responsibility |
+| Shipbuilding concept | Contract today | Implementation and evidence | Responsibility |
 |---|---|---|---|
-| District / building | Component `id`, node location and optional `owns` | [Ownership](../../src/native/model/src/ownership.rs) relates source modules to components. | The architect sets boundaries. Model derives the owner. |
-| Land use / building mandate | `responsibilities`, `forbidden_responsibilities` | Compare the work in a module with its owner's mandate. A dependency alone does not prove its purpose. | The component owner explains the work. Reviewers challenge misplaced work. |
-| Public service / service desk | Provider `provides`, interface `id`, operations and bindings | [Contract projection](../../src/native/contract/src/node6_grants.rs) connects names to source bindings. | The provider defines the service. An exported symbol alone grants no access. |
-| Permitted route / right to use a desk | Consumer `requires.component`, `through`, `rationale` | [Eval](../../src/native/eval/src/requires.rs) compares observed crossings with effective grants. | The consumer justifies the dependency. The architect authorizes it. |
-| Public documents / internal records | `types`, interface `uses` and explicit consumer `uses` | [Written sites](../../src/native/eval/src/requires_written.rs) and [symbol evidence](../../src/native/eval/src/requires_uses.rs) identify member access. | The provider defines the data. Carrying a type does not permit access to its fields. |
-| Planning restrictions / connection rules | `layer`, `layer_order`, `no_component_cycles` and their scope | Model derives the graph. [Eval](../../src/native/eval/src/cycles.rs) checks the selected cycles. | The architect specifies prohibited relationships. Eval applies the rule as written. |
-| Survey perimeter / inspected buildings | `scan` and the selected verification scope | [Collect](../../src/native/collect/.archkeel.json) selects production sources. Collectors record direct external bindings without surveying installed libraries. | Collect owns scope. Discovery can show tests without adding them to verification. |
+| Compartment and its bulkheads | Component `id`, node location and optional `owns` | [Ownership](../../src/native/model/src/ownership.rs) relates source modules to components. | The architect sets boundaries. Model derives the owner. |
+| Purpose of a compartment | `responsibilities`, `forbidden_responsibilities` | Compare the work in a module with its owner's mandate. A dependency alone does not prove its purpose. | The component owner explains the work. Reviewers challenge misplaced work. |
+| Pump connections | Provider `provides`, interface `id`, operations and bindings | [Contract projection](../../src/native/contract/src/node6_grants.rs) connects names to source bindings. | The provider defines the service. An exported symbol alone grants no access. |
+| Approved pipe route | Consumer `requires.component`, `through`, `rationale` | [Eval](../../src/native/eval/src/requires.rs) compares observed crossings with effective grants. | The consumer justifies the dependency. The architect authorizes it. |
+| Instrument readings versus internal controls | `types`, interface `uses` and explicit consumer `uses` | [Written sites](../../src/native/eval/src/requires_written.rs) and [symbol evidence](../../src/native/eval/src/requires_uses.rs) identify member access. | The provider defines the data. Carrying a type does not permit access to its fields. |
+| Decks and routing restrictions | `layer`, `layer_order`, `no_component_cycles` and their scope | Model derives the graph. [Eval](../../src/native/eval/src/cycles.rs) checks the selected cycles. | The architect specifies prohibited relationships. Eval applies the rule as written. |
+| Scope of the survey | `scan` and the selected verification scope | [Collect](../../src/native/collect/.archkeel.json) selects production sources. Collectors record direct external bindings without surveying installed libraries. | Collect owns scope. Discovery can show tests without adding them to verification. |
 | Survey record / inspection notes | No list of observed calls in the contract | [FACTS](../../src/native/facts/.archkeel.json) defines identities, sites, evidence and gaps. [Model](../../src/native/model/.archkeel.json) derives relationships. | Language collectors supply evidence. Missing coverage cannot prove absence. |
 | Inspection decision / published result | Binding rules and approved premises | [Eval](../../src/native/eval/.archkeel.json) decides. [Report](../../src/native/report/.archkeel.json) publishes the result and supporting evidence. | Studio, CLI and MCP show the same decision. They do not decide again. |
+
+## What can the inspector conclude?
+
+Consider one rule: a pipe may cross this bulkhead only at an approved connection.
+
+| Verdict | Inspection result |
+|---|---|
+| **PASS** | The survey covers the required area. Every crossing uses an approved connection. |
+| **CONDITIONAL PASS** | The conclusion depends on a specific approved premise. The report identifies it. |
+| **FAIL** | The survey shows an unauthorized crossing. One such crossing proves the violation even if other areas remain inaccessible. |
+| **UNKNOWN** | No violation is established, but the survey cannot account for part of the route. |
+
+Ten photos of the same opening provide ten pieces of evidence. A second opening is a separate concern.
+Keep every source site. Eval determines what the rule counts.
 
 ## Walk one dependency: Eval uses Model
 
@@ -66,8 +93,8 @@ Keep enough detail to identify the protected boundary and check it.
 | Observe many calls, high fan-in or broad data access | Show the affected components and all sites. A measurement is not a violation without a binding rule. |
 | Lose evidence required to check a boundary | Name the gap. Eval cannot issue PASS from the missing evidence. |
 
-**Where the analogy ends.** A road is often bidirectional. A dependency is directed.
-Static source evidence does not count live traffic. A reference does not prove a read rather than a write.
+**Where the analogy ends.** A cooling circuit needs a return pipe. A software dependency cycle may violate a rule.
+Static source evidence does not measure live flow. A reference alone does not prove a read rather than a write.
 A survey gap differs from a measured runtime choice. Neither the analogy nor a responsibility sentence
 can replace a checkable rule. Existing explicit grants, conformity checks and runtime rules remain binding
 until an authorized decision changes them.

@@ -6,6 +6,9 @@ and where the evidence stops. It never claims more than it can prove.
 
 <a href="https://archkeel.com/studio/"><img src="docs/assets/archkeel-vessel.webp" alt="A cutaway of a container ship shows orange dependency paths connecting containers on deck to software modules inside the hull." width="100%"></a>
 
+**Build software that holds together.** Follow one connection from the
+[ship’s plan to the code](docs/architecture/boundaries-interfaces-evidence.md).
+
 **[Open the live Studio demo](https://archkeel.com/studio/)** · [Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
 
 ## Quick start
@@ -90,7 +93,6 @@ Use the same environment for MCP and run `rescan` after review.
 
 </details>
 
-Start with [boundaries, interfaces and evidence](docs/architecture/boundaries-interfaces-evidence.md).
 See the [contract rules](docs/rules.md) and the [doors and windows decision](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md).
 
 ### What do the four verdicts mean?

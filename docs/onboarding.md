@@ -5,6 +5,9 @@ a verdict. You need the native-core development build installed (`archkeel --ver
 
 ## 0. Inspect before drafting (optional)
 
+Start with one component. What does it own? Which services does it offer? Who needs them?
+The [shipbuilding example](architecture/boundaries-interfaces-evidence.md) shows which details belong in the plan.
+
 Run `archkeel studio` at the project root. With no contract, Studio opens Discovery.
 The core reads the project manifests. For example, a TypeScript project can start with
 `tsconfig.json` alone. Studio writes neither an ArchKeel configuration nor a contract.
